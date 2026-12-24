@@ -11,7 +11,9 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use keeva_native_host::windows::{current_user_sid_string, resolve_pipe_name, verify_peer_pid, wide_null};
+use keeva_native_host::windows::{
+    current_user_sid_string, resolve_pipe_name, verify_peer_pid, wide_null,
+};
 use keeva_platform::{FileError, LocalIpcEvent};
 use zeroize::Zeroizing;
 

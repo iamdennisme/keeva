@@ -274,9 +274,12 @@ impl Core {
         }
         let has_cache = sign_in_available
             && vault.source.connection_id().is_some()
-            && s.access.cached_offline_available.as_ref().is_some_and(
-                |(id, source, available)| *available && id == &vault.id && source == &vault.source,
-            );
+            && s.access
+                .cached_offline_available
+                .as_ref()
+                .is_some_and(|(id, source, available)| {
+                    *available && id == &vault.id && source == &vault.source
+                });
         let mut actions = Vec::new();
         for step in reason.actions() {
             let is_primary = actions.is_empty();

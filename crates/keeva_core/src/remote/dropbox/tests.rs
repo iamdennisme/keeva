@@ -574,7 +574,8 @@ fn dropbox_api_arg_header_escapes_non_ascii_and_del_for_http_header_values() {
     let parsed_download: serde_json::Value = serde_json::from_str(download_arg).unwrap();
     assert_eq!(parsed_download["path"], "id:synthetic-file");
 
-    let escaped = dropbox_api_arg_header(&serde_json::json!({"path": "/工作/\u{7f}🔑.kdbx"})).unwrap();
+    let escaped =
+        dropbox_api_arg_header(&serde_json::json!({"path": "/工作/\u{7f}🔑.kdbx"})).unwrap();
     assert!(is_http_header_value_ascii(&escaped));
     let decoded: serde_json::Value = serde_json::from_str(&escaped).unwrap();
     assert_eq!(decoded["path"], "/工作/\u{7f}🔑.kdbx");

@@ -197,8 +197,7 @@ class _F8Api extends AccessFixture {
   );
 
   @override
-  StructureUndoStateView
-  crateApiWorkspaceStructureWorkspaceStructureUndoState({
+  StructureUndoStateView crateApiWorkspaceStructureWorkspaceStructureUndoState({
     required String session,
   }) => StructureUndoStateView(
     reference: BigInt.one,
@@ -673,39 +672,48 @@ void main() {
     expect(api.beginDraftCalls, beforeBegin);
   });
 
-  testWidgets('WebTotpBindDialog keeps dialog and inline error when leave fails', (
-    t,
-  ) async {
-    final host = EffectHost(const _NoopPlatform(), observeSystemEvents: false);
-    addTearDown(host.dispose);
-    var closed = false;
-    api.onCancelBind = (_) => CommandResultView(
-      stateSeq: BigInt.one,
-      changed: false,
-      domains: const [],
-      events: const [
-        EventView.save(event: SaveEventView.failed(issue: DraftSaveIssueView.busy)),
-      ],
-    );
-    await t.pumpWidget(
-      MaterialApp(
-        theme: keevaTheme(brightness: Brightness.light),
-        home: Scaffold(
-          body: WebTotpBindDialog(
-            initial: _bindView(),
-            host: host,
-            readBind: _bindView,
-            onClose: () => closed = true,
+  testWidgets(
+    'WebTotpBindDialog keeps dialog and inline error when leave fails',
+    (t) async {
+      final host = EffectHost(
+        const _NoopPlatform(),
+        observeSystemEvents: false,
+      );
+      addTearDown(host.dispose);
+      var closed = false;
+      api.onCancelBind = (_) => CommandResultView(
+        stateSeq: BigInt.one,
+        changed: false,
+        domains: const [],
+        events: const [
+          EventView.save(
+            event: SaveEventView.failed(issue: DraftSaveIssueView.busy),
+          ),
+        ],
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: WebTotpBindDialog(
+              initial: _bindView(),
+              host: host,
+              readBind: _bindView,
+              onClose: () => closed = true,
+            ),
           ),
         ),
-      ),
-    );
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('workspace-web-totp-cancel')));
-    await t.pumpAndSettle();
-    expect(closed, isFalse);
-    expect(find.byKey(const Key('workspace-web-totp-inline-error')), findsOneWidget);
-  });
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('workspace-web-totp-cancel')));
+      await t.pumpAndSettle();
+      expect(closed, isFalse);
+      expect(
+        find.byKey(const Key('workspace-web-totp-inline-error')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'WebPasskeyCreateDialog keeps dialog and inline error when leave fails',

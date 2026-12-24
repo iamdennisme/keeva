@@ -621,9 +621,7 @@ mod tests {
             scope: "test".into(),
             value: "fixture".into(),
         };
-        let mut reply = core
-            .request_draft_save(&session, &edited.revision)
-            .unwrap();
+        let mut reply = core.request_draft_save(&session, &edited.revision).unwrap();
         let mut released = Vec::new();
         while !reply.effects.is_empty() {
             let effect = reply.effects.remove(0);

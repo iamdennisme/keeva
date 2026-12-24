@@ -107,10 +107,7 @@ class LibraryCredentialBridge {
     verify: () {
       final reference = pendingCredentialsReadback();
       if (reference == null) {
-        return Future.value((
-          issue: DraftSaveIssueView.expired,
-          verify: false,
-        ));
+        return Future.value((issue: DraftSaveIssueView.expired, verify: false));
       }
       return finishSave(
         () => workspaceRetryCredentialsReadback(

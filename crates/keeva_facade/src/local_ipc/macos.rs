@@ -12,12 +12,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
+#[cfg(test)]
+use keeva_native_host::macos::socket_path_in;
 use keeva_native_host::macos::{
     PeerKind, configure_socket, default_socket_path, last_errno, make_sockaddr_un, map_errno,
     verify_peer,
 };
-#[cfg(test)]
-use keeva_native_host::macos::socket_path_in;
 use keeva_platform::{FileError, LocalIpcEvent};
 use zeroize::Zeroizing;
 

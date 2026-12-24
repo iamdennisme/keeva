@@ -322,7 +322,8 @@ impl Core {
             return reply;
         };
         let _persist_guard = self.disk_persist_guard();
-        let still_current = self.with(|state| !state.access.stopped && state.epoch == observed_epoch);
+        let still_current =
+            self.with(|state| !state.access.stopped && state.epoch == observed_epoch);
         if !still_current {
             if mode == PendingConnectionMode::Create {
                 self.with(|state| {
@@ -336,8 +337,7 @@ impl Core {
         }
         let storage_ok = match mode {
             PendingConnectionMode::Update => self.connections().is_some_and(|store| {
-                store.is_complete()
-                    && store.get(&record.connection_id).as_ref() == Some(&record)
+                store.is_complete() && store.get(&record.connection_id).as_ref() == Some(&record)
             }),
             PendingConnectionMode::Create => self
                 .connections()

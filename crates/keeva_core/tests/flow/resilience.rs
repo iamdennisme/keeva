@@ -4,9 +4,9 @@
 use super::support::{FakeHttp, FakePlatform, Fixture, PASSWORD, drive, entries};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use keepass::{Database, DatabaseKey, config::KdfConfig, db::fields};
+use keeva_core::draft::Template;
 use keeva_core::http::{HttpHeader, HttpResponse};
 use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
-use keeva_core::draft::Template;
 use keeva_core::workspace::{Scope, WriteRestriction};
 use keeva_core::{
     AccessActionKind, AccessPhase, AppearanceMode, ClipboardTimeout, ColorStyle, Effect, Event,
@@ -291,7 +291,8 @@ fn read_only_and_offline_cache_allow_totp_read_and_copy() {
 
     // 1. Read-only local vault
     let mut f = Fixture::new();
-    f.platform.add_file("/syn/ro-totp.kdbx", &vault_bytes, false);
+    f.platform
+        .add_file("/syn/ro-totp.kdbx", &vault_bytes, false);
     let ro_id = f.open("/syn/ro-totp.kdbx");
     assert!(f.core.access_view().target.unwrap().read_only);
     f.unlock(&ro_id, PASSWORD);
@@ -355,7 +356,10 @@ fn read_only_and_offline_cache_allow_totp_read_and_copy() {
     offline.run(opened);
     offline.unlock(vault_id, PASSWORD);
     let start = offline.core.workspace_start(1).unwrap();
-    assert_eq!(start.write_restriction, Some(WriteRestriction::OfflineCache));
+    assert_eq!(
+        start.write_restriction,
+        Some(WriteRestriction::OfflineCache)
+    );
     let row = entries(&offline.core, &start.session, &Scope::Totp)
         .unwrap()
         .remove(0);
@@ -456,7 +460,9 @@ fn passkey_against_read_only_remote_and_readback_uncertain_vaults() {
             queue.push(remote.core.run_http_task(task.token, &dav, NOW));
         }
         for eff in r.effects.drain(..) {
-            if let Some(outcome) = super::support::run_effect(&remote.core, &mut remote.platform, eff).0 {
+            if let Some(outcome) =
+                super::support::run_effect(&remote.core, &mut remote.platform, eff).0
+            {
                 queue.push(remote.core.report(outcome, NOW));
             }
         }

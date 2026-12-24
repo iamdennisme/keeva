@@ -418,8 +418,8 @@ fn insert_group_contents(
         if let Some(totp) = &item.totp
             && !totp.is_empty()
         {
-            let normalized = crate::totp::prepare_configuration(totp.as_str())
-                .unwrap_or_else(|| totp.clone());
+            let normalized =
+                crate::totp::prepare_configuration(totp.as_str()).unwrap_or_else(|| totp.clone());
             entry.set_protected(fields::OTP, normalized.as_str());
         }
         entry.tags = item

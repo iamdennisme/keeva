@@ -313,7 +313,8 @@ pub(crate) fn source_read_from_cached(
 }
 
 fn dropbox_api_arg_header(value: &serde_json::Value) -> Result<Zeroizing<String>, RemoteError> {
-    let raw = Zeroizing::new(serde_json::to_string(value).map_err(|_| RemoteError::InvalidResponse)?);
+    let raw =
+        Zeroizing::new(serde_json::to_string(value).map_err(|_| RemoteError::InvalidResponse)?);
     let mut out = Zeroizing::new(String::with_capacity(raw.len()));
     for ch in raw.chars() {
         if (ch as u32) < 0x7f {

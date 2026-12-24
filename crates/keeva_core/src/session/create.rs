@@ -668,7 +668,10 @@ impl Core {
                 let key_file = readback.key.as_ref().map(BoundKey::saved);
                 match verified {
                     Ok((minor, kdf)) => {
-                        let file = crate::remote::SourceSelection::from(selection(&readback.file, &readback.read));
+                        let file = crate::remote::SourceSelection::from(selection(
+                            &readback.file,
+                            &readback.read,
+                        ));
                         let fp = readback
                             .read
                             .identity

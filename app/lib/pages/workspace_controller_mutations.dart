@@ -289,7 +289,10 @@ class WorkspaceMutationCoordinator {
 
   Future<void> openStructure(StructureRequest request) async {
     final start = _store.start;
-    if (start == null || !_store.canWrite || panels.hasPanel || _store.undoBusy) {
+    if (start == null ||
+        !_store.canWrite ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {

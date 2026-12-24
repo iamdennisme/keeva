@@ -567,9 +567,7 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::QuickUnlockEnabled))
         );
-        assert!(
-            core.with(|s| s.access.target.as_ref().unwrap().quick_unlock.is_none())
-        );
+        assert!(core.with(|s| s.access.target.as_ref().unwrap().quick_unlock.is_none()));
 
         let mut stopped_reply = Reply::default();
         let rollback_stopped = core.with(|s| {

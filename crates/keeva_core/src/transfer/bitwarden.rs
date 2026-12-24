@@ -737,7 +737,9 @@ mod tests {
             parsed,
         };
         let group_uuid = plan.apply(&mut db).unwrap();
-        let group = db.group(keepass::db::GroupId::from_uuid(group_uuid)).unwrap();
+        let group = db
+            .group(keepass::db::GroupId::from_uuid(group_uuid))
+            .unwrap();
         for entry in group.entries() {
             let title = entry.get(keepass::db::fields::TITLE).unwrap_or("");
             match title {

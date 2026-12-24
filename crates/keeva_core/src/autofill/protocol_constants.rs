@@ -1,7 +1,6 @@
 //! Zero-dependency protocol constants, error tables, Passkey policy, and pure
 //! input validators shared between `keeva_core` and the Chrome extension WASM module.
 
-pub use super::form_classifier::*;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 

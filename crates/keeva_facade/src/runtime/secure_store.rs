@@ -461,7 +461,10 @@ mod tests {
         )
         .unwrap();
         let bio_key = secure_envelope::storage_key("acct-bio").unwrap();
-        let original = storage.read_private(&bio_key, MAX_ENVELOPE_BYTES).unwrap().unwrap();
+        let original = storage
+            .read_private(&bio_key, MAX_ENVELOPE_BYTES)
+            .unwrap()
+            .unwrap();
 
         // Policy downgrade (BiometricProtected -> DeviceUnlocked) fails AAD check even non-interactively.
         let mut downgraded = original.to_vec();
@@ -488,8 +491,18 @@ mod tests {
         assert_eq!(platform.get_calls.load(Ordering::Relaxed), before);
 
         // Wrong-account AAD fails even when OS DEK matches.
-        let dek = platform.items.lock().unwrap().get("acct-bio").unwrap().clone();
-        platform.items.lock().unwrap().insert("acct-other".into(), dek);
+        let dek = platform
+            .items
+            .lock()
+            .unwrap()
+            .get("acct-bio")
+            .unwrap()
+            .clone();
+        platform
+            .items
+            .lock()
+            .unwrap()
+            .insert("acct-other".into(), dek);
         let other_key = secure_envelope::storage_key("acct-other").unwrap();
         storage.write_atomic(&other_key, &original).unwrap();
         assert_eq!(
@@ -584,7 +597,11 @@ mod tests {
         }
 
         impl AppStorage for FailIndexWriteStorage {
-            fn read_private(&self, key: &str, max_bytes: usize) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+            fn read_private(
+                &self,
+                key: &str,
+                max_bytes: usize,
+            ) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
                 self.inner.read_private(key, max_bytes)
             }
             fn read_bytes(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
@@ -641,10 +658,20 @@ mod tests {
             ) -> io::Result<Vec<Vec<u8>>> {
                 self.inner.read_log_slots(dir_key, file_name, max_files)
             }
-            fn log_stamp(&self, dir_key: &str, file_name: &str, max_files: usize) -> Vec<LogSlotStamp> {
+            fn log_stamp(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> Vec<LogSlotStamp> {
                 self.inner.log_stamp(dir_key, file_name, max_files)
             }
-            fn clear_log_slots(&self, dir_key: &str, file_name: &str, max_files: usize) -> io::Result<()> {
+            fn clear_log_slots(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> io::Result<()> {
                 self.inner.clear_log_slots(dir_key, file_name, max_files)
             }
         }

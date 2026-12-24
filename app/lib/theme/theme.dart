@@ -100,11 +100,7 @@ List<String>? platformFontFallback(TargetPlatform platform) =>
         'Roboto',
         'sans-serif',
       ],
-      _ => const [
-        kBundledFontFamily,
-        'Noto Sans CJK SC',
-        'sans-serif',
-      ],
+      _ => const [kBundledFontFamily, 'Noto Sans CJK SC', 'sans-serif'],
     };
 
 /// 登记随包字体许可，供关于/许可页显示。启动时调用一次。
