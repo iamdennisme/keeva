@@ -94,6 +94,16 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
       NSApplication.didResignActiveNotification,
       .appDeactivated
     )
+    observeSystemEvent(
+      NotificationCenter.default,
+      NSApplication.didChangeScreenParametersNotification,
+      .biometricEnvironmentChanged
+    )
+    observeSystemEvent(
+      DistributedNotificationCenter.default(),
+      Notification.Name("com.apple.screenIsUnlocked"),
+      .biometricEnvironmentChanged
+    )
   }
 
   private func observeSystemEvent(

@@ -587,6 +587,7 @@ std::optional<uint32_t> SystemEventNameToCode(std::string_view name) {
   if (name == "didWake") return KEEVA_SYS_EVENT_DID_WAKE;
   if (name == "appActivated") return KEEVA_SYS_EVENT_APP_ACTIVATED;
   if (name == "appDeactivated") return KEEVA_SYS_EVENT_APP_DEACTIVATED;
+  if (name == "biometricEnvironmentChanged") return KEEVA_SYS_EVENT_BIOMETRIC_ENVIRONMENT_CHANGED;
   return std::nullopt;
 }
 

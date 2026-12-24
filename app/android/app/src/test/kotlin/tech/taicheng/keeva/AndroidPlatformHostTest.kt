@@ -324,6 +324,7 @@ class AndroidPlatformHostTest {
         assertEquals(2, AndroidPlatformHost.eventCodeForName("didWake"))
         assertEquals(3, AndroidPlatformHost.eventCodeForName("appActivated"))
         assertEquals(4, AndroidPlatformHost.eventCodeForName("appDeactivated"))
+        assertEquals(5, AndroidPlatformHost.eventCodeForName("biometricEnvironmentChanged"))
         assertNull(AndroidPlatformHost.eventCodeForName("unknown"))
     }
 

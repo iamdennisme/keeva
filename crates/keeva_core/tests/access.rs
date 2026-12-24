@@ -113,7 +113,8 @@ impl Fixture {
     }
     fn open(&self, c: &Core, file: &str, reference: &str, identity: &str) -> String {
         let r = self.selected(c, c.submit_access_at(AccessIntent::OpenFile, 0), reference);
-        self.read(c, r, file, identity);
+        let inspected = self.read(c, r, file, identity);
+        answer_capability(c, &inspected);
         c.access_view().target.unwrap().id
     }
     fn enable_and_lock(&self, c: &Core, id: &str) -> Zeroizing<Vec<u8>> {

@@ -199,7 +199,33 @@ impl Core {
     fn system_event_inner(&self, event: SystemEvent) -> Reply {
         self.with(|s| {
             let mut reply = Reply::default();
-            if matches!(event, SystemEvent::AppActivated | SystemEvent::DidWake) && s.access.started
+            let now_ms = self.clock.monotonic_ms();
+            let phase = s.phase();
+            let close_active = s.close_coordination_active();
+            match event {
+                SystemEvent::AppActivated => {
+                    s.quick
+                        .auto_unlock
+                        .on_app_active(true, phase, close_active, now_ms);
+                }
+                SystemEvent::AppDeactivated => {
+                    s.quick
+                        .auto_unlock
+                        .on_app_active(false, phase, close_active, now_ms);
+                }
+                SystemEvent::DidWake | SystemEvent::BiometricEnvironmentChanged => {
+                    s.quick
+                        .auto_unlock
+                        .on_resume_signal(phase, close_active, now_ms);
+                }
+                SystemEvent::ScreenLocked | SystemEvent::WillSleep => {}
+            }
+            if matches!(
+                event,
+                SystemEvent::AppActivated
+                    | SystemEvent::DidWake
+                    | SystemEvent::BiometricEnvironmentChanged
+            ) && s.access.started
             {
                 s.refresh_capability(&mut reply);
             }

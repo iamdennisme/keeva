@@ -413,6 +413,7 @@ impl Core {
         }
         if !quick
             && mode == SourceMode::Online
+            && s.access.capability_query.is_none()
             && s.access.biometric.is_some()
             && v.identity.is_some()
             && !s.access.invalidated.contains(&v.id)

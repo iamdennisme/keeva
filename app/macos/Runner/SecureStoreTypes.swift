@@ -729,6 +729,7 @@ extension SecureStore {
       switch laError.code {
       case .userCancel, .appCancel, .systemCancel, .userFallback: kind = .cancelled
       case .biometryNotAvailable, .biometryNotEnrolled, .biometryLockout,
+           .biometryDisconnected, .biometryNotPaired,
            .passcodeNotSet, .notInteractive: kind = .unavailable
       default: kind = .failed
       }

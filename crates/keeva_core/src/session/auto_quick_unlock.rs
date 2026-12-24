@@ -30,14 +30,29 @@ pub struct UnlockPresentation {
     pub has_password_draft: bool,
 }
 
-#[derive(Default)]
 pub(in crate::session) struct AutoQuickUnlockState {
     pub(in crate::session) arm: AutoQuickArm,
     pub(in crate::session) visibility: WindowVisibility,
+    pub(in crate::session) app_active: bool,
     pub(in crate::session) suppress_until_ms: Option<u64>,
 }
 
+impl Default for AutoQuickUnlockState {
+    fn default() -> Self {
+        Self {
+            arm: AutoQuickArm::Disarmed,
+            visibility: WindowVisibility::Foreground,
+            app_active: true,
+            suppress_until_ms: None,
+        }
+    }
+}
+
 impl AutoQuickUnlockState {
+    pub(in crate::session) fn is_foreground_active(&self) -> bool {
+        self.visibility == WindowVisibility::Foreground && self.app_active
+    }
+
     pub(in crate::session) fn is_suppressed(&self, now_ms: u64) -> bool {
         self.suppress_until_ms.is_some_and(|until| now_ms < until)
     }
@@ -65,14 +80,14 @@ impl AutoQuickUnlockState {
         self.arm = match reason {
             LockReason::Manual => AutoQuickArm::Disarmed,
             LockReason::ScreenLocked | LockReason::Sleep => {
-                if self.visibility != WindowVisibility::Foreground {
+                if !self.is_foreground_active() {
                     AutoQuickArm::Armed
                 } else {
                     AutoQuickArm::AwaitingResume
                 }
             }
             LockReason::Idle | LockReason::Switched => {
-                if self.visibility != WindowVisibility::Foreground {
+                if !self.is_foreground_active() {
                     AutoQuickArm::Armed
                 } else {
                     AutoQuickArm::Disarmed
@@ -95,16 +110,7 @@ impl AutoQuickUnlockState {
             WindowVisibility::Detached => {
                 self.arm = AutoQuickArm::Disarmed;
             }
-            WindowVisibility::Inactive => {
-                if !is_busy
-                    && !close_active
-                    && !self.is_suppressed(now_ms)
-                    && phase != AccessPhase::Unlocked
-                    && page_unobstructed
-                {
-                    self.arm = AutoQuickArm::Armed;
-                }
-            }
+            WindowVisibility::Inactive => {}
             WindowVisibility::Hidden => {
                 // Keep suppress_until_ms so an immediate bounce within the cooldown window
                 // cannot re-trigger, while a genuine reopen after the window succeeds.
@@ -114,7 +120,8 @@ impl AutoQuickUnlockState {
                 }
             }
             WindowVisibility::Foreground => {
-                if self.arm == AutoQuickArm::AwaitingResume
+                if self.app_active
+                    && self.arm == AutoQuickArm::AwaitingResume
                     && !is_busy
                     && !close_active
                     && !self.is_suppressed(now_ms)
@@ -123,6 +130,37 @@ impl AutoQuickUnlockState {
                     self.arm = AutoQuickArm::Armed;
                 }
             }
+        }
+    }
+
+    pub(in crate::session) fn on_app_active(
+        &mut self,
+        active: bool,
+        phase: AccessPhase,
+        close_active: bool,
+        now_ms: u64,
+    ) {
+        self.app_active = active;
+        if active {
+            self.on_resume_signal(phase, close_active, now_ms);
+        }
+    }
+
+    pub(in crate::session) fn on_resume_signal(
+        &mut self,
+        phase: AccessPhase,
+        close_active: bool,
+        now_ms: u64,
+    ) {
+        let is_busy = matches!(phase, AccessPhase::Unlocking | AccessPhase::Checking);
+        if self.is_foreground_active()
+            && self.arm == AutoQuickArm::AwaitingResume
+            && !is_busy
+            && !close_active
+            && !self.is_suppressed(now_ms)
+            && phase != AccessPhase::Unlocked
+        {
+            self.arm = AutoQuickArm::Armed;
         }
     }
 
@@ -233,7 +271,7 @@ impl Core {
                 }
                 if s.quick.auto_unlock.arm != AutoQuickArm::Armed
                     || s.quick.auto_unlock.is_suppressed(now_ms)
-                    || s.quick.auto_unlock.visibility != WindowVisibility::Foreground
+                    || !s.quick.auto_unlock.is_foreground_active()
                 {
                     return reply;
                 }
@@ -252,13 +290,13 @@ impl Core {
                     s.quick.auto_unlock.disarm();
                     return reply;
                 };
+                let pending_probe = s.access.capability_query.is_some()
+                    || s.quick.sweep.is_some()
+                    || s.quick.startup_unverified.contains_key(&target.id);
+                if pending_probe && target.unavailable_reason.is_none() {
+                    return reply;
+                }
                 if !self.quick_unlock_enabled_for_target(s, &target, true) {
-                    let pending_probe = s.access.capability_query.is_some()
-                        || s.quick.sweep.is_some()
-                        || s.quick.startup_unverified.contains_key(&target.id);
-                    if pending_probe && target.unavailable_reason.is_none() {
-                        return reply;
-                    }
                     s.quick.auto_unlock.disarm();
                     return reply;
                 }
@@ -758,5 +796,358 @@ mod tests {
         assert!(core.access_view().auto_quick_unlock_ready);
         let fg_try = core.try_auto_quick_unlock(ready_presentation());
         assert!(has_interactive_keychain_get(&fg_try, &account).is_some());
+    }
+
+    fn make_synthetic_vault(id: &str, account: &str) -> (RecentVault, QuickUnlock) {
+        let quick = QuickUnlock {
+            requires_password: false,
+            account: account.to_owned(),
+            version: 1,
+        };
+        let vault = RecentVault {
+            id: id.into(),
+            identity: Some(FileIdentity {
+                scope: "test".into(),
+                value: id.into(),
+            }),
+            key_file: None,
+            source: VaultSource::Local {
+                reference: format!("ref-{id}"),
+            },
+            remote_version: None,
+            display_name: Some("Synthetic".into()),
+            file_name: Some("synthetic.kdbx".into()),
+            directory: "/".into(),
+            kdbx_minor: Some(1),
+            kdf: Some(crate::KdfKind::AesKdf),
+            unavailable_reason: None,
+            last_opened_ms: Some(1),
+            read_only: false,
+            quick_unlock: Some(quick.clone()),
+        };
+        (vault, quick)
+    }
+
+    #[test]
+    fn cold_start_restore_keeps_auto_unlock_armed_until_probe_and_sweep_finish() {
+        let clock = TestClock::new(70_000);
+        let dir = tempfile::tempdir().unwrap();
+        let account = "acct-cold-start";
+        let (vault, quick) = make_synthetic_vault("v-cold", account);
+        let recent = RecentVaults::load_with_clock(dir.path().to_owned(), clock.clone()).0;
+        recent.store_entry(vault.clone(), true).unwrap();
+        recent.register(&vault, Some(quick)).unwrap();
+
+        let core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
+        let start_reply = core.start(dir.path().to_owned());
+        let read_token = start_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .expect("cold start reads startup vault");
+        let cap_token = start_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .expect("cold start probes biometric capability");
+        let sweep_token = start_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainList { token } => Some(*token),
+                _ => None,
+            })
+            .expect("cold start sweeps keychain");
+
+        core.report(
+            Outcome::FileRead {
+                token: read_token,
+                result: Ok(FileRead {
+                    bytes: Zeroizing::new(crate::session::tests::fixture()),
+                    identity: vault.identity.clone(),
+                    writable: Some(true),
+                }),
+            },
+            clock.wall_ms(),
+        );
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        core.report(
+            Outcome::BiometricCapability {
+                token: cap_token,
+                method: Some(BiometricMethod::WindowsHello),
+            },
+            clock.wall_ms(),
+        );
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        core.report(
+            Outcome::KeychainListed {
+                token: sweep_token,
+                result: Ok(vec![account.to_owned()]),
+            },
+            clock.wall_ms(),
+        );
+        assert!(core.access_view().auto_quick_unlock_ready);
+
+        let triggered = core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&triggered, account).is_some());
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        // RAM-only platform restart where KeychainList omits the entry must not prompt.
+        let ram_core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
+        let ram_start = ram_core.start(dir.path().to_owned());
+        let ram_read = ram_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        let ram_cap = ram_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        let ram_sweep = ram_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainList { token } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        ram_core.report(
+            Outcome::FileRead {
+                token: ram_read,
+                result: Ok(FileRead {
+                    bytes: Zeroizing::new(crate::session::tests::fixture()),
+                    identity: vault.identity,
+                    writable: Some(true),
+                }),
+            },
+            clock.wall_ms(),
+        );
+        ram_core.report(
+            Outcome::BiometricCapability {
+                token: ram_cap,
+                method: Some(BiometricMethod::TouchId),
+            },
+            clock.wall_ms(),
+        );
+        ram_core.report(
+            Outcome::KeychainListed {
+                token: ram_sweep,
+                result: Ok(vec![]),
+            },
+            clock.wall_ms(),
+        );
+        assert!(!ram_core.access_view().auto_quick_unlock_ready);
+        let ram_try = ram_core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&ram_try, account).is_none());
+    }
+
+    #[test]
+    fn manual_lock_and_cancel_do_not_rearm_on_inactive_focus_bounce() {
+        let clock = TestClock::new(80_000);
+        let (_dir, core, _vault_id, account) = setup_enrolled_locked_core(clock.clone());
+
+        core.with(|s| {
+            let mut reply = Reply::default();
+            core.lock_state(s, &mut reply, LockReason::Manual);
+        });
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        // Ordinary Inactive -> Foreground focus bounce must not re-arm after manual lock.
+        core.report_window_visibility(WindowVisibility::Inactive, true);
+        core.report_window_visibility(WindowVisibility::Foreground, true);
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        assert!(
+            has_interactive_keychain_get(
+                &core.try_auto_quick_unlock(ready_presentation()),
+                &account
+            )
+            .is_none()
+        );
+
+        // Hiding and reopening after cooldown re-arms and prompts once.
+        core.report_window_visibility(WindowVisibility::Hidden, true);
+        clock.advance(AUTO_QUICK_POST_BUSY_COOLDOWN_MS);
+        core.report_window_visibility(WindowVisibility::Foreground, true);
+        assert!(core.access_view().auto_quick_unlock_ready);
+        let first = core.try_auto_quick_unlock(ready_presentation());
+        let token = has_interactive_keychain_get(&first, &account).expect("prompt after reopen");
+
+        // Cancel must not re-arm on Inactive -> Foreground bounce even after cooldown.
+        core.report(
+            Outcome::KeychainRead {
+                token,
+                result: Err(KeychainError::Cancelled),
+            },
+            clock.wall_ms(),
+        );
+        clock.advance(AUTO_QUICK_POST_BUSY_COOLDOWN_MS + 100);
+        core.report_window_visibility(WindowVisibility::Inactive, true);
+        core.report_window_visibility(WindowVisibility::Foreground, true);
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        assert!(
+            has_interactive_keychain_get(
+                &core.try_auto_quick_unlock(ready_presentation()),
+                &account
+            )
+            .is_none()
+        );
+
+        core.report_window_visibility(WindowVisibility::Hidden, true);
+        clock.advance(AUTO_QUICK_POST_BUSY_COOLDOWN_MS);
+        core.report_window_visibility(WindowVisibility::Foreground, true);
+        assert!(core.access_view().auto_quick_unlock_ready);
+    }
+
+    #[test]
+    fn app_deactivated_blocks_auto_unlock_and_app_activated_waits_for_capability_probe() {
+        let clock = TestClock::new(90_000);
+        let (_dir, core, _vault_id, account) = setup_enrolled_locked_core(clock.clone());
+        assert!(core.access_view().auto_quick_unlock_ready);
+
+        // Desktop app deactivated while window visibility stayed Foreground.
+        core.system_event(SystemEvent::AppDeactivated);
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        assert!(
+            has_interactive_keychain_get(
+                &core.try_auto_quick_unlock(ready_presentation()),
+                &account
+            )
+            .is_none()
+        );
+
+        // AppActivated starts a fresh capability probe; do not race ahead with stale cache.
+        let activate_reply = core.system_event(SystemEvent::AppActivated);
+        let cap_token = activate_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .expect("AppActivated refreshes biometric capability");
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        let early = core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&early, &account).is_none());
+
+        core.report(
+            Outcome::BiometricCapability {
+                token: cap_token,
+                method: Some(BiometricMethod::WindowsHello),
+            },
+            clock.wall_ms(),
+        );
+        assert!(core.access_view().auto_quick_unlock_ready);
+        let after_probe = core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&after_probe, &account).is_some());
+    }
+
+    #[test]
+    fn biometric_environment_changed_hides_quick_unlock_when_unavailable_and_restores_without_losing_enrollment()
+     {
+        let clock = TestClock::new(100_000);
+        let (_dir, core, _vault_id, _account) = setup_enrolled_locked_core(clock.clone());
+        assert!(
+            core.access_view()
+                .actions
+                .iter()
+                .any(|a| a.kind == AccessActionKind::QuickUnlock && a.enabled)
+        );
+
+        let lost_reply = core.system_event(SystemEvent::BiometricEnvironmentChanged);
+        let lost_token = lost_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .expect("BiometricEnvironmentChanged refreshes capability");
+        core.report(
+            Outcome::BiometricCapability {
+                token: lost_token,
+                method: None,
+            },
+            clock.wall_ms(),
+        );
+        assert!(core.access_view().biometric.is_none());
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        assert!(
+            !core
+                .access_view()
+                .actions
+                .iter()
+                .any(|a| a.kind == AccessActionKind::QuickUnlock)
+        );
+        assert!(core.settings_projection().quick_unlock_configured);
+
+        let restored_reply = core.system_event(SystemEvent::BiometricEnvironmentChanged);
+        let restored_token = restored_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        core.report(
+            Outcome::BiometricCapability {
+                token: restored_token,
+                method: Some(BiometricMethod::TouchId),
+            },
+            clock.wall_ms(),
+        );
+        assert_eq!(core.access_view().biometric, Some(BiometricMethod::TouchId));
+        assert!(
+            core.access_view()
+                .actions
+                .iter()
+                .any(|a| a.kind == AccessActionKind::QuickUnlock && a.enabled)
+        );
+    }
+
+    #[test]
+    fn keychain_unavailable_clears_biometric_and_refreshes_capability() {
+        let clock = TestClock::new(110_000);
+        let (_dir, core, _vault_id, account) = setup_enrolled_locked_core(clock.clone());
+        let first = core.try_auto_quick_unlock(ready_presentation());
+        let token = has_interactive_keychain_get(&first, &account).expect("initial quick unlock");
+
+        let reply = core.report(
+            Outcome::KeychainRead {
+                token,
+                result: Err(KeychainError::Unavailable),
+            },
+            clock.wall_ms(),
+        );
+        assert!(
+            reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::BiometricCapability { .. }))
+        );
+        assert!(core.access_view().biometric.is_none());
+        assert!(
+            !core
+                .access_view()
+                .actions
+                .iter()
+                .any(|a| a.kind == AccessActionKind::QuickUnlock)
+        );
     }
 }

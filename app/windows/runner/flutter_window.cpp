@@ -239,6 +239,10 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     return 0;
   }
+  if (message == WM_ACTIVATEAPP && app_host_ != nullptr) {
+    app_host_->ReportSystemEvent(wparam != FALSE ? KEEVA_SYS_EVENT_APP_ACTIVATED
+                                                 : KEEVA_SYS_EVENT_APP_DEACTIVATED);
+  }
   LRESULT result = 0;
   if (controller_ != nullptr &&
       FlutterDesktopViewControllerHandleTopLevelWindowProc(
@@ -274,13 +278,6 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
     case WM_ENDSESSION:
       return 0;
-
-    case WM_ACTIVATEAPP:
-      if (app_host_ != nullptr) {
-        app_host_->ReportSystemEvent(wparam != FALSE ? KEEVA_SYS_EVENT_APP_ACTIVATED
-                                                     : KEEVA_SYS_EVENT_APP_DEACTIVATED);
-      }
-      break;
 
     case WM_DROPFILES:
       HandleFileDrop(reinterpret_cast<HDROP>(wparam));

@@ -895,6 +895,7 @@ pub extern "C" fn keeva_host_report_system_event(event_code: u32) {
         2 => SystemEvent::DidWake,
         3 => SystemEvent::AppActivated,
         4 => SystemEvent::AppDeactivated,
+        5 => SystemEvent::BiometricEnvironmentChanged,
         _ => return,
     };
     if let Some(rt) = HostRuntime::global() {

@@ -33,6 +33,7 @@ extern "C" {
 #define KEEVA_SYS_EVENT_DID_WAKE 2
 #define KEEVA_SYS_EVENT_APP_ACTIVATED 3
 #define KEEVA_SYS_EVENT_APP_DEACTIVATED 4
+#define KEEVA_SYS_EVENT_BIOMETRIC_ENVIRONMENT_CHANGED 5
 
 /* Close coordination kind passed to keeva_host_begin_close_coordination. */
 #define KEEVA_CLOSE_KIND_WINDOW 0
