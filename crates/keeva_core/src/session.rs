@@ -64,10 +64,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::connections::{ConnectionKind, ConnectionRecord, ConnectionsStore};
 use crate::diagnostics::{
-    DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTIC_EXPORT_SUGGESTED_NAME, DIAGNOSTICS_DIR_NAME,
-    DiagnosticClearError, DiagnosticEvent, DiagnosticExportError, DiagnosticExportOutcome,
-    DiagnosticLevel, DiagnosticLogger, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
-    DiagnosticStage, DiagnosticStatus, reason_from_file_error, reason_from_keychain_error,
+    DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTIC_EXPORT_SUGGESTED_NAME, DiagnosticClearError,
+    DiagnosticEvent, DiagnosticExportError, DiagnosticExportOutcome, DiagnosticLevel,
+    DiagnosticLogger, DiagnosticOp, DiagnosticOutcome, DiagnosticReason, DiagnosticStage,
+    DiagnosticStatus, reason_from_file_error, reason_from_keychain_error,
 };
 use crate::http::HttpRequest;
 use crate::kdbx::{self, ReadError};
@@ -75,7 +75,7 @@ use crate::recent::{QuickUnlock, RecentVault, RecentVaults};
 use crate::remote::{ConnectionSummary, CoreConfig, RemoteError, WebDavSecret};
 
 pub(in crate::session) struct LocalData {
-    pub(super) directory: PathBuf,
+    pub(super) storage: Arc<dyn AppStorage>,
     pub(super) workspace: workspace::WorkspaceMetadata,
     pub(super) recent: RecentVaults,
     pub(super) recent_corrupt: bool,
@@ -281,21 +281,19 @@ impl Core {
 
     /// 加载应用设置与最近列表。返回 true 表示最近列表损坏、已按空列表处理。
     /// 只第一次调用生效。
-    pub(super) fn load_app_data(&self, app_data_dir: PathBuf) -> bool {
+    pub(super) fn load_app_data(&self, storage: Arc<dyn AppStorage>) -> bool {
         self.local_data
             .get_or_init(|| {
-                let settings = crate::AppSettings::load(app_data_dir.clone());
+                let settings = crate::AppSettings::load(Arc::clone(&storage));
                 let stored = settings.snapshot();
-                self.diagnostics.configure(
-                    app_data_dir.join(DIAGNOSTICS_DIR_NAME),
-                    stored.diagnostic_logging_enabled,
-                );
-                let cache = crate::remote::cache::RemoteCacheStore::load(app_data_dir.clone());
-                let workspace = workspace::WorkspaceMetadata::load(app_data_dir.clone());
+                self.diagnostics
+                    .configure(Arc::clone(&storage), stored.diagnostic_logging_enabled);
+                let cache = crate::remote::cache::RemoteCacheStore::load(Arc::clone(&storage));
+                let workspace = workspace::WorkspaceMetadata::load(Arc::clone(&storage));
                 let (recent, corrupted) =
-                    RecentVaults::load_with_clock(app_data_dir.clone(), Arc::clone(&self.clock));
+                    RecentVaults::load_with_clock(Arc::clone(&storage), Arc::clone(&self.clock));
                 let (connections, connections_corrupt) =
-                    ConnectionsStore::load(app_data_dir.clone());
+                    ConnectionsStore::load(Arc::clone(&storage));
                 self.with(|s| {
                     s.change_idle_timeout(stored.idle_timeout);
                     s.change_clipboard_timeout(stored.clipboard_timeout);
@@ -305,7 +303,7 @@ impl Core {
                         .map(str::to_owned);
                 });
                 LocalData {
-                    directory: app_data_dir,
+                    storage,
                     workspace,
                     recent,
                     settings,

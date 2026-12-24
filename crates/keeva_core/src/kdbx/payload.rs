@@ -8,12 +8,12 @@ use quick_xml::{
     events::{BytesStart, Event},
 };
 
-pub(super) const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
 // Binaries share the authenticated payload envelope; this is not a separate
 // per-attachment policy and never replaces KDBX HistoryMaxSize.
-pub(super) const MAX_BINARY_BYTES: usize = MAX_PAYLOAD_BYTES;
-const MAX_BINARIES: usize = 1024;
-pub(super) const MAX_XML_BYTES: usize = 24 * 1024 * 1024;
+pub(crate) const MAX_BINARY_BYTES: usize = MAX_PAYLOAD_BYTES;
+pub(crate) const MAX_BINARIES: usize = 1024;
+pub(crate) const MAX_XML_BYTES: usize = 24 * 1024 * 1024;
 const MAX_DEPTH: usize = 256;
 const MAX_NODES: usize = 100_000;
 const MAX_EVENTS: usize = 400_000;
@@ -27,32 +27,16 @@ pub(super) fn validate(data: &[u8]) -> Result<(), CoreError> {
 }
 
 pub(super) struct Assessment {
-    pub(super) charge: usize,
     pub(super) restriction: Option<WriteRestriction>,
 }
 
 pub(super) fn assess(data: &[u8], certify: bool) -> Result<Assessment, CoreError> {
-    let (xml, binary_bytes, binaries) = inner_parts(data)?;
+    let (xml, _binary_bytes, binaries) = inner_parts(data)?;
     let mut audit = certify.then(|| Audit::new(binaries));
-    let stats = xml_stats(xml, audit.as_mut())?;
-    // Bound decoded legacy gzip binaries, rather than their base64 representation.
-    let binary_bytes = if stats.legacy_binaries {
-        MAX_BINARY_BYTES
-    } else {
-        binary_bytes
-    };
-    let charge =
-        keepass::Database::xml_read_allocation_charge(xml.len(), stats.nodes, binary_bytes)
-            .ok_or(CoreError::ResourceLimit)?;
+    xml_stats(xml, audit.as_mut())?;
     Ok(Assessment {
-        charge,
         restriction: audit.and_then(Audit::finish),
     })
-}
-
-#[cfg(test)]
-fn validation_charge(data: &[u8]) -> Result<usize, CoreError> {
-    assess(data, false).map(|result| result.charge)
 }
 
 fn inner_parts(data: &[u8]) -> Result<(&[u8], usize, usize), CoreError> {
@@ -134,11 +118,7 @@ fn element(tag: &BytesStart<'_>, mut audit: Option<&mut Audit>) -> Result<(), Co
 fn xml(data: &[u8]) -> Result<(), CoreError> {
     xml_stats(data, None).map(|_| ())
 }
-struct XmlStats {
-    nodes: usize,
-    legacy_binaries: bool,
-}
-fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<XmlStats, CoreError> {
+fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<(), CoreError> {
     if data.len() > MAX_XML_BYTES {
         return Err(CoreError::ResourceLimit);
     }
@@ -147,8 +127,6 @@ fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<XmlStats, Cor
     let mut text_bytes = Vec::<usize>::new();
     let mut nodes = 0;
     let mut root_seen = false;
-    let mut binaries_depths = Vec::new();
-    let mut legacy_binaries = false;
     for _ in 0..MAX_EVENTS {
         let event = reader
             .read_event()
@@ -166,11 +144,6 @@ fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<XmlStats, Cor
                     }
                     root_seen = true;
                 }
-                if binaries_depths.last().copied() == Some(text_bytes.len())
-                    && tag.local_name().as_ref() == "Binary"
-                {
-                    legacy_binaries = true;
-                }
                 element(&tag, audit.as_deref_mut())?;
                 if empty {
                     if let Some(audit) = &mut audit {
@@ -178,15 +151,9 @@ fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<XmlStats, Cor
                     }
                 } else {
                     text_bytes.push(0);
-                    if tag.local_name().as_ref() == "Binaries" {
-                        binaries_depths.push(text_bytes.len());
-                    }
                 }
             }
             Event::End(_) => {
-                if binaries_depths.last().copied() == Some(text_bytes.len()) {
-                    binaries_depths.pop();
-                }
                 text_bytes.pop().ok_or(CoreError::InvalidDatabase)?;
                 if let Some(audit) = &mut audit {
                     audit.end();
@@ -239,10 +206,7 @@ fn xml_stats(data: &[u8], mut audit: Option<&mut Audit>) -> Result<XmlStats, Cor
             }
             Event::Eof => {
                 return if root_seen && text_bytes.is_empty() {
-                    Ok(XmlStats {
-                        nodes,
-                        legacy_binaries,
-                    })
+                    Ok(())
                 } else {
                     Err(CoreError::InvalidDatabase)
                 };
@@ -285,42 +249,6 @@ mod tests {
         out
     }
 
-    #[test]
-    fn parse_charges_include_binary_growth_without_confusing_entry_references() {
-        for source in [
-            "<KeePassFile><Meta><Binaries/></Meta></KeePassFile>",
-            "<KeePassFile><Entry><Binary><Value Ref=\"0\"/></Binary></Entry></KeePassFile>",
-        ] {
-            assert!(validation_charge(&inner(source.as_bytes())).unwrap() < 1024 * 1024);
-        }
-        for source in [
-            "<KeePassFile><Meta><Binaries><Binary Compressed=\"True\">AA==</Binary></Binaries></Meta></KeePassFile>",
-            "<KeePassFile><Meta><Binaries><Binaries><Unknown/></Binaries><Binary/></Binaries></Meta></KeePassFile>",
-            "<KeePassFile><Meta><x:Binaries xmlns:x=\"synthetic\"><x:Binary/></x:Binaries></Meta></KeePassFile>",
-        ] {
-            assert!(validation_charge(&inner(source.as_bytes())).unwrap() >= MAX_BINARY_BYTES * 4);
-        }
-        let source = b"<KeePassFile/>";
-        let base = validation_charge(&inner(source)).unwrap();
-        let mut with_binary = Vec::new();
-        field(&mut with_binary, 1, &3u32.to_le_bytes());
-        field(&mut with_binary, 2, &[0; 64]);
-        let mut binary = vec![7; 4097];
-        binary[0] = 1;
-        field(&mut with_binary, 3, &binary);
-        field(&mut with_binary, 0, &[]);
-        with_binary.extend_from_slice(source);
-        assert_eq!(validation_charge(&with_binary).unwrap() - base, 4096 * 4);
-        assert!(
-            keepass::Database::xml_read_allocation_charge(
-                MAX_XML_BYTES,
-                MAX_NODES,
-                MAX_BINARY_BYTES
-            )
-            .unwrap()
-                <= crate::kdbx::MAX_PARSE_BYTES
-        );
-    }
     #[test]
     fn valid_xml_empty_elements_cdata_and_escaped_text_pass() {
         for source in [

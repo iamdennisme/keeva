@@ -390,7 +390,9 @@ mod tests {
         db.save(&mut bytes, DatabaseKey::new().with_password("synthetic-pw"))
             .unwrap();
         let dir = tempfile::tempdir().unwrap();
-        local.start(dir.path().to_owned());
+        local.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
         let pick = local.submit_access_at(AccessIntent::OpenFile, 1);
         let keeva_core::Effect::PickOpenFile { token, .. } = pick.effects[0] else {
             panic!("expected pick effect");

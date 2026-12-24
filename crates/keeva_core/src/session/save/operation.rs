@@ -203,31 +203,25 @@ impl Core {
                 encrypted,
             )?);
         }
-        let (factors, resident_charge) = self.with(|state| {
+        let factors = self.with(|state| {
             let vault = save_workspace(state, session)?;
             if !operation.is_current(vault) {
                 return Err(Error::Stale);
             }
-            let resident_charge = vault
-                .database
-                .heap_allocation_charge()
-                .ok_or(Error::Limit)?;
-            Ok((source_factors(vault, observed)?, resident_charge))
+            source_factors(vault, observed)
         })?;
         if let Operation::Credentials(credentials) = operation {
             return credentials.prepare(
                 encrypted,
                 factors.key_file.as_ref(),
                 factors.kdf_key.as_ref(),
-                resident_charge,
             );
         }
-        let source = CertifiedSource::open_cached_with_resident_charge(
+        let source = CertifiedSource::open_cached(
             encrypted,
             &factors.digest,
             factors.key_file.as_ref().map(|file| file.as_str()),
             factors.kdf_key.as_ref(),
-            resident_charge,
         )
         .map_err(write_error)?;
         drop(factors);

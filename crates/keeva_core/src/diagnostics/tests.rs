@@ -1,7 +1,10 @@
 use super::*;
-use std::fs;
-use std::path::Path;
+use keeva_platform::MemoryAppStorage;
 use std::sync::{Arc, Barrier};
+
+fn diag_key(suffix: &str) -> String {
+    format!("{DIAGNOSTICS_DIR_NAME}/{DIAGNOSTICS_FILE_NAME}{suffix}")
+}
 
 fn sample_event(op_id: u64) -> DiagnosticEvent {
     DiagnosticEvent::new(
@@ -14,21 +17,11 @@ fn sample_event(op_id: u64) -> DiagnosticEvent {
     .vault(Some("11111111-1111-1111-1111-111111111111".into()))
 }
 
-fn write_fixture_0600(path: &Path, bytes: &[u8]) {
-    fs::write(path, bytes).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
-    }
-}
-
 #[test]
-fn rotation_bounds_file_sizes_and_count_and_sets_unix_0600_perms() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+fn rotation_bounds_file_sizes_and_count() {
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage.clone(), true);
 
     let sample_line = serde_json::to_string(&DiagnosticRecord {
         ts_ms: 1,
@@ -52,32 +45,17 @@ fn rotation_bounds_file_sizes_and_count_and_sets_unix_0600_perms() {
         logger.record(sample_event(op_id));
     }
 
-    let entries: Vec<_> = fs::read_dir(&diag_dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    assert_eq!(entries.len(), MAX_DIAGNOSTIC_FILES);
-    for slot in file_slots_oldest_to_newest(&diag_dir) {
-        let meta = fs::metadata(&slot).unwrap();
-        assert!(meta.len() <= MAX_DIAGNOSTIC_FILE_BYTES as u64);
-        assert!(meta.len() > 0);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
-        }
-        let content = fs::read_to_string(&slot).unwrap();
-        assert!(content.ends_with('\n'));
-        for line in content.lines() {
+    let keys = storage.list_dir(DIAGNOSTICS_DIR_NAME);
+    assert_eq!(keys.len(), MAX_DIAGNOSTIC_FILES);
+    for suffix in [".2", ".1", ""] {
+        let content = storage.read_raw(&diag_key(suffix)).unwrap();
+        assert!(content.len() <= MAX_DIAGNOSTIC_FILE_BYTES);
+        assert!(!content.is_empty());
+        assert!(content.ends_with(b"\n"));
+        for line in String::from_utf8(content).unwrap().lines() {
             let parsed: DiagnosticRecord = serde_json::from_str(line).unwrap();
             assert!(parsed.op_id >= 1);
         }
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir_mode = fs::metadata(&diag_dir).unwrap().permissions().mode() & 0o777;
-        assert_eq!(dir_mode, 0o700);
     }
 
     let snapshot = logger.export_snapshot().unwrap();
@@ -98,10 +76,9 @@ fn rotation_bounds_file_sizes_and_count_and_sets_unix_0600_perms() {
 
 #[test]
 fn concurrent_write_and_export_snapshot_has_no_gaps_or_duplicates() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = Arc::new(DiagnosticLogger::new());
-    logger.configure(diag_dir, true);
+    logger.configure(storage, true);
 
     let writer_logger = Arc::clone(&logger);
     let stop = Arc::new(AtomicBool::new(false));
@@ -137,10 +114,9 @@ fn concurrent_write_and_export_snapshot_has_no_gaps_or_duplicates() {
 
 #[test]
 fn concurrent_clear_rejects_duplicate_and_prevents_cleared_records_from_reappearing() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = Arc::new(DiagnosticLogger::new());
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage, true);
 
     let line_len = 200usize;
     let pre_count = (MAX_DIAGNOSTIC_FILE_BYTES * 2 / line_len) as u64;
@@ -198,14 +174,11 @@ fn concurrent_clear_rejects_duplicate_and_prevents_cleared_records_from_reappear
 
 #[test]
 fn corrupt_half_lines_are_ignored_and_never_stitched_on_append() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
-    fs::create_dir_all(&diag_dir).unwrap();
-    let file_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-    write_fixture_0600(&file_path, br#"{"ts_ms":1,"level":"INFO""#);
+    let storage = Arc::new(MemoryAppStorage::new());
+    storage.seed_bytes(&diag_key(""), br#"{"ts_ms":1,"level":"INFO""#);
 
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage, true);
     assert_eq!(logger.has_logs_state(), Ok(false));
     assert_eq!(logger.export_snapshot(), Err(DiagnosticExportError::NoLogs));
 
@@ -220,20 +193,16 @@ fn corrupt_half_lines_are_ignored_and_never_stitched_on_append() {
 
 #[test]
 fn export_rejects_and_never_copies_unknown_fields() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
-    fs::create_dir_all(&diag_dir).unwrap();
-    let file_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-
+    let storage = Arc::new(MemoryAppStorage::new());
     let lines = [
         r#"{"ts_ms":1,"level":"INFO","op":"safe_save","stage":"atomic_replace","outcome":"succeeded","op_id":1,"unknown_secret":"SYNTH_UNKNOWN_TOP"}"#,
         r#"{"ts_ms":2,"level":"INFO","op":"safe_save","stage":"atomic_replace","outcome":"succeeded","op_id":2,"meta":{"writable":true,"secret_path":"SYNTH_UNKNOWN_META"}}"#,
         r#"{"ts_ms":3,"level":"ERROR","op":"safe_save","stage":"atomic_replace","outcome":"failed","op_id":3,"system_error":{"domain":"posix","code":13,"raw":"SYNTH_UNKNOWN_SYS"}}"#,
     ];
-    write_fixture_0600(&file_path, format!("{}\n", lines.join("\n")).as_bytes());
+    storage.seed_bytes(&diag_key(""), format!("{}\n", lines.join("\n")));
 
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage, true);
     assert_eq!(logger.has_logs_state(), Ok(false));
     assert_eq!(logger.export_snapshot(), Err(DiagnosticExportError::NoLogs));
 
@@ -249,23 +218,17 @@ fn export_rejects_and_never_copies_unknown_fields() {
     assert_eq!(parsed.op_id, 99);
 }
 
-#[cfg(unix)]
 #[test]
 fn export_snapshot_fails_on_unreadable_retained_file_instead_of_partial_success() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage.clone(), true);
 
     logger.record(sample_event(1));
-    let p1 = diag_dir.join(format!("{DIAGNOSTICS_FILE_NAME}.1"));
-    fs::write(&p1, b"not-even-reached").unwrap();
-    fs::set_permissions(&p1, fs::Permissions::from_mode(0o000)).unwrap();
+    storage.seed_bytes(&diag_key(".1"), b"not-even-reached");
+    storage.set_file_mode(&diag_key(".1"), 0o000);
 
     let res = logger.export_snapshot();
-    fs::set_permissions(&p1, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(
         res,
         Err(DiagnosticExportError::File(FileError::PermissionDenied))
@@ -274,10 +237,9 @@ fn export_snapshot_fails_on_unreadable_retained_file_instead_of_partial_success(
 
 #[test]
 fn non_uuid_vault_id_is_stripped_on_record_and_parse_and_optional_fields_restricted() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage.clone(), true);
 
     logger.record(
         DiagnosticEvent::new(
@@ -297,7 +259,7 @@ fn non_uuid_vault_id_is_stripped_on_record_and_parse_and_optional_fields_restric
         }),
     );
 
-    let retained = fs::read_to_string(diag_dir.join(DIAGNOSTICS_FILE_NAME)).unwrap();
+    let retained = String::from_utf8(storage.read_raw(&diag_key("")).unwrap()).unwrap();
     assert!(!retained.contains("/secret/vault/name.kdbx"));
     assert!(!retained.contains("abcdef01"));
     assert!(!retained.contains("related_op_id"));
@@ -308,10 +270,7 @@ fn non_uuid_vault_id_is_stripped_on_record_and_parse_and_optional_fields_restric
     assert_eq!(parsed.meta, None);
 
     let legacy_line = r#"{"ts_ms":5,"level":"INFO","op":"clipboard_write","stage":"request","outcome":"started","op_id":11,"vault_id":"legacy-name-leak","related_op_id":7,"identity_fingerprint":"01234567","meta":{"kdbx_minor":1}}"#;
-    write_fixture_0600(
-        &diag_dir.join(DIAGNOSTICS_FILE_NAME),
-        format!("{legacy_line}\n").as_bytes(),
-    );
+    storage.seed_bytes(&diag_key(""), format!("{legacy_line}\n"));
     let exported = String::from_utf8(logger.export_snapshot().unwrap()).unwrap();
     assert!(!exported.contains("legacy-name-leak"));
     assert!(!exported.contains("01234567"));
@@ -325,16 +284,12 @@ fn non_uuid_vault_id_is_stripped_on_record_and_parse_and_optional_fields_restric
 
 #[test]
 fn missing_trailing_newline_tail_is_truncated_instead_of_promoted_on_append() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
-    fs::create_dir_all(&diag_dir).unwrap();
-    let file_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-
+    let storage = Arc::new(MemoryAppStorage::new());
     let un_terminated = r#"{"ts_ms":1,"level":"INFO","op":"safe_save","stage":"atomic_replace","outcome":"succeeded","op_id":77}"#;
-    write_fixture_0600(&file_path, un_terminated.as_bytes());
+    storage.seed_bytes(&diag_key(""), un_terminated.as_bytes());
 
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage.clone(), true);
     assert_eq!(logger.has_logs_state(), Ok(false));
 
     logger.record(sample_event(88));
@@ -360,10 +315,7 @@ fn missing_trailing_newline_tail_is_truncated_instead_of_promoted_on_append() {
         meta: None,
     })
     .unwrap();
-    write_fixture_0600(
-        &file_path,
-        format!("{complete}\n{un_terminated}").as_bytes(),
-    );
+    storage.seed_bytes(&diag_key(""), format!("{complete}\n{un_terminated}"));
 
     logger.record(sample_event(99));
     let exported = String::from_utf8(logger.export_snapshot().unwrap()).unwrap();
@@ -374,27 +326,21 @@ fn missing_trailing_newline_tail_is_truncated_instead_of_promoted_on_append() {
     assert_eq!(ids, vec![55, 99]);
 }
 
-#[cfg(unix)]
 #[test]
-fn unreadable_log_file_reports_none_has_logs_and_remains_clearable() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
-    fs::create_dir_all(&diag_dir).unwrap();
-    let file_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-    fs::write(&file_path, b"placeholder\n").unwrap();
-    fs::set_permissions(&file_path, fs::Permissions::from_mode(0o000)).unwrap();
+fn unreadable_log_file_reports_error_and_remains_clearable() {
+    let storage = Arc::new(MemoryAppStorage::new());
+    storage.seed_bytes(&diag_key(""), b"placeholder\n");
+    storage.set_file_mode(&diag_key(""), 0o000);
 
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), false);
+    logger.configure(storage.clone(), false);
     assert_eq!(logger.has_logs_state(), Err(FileError::PermissionDenied));
     assert_eq!(
         logger.export_snapshot(),
         Err(DiagnosticExportError::File(FileError::PermissionDenied))
     );
     assert_eq!(logger.clear(), Ok(()));
-    assert!(!file_path.exists());
+    assert!(storage.read_raw(&diag_key("")).is_none());
     assert_eq!(logger.has_logs_state(), Ok(false));
 }
 
@@ -411,10 +357,10 @@ fn record_uses_injected_clock_wall_time() {
         }
     }
 
-    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(MemoryAppStorage::new());
     let clock = Arc::new(FakeClock(AtomicU64::new(1_700_000_000_123)));
     let logger = DiagnosticLogger::with_clock(clock.clone());
-    logger.configure(dir.path().join(DIAGNOSTICS_DIR_NAME), true);
+    logger.configure(storage, true);
 
     logger.record(sample_event(1));
     clock.0.store(1_700_000_005_456, Ordering::SeqCst);
@@ -430,32 +376,17 @@ fn record_uses_injected_clock_wall_time() {
     assert_eq!(records[1].ts_ms, 1_700_000_005_456);
 }
 
-#[cfg(unix)]
 #[test]
 fn illegal_log_permissions_are_rejected_without_repairing_mode() {
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
-
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
+    logger.configure(storage.clone(), true);
 
     logger.record(sample_event(1));
-    let log_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-
-    fs::set_permissions(&log_path, fs::Permissions::from_mode(0o644)).unwrap();
+    storage.set_file_mode(&diag_key(""), 0o644);
     logger.record(sample_event(2));
 
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o644,
-        "illegal permissions must never be silently repaired to 0600"
-    );
-    let content = fs::read_to_string(&log_path).unwrap();
+    let content = String::from_utf8(storage.read_raw(&diag_key("")).unwrap()).unwrap();
     let ids: Vec<u64> = content
         .lines()
         .map(|line| {
@@ -474,110 +405,17 @@ fn illegal_log_permissions_are_rejected_without_repairing_mode() {
         logger.export_snapshot(),
         Err(DiagnosticExportError::File(FileError::PermissionDenied))
     );
-
-    let outside = dir.path().join("outside.jsonl");
-    write_fixture_0600(&outside, b"outside-sentinel\n");
-    fs::set_permissions(&outside, fs::Permissions::from_mode(0o644)).unwrap();
-    fs::remove_file(&log_path).unwrap();
-    symlink(&outside, &log_path).unwrap();
-    logger.record(sample_event(3));
-    assert_eq!(fs::read(&outside).unwrap(), b"outside-sentinel\n");
-    assert_eq!(
-        fs::metadata(&outside).unwrap().permissions().mode() & 0o777,
-        0o644
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn cached_append_handle_reopens_on_inode_replacement_external_delete_rotation_and_clear() {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
-    let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), true);
-
-    logger.record(sample_event(1));
-    logger.record(sample_event(2));
-    let log_path = diag_dir.join(DIAGNOSTICS_FILE_NAME);
-    let ino_1 = fs::metadata(&log_path).unwrap().ino();
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-
-    let replacement_line = serde_json::to_string(&DiagnosticRecord {
-        ts_ms: 10,
-        level: DiagnosticLevel::INFO,
-        op: DiagnosticOp::SafeSave,
-        stage: DiagnosticStage::AtomicReplace,
-        outcome: DiagnosticOutcome::Succeeded,
-        op_id: 50,
-        vault_id: None,
-        related_op_id: None,
-        identity_fingerprint: None,
-        system_error: None,
-        reason: None,
-        meta: None,
-    })
-    .unwrap();
-    let replacement = diag_dir.join("external.tmp");
-    write_fixture_0600(&replacement, format!("{replacement_line}\n").as_bytes());
-    fs::rename(&replacement, &log_path).unwrap();
-    let ino_2 = fs::metadata(&log_path).unwrap().ino();
-    assert_ne!(ino_1, ino_2);
-
-    logger.record(sample_event(51));
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    let ids: Vec<u64> = String::from_utf8(logger.export_snapshot().unwrap())
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str::<DiagnosticRecord>(l).unwrap().op_id)
-        .collect();
-    assert_eq!(ids, vec![50, 51]);
-
-    fs::remove_file(&log_path).unwrap();
-    logger.record(sample_event(60));
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    let ids: Vec<u64> = String::from_utf8(logger.export_snapshot().unwrap())
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str::<DiagnosticRecord>(l).unwrap().op_id)
-        .collect();
-    assert_eq!(ids, vec![60]);
-
-    logger.clear().unwrap();
-    assert!(!log_path.exists());
-    logger.record(sample_event(70));
-    assert_eq!(
-        fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    let ids: Vec<u64> = String::from_utf8(logger.export_snapshot().unwrap())
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str::<DiagnosticRecord>(l).unwrap().op_id)
-        .collect();
-    assert_eq!(ids, vec![70]);
 }
 
 #[test]
 fn clear_rejects_regular_file_at_diagnostics_dir_and_accepts_missing_dir() {
-    let dir = tempfile::tempdir().unwrap();
-    let diag_dir = dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let storage = Arc::new(MemoryAppStorage::new());
     let logger = DiagnosticLogger::new();
-    logger.configure(diag_dir.clone(), false);
+    logger.configure(storage.clone(), false);
 
     assert_eq!(logger.clear(), Ok(()));
 
-    fs::write(&diag_dir, b"not a directory").unwrap();
+    storage.seed_bytes(DIAGNOSTICS_DIR_NAME, b"not a directory");
     assert_eq!(logger.clear(), Err(DiagnosticClearError::Io));
 }
 

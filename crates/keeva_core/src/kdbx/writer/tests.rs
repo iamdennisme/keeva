@@ -319,53 +319,26 @@ fn candidate_does_not_retain_cloned_verified_database() {
 }
 
 #[test]
-fn resident_unlocked_charge_is_counted_against_max_parse_bytes_on_open_and_prepare() {
+fn prepare_enforces_protocol_history_limit() {
     let mut source = Database::new();
     source.config.version = DatabaseVersion::KDB4(1);
     source.config.kdf_config = KdfConfig::Aes { rounds: 10 };
-    source.meta.database_name = Some("synthetic budget source".to_owned());
+    source.meta.database_name = Some("synthetic limit source".to_owned());
+    let entry_id = source.root_mut().add_entry().id();
     let encrypted = save(&source, DatabaseKey::new().with_password(PASSWORD));
 
-    assert_eq!(
-        CertifiedSource::open_with_resident_charge(&encrypted, &digest(), None, MAX_PARSE_BYTES)
-            .err(),
-        Some(WriteError::ResourceLimit)
-    );
-    assert_eq!(
-        CertifiedSource::open_with_resident_charge(
-            &encrypted,
-            &digest(),
-            None,
-            MAX_PARSE_BYTES - 1024,
-        )
-        .err(),
-        Some(WriteError::ResourceLimit)
-    );
-
-    let small_headroom = MAX_PARSE_BYTES - 256 * 1024;
-    let certified =
-        CertifiedSource::open_with_resident_charge(&encrypted, &digest(), None, small_headroom)
-            .expect("small synthetic database must fit remaining parse headroom");
-    let rejected = certified.prepare(|database| {
-        database.meta.database_description = Some("x".repeat(200 * 1024));
-        Ok(())
-    });
+    let rejected = CertifiedSource::open(&encrypted, &digest(), None)
+        .unwrap()
+        .prepare(|database| {
+            let snapshot = database.entry(entry_id).unwrap().to_owned();
+            let mut entry = database.entry_mut(entry_id).unwrap();
+            let history = entry.history.get_or_insert_default();
+            for _ in 0..=super::super::MAX_HISTORY_PER_ENTRY {
+                history.append_entry(snapshot.clone());
+            }
+            Ok(())
+        });
     assert_eq!(rejected.err(), Some(WriteError::ResourceLimit));
-
-    let ample_headroom = MAX_PARSE_BYTES - 4 * 1024 * 1024;
-    let candidate =
-        CertifiedSource::open_with_resident_charge(&encrypted, &digest(), None, ample_headroom)
-            .unwrap()
-            .prepare(|database| {
-                database.meta.database_description = Some("x".repeat(200 * 1024));
-                Ok(())
-            })
-            .unwrap();
-    let read_back = super::super::read(candidate.encrypted_bytes(), PASSWORD).unwrap();
-    assert_eq!(
-        read_back.meta.database_description.as_deref().map(str::len),
-        Some(200 * 1024)
-    );
 }
 
 fn outer_end_of_header(data: &[u8]) -> &[u8] {

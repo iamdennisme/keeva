@@ -126,7 +126,9 @@ fn unlocked_web_totp_fixture() -> (Fixture, String, String) {
     drive(
         &fixture.core,
         &mut fixture.platform,
-        fixture.core.start(fixture.dir.path().into()),
+        fixture
+            .core
+            .start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new())),
         NOW,
     );
     fixture.platform.set_next_open(Some(WEB_TOTP_VAULT));

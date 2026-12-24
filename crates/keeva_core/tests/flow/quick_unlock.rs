@@ -29,7 +29,7 @@ fn failed_delete(effect: &Effect) -> Option<Outcome> {
 
 fn restart_with_fault(f: &mut Fixture, fault: impl FnMut(&Effect) -> Option<Outcome>) {
     f.core = keeva_core::Core::new();
-    let reply = f.core.start(f.dir.path().into());
+    let reply = f.core.start(crate::support::dir_storage(f.dir.path()));
     support::drive_with(&f.core, &mut f.platform, reply, 0, fault);
 }
 

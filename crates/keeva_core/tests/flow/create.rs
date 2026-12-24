@@ -1018,7 +1018,7 @@ fn remote_creation_with_and_without_local_key_uploads_only_authenticated_kdbx() 
                 }
             };
             assert!(
-                RemoteCacheStore::load(fixture.dir.path().to_owned())
+                RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
                     .read_verified(&target.id, &source)
                     .is_some(),
                 "creation must persist the authenticated ciphertext cache before publishing success"

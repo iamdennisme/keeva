@@ -25,7 +25,7 @@ impl<'a> TempVaultHost<'a> {
     pub fn new(files: &'a KeePassXc) -> Self {
         let data = tempfile::tempdir().expect("create temporary Core directory");
         let core = Core::new();
-        let start = core.start(data.path().into());
+        let start = core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         let mut host = Self {
             core,
             files,

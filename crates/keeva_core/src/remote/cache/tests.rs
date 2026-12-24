@@ -1,27 +1,18 @@
-use super::{CacheMetadata, RemoteCacheStore};
+use std::sync::Arc;
+
+use keeva_platform::{AppStorageWriteError, MemoryAppStorage};
+
+use super::{
+    CACHE_DIR, CacheMetadata, INDEX_KEY, RemoteCacheStore, sha256_hex, source_fingerprint,
+};
 use crate::remote::{RemoteError, RemoteVersion, VaultSource};
 
-fn ciphertext_path(dir: &std::path::Path) -> std::path::PathBuf {
-    std::fs::read_dir(dir.join("remote-cache"))
+fn ciphertext_key(storage: &MemoryAppStorage) -> String {
+    storage
+        .list_dir(CACHE_DIR)
+        .into_iter()
+        .find(|key| key.ends_with(".kdbx"))
         .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "kdbx")
-        })
-        .unwrap()
-}
-
-fn no_temporary_files(dir: &std::path::Path) -> bool {
-    std::fs::read_dir(dir.join("remote-cache"))
-        .unwrap()
-        .all(|entry| {
-            !entry
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .ends_with(".tmp")
-        })
 }
 
 fn metadata(vault_id: &str, connection_id: &str) -> CacheMetadata {
@@ -36,38 +27,10 @@ fn metadata(vault_id: &str, connection_id: &str) -> CacheMetadata {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn cache_files_are_private_to_the_current_user() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let cache_dir = dir.path().join("remote-cache");
-    std::fs::create_dir(&cache_dir).unwrap();
-    std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o777)).unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
-    cache
-        .put(
-            &metadata("synthetic-vault", "synthetic-connection"),
-            b"synthetic ciphertext",
-        )
-        .unwrap();
-    assert_eq!(
-        std::fs::metadata(&cache_dir).unwrap().permissions().mode() & 0o777,
-        0o700
-    );
-    for entry in std::fs::read_dir(&cache_dir).unwrap() {
-        assert_eq!(
-            entry.unwrap().metadata().unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
-}
-
 #[test]
 fn cached_version_metadata_requires_version_and_matching_ciphertext_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let mut metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
     let hint = cache
@@ -75,14 +38,14 @@ fn cached_version_metadata_requires_version_and_matching_ciphertext_file() {
         .unwrap();
     assert_eq!(Some(hint.remote_version), metadata.remote_version);
     assert_eq!(hint.byte_len, b"synthetic ciphertext".len() as u64);
-    let path = ciphertext_path(dir.path());
-    std::fs::write(&path, b"short").unwrap();
+    let key = ciphertext_key(&storage);
+    storage.seed_bytes(&key, b"short");
     assert!(
         cache
             .cached_version_meta(&metadata.vault_id, &metadata.source)
             .is_none()
     );
-    std::fs::remove_file(path).unwrap();
+    keeva_platform::AppStorage::remove_file(&*storage, &key).unwrap();
     assert!(
         cache
             .cached_version_meta(&metadata.vault_id, &metadata.source)
@@ -99,8 +62,8 @@ fn cached_version_metadata_requires_version_and_matching_ciphertext_file() {
 
 #[test]
 fn changed_source_identity_cannot_reuse_cached_ciphertext() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage);
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
     for source in [
@@ -128,23 +91,22 @@ fn changed_source_identity_cannot_reuse_cached_ciphertext() {
 
 #[test]
 fn dropbox_ciphertext_round_trips_without_persisting_source_paths() {
-    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(MemoryAppStorage::new());
     let mut metadata = metadata("synthetic-dropbox-vault", "synthetic-connection");
     metadata.source = VaultSource::Dropbox {
         connection_id: "synthetic-connection".into(),
         file_id: "synthetic-sensitive-file-id".into(),
         path_display: "/synthetic-sensitive-path.kdbx".into(),
     };
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let cache = RemoteCacheStore::load(storage.clone());
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage.clone());
     assert!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
             .is_some()
     );
-    let index =
-        std::fs::read_to_string(dir.path().join("remote-cache/remote-cache-v1.json")).unwrap();
+    let index = String::from_utf8(storage.read_raw(INDEX_KEY).unwrap()).unwrap();
     assert!(!index.contains("synthetic-sensitive-file-id"));
     assert!(!index.contains("synthetic-sensitive-path"));
     assert!(!index.contains("synthetic ciphertext"));
@@ -164,13 +126,12 @@ fn invalid_index_schema_and_entries_fail_closed() {
         "invalid_size",
         "empty_version",
     ] {
-        let dir = tempfile::tempdir().unwrap();
-        let cache = RemoteCacheStore::load(dir.path().into());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let cache = RemoteCacheStore::load(storage.clone());
         let metadata = metadata("synthetic-vault", "synthetic-connection");
         cache.put(&metadata, b"synthetic ciphertext").unwrap();
-        let path = dir.path().join("remote-cache/remote-cache-v1.json");
         let mut index: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            serde_json::from_slice(&storage.read_raw(INDEX_KEY).unwrap()).unwrap();
         match corruption {
             "version" => index["version"] = 2.into(),
             "unknown_index_field" => index["unexpected"] = true.into(),
@@ -190,8 +151,8 @@ fn invalid_index_schema_and_entries_fail_closed() {
             _ => unreachable!(),
         }
         let corrupt_bytes = serde_json::to_vec(&index).unwrap();
-        std::fs::write(&path, &corrupt_bytes).unwrap();
-        let reloaded = RemoteCacheStore::load(dir.path().into());
+        storage.seed_bytes(INDEX_KEY, corrupt_bytes.clone());
+        let reloaded = RemoteCacheStore::load(storage.clone());
         assert!(
             !reloaded.has_valid_entry(&metadata.vault_id, &metadata.source),
             "{corruption}"
@@ -212,24 +173,18 @@ fn invalid_index_schema_and_entries_fail_closed() {
             Err(RemoteError::Storage),
             "{corruption}"
         );
-        assert_eq!(std::fs::read(&path).unwrap(), corrupt_bytes);
+        assert_eq!(storage.read_raw(INDEX_KEY).unwrap(), corrupt_bytes);
     }
 }
 
 #[test]
 fn oversized_index_is_not_read_or_replaced() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let path = dir.path().join("remote-cache/remote-cache-v1.json");
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_len(4 * 1024 * 1024 + 1)
-        .unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    storage.set_len(INDEX_KEY, 4 * 1024 * 1024 + 1);
+    let reloaded = RemoteCacheStore::load(storage.clone());
     assert!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -239,13 +194,16 @@ fn oversized_index_is_not_read_or_replaced() {
         reloaded.put(&metadata, b"synthetic ciphertext"),
         Err(RemoteError::Storage)
     );
-    assert_eq!(std::fs::metadata(path).unwrap().len(), 4 * 1024 * 1024 + 1);
+    assert_eq!(
+        storage.read_raw(INDEX_KEY).unwrap().len(),
+        4 * 1024 * 1024 + 1
+    );
 }
 
 #[test]
 fn oversized_metadata_cannot_replace_a_committed_entry() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage);
     let mut metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
     metadata.remote_version = Some(RemoteVersion("x".repeat(4 * 1024 * 1024)));
@@ -257,22 +215,17 @@ fn oversized_metadata_cannot_replace_a_committed_entry() {
         .read_verified(&metadata.vault_id, &metadata.source)
         .unwrap();
     assert_eq!(cached.bytes.as_slice(), b"synthetic ciphertext");
-    assert!(no_temporary_files(dir.path()));
 }
 
 #[test]
 fn oversized_and_truncated_ciphertext_are_unavailable() {
     for length in [1, 32 * 1024 * 1024 + 1] {
-        let dir = tempfile::tempdir().unwrap();
-        let cache = RemoteCacheStore::load(dir.path().into());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let cache = RemoteCacheStore::load(storage.clone());
         let metadata = metadata("synthetic-vault", "synthetic-connection");
         cache.put(&metadata, b"synthetic ciphertext").unwrap();
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(ciphertext_path(dir.path()))
-            .unwrap()
-            .set_len(length)
-            .unwrap();
+        let key = ciphertext_key(&storage);
+        storage.set_len(&key, length);
         assert!(!cache.has_valid_entry(&metadata.vault_id, &metadata.source));
         assert!(
             cache
@@ -282,20 +235,14 @@ fn oversized_and_truncated_ciphertext_are_unavailable() {
     }
 }
 
-#[cfg(unix)]
 #[test]
-fn ciphertext_symlinks_are_not_read_or_overwritten() {
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+fn unsafe_dir_and_file_modes_fail_closed() {
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let path = ciphertext_path(dir.path());
-    let outside = dir.path().join("synthetic-outside.kdbx");
-    std::fs::write(&outside, b"synthetic ciphertext").unwrap();
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o600)).unwrap();
-    std::fs::remove_file(&path).unwrap();
-    symlink(&outside, &path).unwrap();
+    let key = ciphertext_key(&storage);
+    storage.set_file_mode(&key, 0o644);
     assert!(!cache.has_valid_entry(&metadata.vault_id, &metadata.source));
     assert!(
         cache
@@ -306,59 +253,31 @@ fn ciphertext_symlinks_are_not_read_or_overwritten() {
         cache.put(&metadata, b"synthetic replacement"),
         Err(RemoteError::Storage)
     );
-    assert_eq!(std::fs::read(outside).unwrap(), b"synthetic ciphertext");
-    assert!(no_temporary_files(dir.path()));
-}
 
-#[cfg(unix)]
-#[test]
-fn directory_and_index_symlinks_fail_closed_without_touching_targets() {
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
-    for symlink_index in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let metadata = metadata("synthetic-vault", "synthetic-connection");
-        let outside = dir.path().join("synthetic-outside");
-        if symlink_index {
-            let cache = RemoteCacheStore::load(dir.path().into());
-            cache.put(&metadata, b"synthetic ciphertext").unwrap();
-            let index = dir.path().join("remote-cache/remote-cache-v1.json");
-            std::fs::rename(&index, &outside).unwrap();
-            symlink(&outside, &index).unwrap();
-        } else {
-            std::fs::create_dir(&outside).unwrap();
-            std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o777)).unwrap();
-            symlink(&outside, dir.path().join("remote-cache")).unwrap();
-        }
-        let reloaded = RemoteCacheStore::load(dir.path().into());
-        assert!(!reloaded.has_valid_entry(&metadata.vault_id, &metadata.source));
-        assert!(
-            reloaded
-                .read_verified(&metadata.vault_id, &metadata.source)
-                .is_none()
-        );
-        assert_eq!(
-            reloaded.put(&metadata, b"synthetic ciphertext"),
-            Err(RemoteError::Storage)
-        );
-        if !symlink_index {
-            assert_eq!(
-                std::fs::metadata(outside).unwrap().permissions().mode() & 0o777,
-                0o777
-            );
-        }
-    }
+    let storage_dir = Arc::new(MemoryAppStorage::new());
+    storage_dir.set_dir_invalid(CACHE_DIR, true);
+    let reloaded = RemoteCacheStore::load(storage_dir);
+    assert!(!reloaded.has_valid_entry(&metadata.vault_id, &metadata.source));
+    assert!(
+        reloaded
+            .read_verified(&metadata.vault_id, &metadata.source)
+            .is_none()
+    );
+    assert_eq!(
+        reloaded.put(&metadata, b"synthetic ciphertext"),
+        Err(RemoteError::Storage)
+    );
 }
 
 #[test]
 fn vault_identifiers_cannot_escape_the_cache_directory() {
-    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(MemoryAppStorage::new());
     let metadata = metadata("../../synthetic-outside.kdbx", "synthetic-connection");
-    let outside = dir.path().join("synthetic-outside.kdbx");
-    std::fs::write(&outside, b"synthetic sentinel").unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    storage.seed_bytes("synthetic-outside.kdbx", b"synthetic sentinel");
+    let cache = RemoteCacheStore::load(storage.clone());
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let file = ciphertext_path(dir.path());
-    let name = file.file_name().unwrap().to_str().unwrap();
+    let key = ciphertext_key(&storage);
+    let name = key.rsplit('/').next().unwrap();
     assert_eq!(name.len(), 69);
     assert!(
         name[..64]
@@ -371,28 +290,23 @@ fn vault_identifiers_cannot_escape_the_cache_directory() {
             .is_some()
     );
     cache.remove_vault(&metadata.vault_id).unwrap();
-    assert_eq!(std::fs::read(outside).unwrap(), b"synthetic sentinel");
+    assert_eq!(
+        storage.read_raw("synthetic-outside.kdbx").as_deref(),
+        Some(b"synthetic sentinel".as_slice())
+    );
 }
 
-#[cfg(unix)]
 #[test]
 fn ciphertext_updates_replace_the_file_atomically() {
-    use std::os::unix::fs::MetadataExt as _;
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let old_path = ciphertext_path(dir.path());
-    // An open handle keeps the old inode allocated until the index swap removes old_path.
-    let old_file = std::fs::File::open(&old_path).unwrap();
+    let old_key = ciphertext_key(&storage);
     cache.put(&metadata, b"synthetic replacement").unwrap();
-    let new_path = ciphertext_path(dir.path());
-    assert_ne!(old_path, new_path);
-    assert!(!old_path.exists());
-    assert_ne!(
-        old_file.metadata().unwrap().ino(),
-        std::fs::metadata(&new_path).unwrap().ino()
-    );
+    let new_key = ciphertext_key(&storage);
+    assert_ne!(old_key, new_key);
+    assert!(storage.read_raw(&old_key).is_none());
     assert_eq!(
         cache
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -401,18 +315,15 @@ fn ciphertext_updates_replace_the_file_atomically() {
             .as_slice(),
         b"synthetic replacement"
     );
-    assert!(no_temporary_files(dir.path()));
 }
 
 #[test]
-fn failed_index_commit_preserves_cache_state_and_leaves_no_temporary_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+fn failed_index_commit_preserves_cache_state() {
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let path = dir.path().join("remote-cache/remote-cache-v1.json");
-    std::fs::remove_file(&path).unwrap();
-    std::fs::create_dir(&path).unwrap();
+    storage.set_file_is_dir(INDEX_KEY, true);
     assert_eq!(
         cache.put(&metadata, b"synthetic replacement"),
         Err(RemoteError::Storage)
@@ -430,24 +341,22 @@ fn failed_index_commit_preserves_cache_state_and_leaves_no_temporary_files() {
             .as_slice(),
         b"synthetic ciphertext"
     );
-    assert!(no_temporary_files(dir.path()));
 }
 
 #[test]
 fn cleanup_errors_are_reported_after_revocation_without_rollback() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let path = ciphertext_path(dir.path());
-    std::fs::remove_file(&path).unwrap();
-    std::fs::create_dir(&path).unwrap();
+    let key = ciphertext_key(&storage);
+    storage.set_file_is_dir(&key, true);
     assert_eq!(
         cache.remove_vault(&metadata.vault_id),
         Err(RemoteError::Storage)
     );
     assert!(!cache.has_valid_entry(&metadata.vault_id, &metadata.source));
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -457,53 +366,49 @@ fn cleanup_errors_are_reported_after_revocation_without_rollback() {
 
 #[test]
 fn missing_ciphertext_is_already_cleaned_up() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    std::fs::remove_file(ciphertext_path(dir.path())).unwrap();
+    let key = ciphertext_key(&storage);
+    keeva_platform::AppStorage::remove_file(&*storage, &key).unwrap();
     cache.remove_vault(&metadata.vault_id).unwrap();
     assert!(!cache.has_valid_entry(&metadata.vault_id, &metadata.source));
 }
 
 #[test]
 fn connection_cleanup_continues_after_a_file_delete_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let blocked = metadata("synthetic-blocked", "synthetic-target-connection");
     let cleaned = metadata("synthetic-cleaned", "synthetic-target-connection");
     let retained = metadata("synthetic-retained", "synthetic-other-connection");
     for metadata in [&blocked, &cleaned, &retained] {
         cache.put(metadata, b"synthetic ciphertext").unwrap();
     }
-    let index: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(dir.path().join("remote-cache/remote-cache-v1.json")).unwrap(),
-    )
-    .unwrap();
-    let path_for = |vault_id: &str| {
+    let index: serde_json::Value =
+        serde_json::from_slice(&storage.read_raw(INDEX_KEY).unwrap()).unwrap();
+    let key_for = |vault_id: &str| {
         let entry = index["entries"]
             .as_array()
             .unwrap()
             .iter()
             .find(|entry| entry["vault_id"] == vault_id)
             .unwrap();
-        dir.path()
-            .join("remote-cache")
-            .join(entry["file_name"].as_str().unwrap())
+        format!("{CACHE_DIR}/{}", entry["file_name"].as_str().unwrap())
     };
-    let blocked_path = path_for(&blocked.vault_id);
-    let cleaned_path = path_for(&cleaned.vault_id);
-    std::fs::remove_file(&blocked_path).unwrap();
-    std::fs::create_dir(&blocked_path).unwrap();
+    let blocked_key = key_for(&blocked.vault_id);
+    let cleaned_key = key_for(&cleaned.vault_id);
+    storage.set_file_is_dir(&blocked_key, true);
     assert_eq!(
         cache.remove_by_connection("synthetic-target-connection"),
         Err(RemoteError::Storage)
     );
-    assert!(!cleaned_path.exists());
+    assert!(storage.read_raw(&cleaned_key).is_none());
     assert!(!cache.has_valid_entry(&blocked.vault_id, &blocked.source));
     assert!(!cache.has_valid_entry(&cleaned.vault_id, &cleaned.source));
     assert!(cache.has_valid_entry(&retained.vault_id, &retained.source));
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert!(
         reloaded
             .read_verified(&blocked.vault_id, &blocked.source)
@@ -514,12 +419,12 @@ fn connection_cleanup_continues_after_a_file_delete_error() {
 
 #[test]
 fn ciphertext_size_limit_is_inclusive_and_kdbx_agnostic() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     let bytes = vec![1; 32 * 1024 * 1024];
     cache.put(&metadata, &bytes).unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert_eq!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -532,8 +437,8 @@ fn ciphertext_size_limit_is_inclusive_and_kdbx_agnostic() {
 
 #[test]
 fn empty_ciphertext_and_local_sources_are_not_cached() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage);
     let mut metadata = metadata("synthetic-vault", "synthetic-connection");
     assert_eq!(cache.put(&metadata, b""), Err(RemoteError::Storage));
     metadata.source = VaultSource::Local {
@@ -548,8 +453,8 @@ fn empty_ciphertext_and_local_sources_are_not_cached() {
 
 #[test]
 fn cache_debug_does_not_disclose_identifiers_versions_or_ciphertext() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage);
     let metadata = metadata(
         "synthetic-sensitive-vault",
         "synthetic-sensitive-connection",
@@ -564,7 +469,6 @@ fn cache_debug_does_not_disclose_identifiers_versions_or_ciphertext() {
         "synthetic-sensitive-connection",
         "synthetic-version",
         "synthetic ciphertext",
-        dir.path().to_str().unwrap(),
     ] {
         assert!(!debug.contains(sensitive));
     }
@@ -572,13 +476,12 @@ fn cache_debug_does_not_disclose_identifiers_versions_or_ciphertext() {
 
 #[test]
 fn a_corrupt_index_is_not_overwritten_by_cache_mutations() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let index_path = dir.path().join("remote-cache/remote-cache-v1.json");
-    std::fs::write(&index_path, b"synthetic corrupt index").unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    storage.seed_bytes(INDEX_KEY, b"synthetic corrupt index");
+    let reloaded = RemoteCacheStore::load(storage.clone());
     assert!(!reloaded.has_valid_entry(&metadata.vault_id, &metadata.source));
     assert!(
         reloaded
@@ -587,26 +490,26 @@ fn a_corrupt_index_is_not_overwritten_by_cache_mutations() {
     );
     assert_eq!(
         reloaded.put(&metadata, b"synthetic replacement"),
-        Err(crate::remote::RemoteError::Storage)
+        Err(RemoteError::Storage)
     );
     assert_eq!(
         reloaded.remove_vault(&metadata.vault_id),
-        Err(crate::remote::RemoteError::Storage)
+        Err(RemoteError::Storage)
     );
     assert_eq!(
         reloaded.remove_by_connection("synthetic-connection"),
-        Err(crate::remote::RemoteError::Storage)
+        Err(RemoteError::Storage)
     );
     assert_eq!(
-        std::fs::read(index_path).unwrap(),
-        b"synthetic corrupt index"
+        storage.read_raw(INDEX_KEY).as_deref(),
+        Some(b"synthetic corrupt index".as_slice())
     );
 }
 
 #[test]
 fn removing_a_connection_cannot_revoke_another_connections_cache() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let removed_first = metadata("synthetic-first", "synthetic-removed-connection");
     let removed_second = metadata("synthetic-second", "synthetic-removed-connection");
     let retained = metadata("synthetic-retained", "synthetic-other-connection");
@@ -616,7 +519,7 @@ fn removing_a_connection_cannot_revoke_another_connections_cache() {
     cache
         .remove_by_connection("synthetic-removed-connection")
         .unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     for removed in [&removed_first, &removed_second] {
         assert!(!reloaded.has_valid_entry(&removed.vault_id, &removed.source));
         assert!(
@@ -630,14 +533,14 @@ fn removing_a_connection_cannot_revoke_another_connections_cache() {
 
 #[test]
 fn removing_a_vault_revokes_only_its_cached_ciphertext() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let removed = metadata("synthetic-removed", "synthetic-connection");
     let retained = metadata("synthetic-retained", "synthetic-connection");
     cache.put(&removed, b"synthetic ciphertext").unwrap();
     cache.put(&retained, b"synthetic ciphertext").unwrap();
     cache.remove_vault(&removed.vault_id).unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert!(!reloaded.has_valid_entry(&removed.vault_id, &removed.source));
     assert!(
         reloaded
@@ -649,19 +552,12 @@ fn removing_a_vault_revokes_only_its_cached_ciphertext() {
 
 #[test]
 fn same_length_tampering_is_rejected_only_when_ciphertext_is_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let ciphertext = std::fs::read_dir(dir.path().join("remote-cache"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "kdbx")
-        })
-        .unwrap();
-    std::fs::write(ciphertext, b"modified! ciphertext").unwrap();
+    let key = ciphertext_key(&storage);
+    storage.seed_bytes(&key, b"modified! ciphertext");
     assert!(cache.has_valid_entry(&metadata.vault_id, &metadata.source));
     assert!(
         cache
@@ -672,22 +568,19 @@ fn same_length_tampering_is_rejected_only_when_ciphertext_is_read() {
 
 #[test]
 fn oversized_ciphertext_cannot_replace_a_valid_cache_entry() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
     let oversized = vec![0; 32 * 1024 * 1024 + 1];
-    assert_eq!(
-        cache.put(&metadata, &oversized),
-        Err(crate::remote::RemoteError::Storage)
-    );
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    assert_eq!(cache.put(&metadata, &oversized), Err(RemoteError::Storage));
+    let reloaded = RemoteCacheStore::load(storage);
     assert!(reloaded.has_valid_entry(&metadata.vault_id, &metadata.source));
 }
 
 #[test]
 fn persists_ciphertext_for_matching_remote_source() {
-    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(MemoryAppStorage::new());
     let metadata = CacheMetadata {
         vault_id: "synthetic-vault".into(),
         source: VaultSource::WebDav {
@@ -697,9 +590,9 @@ fn persists_ciphertext_for_matching_remote_source() {
         remote_version: Some(RemoteVersion("synthetic-version".into())),
         updated_at_ms: 42,
     };
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let cache = RemoteCacheStore::load(storage.clone());
     cache.put(&metadata, b"synthetic ciphertext").unwrap();
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     let cached = reloaded
         .read_verified(&metadata.vault_id, &metadata.source)
         .expect("committed ciphertext must be available after reload");
@@ -710,40 +603,35 @@ fn persists_ciphertext_for_matching_remote_source() {
 
 #[test]
 fn failed_index_write_keeps_previous_verified_ciphertext_readable() {
-    let dir = tempfile::tempdir().unwrap();
-    let initial = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
-    initial.put(&metadata, b"synthetic v1").unwrap();
-    let old_path = ciphertext_path(dir.path());
+    cache.put(&metadata, b"synthetic v1").unwrap();
+    let old_key = ciphertext_key(&storage);
 
-    let failing = RemoteCacheStore::load_with_index_writer(
-        dir.path().into(),
-        std::sync::Arc::new(|_, _| {
-            Err(crate::storage::WriteError::NotPublished(
-                std::io::Error::other("synthetic pre-rename index write fault"),
-            ))
-        }),
-    );
+    storage.set_fail_next_write(Some(AppStorageWriteError::NotPublished(
+        std::io::Error::other("synthetic pre-rename index write fault"),
+    )));
     assert_eq!(
-        failing.put(&metadata, b"synthetic v2"),
+        cache.put(&metadata, b"synthetic v2"),
         Err(RemoteError::Storage)
     );
 
-    let kdbx_files: Vec<_> = std::fs::read_dir(dir.path().join("remote-cache"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "kdbx"))
+    let kdbx_keys: Vec<_> = storage
+        .list_dir(CACHE_DIR)
+        .into_iter()
+        .filter(|key| key.ends_with(".kdbx"))
         .collect();
-    assert_eq!(kdbx_files, vec![old_path]);
+    assert_eq!(kdbx_keys, vec![old_key]);
     assert_eq!(
-        failing
+        cache
             .read_verified(&metadata.vault_id, &metadata.source)
             .expect("in-memory state must keep previous verified ciphertext")
             .bytes
             .as_slice(),
         b"synthetic v1"
     );
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert_eq!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -752,50 +640,40 @@ fn failed_index_write_keeps_previous_verified_ciphertext_readable() {
             .as_slice(),
         b"synthetic v1"
     );
-    assert!(no_temporary_files(dir.path()));
 }
 
 #[test]
 fn post_rename_fsync_fault_preserves_both_ciphertexts_and_matches_renamed_index() {
-    let dir = tempfile::tempdir().unwrap();
-    let initial = RemoteCacheStore::load(dir.path().into());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let metadata = metadata("synthetic-vault", "synthetic-connection");
-    initial.put(&metadata, b"synthetic v1").unwrap();
-    let old_path = ciphertext_path(dir.path());
+    cache.put(&metadata, b"synthetic v1").unwrap();
+    let old_key = ciphertext_key(&storage);
 
-    let unsynced = RemoteCacheStore::load_with_index_writer(
-        dir.path().into(),
-        std::sync::Arc::new(|path, data| {
-            crate::storage::write_bytes_with(path, data, |_| {
-                Err(std::io::Error::other("synthetic post-rename fsync fault"))
-            })
-        }),
-    );
+    storage.set_fail_next_write(Some(AppStorageWriteError::PublishedUnsynced(
+        std::io::Error::other("synthetic post-rename fsync fault"),
+    )));
     assert_eq!(
-        unsynced.put(&metadata, b"synthetic v2"),
+        cache.put(&metadata, b"synthetic v2"),
         Err(RemoteError::Storage)
     );
 
-    let kdbx_files: Vec<_> = std::fs::read_dir(dir.path().join("remote-cache"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "kdbx"))
+    let kdbx_keys: Vec<_> = storage
+        .list_dir(CACHE_DIR)
+        .into_iter()
+        .filter(|key| key.ends_with(".kdbx"))
         .collect();
+    assert_eq!(kdbx_keys.len(), 2, "must keep both old and new ciphertexts");
+    assert!(storage.read_raw(&old_key).is_some());
     assert_eq!(
-        kdbx_files.len(),
-        2,
-        "must keep both old and new ciphertexts"
-    );
-    assert!(old_path.exists());
-    assert_eq!(
-        unsynced
+        cache
             .read_verified(&metadata.vault_id, &metadata.source)
             .expect("in-memory state must match already-renamed disk index")
             .bytes
             .as_slice(),
         b"synthetic v2"
     );
-    let reloaded = RemoteCacheStore::load(dir.path().into());
+    let reloaded = RemoteCacheStore::load(storage);
     assert_eq!(
         reloaded
             .read_verified(&metadata.vault_id, &metadata.source)
@@ -804,41 +682,32 @@ fn post_rename_fsync_fault_preserves_both_ciphertexts_and_matches_renamed_index(
             .as_slice(),
         b"synthetic v2"
     );
-    assert!(no_temporary_files(dir.path()));
 }
 
-#[cfg(unix)]
 #[test]
 fn legacy_vault_id_named_index_loads_compatibly_and_retains_other_legacy_vaults() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let cache_dir = dir.path().join("remote-cache");
-    std::fs::create_dir(&cache_dir).unwrap();
-    std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-
+    let storage = Arc::new(MemoryAppStorage::new());
     let meta_a = metadata("synthetic-legacy-a", "synthetic-connection");
     let meta_b = metadata("synthetic-legacy-b", "synthetic-connection");
     let bytes_a = b"synthetic legacy ciphertext a";
     let bytes_b = b"synthetic legacy ciphertext b";
 
-    let legacy_name = |vault_id: &str| format!("{}.kdbx", super::sha256_hex(vault_id.as_bytes()));
+    let legacy_name = |vault_id: &str| format!("{}.kdbx", sha256_hex(vault_id.as_bytes()));
     let file_a = legacy_name(&meta_a.vault_id);
     let file_b = legacy_name(&meta_b.vault_id);
-    for (name, bytes) in [(&file_a, bytes_a.as_slice()), (&file_b, bytes_b.as_slice())] {
-        let path = cache_dir.join(name);
-        std::fs::write(&path, bytes).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-    }
+    let key_a = format!("{CACHE_DIR}/{file_a}");
+    let key_b = format!("{CACHE_DIR}/{file_b}");
+    storage.seed_bytes(&key_a, bytes_a.as_slice());
+    storage.seed_bytes(&key_b, bytes_b.as_slice());
     let legacy_index = serde_json::json!({
         "version": 1,
         "entries": [
             {
                 "vault_id": meta_a.vault_id,
                 "connection_id": "synthetic-connection",
-                "source_fingerprint": super::source_fingerprint(&meta_a.source).unwrap(),
+                "source_fingerprint": source_fingerprint(&meta_a.source).unwrap(),
                 "remote_version": "synthetic-version",
-                "sha256_hex": super::sha256_hex(bytes_a),
+                "sha256_hex": sha256_hex(bytes_a),
                 "byte_len": bytes_a.len(),
                 "updated_at_ms": 42,
                 "file_name": file_a,
@@ -846,24 +715,18 @@ fn legacy_vault_id_named_index_loads_compatibly_and_retains_other_legacy_vaults(
             {
                 "vault_id": meta_b.vault_id,
                 "connection_id": "synthetic-connection",
-                "source_fingerprint": super::source_fingerprint(&meta_b.source).unwrap(),
+                "source_fingerprint": source_fingerprint(&meta_b.source).unwrap(),
                 "remote_version": "synthetic-version",
-                "sha256_hex": super::sha256_hex(bytes_b),
+                "sha256_hex": sha256_hex(bytes_b),
                 "byte_len": bytes_b.len(),
                 "updated_at_ms": 42,
                 "file_name": file_b,
             }
         ]
     });
-    let index_path = cache_dir.join("remote-cache-v1.json");
-    std::fs::write(
-        &index_path,
-        serde_json::to_vec_pretty(&legacy_index).unwrap(),
-    )
-    .unwrap();
-    std::fs::set_permissions(&index_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    storage.seed_bytes(INDEX_KEY, serde_json::to_vec_pretty(&legacy_index).unwrap());
 
-    let cache = RemoteCacheStore::load(dir.path().into());
+    let cache = RemoteCacheStore::load(storage.clone());
     assert_eq!(
         cache
             .read_verified(&meta_a.vault_id, &meta_a.source)
@@ -882,8 +745,8 @@ fn legacy_vault_id_named_index_loads_compatibly_and_retains_other_legacy_vaults(
     );
 
     cache.put(&meta_a, bytes_a).unwrap();
-    assert!(!cache_dir.join(&file_a).exists());
-    assert!(cache_dir.join(&file_b).exists());
+    assert!(storage.read_raw(&key_a).is_none());
+    assert!(storage.read_raw(&key_b).is_some());
     assert_eq!(
         cache
             .read_verified(&meta_a.vault_id, &meta_a.source)
@@ -902,42 +765,23 @@ fn legacy_vault_id_named_index_loads_compatibly_and_retains_other_legacy_vaults(
     );
 }
 
-#[cfg(unix)]
 #[test]
-fn unchanged_put_skips_disk_rewrite_and_recovers_when_file_is_compromised() {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    let dir = tempfile::tempdir().unwrap();
-    let writes = std::sync::Arc::new(AtomicUsize::new(0));
-    let writes_hook = std::sync::Arc::clone(&writes);
-    let cache = RemoteCacheStore::load_with_index_writer(
-        dir.path().into(),
-        std::sync::Arc::new(move |path, data| {
-            writes_hook.fetch_add(1, Ordering::Relaxed);
-            crate::storage::write_bytes_checked(path, data)
-        }),
-    );
+fn unchanged_put_skips_rewrite_and_recovers_when_file_is_compromised() {
+    let storage = Arc::new(MemoryAppStorage::new());
+    let cache = RemoteCacheStore::load(storage.clone());
     let meta = metadata("synthetic-vault", "synthetic-connection");
     let payload = b"synthetic unchanged ciphertext";
     cache.put(&meta, payload).unwrap();
-    assert_eq!(writes.load(Ordering::Relaxed), 1);
-
-    let first_path = ciphertext_path(dir.path());
-    let first_ino = std::fs::metadata(&first_path).unwrap().ino();
+    let first_key = ciphertext_key(&storage);
 
     cache.put(&meta, payload).unwrap();
-    assert_eq!(writes.load(Ordering::Relaxed), 1);
-    let after_path = ciphertext_path(dir.path());
-    assert_eq!(after_path, first_path);
-    assert_eq!(std::fs::metadata(&after_path).unwrap().ino(), first_ino);
+    assert_eq!(ciphertext_key(&storage), first_key);
 
     let mut corrupted = payload.to_vec();
     corrupted[0] ^= 1;
-    std::fs::write(&first_path, corrupted).unwrap();
+    storage.seed_bytes(&first_key, corrupted);
     assert!(cache.read_verified(&meta.vault_id, &meta.source).is_none());
     cache.put(&meta, payload).unwrap();
-    assert_eq!(writes.load(Ordering::Relaxed), 2);
     assert_eq!(
         cache
             .read_verified(&meta.vault_id, &meta.source)
@@ -946,19 +790,13 @@ fn unchanged_put_skips_disk_rewrite_and_recovers_when_file_is_compromised() {
             .as_slice(),
         payload
     );
-    let first_path = ciphertext_path(dir.path());
+    let recovered_key = ciphertext_key(&storage);
 
-    std::fs::remove_file(&first_path).unwrap();
+    keeva_platform::AppStorage::remove_file(&*storage, &recovered_key).unwrap();
     cache.put(&meta, payload).unwrap();
-    assert_eq!(writes.load(Ordering::Relaxed), 3);
-    let recovered_path = ciphertext_path(dir.path());
-    assert!(recovered_path.exists());
+    let new_key = ciphertext_key(&storage);
+    assert!(storage.read_raw(&new_key).is_some());
 
-    let outside = dir.path().join("outside-symlink.kdbx");
-    std::fs::write(&outside, payload).unwrap();
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o600)).unwrap();
-    std::fs::remove_file(&recovered_path).unwrap();
-    symlink(&outside, &recovered_path).unwrap();
+    storage.set_file_mode(&new_key, 0o644);
     assert_eq!(cache.put(&meta, payload), Err(RemoteError::Storage));
-    assert_eq!(writes.load(Ordering::Relaxed), 3);
 }

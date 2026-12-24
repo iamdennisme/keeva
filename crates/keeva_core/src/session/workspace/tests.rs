@@ -22,7 +22,7 @@ fn encode_db(configure: impl FnOnce(&mut Database)) -> Vec<u8> {
 fn unlock_custom(bytes: &[u8]) -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     unlock_fixture(&core, dir.path(), bytes, PASSWORD, 0);
     (dir, core)
 }
@@ -465,8 +465,8 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(WorkspaceMetadata::load(dir.path().to_owned()));
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = Arc::new(WorkspaceMetadata::load(storage));
     store
         .update("vault-1", |lib| {
             lib.scope = Scope::All;
@@ -506,8 +506,8 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
 
 #[test]
 fn workspace_metadata_failed_write_keeps_previous_snapshot() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = WorkspaceMetadata::load(dir.path().to_owned());
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = WorkspaceMetadata::load(storage.clone());
     store
         .update("vault-1", |lib| {
             lib.scope = Scope::Tag("initial".into());
@@ -515,9 +515,7 @@ fn workspace_metadata_failed_write_keeps_previous_snapshot() {
         })
         .unwrap();
 
-    let json_path = dir.path().join("workspace.json");
-    std::fs::remove_file(&json_path).unwrap();
-    std::fs::create_dir_all(json_path.join("blocker")).unwrap();
+    storage.set_file_is_dir("workspace.json", true);
 
     let failed = store.update("vault-1", |lib| {
         lib.scope = Scope::Favorites;
@@ -535,8 +533,8 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(WorkspaceMetadata::load(dir.path().to_owned()));
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = Arc::new(WorkspaceMetadata::load(storage.clone()));
 
     let (t1_entered_tx, t1_entered_rx) = mpsc::sync_channel::<()>(1);
     let (t1_release_tx, t1_release_rx) = mpsc::sync_channel::<()>(1);
@@ -584,7 +582,7 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     assert!(in_memory.scope == Scope::Favorites);
     assert!(in_memory.favorites.contains("entry-1"));
 
-    let reloaded = WorkspaceMetadata::load(dir.path().to_owned()).read("vault-1");
+    let reloaded = WorkspaceMetadata::load(storage).read("vault-1");
     assert!(reloaded.scope == Scope::Favorites);
     assert!(reloaded.favorites.contains("entry-1"));
 }

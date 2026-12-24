@@ -6,12 +6,12 @@
 
 mod model;
 mod sanitize;
-mod store;
 
 use std::io;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+use keeva_platform::{AppStorage, LogSlotStamp};
 
 pub use model::{
     DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTIC_EXPORT_SUGGESTED_NAME, DIAGNOSTICS_DIR_NAME,
@@ -25,26 +25,21 @@ pub(crate) use model::{
     reason_from_open_error, reason_from_read_error,
 };
 
-use sanitize::sanitize_record;
-use store::{
-    CachedLogHandle, DirStamp, append_valid_lines, dir_stamp, file_has_valid_record,
-    file_slots_oldest_to_newest, remove_all_log_files, write_line_with_rotation,
-};
+use sanitize::{parse_complete_line, sanitize_record};
 
 use crate::FileError;
 
 /// Cached `has_logs` answer, valid while the files still match `stamp`.
 struct LogsCache {
-    stamp: DirStamp,
+    stamp: Vec<LogSlotStamp>,
     state: Result<bool, FileError>,
 }
 
 struct LoggerInner {
-    dir: Option<PathBuf>,
+    storage: Option<Arc<dyn AppStorage>>,
     enabled: bool,
     clearing: bool,
     logs: Option<LogsCache>,
-    writer: Option<CachedLogHandle>,
 }
 
 /// Thread-safe redacted diagnostic logger coordinating local JSONL writes,
@@ -80,11 +75,10 @@ impl DiagnosticLogger {
         Self {
             clock,
             inner: Mutex::new(LoggerInner {
-                dir: None,
+                storage: None,
                 enabled: false,
                 clearing: false,
                 logs: None,
-                writer: None,
             }),
             clearing_active: AtomicBool::new(false),
             op_seq: AtomicU64::new(initial_op_id),
@@ -97,12 +91,11 @@ impl DiagnosticLogger {
         self.op_seq.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub(crate) fn configure(&self, dir: PathBuf, enabled: bool) {
+    pub(crate) fn configure(&self, storage: Arc<dyn AppStorage>, enabled: bool) {
         let mut inner = self.lock();
-        inner.dir = Some(dir);
+        inner.storage = Some(storage);
         inner.enabled = enabled;
         inner.logs = None;
-        inner.writer = None;
     }
 
     pub(crate) fn set_enabled(&self, enabled: bool) {
@@ -127,7 +120,7 @@ impl DiagnosticLogger {
         if !inner.enabled || inner.clearing {
             return;
         }
-        let Some(dir) = inner.dir.as_ref() else {
+        let Some(storage) = inner.storage.as_ref() else {
             return;
         };
         let mut record = DiagnosticRecord {
@@ -153,15 +146,24 @@ impl DiagnosticLogger {
         if line_bytes.len() > MAX_DIAGNOSTIC_FILE_BYTES {
             return;
         }
-        match write_line_with_rotation(dir, line_bytes, &mut inner.writer) {
+        match storage.append_log_line(
+            DIAGNOSTICS_DIR_NAME,
+            DIAGNOSTICS_FILE_NAME,
+            MAX_DIAGNOSTIC_FILE_BYTES,
+            MAX_DIAGNOSTIC_FILES,
+            line_bytes,
+        ) {
             Ok(()) => {
                 inner.logs = Some(LogsCache {
-                    stamp: dir_stamp(dir),
+                    stamp: storage.log_stamp(
+                        DIAGNOSTICS_DIR_NAME,
+                        DIAGNOSTICS_FILE_NAME,
+                        MAX_DIAGNOSTIC_FILES,
+                    ),
                     state: Ok(true),
                 });
             }
             Err(_) => {
-                inner.writer = None;
                 inner.logs = None;
             }
         }
@@ -172,33 +174,38 @@ impl DiagnosticLogger {
         if inner.clearing {
             return Ok(false);
         }
-        let Some(dir) = inner.dir.clone() else {
+        let Some(storage) = inner.storage.clone() else {
             return Ok(false);
         };
-        let stamp = dir_stamp(&dir);
+        let stamp = storage.log_stamp(
+            DIAGNOSTICS_DIR_NAME,
+            DIAGNOSTICS_FILE_NAME,
+            MAX_DIAGNOSTIC_FILES,
+        );
         if let Some(cache) = inner.logs.as_ref().filter(|cache| cache.stamp == stamp) {
             return cache.state;
         }
-        let state = Self::scan_logs(&dir);
+        let state = Self::scan_logs(&*storage);
         inner.logs = Some(LogsCache { stamp, state });
         state
     }
 
-    fn scan_logs(dir: &std::path::Path) -> Result<bool, FileError> {
-        let mut found_valid = false;
-        for path in file_slots_oldest_to_newest(dir) {
-            match file_has_valid_record(&path) {
-                Ok(true) => found_valid = true,
-                Ok(false) => {}
-                Err(err) => {
-                    return Err(match err.kind() {
-                        io::ErrorKind::PermissionDenied => FileError::PermissionDenied,
-                        _ => FileError::Io,
-                    });
-                }
-            }
-        }
-        Ok(found_valid)
+    fn scan_logs(storage: &dyn AppStorage) -> Result<bool, FileError> {
+        let slots = storage
+            .read_log_slots(
+                DIAGNOSTICS_DIR_NAME,
+                DIAGNOSTICS_FILE_NAME,
+                MAX_DIAGNOSTIC_FILES,
+            )
+            .map_err(|err| match err.kind() {
+                io::ErrorKind::PermissionDenied => FileError::PermissionDenied,
+                _ => FileError::Io,
+            })?;
+        Ok(slots.into_iter().any(|bytes| {
+            bytes
+                .split_inclusive(|&b| b == b'\n')
+                .any(|chunk| parse_complete_line(chunk).is_some())
+        }))
     }
 
     /// Captures an atomic point-in-time snapshot of all valid complete JSON lines
@@ -208,17 +215,30 @@ impl DiagnosticLogger {
         if inner.clearing {
             return Err(DiagnosticExportError::Busy);
         }
-        let Some(dir) = inner.dir.as_ref() else {
+        let Some(storage) = inner.storage.as_ref() else {
             return Err(DiagnosticExportError::Unavailable);
         };
-        let mut out = Vec::new();
-        for path in file_slots_oldest_to_newest(dir) {
-            append_valid_lines(&path, &mut out).map_err(|err| {
+        let slots = storage
+            .read_log_slots(
+                DIAGNOSTICS_DIR_NAME,
+                DIAGNOSTICS_FILE_NAME,
+                MAX_DIAGNOSTIC_FILES,
+            )
+            .map_err(|err| {
                 DiagnosticExportError::File(match err.kind() {
                     io::ErrorKind::PermissionDenied => FileError::PermissionDenied,
                     _ => FileError::Io,
                 })
             })?;
+        let mut out = Vec::new();
+        for bytes in slots {
+            for chunk in bytes.split_inclusive(|&b| b == b'\n') {
+                if let Some(record) = parse_complete_line(chunk)
+                    && serde_json::to_writer(&mut out, &record).is_ok()
+                {
+                    out.push(b'\n');
+                }
+            }
         }
         if out.is_empty() {
             return Err(DiagnosticExportError::NoLogs);
@@ -253,16 +273,25 @@ impl DiagnosticLogger {
             return Err(DiagnosticClearError::Busy);
         }
         inner.clearing = true;
-        let dir = inner.dir.clone();
-        inner.writer = None;
+        let storage = inner.storage.clone();
         inner.logs = None;
-        let result = match &dir {
-            Some(dir) => remove_all_log_files(dir).map_err(|_| DiagnosticClearError::Io),
+        let result = match &storage {
+            Some(storage) => storage
+                .clear_log_slots(
+                    DIAGNOSTICS_DIR_NAME,
+                    DIAGNOSTICS_FILE_NAME,
+                    MAX_DIAGNOSTIC_FILES,
+                )
+                .map_err(|_| DiagnosticClearError::Io),
             None => Err(DiagnosticClearError::Unavailable),
         };
-        if let (Ok(()), Some(dir)) = (&result, &dir) {
+        if let (Ok(()), Some(storage)) = (&result, &storage) {
             inner.logs = Some(LogsCache {
-                stamp: dir_stamp(dir),
+                stamp: storage.log_stamp(
+                    DIAGNOSTICS_DIR_NAME,
+                    DIAGNOSTICS_FILE_NAME,
+                    MAX_DIAGNOSTIC_FILES,
+                ),
                 state: Ok(false),
             });
         }

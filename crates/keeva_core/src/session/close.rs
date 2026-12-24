@@ -741,7 +741,7 @@ mod tests {
     fn opened_core() -> (Core, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
         (core, dir)
     }
@@ -1384,7 +1384,7 @@ mod tests {
     fn cancel_pending_close_for_request_cancels_only_matching_request_and_records_diagnostic() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         assert!(core.set_diagnostic_logging_enabled(true));
         unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
         let session = core.workspace_start(1).unwrap().session;

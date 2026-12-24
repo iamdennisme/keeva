@@ -101,10 +101,10 @@ fn drive_remote(
 }
 
 fn setup_webdav_vault(
-    dir: &std::path::Path,
+    _dir: &std::path::Path,
 ) -> (Core, MemWebDav, HashMap<String, Zeroizing<Vec<u8>>>, String) {
     let core = Core::new();
-    core.start(dir.to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let transport = MemWebDav {
         etag: Arc::new(Mutex::new("v1")),
         body: Arc::new(Mutex::new(fixture())),
@@ -321,15 +321,16 @@ fn publish_unlock_revokes_write_when_switched_to_another_vault_mid_persist() {
 #[test]
 fn read_diagnosed_does_not_repeat_header_preflight_during_unlock() {
     let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(storage.clone());
     assert!(core.set_diagnostic_logging_enabled(true));
     unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
 
-    let raw = std::fs::read_to_string(
-        dir.path()
-            .join(DIAGNOSTICS_DIR_NAME)
-            .join(DIAGNOSTICS_FILE_NAME),
+    let raw = String::from_utf8(
+        storage
+            .read_raw(&format!("{DIAGNOSTICS_DIR_NAME}/{DIAGNOSTICS_FILE_NAME}"))
+            .unwrap(),
     )
     .unwrap();
     let logs: Vec<DiagnosticRecord> = raw

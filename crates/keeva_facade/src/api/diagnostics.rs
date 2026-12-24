@@ -117,7 +117,9 @@ mod tests {
     fn status_toggle_export_and_clear_views_map_core_types() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         let initial: DiagnosticStatusView = core.diagnostic_status().into();
         assert!(!initial.enabled);
@@ -195,7 +197,9 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
         assert!(core.set_diagnostic_logging_enabled(true));
 
         let log_path = dir

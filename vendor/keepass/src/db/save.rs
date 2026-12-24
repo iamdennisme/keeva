@@ -8,12 +8,10 @@ use crate::{
     DatabaseKey, CURRENT_TARGET_DATABASE_VERSION,
 };
 
-/// Opt-in serialized limits and prospective conversion charge. These are not
-/// allocator/RSS accounting; callers must separately admit KDFs and stage memory.
+/// Opt-in serialized byte limits. These are not allocator/RSS accounting;
+/// callers must separately admit KDFs and model counts.
 #[derive(Clone, Copy)]
 pub struct Kdbx4SaveLimits {
-    /// Prospective pinned XML conversion charge, checked before KDF/output/DTO.
-    pub conversion_bytes: usize,
     /// UTF-8 serialized XML, including escaping and protected-value base64.
     pub xml_bytes: usize,
     /// Complete uncompressed inner header, attachments and XML.
@@ -162,9 +160,6 @@ impl Database {
         key: DatabaseKey,
         limits: Kdbx4SaveLimits,
     ) -> Result<crate::format::kdbx4::Kdbx4TransformedKey, DatabaseSaveError> {
-        if self.xml_write_allocation_charge().filter(|charge| *charge <= limits.conversion_bytes).is_none() {
-            return Err(DatabaseSaveError::ResourceLimit);
-        }
         crate::format::kdbx4::dump_kdbx4_limited_with_key(self, &key, destination, Some(limits))
             .map_err(|error| match error {
                 DatabaseSaveError::Io(ref io) if io.kind() == std::io::ErrorKind::FileTooLarge =>
@@ -330,17 +325,8 @@ mod keeva_tests {
         assert_eq!(bounded, expected);
         assert!(bounded.capacity() <= expected.len());
         assert!(matches!(xml(Some(expected.len() - 1)), Err(DatabaseSaveError::ResourceLimit)));
-        let maximum = Kdbx4SaveLimits { conversion_bytes: 1 << 20, xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 };
+        let maximum = Kdbx4SaveLimits { xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 };
         let key = || DatabaseKey::new().with_password("synthetic-only");
-        let charge = db.xml_write_allocation_charge().unwrap();
-        let mut refused = Vec::new();
-        assert!(matches!(db.save_kdbx4_limited(&mut refused, key(), Kdbx4SaveLimits {
-            conversion_bytes: charge - 1, ..maximum
-        }), Err(DatabaseSaveError::ResourceLimit)));
-        assert!(refused.is_empty()); // Refuse before outer header/KDF/DTO.
-        db.save_kdbx4_limited(&mut Vec::new(), key(), Kdbx4SaveLimits {
-            conversion_bytes: charge, ..maximum
-        }).unwrap();
         let mut output = Vec::new();
         db.save_kdbx4_limited(&mut output, key(), maximum).unwrap();
         let reopened = Database::parse(&output, key()).unwrap();

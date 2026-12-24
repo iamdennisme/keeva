@@ -358,7 +358,7 @@ mod tests {
     ) -> (tempfile::TempDir, Core, String, String) {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::with_config_and_clock(CoreConfig::default(), clock);
-        let start_reply = core.start(dir.path().to_owned());
+        let start_reply = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         let cap_token = start_reply
             .effects
             .iter()
@@ -438,9 +438,9 @@ mod tests {
     #[test]
     fn startup_waits_for_capability_probe_then_fires_once() {
         let clock = TestClock::new(1_000);
-        let dir = tempfile::tempdir().unwrap();
+        let _dir = tempfile::tempdir().unwrap();
         let core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
-        let start_reply = core.start(dir.path().to_owned());
+        let start_reply = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         let cap_token = start_reply
             .effects
             .iter()
@@ -831,15 +831,15 @@ mod tests {
     #[test]
     fn cold_start_restore_keeps_auto_unlock_armed_until_probe_and_sweep_finish() {
         let clock = TestClock::new(70_000);
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
         let account = "acct-cold-start";
         let (vault, quick) = make_synthetic_vault("v-cold", account);
-        let recent = RecentVaults::load_with_clock(dir.path().to_owned(), clock.clone()).0;
+        let recent = RecentVaults::load_with_clock(storage.clone(), clock.clone()).0;
         recent.store_entry(vault.clone(), true).unwrap();
         recent.register(&vault, Some(quick)).unwrap();
 
         let core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
-        let start_reply = core.start(dir.path().to_owned());
+        let start_reply = core.start(storage.clone());
         let read_token = start_reply
             .effects
             .iter()
@@ -902,7 +902,7 @@ mod tests {
 
         // RAM-only platform restart where KeychainList omits the entry must not prompt.
         let ram_core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
-        let ram_start = ram_core.start(dir.path().to_owned());
+        let ram_start = ram_core.start(storage);
         let ram_read = ram_start
             .effects
             .iter()

@@ -1,20 +1,16 @@
 use super::*;
 
 impl Core {
-    pub fn start(&self, path: PathBuf) -> Reply {
-        let mut reply = self.track_access(|| self.start_inner(path));
+    pub fn start(&self, storage: Arc<dyn AppStorage>) -> Reply {
+        let mut reply = self.track_access(|| self.start_inner(storage));
         if let Some(data) = self.local_data.get() {
-            reply.append(self.autofill_start(&data.directory));
+            reply.append(self.autofill_start(&data.storage));
         }
         reply
     }
 
-    pub fn start_access_in_support_dir(&self, support_dir: PathBuf) -> Reply {
-        self.start(app_data_dir_from_support(&support_dir))
-    }
-
-    fn start_inner(&self, path: PathBuf) -> Reply {
-        self.load_app_data(path);
+    fn start_inner(&self, storage: Arc<dyn AppStorage>) -> Reply {
+        self.load_app_data(storage);
         let Some(local) = self.local_data.get() else {
             return Reply::default();
         };

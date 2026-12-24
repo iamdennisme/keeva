@@ -26,9 +26,9 @@ fn remote_error_mapping_and_dropbox_disabled_projection() {
         RemoteError::InvalidResponse
     );
 
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     core.with(|s| s.connections.dropbox_app_key = None);
     assert_eq!(
         core.begin_dropbox_connect().err(),
@@ -38,9 +38,9 @@ fn remote_error_mapping_and_dropbox_disabled_projection() {
 
 #[test]
 fn queue_remote_emits_noninteractive_keychain_get() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let local = core.local_data.get().unwrap();
     local
         .connections
@@ -62,9 +62,9 @@ fn queue_remote_emits_noninteractive_keychain_get() {
 
 #[test]
 fn resolve_remote_submit_projects_navigation_and_errors_across_flows() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let added = core.resolve_remote_submit(
         &RemoteSubmitKind::AddWebDav,

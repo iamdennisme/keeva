@@ -426,7 +426,7 @@ mod tests {
     fn late_or_mismatched_picker_receipt_releases_file_reference_and_token() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
         let session = core.workspace_start(1).unwrap().session;
         let draft = core

@@ -580,7 +580,9 @@ mod totp_view_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let test_core = Core::new();
-        test_core.start(dir.path().to_owned());
+        test_core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         let pick_reply = test_core.submit_access_at(AccessIntent::OpenFile, 1);
         let pick_token = match pick_reply.effects.as_slice() {

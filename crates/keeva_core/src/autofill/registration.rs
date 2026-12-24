@@ -1,12 +1,9 @@
 //! Persists the user's autofill setting and owns the local IPC listener lifecycle.
 use super::AutofillIssue;
-use crate::storage::write_json;
-use keeva_platform::{Effect, FileError, Outcome, Token};
+use crate::write_json;
+use keeva_platform::{AppStorage, Effect, FileError, Outcome, Token};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{io, sync::Arc};
 
 const SETTINGS: &str = "chrome-registration.json";
 const ENDPOINT: &str = "ipc.sock";
@@ -26,7 +23,7 @@ enum Listener {
 }
 
 pub(crate) struct Registration {
-    path: PathBuf,
+    storage: Arc<dyn AppStorage>,
     stored: Stored,
     listener: Listener,
     shutdown: bool,
@@ -35,16 +32,15 @@ pub(crate) struct Registration {
 }
 
 impl Registration {
-    pub(crate) fn new(dir: &Path) -> Self {
-        let path = dir.join(SETTINGS);
-        let loaded = match fs::read(&path) {
-            Ok(data) => serde_json::from_slice(&data).map_err(io::Error::other),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Stored::default()),
+    pub(crate) fn new(storage: Arc<dyn AppStorage>) -> Self {
+        let loaded = match storage.read_bytes(SETTINGS) {
+            Ok(Some(data)) => serde_json::from_slice(&data).map_err(io::Error::other),
+            Ok(None) => Ok(Stored::default()),
             Err(error) => Err(error),
         };
         let dirty = loaded.is_err();
         Self {
-            path,
+            storage,
             stored: loaded.unwrap_or_default(),
             listener: Listener::Off,
             shutdown: false,
@@ -86,7 +82,7 @@ impl Registration {
         }
         if self.stored.enabled != enabled || self.dirty {
             self.stored.enabled = enabled;
-            self.dirty = write_json(&self.path, &self.stored).is_err();
+            self.dirty = write_json(&*self.storage, SETTINGS, &self.stored).is_err();
             if self.dirty {
                 self.issue = Some(AutofillIssue::Connection);
             }

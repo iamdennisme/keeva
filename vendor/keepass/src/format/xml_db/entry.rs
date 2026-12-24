@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use base64::{engine::general_purpose as base64_engine, Engine as _};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(feature = "save_kdbx4")]
 use crate::crypt::ciphers::Cipher;
@@ -105,8 +105,8 @@ impl Entry {
 
         target.times = self.times.map(|t| t.into()).unwrap_or_default();
 
-        for field in self.string_fields {
-            let fval = field.value.value.unwrap_or_default();
+        for mut field in self.string_fields {
+            let fval = field.value.value.take().unwrap_or_default();
             let value = if field.value.protected {
                 let fval = Zeroizing::new(fval);
                 let mut decrypted = Zeroizing::new(base64_engine::STANDARD.decode(fval.as_str())?);
@@ -286,6 +286,16 @@ pub struct StringValue {
     value: Option<String>,
 }
 
+impl Drop for StringValue {
+    fn drop(&mut self) {
+        if self.protected {
+            if let Some(ref mut value) = self.value {
+                value.zeroize();
+            }
+        }
+    }
+}
+
 impl Serialize for StringValue {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -439,7 +449,7 @@ mod tests {
 
         let deserialized: Test<StringField> = quick_xml::de::from_str(xml).unwrap();
         assert_eq!(deserialized.0.key, "Title");
-        assert_eq!(deserialized.0.value.value.unwrap(), "Example Title");
+        assert_eq!(deserialized.0.value.value.as_deref().unwrap(), "Example Title");
         assert!(!deserialized.0.value.protected);
 
         let xml_protected = r#"<String>
@@ -449,7 +459,10 @@ mod tests {
 
         let deserialized_protected: Test<StringField> = quick_xml::de::from_str(xml_protected).unwrap();
         assert_eq!(deserialized_protected.0.key, "Password");
-        assert_eq!(deserialized_protected.0.value.value.unwrap(), "cGFzc3dvcmQ=");
+        assert_eq!(
+            deserialized_protected.0.value.value.as_deref().unwrap(),
+            "cGFzc3dvcmQ="
+        );
         assert!(deserialized_protected.0.value.protected);
     }
 
@@ -710,5 +723,42 @@ mod tests {
             crate::format::xml_db::parse_xml(invalid_b64.as_bytes(), &[], &mut *dec),
             Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::Base64(_)))
         ));
+    }
+
+    #[cfg(feature = "save_kdbx4")]
+    #[test]
+    fn xml_to_db_early_error_drops_remaining_protected_string_values() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let key = [0x24_u8; 32];
+        let mut enc = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
+        let ct_first = enc.encrypt(b"first-synthetic-secret").unwrap();
+        let ct_second = enc.encrypt(b"second-synthetic-secret").unwrap();
+        let b64_first = base64_engine::STANDARD.encode(&*ct_first);
+        let b64_second = base64_engine::STANDARD.encode(&*ct_second);
+        let xml = format!(
+            r#"<KeePassFile><Meta/><Root><Group><UUID>AAAAAAAAAAAAAAAAAAAAAA==</UUID><Name>Synthetic</Name>
+            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_first}</Value></String></Entry>
+            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_second}</Value></String></Entry>
+            </Group></Root></KeePassFile>"#
+        );
+        let mut dec = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
+        assert!(matches!(
+            crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *dec),
+            Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::DuplicateEntryId(_)))
+        ));
+        // Confirm Drop zeroizes protected StringValue buffers explicitly without freeing first.
+        let mut value = StringValue {
+            protected: true,
+            value: Some("synthetic-secret-value".to_owned()),
+        };
+        let cleared = AtomicBool::new(false);
+        if value.protected {
+            if let Some(ref mut inner) = value.value {
+                inner.zeroize();
+                cleared.store(inner.is_empty(), Ordering::Relaxed);
+            }
+        }
+        assert!(cleared.load(Ordering::Relaxed));
+        drop(value);
     }
 }

@@ -20,7 +20,7 @@ fn fixture(minor: u16) -> (Fixture, String) {
 
 fn fixture_with(minor: u16, configure: impl FnOnce(&mut Database)) -> (Fixture, String) {
     let mut f = Fixture::new();
-    f.run(f.core.start(f.dir.path().into()));
+    f.run(f.core.start(crate::support::dir_storage(f.dir.path())));
     let mut db = Database::new();
     db.config.version = DatabaseVersion::KDB4(minor);
     db.config.kdf_config = KdfConfig::Aes { rounds: 10 };

@@ -105,8 +105,13 @@ fn parse_groups(
             .map(LittleEndian::read_u32)
             .ok_or(DatabaseOpenError::UnexpectedEof)?;
 
+        let field_end = usize::try_from(field_size)
+            .ok()
+            .and_then(|size| 6_usize.checked_add(size))
+            .ok_or(DatabaseOpenError::UnexpectedEof)?;
+
         let field_value = data
-            .get(6..6 + field_size as usize)
+            .get(6..field_end)
             .ok_or(DatabaseOpenError::UnexpectedEof)?;
 
         if let Some(expected_field_size) = expected_group_field_size(field_type) {
@@ -194,7 +199,7 @@ fn parse_groups(
         }
 
         *data = data
-            .get(6 + field_size as usize..)
+            .get(field_end..)
             .ok_or(DatabaseOpenError::UnexpectedEof)?;
     }
 
@@ -251,8 +256,13 @@ fn parse_entries(
         let field_size = data.get(2..6).ok_or(DatabaseOpenError::UnexpectedEof)?;
         let field_size = LittleEndian::read_u32(field_size);
 
+        let field_end = usize::try_from(field_size)
+            .ok()
+            .and_then(|size| 6_usize.checked_add(size))
+            .ok_or(DatabaseOpenError::UnexpectedEof)?;
+
         let field_value = data
-            .get(6..6 + field_size as usize)
+            .get(6..field_end)
             .ok_or(DatabaseOpenError::UnexpectedEof)?;
 
         if let Some(expected_field_size) = expected_entry_field_size(field_type) {
@@ -378,7 +388,7 @@ fn parse_entries(
         }
 
         *data = data
-            .get(6 + field_size as usize..)
+            .get(field_end..)
             .ok_or(DatabaseOpenError::UnexpectedEof)?;
     }
 
@@ -445,8 +455,12 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
         .last()
         .copied()
         .ok_or(DatabaseOpenError::UnexpectedEof)? as usize;
+    let payload_end = payload_padded
+        .len()
+        .checked_sub(padlen)
+        .ok_or(DatabaseOpenError::UnexpectedEof)?;
     let payload = payload_padded
-        .get(..payload_padded.len() - padlen)
+        .get(..payload_end)
         .ok_or(DatabaseOpenError::UnexpectedEof)?;
 
     // Check if we decrypted correctly
@@ -536,4 +550,29 @@ pub enum KdbOpenError {
     /// The database is encrypted with a cipher that is not recognized or supported
     #[error("Invalid fixed cipher ID: {0}")]
     InvalidFixedCipherID(u32),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_32bit_tlv_lengths_return_unexpected_eof() {
+        let mut crafted = [0_u8; 10];
+        crafted[..2].copy_from_slice(&0x0002_u16.to_le_bytes());
+        crafted[2..6].copy_from_slice(&u32::MAX.to_le_bytes());
+
+        let mut db = Database::new();
+        let mut cursor: &[u8] = &crafted;
+        assert!(matches!(
+            parse_groups(&mut db, 1, &mut cursor),
+            Err(DatabaseOpenError::UnexpectedEof)
+        ));
+
+        let mut cursor: &[u8] = &crafted;
+        assert!(matches!(
+            parse_entries(&mut db, HashMap::new(), 1, &mut cursor),
+            Err(DatabaseOpenError::UnexpectedEof)
+        ));
+    }
 }

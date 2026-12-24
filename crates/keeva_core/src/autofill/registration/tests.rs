@@ -1,5 +1,5 @@
 use super::*;
-use tempfile::TempDir;
+use keeva_platform::MemoryAppStorage;
 
 fn listening(token: Token, result: Result<(), FileError>) -> Outcome {
     Outcome::LocalIpcListening { token, result }
@@ -23,29 +23,28 @@ fn assert_stop(effects: &[Effect], expected: Token) {
 
 #[test]
 fn legacy_settings_restore_the_listener_and_only_the_switch_is_written() {
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join(SETTINGS);
-    fs::write(
-        &path,
+    let storage = Arc::new(MemoryAppStorage::new());
+    storage.seed_bytes(
+        SETTINGS,
         br#"{"enabled":true,"directory":"synthetic","manifest_may_exist":true,"revoking":false}"#,
-    )
-    .unwrap();
-    let mut reg = Registration::new(dir.path());
+    );
+    let mut reg = Registration::new(storage.clone());
     assert_listen(&reg.start(1), 1);
     assert!(reg.outcome(&listening(1, Ok(())), 2).is_empty());
     assert!(reg.accepts_ipc());
     assert_stop(&reg.set_enabled(false, 3), 3);
     assert!(!reg.accepts_ipc());
     assert!(reg.outcome(&stopped(3, Ok(())), 4).is_empty());
-    let stored: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let stored: serde_json::Value =
+        serde_json::from_slice(&storage.read_raw(SETTINGS).unwrap()).unwrap();
     assert_eq!(stored, serde_json::json!({"enabled":false}));
-    assert!(Registration::new(dir.path()).start(5).is_empty());
+    assert!(Registration::new(storage).start(5).is_empty());
 }
 
 #[test]
 fn reenable_waits_for_an_obsolete_listener_to_stop() {
-    let dir = TempDir::new().unwrap();
-    let mut reg = Registration::new(dir.path());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let mut reg = Registration::new(storage);
     assert_listen(&reg.set_enabled(true, 1), 1);
     assert!(reg.set_enabled(false, 2).is_empty());
     assert!(reg.set_enabled(true, 3).is_empty());
@@ -63,21 +62,21 @@ fn reenable_waits_for_an_obsolete_listener_to_stop() {
 
 #[test]
 fn shutdown_during_listen_rejects_its_receipt_and_preserves_the_switch() {
-    let dir = TempDir::new().unwrap();
-    let mut reg = Registration::new(dir.path());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let mut reg = Registration::new(storage.clone());
     assert_listen(&reg.set_enabled(true, 1), 1);
     assert!(reg.shutdown(2).is_empty());
     assert_stop(&reg.outcome(&listening(1, Ok(())), 3), 3);
     assert!(!reg.accepts_ipc());
     assert!(reg.outcome(&stopped(3, Ok(())), 4).is_empty());
     assert!(reg.set_enabled(false, 5).is_empty());
-    assert_listen(&Registration::new(dir.path()).start(6), 6);
+    assert_listen(&Registration::new(storage).start(6), 6);
 }
 
 #[test]
 fn the_same_intent_retries_failed_listener_operations() {
-    let dir = TempDir::new().unwrap();
-    let mut reg = Registration::new(dir.path());
+    let storage = Arc::new(MemoryAppStorage::new());
+    let mut reg = Registration::new(storage);
     assert_listen(&reg.set_enabled(true, 1), 1);
     assert!(reg.outcome(&listening(1, Err(FileError::Io)), 2).is_empty());
     assert!(matches!(reg.issue(), Some(AutofillIssue::Connection)));
@@ -98,13 +97,12 @@ fn the_same_intent_retries_failed_listener_operations() {
 
 #[test]
 fn enabling_retries_failed_settings_writes_before_listening() {
-    let dir = TempDir::new().unwrap();
-    let mut reg = Registration::new(dir.path());
-    let path = dir.path().join(SETTINGS);
-    fs::create_dir(&path).unwrap();
+    let storage = Arc::new(MemoryAppStorage::new());
+    let mut reg = Registration::new(storage.clone());
+    storage.set_file_is_dir(SETTINGS, true);
     assert!(reg.set_enabled(true, 1).is_empty());
     assert!(matches!(reg.issue(), Some(AutofillIssue::Connection)));
     assert!(!reg.accepts_ipc());
-    fs::remove_dir(path).unwrap();
+    storage.set_file_is_dir(SETTINGS, false);
     assert_listen(&reg.set_enabled(true, 2), 2);
 }

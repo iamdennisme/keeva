@@ -124,21 +124,15 @@ impl Credentials {
         encrypted: &[u8],
         original_key_file: Option<&Zeroizing<String>>,
         cached: Option<&crate::kdbx::Kdbx4TransformedKey>,
-        resident_charge: usize,
     ) -> Result<PreparedCandidate, Error> {
         let factors = self.factors.as_ref().ok_or(Error::CredentialExpired)?;
         let original_key_file = original_key_file.map(|file| file.as_str());
-        let source = CertifiedSource::open_cached_with_resident_charge(
-            encrypted,
-            &factors.current,
-            original_key_file,
-            cached,
-            resident_charge,
-        )
-        .map_err(|error| match error {
-            WriteError::Read(ReadError::WrongPassword) => Error::CredentialCurrentRejected,
-            other => write_error(other),
-        })?;
+        let source =
+            CertifiedSource::open_cached(encrypted, &factors.current, original_key_file, cached)
+                .map_err(|error| match error {
+                    WriteError::Read(ReadError::WrongPassword) => Error::CredentialCurrentRejected,
+                    other => write_error(other),
+                })?;
         let replacement_key_file = self.replacement_factor(original_key_file);
         if factors.current == factors.replacement && original_key_file == replacement_key_file {
             return Err(Error::NoChanges);

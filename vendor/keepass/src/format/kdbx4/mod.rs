@@ -394,7 +394,6 @@ mod kdbx4_tests {
 
         fn limits() -> Kdbx4SaveLimits {
             Kdbx4SaveLimits {
-                conversion_bytes: 1 << 24,
                 xml_bytes: 1 << 24,
                 payload_bytes: 1 << 24,
                 compressed_bytes: 1 << 24,

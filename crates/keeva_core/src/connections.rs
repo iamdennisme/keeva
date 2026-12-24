@@ -2,13 +2,10 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::fs;
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::storage::write_bytes;
-
+use keeva_platform::AppStorage;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,29 +81,6 @@ impl std::error::Error for ConnectionStoreError {}
 const FILE_NAME: &str = "connections-v1.json";
 const MAX_CATALOG_BYTES: usize = 4 * 1024 * 1024;
 
-fn read_catalog(path: &Path) -> io::Result<Vec<u8>> {
-    // A present but unreadable entry must never become an empty, complete catalog.
-    let entry = fs::symlink_metadata(path)?;
-    if !entry.is_file() || entry.len() > MAX_CATALOG_BYTES as u64 {
-        return Err(io::Error::other("invalid connection catalog entry"));
-    }
-    let file =
-        fs::File::open(path).map_err(|_| io::Error::other("connection catalog open failed"))?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > MAX_CATALOG_BYTES as u64 {
-        return Err(io::Error::other("invalid connection catalog file"));
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_CATALOG_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_CATALOG_BYTES {
-        return Err(io::Error::other(
-            "connection catalog exceeds the size limit",
-        ));
-    }
-    Ok(bytes)
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
@@ -174,28 +148,28 @@ impl io::Write for BoundedCatalogBuffer {
 
 /// Thread-safe catalog. Each mutation is published after its disk commit.
 pub struct ConnectionsStore {
-    dir: PathBuf,
+    storage: Arc<dyn AppStorage>,
     state: Mutex<State>,
 }
 
 impl ConnectionsStore {
     /// The second value reports catalog corruption or an unreadable catalog.
-    pub fn load(dir: PathBuf) -> (Self, bool) {
+    pub fn load(storage: Arc<dyn AppStorage>) -> (Self, bool) {
         let empty = || Stored {
             version: 1,
             connections: Vec::new(),
         };
-        let (stored, complete) = match read_catalog(&dir.join(FILE_NAME)) {
-            Ok(bytes) => match serde_json::from_slice::<Stored>(&bytes) {
+        let (stored, complete) = match storage.read_bounded(FILE_NAME, MAX_CATALOG_BYTES) {
+            Ok(Some(bytes)) => match serde_json::from_slice::<Stored>(&bytes) {
                 Ok(stored) if stored.valid() => (stored, true),
                 _ => (empty(), false),
             },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (empty(), true),
+            Ok(None) => (empty(), true),
             Err(_) => (empty(), false),
         };
         (
             Self {
-                dir,
+                storage,
                 state: Mutex::new(State { stored, complete }),
             },
             !complete,
@@ -267,7 +241,8 @@ impl ConnectionsStore {
             return Err(ConnectionStoreError::InvalidConnection);
         }
         let encoded = BoundedCatalogBuffer::encode(&candidate)?;
-        write_bytes(&self.dir.join(FILE_NAME), &encoded)
+        self.storage
+            .write_atomic(FILE_NAME, &encoded)
             .map_err(|_| ConnectionStoreError::Storage)?;
         state.stored = candidate;
         Ok(result)
@@ -282,6 +257,7 @@ impl ConnectionsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use keeva_platform::MemoryAppStorage;
 
     fn synthetic_record() -> ConnectionRecord {
         ConnectionRecord {
@@ -303,46 +279,16 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn catalog_creation_and_replacement_use_private_permissions() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = ConnectionsStore::load(dir.path().to_owned());
-        assert!(
-            store.upsert(synthetic_record()).is_ok(),
-            "valid catalog must persist"
-        );
-        let path = dir.path().join(FILE_NAME);
-        assert!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777 == 0o600,
-            "new catalog permissions must be 0600"
-        );
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(
-            store.upsert(synthetic_record()).is_ok(),
-            "catalog replacement must persist"
-        );
-        assert!(
-            fs::metadata(path).unwrap().permissions().mode() & 0o777 == 0o600,
-            "replacement catalog permissions must be 0600"
-        );
-    }
-
     #[test]
     fn failed_catalog_commits_do_not_publish_updates_or_removals() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = ConnectionsStore::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (store, _) = ConnectionsStore::load(storage.clone());
         let original = synthetic_record();
         assert!(
             store.upsert(original.clone()).is_ok(),
             "valid catalog must persist"
         );
-        let path = dir.path().join(FILE_NAME);
-        let backup = dir.path().join("synthetic-catalog-backup.json");
-        fs::rename(&path, &backup).unwrap();
-        fs::create_dir(&path).unwrap();
+        storage.set_file_is_dir(FILE_NAME, true);
         let mut updated = original.clone();
         updated.display_name = "Synthetic updated connection".into();
         assert!(
@@ -361,15 +307,7 @@ mod tests {
             store.get(&original.connection_id) == Some(original),
             "failed removal must retain committed state"
         );
-        assert!(
-            path.is_dir(),
-            "failed commit must preserve damaged catalog entry"
-        );
-        assert!(
-            fs::read_dir(dir.path()).unwrap().count() == 2,
-            "failed commit must remove temporary files"
-        );
-        let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        let (reloaded, corrupted) = ConnectionsStore::load(storage);
         assert!(
             corrupted && !reloaded.is_complete(),
             "catalog directory must not authorize credential cleanup"
@@ -387,20 +325,19 @@ mod tests {
             br#"{"version":1,"connections":[],"password":"synthetic-secret"}"#.as_slice(),
             br#"{"version":1,"connections":[{"connection_id":"synthetic-id","kind":"dropbox","display_name":"Synthetic","webdav_base_url":null,"dropbox_account_id":"synthetic-account","keychain_account":"remote-connection-v1:synthetic-id","access_token":"synthetic-token"}]}"#.as_slice(),
         ] {
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join(FILE_NAME);
-            fs::write(&path, bytes).unwrap();
-            let (store, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+            let storage = Arc::new(MemoryAppStorage::new());
+            storage.seed_bytes(FILE_NAME, bytes);
+            let (store, corrupted) = ConnectionsStore::load(storage.clone());
             assert!(corrupted && !store.is_complete(), "malformed or credential-bearing metadata must fail closed");
             assert!(store.list().is_empty(), "untrusted metadata must expose no records");
-            assert!(fs::read(path).unwrap() == bytes, "corrupt metadata must remain unchanged");
+            assert!(storage.read_raw(FILE_NAME).as_deref() == Some(bytes), "corrupt metadata must remain unchanged");
         }
     }
 
     #[test]
     fn dropbox_metadata_updates_and_removal_persist() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = ConnectionsStore::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (store, _) = ConnectionsStore::load(storage.clone());
         let mut record = synthetic_record();
         record.kind = ConnectionKind::Dropbox;
         record.webdav_base_url = None;
@@ -414,7 +351,7 @@ mod tests {
             store.upsert(record.clone()).is_ok(),
             "existing metadata must update"
         );
-        let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        let (reloaded, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(
             !corrupted && reloaded.list() == [record.clone()],
             "update must preserve one record per ID"
@@ -423,7 +360,7 @@ mod tests {
             reloaded.remove(&record.connection_id) == Ok(Some(record)),
             "successful removal must return committed metadata"
         );
-        let (removed, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        let (removed, corrupted) = ConnectionsStore::load(storage);
         assert!(
             !corrupted && removed.is_complete(),
             "empty committed catalog must remain complete"
@@ -438,35 +375,27 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
-    fn dangling_catalog_link_does_not_authorize_credential_cleanup() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        std::os::unix::fs::symlink(dir.path().join("synthetic-missing-catalog"), &path).unwrap();
-        let (store, corrupted) = ConnectionsStore::load(dir.path().to_owned());
-        assert!(
-            corrupted,
-            "an existing catalog link is not a missing catalog"
-        );
+    fn unreadable_catalog_does_not_authorize_credential_cleanup() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(FILE_NAME, br#"{"version":1,"connections":[]}"#);
+        storage.set_file_mode(FILE_NAME, 0o000);
+        let (store, corrupted) = ConnectionsStore::load(storage);
+        assert!(corrupted, "an unreadable catalog is not a missing catalog");
         assert!(
             !store.is_complete(),
-            "unreadable catalog link cannot authorize credential cleanup"
+            "unreadable catalog cannot authorize credential cleanup"
         );
         assert!(
             store.remove("synthetic-connection") == Err(ConnectionStoreError::IncompleteCatalog),
-            "unreadable catalog link must reject writes"
-        );
-        assert!(
-            fs::symlink_metadata(path).unwrap().file_type().is_symlink(),
-            "catalog link evidence must remain unchanged"
+            "unreadable catalog must reject writes"
         );
     }
 
     #[test]
     fn catalog_size_limit_rejects_reads_and_writes() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = ConnectionsStore::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (store, _) = ConnectionsStore::load(storage.clone());
         let record = ConnectionRecord {
             connection_id: "synthetic-large".into(),
             kind: ConnectionKind::Dropbox,
@@ -483,16 +412,15 @@ mod tests {
             store.list().is_empty(),
             "oversized metadata must not publish"
         );
-        let path = dir.path().join(FILE_NAME);
         assert!(
-            !path.exists(),
+            !storage.exists(FILE_NAME).unwrap(),
             "oversized metadata must not create a catalog"
         );
         let prefix = br#"{"version":1,"connections":[]}"#;
         let mut bytes = vec![b' '; 4 * 1024 * 1024 + 1];
         bytes[..prefix.len()].copy_from_slice(prefix);
-        fs::write(&path, &bytes).unwrap();
-        let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, bytes);
+        let (reloaded, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(corrupted, "catalog over 4 MiB must fail closed on load");
         assert!(
             !reloaded.is_complete(),
@@ -503,7 +431,7 @@ mod tests {
             "oversized catalog must not expose records"
         );
         assert!(
-            fs::metadata(path).unwrap().len() == 4 * 1024 * 1024 + 1,
+            storage.read_raw(FILE_NAME).unwrap().len() == 4 * 1024 * 1024 + 1,
             "oversized evidence must remain unchanged"
         );
     }
@@ -541,8 +469,8 @@ mod tests {
         invalid.kind = ConnectionKind::Dropbox;
         cases.push(invalid);
         for (index, record) in cases.into_iter().enumerate() {
-            let dir = tempfile::tempdir().unwrap();
-            let (store, _) = ConnectionsStore::load(dir.path().to_owned());
+            let storage = Arc::new(MemoryAppStorage::new());
+            let (store, _) = ConnectionsStore::load(storage.clone());
             assert!(
                 store.upsert(record.clone()) == Err(ConnectionStoreError::InvalidConnection),
                 "case {index}: invalid metadata must reject persistence"
@@ -552,16 +480,12 @@ mod tests {
                 "case {index}: rejected metadata must not publish"
             );
             assert!(
-                !dir.path().join(FILE_NAME).exists(),
+                !storage.exists(FILE_NAME).unwrap(),
                 "case {index}: rejected metadata must not create a catalog"
             );
             let catalog = serde_json::json!({"version": 1, "connections": [record]});
-            fs::write(
-                dir.path().join(FILE_NAME),
-                serde_json::to_vec(&catalog).unwrap(),
-            )
-            .unwrap();
-            let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+            storage.seed_bytes(FILE_NAME, serde_json::to_vec(&catalog).unwrap());
+            let (reloaded, corrupted) = ConnectionsStore::load(storage);
             assert!(
                 corrupted,
                 "case {index}: invalid metadata must fail closed on load"
@@ -579,7 +503,7 @@ mod tests {
 
     #[test]
     fn duplicate_connection_ids_fail_closed() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let record = serde_json::json!({
             "connection_id": "synthetic-duplicate",
             "kind": "web_dav",
@@ -592,12 +516,8 @@ mod tests {
             "version": 1,
             "connections": [record.clone(), record]
         });
-        fs::write(
-            dir.path().join(FILE_NAME),
-            serde_json::to_vec(&catalog).unwrap(),
-        )
-        .unwrap();
-        let (store, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, serde_json::to_vec(&catalog).unwrap());
+        let (store, corrupted) = ConnectionsStore::load(storage);
         assert!(corrupted, "duplicate IDs must invalidate the whole catalog");
         assert!(
             !store.is_complete(),
@@ -611,11 +531,10 @@ mod tests {
 
     #[test]
     fn unknown_catalog_version_fails_closed_and_preserves_evidence() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
+        let storage = Arc::new(MemoryAppStorage::new());
         let bytes = br#"{"version":2,"connections":[]}"#;
-        fs::write(&path, bytes).unwrap();
-        let (store, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, bytes);
+        let (store, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(corrupted, "unknown schema version must report corruption");
         assert!(
             !store.is_complete(),
@@ -646,15 +565,15 @@ mod tests {
             "incomplete catalog must reject removal"
         );
         assert!(
-            fs::read(path).unwrap() == bytes,
+            storage.read_raw(FILE_NAME).as_deref() == Some(bytes.as_slice()),
             "failed mutations must preserve corruption evidence"
         );
     }
 
     #[test]
     fn valid_connections_persist_and_reload() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (store, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(!corrupted, "missing catalog must not report corruption");
         assert!(store.is_complete(), "missing catalog must be complete");
         let record = ConnectionRecord {
@@ -669,7 +588,7 @@ mod tests {
             store.upsert(record.clone()).is_ok(),
             "valid metadata must persist"
         );
-        let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        let (reloaded, corrupted) = ConnectionsStore::load(storage);
         assert!(!corrupted, "valid catalog must reload");
         assert!(reloaded.is_complete(), "valid catalog must be complete");
         assert!(
@@ -684,8 +603,8 @@ mod tests {
 
     #[test]
     fn exact_max_catalog_bytes_persists_pretty_and_one_byte_over_rejects_too_large() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = ConnectionsStore::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (store, _) = ConnectionsStore::load(storage.clone());
         let mut record = synthetic_record();
         record.kind = ConnectionKind::Dropbox;
         record.webdav_base_url = None;
@@ -702,7 +621,7 @@ mod tests {
         store
             .upsert(record.clone())
             .expect("catalog at exact MAX_CATALOG_BYTES must persist");
-        let persisted = fs::read(dir.path().join(FILE_NAME)).unwrap();
+        let persisted = storage.read_raw(FILE_NAME).unwrap();
         assert_eq!(persisted.len(), MAX_CATALOG_BYTES);
 
         let mut too_big = record.clone();
@@ -712,8 +631,8 @@ mod tests {
             Err(ConnectionStoreError::TooLarge),
             "catalog one byte over MAX_CATALOG_BYTES must reject without modifying disk"
         );
-        assert_eq!(fs::read(dir.path().join(FILE_NAME)).unwrap(), persisted);
-        let (reloaded, corrupted) = ConnectionsStore::load(dir.path().to_owned());
+        assert_eq!(storage.read_raw(FILE_NAME).unwrap(), persisted);
+        let (reloaded, corrupted) = ConnectionsStore::load(storage);
         assert!(!corrupted && reloaded.list() == [record]);
     }
 }

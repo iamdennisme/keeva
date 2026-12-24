@@ -144,9 +144,8 @@ fn validate_create_vault_input_enforces_name_password_and_confirmation_rules() {
 #[test]
 fn create_vault_validated_rejects_invalid_input_without_mutating_state_and_preserves_kdbx_name_limits()
  {
-    let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     assert_eq!(
         core.create_vault_validated("   ", PASSWORD, PASSWORD, false, CreateDestination::Local,),
@@ -187,9 +186,8 @@ fn create_vault_validated_rejects_invalid_input_without_mutating_state_and_prese
 
 #[test]
 fn create_vault_validated_normalizes_whitespace_remote_folder_and_starts_local_creation() {
-    let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let local_reply = core
         .create_vault_validated(
@@ -226,9 +224,8 @@ fn create_vault_validated_normalizes_whitespace_remote_folder_and_starts_local_c
 
 #[test]
 fn verify_vault_phase_retains_references_and_cleans_up_when_locked_before_verification() {
-    let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let pick_reply = core.create_vault("Synthetic", PASSWORD, false);
     let [
@@ -313,9 +310,8 @@ fn verify_vault_phase_retains_references_and_cleans_up_when_locked_before_verifi
 
 #[test]
 fn advance_creation_verify_phase_retains_references_under_state_and_revokes_on_lock() {
-    let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let pick_reply = core.create_vault("Synthetic", PASSWORD, false);
     let [

@@ -2,8 +2,8 @@
 //! mutex before the vault state. Never enter it from a `Core::with` closure.
 use super::{Core, Event, Outcome, Reply, Token};
 use crate::autofill::{AutofillView, registration::Registration, runtime::Runtime};
-use keeva_platform::LocalIpcEvent;
-use std::path::Path;
+use keeva_platform::{AppStorage, LocalIpcEvent};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct Service {
@@ -213,10 +213,10 @@ impl Core {
             .view()
     }
 
-    pub(super) fn autofill_start(&self, dir: &Path) -> Reply {
+    pub(super) fn autofill_start(&self, storage: &Arc<dyn AppStorage>) -> Reply {
         self.autofill_action(None, |s, _, r| {
             if s.registration.is_none() && !s.stopped {
-                let mut reg = Registration::new(dir);
+                let mut reg = Registration::new(Arc::clone(storage));
                 r.effects.extend(reg.start(self.autofill_token()));
                 s.registration = Some(reg);
             }
@@ -487,7 +487,7 @@ mod tests {
             crate::CoreConfig::default(),
             clock,
         ));
-        core.start(directory.path().into());
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             directory.path(),

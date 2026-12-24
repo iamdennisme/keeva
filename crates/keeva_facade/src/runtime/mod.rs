@@ -8,7 +8,6 @@ pub(crate) mod ui_hub;
 pub(crate) mod wake;
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
@@ -157,9 +156,10 @@ impl HostRuntime {
             && !support_dir.is_empty()
             && !rt.support_dir_started.swap(true, Ordering::AcqRel)
         {
-            let reply = rt
-                .core
-                .start_access_in_support_dir(PathBuf::from(support_dir));
+            let storage = Arc::new(crate::app_storage::FsAppStorage::new(
+                keeva_core::app_data_dir_from_support(std::path::Path::new(&support_dir)),
+            ));
+            let reply = rt.core.start(storage);
             rt.submit_sync(reply);
             rt.refresh_background_status();
         }
@@ -1355,7 +1355,7 @@ mod tests {
         let rt = HostRuntime::new_for_test(Arc::new(Core::new()), host, close, "zh-CN".into());
         let _ = rt
             .core()
-            .start_access_in_support_dir(PathBuf::from("/synthetic"));
+            .start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         rt.report_system_event(SystemEvent::AppActivated);
         started_rx
             .recv_timeout(Duration::from_secs(2))
@@ -1641,7 +1641,9 @@ mod tests {
         let rt = HostRuntime::new_for_test(Arc::clone(&core), host, close, "zh-CN".into());
 
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().to_owned());
+        core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         // Override open-file selection to point at the synthetic vault reference.
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
@@ -1896,7 +1898,9 @@ mod tests {
         let core = Arc::new(Core::new());
         let rt = HostRuntime::new_for_test(core.clone(), host.clone(), close, "en-US".into());
 
-        rt.submit_and_wait(core.start(dir.path().to_owned()));
+        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        ))));
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
         let pick_token = match pick_vault.effects.as_slice() {
             [Effect::PickOpenFile { token, .. }] => *token,

@@ -219,14 +219,22 @@ pub struct Binary {
     pub protected: Option<bool>,
 }
 
+impl Drop for Binary {
+    fn drop(&mut self) {
+        if self.protected == Some(true) {
+            zeroize::Zeroize::zeroize(&mut self.value);
+        }
+    }
+}
+
 impl Binary {
     pub(crate) fn xml_to_db_limited(
-        self,
+        mut self,
         limit: Option<usize>,
     ) -> Result<crate::db::Value<Vec<u8>>, UnprotectError> {
         let protected = self.protected.unwrap_or(false);
         let compressed = self.compressed.unwrap_or(false);
-        let value = Zeroizing::new(self.value);
+        let value = Zeroizing::new(std::mem::take(&mut self.value));
         let mut data = Zeroizing::new(base64_engine::STANDARD.decode(value.as_str())?);
         drop(value);
 

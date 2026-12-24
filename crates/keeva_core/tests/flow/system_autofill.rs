@@ -213,7 +213,7 @@ fn system_autofill_requires_opaque_confirmation_and_clock_expiry() {
     let clock = Arc::new(FakeClock(AtomicU64::new(59_000)));
     let mut f = Fixture::new();
     f.core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
-    f.run(f.core.start(f.dir.path().into()));
+    f.run(f.core.start(crate::support::dir_storage(f.dir.path())));
     let id = f.open("/syn/a.kdbx");
     f.unlock(&id, PASSWORD);
 

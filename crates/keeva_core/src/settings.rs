@@ -1,11 +1,10 @@
 //! 应用设置（product.md §11）。持久化到 `dir/settings.json`，与最近列表同目录。
 //! 文件缺失或损坏时用默认值；未知字段忽略，便于以后增加设置项。
 
-use crate::storage::write_json;
-use std::fs;
+use crate::write_json;
+use keeva_platform::AppStorage;
 use std::io;
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -225,19 +224,21 @@ impl Default for SettingsSnapshot {
 }
 
 pub struct AppSettings {
-    dir: PathBuf,
+    storage: Arc<dyn AppStorage>,
     state: Mutex<SettingsSnapshot>,
 }
 
 impl AppSettings {
-    /// 读取 `dir/settings.json`；缺失或损坏时用默认值。
-    pub fn load(dir: PathBuf) -> Self {
-        let state = fs::read(dir.join(FILE_NAME))
+    /// 读取 `settings.json`；缺失或损坏时用默认值。
+    pub fn load(storage: Arc<dyn AppStorage>) -> Self {
+        let state = storage
+            .read_bytes(FILE_NAME)
             .ok()
+            .flatten()
             .and_then(|b| serde_json::from_slice::<SettingsSnapshot>(&b).ok())
             .unwrap_or_default();
         Self {
-            dir,
+            storage,
             state: Mutex::new(state),
         }
     }
@@ -267,7 +268,7 @@ impl AppSettings {
         let mut current = self.lock();
         let mut next = current.clone();
         change(&mut next);
-        write_json(&self.dir.join(FILE_NAME), &next)?;
+        write_json(&*self.storage, FILE_NAME, &next)?;
         *current = next;
         // Runtime changes must follow the order of committed settings.
         after_commit();
@@ -285,7 +286,7 @@ impl AppSettings {
         let mut guard = acquire();
         let mut next = current.clone();
         change(&mut next, &mut guard)?;
-        write_json(&self.dir.join(FILE_NAME), &next)?;
+        write_json(&*self.storage, FILE_NAME, &next)?;
         *current = next;
         Ok(after_commit(&current, &mut guard))
     }
@@ -298,6 +299,8 @@ impl AppSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use keeva_platform::MemoryAppStorage;
+
     #[test]
     fn builtin_dropbox_app_key_is_active_before_and_after_loading_app_data() {
         for invalid in [None, Some("   ".into()), Some("synthetic\nkey".into())] {
@@ -310,7 +313,7 @@ mod tests {
             assert!(unconfigured.custom_dropbox_app_key().is_none());
         }
 
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let core = crate::Core::with_config(crate::remote::CoreConfig {
             dropbox_client_id: Some("  synthetic-build-client-id  ".into()),
         });
@@ -322,7 +325,7 @@ mod tests {
         );
         assert!(core.custom_dropbox_app_key().is_none());
 
-        core.start(dir.path().to_owned());
+        core.start(storage);
         assert!(core.has_builtin_dropbox_app_key());
         assert!(core.is_dropbox_enabled());
         assert_eq!(
@@ -352,12 +355,12 @@ mod tests {
 
     #[test]
     fn custom_dropbox_app_key_overrides_builtin_validates_and_clears_back_to_builtin() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let builtin_config = crate::remote::CoreConfig {
             dropbox_client_id: Some("synthetic-builtin-id".into()),
         };
         let core = crate::Core::with_config(builtin_config.clone());
-        core.start(dir.path().to_owned());
+        core.start(storage.clone());
 
         for invalid in [
             "synthetic\nkey",
@@ -411,7 +414,7 @@ mod tests {
         );
 
         let restored = crate::Core::with_config(builtin_config.clone());
-        restored.start(dir.path().to_owned());
+        restored.start(storage.clone());
         assert_eq!(
             restored.custom_dropbox_app_key().as_deref(),
             Some("synthetic-custom-id")
@@ -435,7 +438,7 @@ mod tests {
         }
 
         let no_builtin = crate::Core::with_config(crate::remote::CoreConfig::default());
-        no_builtin.start(dir.path().to_owned());
+        no_builtin.start(storage);
         assert!(!no_builtin.has_builtin_dropbox_app_key());
         assert!(!no_builtin.is_dropbox_enabled());
         assert!(no_builtin.active_dropbox_app_key().is_none());
@@ -454,13 +457,12 @@ mod tests {
 
     #[test]
     fn legacy_dropbox_enabled_false_json_deserializes_and_uses_builtin_or_custom_key() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(
-            dir.path().join(FILE_NAME),
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
             br#"{"appearance_mode":"dark","dropbox_enabled":false,"dropbox_app_key":null}"#,
-        )
-        .unwrap();
-        let legacy = AppSettings::load(dir.path().to_owned()).snapshot();
+        );
+        let legacy = AppSettings::load(storage.clone()).snapshot();
         assert_eq!(legacy.appearance_mode, AppearanceMode::Dark);
         assert!(legacy.dropbox_app_key.is_none());
         assert!(legacy.custom_dropbox_app_key().is_none());
@@ -473,20 +475,19 @@ mod tests {
         let core = crate::Core::with_config(crate::remote::CoreConfig {
             dropbox_client_id: Some("synthetic-builtin-id".into()),
         });
-        core.start(dir.path().to_owned());
+        core.start(storage);
         assert!(core.is_dropbox_enabled());
         assert_eq!(
             core.active_dropbox_app_key().as_deref(),
             Some("synthetic-builtin-id")
         );
 
-        let dir_with_custom = tempfile::tempdir().unwrap();
-        fs::write(
-            dir_with_custom.path().join(FILE_NAME),
+        let storage_custom = Arc::new(MemoryAppStorage::new());
+        storage_custom.seed_bytes(
+            FILE_NAME,
             br#"{"appearance_mode":"light","dropbox_enabled":false,"dropbox_app_key":"  synthetic-legacy-custom  "}"#,
-        )
-        .unwrap();
-        let legacy_custom = AppSettings::load(dir_with_custom.path().to_owned()).snapshot();
+        );
+        let legacy_custom = AppSettings::load(storage_custom).snapshot();
         assert_eq!(
             legacy_custom.custom_dropbox_app_key(),
             Some("synthetic-legacy-custom")
@@ -506,15 +507,13 @@ mod tests {
 
     #[test]
     fn failed_dropbox_settings_write_keeps_active_key_and_pending_authorization() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let core = crate::Core::with_config(crate::remote::CoreConfig::default());
-        core.start(dir.path().to_owned());
+        core.start(storage.clone());
         core.set_custom_dropbox_app_key(Some("synthetic-client-id"))
             .unwrap();
         core.begin_dropbox_auth().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        fs::remove_file(&path).unwrap();
-        fs::create_dir(&path).unwrap();
+        storage.set_file_is_dir(FILE_NAME, true);
         assert!(matches!(
             core.set_custom_dropbox_app_key(None),
             Err(DropboxSupportError::Storage)
@@ -535,19 +534,15 @@ mod tests {
 
     #[test]
     fn defaults_to_ocean_when_missing() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(
-            AppSettings::load(dir.path().to_owned()).color_style(),
-            ColorStyle::Ocean
-        );
+        let storage = Arc::new(MemoryAppStorage::new());
+        assert_eq!(AppSettings::load(storage).color_style(), ColorStyle::Ocean);
     }
 
     #[test]
     fn color_styles_persist_and_reload_without_changing_appearance() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        fs::write(&path, br#"{"appearance_mode":"dark"}"#).unwrap();
-        let settings = AppSettings::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(FILE_NAME, br#"{"appearance_mode":"dark"}"#);
+        let settings = AppSettings::load(storage.clone());
         assert_eq!(settings.color_style(), ColorStyle::Ocean);
 
         for (style, name) in [
@@ -561,10 +556,10 @@ mod tests {
             settings.set_color_style(style).unwrap();
 
             let saved: serde_json::Value =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                serde_json::from_slice(&storage.read_raw(FILE_NAME).unwrap()).unwrap();
             assert_eq!(saved["color_style"], name);
             assert_eq!(
-                AppSettings::load(dir.path().to_owned()).snapshot(),
+                AppSettings::load(storage.clone()).snapshot(),
                 SettingsSnapshot {
                     color_style: style,
                     appearance_mode: AppearanceMode::Dark,
@@ -577,24 +572,24 @@ mod tests {
 
     #[test]
     fn failed_settings_write_keeps_published_value_and_unrelated_temp_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let settings = AppSettings::load(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let settings = AppSettings::load(storage.clone());
         settings.set_color_style(ColorStyle::Violet).unwrap();
-        let destination = dir.path().join(FILE_NAME);
-        fs::remove_file(&destination).unwrap();
-        fs::create_dir(&destination).unwrap();
-        let unrelated = dir.path().join("settings.json.tmp");
-        fs::write(&unrelated, b"unrelated fixture").unwrap();
+        storage.set_file_is_dir(FILE_NAME, true);
+        storage.seed_bytes("settings.json.tmp", b"unrelated fixture");
 
         assert!(settings.set_color_style(ColorStyle::Ocean).is_err());
         assert_eq!(settings.color_style(), ColorStyle::Violet);
-        assert_eq!(fs::read(unrelated).unwrap(), b"unrelated fixture");
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert_eq!(
+            storage.read_raw("settings.json.tmp").as_deref(),
+            Some(b"unrelated fixture".as_slice())
+        );
+        assert_eq!(storage.list_keys().len(), 1);
     }
 
     #[test]
     fn unsupported_color_preserves_other_settings() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         for color in ["standard", "vibrant", "neon"] {
             let json = serde_json::json!({
                 "color_style": color,
@@ -603,10 +598,10 @@ mod tests {
                 "lock_on_screen_sleep": false,
                 "clipboard_timeout": "one_minute",
             });
-            fs::write(dir.path().join(FILE_NAME), json.to_string()).unwrap();
+            storage.seed_bytes(FILE_NAME, json.to_string());
 
             assert_eq!(
-                AppSettings::load(dir.path().to_owned()).snapshot(),
+                AppSettings::load(storage.clone()).snapshot(),
                 SettingsSnapshot {
                     color_style: ColorStyle::default(),
                     appearance_mode: AppearanceMode::Dark,
@@ -622,16 +617,15 @@ mod tests {
 
     #[test]
     fn old_settings_gain_default_material_and_icons_when_saved() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        fs::write(
-            &path,
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
             br#"{"appearance_mode":"dark","lock_on_screen_sleep":false}"#,
-        )
-        .unwrap();
-        let settings = AppSettings::load(dir.path().to_owned());
+        );
+        let settings = AppSettings::load(storage.clone());
         settings.set_color_style(ColorStyle::Violet).unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&storage.read_raw(FILE_NAME).unwrap()).unwrap();
         assert_eq!(saved["surface_material"], "liquid");
         assert_eq!(saved["icon_pack"], "mingcute");
         assert_eq!(saved["appearance_mode"], "dark");
@@ -640,7 +634,7 @@ mod tests {
 
     #[test]
     fn unsupported_material_or_icons_only_reset_the_affected_preference() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         for (material, icons, expected_material, expected_icons) in [
             ("unknown", "solar", SurfaceMaterial::Liquid, IconPack::Solar),
             (
@@ -659,9 +653,9 @@ mod tests {
                 "lock_on_screen_sleep": false,
                 "clipboard_timeout": "one_minute",
             });
-            fs::write(dir.path().join(FILE_NAME), json.to_string()).unwrap();
+            storage.seed_bytes(FILE_NAME, json.to_string());
             assert_eq!(
-                AppSettings::load(dir.path().to_owned()).snapshot(),
+                AppSettings::load(storage.clone()).snapshot(),
                 SettingsSnapshot {
                     surface_material: expected_material,
                     icon_pack: expected_icons,
@@ -679,10 +673,9 @@ mod tests {
 
     #[test]
     fn material_and_icon_changes_persist_independently_and_only_on_success() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
+        let storage = Arc::new(MemoryAppStorage::new());
         let core = crate::Core::new();
-        core.start(dir.path().to_owned());
+        core.start(storage.clone());
         for material in [SurfaceMaterial::Standard, SurfaceMaterial::Liquid] {
             assert!(core.set_surface_material(material));
             for pack in [
@@ -698,14 +691,10 @@ mod tests {
                     ..SettingsSnapshot::default()
                 };
                 assert_eq!(core.settings(), expected);
-                assert_eq!(
-                    AppSettings::load(dir.path().to_owned()).snapshot(),
-                    expected
-                );
+                assert_eq!(AppSettings::load(storage.clone()).snapshot(), expected);
             }
         }
-        fs::remove_file(&path).unwrap();
-        fs::create_dir(&path).unwrap();
+        storage.set_file_is_dir(FILE_NAME, true);
         let previous = core.settings();
         assert!(!core.set_surface_material(SurfaceMaterial::Standard));
         assert!(!core.set_icon_pack(IconPack::Phosphor));
@@ -714,33 +703,31 @@ mod tests {
 
     #[test]
     fn corrupted_file_falls_back_to_defaults() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(FILE_NAME), b"{not json").unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(FILE_NAME, b"{not json");
         assert_eq!(
-            AppSettings::load(dir.path().to_owned()).snapshot(),
+            AppSettings::load(storage).snapshot(),
             SettingsSnapshot::default()
         );
     }
 
     #[test]
     fn diagnostic_logging_defaults_off_and_persists_when_toggled() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        fs::write(
-            &path,
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
             br#"{"appearance_mode":"dark","lock_on_screen_sleep":false}"#,
-        )
-        .unwrap();
-        let loaded = AppSettings::load(dir.path().to_owned());
+        );
+        let loaded = AppSettings::load(storage.clone());
         assert!(!loaded.snapshot().diagnostic_logging_enabled);
 
         let core = crate::Core::new();
-        core.start(dir.path().to_owned());
+        core.start(storage.clone());
         assert!(!core.settings().diagnostic_logging_enabled);
         assert!(core.set_diagnostic_logging_enabled(true));
         assert!(core.settings().diagnostic_logging_enabled);
         assert!(
-            AppSettings::load(dir.path().to_owned())
+            AppSettings::load(storage.clone())
                 .snapshot()
                 .diagnostic_logging_enabled
         );
@@ -748,49 +735,42 @@ mod tests {
         assert!(core.set_diagnostic_logging_enabled(false));
         assert!(!core.settings().diagnostic_logging_enabled);
         assert!(
-            !AppSettings::load(dir.path().to_owned())
+            !AppSettings::load(storage.clone())
                 .snapshot()
                 .diagnostic_logging_enabled
         );
 
-        fs::remove_file(&path).unwrap();
-        fs::create_dir(&path).unwrap();
+        storage.set_file_is_dir(FILE_NAME, true);
         assert!(!core.set_diagnostic_logging_enabled(true));
         assert!(!core.settings().diagnostic_logging_enabled);
     }
 
     #[test]
     fn unlock_landing_and_stable_section_persist_and_fallback_on_corrupt_values() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        fs::write(
-            &path,
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
             br#"{"unlock_landing":"bogus","last_stable_section":"invalid","appearance_mode":"dark"}"#,
-        )
-        .unwrap();
-        let loaded = AppSettings::load(dir.path().to_owned()).snapshot();
+        );
+        let loaded = AppSettings::load(storage.clone()).snapshot();
         assert_eq!(loaded.unlock_landing, UnlockLanding::All);
         assert_eq!(loaded.last_stable_section, StableSection::All);
         assert_eq!(loaded.appearance_mode, AppearanceMode::Dark);
 
         let core = crate::Core::new();
-        core.start(dir.path().to_owned());
+        core.start(storage.clone());
         assert!(core.set_unlock_landing(UnlockLanding::Totp));
         assert_eq!(
             core.settings_projection().unlock_landing,
             UnlockLanding::Totp
         );
         assert_eq!(
-            AppSettings::load(dir.path().to_owned())
-                .snapshot()
-                .unlock_landing,
+            AppSettings::load(storage.clone()).snapshot().unlock_landing,
             UnlockLanding::Totp
         );
         assert!(core.set_unlock_landing(UnlockLanding::LastSection));
         assert_eq!(
-            AppSettings::load(dir.path().to_owned())
-                .snapshot()
-                .unlock_landing,
+            AppSettings::load(storage).snapshot().unlock_landing,
             UnlockLanding::LastSection
         );
     }

@@ -433,8 +433,7 @@ fn totp_changes_are_protected_and_only_replace_recognized_configuration() {
 fn generated_password_cannot_fill_a_later_draft_revision() {
     let fixture = Fixture::new(&source());
     let core = &fixture.core;
-    let dir = tempfile::tempdir().unwrap();
-    core.start(dir.path().into());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
     let draft = core
         .begin_draft(
             SESSION,
@@ -465,8 +464,7 @@ fn generated_password_cannot_fill_a_later_draft_revision() {
 fn password_generator_only_fills_after_confirmation_and_accepts_exact_retry() {
     let fixture = Fixture::new(&source());
     let core = &fixture.core;
-    let dir = tempfile::tempdir().unwrap();
-    core.start(dir.path().into());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
     let edit = core
         .begin_draft(
             SESSION,
