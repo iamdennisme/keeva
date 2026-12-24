@@ -28,23 +28,23 @@ flowchart TD
 
 ## Units
 
-- [ ] **F0**: Bootstrap `docs/AUDIT_FIX_PLAN.md` and `target/audit-fix.tsv`
-- [ ] **F1** (Wave 1, parallel): Rust Facade, Native Host, AppStorage & Bridge Hardening
+- [x] **F0**: Bootstrap `docs/AUDIT_FIX_PLAN.md` and `target/audit-fix.tsv`
+- [x] **F1** (Wave 1, parallel): Rust Facade, Native Host, AppStorage & Bridge Hardening
   - Scope: `crates/keeva_native_host/**`, `crates/keeva_facade/src/{app_storage.rs,c_api.rs,android_platform_jni.rs,android_tls.rs,local_ipc/**,runtime/{mod.rs,secure_store.rs}}`
   - Gate: `cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --locked -p keeva_native_host -p keeva_facade`
-- [ ] **F2** (Wave 1, parallel): Windows & Linux C++ Native Hosts & CMake Fixes
+- [x] **F2** (Wave 1, parallel): Windows & Linux C++ Native Hosts & CMake Fixes
   - Scope: `app/windows/**`, `app/linux/**`
   - Gate: `python3 -B tools/check_arch.py && python3 -B -m unittest discover -s tools/tests -p 'test_check_*installer.py'`
-- [ ] **F3** (Wave 1, parallel): macOS & Android Native Hosts Hardening
+- [x] **F3** (Wave 1, parallel): macOS & Android Native Hosts Hardening
   - Scope: `app/macos/**`, `app/android/**`
   - Gate: `make test-swift && make test-android`
-- [ ] **F5** (Wave 1, parallel): `vendor/keepass` Bounded Parallel Argon2id Pool, Soundness & Clippy Clean
+- [x] **F5** (Wave 1, parallel): `vendor/keepass` Bounded Parallel Argon2id Pool, Soundness & Clippy Clean
   - Scope: `vendor/keepass/**`
   - Gate: `cargo test --manifest-path vendor/keepass/Cargo.toml && cargo clippy --manifest-path vendor/keepass/Cargo.toml --all-targets -- -D warnings`
-- [ ] **F4** (Wave 2, parallel): Chrome Extension & WASM Perf, Security, Reliability & `WEB_TOTP_ERRORS` Boundary
+- [x] **F4** (Wave 2, parallel): Chrome Extension & WASM Perf, Security, Reliability & `WEB_TOTP_ERRORS` Boundary
   - Scope: `extensions/chrome/**`, `crates/keeva_core/src/autofill/protocol_constants.rs` (+ `autofill/mod.rs` tests if needed)
   - Gate: `make test-extension && cargo test --locked -p keeva_core autofill::`
-- [ ] **F6** (Wave 2, parallel): Rust Core Correctness, Off-Lock TOCTOU Races, Lock-Hold I/O & Settings Resilience
+- [x] **F6** (Wave 2, parallel): Rust Core Correctness, Off-Lock TOCTOU Races, Lock-Hold I/O & Settings Resilience
   - Scope: `crates/keeva_core/src/{remote/dropbox*,transfer/**,settings.rs,recent.rs,autofill/registration.rs,session.rs,session/**}`, `crates/keeva_core/tests/**`
   - Gate: `cargo test --locked -p keeva_core && cargo clippy --locked -p keeva_core --all-targets -- -D warnings`
 - [ ] **F7** (Wave 3, serial): Facade FRB API Cleanup, Dead API Deletion & Blocking Sync Offload
