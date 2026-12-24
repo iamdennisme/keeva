@@ -1,0 +1,209 @@
+# Keeva v1.2.0 architectural overhaul plan
+
+Design reference: [ARCH_OVERHAUL_DESIGN.md](ARCH_OVERHAUL_DESIGN.md). Work happens exclusively on branch `audit/v1.2.0` inside `.worktrees/arch-audit-v1.2.0`.
+
+## Landing order and dependency graph
+
+```mermaid
+flowchart TD
+    W1_1["W1-1: AppStorage + pure keeva_core"] --> W1_2["W1-2: Slim vendor/keepass + parallel Argon2id"]
+    W1_2 --> W1_3["W1-3: Canonical KDBX keys, BiometricPolicy, gates"]
+    W1_3 --> W2_1["W2-1: Desktop single-engine Settings"]
+    W1_3 --> W2_2["W2-2: Unified Rust SecureStore envelope"]
+    W2_1 --> W2_3["W2-3: Shared Rust Native Messaging Helper"]
+    W2_2 --> W2_3
+    W2_3 --> W2_4["W2-4: Native host fixes + unified i18n"]
+    W2_4 --> W3_1["W3-1: Off-lock I/O + snapshots"]
+    W3_1 --> W3_2["W3-2: Async FRB + scoped projections"]
+    W3_2 --> W3_3["W3-3: Flutter thinning + perf + shots"]
+    W3_3 --> W4_1["W4-1: Chrome isomorphic WASM"]
+    W4_1 --> W4_2["W4-2: Real-Rust tests + mock deletion"]
+    W4_2 --> W4_3["W4-3: CI/release and packaging parity"]
+```
+
+## Mandatory verification matrix
+
+Every wave ends with these checks before advancing:
+
+- Static gates: `make check` (`check-tokens`, `check-ui`, `check-arch`, `check-rust`, `check-desktop`).
+- Unit, component, and Rust flow tests: `make test` (`cargo test --workspace --locked`, `flutter test`).
+- Native suites runnable on macOS: `make test-swift`, `make test-android`, `make test-extension`.
+- Visual evidence: `make shots` (compare 2x PNG outputs against `target/shots-baseline/` whenever UI changes).
+- Real macOS window test: `make test-ui` (focus-stealing; synthetic vaults only).
+- Decision log: append checkpoints to `target/arch-overhaul.tsv`.
+- Non-macOS suites (`make test-windows`, `make test-linux`, and `make test-interop` when `keepassxc-cli` is absent) are explicitly recorded as verified via static/contract checks locally and pending platform CI runners.
+
+## Mandatory new test coverage (beyond existing suites)
+
+Existing test suites are incomplete for the refactored boundaries. Each wave must add behavior-level unit, component, integration, mock-contract, and visual shot tests before closing:
+
+- **Wave 1 (Rust core purity, minimal `vendor/keepass`, static gates):**
+  - `AppStorage` real-filesystem and in-memory contract suite covering atomic replace, symlink/reparse-point rejection, `0o600`/`0o700` permissions, and parent-directory sync error propagation.
+  - Parallel `OsMappedBlocks` Argon2id tests (`p=1`, `p=2`, `p=4`) checking bit-exact vector parity, `MADV_DONTDUMP` request behavior, and drop zeroization; XML early-error zeroization test; legacy KDB/KDBX3 32-bit length overflow guards; 2,000-entry batch history prune linear-scaling and orphan-attachment correctness test; protocol-cap OOM rejection tests replacing removed heap-charge formulas.
+  - Canonical KDBX key and imported custom-field lossless round-trip tests; neutral `BiometricPolicy` mapping tests.
+  - Planted-violation regression tests in `tools/tests/test_check_*.py` for every new `check_arch.py` and `check_ui.py` rule, plus the Android JNI contract parity test in `crates/keeva_platform/tests/contract.rs`.
+- **Wave 2 (Desktop single-engine Settings, unified SecureStore, Rust Helper, native host fixes):**
+  - Desktop single-engine Settings end-to-end flow: open in main window, dirty guard, close-to-tray teardown, tray `OpenSettings` reopen, lock dismiss, and `AppStorage` window-bounds restore; 2x PNG shots in light, dark, and high-contrast themes.
+  - Unified Rust SecureStore envelope tests: `AES-256-GCM + AAD` round-trip, tamper and policy-downgrade rejection, idempotent `delete`, corrupt-entry skipping in `list`, unified `biometricCapability` status codes, and mocked macOS Data Protection Keychain signed versus unsigned fallback tests.
+  - Shared Rust Native Messaging Helper and `local_ipc` tests: `MAX_PENDING_EVENTS=32` backpressure across macOS/Windows/Linux, total-frame send deadlines, macOS event-driven accept wakeup, Linux stale-socket recovery and `SO_PEERPIDFD` lookup, and Windows peer-auth verification.
+  - Android JNI exception-propagation test (proving dispatch failure returns an error instead of hanging), embedded NUL-byte rejection across C-ABI and JNI, off-UI-thread SAF completion and Chrome Binder query tests; Linux `ClipboardPayload` teardown UAF test, `destination_identity` test, `0400` overwrite rejection test, oversize clipboard image `tooLarge` parity test, and unified locale fallback tests.
+- **Wave 3 (Async FRB, scoped projections, off-lock I/O, Flutter cleanup):**
+  - Off-lock concurrency stress tests combining slow I/O and 25 MiB vault export with concurrent `workspace_browse`, `workspace_read_totp_codes`, and `system_autofill_query` calls; incremental `browse_index` parity versus full rebuild; 20,000-entry and 2,000-group import test; web passkey `AutofillLookupCache` reuse assertion.
+  - Async FRB and domain-scoped projection tests: settings writes trigger Rust timer reschedule and extension appearance sync directly with zero cross-domain noise; single-array `DraftView` contract; CJK UTF-8 credential error field attribution; read-only vault TOTP favorite allowance; sunk `autofill_picker`, `remote_sources`, and `close_flow` state-machine tests.
+  - Flutter component and perf regression tests: `_introPlayed` re-lock behavior, `WorkspaceTotpList` with 1 invalid entry (0 refetch/s and isolated row rebuild), `KScrollUnderBar` skipping `ShaderMask` at progress 0, lazy desktop tag menu (0 `FocusNode`s while closed), Android instantiating 0 browser presenters, and tablet versus narrow-desktop context menu gating; expanded real macOS window `make test-ui` flow with synthetic vaults and full `make shots` comparison.
+- **Wave 4 (Chrome isomorphic WASM, real-Rust test suite, CI/release parity):**
+  - Unified `keeva_core` form-classifier matrix covering both Android `AssistStructure` and Chrome DOM inputs; Service Worker real-WASM runtime tests (`protocol_config`, `classify_field_role`, `probe_totp_qr`, Passkey policy); `passkey_bridge.js` multi-byte UTF-8 length limit test; `MutationObserver` and QR probe throttle tests.
+  - Real-Rust Flutter integration and flow tests backed by `keeva_facade` with in-memory `FakePlatform` and `AppStorage`, replacing all 3x copy-pasted Dart mocks; mobile defaults switched to `TargetPlatform.android` and Linux added to desktop widget tests.
+  - CI and packaging unit tests for Android 16 KB ELF alignment verification, Windows `build.py` path splitting, and Linux `.deb` stale user Chrome manifest cleanup.
+
+## Wave 1: Rust core purity, minimal `vendor/keepass`, and static gates
+
+### W1-1: `AppStorage` in `keeva_platform` and `keeva_facade`; pure `keeva_core`
+
+- [ ] Depends on: Phase 0 baseline green.
+- [ ] Files: `crates/keeva_platform/src/*`, `crates/keeva_facade/src/app_storage.rs` (new), `crates/keeva_facade/src/runtime/*`, `crates/keeva_core/src/storage.rs` (delete), `crates/keeva_core/src/{connections,recent,settings,diagnostics/*,remote/cache/*,autofill/registration,session/workspace}.rs`, `crates/keeva_core/tests/*`.
+- [ ] Change: Define stateless `AppStorage` trait in `keeva_platform`, implement filesystem backend once in `keeva_facade` (Unix `0o600`/`0o700` + parent dir sync; Windows ACL/reparse-point checks + dir flush), add in-memory `AppStorage` for tests, remove all `std::fs` and `#[cfg(unix/windows)]` from `crates/keeva_core/src`.
+- [ ] Visible result: `keeva_core` compiles and passes all tests with zero filesystem access and zero OS `cfg` branches.
+- [ ] Verification:
+  - [ ] Unit: In-memory and real-fs `AppStorage` contract tests (atomic replace, symlink/reparse rejection, parent-dir sync error propagation).
+  - [ ] Live/gate: `make check && make test`.
+  - [ ] Perf: n/a (pure boundary move).
+
+### W1-2: Slim `vendor/keepass/keeva.patch` against `0.18.9`
+
+- [ ] Depends on: W1-1.
+- [ ] Files: `vendor/keepass/**`, `vendor/keepass/keeva.patch`, `crates/keeva_core/src/kdbx/*`, `crates/keeva_core/src/session/save/*`, `crates/keeva_core/src/session/draft/*`, `crates/keeva_core/src/session/structure/*`.
+- [ ] Change: Move `current_entry_payload_digest` and `current_group_payload_digest` to `keeva_core` (exposing minimal getter for `custom_icon_fallback`). Replace `resource_charge.rs` and `allocation_charge.rs` (660 lines) with protocol-level byte/count caps in `keeva_core`. Restore multi-threaded Argon2id over `OsMappedBlocks` (adding `MADV_DONTDUMP` on Linux/Android). Zeroize XML parse buffers on error returns. Guard legacy KDB/KDBX3 32-bit lengths. Fix `prune_entries_history_oldest` from `O(E*(A+I))` to linear reference rebuild. Regenerate `vendor/keepass/keeva.patch`.
+- [ ] Visible result: `keeva.patch` shrinks cleanly, `git apply --reverse --check` succeeds, and `p=4` Argon2id uses parallel lanes while still returning OS pages immediately on drop.
+- [ ] Verification:
+  - [ ] Unit: Parallel vs sequential Argon2id bit-exact test vector match, XML error-path test, 2,000-entry history prune test, read-back verification tests.
+  - [ ] Live/gate: `make check && make test`.
+  - [ ] Perf (P1, P2): Record `--release` baseline vs post-change 64 MiB `p=4` Argon2id timing and 2,000-entry history prune timing in `target/arch-overhaul.tsv`.
+
+### W1-3: Canonical KDBX keys, `BiometricPolicy`, and closed static gates
+
+- [ ] Depends on: W1-2.
+- [ ] Files: `crates/keeva_core/src/{template,transfer/*,session/structure,session/quick_unlock}.rs`, `crates/keeva_platform/src/types.rs`, `crates/keeva_platform/Cargo.toml`, `crates/keeva_platform/tests/contract.rs`, `tools/check_arch.py`, `tools/check_ui.py`, `tools/tests/test_check_*.py`, `.agents/hooks/post_tool_use.py`, `Makefile`.
+- [ ] Change: Replace Chinese persistent KDBX template/import/recycle-bin keys with language-neutral canonical keys (keep standard custom-field round-tripping). Replace OS-named `KeychainPolicy::{BiometryCurrentSet, WindowsHello}` branching in Core with platform-neutral `BiometricPolicy`. Move `synthetic_vault` example out of `keeva_platform` so `keeva_platform` drops its `keepass` dev-dependency. Close `check_arch.py` blind spots (`app/lib/host`, `main.dart`, `platform/`, `CAPABILITIES` check, `keeva_core` zero `std::fs` and `cfg(unix/windows)`, native HTTP paths, runtime skip checks) and `check_ui.py` dark-mode contrast + `app/lib/host` scope. Add Android JNI contract parity test in `contract.rs`. Remove dead `SettingsWindowTokens.g.swift` from `post_tool_use.py`.
+- [ ] Visible result: Static gates fail on any boundary leak across Rust, Dart, Swift, Kotlin, and C++.
+- [ ] Verification:
+  - [ ] Unit: `tools/tests/test_check_*.py` regression tests proving each new rule catches a planted violation; `contract.rs` Android JNI parity test.
+  - [ ] Live/gate: `make check && make test && make test-swift && make test-android`.
+  - [ ] Perf: n/a.
+
+## Wave 2: Desktop single-engine Settings, SecureStore, Rust Helper, and native host fixes
+
+### W2-1: Desktop Settings inside main window (single `FlutterEngine`)
+
+- [ ] Depends on: W1-3.
+- [ ] Files: `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{app_shell,app_settings*}.dart`, `app/lib/platform/platform_channel.dart`, `crates/keeva_core/src/session/{menu,close}.rs`, `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,runtime/*}.rs`, `app/macos/Runner/*`, `app/windows/runner/*`, `app/linux/runner/*`.
+- [ ] Change: Render desktop Settings inside the main window while preserving headless main-engine teardown on close (`OpenSettings` tray intent reopens main window onto Settings). Delete `SecondaryFlutterWindow`, `HeldSecondaryWindows`, `settingsMain`, `windowArguments`, `openSettingsWindow`, `closeSecondaryWindows`, and `CloseScope::SecondaryWindow`. Move desktop window-bounds persistence into Rust `AppStorage`.
+- [ ] Visible result: Only one `FlutterEngine` exists on desktop; Settings opens as an in-window modal/route matching Android's single-engine navigation, and closing main tears down the engine cleanly.
+- [ ] Verification:
+  - [ ] Unit: Rust close/menu flow tests, Dart settings route tests, Swift/Windows/Linux host contract tests updated.
+  - [ ] Live: `make test-ui` on macOS (real window open/close/settings/reattach) + `make shots` comparing Settings and Workspace 2x PNGs.
+  - [ ] Perf: Measure macOS RSS and Settings open latency before vs after removing second engine.
+
+### W2-2: Unified Rust SecureStore envelope and macOS Data Protection Keychain
+
+- [ ] Depends on: W1-3.
+- [ ] Files: `crates/keeva_core/src/secure_envelope.rs` (new), `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,android_platform_jni,runtime/*}.rs`, `app/macos/Runner/{SecureStore*,KeevaHostBridge*}.swift`, `app/windows/runner/{secure_store*,rust_host.*}.*`, `app/linux/runner/{secure_store*,rust_host.*}.*`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/{SecureStore*,AndroidKeystoreCrypto,AndroidPlatformHost}.kt`.
+- [ ] Change: Implement single `AES-256-GCM + AAD` encrypted envelope and policy enforcement in Rust. Strip native `KMS1/KLS1`, `KLENV001`, and `KLSS` codecs so native hosts only wrap/unwrap keys or perform OS credential calls. Switch signed macOS builds to Data Protection Keychain (persistent Touch ID) with clean unsigned Debug fallback. Standardize `delete` (idempotent), `list` (skip-and-log corrupt records uniformly), and `biometricCapability` return codes across all 4 platforms.
+- [ ] Visible result: One envelope codec across all platforms; macOS signed builds persist Touch ID across restarts.
+- [ ] Verification:
+  - [ ] Unit: Rust envelope round-trip/AAD-tamper/zeroize tests; Swift, Android JVM, and C++ unit test updates.
+  - [ ] Live: `make check && make test && make test-swift && make test-android && make test-ui`.
+  - [ ] Perf: Measure `keychain_list` latency without full-payload reads.
+
+### W2-3: Shared Rust Native Messaging Helper and unified `local_ipc`
+
+- [ ] Depends on: W2-1, W2-2.
+- [ ] Files: `Cargo.toml`, `crates/keeva_native_host/` (new), `crates/keeva_facade/src/local_ipc/*`, `app/macos/Helper/*`, `app/macos/Shared/*`, `app/windows/native_messaging_host/*`, `app/linux/native_messaging_host/*`, `tools/{macos,windows,linux}/package.py`.
+- [ ] Change: Replace Swift/C++/C++ native messaging helpers with one Rust binary sharing `local_ipc` framing and peer auth. Align `MAX_PENDING_EVENTS` (32) across Windows/macOS/Linux, total-frame send deadlines, macOS event-driven accept wakeup (drop 100 ms poll), Linux `SO_PEERPIDFD` lookup and active-socket liveness check, and Windows Authenticode/PID verification.
+- [ ] Visible result: One helper protocol implementation across all desktop OSes.
+- [ ] Verification:
+  - [ ] Unit: Shared framing/launch/backpressure tests in Rust; `make test-extension`.
+  - [ ] Live: `make check && make test && make test-swift && make test-extension`.
+  - [ ] Perf: Check macOS idle wakeups drop after removing 100 ms accept poll.
+
+### W2-4: Native host safety, main-thread fixes, and unified localization
+
+- [ ] Depends on: W2-3.
+- [ ] Files: `crates/keeva_facade/src/{android_platform_jni,c_api,runtime/labels}.rs`, `crates/keeva_facade/src/{android_passkey_codec,api/passkey,http,proxy*}.rs`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/*`, `app/android/app/src/main/res/values*/strings.xml`, `app/linux/runner/*`, `app/windows/runner/*`, `app/macos/Runner/Base.lproj/MainMenu.xib`, `crates/keeva_core/src/autofill/protocol_constants.rs`.
+- [ ] Change: Propagate JNI exceptions in `android_platform_jni.rs` (fix permanent hang); zeroize `CString`/JNI secret buffers and reject embedded `\0`; move Android large `mainPoster` payload encoding/zeroing and Chrome `ContentResolver.query` off UI thread; fix Linux `ClipboardPayload` UAF, `destination_identity`, `O_RDONLY` overwrite of `0400`, oversize clipboard image parity, off-main-thread PNG encode, and async D-Bus `theme_sync`; unify `decode_b64url_32`, URL scheme validation, proxy lookup precedence, and headless/native localization under one locale catalog (including Android `values-zh` / English default).
+- [ ] Visible result: Zero known UAF/hang/NUL-truncation bugs across bridges; consistent URL, proxy, clipboard, and locale semantics across platforms.
+- [ ] Verification:
+  - [ ] Unit: JNI error-path, NUL-byte, Linux `file_store`/`clipboard_store` contract tests, Android JVM tests, Swift tests.
+  - [ ] Live: `make check && make test && make test-swift && make test-android`.
+  - [ ] Perf (P8): Measure Android main-thread frame drops on synthetic 20 MiB KDBX read and `getSystemFillStatus` off-main-thread dispatch.
+
+## Wave 3: Async FRB, scoped projections, off-lock I/O, and Flutter cleanup
+
+### W3-1: Off-lock I/O, snapshots, and core algorithmic fixes
+
+- [ ] Depends on: W2-4.
+- [ ] Files: `crates/keeva_core/src/session/{transfer,create/remote,connections,quick_unlock,draft*,save/*,workspace/*}.rs`, `crates/keeva_core/src/autofill/web_passkey_connection.rs`, `crates/keeva_core/src/transfer/mod.rs`, `crates/keeva_facade/src/runtime/{mod,wake}.rs`.
+- [ ] Change: Move `Database::clone()`, `fsync`, 32 MiB cache/attachment copies, and log scans out of `Core::state` mutex. Reuse `AutofillLookupCache` across web passkey flows. Replace `O(E*G)` sibling folder search in CSV/Bitwarden import with `HashMap` lookup. Keep `browse_index` incrementally updated on single-entry save. Move `handle_wake`, `execute_status_action`, and `detach_ui` blocking work off caller/timer threads.
+- [ ] Visible result: Concurrent reads and wake timers never wait behind disk I/O or full-vault clones.
+- [ ] Verification:
+  - [ ] Unit: Concurrent lock-contention tests, import benchmark test, incremental `browse_index` parity test.
+  - [ ] Live/gate: `make check && make test`.
+  - [ ] Perf (P3): Synthetic 5,000-entry + 25 MiB vault concurrent export/browse/TOTP benchmark logged in `target/arch-overhaul.tsv`.
+
+### W3-2: Async FRB endpoints, domain-scoped projections, and Flutter state-machine sinking
+
+- [ ] Depends on: W3-1.
+- [ ] Files: `crates/keeva_facade/src/api/*`, `crates/keeva_facade/src/runtime/ui_hub.rs`, `crates/keeva_facade/src/frb_generated.rs`, `app/lib/src/rust/**`, `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{autofill_picker,remote_sources_controller,workspace_library_credentials,workspace_view_panes,draft_editor_controller,workspace_draft_fields,web_passkey_create,app_settings_coordinator}.dart`.
+- [ ] Change: Move heavy endpoints off `#[frb(sync)]` (regenerate FRB via `make frb`). Replace untyped `EffectHost.changes` and manual `notifyChanged()` with domain-scoped projection streams (`Access`, `Workspace`, `Settings`, `Autofill`, `Diagnostics`). Remove doubled `DraftView` field lists and per-keystroke full-form JSON/SHA-256 hashing. Move `main.dart._sync()` side effects, `autofill_picker` two-phase passkey commit, `remote_sources_controller`, `close_flow`, credential error attribution, read-only favorite policy, `originVerifiedByBrowser`, and `nowMs` clock into Rust.
+- [ ] Visible result: Flutter holds only presentation, navigation, and unsubmitted text buffers.
+- [ ] Verification:
+  - [ ] Unit: Rust flow tests for settings side effects, passkey commit, credential field errors, and read-only favorites; updated Dart widget tests.
+  - [ ] Live/gate: `make check && make test`.
+  - [ ] Perf (P4): Synthetic 100 KiB notes + 64 fields keystroke latency and SSE byte volume before vs after.
+
+### W3-3: Flutter UI bugs, structural perf fixes, and full visual/live verification
+
+- [ ] Depends on: W3-2.
+- [ ] Files: `app/lib/pages/{app_shell,workspace_totp_list,workspace_navigation_rows,vault_picker_content,autofill_settings,workspace_list_rows,native_menu,workspace_totp_setup_views}.dart`, `app/lib/ui/src/{k_page_header,k_menu,k_chrome}.dart`, `app/lib/host/window_presentation.dart`.
+- [ ] Change: Fix `_introPlayed` dead code in `app_shell.dart`. Fix `WorkspaceTotpList` 1 Hz invalid-entry refetch loop and isolate tick rebuilds with per-row `ValueListenableBuilder`. Skip `ShaderMask` when `_progress <= 0` in `KScrollUnderBar`. Build desktop tag menu items and `FocusNode`s lazily when open. Stop instantiating browser presenters/subscriptions on Android and `menuSnapshot` on Windows/Linux. Unify capability-driven context-menu and platform gating (`defaultTargetPlatform` vs `Theme.of(context).platform`).
+- [ ] Visible result: Clean 2x visual parity with zero regression, fixed re-lock intro bug, and eliminated 1 Hz / focus / closed-menu rebuild waste.
+- [ ] Verification:
+  - [ ] Unit: Targeted widget tests for re-lock intro, 1 invalid TOTP entry, lazy tag menu, Android presenter gating, tablet/narrow context menu.
+  - [ ] Live: `make check && make test && make test-ui`.
+  - [ ] Visual: Full `make shots` compared against `target/shots-baseline/` with PNG inspection.
+  - [ ] Perf (P5, P6, P7): Log measured rebuild counts, FRB call counts, and `saveLayer` counts before vs after in `target/arch-overhaul.tsv`.
+
+## Wave 4: Chrome isomorphic WASM, real-Rust test suite, and CI/release parity
+
+### W4-1: Chrome extension isomorphic with Android Autofill
+
+- [ ] Depends on: W3-3.
+- [ ] Files: `crates/keeva_core/src/autofill/*`, `extensions/chrome/crypto/wasm/src/*`, `extensions/chrome/{forms,content,content_dom,qr_dom,passkey_page,passkey_bridge,protocol.mjs,worker.mjs,ui_views,ui}.*`, `extensions/chrome/manifest.json`, `extensions/chrome/test/*.test.mjs`.
+- [ ] Change: Merge Android `assist.rs` and Chrome `protocol_constants.rs` into one shared `keeva_core` form classifier compiled into WASM. Route form classification, `protocol_config()`, error maps, and Passkey policy through Service Worker WASM, deleting duplicated JS rule sets (`forms.js` classifier, `protocol.mjs`/error-map duplicates). Fix `passkey_bridge.js` UTF-8 byte-length validation. Drop global `style`/`class` `MutationObserver` and plaintext macOS `BarcodeDetector` path (use zeroized WASM `rqrr` uniformly). Add `"mac"` shortcut override in `manifest.json`.
+- [ ] Visible result: Chrome extension and Android share one Rust classifier and protocol source with zero JS rule drift.
+- [ ] Verification:
+  - [ ] Unit: `make test-extension` (Node + WASM + `chrome_core` interop) and Rust autofill classifier tests.
+  - [ ] Live: `make check && make test && make test-extension`.
+  - [ ] Perf (P9): Synthetic 10,000-node HTML + 32 non-QR image scroll trace comparing mutation/IPC volume.
+
+### W4-2: Delete fake Dart Rust mocks and align platform test coverage
+
+- [ ] Depends on: W4-1.
+- [ ] Files: `app/test/**`, `app/test_shots/**`, `app/integration_test/**`, `.agents/skills/verify-keeva/SKILL.md`.
+- [ ] Change: Delete all 3x copy-pasted Dart Rust mocks (`resolveRemoteSubmit`, `workspaceValidateCredentials`, etc.). Run multi-step business-flow tests against real `keeva_facade` (with in-memory `FakePlatform`/`AppStorage`) and keep widget tests pure static-DTO presentation tests. Default mobile tests to `TargetPlatform.android` and add Linux coverage to desktop widget tests. Memoize font loading across `app/test_shots/`. Update `verify-keeva` skill documentation and clean dead `COMPOUND_FIXTURE_B64` wiring in `Makefile`.
+- [ ] Visible result: Zero duplicated Rust state machines in Dart tests; `make shots` runs faster without per-test font reloads.
+- [ ] Verification:
+  - [ ] Unit: `make check && make test`.
+  - [ ] Visual: `make shots` (verify identical PNG output set and log wall-clock speedup).
+  - [ ] Live: `make test-ui` on macOS.
+
+### W4-3: CI, release, and packaging cross-platform parity
+
+- [ ] Depends on: W4-2.
+- [ ] Files: `.github/workflows/{ci,release}.yml`, `extensions/chrome/crypto/build.py`, `tools/linux/package.py`, `tools/sync_github_secrets.py`, `tools/macos/uninstall.sh`, `Makefile`, `website/index.html`, `docs/{ARCHITECTURE,ARCHITECTURE.zh-CN}.md`, `.github/SECURITY.md`.
+- [ ] Change: Add Android 16 KB ELF alignment check to `release.yml`. Wire `KEEVA_WINDOWS_SIGN_COMMAND` and `-windows-` artifact naming. Add `Swatinem/rust-cache@v2` to all 4 non-cached release jobs. Add `make test-interop` and full build checks where supported. Fix Linux `.deb` running-process check and stale user Chrome manifest cleanup. Fix Windows `shlex.split(..., posix=...)` in `build.py`. Defer inactive theme hero image on `website/index.html`. Refresh architecture docs and security policy version.
+- [ ] Visible result: CI/release workflows enforce consistent security and packaging checks across all 4 platforms.
+- [ ] Verification:
+  - [ ] Unit: `python3 -B -m unittest discover -s tools/tests -p 'test_check_*.py'` and YAML syntax validation.
+  - [ ] Live/gate: Full `make check && make test && make test-swift && make test-android && make test-extension && make test-ui && make shots`.
+  - [ ] Explicit gaps noted: Windows/Linux native C++ tests and `make test-interop` (if `keepassxc-cli` is absent) remain gated on platform CI runners.
