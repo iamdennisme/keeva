@@ -312,6 +312,24 @@ def sync_to_github(
             raise ValueError(f'gh secret set {name} failed (exit {result.returncode})')
         print(f'SET     secret    {name} ({metadata[name]}) -> {repo}')
 
+    for name in OPTIONAL_SECRET_KEYS:
+        if name not in secrets:
+            print(f'SKIP    secret    {name}')
+            continue
+        if dry_run:
+            print(f'DRY-RUN secret    {name} ({metadata[name]}) -> {repo}')
+            continue
+        result = subprocess.run(
+            [gh_bin, 'secret', 'set', name, '--repo', repo],
+            input=secrets[name],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise ValueError(f'gh secret set {name} failed (exit {result.returncode})')
+        print(f'SET     secret    {name} ({metadata[name]}) -> {repo}')
+
     for name in OPTIONAL_VARIABLE_KEYS:
         if name not in variables:
             print(f'SKIP    variable  {name}')

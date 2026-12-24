@@ -140,7 +140,7 @@ make test-interop
 make showcase && python3 -B tools/sync_website_assets.py
 ```
 
-On Windows 11 (`x64` or `arm64`), run C++/WinRT native tests with `ctest --test-dir <build-dir> -C Release` and package installers with `make package-windows`. See [`Makefile`](../Makefile) for all code generation (`make tokens`, `make icons`, `make frb`), verification, and packaging targets.
+On Windows 11 (`x64` or `arm64`), run C++/WinRT native tests with `make test-windows` and package installers with `make package-windows`. See [`Makefile`](../Makefile) for all code generation (`make tokens`, `make icons`, `make frb`), verification, and packaging targets.
 
 </details>
 
@@ -169,6 +169,7 @@ chmod 600 .signing.env
 | [`app/`](../app/) | Shared Flutter UI and native platform hosts (macOS, Android, Windows, Linux) |
 | [`crates/keeva_core/`](../crates/keeva_core/) | Business rules, KDBX codec, state machines, `epoch` and `generation` revocation |
 | [`crates/keeva_facade/`](../crates/keeva_facade/) | FRB facade, `HostRuntime`, `LocalIpcServer`, and shared HTTPS transport |
+| [`crates/keeva_native_host/`](../crates/keeva_native_host/) | Unified desktop Chrome Native Messaging Helper over local IPC |
 | [`crates/keeva_platform/`](../crates/keeva_platform/) | Stateless platform operations, outcome types, and cross-end contract tests |
 | [`extensions/chrome/`](../extensions/chrome/) | Chrome autofill extension and Rust/WASM Noise pairing module |
 | [`vendor/keepass/`](../vendor/keepass/) | Patched `keepass-rs` with bounded parsing limits and OS-mapped Argon2id memory |

@@ -92,6 +92,7 @@ jobs:
           workspaces: |
             .
             tests/interop -> target
+            vendor/keepass -> target
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -103,7 +104,9 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo clippy --manifest-path tests/interop/Cargo.toml --target-dir target --all-targets --locked -- -D warnings
+          cargo clippy --manifest-path vendor/keepass/Cargo.toml --locked --features save_kdbx4 --lib --target-dir target
           cargo test --workspace --locked
+          cargo test --manifest-path vendor/keepass/Cargo.toml --locked --features save_kdbx4 --lib --target-dir target
 
       - name: Build Linux Release bundle
         working-directory: app
@@ -295,7 +298,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd app/android && ./gradlew :app:testDebugUnitTest)
-          python3 -B -c 'import glob, sys, xml.etree.ElementTree as ET; files = sorted(glob.glob("app/build/app/test-results/testDebugUnitTest/TEST-*.xml")); suites = [ET.parse(f).getroot() for f in files]; total = sum(int(s.attrib.get("tests", 0)) for s in suites); fails = sum(int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0)) for s in suites); skips = sum(int(s.attrib.get("skipped", 0)) for s in suites); print(f"Android tests: {total - fails - skips} passed, {fails} failed, {skips} skipped (total {total})"); sys.exit(1 if total == 0 or fails > 0 else 0)'
+          python3 -B -c 'import glob, sys, xml.etree.ElementTree as ET; files = sorted(glob.glob("app/build/app/test-results/testDebugUnitTest/TEST-*.xml")); suites = [ET.parse(f).getroot() for f in files]; total = sum(int(s.attrib.get("tests", 0)) for s in suites); fails = sum(int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0)) for s in suites); skips = sum(int(s.attrib.get("skipped", 0)) for s in suites); print(f"Android tests: {total - fails - skips} passed, {fails} failed, {skips} skipped (total {total})"); sys.exit(1 if total == 0 or fails > 0 or skips > 0 else 0)'
 
   chrome:
     runs-on: ubuntu-latest
@@ -323,7 +326,7 @@ jobs:
         with:
           shared-key: chrome
           workspaces: |
-            extensions/chrome/crypto -> extensions/chrome/crypto/target
+            extensions/chrome/crypto/wasm -> target/chrome-noise
             extensions/chrome/test/interop -> target
 
       - name: Build and package Chrome extension
@@ -332,5 +335,6 @@ jobs:
       - name: Test Chrome extension and interop core
         run: |
           set -euo pipefail
+          cargo test --locked --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --target-dir target/chrome-noise
           (cd extensions/chrome && node --test test/*.test.mjs)
           cargo test --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core

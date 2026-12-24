@@ -16,11 +16,11 @@ $(eval _ensure_dropbox_client_id :=)
 endef
 endif
 
-_EXTENSION_CARGO_ARGS = $(if $(strip $(CARGO_ARGS)),$(shell CARGO_ARGS_IN='$(subst ','\'',$(CARGO_ARGS))' python3 -c 'import os, shlex; cur = os.getcwd(); toks = shlex.split(os.environ.get("CARGO_ARGS_IN", "")); res = lambda t: os.path.abspath(os.path.join(cur, t)) if not os.path.isabs(t) and os.path.exists(os.path.join(cur, t)) else t; print(" ".join("--config=" + res(t[9:]) if t.startswith("--config=") else res(t) if i > 0 and toks[i - 1] == "--config" else t for i, t in enumerate(toks)))'))
 ifeq ($(OS),Windows_NT)
 FLUTTER ?= flutter
 DART ?= dart
 PYTHON ?= python
+_EXTENSION_CARGO_ARGS = $(if $(strip $(CARGO_ARGS)),$(shell set "CARGO_ARGS_IN=$(CARGO_ARGS)" && $(PYTHON) -B -c "import os, shlex; cur = os.getcwd(); toks = shlex.split(os.environ.get('CARGO_ARGS_IN', '')); res = lambda t: os.path.abspath(os.path.join(cur, t)) if not os.path.isabs(t) and os.path.exists(os.path.join(cur, t)) else t; print(' '.join('--config=' + res(t[9:]) if t.startswith('--config=') else res(t) if i > 0 and toks[i - 1] == '--config' else t for i, t in enumerate(toks)))"))
 else
 _HAS_FENV := $(shell command -v fenv 2>/dev/null)
 ifeq ($(_HAS_FENV),)
@@ -40,6 +40,7 @@ FLUTTER ?= flutter
 DART ?= dart
 PYTHON ?= python3
 endif
+_EXTENSION_CARGO_ARGS = $(if $(strip $(CARGO_ARGS)),$(shell $(PYTHON) -B -c 'import os, shlex, sys; cur = os.getcwd(); toks = shlex.split(sys.argv[1]); res = lambda t: os.path.abspath(os.path.join(cur, t)) if not os.path.isabs(t) and os.path.exists(os.path.join(cur, t)) else t; print(" ".join("--config=" + res(t[9:]) if t.startswith("--config=") else res(t) if i > 0 and toks[i - 1] == "--config" else t for i, t in enumerate(toks)))' '$(subst ','\'',$(CARGO_ARGS))'))
 endif
 DESKTOP := app
 MACOS_TARGET ?= 15.0
@@ -67,6 +68,7 @@ check-rust:
 	cargo fmt --manifest-path tests/interop/Cargo.toml --check
 	cargo clippy $(CARGO_ARGS) --workspace --all-targets --locked -- -D warnings
 	cargo clippy $(CARGO_ARGS) --manifest-path tests/interop/Cargo.toml --target-dir target --all-targets --locked -- -D warnings
+	cargo clippy $(CARGO_ARGS) --manifest-path vendor/keepass/Cargo.toml --locked --features save_kdbx4 --lib --target-dir target
 	@if test -x "$(ANDROID_CLANG)" && test -d "$$(rustc --print target-libdir --target aarch64-linux-android 2>/dev/null)"; then \
 		CC_aarch64_linux_android="$(ANDROID_CLANG)" \
 			AR_aarch64_linux_android="$(ANDROID_NDK_BIN)/llvm-ar" \
@@ -92,6 +94,7 @@ test: test-rust test-desktop
 test-rust:
 	$(_ensure_dropbox_client_id)
 	cargo test $(CARGO_ARGS) --workspace --locked
+	cargo test $(CARGO_ARGS) --manifest-path vendor/keepass/Cargo.toml --locked --features save_kdbx4 --lib --target-dir target
 
 test-interop:
 	$(_ensure_dropbox_client_id)
@@ -114,9 +117,13 @@ test-swift:
 		-destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO \
 		-derivedDataPath "$(SWIFT_TEST_DIR)/build" -resultBundlePath "$(result_path)"
 	@xcrun xcresulttool get test-results summary --path "$(result_path)" | \
-		python3 -c 'import json, sys; result = json.load(sys.stdin); print("Swift tests:", result["passedTests"], "passed,", result["skippedTests"], "skipped"); sys.exit(result["passedTests"] == 0)'
+		python3 -c 'import json, sys; result = json.load(sys.stdin); print("Swift tests:", result["passedTests"], "passed,", result["skippedTests"], "skipped"); sys.exit(1 if result["passedTests"] == 0 or result["skippedTests"] > 0 else 0)'
 
-.PHONY: build-extension test-extension
+.PHONY: check-extension build-extension test-extension
+
+check-extension:
+	$(_ensure_dropbox_client_id)
+	cargo clippy $(CARGO_ARGS) --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --locked --target-dir target/chrome-noise --all-targets
 
 # Chrome 加载 extensions/chrome 中的清单和本机构建的 WASM。
 build-extension:
@@ -125,6 +132,7 @@ build-extension:
 
 test-extension: build-extension
 	$(_ensure_dropbox_client_id)
+	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --target-dir target/chrome-noise
 	cd extensions/chrome && CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" node --test test/*.test.mjs
 	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core
 
@@ -196,7 +204,7 @@ build-android-release:
 # 运行 Android Kotlin JVM 合约单测；零用例时失败。
 test-android:
 	cd $(DESKTOP)/android && ./gradlew :app:testDebugUnitTest
-	@python3 -c 'import glob, sys, xml.etree.ElementTree as ET; files = sorted(glob.glob("$(DESKTOP)/build/app/test-results/testDebugUnitTest/TEST-*.xml")); suites = [ET.parse(f).getroot() for f in files]; total = sum(int(s.attrib.get("tests", 0)) for s in suites); fails = sum(int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0)) for s in suites); skips = sum(int(s.attrib.get("skipped", 0)) for s in suites); print(f"Android tests: {total - fails - skips} passed, {fails} failed, {skips} skipped (total {total})"); sys.exit(1 if total == 0 or fails > 0 else 0)'
+	@python3 -c 'import glob, sys, xml.etree.ElementTree as ET; files = sorted(glob.glob("$(DESKTOP)/build/app/test-results/testDebugUnitTest/TEST-*.xml")); suites = [ET.parse(f).getroot() for f in files]; total = sum(int(s.attrib.get("tests", 0)) for s in suites); fails = sum(int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0)) for s in suites); skips = sum(int(s.attrib.get("skipped", 0)) for s in suites); print(f"Android tests: {total - fails - skips} passed, {fails} failed, {skips} skipped (total {total})"); sys.exit(1 if total == 0 or fails > 0 or skips > 0 else 0)'
 
 # 评审截图：无窗口渲染 PNG 到 target/shots，不进 make test，仅 macOS（系统字体）。
 SHOTS_DIR ?= $(CURDIR)/target/shots
@@ -221,12 +229,10 @@ showcase:
 # 真实窗口验收（会弹出窗口并抢焦点）。
 SYNTHETIC_VAULT ?= $(CURDIR)/target/test-ui/synthetic.kdbx
 
-COMPOUND_FIXTURE ?= $(dir $(SYNTHETIC_VAULT))with-key.kdbx
-
 test-ui: sync-macos-signing
 	$(_ensure_dropbox_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
-	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
+	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	cd $(DESKTOP) && $(FLUTTER) test integration_test -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
 
 # 打包现有签名应用。INSTALLER_IDENTITY 指定 Developer ID Installer 证书。
@@ -264,7 +270,7 @@ test-windows:
 test-ui-windows:
 	$(_ensure_dropbox_client_id)
 	$(PYTHON) -B -c "from pathlib import Path; Path('$(SYNTHETIC_VAULT)').parent.mkdir(parents=True, exist_ok=True)"
-	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
+	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	$(PYTHON) -B -c "import base64, subprocess, sys; from pathlib import Path; s = base64.b64encode(Path('$(SYNTHETIC_VAULT)').read_bytes()).decode(); sys.exit(subprocess.call(['$(FLUTTER)', 'test', 'integration_test', '-d', 'windows', f'--dart-define=SYNTHETIC_VAULT_B64={s}'], cwd='$(DESKTOP)'))"
 
 package-macos:
@@ -327,7 +333,7 @@ test-linux:
 test-ui-linux:
 	$(_ensure_dropbox_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
-	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
+	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	cd $(DESKTOP) && $(FLUTTER) test integration_test -d linux --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -w 0 "$(SYNTHETIC_VAULT)")
 
 package-linux:

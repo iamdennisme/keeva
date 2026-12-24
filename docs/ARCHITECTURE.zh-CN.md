@@ -140,7 +140,7 @@ make test-interop
 make showcase && python3 -B tools/sync_website_assets.py
 ```
 
-在 Windows 11（`x64` 或 `arm64`）上，使用 `ctest --test-dir <build-dir> -C Release` 运行 C++/WinRT 原生测试，使用 `make package-windows` 打包安装器。全部代码生成（`make tokens`、`make icons`、`make frb`）、校验与打包目标见 [`Makefile`](../Makefile)。
+在 Windows 11（`x64` 或 `arm64`）上，使用 `make test-windows` 运行 C++/WinRT 原生测试，使用 `make package-windows` 打包安装器。全部代码生成（`make tokens`、`make icons`、`make frb`）、校验与打包目标见 [`Makefile`](../Makefile)。
 
 </details>
 
@@ -169,6 +169,7 @@ chmod 600 .signing.env
 | [`app/`](../app/) | 共享 Flutter 界面与 macOS、Android、Windows、Linux 原生宿主 |
 | [`crates/keeva_core/`](../crates/keeva_core/) | 业务规则、KDBX 编解码、状态机及 `epoch` 与 `generation` 撤销 |
 | [`crates/keeva_facade/`](../crates/keeva_facade/) | FRB 门面、`HostRuntime`、`LocalIpcServer` 与共享 HTTPS 传输 |
+| [`crates/keeva_native_host/`](../crates/keeva_native_host/) | 统一的桌面端 Chrome Native Messaging Helper 与本地 IPC 桥接 |
 | [`crates/keeva_platform/`](../crates/keeva_platform/) | 无状态平台操作、回执类型与跨端合约测试 |
 | [`extensions/chrome/`](../extensions/chrome/) | Chrome 自动填充扩展与 Rust/WASM Noise 配对模块 |
 | [`vendor/keepass/`](../vendor/keepass/) | 带解析上限与 OS 映射 Argon2id 内存补丁的 `keepass-rs` |

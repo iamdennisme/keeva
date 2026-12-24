@@ -449,59 +449,7 @@ jobs:
           set -euo pipefail
           SRC_APK="app/build/app/outputs/flutter-apk/app-release.apk"
           DST_APK="target/package/Keeva-${VERSION}-android-arm64.apk"
-          python3 -B - "$SRC_APK" <<'PY'
-          import struct
-          import sys
-          import zipfile
-          from zipfile import ZipFile
-
-          apk = sys.argv[1]
-          with open(apk, 'rb') as raw_stream:
-              with ZipFile(apk) as archive:
-                  abis = sorted({
-                      name.split('/')[1]
-                      for name in archive.namelist()
-                      if name.startswith('lib/') and len(name.split('/')) > 2
-                  })
-                  print('APK ABIs:', abis)
-                  if abis != ['arm64-v8a']:
-                      raise SystemExit(f'Unexpected APK ABIs: {abis}')
-                  so_entries = [
-                      info for info in archive.infolist()
-                      if info.filename.startswith('lib/arm64-v8a/') and info.filename.endswith('.so')
-                  ]
-                  if not so_entries:
-                      raise SystemExit('APK contains no arm64-v8a native libraries')
-                  for info in so_entries:
-                      blob = archive.read(info)
-                      if len(blob) < 64 or blob[:4] != b'\x7fELF' or blob[4] != 2:
-                          raise SystemExit(f'Invalid ELF64 library: {info.filename}')
-                      e_phoff = struct.unpack_from('<Q', blob, 32)[0]
-                      e_phentsize, e_phnum = struct.unpack_from('<HH', blob, 54)
-                      pt_load_checked = 0
-                      for idx in range(e_phnum):
-                          off = e_phoff + idx * e_phentsize
-                          p_type = struct.unpack_from('<I', blob, off)[0]
-                          if p_type != 1:
-                              continue
-                          p_align = struct.unpack_from('<Q', blob, off + 48)[0]
-                          pt_load_checked += 1
-                          if p_align < 16384 or (p_align & (p_align - 1)) != 0:
-                              raise SystemExit(
-                                  f'{info.filename} PT_LOAD p_align={p_align} is not >= 16384 (16 KB)'
-                              )
-                      if pt_load_checked == 0:
-                          raise SystemExit(f'{info.filename} has no PT_LOAD segments')
-                      if info.compress_type == zipfile.ZIP_STORED:
-                          raw_stream.seek(info.header_offset + 26)
-                          name_len, extra_len = struct.unpack('<HH', raw_stream.read(4))
-                          data_offset = info.header_offset + 30 + name_len + extra_len
-                          if data_offset % 16384 != 0:
-                              raise SystemExit(
-                                  f'{info.filename} uncompressed ZIP offset {data_offset} is not 16 KB aligned'
-                              )
-                  print(f'Verified 16 KB ELF alignment on {len(so_entries)} arm64-v8a libraries')
-          PY
+          python3 -B tools/android/check_16kb_alignment.py "$SRC_APK"
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$SRC_APK"
@@ -546,14 +494,17 @@ jobs:
         with:
           shared-key: release-chrome
           workspaces: |
-            extensions/chrome/crypto -> extensions/chrome/crypto/target
+            extensions/chrome/crypto/wasm -> target/chrome-noise
+            extensions/chrome/test/interop -> target
 
       - name: Build and package Chrome extension
         run: python3 -B tools/chrome/package.py --output-dir target/package/chrome
 
-      - name: Test Chrome extension with built WASM
-        working-directory: extensions/chrome
-        run: node --test test/*.test.mjs
+      - name: Test Chrome extension and interop core
+        run: |
+          set -euo pipefail
+          (cd extensions/chrome && node --test test/*.test.mjs)
+          cargo test --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core
 
       - name: Upload Chrome extension artifact
         uses: actions/upload-artifact@v4
