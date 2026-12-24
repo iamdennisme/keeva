@@ -1383,6 +1383,72 @@ fn android_platform_jni_methods_match_kotlin_host() {
 }
 
 #[test]
+fn android_jni_native_symbols_match_rust_exports() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let kotlin_dir = manifest_dir.join("../../app/android/app/src/main/kotlin/tech/taicheng/keeva");
+    let facade_src_dir = manifest_dir.join("../keeva_facade/src");
+
+    let mut kotlin_exports = BTreeSet::new();
+    for kt_file in walk_rs_kotlin_files(&kotlin_dir) {
+        let Some(class_name) = kt_file.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&kt_file).unwrap();
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            if let Some(rest) = trimmed.strip_prefix("external fun ")
+                && let Some((name, _)) = rest.split_once('(')
+            {
+                let name = name.trim();
+                if name.starts_with("native") {
+                    kotlin_exports.insert(format!("Java_tech_taicheng_keeva_{class_name}_{name}"));
+                }
+            }
+        }
+    }
+
+    let mut rust_exports = BTreeSet::new();
+    let mut stack = vec![facade_src_dir];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for line in text.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("//") {
+                        continue;
+                    }
+                    if let Some((_, after)) = trimmed.split_once("fn Java_tech_taicheng_keeva_") {
+                        let sym_tail: String = after
+                            .chars()
+                            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                            .collect();
+                        if !sym_tail.is_empty() {
+                            rust_exports.insert(format!("Java_tech_taicheng_keeva_{sym_tail}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        !kotlin_exports.is_empty(),
+        "expected Android external fun native* declarations"
+    );
+    assert_eq!(kotlin_exports, rust_exports);
+}
+
+#[test]
 fn close_scope_distinguishes_window_and_process() {
     let scopes = [
         (CloseScope::Window, "Window"),
