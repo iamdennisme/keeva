@@ -56,7 +56,7 @@ flowchart TD
 - [x] **F9** (Wave 4, parallel): Interop, CI/Release, Secrets Sync, Makefile & Docs Alignment
   - Scope: `tests/interop/**`, `tools/sync_github_secrets.py`, `tools/tests/test_check_sync_github_secrets.py`, `tools/android/check_16kb_alignment.py`, `tools/tests/test_check_android_16kb.py`, `.github/workflows/{ci,release}.yml`, `Makefile`, `docs/ARCHITECTURE*.md`
   - Gate: `python3 -B -m unittest discover -s tools/tests -p 'test_check_*.py' && cargo test --manifest-path tests/interop/Cargo.toml --no-run && ruby -ryaml -e 'YAML.load_file(".github/workflows/ci.yml"); YAML.load_file(".github/workflows/release.yml")'`
-- [ ] **F10** (Wave 5, serial): Flutter Test Overhaul, Real-Rust Flow Tests & Real-Window E2E (`verify-keeva`)
+- [x] **F10** (Wave 5, serial): Flutter Test Overhaul, Real-Rust Flow Tests & Real-Window E2E (`verify-keeva`)
   - Scope: `app/test/**`, `app/test_shots/**`, `app/integration_test/**`, `.agents/skills/verify-keeva/**`
   - Gate: `(cd app && flutter analyze && flutter test) && make test-ui`
 - [ ] **F11** (Wave 5, serial): Static Regression Gates & Planted-Violation Tests
