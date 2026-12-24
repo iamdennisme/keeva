@@ -27,13 +27,14 @@ Dependencies flow strictly downward. Replacing Flutter requires only a new UI co
 
 | Layer | Location | Owns | Never does |
 | --- | --- | --- | --- |
-| Flutter UI | [`app/lib/`](../app/lib/) | Presentation, navigation, unsubmitted input | Business rules, vault IO, HTTPS requests |
-| Rust Facade | [`crates/keeva_facade/`](../crates/keeva_facade/) | FRB boundary, `HostRuntime`, `LocalIpcServer`, OS-verified TLS (`rustls-platform-verifier`) | UI state, passing URLs or secrets across Dart FFI |
-| Rust Core | [`crates/keeva_core/`](../crates/keeva_core/) | KDBX 4.0 and 4.1 codec, business rules, state machines, `epoch` and `generation` revocation | `unsafe` code, OS `cfg` branches, HTTP or FRB dependencies |
-| Platform Contract | [`crates/keeva_platform/`](../crates/keeva_platform/) | Stateless atomic operations, opaque tokens, cross-end contract tests | Stateful sessions, direct network calls |
-| Native Hosts | [`app/`](../app/) | Thin C-ABI (desktop) and JNI (Android) OS primitives, keyrings, screen capture, autofill | Vault parsing, direct remote HTTP |
+| Flutter UI | [`app/lib/`](../app/lib/) | Presentation, navigation, unsubmitted input, domain-scoped `UiDomain` listeners | Business rules, vault IO, HTTPS requests |
+| Rust Facade | [`crates/keeva_facade/`](../crates/keeva_facade/) | Async-first FRB boundary, `HostRuntime`, `AppStorage`, `LocalIpcServer`, OS-verified TLS (`rustls-platform-verifier`) | UI state, passing URLs or secrets across Dart FFI |
+| Rust Core | [`crates/keeva_core/`](../crates/keeva_core/) | Pure `std` KDBX 4.0 and 4.1 codec, business rules, shared Android/Chrome form classifier, `KVSE\x01` SecureStore envelope, `epoch` and `generation` revocation | `std::fs`, `unsafe` code, OS `cfg` branches, HTTP or FRB dependencies |
+| Native Host Helper | [`crates/keeva_native_host/`](../crates/keeva_native_host/) | Unified desktop Chrome Native Messaging Helper speaking framed local IPC to `HostRuntime` | Parsing vaults or holding persistent state |
+| Platform Contract | [`crates/keeva_platform/`](../crates/keeva_platform/) | Stateless atomic operations, opaque tokens, neutral keychain policy, cross-end contract tests | Stateful sessions, direct network calls |
+| Native Hosts | [`app/`](../app/) | Thin C-ABI (desktop) and JNI (Android) OS primitives, keyrings, screen capture, autofill | Vault parsing, codec envelopes, direct remote HTTP |
 
-On desktop, closing the main window keeps the Rust session unlocked while tearing down the main Flutter engine to lower memory usage. Reopening from the tray or Dock attaches a fresh UI view to the live session.
+On desktop, closing the main window keeps the Rust session unlocked while tearing down the main Flutter engine to lower memory usage. Reopening from the tray, Dock, or Settings intent attaches a fresh single-engine UI view to the live session (persisting window bounds in Rust `AppStorage`).
 
 Static and contract checks run through [`tools/check_arch.py`](../tools/check_arch.py), [`tools/check_ui.py`](../tools/check_ui.py), [`tools/gen_tokens.py`](../tools/gen_tokens.py) with `--check`, and [`crates/keeva_platform/tests/contract.rs`](../crates/keeva_platform/tests/contract.rs). They verify layer boundaries, design tokens, feedback primitives, zero skipped tests, and capability parity across platforms.
 
@@ -62,7 +63,7 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 
 - Sensitive clipboard writes carry ownership tokens so timed clearing removes only Keeva's entry. Linux also sets `x-kde-passwordManagerHint`.
 - macOS enables `EnableSecureEventInput` and `NSWindow.sharingType = .none`. Android release builds set `FLAG_SECURE` and `android:allowBackup="false"`. Windows sets `WDA_EXCLUDEFROMCAPTURE`.
-- The Chrome extension in [`extensions/chrome/`](../extensions/chrome/) pairs over Native Messaging with Rust and WASM Noise encryption, performs two-phase read-only credential release, relays same-origin multi-step forms, and blocks HTTPS downgrades.
+- The Chrome extension in [`extensions/chrome/`](../extensions/chrome/) pairs over Native Messaging with the unified Rust helper and WASM Noise encryption, shares the pure-Rust form classifier and protocol constants compiled into WASM, decodes QR codes uniformly with zeroized WASM `rqrr`, performs two-phase read-only credential release, relays same-origin multi-step forms, and blocks HTTPS downgrades.
 - Keeva sends no telemetry. Diagnostic logging stays off by default, writes only local files, and redacts every field outside an allowlist.
 
 ### KDBX and keyfiles
@@ -76,9 +77,9 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 
 | Platform | Target baseline | Host and OS scope |
 | --- | --- | --- |
-| macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Keychain, single-frame screen QR scan, tray, Chrome bridge, Distribution PKG |
-| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, independent settings engine, Named Pipe IPC, Inno Setup 6.6+ |
-| Linux | `x64` or `arm64` desktop | GTK3 C++ runner, C-ABI bridge, `libsecret-1` keyring, XDG Desktop Portal screen QR scan, tray, independent settings engine, Unix Domain Socket IPC, `.deb` and `.tar.gz` |
+| macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Data Protection Keychain, single-frame screen QR scan, tray, single-engine Settings, Rust Native Messaging Helper, Distribution PKG |
+| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Inno Setup 6.6+ |
+| Linux | `x64` or `arm64` desktop | GTK3 C++ runner, C-ABI bridge, `libsecret-1` keyring, XDG Desktop Portal screen QR scan, tray, single-engine Settings, Unix Domain Socket IPC, Rust Native Messaging Helper, `.deb` and `.tar.gz` |
 | Android | 12 / API 31+ (`arm64-v8a`, 16 KB pages) | Kotlin host, JNI bridge, SAF IO, Keystore biometrics, camera and gallery QR scan, `AutofillService`, `CredentialProviderService` (Android 14 / API 34+) |
 | Chrome | Desktop Chrome | Rust and WASM Noise pairing, two-phase read-only fill, same-origin relay, webpage QR scan, WebAuthn passkey chooser |
 

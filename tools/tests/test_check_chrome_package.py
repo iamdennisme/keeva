@@ -144,6 +144,25 @@ class ChromePackageTests(unittest.TestCase):
         for job in ('checks:', 'windows:', 'macos:', 'linux:', 'android:', 'chrome:'):
             self.assertIn(f'\n  {job}\n', ci_text, f'ci.yml missing platform job: {job}')
 
+    def test_build_py_parse_cargo_args_handles_posix_and_windows(self):
+        import importlib.util
+
+        build_path = REPO_ROOT / 'extensions' / 'chrome' / 'crypto' / 'build.py'
+        spec = importlib.util.spec_from_file_location('chrome_crypto_build', build_path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+
+        self.assertEqual(
+            module.parse_cargo_args('--config "config/cargo-china.toml" --offline', is_windows=False),
+            ['--config', 'config/cargo-china.toml', '--offline'],
+        )
+        self.assertEqual(
+            module.parse_cargo_args(r'--config "C:\src\my repo\cargo.toml" --offline', is_windows=True),
+            ['--config', r'C:\src\my repo\cargo.toml', '--offline'],
+        )
+        self.assertEqual(module.parse_cargo_args('', is_windows=True), [])
+
 
 if __name__ == '__main__':
     unittest.main()

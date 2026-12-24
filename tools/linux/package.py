@@ -233,6 +233,77 @@ def build_tar_gz(bundle: Path, icons: dict[str, Path], dest: Path, spec) -> None
     dest.write_bytes(_gzip_bytes(buf.getvalue()))
 
 
+def render_deb_prerm(spec) -> str:
+    app_abs = f'{spec.linux.install_dir}/{spec.linux.app_bin}'
+    return (
+        '#!/bin/sh\nset -e\n'
+        'if [ "${KEEVA_SKIP_RUNNING_CHECK:-0}" = "1" ]; then exit 0; fi\n'
+        f'APP_BIN="{app_abs}"\n'
+        'PROC_ROOT="${KEEVA_PROC_ROOT:-/proc}"\n'
+        'if [ -d "$PROC_ROOT" ]; then\n'
+        '  for exe in "$PROC_ROOT"/[0-9]*/exe; do\n'
+        '    [ -L "$exe" ] || continue\n'
+        '    target="$(readlink "$exe" 2>/dev/null || true)"\n'
+        '    target="${target% (deleted)}"\n'
+        '    if [ "$target" = "$APP_BIN" ]; then\n'
+        f'      echo "{spec.app_name} is currently running; please quit it and retry." >&2\n'
+        '      exit 1\n'
+        '    fi\n'
+        '  done\n'
+        'fi\n'
+    )
+
+
+def render_deb_manifest_cleanup(spec) -> str:
+    helper_abs = f'{spec.linux.install_dir}/{spec.linux.helper_bin}'
+    return (
+        'cleanup_user_manifest() {\n'
+        '  manifest="$1"\n'
+        '  base="$2"\n'
+        '  [ -f "$manifest" ] && [ ! -L "$manifest" ] || return 0\n'
+        '  parent="${manifest%/*}"\n'
+        '  while [ -n "$parent" ] && [ "$parent" != "/" ] && [ "$parent" != "$base" ]; do\n'
+        '    if [ -L "$parent" ]; then return 0; fi\n'
+        '    parent="${parent%/*}"\n'
+        '  done\n'
+        '  if command -v python3 >/dev/null 2>&1; then\n'
+        f'    python3 - "$manifest" "{spec.host_id}" "{helper_abs}" <<\'PY\'\n'
+        'import json, os, sys\n'
+        'path, host_id, helper_abs = sys.argv[1], sys.argv[2], sys.argv[3]\n'
+        'try:\n'
+        '    with open(path, "r", encoding="utf-8") as fh:\n'
+        '        data = json.load(fh)\n'
+        'except (OSError, ValueError):\n'
+        '    raise SystemExit(0)\n'
+        'if isinstance(data, dict) and data.get("name") == host_id and data.get("path") == helper_abs:\n'
+        '    try:\n'
+        '        os.unlink(path)\n'
+        '    except OSError:\n'
+        '        pass\n'
+        'PY\n'
+        '  fi\n'
+        '}\n'
+        'resolve_user_home() {\n'
+        '  if [ -n "${KEEVA_TEST_USER_HOME:-}" ]; then\n'
+        '    printf "%s\\n" "$KEEVA_TEST_USER_HOME"\n'
+        '    return 0\n'
+        '  fi\n'
+        '  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then\n'
+        '    home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"\n'
+        '    if [ -n "$home" ]; then printf "%s\\n" "$home"; return 0; fi\n'
+        '  fi\n'
+        '  if [ -n "${HOME:-}" ] && [ "$HOME" != "/root" ]; then\n'
+        '    printf "%s\\n" "$HOME"\n'
+        '  fi\n'
+        '}\n'
+        'USER_HOME="$(resolve_user_home)"\n'
+        'if [ -n "$USER_HOME" ] && [ -d "$USER_HOME" ]; then\n'
+        f'  cleanup_user_manifest "$USER_HOME/{spec.linux.chrome_user_manifest_rel_path}" "$USER_HOME"\n'
+        f'  cleanup_user_manifest "$USER_HOME/{spec.linux.chromium_user_manifest_rel_path}" "$USER_HOME"\n'
+        'fi\n'
+    )
+
+
 def build_deb(bundle: Path, icons: dict[str, Path], dest: Path, arch: str, spec) -> None:
     install_rel = spec.linux.install_dir.lstrip('/')
     helper_abs = f'{spec.linux.install_dir}/{spec.linux.helper_bin}'
@@ -286,8 +357,11 @@ def build_deb(bundle: Path, icons: dict[str, Path], dest: Path, arch: str, spec)
         'Recommends: libayatana-appindicator3-1\n'
         'Description: Keeva KeePass password manager desktop client\n'
     )
+    cleanup_block = render_deb_manifest_cleanup(spec)
+    prerm = render_deb_prerm(spec)
     postinst = (
         '#!/bin/sh\nset -e\n'
+        f'{cleanup_block}'
         'if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database /usr/share/applications || true; fi\n'
         'if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true; fi\n'
     )
@@ -296,6 +370,7 @@ def build_deb(bundle: Path, icons: dict[str, Path], dest: Path, arch: str, spec)
     control_buf = io.BytesIO()
     with tarfile.open(fileobj=control_buf, mode='w') as tar:
         _tar_add_bytes(tar, './control', control_text.encode('utf-8'), 0o644)
+        _tar_add_bytes(tar, './prerm', prerm.encode('utf-8'), 0o755)
         _tar_add_bytes(tar, './postinst', postinst.encode('utf-8'), 0o755)
         _tar_add_bytes(tar, './postrm', postrm.encode('utf-8'), 0o755)
 

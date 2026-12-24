@@ -97,7 +97,7 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span class="hero-pill-tag" id="hero-release-tag">v1.1.0</span>
+            <span class="hero-pill-tag" id="hero-release-tag">v1.2.0</span>
             <span class="hero-pill-text" data-i18n="hero.pill.text">Linux 桌面端与独立 TOTP 视图</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 12h14" />
@@ -153,13 +153,12 @@
               />
               <img
                 class="hero-img hero-img--dark"
-                src="./assets/hero-dark.webp"
+                data-src="./assets/hero-dark.webp"
                 alt="Keeva 深色模式桌面端与 Android 移动端界面"
                 data-i18n-alt="hero.imgDarkAlt"
                 width="1440"
                 height="864"
-                loading="eager"
-                fetchpriority="high"
+                loading="lazy"
                 decoding="async"
               />
               <span class="zoom-hint" aria-hidden="true" data-i18n="showcase.zoomHint">放大查看</span>
@@ -668,7 +667,7 @@
                 <h3 class="download-name">Windows</h3>
                 <p class="download-req" data-i18n="dl.windows.req">Windows 11 (x64)</p>
               </div>
-              <p class="download-file" data-asset-label="windows">Keeva-*-x64-setup.exe</p>
+              <p class="download-file" data-asset-label="windows">Keeva-*-windows-x64-setup.exe</p>
               <a
                 class="btn btn-primary download-btn"
                 data-download="windows"
@@ -822,7 +821,7 @@
             <path d="m6 6 12 12" />
           </svg>
         </button>
-        <img class="lightbox-img" id="lightbox-img" src="./assets/hero-light.webp" alt="" />
+        <img class="lightbox-img" id="lightbox-img" alt="" />
         <p class="lightbox-caption" id="lightbox-caption"></p>
       </div>
     </dialog>

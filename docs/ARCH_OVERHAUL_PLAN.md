@@ -199,11 +199,11 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W4-3: CI, release, and packaging cross-platform parity
 
-- [ ] Depends on: W4-2.
-- [ ] Files: `.github/workflows/{ci,release}.yml`, `extensions/chrome/crypto/build.py`, `tools/linux/package.py`, `tools/sync_github_secrets.py`, `tools/macos/uninstall.sh`, `Makefile`, `website/index.html`, `docs/{ARCHITECTURE,ARCHITECTURE.zh-CN}.md`, `.github/SECURITY.md`.
-- [ ] Change: Add Android 16 KB ELF alignment check to `release.yml`. Wire `KEEVA_WINDOWS_SIGN_COMMAND` and `-windows-` artifact naming. Add `Swatinem/rust-cache@v2` to all 4 non-cached release jobs. Add `make test-interop` and full build checks where supported. Fix Linux `.deb` running-process check and stale user Chrome manifest cleanup. Fix Windows `shlex.split(..., posix=...)` in `build.py`. Defer inactive theme hero image on `website/index.html`. Refresh architecture docs and security policy version.
-- [ ] Visible result: CI/release workflows enforce consistent security and packaging checks across all 4 platforms.
-- [ ] Verification:
-  - [ ] Unit: `python3 -B -m unittest discover -s tools/tests -p 'test_check_*.py'` and YAML syntax validation.
-  - [ ] Live/gate: Full `make check && make test && make test-swift && make test-android && make test-extension && make test-ui && make shots`.
-  - [ ] Explicit gaps noted: Windows/Linux native C++ tests and `make test-interop` (if `keepassxc-cli` is absent) remain gated on platform CI runners.
+- [x] Depends on: W4-2.
+- [x] Files: `.github/workflows/{ci,release}.yml`, `extensions/chrome/crypto/build.py`, `tools/linux/{package,test_package}.py`, `tools/windows/{package,test_package}.py`, `tools/sync_github_secrets.py`, `tools/tests/test_check_{chrome_package,linux_installer,windows_installer,sync_github_secrets}.py`, `website/{index.html,app.js}`, `docs/{ARCHITECTURE,ARCHITECTURE.zh-CN}.md`, `.github/SECURITY.md`.
+- [x] Change: Added Android ELF64 `PT_LOAD` 16 KB alignment + uncompressed ZIP offset check to `release.yml`. Wired `KEEVA_WINDOWS_SIGN_COMMAND` secret and standardized `-windows-${arch}-setup.exe` naming across Windows packaging, `release.yml`, and website (backward-compatible regex). Added `Swatinem/rust-cache@v2` to all 5 release build jobs. Added `keepassxc` + `tools/test_interop.py` to `ci.yml` `linux` job. Added `.deb` `./prerm` `/proc` running-process check and bounded-`$USER_HOME` Chrome/Chromium stale manifest cleanup (symlink-safe) in `tools/linux/package.py` + unit tests. Extracted Windows-safe `parse_cargo_args()` in `extensions/chrome/crypto/build.py` + unit test. Added optional `KEEVA_WINDOWS_SIGN_COMMAND` support in `tools/sync_github_secrets.py` + unit test. Deferred inactive theme hero image and `#lightbox-img` fetch on `website/index.html` + `website/app.js` and updated default tag to `v1.2.0`. Refreshed `docs/ARCHITECTURE.md`, `docs/ARCHITECTURE.zh-CN.md`, and `.github/SECURITY.md` (`1.2.x`).
+- [x] Visible result: CI/release workflows enforce consistent security and packaging checks across all 4 platforms; website loads only the active theme hero image.
+- [x] Verification:
+  - [x] Unit: `python3 -B -m unittest discover -s tools/tests -p 'test_check_*.py'` (`107/107` passed, +3 new tests) and Ruby YAML validation (`ci.yml`, `release.yml` OK).
+  - [x] Live/gate: Full `make check && make test && make test-extension && make test-swift && make test-android && make test-ui` (`107` Python, `993` Rust, `1,291` Flutter, `8` WASM + `283` Node + `3` `chrome_core`, `94` Swift, `176` Android JVM, `+6 ~3` macOS `test-ui`; W4-2 `make shots` 311/311 / 1,533 PNGs verified, zero UI changes in W4-3).
+  - [x] Explicit CI-pending gaps: Windows MSVC native C++ build/tests (`make test-windows`), Linux GTK/libsecret native C++ build/tests (`make test-linux`), and `keepassxc-cli` interop (`make test-interop`, absent locally) remain gated on platform CI runners.

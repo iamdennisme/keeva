@@ -421,9 +421,22 @@
     syncTabIndicator(true);
   }
 
+  function hydrateHeroImage(theme) {
+    var selector = theme === 'dark' ? '.hero-img--dark' : '.hero-img--light';
+    var img = document.querySelector(selector);
+    if (!img) return;
+    var deferred = img.getAttribute('data-src');
+    if (deferred && !img.getAttribute('src')) {
+      img.setAttribute('loading', 'eager');
+      img.setAttribute('src', deferred);
+      img.removeAttribute('data-src');
+    }
+  }
+
   function setTheme(theme, persist) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     root.dataset.theme = state.theme;
+    hydrateHeroImage(state.theme);
     if (persist) {
       try {
         localStorage.setItem('keeva-theme', state.theme);
@@ -740,7 +753,7 @@
         var assetList = Array.isArray(release.assets) ? release.assets : [];
         var matchers = {
           macos: /-macos-arm64\.dmg$/,
-          windows: /-x64-setup\.exe$/,
+          windows: /(?:-windows)?-x64-setup\.exe$/,
           linuxDeb: /-linux-x64\.deb$/,
           linuxTar: /-linux-x64\.tar\.gz$/,
           android: /-android-arm64\.apk$/,

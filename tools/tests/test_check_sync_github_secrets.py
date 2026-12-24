@@ -190,6 +190,31 @@ class SyncGithubSecretsTests(unittest.TestCase):
             self.assertIn('input', kwargs)
             self.assertTrue(kwargs['input'].startswith('VAL-'))
 
+    def test_optional_windows_sign_command_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p12 = root / 'cert.p12'
+            jks = root / 'release.jks'
+            p12.write_bytes(b'P12')
+            jks.write_bytes(b'JKS')
+            config = {
+                'KEEVA_MACOS_SIGN_IDENTITY': 'Synthetic CN',
+                'KEEVA_ANDROID_STORE_FILE': str(jks),
+                'KEEVA_ANDROID_STORE_PASSWORD': 'SYNTHETIC-STORE-PASS',
+                'KEEVA_ANDROID_KEY_ALIAS': 'synthetic-alias',
+                'KEEVA_ANDROID_KEY_PASSWORD': 'SYNTHETIC-KEY-PASS',
+                'KEEVA_WINDOWS_SIGN_COMMAND': 'signtool sign "{file}"',
+            }
+            with patch('builtins.input', return_value=str(p12)), patch.object(
+                sync.getpass,
+                'getpass',
+                return_value='SYNTHETIC-P12-PASS',
+            ):
+                secrets, _, metadata = sync.resolve_payload(config, validate_certs=False)
+            self.assertEqual(secrets['KEEVA_WINDOWS_SIGN_COMMAND'], 'signtool sign "{file}"')
+            self.assertIn('KEEVA_WINDOWS_SIGN_COMMAND', metadata)
+            self.assertNotIn('signtool', metadata['KEEVA_WINDOWS_SIGN_COMMAND'])
+
 
 if __name__ == '__main__':
     unittest.main()
