@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
@@ -476,7 +477,18 @@ void main() {
   });
 
   testWidgets('缩窄再放大仍能继续阅读同一条目和查询', (t) async {
-    await mountWorkspace(t, api);
+    api.menuItems = const [
+      BoundMenuItemView(
+        visible: true,
+        id: 'search',
+        action: MenuItemActionView.search,
+        enabled: true,
+        reference: 'R-search',
+      ),
+    ];
+    api.menuResults['R-search'] = () =>
+        MenuResultView(command: MenuItemActionView.search, result: unchanged);
+    await mountWorkspace(t, api, inputPlatform: TargetPlatform.windows);
     await searchWorkspace(t, 'atlas');
     await tapWorkspace(t, 'entry-synthetic');
     t.view.physicalSize = const Size(390, 844);

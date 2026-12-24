@@ -287,7 +287,7 @@ class TotpSetupPersistentMessage extends StatelessWidget {
         permission ? 'workspace-totp-permission' : 'workspace-totp-guard',
       ),
       tone: permission ? KNoticeTone.warning : KNoticeTone.error,
-      body: totpSetupErrorText(error, source),
+      body: totpSetupErrorText(error, source, Theme.of(context).platform),
     );
   }
 }

@@ -332,10 +332,11 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
       themeMode: _appearance.mode,
       theme: themes.light,
       darkTheme: themes.dark,
-      builder: (_, child) => buildAppWindowChrome(
+      builder: (builderContext, child) => buildAppWindowChrome(
         host: widget.host,
         platform: widget.platform,
         insets: _insets.current,
+        targetPlatform: Theme.of(builderContext).platform,
         child: child!,
       ),
       home: _home(),

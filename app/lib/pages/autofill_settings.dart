@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
@@ -98,7 +97,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (Theme.of(context).platform == TargetPlatform.android) {
       return _AndroidAutofillSettings(bridge: widget.androidBridge);
     }
     final ui = KUi.of(context);

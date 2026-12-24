@@ -121,6 +121,7 @@ class KScrollUnderBar extends StatefulWidget {
 }
 
 class _KScrollUnderBarState extends State<KScrollUnderBar> {
+  final GlobalKey _bodyKey = GlobalKey();
   double _progress = 0;
   double? _pendingProgress;
 
@@ -183,53 +184,50 @@ class _KScrollUnderBarState extends State<KScrollUnderBar> {
         ),
       ],
     );
-    final bodyChild = NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        _updateScrolled(notification.metrics);
-        return false;
-      },
-      child: NotificationListener<ScrollMetricsNotification>(
+    final bodyChild = KeyedSubtree(
+      key: _bodyKey,
+      child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           _updateScrolled(notification.metrics);
           return false;
         },
-        child: widget.body,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            _updateScrolled(notification.metrics);
+            return false;
+          },
+          child: widget.body,
+        ),
       ),
     );
     final featherAlpha = 1.0 - _progress;
-    final featheredBody = ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) {
-        if (_progress <= 0) {
-          return LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [c.surface, c.surface],
-            stops: const [0.0, 1.0],
-          ).createShader(rect);
-        }
-        final stop = rect.height <= 0
-            ? 0.0
-            : ((KSpace.xl + KSpace.xs) / rect.height).clamp(0.0, 0.5);
-        return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            c.surface.withValues(alpha: featherAlpha),
-            c.surface,
-            c.surface,
-          ],
-          stops: [0.0, stop, 1.0],
-        ).createShader(rect);
-      },
-      child: bodyChild,
-    );
+    final Widget slottedBody = _progress <= 0
+        ? bodyChild
+        : ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) {
+              final stop = rect.height <= 0
+                  ? 0.0
+                  : ((KSpace.xl + KSpace.xs) / rect.height).clamp(0.0, 0.5);
+              return LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  c.surface.withValues(alpha: featherAlpha),
+                  c.surface,
+                  c.surface,
+                ],
+                stops: [0.0, stop, 1.0],
+              ).createShader(rect);
+            },
+            child: bodyChild,
+          );
     return ClipRect(
       child: CustomMultiChildLayout(
         delegate: _KScrollUnderBarLayout(),
         children: [
           LayoutId(id: _ScrollUnderBarSlot.header, child: headerBar),
-          LayoutId(id: _ScrollUnderBarSlot.body, child: featheredBody),
+          LayoutId(id: _ScrollUnderBarSlot.body, child: slottedBody),
         ],
       ),
     );

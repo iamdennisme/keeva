@@ -178,7 +178,7 @@ void main() {
       expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
       expect(find.byType(AppSettingsPage), findsOneWidget);
       expect(workspaceKey('settings-return'), findsOneWidget);
-      expect(api.menuContexts, isNotEmpty);
+      expect(api.menuContexts, isEmpty);
       expect(reports, isEmpty);
     });
   }

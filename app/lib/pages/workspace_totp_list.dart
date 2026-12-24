@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/session_views.dart';
@@ -40,6 +41,8 @@ class WorkspaceTotpList extends StatefulWidget {
 class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     with WidgetsBindingObserver {
   final Map<String, TotpCodeView> _codes = {};
+  late final ValueNotifier<({int nowMs, int generation})> _tick;
+  int _generation = 0;
   Timer? _tickTimer;
   Timer? _copiedTimer;
   String? _copiedEntryId;
@@ -54,7 +57,11 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refreshCodes();
+    _tick = ValueNotifier((
+      nowMs: _now().millisecondsSinceEpoch,
+      generation: 0,
+    ));
+    _refreshCodes(notify: false);
     _scheduleTick();
   }
 
@@ -65,7 +72,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (oldWidget.model.session != widget.model.session ||
         oldWidget.model.refreshToken != widget.model.refreshToken ||
         idsChanged) {
-      _refreshCodes();
+      _refreshCodes(notify: false);
       _scheduleTick();
     } else if (oldWidget.model.clock != widget.model.clock) {
       _scheduleTick();
@@ -85,7 +92,8 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (state == AppLifecycleState.resumed) {
       _paused = false;
       if (mounted) {
-        setState(_refreshCodes);
+        final errChanged = _refreshCodes();
+        if (errChanged) setState(() {});
         _scheduleTick();
       }
     } else {
@@ -95,32 +103,46 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     }
   }
 
-  void _refreshCodes() {
+  bool _refreshCodes({bool notify = true}) {
+    final prevError = _readError;
     final session = widget.model.session;
     if (session == null || widget.entries.isEmpty) {
       _codes.clear();
       _readError = null;
-      return;
+    } else {
+      try {
+        final ids = [for (final entry in widget.entries) entry.id];
+        final fetched = workspaceReadTotpCodes(session: session, ids: ids);
+        _codes
+          ..clear()
+          ..addEntries([
+            for (final item in fetched) MapEntry(item.id, item.code),
+          ]);
+        _readError = null;
+      } on OpenErrorView catch (error) {
+        _codes.clear();
+        _readError = errorText(error);
+      }
     }
-    try {
-      final ids = [for (final entry in widget.entries) entry.id];
-      final fetched = workspaceReadTotpCodes(session: session, ids: ids);
-      _codes
-        ..clear()
-        ..addEntries([
-          for (final item in fetched) MapEntry(item.id, item.code),
-        ]);
-      _readError = null;
-    } on OpenErrorView catch (error) {
-      _codes.clear();
-      _readError = errorText(error);
+    _generation++;
+    if (notify) {
+      _tick.value = (
+        nowMs: _now().millisecondsSinceEpoch,
+        generation: _generation,
+      );
     }
+    return prevError != _readError;
   }
 
   void _scheduleTick() {
     _tickTimer?.cancel();
     _tickTimer = null;
-    if (!mounted || _paused || widget.entries.isEmpty) return;
+    if (!mounted ||
+        _paused ||
+        widget.entries.isEmpty ||
+        (_codes.isEmpty && _readError == null)) {
+      return;
+    }
     final nowMs = _now().millisecondsSinceEpoch;
     final delayMs =
         Duration.millisecondsPerSecond -
@@ -133,11 +155,14 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (!mounted || _paused) return;
     final nowMs = _now().millisecondsSinceEpoch;
     final needsRefresh =
-        _codes.length < widget.entries.length ||
+        _readError != null ||
         _codes.values.any((code) => code.validUntilMs.toInt() <= nowMs);
-    setState(() {
-      if (needsRefresh) _refreshCodes();
-    });
+    if (needsRefresh) {
+      final errChanged = _refreshCodes();
+      if (errChanged && mounted) setState(() {});
+    } else {
+      _tick.value = (nowMs: nowMs, generation: _generation);
+    }
     _scheduleTick();
   }
 
@@ -185,6 +210,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
     _copiedTimer?.cancel();
+    _tick.dispose();
     _codes.clear();
     super.dispose();
   }
@@ -203,7 +229,6 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     final entries = widget.entries;
     final hasFavorites = entries.any((entry) => entry.favorite);
     final showSections = widget.query.isEmpty && hasFavorites;
-    final nowMs = _now().millisecondsSinceEpoch;
 
     final list = ListView.separated(
       key: PageStorageKey(widget.model.scope),
@@ -215,7 +240,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
       itemBuilder: (context, index) {
         final entry = entries[index];
         final section = _sectionBefore(index, showSections);
-        final card = _buildCard(context, entry, nowMs);
+        final card = _buildCard(context, entry);
         if (section == null) return card;
         final headingKey = section == '已收藏'
             ? const Key('workspace-totp-section-favorites')
@@ -260,7 +285,11 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
                 '重试',
                 kind: KButtonKind.secondary,
                 layout: KButtonLayout.compact,
-                onPressed: () => setState(_refreshCodes),
+                onPressed: () {
+                  final errChanged = _refreshCodes();
+                  if (errChanged) setState(() {});
+                  _scheduleTick();
+                },
               ),
             ],
           ),
@@ -270,14 +299,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     );
   }
 
-  Widget _buildCard(BuildContext context, BrowseEntryView entry, int nowMs) {
-    final codeView = _codes[entry.id];
-    final remainingMs = codeView == null
-        ? 0
-        : codeView.validUntilMs.toInt() - nowMs;
-    final remainingSeconds = totpRemainingSeconds(remainingMs);
-    final period = codeView?.period ?? 30;
-    final urgent = codeView != null && isTotpUrgent(remainingSeconds, period);
+  Widget _buildCard(BuildContext context, BrowseEntryView entry) {
     final isSelected =
         !widget.model.compact && widget.model.selectedEntryId == entry.id;
     final isCopied = _copiedEntryId == entry.id;
@@ -293,11 +315,9 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
         ? _TotpCompactCard(
             entry: entry,
             subtitle: subtitle,
-            codeView: codeView,
-            remainingMs: remainingMs,
-            remainingSeconds: remainingSeconds,
-            period: period,
-            urgent: urgent,
+            tick: _tick,
+            readCode: () => _codes[entry.id],
+            nowMs: () => _now().millisecondsSinceEpoch,
             isCopied: isCopied,
             copiedLabel: copiedLabel,
             session: widget.model.session ?? '',
@@ -308,11 +328,9 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
         : _TotpDesktopCard(
             entry: entry,
             subtitle: subtitle,
-            codeView: codeView,
-            remainingMs: remainingMs,
-            remainingSeconds: remainingSeconds,
-            period: period,
-            urgent: urgent,
+            tick: _tick,
+            readCode: () => _codes[entry.id],
+            nowMs: () => _now().millisecondsSinceEpoch,
             isSelected: isSelected,
             isCopied: isCopied,
             copiedLabel: copiedLabel,
@@ -321,7 +339,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
             onSelect: () => widget.actions.onSelectEntry(entry),
             onCopy: () => unawaited(_copy(entry.id)),
           );
-    if (!widget.model.compact && widget.model.canWrite) {
+    if (widget.model.canWrite && !KUi.of(context).touch) {
       return EntryStructureMenu(
         key: ValueKey((entry.id, widget.model.refreshToken)),
         entry: entry,
@@ -333,15 +351,39 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
   }
 }
 
+typedef _TotpTick = ({int nowMs, int generation});
+
+typedef _TotpTiming = ({
+  TotpCodeView? codeView,
+  int remainingMs,
+  int remainingSeconds,
+  int period,
+  bool urgent,
+});
+
+_TotpTiming _computeTotpTiming(TotpCodeView? codeView, int nowMs) {
+  final remainingMs = codeView == null
+      ? 0
+      : codeView.validUntilMs.toInt() - nowMs;
+  final remainingSeconds = totpRemainingSeconds(remainingMs);
+  final period = codeView?.period ?? 30;
+  final urgent = codeView != null && isTotpUrgent(remainingSeconds, period);
+  return (
+    codeView: codeView,
+    remainingMs: remainingMs,
+    remainingSeconds: remainingSeconds,
+    period: period,
+    urgent: urgent,
+  );
+}
+
 class _TotpDesktopCard extends StatelessWidget {
   const _TotpDesktopCard({
     required this.entry,
     required this.subtitle,
-    required this.codeView,
-    required this.remainingMs,
-    required this.remainingSeconds,
-    required this.period,
-    required this.urgent,
+    required this.tick,
+    required this.readCode,
+    required this.nowMs,
     required this.isSelected,
     required this.isCopied,
     required this.copiedLabel,
@@ -353,11 +395,9 @@ class _TotpDesktopCard extends StatelessWidget {
 
   final BrowseEntryView entry;
   final String subtitle;
-  final TotpCodeView? codeView;
-  final int remainingMs;
-  final int remainingSeconds;
-  final int period;
-  final bool urgent;
+  final ValueListenable<_TotpTick> tick;
+  final TotpCodeView? Function() readCode;
+  final int Function() nowMs;
   final bool isSelected;
   final bool isCopied;
   final String copiedLabel;
@@ -366,17 +406,119 @@ class _TotpDesktopCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback onCopy;
 
-  @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
+  Widget _buildCopyButton(KUi ui, Color foreground) {
     final c = ui.colors;
+    final copyBg = isCopied
+        ? c.tealC
+        : (isSelected
+              ? foreground.withValues(alpha: KStateOpacity.pressed)
+              : c.container);
+    final copyFg = isCopied ? c.onTealC : foreground;
+    return KTooltip(
+      message: copiedLabel,
+      child: Semantics(
+        button: true,
+        liveRegion: isCopied,
+        label: copiedLabel,
+        child: ExcludeSemantics(
+          child: GestureDetector(
+            key: Key('workspace-totp-copy-${entry.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onCopy,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.sm,
+                vertical: KSpace.xs,
+              ),
+              decoration: BoxDecoration(
+                color: copyBg,
+                borderRadius: BorderRadius.circular(KRadius.tag),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: KSpace.xs,
+                children: [
+                  GlyphIcon(
+                    isCopied ? Glyph.check : Glyph.copy,
+                    size: KIconSize.sm,
+                    color: copyFg,
+                  ),
+                  Text(
+                    isCopied ? '已复制' : '复制',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: ui
+                        .style(ui.type.caption, color: copyFg)
+                        .copyWith(fontWeight: KTypeTokens.medium),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCodeAndRing(KUi ui, Color codeColor, _TotpTiming timing) {
     const tabular = [FontFeature.tabularFigures()];
+    final codeView = timing.codeView;
+    return Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            key: Key('workspace-totp-code-${entry.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onCopy,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    formatTotpCode(
+                      codeView?.code,
+                      remainingMs: codeView == null ? null : timing.remainingMs,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: ui
+                        .style(KTypeTokens.totpListCode, color: codeColor)
+                        .copyWith(
+                          fontFeatures: tabular,
+                          letterSpacing: KTypeTokens.totpCodeSpacing,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (codeView != null) ...[
+          const SizedBox(width: KSpace.sm),
+          KTotpRing(
+            remainingSeconds: timing.remainingSeconds,
+            period: timing.period,
+            urgent: timing.urgent,
+            onSelectedSurface: isSelected,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCard(
+    KUi ui,
+    Widget header,
+    Widget copyButton, {
+    required bool urgent,
+    _TotpTiming? timing,
+  }) {
+    final c = ui.colors;
     final foreground = isSelected
         ? (urgent ? c.onErrorContainer : c.onPrimaryContainer)
         : c.onSurface;
-    final muted = isSelected
-        ? (urgent ? c.onErrorContainer : c.onPrimaryContainer)
-        : c.onSurfaceVariant;
     final codeColor = urgent
         ? (isSelected ? c.onErrorContainer : c.error)
         : foreground;
@@ -386,13 +528,6 @@ class _TotpDesktopCard extends StatelessWidget {
     final cardBg = isSelected
         ? (urgent ? c.errorContainer : c.primaryContainer)
         : c.surface;
-    final copyBg = isCopied
-        ? c.tealC
-        : (isSelected
-              ? foreground.withValues(alpha: KStateOpacity.pressed)
-              : c.container);
-    final copyFg = isCopied ? c.onTealC : foreground;
-
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -412,45 +547,7 @@ class _TotpDesktopCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  EntryBadge(
-                    entry: entry,
-                    visibleTitle: entry.title,
-                    session: session,
-                  ),
-                  const SizedBox(width: KSpace.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.title ?? '（无标题）',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui
-                              .style(ui.type.rowTitle, color: foreground)
-                              .copyWith(fontWeight: KTypeTokens.semibold),
-                        ),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui.style(ui.type.rowSubtitle, color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (entry.favorite) ...[
-                    const SizedBox(width: KSpace.xs),
-                    IdentityGlyphIcon(
-                      IdentityGlyph.star,
-                      size: KIconSize.sm,
-                      color: c.favorite,
-                    ),
-                  ],
-                ],
-              ),
+              header,
               const SizedBox(height: KSpace.sm),
               Divider(
                 height: KStroke.border,
@@ -463,94 +560,22 @@ class _TotpDesktopCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: GestureDetector(
-                      key: Key('workspace-totp-code-${entry.id}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onCopy,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              formatTotpCode(
-                                codeView?.code,
-                                remainingMs: codeView == null
-                                    ? null
-                                    : remainingMs,
-                              ),
-                              maxLines: 1,
-                              softWrap: false,
-                              style: ui
-                                  .style(
-                                    KTypeTokens.totpListCode,
-                                    color: codeColor,
-                                  )
-                                  .copyWith(
-                                    fontFeatures: tabular,
-                                    letterSpacing: KTypeTokens.totpCodeSpacing,
-                                  ),
-                            ),
+                    child: timing != null
+                        ? _buildCodeAndRing(ui, codeColor, timing)
+                        : ValueListenableBuilder<_TotpTick>(
+                            valueListenable: tick,
+                            builder: (_, _, _) {
+                              final t = _computeTotpTiming(readCode(), nowMs());
+                              return _buildCodeAndRing(
+                                ui,
+                                t.urgent ? c.error : c.onSurface,
+                                t,
+                              );
+                            },
                           ),
-                        ],
-                      ),
-                    ),
                   ),
-                  if (codeView != null) ...[
-                    const SizedBox(width: KSpace.sm),
-                    KTotpRing(
-                      remainingSeconds: remainingSeconds,
-                      period: period,
-                      urgent: urgent,
-                      onSelectedSurface: isSelected,
-                    ),
-                  ],
                   const SizedBox(width: KSpace.sm),
-                  KTooltip(
-                    message: copiedLabel,
-                    child: Semantics(
-                      button: true,
-                      liveRegion: isCopied,
-                      label: copiedLabel,
-                      child: ExcludeSemantics(
-                        child: GestureDetector(
-                          key: Key('workspace-totp-copy-${entry.id}'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onCopy,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KSpace.sm,
-                              vertical: KSpace.xs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: copyBg,
-                              borderRadius: BorderRadius.circular(KRadius.tag),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: KSpace.xs,
-                              children: [
-                                GlyphIcon(
-                                  isCopied ? Glyph.check : Glyph.copy,
-                                  size: KIconSize.sm,
-                                  color: copyFg,
-                                ),
-                                Text(
-                                  isCopied ? '已复制' : '复制',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: ui
-                                      .style(ui.type.caption, color: copyFg)
-                                      .copyWith(fontWeight: KTypeTokens.medium),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  copyButton,
                 ],
               ),
             ],
@@ -559,17 +584,85 @@ class _TotpDesktopCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildHeader(KUi ui, Widget badge, Color foreground, Color muted) =>
+      Row(
+        children: [
+          badge,
+          const SizedBox(width: KSpace.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.title ?? '（无标题）',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui
+                      .style(ui.type.rowTitle, color: foreground)
+                      .copyWith(fontWeight: KTypeTokens.semibold),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.style(ui.type.rowSubtitle, color: muted),
+                ),
+              ],
+            ),
+          ),
+          if (entry.favorite) ...[
+            const SizedBox(width: KSpace.xs),
+            IdentityGlyphIcon(
+              IdentityGlyph.star,
+              size: KIconSize.sm,
+              color: ui.colors.favorite,
+            ),
+          ],
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final badge = EntryBadge(
+      entry: entry,
+      visibleTitle: entry.title,
+      session: session,
+    );
+    if (!isSelected) {
+      return _buildCard(
+        ui,
+        _buildHeader(ui, badge, c.onSurface, c.onSurfaceVariant),
+        _buildCopyButton(ui, c.onSurface),
+        urgent: false,
+      );
+    }
+    return ValueListenableBuilder<_TotpTick>(
+      valueListenable: tick,
+      builder: (_, _, _) {
+        final timing = _computeTotpTiming(readCode(), nowMs());
+        final fg = timing.urgent ? c.onErrorContainer : c.onPrimaryContainer;
+        return _buildCard(
+          ui,
+          _buildHeader(ui, badge, fg, fg),
+          _buildCopyButton(ui, fg),
+          urgent: timing.urgent,
+          timing: timing,
+        );
+      },
+    );
+  }
 }
 
 class _TotpCompactCard extends StatelessWidget {
   const _TotpCompactCard({
     required this.entry,
     required this.subtitle,
-    required this.codeView,
-    required this.remainingMs,
-    required this.remainingSeconds,
-    required this.period,
-    required this.urgent,
+    required this.tick,
+    required this.readCode,
+    required this.nowMs,
     required this.isCopied,
     required this.copiedLabel,
     required this.session,
@@ -580,11 +673,9 @@ class _TotpCompactCard extends StatelessWidget {
 
   final BrowseEntryView entry;
   final String subtitle;
-  final TotpCodeView? codeView;
-  final int remainingMs;
-  final int remainingSeconds;
-  final int period;
-  final bool urgent;
+  final ValueListenable<_TotpTick> tick;
+  final TotpCodeView? Function() readCode;
+  final int Function() nowMs;
   final bool isCopied;
   final String copiedLabel;
   final String session;
@@ -679,95 +770,106 @@ class _TotpCompactCard extends StatelessWidget {
               color: c.outline,
             ),
             const SizedBox(height: KSpace.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: KSpace.sm,
-                    runSpacing: KSpace.xs,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          formatTotpCode(
-                            codeView?.code,
-                            remainingMs: codeView == null ? null : remainingMs,
-                          ),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: ui
-                              .style(
-                                KTypeTokens.totpListCode,
-                                color: urgent ? c.error : c.onSurface,
-                              )
-                              .copyWith(
-                                fontFeatures: tabular,
-                                letterSpacing: KTypeTokens.totpCodeSpacing,
+            ValueListenableBuilder<_TotpTick>(
+              valueListenable: tick,
+              builder: (_, _, _) {
+                final timing = _computeTotpTiming(readCode(), nowMs());
+                final codeView = timing.codeView;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: KSpace.sm,
+                        runSpacing: KSpace.xs,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              formatTotpCode(
+                                codeView?.code,
+                                remainingMs: codeView == null
+                                    ? null
+                                    : timing.remainingMs,
                               ),
-                        ),
-                      ),
-                      if (isCopied)
-                        Semantics(
-                          liveRegion: true,
-                          label: copiedLabel,
-                          child: ExcludeSemantics(
-                            child: Container(
-                              key: Key('workspace-totp-copied-${entry.id}'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KControlShared.chipPadH,
-                                vertical: KControlShared.chipPadV,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.tealC,
-                                borderRadius: BorderRadius.circular(
-                                  KRadius.chip,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: KSpace.xs,
-                                children: [
-                                  GlyphIcon(
-                                    Glyph.check,
-                                    size: KIconSize.sm,
-                                    color: c.onTealC,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: ui
+                                  .style(
+                                    KTypeTokens.totpListCode,
+                                    color: timing.urgent
+                                        ? c.error
+                                        : c.onSurface,
+                                  )
+                                  .copyWith(
+                                    fontFeatures: tabular,
+                                    letterSpacing: KTypeTokens.totpCodeSpacing,
                                   ),
-                                  Text(
-                                    '已复制',
-                                    style: ui
-                                        .style(
-                                          ui.type.caption,
-                                          color: c.onTealC,
-                                        )
-                                        .copyWith(
-                                          fontWeight: KTypeTokens.medium,
-                                        ),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
-                        )
-                      else
-                        GlyphIcon(
-                          Glyph.copy,
-                          size: KIconSize.sm,
-                          color: c.onSurfaceVariant,
-                        ),
+                          if (isCopied)
+                            Semantics(
+                              liveRegion: true,
+                              label: copiedLabel,
+                              child: ExcludeSemantics(
+                                child: Container(
+                                  key: Key('workspace-totp-copied-${entry.id}'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: KControlShared.chipPadH,
+                                    vertical: KControlShared.chipPadV,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.tealC,
+                                    borderRadius: BorderRadius.circular(
+                                      KRadius.chip,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: KSpace.xs,
+                                    children: [
+                                      GlyphIcon(
+                                        Glyph.check,
+                                        size: KIconSize.sm,
+                                        color: c.onTealC,
+                                      ),
+                                      Text(
+                                        '已复制',
+                                        style: ui
+                                            .style(
+                                              ui.type.caption,
+                                              color: c.onTealC,
+                                            )
+                                            .copyWith(
+                                              fontWeight: KTypeTokens.medium,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            GlyphIcon(
+                              Glyph.copy,
+                              size: KIconSize.sm,
+                              color: c.onSurfaceVariant,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (codeView != null) ...[
+                      const SizedBox(width: KSpace.sm),
+                      KTotpRing(
+                        remainingSeconds: timing.remainingSeconds,
+                        period: timing.period,
+                        urgent: timing.urgent,
+                      ),
                     ],
-                  ),
-                ),
-                if (codeView != null) ...[
-                  const SizedBox(width: KSpace.sm),
-                  KTotpRing(
-                    remainingSeconds: remainingSeconds,
-                    period: period,
-                    urgent: urgent,
-                  ),
-                ],
-              ],
+                  ],
+                );
+              },
             ),
           ],
         ),

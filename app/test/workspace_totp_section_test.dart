@@ -342,7 +342,7 @@ void main() {
     expect(detailBtn.glyph, Glyph.chevronRight);
   });
 
-  testWidgets('瞬时读取失败与部分响应可在后续每秒 tick 自动恢复', (t) async {
+  testWidgets('瞬时读取失败在后续每秒 tick 自动恢复，部分缺失不永久重拉', (t) async {
     var call = 0;
     final now = DateTime.fromMillisecondsSinceEpoch(1_700_000_000_000);
     TotpCodeView fixedCode(String id) => TotpCodeView(
@@ -440,11 +440,11 @@ void main() {
     expect(find.text('4829 1304'), findsOneWidget);
     expect(find.text('—'), findsNWidgets(2));
 
+    // Partial response with no read error must not permanently refetch every second (P5).
     await t.pump(const Duration(seconds: 1));
-    expect(call, 3);
-    expect(find.text('—'), findsNothing);
-    expect(find.text('205 841'), findsOneWidget);
-    expect(find.text('751 028'), findsOneWidget);
+    expect(call, 2);
+    expect(find.text('4829 1304'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
   });
 
   testWidgets('乱序完成的复制请求不会用旧条目覆盖新条目的已复制状态', (t) async {

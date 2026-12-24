@@ -110,6 +110,7 @@ void main() {
       t,
       api,
       size: size,
+      inputPlatform: TargetPlatform.macOS,
       textScale: textScale,
       settle: settle,
     );

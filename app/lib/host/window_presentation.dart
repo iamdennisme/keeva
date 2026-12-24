@@ -198,18 +198,20 @@ Widget buildAppWindowChrome({
   required EffectHost host,
   required PlatformChannel platform,
   required WindowInsets insets,
+  TargetPlatform? targetPlatform,
   required Widget child,
 }) {
+  final effectivePlatform = targetPlatform ?? defaultTargetPlatform;
   final chrome = KWindowChrome.host(
     insets: insets,
     onStartWindowDrag: platform.startWindowDrag,
     onTitlebarDoubleClick: platform.performTitlebarDoubleClick,
     onWindowControl:
-        defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux
+        effectivePlatform == TargetPlatform.windows ||
+            effectivePlatform == TargetPlatform.linux
         ? platform.performWindowControl
         : null,
-    child: defaultTargetPlatform == TargetPlatform.macOS
+    child: effectivePlatform == TargetPlatform.macOS
         ? KSecureInputScope(
             setActive: platform.setSecureInputActive,
             child: KFocusVisibility(child: child),
@@ -217,7 +219,7 @@ Widget buildAppWindowChrome({
         : KFocusVisibility(child: child),
   );
   final rounded =
-      defaultTargetPlatform == TargetPlatform.linux &&
+      effectivePlatform == TargetPlatform.linux &&
       insets.extendsIntoTitlebar &&
       !insets.isMaximized;
   return Listener(

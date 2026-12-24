@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart' show supportsSystemAutofillSettings;
@@ -192,7 +191,9 @@ class SettingsNavigationPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
-    final hasAutofill = supportsSystemAutofillSettings(defaultTargetPlatform);
+    final hasAutofill = supportsSystemAutofillSettings(
+      Theme.of(context).platform,
+    );
     final categories = Semantics(
       key: Key(
         compact ? 'settings-category-list' : 'settings-category-sidebar',

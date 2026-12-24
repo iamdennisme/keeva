@@ -186,12 +186,17 @@ class KOptionMenu<T extends Object> extends StatefulWidget {
   final Widget? selectedStatus;
   final String? sheetTitle;
 
+  @visibleForTesting
+  static int debugAllocatedRowFocusCount(State state) =>
+      state is _KOptionMenuState ? state._rows.length : 0;
+
   @override
   State<KOptionMenu<T>> createState() => _KOptionMenuState<T>();
 }
 
 class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
   final _controller = MenuController();
+  bool _isOpen = false;
   VoidCallback? _closeSheet;
   late final _SheetMenuController _sheetController = _SheetMenuController(
     onOpen: _openSheet,
@@ -261,12 +266,21 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
   }
 
   void _focus(T value) {
-    final node = _rows[value]!;
+    final node = _rows[value];
+    if (node == null) return;
     node.requestFocus();
     if (node.context != null) Scrollable.ensureVisible(node.context!);
   }
 
+  void _disposeRowNodes() {
+    for (final node in _rows.values) {
+      node.dispose();
+    }
+    _rows.clear();
+  }
+
   void _onOpen() {
+    if (!_isOpen) setState(() => _isOpen = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.isOpen) return;
       final initial = widget.options.containsKey(widget.value)
@@ -277,6 +291,7 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
   }
 
   void _onClose() {
+    if (_isOpen) setState(() => _isOpen = false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _controller.isOpen) return;
       FocusManager.instance.applyFocusChangesIfNeeded();
@@ -286,6 +301,7 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
           _rows.containsValue(focus)) {
         _trigger.requestFocus();
       }
+      if (!_isOpen) _disposeRowNodes();
     });
   }
 
@@ -396,11 +412,13 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
       outerWidth: widget.outerWidth,
       alignEnd: widget.alignEnd,
       maxHeight: widget.maxHeight,
-      menuChildren: [
-        for (var i = 0; i < keys.length; i++)
-          _buildOptionRow(i, keys, traversal),
-        ?widget.footer,
-      ],
+      menuChildren: _isOpen
+          ? [
+              for (var i = 0; i < keys.length; i++)
+                _buildOptionRow(i, keys, traversal),
+              ?widget.footer,
+            ]
+          : const [SizedBox.shrink()],
       builder: (context, menu) =>
           _buildDesktopTrigger(context, menu, keys, traversal),
     );
