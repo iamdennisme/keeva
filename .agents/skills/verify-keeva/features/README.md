@@ -22,7 +22,7 @@ This directory is the maintained source for verifying user-facing behavior in Ke
 ## Proof and skip reporting
 
 - Capture both the action and the resulting state (2x PNGs plus sanitized logs and JSON proof manifest).
-- Redact `--dart-define=SYNTHETIC_VAULT_B64=...` and `--dart-define=COMPOUND_FIXTURE_B64=...` before writing logs.
+- Redact `--dart-define=SYNTHETIC_VAULT_B64=...` before writing logs.
 - Report honestly what `make test-ui` covers (real macOS host window boundary) versus what `make shots` / `flutter test` / `cargo test` cover (headless UI and Rust core state machines).
 - Never claim a skipped or unimplemented live-window path was verified via a headless screenshot.
 - Record unmet preconditions (for example, missing `keepassxc-cli` for `make test-interop`, or sandbox WindowServer denial for `make test-ui`) verbatim in the report.

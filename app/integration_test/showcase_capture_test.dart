@@ -1067,6 +1067,20 @@ void main() {
         ..phase = AccessPhase.welcome;
       await mountShell(style: KColorStyle.ocean, brightness: Brightness.light);
       await tapEntry('open');
+      api.remote.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          navigation: RemoteSubmitNavigationView.browser(
+            connectionId: _nextcloudWebdav.id,
+            browseFolder: '/',
+          ),
+        ),
+        remoteOutcome(
+          navigation: RemoteSubmitNavigationView.browser(
+            connectionId: _nextcloudWebdav.id,
+            browseFolder: '/团队',
+          ),
+        ),
+      ]);
       await tapEntry('connection-${_nextcloudWebdav.id}');
       await tapEntry('remote-entry-/团队');
       await saveShot('showcase-remote-light');

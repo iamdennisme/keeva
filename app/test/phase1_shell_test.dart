@@ -153,6 +153,9 @@ class _Phase1MockApi implements RustLibApi {
     onBrowseFolder = null;
     onOpenRemoteVault = null;
     onAccessIntent = null;
+    onResolveRemoteSubmit = null;
+    nextResolveSubmitOutcome = null;
+    canSaveWebTotpBindOverride = null;
     randomClassesCalls.clear();
     toggleLog.clear();
     disallowEmptyClasses = true;
@@ -239,328 +242,28 @@ class _Phase1MockApi implements RustLibApi {
     UnavailableReasonView.unreadable => RemoteErrorView.invalidResponse,
   };
 
+  RemoteSubmitOutcomeView Function(
+    RemoteSubmitKindView kind,
+    List<EventView> events,
+  )?
+  onResolveRemoteSubmit;
+  RemoteSubmitOutcomeView? nextResolveSubmitOutcome;
+  bool? canSaveWebTotpBindOverride;
+
   @override
   RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
     required RemoteSubmitKindView kind,
     required List<EventView> events,
-  }) {
-    final connectionsChanged = events.any(
-      (e) =>
-          e is EventView_ConnectionsChanged ||
-          e is EventView_ConnectionAdded ||
-          e is EventView_ConnectionUpdated,
-    );
-    final addedId = events
-        .whereType<EventView_ConnectionAdded>()
-        .lastOrNull
-        ?.id;
-    final updatedId = events
-        .whereType<EventView_ConnectionUpdated>()
-        .lastOrNull
-        ?.id;
-    final reauthorizedId = events
-        .whereType<EventView_RemoteReauthorized>()
-        .lastOrNull
-        ?.id;
-    final browseChanged = events.any((e) => e is EventView_RemoteBrowseChanged);
-    final vaultOpened = events.any((e) => e is EventView_RemoteVaultOpened);
-    final cancelled = events.any((e) => e is EventView_DropboxAuthCancelled);
-    final remoteError = events
-        .map(
-          (e) => switch (e) {
-            EventView_ConnectionFailed(:final error) ||
-            EventView_RemoteBrowseFailed(:final error) => error,
-            _ => null,
-          },
-        )
-        .nonNulls
-        .lastOrNull;
-
-    switch (kind) {
-      case RemoteSubmitKindView_AddWebDav():
-        final hasUpdate =
-            updatedId != null ||
-            reauthorizedId != null ||
-            connectionsChanged ||
-            browseChanged;
-        if (remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        if (!hasUpdate) {
-          return const RemoteSubmitOutcomeView(
-            navigation: RemoteSubmitNavigationView.unchanged(),
-            clearCredentials: false,
-            connectionsChanged: false,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final nav = browseChanged && browse != null
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: browse!.connectionId,
-                browseFolder: browse!.folderPath,
-              )
-            : addedId != null
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: addedId,
-                browseFolder: '/',
-              )
-            : const RemoteSubmitNavigationView.connections();
-        return RemoteSubmitOutcomeView(
-          navigation: nav,
-          clearCredentials: true,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_ReauthorizeWebDav(
-        :final connectionId,
-        :final fromBrowser,
-        :final browseFolder,
-        :final modalReauthorize,
-      ):
-        final hasUpdate =
-            updatedId != null ||
-            reauthorizedId != null ||
-            connectionsChanged ||
-            browseChanged;
-        if (!hasUpdate || remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: remoteError == null
-                ? null
-                : RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: hasUpdate && remoteError != null,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final defaultNav = fromBrowser
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: connectionId,
-                browseFolder: browseFolder,
-              )
-            : modalReauthorize
-            ? const RemoteSubmitNavigationView.close()
-            : const RemoteSubmitNavigationView.connections();
-        if (reauthorizedId == connectionId) {
-          return RemoteSubmitOutcomeView(
-            navigation: defaultNav,
-            clearCredentials: true,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final currentAccess = crateApiAccessAccessView();
-        if (currentAccess.target?.connectionId != connectionId) {
-          return RemoteSubmitOutcomeView(
-            navigation: defaultNav,
-            clearCredentials: true,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: true,
-            cancelled: false,
-          );
-        }
-        final reason = currentAccess.target?.unavailableReason;
-        if (reason == null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.close(),
-            clearCredentials: true,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: true,
-            cancelled: false,
-          );
-        }
-        return RemoteSubmitOutcomeView(
-          navigation: const RemoteSubmitNavigationView.unchanged(),
-          error: RemoteSubmitErrorView.remote(
-            error: crateApiRemoteRemoteErrorForUnavailable(reason: reason),
-          ),
-          clearCredentials: true,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: true,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_ConnectDropbox():
-        if (cancelled) {
-          return const RemoteSubmitOutcomeView(
-            navigation: RemoteSubmitNavigationView.unchanged(),
-            clearCredentials: false,
-            connectionsChanged: false,
-            needsAccessRefresh: false,
-            cancelled: true,
-          );
-        }
-        if (remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final nav = browseChanged && browse != null
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: browse!.connectionId,
-                browseFolder: browse!.folderPath,
-              )
-            : addedId != null
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: addedId,
-                browseFolder: '/',
-              )
-            : const RemoteSubmitNavigationView.unchanged();
-        return RemoteSubmitOutcomeView(
-          navigation: nav,
-          clearCredentials: false,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_ReauthorizeDropbox(
-        :final connectionId,
-        :final fromBrowser,
-        :final browseFolder,
-      ):
-        if (cancelled) {
-          return const RemoteSubmitOutcomeView(
-            navigation: RemoteSubmitNavigationView.unchanged(),
-            clearCredentials: false,
-            connectionsChanged: false,
-            needsAccessRefresh: false,
-            cancelled: true,
-          );
-        }
-        if (remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final nav =
-            fromBrowser &&
-                (reauthorizedId != null ||
-                    updatedId != null ||
-                    connectionsChanged)
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: connectionId,
-                browseFolder: browseFolder,
-              )
-            : const RemoteSubmitNavigationView.unchanged();
-        return RemoteSubmitOutcomeView(
-          navigation: nav,
-          clearCredentials: false,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_BrowseFolder(
-        :final connectionId,
-        :final folderPath,
-      ):
-        if (remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: false,
-            cancelled: false,
-          );
-        }
-        final nav = browseChanged
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: browse?.connectionId ?? connectionId,
-                browseFolder: browse?.folderPath ?? folderPath,
-              )
-            : const RemoteSubmitNavigationView.unchanged();
-        return RemoteSubmitOutcomeView(
-          navigation: nav,
-          clearCredentials: false,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_OpenVault():
-        if (remoteError != null) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.unchanged(),
-            error: RemoteSubmitErrorView.remote(error: remoteError),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: true,
-            cancelled: false,
-          );
-        }
-        if (vaultOpened) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.close(),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: true,
-            cancelled: false,
-          );
-        }
-        final currentAccess = crateApiAccessAccessView();
-        return RemoteSubmitOutcomeView(
-          navigation: const RemoteSubmitNavigationView.unchanged(),
-          error: currentAccess.issue == null
-              ? null
-              : RemoteSubmitErrorView.accessIssue(
-                  issue: currentAccess.issue!,
-                  unavailableReason: currentAccess.target?.unavailableReason,
-                ),
-          clearCredentials: false,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: true,
-          cancelled: false,
-        );
-      case RemoteSubmitKindView_RecoverAccess(:final action):
-        final currentAccess = crateApiAccessAccessView();
-        final reason = currentAccess.target?.unavailableReason;
-        final recovered =
-            reauthorizedId != null ||
-            vaultOpened ||
-            (action == AccessIntentKind.openOfflineCache &&
-                currentAccess.target != null &&
-                reason == null);
-        if (recovered) {
-          return RemoteSubmitOutcomeView(
-            navigation: const RemoteSubmitNavigationView.close(),
-            clearCredentials: false,
-            connectionsChanged: connectionsChanged,
-            needsAccessRefresh: true,
-            cancelled: false,
-          );
-        }
-        final err = reason != null
-            ? crateApiRemoteRemoteErrorForUnavailable(reason: reason)
-            : remoteError;
-        return RemoteSubmitOutcomeView(
-          navigation: const RemoteSubmitNavigationView.unchanged(),
-          error: err == null ? null : RemoteSubmitErrorView.remote(error: err),
-          clearCredentials: false,
-          connectionsChanged: connectionsChanged,
-          needsAccessRefresh: true,
-          cancelled: false,
-        );
-    }
-  }
+  }) =>
+      onResolveRemoteSubmit?.call(kind, events) ??
+      nextResolveSubmitOutcome ??
+      const RemoteSubmitOutcomeView(
+        navigation: RemoteSubmitNavigationView.unchanged(),
+        clearCredentials: false,
+        connectionsChanged: false,
+        needsAccessRefresh: false,
+        cancelled: false,
+      );
 
   @override
   Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
@@ -685,38 +388,7 @@ class _Phase1MockApi implements RustLibApi {
   @override
   bool crateApiAutofillAutofillCanSaveWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
-    final view = webTotpBind;
-    if (view == null ||
-        view.bindId != input.bindId ||
-        view.phase is! WebTotpBindPhaseView_PendingConfirm ||
-        !view.canSave) {
-      return false;
-    }
-    if (view.validUntilMs case final until?
-        when until.toInt() <= DateTime.now().millisecondsSinceEpoch) {
-      return false;
-    }
-    switch (input.target) {
-      case WebTotpBindTargetInput_Existing(:final entryId):
-        final entry = view.entries
-            .where((e) => e.entryId == entryId)
-            .firstOrNull;
-        if (entry == null) return false;
-        if ((view.crossSiteIframe || entry.requiresCrossSiteConfirm) &&
-            !input.crossSiteConfirmed) {
-          return false;
-        }
-        if (entry.requiresOverwriteConfirm && !input.overwriteConfirmed) {
-          return false;
-        }
-        return true;
-      case WebTotpBindTargetInput_NewLogin(:final title, :final url):
-        if (title.trim().isEmpty || url.trim().isEmpty) return false;
-        if (view.crossSiteIframe && !input.crossSiteConfirmed) return false;
-        return true;
-    }
-  }
+  }) => canSaveWebTotpBindOverride ?? (webTotpBind?.canSave ?? false);
 
   @override
   Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
@@ -1412,6 +1084,16 @@ void main() {
           ],
         );
 
+        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
+          navigation: RemoteSubmitNavigationView.browser(
+            connectionId: 'conn-b',
+            browseFolder: '/',
+          ),
+          clearCredentials: true,
+          connectionsChanged: true,
+          needsAccessRefresh: false,
+          cancelled: false,
+        );
         await controller.submitWebdav(
           displayName: 'DAV B',
           baseUrl: 'https://dav.example.invalid/',
@@ -1427,6 +1109,13 @@ void main() {
           changed: true,
           domains: UiDomainView.values,
           events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
+        );
+        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
+          navigation: RemoteSubmitNavigationView.close(),
+          clearCredentials: false,
+          connectionsChanged: false,
+          needsAccessRefresh: true,
+          cancelled: false,
         );
         final outcome = await controller.openVault(
           const RemoteEntryView(
@@ -1469,6 +1158,16 @@ void main() {
             EventView.connectionsChanged(),
             EventView.connectionUpdated(id: 'conn-b'),
           ],
+        );
+        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
+          navigation: RemoteSubmitNavigationView.unchanged(),
+          error: RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+          clearCredentials: true,
+          connectionsChanged: true,
+          needsAccessRefresh: true,
+          cancelled: false,
         );
         final reauthResult = await controller.submitWebdav(
           displayName: '',

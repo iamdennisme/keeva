@@ -113,6 +113,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   CommandResultView Function(WebTotpBindConfirmInput)? webTotpConfirm;
   CommandResultView Function(String session, String bindId)?
   webTotpReadbackRetry;
+  bool? canSaveWebTotpBindOverride;
+  bool Function(WebTotpBindConfirmInput input)? onCanSaveWebTotpBind;
 
   void resetWebTotp() {
     webTotpBind = null;
@@ -122,6 +124,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     webTotpReadbackRetries.clear();
     webTotpConfirm = null;
     webTotpReadbackRetry = null;
+    canSaveWebTotpBindOverride = null;
+    onCanSaveWebTotpBind = null;
   }
 
   @override
@@ -130,38 +134,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   @override
   bool crateApiAutofillAutofillCanSaveWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
-    final view = webTotpBind;
-    if (view == null ||
-        view.bindId != input.bindId ||
-        view.phase is! WebTotpBindPhaseView_PendingConfirm ||
-        !view.canSave) {
-      return false;
-    }
-    if (view.validUntilMs case final until?
-        when until.toInt() <= DateTime.now().millisecondsSinceEpoch) {
-      return false;
-    }
-    switch (input.target) {
-      case WebTotpBindTargetInput_Existing(:final entryId):
-        final entry = view.entries
-            .where((e) => e.entryId == entryId)
-            .firstOrNull;
-        if (entry == null) return false;
-        if ((view.crossSiteIframe || entry.requiresCrossSiteConfirm) &&
-            !input.crossSiteConfirmed) {
-          return false;
-        }
-        if (entry.requiresOverwriteConfirm && !input.overwriteConfirmed) {
-          return false;
-        }
-        return true;
-      case WebTotpBindTargetInput_NewLogin(:final title, :final url):
-        if (title.trim().isEmpty || url.trim().isEmpty) return false;
-        if (view.crossSiteIframe && !input.crossSiteConfirmed) return false;
-        return true;
-    }
-  }
+  }) =>
+      onCanSaveWebTotpBind?.call(input) ??
+      canSaveWebTotpBindOverride ??
+      (webTotpBind?.canSave ?? false);
 
   @override
   Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({

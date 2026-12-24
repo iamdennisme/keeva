@@ -293,7 +293,7 @@ void main() {
       t,
       api,
       size: const Size(780, 620),
-      inputPlatform: TargetPlatform.iOS,
+      inputPlatform: TargetPlatform.android,
       theme: appearance(Brightness.light, false, KColorStyle.ocean),
     );
     await tapWorkspace(t, 'workspace-drawer');

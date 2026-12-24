@@ -251,25 +251,15 @@ class _FakeApi implements RustLibApi {
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => null;
 
+  DraftSaveIssueView? nextValidationIssue;
+  CredentialValidationErrorView? nextValidationError;
+
   @override
   void crateApiWorkspaceSaveWorkspaceValidateCredentials({
     required String session,
     required CredentialChangeView change,
   }) {
-    if (change.newPassword != change.confirmation) {
-      throw DraftSaveIssueView.credentialConfirmationMismatch;
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw DraftSaveIssueView.emptyCredential;
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw DraftSaveIssueView.credentialKeyFileFailed;
-    }
-    if (change.currentPassword.isEmpty) {
-      throw DraftSaveIssueView.currentCredentialRequired;
-    }
+    if (nextValidationIssue case final issue?) throw issue;
   }
 
   @override
@@ -277,30 +267,11 @@ class _FakeApi implements RustLibApi {
     required String session,
     required CredentialChangeView change,
   }) {
-    if (change.newPassword != change.confirmation) {
-      throw const CredentialValidationErrorView(
-        issue: DraftSaveIssueView.credentialConfirmationMismatch,
-        field: CredentialErrorFieldView.confirmation,
-      );
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw const CredentialValidationErrorView(
-        issue: DraftSaveIssueView.emptyCredential,
-        field: CredentialErrorFieldView.new_,
-      );
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw const CredentialValidationErrorView(
-        issue: DraftSaveIssueView.credentialKeyFileFailed,
-        field: CredentialErrorFieldView.keyFile,
-      );
-    }
-    if (change.currentPassword.isEmpty) {
-      throw const CredentialValidationErrorView(
-        issue: DraftSaveIssueView.currentCredentialRequired,
-        field: CredentialErrorFieldView.current,
+    if (nextValidationError case final error?) throw error;
+    if (nextValidationIssue case final issue?) {
+      throw CredentialValidationErrorView(
+        issue: issue,
+        field: CredentialErrorFieldView.general,
       );
     }
   }
@@ -1084,6 +1055,7 @@ void main() {
       },
       variant: TargetPlatformVariant({
         TargetPlatform.macOS,
+        TargetPlatform.linux,
         TargetPlatform.android,
       }),
     );

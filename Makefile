@@ -227,7 +227,7 @@ test-ui: sync-macos-signing
 	$(_ensure_dropbox_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
-	cd $(DESKTOP) && $(FLUTTER) test integration_test -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n") --dart-define=COMPOUND_FIXTURE_B64=$$(base64 -i "$(COMPOUND_FIXTURE)" | tr -d "\n")
+	cd $(DESKTOP) && $(FLUTTER) test integration_test -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
 
 # 打包现有签名应用。INSTALLER_IDENTITY 指定 Developer ID Installer 证书。
 # NOTARY_PROFILE 指定 notarytool 钥匙串配置。两者均留空时仅供本地验包。
@@ -265,7 +265,7 @@ test-ui-windows:
 	$(_ensure_dropbox_client_id)
 	$(PYTHON) -B -c "from pathlib import Path; Path('$(SYNTHETIC_VAULT)').parent.mkdir(parents=True, exist_ok=True)"
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
-	$(PYTHON) -B -c "import base64, subprocess, sys; from pathlib import Path; s = base64.b64encode(Path('$(SYNTHETIC_VAULT)').read_bytes()).decode(); c = base64.b64encode(Path('$(COMPOUND_FIXTURE)').read_bytes()).decode(); sys.exit(subprocess.call(['$(FLUTTER)', 'test', 'integration_test', '-d', 'windows', f'--dart-define=SYNTHETIC_VAULT_B64={s}', f'--dart-define=COMPOUND_FIXTURE_B64={c}'], cwd='$(DESKTOP)'))"
+	$(PYTHON) -B -c "import base64, subprocess, sys; from pathlib import Path; s = base64.b64encode(Path('$(SYNTHETIC_VAULT)').read_bytes()).decode(); sys.exit(subprocess.call(['$(FLUTTER)', 'test', 'integration_test', '-d', 'windows', f'--dart-define=SYNTHETIC_VAULT_B64={s}'], cwd='$(DESKTOP)'))"
 
 package-macos:
 	$(PYTHON) -B tools/macos/package.py "$(APP_BUNDLE)" "$(DMG_OUTPUT)"
@@ -328,7 +328,7 @@ test-ui-linux:
 	$(_ensure_dropbox_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)" "$(COMPOUND_FIXTURE)"
-	cd $(DESKTOP) && $(FLUTTER) test integration_test -d linux --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -w 0 "$(SYNTHETIC_VAULT)") --dart-define=COMPOUND_FIXTURE_B64=$$(base64 -w 0 "$(COMPOUND_FIXTURE)")
+	cd $(DESKTOP) && $(FLUTTER) test integration_test -d linux --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -w 0 "$(SYNTHETIC_VAULT)")
 
 package-linux:
 	$(PYTHON) -B tools/linux/package.py --arch "$(LINUX_ARCH)" --bundle-dir "$(LINUX_BUNDLE_DIR)" --output-dir "$(LINUX_PACKAGE_DIR)"

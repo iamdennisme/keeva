@@ -50,7 +50,7 @@ Future<({EffectHost host, GlobalKey boundary})> mountRemoteShell(
         debugShowCheckedModeBanner: false,
         theme: (theme ?? keevaTheme(brightness: Brightness.light)).copyWith(
           platform: size.width < KBreakpoint.medium
-              ? TargetPlatform.iOS
+              ? TargetPlatform.android
               : TargetPlatform.macOS,
         ),
         builder: (context, child) => MediaQuery(

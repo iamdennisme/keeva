@@ -27,6 +27,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   final verifications = <BigInt>[];
   Future<void>? saveBarrier;
   DraftSaveIssueView? nextValidationIssue;
+  DraftSaveIssueView? validationIssueOverride;
   DraftSaveIssueView? nextSaveIssue;
   DraftSaveIssueView? nextPickerIssue;
   DraftSaveIssueView? nextGenerationIssue;
@@ -44,6 +45,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
     saveBarrier = null;
     verifications.clear();
     nextValidationIssue = null;
+    validationIssueOverride = null;
     nextSaveIssue = null;
     nextPickerIssue = null;
     nextGenerationIssue = null;
@@ -149,19 +151,8 @@ class CredentialsFixture extends WorkspaceStructureFixture {
       nextValidationIssue = null;
       throw issue;
     }
-    if (change.newPassword != change.confirmation) {
-      throw DraftSaveIssueView.credentialConfirmationMismatch;
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw DraftSaveIssueView.emptyCredential;
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw DraftSaveIssueView.credentialKeyFileFailed;
-    }
-    if (change.currentPassword.isEmpty) {
-      throw DraftSaveIssueView.currentCredentialRequired;
+    if (validationIssueOverride case final issue?) {
+      throw issue;
     }
   }
 

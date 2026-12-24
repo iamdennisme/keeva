@@ -4,17 +4,11 @@ import 'package:keeva/src/rust/api/remote.dart';
 // 不做像素断言，不进 make test。只用合成数据。
 
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
-    show
-        EventChannel,
-        FontLoader,
-        LogicalKeyboardKey,
-        MethodChannel,
-        rootBundle;
+    show EventChannel, LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_shell.dart';
@@ -33,36 +27,12 @@ import 'package:keeva/ui/ui.dart'
     show KAmbientCanvas, KFocusVisibility, KSelectionTrigger, KStatusToast;
 import 'package:material_ui/material_ui.dart';
 
+import 'shot_fonts.dart';
+
 const _shotsDir = String.fromEnvironment('SHOTS_DIR');
-const _latin = String.fromEnvironment('FONT_LATIN');
-const _han = String.fromEnvironment('FONT_HAN');
 
-Future<void> _loadFile(String family, String path) async {
-  final bytes = Uint8List.fromList(File(path).readAsBytesSync());
-  await (FontLoader(
-    family,
-  )..addFont(Future.value(ByteData.view(bytes.buffer)))).load();
-}
-
-Future<void> _loadFonts() async {
-  if (_latin.isEmpty || _han.isEmpty) {
-    throw StateError('FONT_LATIN / FONT_HAN 未设置；请用 make shots 运行。');
-  }
-  await _loadFile('ShotLatin', _latin);
-  await _loadFile('ShotHan', _han);
-  const latinDir = 'assets/fonts/misans_latin';
-  await (FontLoader(kBundledLatinFontFamily)
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Regular.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Medium.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Semibold.ttf')))
-      .load();
-  const dir = 'assets/fonts/misans_10k';
-  await (FontLoader(kBundledFontFamily)
-        ..addFont(rootBundle.load('$dir/MiSans_Regular.ttf'))
-        ..addFont(rootBundle.load('$dir/MiSans_Medium.ttf'))
-        ..addFont(rootBundle.load('$dir/MiSans_Semibold.ttf')))
-      .load();
-}
+Future<void> _loadFonts() =>
+    loadShotFonts(includeBundledLatin: true, includeBundledHan: true);
 
 Future<void> _cacheVisibleImages(WidgetTester tester) async {
   await tester.runAsync(() async {
@@ -305,11 +275,9 @@ void main() {
       t.view.viewInsets = FakeViewPadding(bottom: mobile ? 300 : 0);
       final key = GlobalKey();
       final model = ValueNotifier(state(keyFile: null));
-      final theme = _theme(
-        brightness,
-        false,
-        style: style,
-      ).copyWith(platform: mobile ? TargetPlatform.iOS : TargetPlatform.macOS);
+      final theme = _theme(brightness, false, style: style).copyWith(
+        platform: mobile ? TargetPlatform.android : TargetPlatform.macOS,
+      );
       await t.pumpWidget(
         RepaintBoundary(
           key: key,

@@ -659,7 +659,11 @@ void main() {
       options: const {Brightness.dark: '5 分钟'},
       onChanged: (_) {},
     );
-    for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+      TargetPlatform.android,
+    ]) {
       await t.pumpWidget(
         _host(
           Column(mainAxisSize: MainAxisSize.min, children: [toggle, select]),
@@ -671,7 +675,8 @@ void main() {
       for (final row in [toggle, select]) {
         final height = t.getSize(find.byWidget(row)).height;
         expect(height, greaterThanOrEqualTo(metrics.target));
-        if (platform == TargetPlatform.macOS) {
+        if (platform == TargetPlatform.macOS ||
+            platform == TargetPlatform.linux) {
           expect(height, lessThan(metrics.row));
         } else {
           expect(height, greaterThanOrEqualTo(metrics.row));
@@ -686,7 +691,7 @@ void main() {
     await t.pumpWidget(
       _host(
         KInputSurface(controller: controller, grow: true),
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         scale: 1.3,
       ),
     );
@@ -710,7 +715,11 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     for (final scale in [1.0, 1.3]) {
       testWidgets('${platform.name} ×$scale：表单主按钮与输入框等高、等宽，不溢出', (t) async {
         await t.pumpWidget(_host(_form(), platform: platform, scale: scale));
@@ -1132,7 +1141,11 @@ void main() {
     },
   );
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     testWidgets(
       '${platform.name}: KMenuRow reserveLeading aligns label with iconed row',
       (t) async {

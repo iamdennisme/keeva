@@ -188,14 +188,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W4-2: Delete fake Dart Rust mocks and align platform test coverage
 
-- [ ] Depends on: W4-1.
-- [ ] Files: `app/test/**`, `app/test_shots/**`, `app/integration_test/**`, `.agents/skills/verify-keeva/SKILL.md`.
-- [ ] Change: Delete all 3x copy-pasted Dart Rust mocks (`resolveRemoteSubmit`, `workspaceValidateCredentials`, etc.). Run multi-step business-flow tests against real `keeva_facade` (with in-memory `FakePlatform`/`AppStorage`) and keep widget tests pure static-DTO presentation tests. Default mobile tests to `TargetPlatform.android` and add Linux coverage to desktop widget tests. Memoize font loading across `app/test_shots/`. Update `verify-keeva` skill documentation and clean dead `COMPOUND_FIXTURE_B64` wiring in `Makefile`.
-- [ ] Visible result: Zero duplicated Rust state machines in Dart tests; `make shots` runs faster without per-test font reloads.
-- [ ] Verification:
-  - [ ] Unit: `make check && make test`.
-  - [ ] Visual: `make shots` (verify identical PNG output set and log wall-clock speedup).
-  - [ ] Live: `make test-ui` on macOS.
+- [x] Depends on: W4-1.
+- [x] Files: `app/test/**`, `app/test_shots/**`, `app/integration_test/**`, `Makefile`, `.agents/skills/verify-keeva/**`.
+- [x] Change: Deleted all duplicated Dart Rust state machines (~1,080+ LOC removed across `remote_fixture.dart`, `access_fixture.dart`, `credentials_fixture.dart`, `wave_e1_remote_test.dart`, `phase1_shell_test.dart`, `ui_copy_ux_audit_fixes_test.dart`, `app_settings_test.dart`, `wave_e3_settings_test.dart`), replacing them with explicit static-DTO stubs (`resolveSubmitQueue`, `canSaveWebTotpBindOverride`, `validationIssueOverride`); real Rust rules remain covered in `keeva_core` (`resolve_remote_submit`, `can_save_web_totp_bind`, `validate_credentials_change`). Switched default mobile fixtures from `TargetPlatform.iOS` to `TargetPlatform.android` across test harnesses/shots and added `TargetPlatform.linux` coverage to desktop widget tests (`+8` Flutter tests). Memoized font loading in `app/test_shots/shot_fonts.dart` across all 6 shot files. Cleaned dead `COMPOUND_FIXTURE_B64` wiring in `Makefile` and updated `verify-keeva` docs.
+- [x] Visible result: Zero duplicated Rust state machines in Dart tests; `make shots` runs 20.0% faster without per-test font reloads.
+- [x] Verification:
+  - [x] Unit: `make check && make test` (104 Python, 993 Rust, 1,291 Flutter, 0 warnings/failures).
+  - [x] Visual: `time make shots` dropped from `3:04.77` (`184.77s`, `488.63s user`, `33.80s system`) to `2:27.76` (`147.76s`, `440.29s user`, `14.40s system`, `-37.01s` / `-20.0%`). Full 1,533 vs 1,533 PNG diff verified with zero font/glyph regressions; 3 shot-fixture regressions caught and fixed (137 PNGs: `remote-unlock-*`, `totp-bind-{cross-site,no-match,pending}-desktop-*`, `*-credentials*`), re-captured (`231/231`), and re-verified (`97` desktop/totp/credentials `<= 8 LSB`, `48` `remote-unlock-phone-*` caret-only `0.0009%`).
+  - [x] Live: `make test-ui` on macOS (`+6 ~3`, both real-window `macos_host_test.dart` tests green).
 
 ### W4-3: CI, release, and packaging cross-platform parity
 

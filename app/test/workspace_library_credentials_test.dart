@@ -225,7 +225,14 @@ void main() {
   testWidgets('凭据更新后清空密码并保留凭据表单', (t) async {
     await _openCredentials(t, api);
     await _fill(t);
-    await _updateCredentials(t);
+    await tapSettings(t, 'library-credentials-save');
+    await t.ensureVisible(_confirmationAction('确认更新'));
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
+    await t.tap(_confirmationAction('确认更新'));
+    await t.pumpAndSettle();
     for (final name in ['current', 'new', 'confirm']) {
       final field = _password(t, name);
       expect(field.controller.text.isEmpty, isTrue);
@@ -237,6 +244,10 @@ void main() {
       isNull,
     );
     expect(find.text('请输入当前主密码'), findsNothing);
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.currentCredentialRequired,
+      field: CredentialErrorFieldView.current,
+    );
     await _typePassword(t, 'new', 'synthetic-replacement');
     await _typePassword(t, 'confirm', 'synthetic-replacement');
     expect(
@@ -328,6 +339,10 @@ void main() {
         displayName: '合成密钥.keyx',
       ),
     );
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await _openCredentials(t, api);
     final save = settingsKey('library-credentials-save');
     expect(t.widget<KButton>(save).onPressed, isNull);
@@ -335,6 +350,7 @@ void main() {
     expect(t.widget<KButton>(save).onPressed, isNull);
     expect(api.submissions, isEmpty);
 
+    api.validateDetail = null;
     await _chooseKeyPolicy(t, '选择已有文件');
     expect(t.widget<KButton>(save).onPressed, isNotNull);
     expect(
@@ -342,6 +358,10 @@ void main() {
       '合成密钥.keyx',
     );
 
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.credentialConfirmationMismatch,
+      field: CredentialErrorFieldView.confirmation,
+    );
     await _typePassword(t, 'new', 'synthetic-replacement');
     expect(t.widget<KButton>(save).onPressed, isNull);
     await _typePassword(t, 'confirm', 'synthetic-mismatch');
@@ -349,6 +369,7 @@ void main() {
     expect(find.text('两次输入的新主密码不一致，请重新输入'), findsOneWidget);
     expect(find.byType(KConfirmation), findsNothing);
 
+    api.validateDetail = null;
     await _typePassword(t, 'new', '');
     await _typePassword(t, 'confirm', '');
     expect(find.text('两次输入的新主密码不一致，请重新输入'), findsNothing);
@@ -400,6 +421,10 @@ void main() {
   testWidgets('取消生成不产生密钥文件引用，取消再次生成保留现有引用', (t) async {
     final reference = BigInt.from(55);
     const name = '保留的合成密钥.keyx';
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await _openCredentials(t, api);
     await _typePassword(t, 'current', 'synthetic-current');
     final save = settingsKey('library-credentials-save');
@@ -424,6 +449,7 @@ void main() {
     api.generated.add(
       CredentialKeyFileSelectionView(reference: reference, displayName: name),
     );
+    api.validateDetail = null;
     await _chooseKeyPolicy(t, '生成新文件');
     final generateKeyFile = settingsKey(
       'library-credentials-generate-key-file',
@@ -555,6 +581,10 @@ void main() {
       isNotNull,
     );
     api.pendingCredentialsReadback = null;
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await host.run(
       CommandResultView(
         stateSeq: BigInt.zero,
@@ -611,6 +641,10 @@ void main() {
     await tapSettings(t, 'library-credentials-save');
     expect(find.byType(KConfirmation), findsOneWidget);
     api.currentSession = 'another-synthetic-session';
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await host.run(
       CommandResultView(
         stateSeq: BigInt.zero,

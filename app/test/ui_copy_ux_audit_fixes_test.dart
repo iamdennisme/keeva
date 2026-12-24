@@ -238,48 +238,27 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     );
   }
 
+  RemoteSubmitOutcomeView Function(
+    RemoteSubmitKindView kind,
+    List<EventView> events,
+  )?
+  onResolveRemoteSubmit;
+  RemoteSubmitOutcomeView? nextResolveSubmitOutcome;
+
   @override
   RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
     required RemoteSubmitKindView kind,
     required List<EventView> events,
-  }) {
-    final remoteError = events
-        .whereType<EventView_RemoteBrowseFailed>()
-        .lastOrNull
-        ?.error;
-    final browseChanged = events.any((e) => e is EventView_RemoteBrowseChanged);
-    if (kind is RemoteSubmitKindView_BrowseFolder) {
-      if (remoteError != null) {
-        return RemoteSubmitOutcomeView(
-          navigation: const RemoteSubmitNavigationView.unchanged(),
-          error: RemoteSubmitErrorView.remote(error: remoteError),
-          clearCredentials: false,
-          connectionsChanged: false,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
-      }
-      return RemoteSubmitOutcomeView(
-        navigation: browseChanged
-            ? RemoteSubmitNavigationView.browser(
-                connectionId: kind.connectionId,
-                browseFolder: remoteFolder?.folderPath ?? kind.folderPath,
-              )
-            : const RemoteSubmitNavigationView.unchanged(),
+  }) =>
+      onResolveRemoteSubmit?.call(kind, events) ??
+      nextResolveSubmitOutcome ??
+      const RemoteSubmitOutcomeView(
+        navigation: RemoteSubmitNavigationView.unchanged(),
         clearCredentials: false,
         connectionsChanged: false,
         needsAccessRefresh: false,
         cancelled: false,
       );
-    }
-    return const RemoteSubmitOutcomeView(
-      navigation: RemoteSubmitNavigationView.unchanged(),
-      clearCredentials: false,
-      connectionsChanged: false,
-      needsAccessRefresh: false,
-      cancelled: true,
-    );
-  }
 }
 
 class _PendingRunHost extends EffectHost {
@@ -946,6 +925,16 @@ void main() {
         expect(find.text('选择存储位置'), findsOneWidget);
 
         // Browse succeeds: footer button enabled.
+        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
+          navigation: RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-1',
+            browseFolder: '/docs',
+          ),
+          clearCredentials: false,
+          connectionsChanged: false,
+          needsAccessRefresh: false,
+          cancelled: false,
+        );
         await t.tap(find.byKey(const Key('connection-dav-1')));
         await t.pumpAndSettle();
         expect(find.byKey(const Key('remote-browser')), findsOneWidget);
@@ -958,6 +947,16 @@ void main() {
 
         // Refresh fails with error: footer button disabled.
         api.nextBrowseError = RemoteErrorView.networkUnavailable;
+        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
+          navigation: RemoteSubmitNavigationView.unchanged(),
+          error: RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+          clearCredentials: false,
+          connectionsChanged: false,
+          needsAccessRefresh: false,
+          cancelled: false,
+        );
         await t.tap(find.byKey(const Key('remote-browser-menu')));
         await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('browser-refresh')));

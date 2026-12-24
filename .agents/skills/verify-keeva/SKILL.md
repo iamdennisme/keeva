@@ -19,7 +19,7 @@ Repo-local verification skill for Keeva's macOS desktop application and supporti
 
 **Single-instance rule:** `app/macos/Runner/KeevaHostBridge.swift` reads `~/Library/Application Support/keeva` and `crates/keeva_facade/src/local_ipc/macos.rs` binds a fixed user-home IPC socket path. `make test-ui` opens a real foreground window and steals focus. Never run two `make test-ui` sessions concurrently, and never drive an active user Keeva window.
 
-**Current harness boundary:** `app/integration_test/macos_host_test.dart` verifies the real macOS host boundary (`RustLib` load, `attachUi`/`takeUiBootstrap`/`detachUi`, `accessView().phase`, `probeWindowInsets`, `setSecureInputActive`, `setMenuItems`, and invalid window control argument errors (`invalidArgument`)). It does not yet drive full multi-page clicks inside the live macOS window. User-flow interactions and 2x visual proof come from `make shots` / `app/test_shots/*.dart`, `make test-desktop`, and `crates/keeva_core/tests/*.rs`. Report each surface honestly; do not claim a headless shot test proved live OS window behavior.
+**Current harness boundary:** `app/integration_test/macos_host_test.dart` verifies the real macOS host boundary (`RustLib` load, `attachUi`/`takeUiBootstrap`/`detachUi`, `accessView().phase`, async FRB `diagnosticStatus()`, domain-isolated settings updates, single-engine desktop Settings, `probeWindowInsets`, `setSecureInputActive`, `setMenuItems`, and invalid window control argument errors (`invalidArgument`)). It does not yet drive full multi-page clicks inside the live macOS window. User-flow interactions and 2x visual proof come from `make shots` / `app/test_shots/*.dart`, `make test-desktop`, and `crates/keeva_core/tests/*.rs`. Report each surface honestly; do not claim a headless shot test proved live OS window behavior.
 
 Set `KEEVA_CARGO_ARGS='--config config/cargo-china.toml'` when Cargo needs the mirror config (see [Makefile](../../../Makefile)).
 
@@ -102,7 +102,7 @@ Prefer stable Flutter widget keys (`const Key(...)` / `ValueKey(...)`) listed in
 Per-run proof lives under `target/verify-keeva/evidence/<run-id>/` (gitignored under `target/`):
 
 - `launch.json`: git HEAD, fixture byte sizes, and SHA-256 hashes
-- `<feature>-test-ui.log`: sanitized `make test-ui` output (raw `SYNTHETIC_VAULT_B64` / `COMPOUND_FIXTURE_B64` replaced with `<REDACTED_SYNTHETIC_B64>`)
+- `<feature>-test-ui.log`: sanitized `make test-ui` output (raw `SYNTHETIC_VAULT_B64` replaced with `<REDACTED_SYNTHETIC_B64>`)
 - `<feature>-shots.log`: shot runner log
 - `<feature>-tests.log`: Flutter widget and Rust core test log
 - `<feature>-proof.json`: commands, exit codes, elapsed times, and captured PNG paths/sizes/SHA-256

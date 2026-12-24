@@ -127,6 +127,7 @@ void main() {
   });
 
   testWidgets('W-04 覆盖确认门禁：未勾选不可提交，勾选后提交 overwriteConfirmed', (t) async {
+    api.onCanSaveWebTotpBind = (input) => input.overwriteConfirmed;
     await open(t, bind());
     await tapWorkspace(t, 'workspace-web-totp-target-beacon');
     expect(
@@ -146,6 +147,7 @@ void main() {
   });
 
   testWidgets('W-04 跨站确认门禁：未勾选不可提交，勾选后提交 crossSiteConfirmed', (t) async {
+    api.onCanSaveWebTotpBind = (input) => input.crossSiteConfirmed;
     await open(
       t,
       bind(

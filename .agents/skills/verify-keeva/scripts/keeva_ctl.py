@@ -28,7 +28,7 @@ RUNS_ROOT = VERIFY_ROOT / "runs"
 EVIDENCE_ROOT = VERIFY_ROOT / "evidence"
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 REDACT_B64_RE = re.compile(
-    r"(--dart-define=(?:SYNTHETIC_VAULT_B64|COMPOUND_FIXTURE_B64)=)\S+"
+    r"(--dart-define=SYNTHETIC_VAULT_B64=)\S+"
 )
 DEFAULT_LATIN_FONT = "/System/Library/Fonts/SFNS.ttf"
 DEFAULT_HAN_GLOB = (

@@ -19,7 +19,11 @@ Finder _face(Finder button) => find.descendant(
 );
 
 void main() {
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     testWidgets('$platform 的小按钮保留完整热区', (t) async {
       var activations = 0;
       await t.pumpWidget(
