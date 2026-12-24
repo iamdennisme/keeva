@@ -430,14 +430,6 @@ impl fmt::Debug for WebPasskeyCreateView {
 
 impl From<keeva_core::WebPasskeyCreateView> for WebPasskeyCreateView {
     fn from(view: keeva_core::WebPasskeyCreateView) -> Self {
-        // keeva_core::WebPasskeyCreateView does not expose origin_verified_by_browser yet;
-        // derive it via core origin validation instead of fabricating `true`.
-        let origin_verified_by_browser = keeva_core::passkey::crypto::resolve_caller_origin(
-            None,
-            Some(&view.origin_label),
-            None,
-        )
-        .is_ok_and(|caller| caller.is_verified_browser());
         Self {
             session_id: view.session_id,
             request_id: view.request_id,
@@ -445,7 +437,7 @@ impl From<keeva_core::WebPasskeyCreateView> for WebPasskeyCreateView {
             rp_id: view.rp_id,
             rp_name: view.rp_name,
             origin_label: view.origin_label,
-            origin_verified_by_browser,
+            origin_verified_by_browser: view.origin_verified_by_browser,
             username: view.username,
             user_display_name: view.user_display_name,
             prefill_title: view.prefill_title,
@@ -524,6 +516,7 @@ mod tests {
             rp_id: marker.into(),
             rp_name: marker.into(),
             origin_label: marker.into(),
+            origin_verified_by_browser: false,
             username: marker.into(),
             user_display_name: Some(marker.into()),
             prefill_title: marker.into(),
@@ -564,15 +557,16 @@ mod tests {
     }
 
     #[test]
-    fn web_passkey_view_derives_browser_origin_verification_from_core_rules() {
-        let make = |origin: &str| {
+    fn web_passkey_view_forwards_browser_origin_verification_from_core() {
+        let make = |verified: bool| {
             WebPasskeyCreateView::from(keeva_core::WebPasskeyCreateView {
                 session_id: "s".into(),
                 request_id: "r".into(),
                 session: "ws".into(),
                 rp_id: "example.invalid".into(),
                 rp_name: "Example".into(),
-                origin_label: origin.into(),
+                origin_label: "https://example.invalid".into(),
+                origin_verified_by_browser: verified,
                 username: "u".into(),
                 user_display_name: None,
                 prefill_title: "t".into(),
@@ -584,11 +578,8 @@ mod tests {
                 block_reason: None,
             })
         };
-        assert!(make("https://example.invalid").origin_verified_by_browser);
-        assert!(make("http://localhost:3000").origin_verified_by_browser);
-        assert!(!make("http://example.invalid").origin_verified_by_browser);
-        assert!(!make("android:apk-key-hash:abc").origin_verified_by_browser);
-        assert!(!make("").origin_verified_by_browser);
+        assert!(make(true).origin_verified_by_browser);
+        assert!(!make(false).origin_verified_by_browser);
     }
 
     #[test]

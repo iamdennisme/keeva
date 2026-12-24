@@ -1,6 +1,6 @@
-# Keeva v1.2.0 Audit Fix Plan (`audit/v1.2.0`)
+# Keeva v1.1.1 Audit Fix Plan (`audit/v1.1.1`)
 
-Baseline: `release/v1.2.0` (`e07754167`), audit head `f07c3d426`, worktree `.worktrees/arch-audit-v1.2.0`.
+Baseline: `release/v1.1.1` (`e07754167`), audit head `f07c3d426`, worktree `.worktrees/arch-audit-v1.2.0`.
 
 ## Wave Dependency Graph
 

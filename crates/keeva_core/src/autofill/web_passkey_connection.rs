@@ -643,6 +643,7 @@ impl Connection {
                         rp_id: p.rp_id.clone(),
                         rp_name: p.rp_name.clone(),
                         origin_label: p.origin_label.clone(),
+                        origin_verified_by_browser: p.origin_verified_by_browser,
                         username: p.username.clone(),
                         user_display_name: p.user_display_name.clone(),
                         prefill_title: p.prefill_title.clone(),

@@ -1,6 +1,6 @@
-# Keeva v1.2.0 architectural overhaul plan
+# Keeva v1.1.1 architectural overhaul plan
 
-Design reference: [ARCH_OVERHAUL_DESIGN.md](ARCH_OVERHAUL_DESIGN.md). Work happens exclusively on branch `audit/v1.2.0` inside `.worktrees/arch-audit-v1.2.0`.
+Design reference: [ARCH_OVERHAUL_DESIGN.md](ARCH_OVERHAUL_DESIGN.md). Work happens exclusively on branch `audit/v1.1.1` inside `.worktrees/arch-audit-v1.2.0`.
 
 ## Landing order and dependency graph
 

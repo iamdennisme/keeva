@@ -1,8 +1,8 @@
-# Keeva v1.2.0 architectural overhaul design
+# Keeva v1.1.1 architectural overhaul design
 
 ## Goal and scope
 
-This document defines the target architecture for the Keeva v1.2.0 overhaul on branch `audit/v1.2.0` (branched from `release/v1.2.0`, commit `e07754167`). It applies first-principles boundaries without carrying migration debt for local app state or legacy native secure-store envelopes.
+This document defines the target architecture for the Keeva v1.1.1 overhaul on branch `audit/v1.1.1` (branched from `release/v1.1.1`, commit `e07754167`). It applies first-principles boundaries without carrying migration debt for local app state or legacy native secure-store envelopes.
 
 The overhaul covers `crates/keeva_core`, `crates/keeva_platform`, `crates/keeva_facade`, the planned shared helper crate `crates/keeva_native_host`, `vendor/keepass`, `app/lib`, native hosts (`app/macos`, `app/windows`, `app/linux`, `app/android`), `extensions/chrome`, static gates under `tools/`, test suites, and CI/release workflows under `.github/workflows/`. The repository has no iOS native target.
 
