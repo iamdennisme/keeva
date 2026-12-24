@@ -39,6 +39,7 @@ impl History {
     }
 }
 
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod keeva_tests {
     use super::*;

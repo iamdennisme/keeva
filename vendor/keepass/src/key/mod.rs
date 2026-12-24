@@ -389,6 +389,7 @@ mod key_tests {
     }
 }
 
+#[allow(clippy::unwrap_used)]
 #[cfg(test)]
 mod keeva_session_key_tests {
     use super::*;

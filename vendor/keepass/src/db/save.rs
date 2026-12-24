@@ -67,7 +67,10 @@ impl Database {
             .map(|(position, id)| (id, AttachmentId::new(position)))
             .collect();
         for (id, mut binary) in mem::take(&mut self.attachments) {
-            binary.id = positions[&id];
+            let Some(&mapped) = positions.get(&id) else {
+                return false;
+            };
+            binary.id = mapped;
             self.attachments.insert(binary.id, binary);
         }
 

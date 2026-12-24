@@ -524,6 +524,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(feature = "save_kdbx4")]
     #[test]
     fn keeva_preserves_master_key_change_force_once() {
         for value in ["True", "False"] {

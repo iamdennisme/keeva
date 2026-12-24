@@ -40,7 +40,7 @@ impl Database {
         ordered.sort_by_key(|&(id, parent, slot)| (parent.uuid(), slot, id.uuid()));
         if ordered
             .windows(2)
-            .any(|w| w[0].1 == w[1].1 && w[0].2 == w[1].2)
+            .any(|w| matches!(w, [a, b] if a.1 == b.1 && a.2 == b.2))
         {
             return false;
         }
@@ -122,7 +122,7 @@ impl Database {
         ordered.sort_by_key(|&(id, parent, slot)| (parent.uuid(), slot, id.uuid()));
         if ordered
             .windows(2)
-            .any(|w| w[0].1 == w[1].1 && w[0].2 == w[1].2)
+            .any(|w| matches!(w, [a, b] if a.1 == b.1 && a.2 == b.2))
         {
             return false;
         }
@@ -173,6 +173,7 @@ impl Database {
     }
 }
 
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod tests {
     use super::*;

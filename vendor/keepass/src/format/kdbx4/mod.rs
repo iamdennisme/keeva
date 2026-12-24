@@ -130,7 +130,7 @@ struct KDBX4InnerHeader {
 
 #[cfg(feature = "save_kdbx4")]
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 mod kdbx4_tests {
     use super::*;
 

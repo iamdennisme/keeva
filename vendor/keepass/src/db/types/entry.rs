@@ -21,6 +21,12 @@ use crate::{
 #[cfg_attr(feature = "serialization", derive(serde::Serialize))]
 pub struct EntryId(Uuid);
 
+impl Default for EntryId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EntryId {
     /// Generate a new random `EntryId`.
     pub fn new() -> Self {

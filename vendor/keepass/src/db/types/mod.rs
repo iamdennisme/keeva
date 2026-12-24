@@ -419,6 +419,401 @@ impl Database {
     }
 }
 
+impl Database {
+    /// Opt-in permanent deletion with tombstones and one pass over reference
+    /// owners. Returns false for missing entries.
+    pub fn delete_entry_permanently(&mut self, id: EntryId) -> bool {
+        if !self.entries.contains_key(&id) {
+            return false;
+        }
+        self.delete_objects([id].iter().copied().collect(), Default::default());
+        true
+    }
+
+    /// Delete a complete subtree, including history/attachment ownership.
+    /// The root group and missing identifiers are refused without changes.
+    pub fn delete_group_permanently(&mut self, id: GroupId) -> bool {
+        self.delete_group_objects(id, false)
+    }
+
+    /// Delete the contents of a group while retaining its identity and metadata.
+    /// The root and missing identifiers are refused without changes.
+    pub fn delete_group_contents_permanently(&mut self, id: GroupId) -> bool {
+        self.delete_group_objects(id, true)
+    }
+
+    fn delete_group_objects(&mut self, id: GroupId, contents_only: bool) -> bool {
+        if id == self.root || !self.groups.contains_key(&id) {
+            return false;
+        }
+        let mut groups = std::collections::HashSet::new();
+        let mut entries = std::collections::HashSet::new();
+        let mut stack = vec![id];
+        while let Some(next) = stack.pop() {
+            if !groups.insert(next) {
+                continue;
+            }
+            if let Some(group) = self.groups.get(&next) {
+                stack.extend(group.groups.iter().copied());
+                entries.extend(group.entries.iter().copied());
+            }
+        }
+        if contents_only {
+            groups.remove(&id);
+        }
+        self.delete_objects(entries, groups);
+        true
+    }
+
+    fn delete_objects(
+        &mut self,
+        entries: std::collections::HashSet<EntryId>,
+        groups: std::collections::HashSet<GroupId>,
+    ) {
+        let now = Some(Times::now());
+        for id in &entries {
+            self.deleted_objects.insert(id.uuid(), now);
+        }
+        for id in &groups {
+            self.deleted_objects.insert(id.uuid(), now);
+        }
+        fn attachment_ids(entry: &Entry, result: &mut std::collections::HashSet<AttachmentId>) {
+            result.extend(entry.attachments.values().copied());
+            if let Some(history) = &entry.history {
+                for version in &history.entries { attachment_ids(version, result); }
+            }
+        }
+        // Parsed databases can lack derived binary back-reference sets. Use
+        // actual current/history references, never trust that cache for deletion.
+        let mut affected = std::collections::HashSet::new();
+        for id in &entries {
+            if let Some(entry) = self.entries.get(id) { attachment_ids(entry, &mut affected); }
+        }
+        self.entries.retain(|id, _| !entries.contains(id));
+        self.groups.retain(|id, _| !groups.contains(id));
+        let mut surviving = std::collections::HashSet::new();
+        for entry in self.entries.values() { attachment_ids(entry, &mut surviving); }
+        // Remove only binaries orphaned by this operation. Preserve preexisting
+        // unreferenced pool members and shared current/history attachments.
+        self.attachments.retain(|id, attachment| {
+            attachment.entries.retain(|(entry, _)| !entries.contains(entry));
+            !affected.contains(id) || surviving.contains(id)
+        });
+        for icon in self.custom_icons.values_mut() {
+            icon.entries.retain(|(id, _)| !entries.contains(id));
+            icon.groups.retain(|id| !groups.contains(id));
+        }
+        for group in self.groups.values_mut() {
+            group.groups.retain(|id| !groups.contains(id));
+            group.entries.retain(|id| !entries.contains(id));
+            if group
+                .last_top_visible_entry
+                .is_some_and(|id| entries.contains(&id))
+            {
+                group.last_top_visible_entry = None;
+            }
+            if group
+                .previous_parent_group
+                .is_some_and(|id| groups.contains(&id))
+            {
+                group.previous_parent_group = None;
+            }
+        }
+        fn clear_previous(entry: &mut Entry, groups: &std::collections::HashSet<GroupId>) {
+            if entry
+                .previous_parent_group
+                .is_some_and(|id| groups.contains(&id))
+            {
+                entry.previous_parent_group = None;
+            }
+            if let Some(history) = &mut entry.history {
+                for version in &mut history.entries {
+                    clear_previous(version, groups);
+                }
+            }
+        }
+        for entry in self.entries.values_mut() {
+            clear_previous(entry, &groups);
+        }
+        let removed = |uuid: Option<Uuid>| {
+            uuid.is_some_and(|uuid| groups.contains(&GroupId::from_uuid(uuid)))
+        };
+        if removed(self.meta.recyclebin_uuid) {
+            self.meta.recyclebin_uuid = None;
+            self.meta.recyclebin_changed = now;
+        }
+        if removed(self.meta.entry_templates_group) {
+            self.meta.entry_templates_group = None;
+            self.meta.entry_templates_group_changed = now;
+        }
+        if removed(self.meta.last_selected_group) {
+            self.meta.last_selected_group = None;
+        }
+        if removed(self.meta.last_top_visible_group) {
+            self.meta.last_top_visible_group = None;
+        }
+    }
+}
+
+impl Database {
+    /// Restore one historic snapshot, append the former current snapshot, keep
+    /// identity/location and touch modification/access clocks as a new action.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn restore_entry_history(&mut self, id: EntryId, index: usize) -> bool {
+        let selected = match self
+            .entries
+            .get(&id)
+            .and_then(|e| e.history.as_ref())
+            .and_then(|h| h.entries.get(index))
+        {
+            Some(entry) if entry.id == id && entry.history.is_none() => entry,
+            _ => return false,
+        };
+        let usage = match selected.times.usage_count.unwrap_or(0).checked_add(1) {
+            Some(value) => value,
+            None => return false,
+        };
+        let mut restored = selected.clone();
+        let current = match self.entries.get_mut(&id) {
+            Some(entry) => entry,
+            None => return false,
+        };
+        let history = current.history.take();
+        let previous = current.clone();
+        restored.parent = current.parent;
+        restored.previous_parent_group = current.previous_parent_group;
+        restored.times.location_changed = current.times.location_changed;
+        let now = Some(Times::now());
+        restored.times.last_modification = now;
+        restored.times.last_access = now;
+        restored.times.usage_count = Some(usage);
+        restored.history = history;
+        restored
+            .history
+            .get_or_insert_default()
+            .append_entry(previous);
+        self.entries.insert(id, restored);
+        self.rebuild_entry_resource_references(id);
+        true
+    }
+
+    #[cfg(feature = "save_kdbx4")]
+    fn rebuild_entry_resource_references(&mut self, id: EntryId) {
+        let mut entry_ids = HashSet::new();
+        entry_ids.insert(id);
+        self.rebuild_entries_resource_references(&entry_ids, &HashSet::new());
+    }
+    #[cfg(feature = "save_kdbx4")]
+    fn rebuild_entries_resource_references(
+        &mut self,
+        entry_ids: &HashSet<EntryId>,
+        affected: &HashSet<AttachmentId>,
+    ) {
+        if entry_ids.is_empty() {
+            return;
+        }
+        for (att_id, attachment) in &mut self.attachments {
+            if !affected.contains(att_id) {
+                attachment.entries.retain(|(entry, _)| !entry_ids.contains(entry));
+            }
+        }
+        for icon in self.custom_icons.values_mut() {
+            icon.entries.retain(|(entry, _)| !entry_ids.contains(entry));
+        }
+        for &id in entry_ids {
+            if let Some(entry) = self.entries.get(&id) {
+                let versions = std::iter::once((None, entry)).chain(
+                    entry
+                        .history
+                        .iter()
+                        .flat_map(|h| h.entries.iter().enumerate())
+                        .map(|(i, e)| (Some(i), e)),
+                );
+                for (index, version) in versions {
+                    for attachment in version.attachments.values() {
+                        if !affected.contains(attachment) {
+                            if let Some(binary) = self.attachments.get_mut(attachment) {
+                                binary.entries.insert((id, index));
+                            }
+                        }
+                    }
+                    if let Some(Icon::Custom(icon)) = version.icon {
+                        if let Some(icon) = self.custom_icons.get_mut(&icon) {
+                            icon.entries.insert((id, index));
+                        }
+                    }
+                }
+            }
+        }
+        self.refresh_affected_attachments(affected);
+    }
+    /// Drop the oldest snapshots after the adapter applies KDBX history limits.
+    /// Rebuild derived references and remove only binaries orphaned by this trim.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn prune_entry_history_oldest(&mut self, id: EntryId, count: usize) -> bool {
+        self.remove_entry_history_range(id, 0..count)
+    }
+    /// Remove exactly one history version. Adds no current snapshot, does not
+    /// prune other history, and preserves unknown/unreferenced resource pools.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn remove_entry_history(&mut self, id: EntryId, index: usize) -> bool {
+        let Some(end) = index.checked_add(1) else { return false };
+        self.remove_entry_history_range(id, index..end)
+    }
+    #[cfg(feature = "save_kdbx4")]
+    fn remove_entry_history_range(&mut self, id: EntryId, range: std::ops::Range<usize>) -> bool {
+        let mut affected = HashSet::new();
+        let mut pruned_ids = HashSet::new();
+        if !self.drain_entry_history_range(id, range, &mut affected, &mut pruned_ids) {
+            return false;
+        }
+        self.rebuild_entries_resource_references(&pruned_ids, &affected);
+        true
+    }
+    /// Prune the oldest `count` snapshots of each listed entry with a single pass
+    /// over attachments, custom icons, and entries. Stops at the first invalid item;
+    /// earlier items stay pruned.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn prune_entries_history_oldest(&mut self, items: &[(EntryId, usize)]) -> bool {
+        let mut affected = HashSet::new();
+        let mut pruned_ids = HashSet::new();
+        let mut ok = true;
+        for &(id, count) in items {
+            if !self.drain_entry_history_range(id, 0..count, &mut affected, &mut pruned_ids) {
+                ok = false;
+                break;
+            }
+        }
+        self.rebuild_entries_resource_references(&pruned_ids, &affected);
+        ok
+    }
+    /// Drain one history range without scanning database-wide attachment/icon pools.
+    /// Records the mutated entry and referenced attachments for a single batch rebuild.
+    #[cfg(feature = "save_kdbx4")]
+    fn drain_entry_history_range(
+        &mut self,
+        id: EntryId,
+        range: std::ops::Range<usize>,
+        affected: &mut HashSet<AttachmentId>,
+        pruned_ids: &mut HashSet<EntryId>,
+    ) -> bool {
+        let Some(entry) = self.entries.get_mut(&id) else { return false };
+        let Some(history) = entry.history.as_mut() else { return range.is_empty() && range.start == 0 };
+        if range.start > range.end || range.end > history.entries.len() { return false; }
+        if range.is_empty() { return true; }
+        affected.extend(
+            history
+                .entries
+                .get(range.clone())
+                .into_iter()
+                .flatten()
+                .flat_map(|entry| entry.attachments.values().copied()),
+        );
+        history.entries.drain(range);
+        pruned_ids.insert(id);
+        true
+    }
+    #[cfg(feature = "save_kdbx4")]
+    fn refresh_affected_attachments(&mut self, affected: &std::collections::HashSet<AttachmentId>) {
+        if affected.is_empty() { return; }
+        for binary in affected {
+            if let Some(value) = self.attachments.get_mut(binary) { value.entries.clear(); }
+        }
+        for (entry_id, entry) in &self.entries {
+            let versions = std::iter::once((None, entry)).chain(entry.history.iter()
+                .flat_map(|history| history.entries.iter().enumerate())
+                .map(|(index, version)| (Some(index), version)));
+            for (index, version) in versions {
+                for binary in version.attachments.values() {
+                    if affected.contains(binary) {
+                        if let Some(value) = self.attachments.get_mut(binary) {
+                            value.entries.insert((*entry_id, index));
+                        }
+                    }
+                }
+            }
+        }
+        self.attachments.retain(|id, value| !affected.contains(id) || !value.entries.is_empty());
+    }
+    /// Apply one adapter-owned draft after its caller snapshots the entry once.
+    /// Validate all names first and retain binaries referenced by prior history.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn edit_entry_attachments_without_history(
+        &mut self,
+        id: EntryId,
+        removals: &[&str],
+        additions: &[(&str, &[u8])],
+    ) -> bool {
+        let Some(entry) = self.entries.get(&id) else { return false; };
+        if removals.iter().enumerate().any(|(index, name)| {
+            !entry.attachments.contains_key(*name)
+                || removals.get(..index).is_some_and(|prev| prev.contains(name))
+        }) || additions.iter().enumerate().any(|(index, (name, _))| {
+            additions
+                .get(..index)
+                .is_some_and(|prev| prev.iter().any(|(previous, _)| previous == name))
+                || (entry.attachments.contains_key(*name) && !removals.contains(name))
+        }) {
+            return false;
+        }
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return false;
+        };
+        for name in removals {
+            entry.attachments.remove(*name);
+        }
+        for (name, data) in additions {
+            let Some(mut entry_mut) = self.entry_mut(id) else {
+                return false;
+            };
+            entry_mut.add_attachment(*name, Value::protected(data.to_vec()));
+        }
+        self.rebuild_entry_resource_references(id);
+        true
+    }
+    /// Add or remove one attachment, recording the prior snapshot in history.
+    /// Existing binary pool contents remain referenced by the new history record.
+    #[cfg(feature = "save_kdbx4")]
+    pub fn change_entry_attachment(
+        &mut self,
+        id: EntryId,
+        name: &str,
+        data: Option<&[u8]>,
+    ) -> bool {
+        let current = match self.entries.get_mut(&id) {
+            Some(entry) => entry,
+            None => return false,
+        };
+        if current.attachments.contains_key(name) == data.is_some() {
+            return false;
+        }
+        let history = current.history.take();
+        let previous = current.clone();
+        current.history = history;
+        current
+            .history
+            .get_or_insert_default()
+            .append_entry(previous);
+        current.times.last_modification = Some(Times::now());
+        if let Some(data) = data {
+            let Some(mut entry_mut) = self.entry_mut(id) else {
+                return false;
+            };
+            entry_mut.add_attachment(name, Value::protected(data.to_vec()));
+        } else {
+            // Do not call upstream removal: parsed reverse sets can be empty and
+            // the binary must survive in the just-appended historic snapshot.
+            let Some(entry) = self.entries.get_mut(&id) else {
+                return false;
+            };
+            entry.attachments.remove(name);
+        }
+        self.rebuild_entry_resource_references(id);
+        true
+    }
+}
+
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(all(test, feature = "save_kdbx4"))]
 mod keeva_history_prune_tests {
     use super::*;
@@ -610,145 +1005,9 @@ mod keeva_history_prune_tests {
             assert!(att.entries.iter().all(|(_, idx)| idx.is_none_or(|i| i < 5)));
         }
     }
-
 }
 
-impl Database {
-    /// Opt-in permanent deletion with tombstones and one pass over reference
-    /// owners. Returns false for missing entries. Callers prepay working memory.
-    pub fn delete_entry_permanently(&mut self, id: EntryId) -> bool {
-        if !self.entries.contains_key(&id) {
-            return false;
-        }
-        self.delete_objects([id].iter().copied().collect(), Default::default());
-        true
-    }
-
-    /// Delete a complete subtree, including history/attachment ownership.
-    /// The root group and missing identifiers are refused without changes.
-    pub fn delete_group_permanently(&mut self, id: GroupId) -> bool {
-        self.delete_group_objects(id, false)
-    }
-
-    /// Delete the contents of a group while retaining its identity and metadata.
-    /// The root and missing identifiers are refused without changes.
-    pub fn delete_group_contents_permanently(&mut self, id: GroupId) -> bool {
-        self.delete_group_objects(id, true)
-    }
-
-    fn delete_group_objects(&mut self, id: GroupId, contents_only: bool) -> bool {
-        if id == self.root || !self.groups.contains_key(&id) {
-            return false;
-        }
-        let mut groups = std::collections::HashSet::new();
-        let mut entries = std::collections::HashSet::new();
-        let mut stack = vec![id];
-        while let Some(next) = stack.pop() {
-            if !groups.insert(next) {
-                continue;
-            }
-            if let Some(group) = self.groups.get(&next) {
-                stack.extend(group.groups.iter().copied());
-                entries.extend(group.entries.iter().copied());
-            }
-        }
-        if contents_only {
-            groups.remove(&id);
-        }
-        self.delete_objects(entries, groups);
-        true
-    }
-
-    fn delete_objects(
-        &mut self,
-        entries: std::collections::HashSet<EntryId>,
-        groups: std::collections::HashSet<GroupId>,
-    ) {
-        let now = Some(Times::now());
-        for id in &entries {
-            self.deleted_objects.insert(id.uuid(), now);
-        }
-        for id in &groups {
-            self.deleted_objects.insert(id.uuid(), now);
-        }
-        fn attachment_ids(entry: &Entry, result: &mut std::collections::HashSet<AttachmentId>) {
-            result.extend(entry.attachments.values().copied());
-            if let Some(history) = &entry.history {
-                for version in &history.entries { attachment_ids(version, result); }
-            }
-        }
-        // Parsed databases can lack derived binary back-reference sets. Use
-        // actual current/history references, never trust that cache for deletion.
-        let mut affected = std::collections::HashSet::new();
-        for id in &entries {
-            if let Some(entry) = self.entries.get(id) { attachment_ids(entry, &mut affected); }
-        }
-        self.entries.retain(|id, _| !entries.contains(id));
-        self.groups.retain(|id, _| !groups.contains(id));
-        let mut surviving = std::collections::HashSet::new();
-        for entry in self.entries.values() { attachment_ids(entry, &mut surviving); }
-        // Remove only binaries orphaned by this operation. Preserve preexisting
-        // unreferenced pool members and shared current/history attachments.
-        self.attachments.retain(|id, attachment| {
-            attachment.entries.retain(|(entry, _)| !entries.contains(entry));
-            !affected.contains(id) || surviving.contains(id)
-        });
-        for icon in self.custom_icons.values_mut() {
-            icon.entries.retain(|(id, _)| !entries.contains(id));
-            icon.groups.retain(|id| !groups.contains(id));
-        }
-        for group in self.groups.values_mut() {
-            group.groups.retain(|id| !groups.contains(id));
-            group.entries.retain(|id| !entries.contains(id));
-            if group
-                .last_top_visible_entry
-                .is_some_and(|id| entries.contains(&id))
-            {
-                group.last_top_visible_entry = None;
-            }
-            if group
-                .previous_parent_group
-                .is_some_and(|id| groups.contains(&id))
-            {
-                group.previous_parent_group = None;
-            }
-        }
-        fn clear_previous(entry: &mut Entry, groups: &std::collections::HashSet<GroupId>) {
-            if entry
-                .previous_parent_group
-                .is_some_and(|id| groups.contains(&id))
-            {
-                entry.previous_parent_group = None;
-            }
-            if let Some(history) = &mut entry.history {
-                for version in &mut history.entries {
-                    clear_previous(version, groups);
-                }
-            }
-        }
-        for entry in self.entries.values_mut() {
-            clear_previous(entry, &groups);
-        }
-        let removed = |uuid: Option<Uuid>| {
-            uuid.is_some_and(|uuid| groups.contains(&GroupId::from_uuid(uuid)))
-        };
-        if removed(self.meta.recyclebin_uuid) {
-            self.meta.recyclebin_uuid = None;
-            self.meta.recyclebin_changed = now;
-        }
-        if removed(self.meta.entry_templates_group) {
-            self.meta.entry_templates_group = None;
-            self.meta.entry_templates_group_changed = now;
-        }
-        if removed(self.meta.last_selected_group) {
-            self.meta.last_selected_group = None;
-        }
-        if removed(self.meta.last_top_visible_group) {
-            self.meta.last_top_visible_group = None;
-        }
-    }
-}
-
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod keeva_deletion_tests {
     use super::*;
@@ -834,254 +1093,5 @@ mod keeva_deletion_tests {
         assert!(db.attachment(binary).is_none());
         assert_eq!(db.deleted_objects.len(), 2);
         assert!(!db.deleted_objects.contains_key(&bin.uuid()));
-    }
-}
-
-impl Database {
-    /// Restore one historic snapshot, append the former current snapshot, keep
-    /// identity/location and touch modification/access clocks as a new action.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn restore_entry_history(&mut self, id: EntryId, index: usize) -> bool {
-        let selected = match self
-            .entries
-            .get(&id)
-            .and_then(|e| e.history.as_ref())
-            .and_then(|h| h.entries.get(index))
-        {
-            Some(entry) if entry.id == id && entry.history.is_none() => entry,
-            _ => return false,
-        };
-        let usage = match selected.times.usage_count.unwrap_or(0).checked_add(1) {
-            Some(value) => value,
-            None => return false,
-        };
-        let mut restored = selected.clone();
-        let current = match self.entries.get_mut(&id) {
-            Some(entry) => entry,
-            None => return false,
-        };
-        let history = current.history.take();
-        let previous = current.clone();
-        restored.parent = current.parent;
-        restored.previous_parent_group = current.previous_parent_group;
-        restored.times.location_changed = current.times.location_changed;
-        let now = Some(Times::now());
-        restored.times.last_modification = now;
-        restored.times.last_access = now;
-        restored.times.usage_count = Some(usage);
-        restored.history = history;
-        restored
-            .history
-            .get_or_insert_default()
-            .append_entry(previous);
-        self.entries.insert(id, restored);
-        self.rebuild_entry_resource_references(id);
-        true
-    }
-
-    #[cfg(feature = "save_kdbx4")]
-    fn rebuild_entry_resource_references(&mut self, id: EntryId) {
-        let mut entry_ids = HashSet::new();
-        entry_ids.insert(id);
-        self.rebuild_entries_resource_references(&entry_ids, &HashSet::new());
-    }
-    #[cfg(feature = "save_kdbx4")]
-    fn rebuild_entries_resource_references(
-        &mut self,
-        entry_ids: &HashSet<EntryId>,
-        affected: &HashSet<AttachmentId>,
-    ) {
-        if entry_ids.is_empty() {
-            return;
-        }
-        for (att_id, attachment) in &mut self.attachments {
-            if !affected.contains(att_id) {
-                attachment.entries.retain(|(entry, _)| !entry_ids.contains(entry));
-            }
-        }
-        for icon in self.custom_icons.values_mut() {
-            icon.entries.retain(|(entry, _)| !entry_ids.contains(entry));
-        }
-        for &id in entry_ids {
-            if let Some(entry) = self.entries.get(&id) {
-                let versions = std::iter::once((None, entry)).chain(
-                    entry
-                        .history
-                        .iter()
-                        .flat_map(|h| h.entries.iter().enumerate())
-                        .map(|(i, e)| (Some(i), e)),
-                );
-                for (index, version) in versions {
-                    for attachment in version.attachments.values() {
-                        if !affected.contains(attachment) {
-                            if let Some(binary) = self.attachments.get_mut(attachment) {
-                                binary.entries.insert((id, index));
-                            }
-                        }
-                    }
-                    if let Some(Icon::Custom(icon)) = version.icon {
-                        if let Some(icon) = self.custom_icons.get_mut(&icon) {
-                            icon.entries.insert((id, index));
-                        }
-                    }
-                }
-            }
-        }
-        self.refresh_affected_attachments(affected);
-    }
-    /// Drop the oldest snapshots after the adapter applies KDBX history limits.
-    /// Rebuild derived references and remove only binaries orphaned by this trim.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn prune_entry_history_oldest(&mut self, id: EntryId, count: usize) -> bool {
-        self.remove_entry_history_range(id, 0..count)
-    }
-    /// Remove exactly one history version. Adds no current snapshot, does not
-    /// prune other history, and preserves unknown/unreferenced resource pools.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn remove_entry_history(&mut self, id: EntryId, index: usize) -> bool {
-        let Some(end) = index.checked_add(1) else { return false };
-        self.remove_entry_history_range(id, index..end)
-    }
-    #[cfg(feature = "save_kdbx4")]
-    fn remove_entry_history_range(&mut self, id: EntryId, range: std::ops::Range<usize>) -> bool {
-        let mut affected = HashSet::new();
-        let mut pruned_ids = HashSet::new();
-        if !self.drain_entry_history_range(id, range, &mut affected, &mut pruned_ids) {
-            return false;
-        }
-        self.rebuild_entries_resource_references(&pruned_ids, &affected);
-        true
-    }
-    /// Prune the oldest `count` snapshots of each listed entry with a single pass
-    /// over attachments, custom icons, and entries. Stops at the first invalid item;
-    /// earlier items stay pruned.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn prune_entries_history_oldest(&mut self, items: &[(EntryId, usize)]) -> bool {
-        let mut affected = HashSet::new();
-        let mut pruned_ids = HashSet::new();
-        let mut ok = true;
-        for &(id, count) in items {
-            if !self.drain_entry_history_range(id, 0..count, &mut affected, &mut pruned_ids) {
-                ok = false;
-                break;
-            }
-        }
-        self.rebuild_entries_resource_references(&pruned_ids, &affected);
-        ok
-    }
-    /// Drain one history range without scanning database-wide attachment/icon pools.
-    /// Records the mutated entry and referenced attachments for a single batch rebuild.
-    #[cfg(feature = "save_kdbx4")]
-    fn drain_entry_history_range(
-        &mut self,
-        id: EntryId,
-        range: std::ops::Range<usize>,
-        affected: &mut HashSet<AttachmentId>,
-        pruned_ids: &mut HashSet<EntryId>,
-    ) -> bool {
-        let Some(entry) = self.entries.get_mut(&id) else { return false };
-        let Some(history) = entry.history.as_mut() else { return range.is_empty() && range.start == 0 };
-        if range.start > range.end || range.end > history.entries.len() { return false; }
-        if range.is_empty() { return true; }
-        affected.extend(
-            history
-                .entries
-                .get(range.clone())
-                .into_iter()
-                .flatten()
-                .flat_map(|entry| entry.attachments.values().copied()),
-        );
-        history.entries.drain(range);
-        pruned_ids.insert(id);
-        true
-    }
-    #[cfg(feature = "save_kdbx4")]
-    fn refresh_affected_attachments(&mut self, affected: &std::collections::HashSet<AttachmentId>) {
-        if affected.is_empty() { return; }
-        for binary in affected {
-            if let Some(value) = self.attachments.get_mut(binary) { value.entries.clear(); }
-        }
-        for (entry_id, entry) in &self.entries {
-            let versions = std::iter::once((None, entry)).chain(entry.history.iter()
-                .flat_map(|history| history.entries.iter().enumerate())
-                .map(|(index, version)| (Some(index), version)));
-            for (index, version) in versions {
-                for binary in version.attachments.values() {
-                    if affected.contains(binary) {
-                        if let Some(value) = self.attachments.get_mut(binary) {
-                            value.entries.insert((*entry_id, index));
-                        }
-                    }
-                }
-            }
-        }
-        self.attachments.retain(|id, value| !affected.contains(id) || !value.entries.is_empty());
-    }
-    /// Apply one adapter-owned draft after its caller snapshots the entry once.
-    /// Caller prepays binary/map/reference growth; this method adds no history.
-    /// Validate all names first and retain binaries referenced by prior history.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn edit_entry_attachments_without_history(
-        &mut self,
-        id: EntryId,
-        removals: &[&str],
-        additions: &[(&str, &[u8])],
-    ) -> bool {
-        let Some(entry) = self.entries.get(&id) else { return false; };
-        if removals.iter().enumerate().any(|(index, name)|
-            !entry.attachments.contains_key(*name) || removals[..index].contains(name))
-            || additions.iter().enumerate().any(|(index, (name, _))|
-                additions[..index].iter().any(|(previous, _)| previous == name)
-                || (entry.attachments.contains_key(*name) && !removals.contains(name))) {
-            return false;
-        }
-        let entry = self.entries.get_mut(&id).expect("validated entry");
-        for name in removals { entry.attachments.remove(*name); }
-        for (name, data) in additions {
-            self.entry_mut(id).expect("validated entry")
-                .add_attachment(*name, Value::protected(data.to_vec()));
-        }
-        self.rebuild_entry_resource_references(id);
-        true
-    }
-    /// Caller prepays the snapshot, input binary, bucket growth and ref rebuild.
-    /// Existing binary pool contents remain referenced by the new history record.
-    #[cfg(feature = "save_kdbx4")]
-    pub fn change_entry_attachment(
-        &mut self,
-        id: EntryId,
-        name: &str,
-        data: Option<&[u8]>,
-    ) -> bool {
-        let current = match self.entries.get_mut(&id) {
-            Some(entry) => entry,
-            None => return false,
-        };
-        if current.attachments.contains_key(name) == data.is_some() {
-            return false;
-        }
-        let history = current.history.take();
-        let previous = current.clone();
-        current.history = history;
-        current
-            .history
-            .get_or_insert_default()
-            .append_entry(previous);
-        current.times.last_modification = Some(Times::now());
-        if let Some(data) = data {
-            self.entry_mut(id)
-                .expect("validated entry")
-                .add_attachment(name, Value::protected(data.to_vec()));
-        } else {
-            // Do not call upstream removal: parsed reverse sets can be empty and
-            // the binary must survive in the just-appended historic snapshot.
-            self.entries
-                .get_mut(&id)
-                .expect("validated entry")
-                .attachments
-                .remove(name);
-        }
-        self.rebuild_entry_resource_references(id);
-        true
     }
 }

@@ -426,7 +426,7 @@ pub struct DeletedObject {
     deletion_time: Option<Timestamp>,
 }
 
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod tests {
 

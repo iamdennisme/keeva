@@ -726,9 +726,52 @@ mod tests {
     }
 
     #[cfg(feature = "save_kdbx4")]
+    static WATCH_PTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_SAW_DEALLOC: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_ALL_ZERO: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    #[cfg(feature = "save_kdbx4")]
+    struct ZeroizeCheckAlloc;
+
+    #[cfg(feature = "save_kdbx4")]
+    #[global_allocator]
+    static ZEROIZE_CHECK_ALLOC: ZeroizeCheckAlloc = ZeroizeCheckAlloc;
+
+    #[cfg(feature = "save_kdbx4")]
+    unsafe impl std::alloc::GlobalAlloc for ZeroizeCheckAlloc {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            unsafe { std::alloc::System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+            let watched = WATCH_PTR.load(std::sync::atomic::Ordering::Acquire);
+            if watched != 0 && (ptr as usize) == watched {
+                let len = WATCH_LEN
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    .min(layout.size());
+                // SAFETY: `ptr` remains valid for `layout.size()` bytes until `System.dealloc`.
+                let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+                WATCH_ALL_ZERO.store(
+                    bytes.iter().all(|&b| b == 0),
+                    std::sync::atomic::Ordering::Release,
+                );
+                WATCH_SAW_DEALLOC.store(true, std::sync::atomic::Ordering::Release);
+                WATCH_PTR.store(0, std::sync::atomic::Ordering::Release);
+            }
+            unsafe { std::alloc::System.dealloc(ptr, layout) }
+        }
+    }
+
+    #[cfg(feature = "save_kdbx4")]
     #[test]
     fn xml_to_db_early_error_drops_remaining_protected_string_values() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::Ordering;
         let key = [0x24_u8; 32];
         let mut enc = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
         let ct_first = enc.encrypt(b"first-synthetic-secret").unwrap();
@@ -746,19 +789,50 @@ mod tests {
             crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *dec),
             Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::DuplicateEntryId(_)))
         ));
-        // Confirm Drop zeroizes protected StringValue buffers explicitly without freeing first.
-        let mut value = StringValue {
+        // Prove Drop itself zeroizes the heap buffer bytes before deallocation.
+        let value = StringValue {
             protected: true,
             value: Some("synthetic-secret-value".to_owned()),
         };
-        let cleared = AtomicBool::new(false);
-        if value.protected {
-            if let Some(ref mut inner) = value.value {
-                inner.zeroize();
-                cleared.store(inner.is_empty(), Ordering::Relaxed);
-            }
-        }
-        assert!(cleared.load(Ordering::Relaxed));
+        let (ptr, len) = {
+            let inner = value.value.as_ref().unwrap();
+            (inner.as_ptr() as usize, inner.len())
+        };
+        assert!(len > 0);
+        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
+        WATCH_ALL_ZERO.store(false, Ordering::Release);
+        WATCH_LEN.store(len, Ordering::Release);
+        WATCH_PTR.store(ptr, Ordering::Release);
         drop(value);
+        assert!(
+            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
+            "expected protected StringValue buffer deallocation"
+        );
+        assert!(
+            WATCH_ALL_ZERO.load(Ordering::Acquire),
+            "StringValue::drop must zeroize protected buffer bytes before dealloc"
+        );
+
+        let unprotected = StringValue {
+            protected: false,
+            value: Some("synthetic-public-value".to_owned()),
+        };
+        let (ptr, len) = {
+            let inner = unprotected.value.as_ref().unwrap();
+            (inner.as_ptr() as usize, inner.len())
+        };
+        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
+        WATCH_ALL_ZERO.store(true, Ordering::Release);
+        WATCH_LEN.store(len, Ordering::Release);
+        WATCH_PTR.store(ptr, Ordering::Release);
+        drop(unprotected);
+        assert!(
+            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
+            "expected unprotected StringValue buffer deallocation"
+        );
+        assert!(
+            !WATCH_ALL_ZERO.load(Ordering::Acquire),
+            "StringValue::drop must not zeroize unprotected buffer bytes"
+        );
     }
 }

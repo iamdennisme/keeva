@@ -77,6 +77,7 @@ impl OsMappedBlocks {
         }
         let byte_len = block_count
             .checked_mul(std::mem::size_of::<argon2::Block>())
+            .filter(|&len| len <= isize::MAX as usize)
             .ok_or(argon2::Error::MemoryTooMuch)?;
 
         #[cfg(unix)]
@@ -124,7 +125,7 @@ impl OsMappedBlocks {
             mapped
         };
 
-        if (raw as usize) % std::mem::align_of::<argon2::Block>() != 0 {
+        if !(raw as usize).is_multiple_of(std::mem::align_of::<argon2::Block>()) {
             #[cfg(unix)]
             // SAFETY: `raw` and `byte_len` came from a successful `mmap` call above.
             unsafe {
@@ -781,79 +782,190 @@ mod parallel {
         drop(h0);
         drop(hash);
 
-        for pass in 0..iterations {
-            for slice in 0..SYNC_POINTS {
-                let mut active_lanes: Vec<&mut [Block]> = Vec::with_capacity(lanes);
-                let mut readonly: Vec<[&[Block]; SYNC_POINTS]> = Vec::with_capacity(lanes);
-                for lane_blocks in memory_blocks.chunks_exact_mut(lane_length) {
-                    let mut ro: [&[Block]; SYNC_POINTS] = [&[]; SYNC_POINTS];
-                    let mut active_slot: Option<&mut [Block]> = None;
-                    for (s, seg) in lane_blocks.chunks_exact_mut(segment_length).enumerate() {
-                        if s == slice {
-                            active_slot = Some(seg);
-                        } else if let Some(slot) = ro.get_mut(s) {
-                            *slot = seg;
-                        }
-                    }
-                    let active = active_slot.ok_or(Error::MemoryTooLittle)?;
-                    active_lanes.push(active);
-                    readonly.push(ro);
-                }
-                let ro_ref = readonly.as_slice();
-                let errors: Vec<Result<(), Error>> = std::thread::scope(|scope| {
-                    let handles: Vec<_> = active_lanes
-                        .into_iter()
-                        .enumerate()
-                        .map(|(lane, active)| {
-                            scope.spawn(move || {
-                                fill_segment(
-                                    algorithm,
-                                    version,
-                                    block_count,
-                                    iterations,
-                                    lanes,
-                                    lane_length,
-                                    segment_length,
-                                    pass,
-                                    slice,
-                                    lane,
-                                    active,
-                                    ro_ref,
-                                )
-                            })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|handle| handle.join().unwrap_or(Err(Error::ThreadsTooFew)))
-                        .collect()
-                });
-                for res in errors {
-                    res?;
-                }
-            }
+        let mut segments: Vec<[std::sync::RwLock<&mut [Block]>; SYNC_POINTS]> =
+            Vec::with_capacity(lanes);
+        for lane_blocks in memory_blocks.chunks_exact_mut(lane_length) {
+            let mut iter = lane_blocks.chunks_exact_mut(segment_length);
+            let s0 = iter.next().ok_or(Error::MemoryTooLittle)?;
+            let s1 = iter.next().ok_or(Error::MemoryTooLittle)?;
+            let s2 = iter.next().ok_or(Error::MemoryTooLittle)?;
+            let s3 = iter.next().ok_or(Error::MemoryTooLittle)?;
+            segments.push([
+                std::sync::RwLock::new(s0),
+                std::sync::RwLock::new(s1),
+                std::sync::RwLock::new(s2),
+                std::sync::RwLock::new(s3),
+            ]);
         }
 
-        let mut blockhash = memory_blocks
-            .get(lane_length.saturating_sub(1))
-            .copied()
-            .ok_or(Error::MemoryTooLittle)?;
+        let target_workers = lanes
+            .min(
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1),
+            )
+            .max(1);
+
+        struct PoolStart {
+            ready: std::sync::Mutex<Option<usize>>,
+            cvar: std::sync::Condvar,
+            barrier: std::sync::OnceLock<std::sync::Barrier>,
+        }
+
+        let start = PoolStart {
+            ready: std::sync::Mutex::new(None),
+            cvar: std::sync::Condvar::new(),
+            barrier: std::sync::OnceLock::new(),
+        };
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        let first_error: std::sync::Mutex<Option<Error>> = std::sync::Mutex::new(None);
+        let segments_ref = segments.as_slice();
+
+        let run_worker = |worker_id: usize,
+                          actual_workers: usize,
+                          barrier: Option<&std::sync::Barrier>| {
+            for pass in 0..iterations {
+                for slice in 0..SYNC_POINTS {
+                    let slice_res = (|| -> Result<(), Error> {
+                        if failed.load(std::sync::atomic::Ordering::Acquire) {
+                            return Ok(());
+                        }
+                        let mut ro_guards = Vec::with_capacity(lanes * (SYNC_POINTS - 1));
+                        for s in 0..SYNC_POINTS {
+                            if s == slice {
+                                continue;
+                            }
+                            for (l, row) in segments_ref.iter().enumerate() {
+                                if let Some(lock) = row.get(s) {
+                                    let guard = lock.read().map_err(|_| Error::ThreadsTooFew)?;
+                                    ro_guards.push((l, s, guard));
+                                }
+                            }
+                        }
+                        let mut ro_refs: Vec<[&[Block]; SYNC_POINTS]> =
+                            vec![[&[]; SYNC_POINTS]; lanes];
+                        for (l, s, guard) in &ro_guards {
+                            if let Some(slot) = ro_refs.get_mut(*l).and_then(|row| row.get_mut(*s))
+                            {
+                                *slot = **guard;
+                            }
+                        }
+                        for lane in (worker_id..lanes).step_by(actual_workers) {
+                            let mut active_guard = segments_ref
+                                .get(lane)
+                                .and_then(|row| row.get(slice))
+                                .ok_or(Error::MemoryTooLittle)?
+                                .write()
+                                .map_err(|_| Error::ThreadsTooFew)?;
+                            fill_segment(
+                                algorithm,
+                                version,
+                                block_count,
+                                iterations,
+                                lanes,
+                                lane_length,
+                                segment_length,
+                                pass,
+                                slice,
+                                lane,
+                                &mut active_guard,
+                                &ro_refs,
+                            )?;
+                        }
+                        Ok(())
+                    })();
+                    if let Err(err) = slice_res {
+                        let mut slot = first_error.lock().unwrap_or_else(|e| e.into_inner());
+                        if slot.is_none() {
+                            *slot = Some(err);
+                        }
+                        failed.store(true, std::sync::atomic::Ordering::Release);
+                    }
+                    if let Some(barrier) = barrier {
+                        barrier.wait();
+                    }
+                    if failed.load(std::sync::atomic::Ordering::Acquire) {
+                        return;
+                    }
+                }
+            }
+        };
+
+        std::thread::scope(|scope| {
+            let mut spawned = Vec::with_capacity(target_workers.saturating_sub(1));
+            for worker_id in 1..target_workers {
+                let start_ref = &start;
+                let spawned_thread = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    let mut ready = start_ref.ready.lock().unwrap_or_else(|e| e.into_inner());
+                    while ready.is_none() {
+                        ready = start_ref
+                            .cvar
+                            .wait(ready)
+                            .unwrap_or_else(|e| e.into_inner());
+                    }
+                    let actual_workers = ready.unwrap_or(1);
+                    drop(ready);
+                    if let Some(barrier) = start_ref.barrier.get() {
+                        run_worker(worker_id, actual_workers, Some(barrier));
+                    }
+                });
+                match spawned_thread {
+                    Ok(handle) => spawned.push(handle),
+                    Err(_) => break,
+                }
+            }
+
+            let actual_workers = 1 + spawned.len();
+            if actual_workers == 1 {
+                run_worker(0, 1, None);
+            } else {
+                let _ = start.barrier.set(std::sync::Barrier::new(actual_workers));
+                {
+                    let mut ready = start.ready.lock().unwrap_or_else(|e| e.into_inner());
+                    *ready = Some(actual_workers);
+                }
+                start.cvar.notify_all();
+                run_worker(0, actual_workers, start.barrier.get());
+            }
+            for handle in spawned {
+                if handle.join().is_err() {
+                    let mut slot = first_error.lock().unwrap_or_else(|e| e.into_inner());
+                    if slot.is_none() {
+                        *slot = Some(Error::ThreadsTooFew);
+                    }
+                }
+            }
+        });
+        drop(segments);
+        if let Some(err) = first_error.into_inner().unwrap_or_else(|e| e.into_inner()) {
+            return Err(err.into());
+        }
+
+        let mut blockhash = Zeroizing::new(
+            memory_blocks
+                .get(lane_length.saturating_sub(1))
+                .copied()
+                .ok_or(Error::MemoryTooLittle)?,
+        );
         for l in 1..lanes {
             let last = memory_blocks
                 .get(l * lane_length + lane_length - 1)
                 .ok_or(Error::MemoryTooLittle)?;
-            blockhash ^= last;
+            *blockhash ^= last;
         }
         let mut blockhash_bytes = Zeroizing::new([0_u8; Block::SIZE]);
-        for (chunk, word) in blockhash_bytes.chunks_exact_mut(8).zip(blockhash.as_ref().iter()) {
+        for (chunk, word) in blockhash_bytes
+            .chunks_exact_mut(8)
+            .zip(blockhash.as_ref().iter())
+        {
             chunk.copy_from_slice(&word.to_le_bytes());
         }
         blake2b_long(&[blockhash_bytes.as_slice()], out)?;
-        blockhash.zeroize();
         Ok(())
     }
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod tests {
     use argon2::{Algorithm, Argon2, Block, Params, Version};
@@ -1041,5 +1153,44 @@ mod tests {
             variant: Algorithm::Argon2id,
         };
         assert!(short_salt.transform_key(&key).is_err());
+    }
+
+    #[test]
+    fn argon2_parallel_pool_matches_reference_across_lanes_and_high_iterations() {
+        let key = [0x5a_u8; 32];
+        let salt = vec![0xc3_u8; 16];
+        for parallelism in [1_u32, 2, 4, 12] {
+            let mem_kib = (parallelism * 8).max(32);
+            let params = Params::new(mem_kib, 10, parallelism, Some(32)).expect("valid params");
+            let mut ref_blocks = vec![Block::default(); params.block_count()];
+            let mut expected = [0_u8; 32];
+            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+                .hash_password_into_with_memory(&key, &salt, &mut expected, &mut ref_blocks)
+                .expect("sequential reference derivation should succeed");
+            let actual = Argon2Kdf {
+                memory: u64::from(mem_kib) * 1024,
+                salt: salt.clone(),
+                iterations: 10,
+                parallelism,
+                version: Version::V0x13,
+                variant: Algorithm::Argon2id,
+            }
+            .transform_key(&key)
+            .expect("parallel pool derivation should succeed");
+            assert_eq!(
+                actual.as_slice(),
+                expected.as_slice(),
+                "mismatch for p={} t=10 m={}KiB",
+                parallelism,
+                mem_kib,
+            );
+        }
+    }
+
+    #[test]
+    fn os_mapped_blocks_rejects_lengths_exceeding_isize_max() {
+        assert!(OsMappedBlocks::new(usize::MAX).is_err());
+        let over_isize_max = (isize::MAX as usize / std::mem::size_of::<Block>()) + 1;
+        assert!(OsMappedBlocks::new(over_isize_max).is_err());
     }
 }

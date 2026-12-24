@@ -451,7 +451,7 @@ pub enum VariantDictionaryError {
     UnexpectedEof,
 }
 
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod variant_dictionary_tests {
     use hex_literal::hex;
