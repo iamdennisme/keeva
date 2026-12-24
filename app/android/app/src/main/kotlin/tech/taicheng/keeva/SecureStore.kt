@@ -39,6 +39,7 @@ internal class AndroidSecureStore internal constructor(
     writeExecutor: Executor = workerExecutor,
     private val mainDispatcher: (() -> Unit) -> Unit = SecureStoreDefaults.mainDispatcher(),
     private val atomicMover: (Path, Path) -> Unit = SecureStoreDefaults.atomicMover(),
+    deliverOnMain: Boolean = true,
 ) : SecureStorePort {
     constructor(
         context: Context,
@@ -54,12 +55,14 @@ internal class AndroidSecureStore internal constructor(
         negativeButtonText = context.applicationContext.getString(R.string.secure_store_cancel),
         workerExecutor = SecureStoreDefaults.readExecutor(),
         writeExecutor = SecureStoreDefaults.writeExecutor(),
+        deliverOnMain = false,
     )
 
     private val runner = SecureStoreOperationRunner(
         readExecutor = workerExecutor,
         writeExecutor = writeExecutor,
         mainDispatcher = mainDispatcher,
+        deliverOnMain = deliverOnMain,
     )
 
     override fun put(

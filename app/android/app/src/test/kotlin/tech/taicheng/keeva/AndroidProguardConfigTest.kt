@@ -11,6 +11,8 @@ class AndroidProguardConfigTest {
         val rules = File(appDir, "proguard-rules.pro").readText()
         val build = File(appDir, "build.gradle.kts").readText()
         assertTrue(rules.contains("-keep class org.rustls.platformverifier.** { *; }"))
+        assertTrue(rules.contains("-keep class tech.taicheng.keeva.AndroidPlatformHost { *; }"))
+        assertTrue(rules.contains("-keep class tech.taicheng.keeva.SystemAutofillNative { *; }"))
         assertTrue(build.contains("proguardFile(\"proguard-rules.pro\")"))
     }
 }

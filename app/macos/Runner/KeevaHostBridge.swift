@@ -432,7 +432,12 @@ final class KeevaHostBridge {
     readQueue.async { [weak self] in
       guard let self else { return }
       do {
-        let read = try self.files.readFile(reference, maxBytes: maxLen)
+        var read = try self.files.readFile(reference, maxBytes: maxLen)
+        defer {
+          if !read.bytes.isEmpty {
+            read.bytes.resetBytes(in: read.bytes.indices)
+          }
+        }
         guard let payload = KeevaHostCodec.encodeReadFilePayload(read) else {
           self.completeOp(opId, status: .unexpected)
           return

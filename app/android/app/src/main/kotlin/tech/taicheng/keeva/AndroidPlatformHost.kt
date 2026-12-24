@@ -13,6 +13,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -741,8 +743,10 @@ class AndroidPlatformHost internal constructor(
         const val OP_ERR_UNSUPPORTED = 6
         const val OP_ERR_IO = 7
         const val OP_ERR_OUTCOME_UNCERTAIN = 8
+        const val OP_ERR_UNEXPECTED = 9
         const val OP_ERR_CANCELLED = 10
         const val OP_ERR_UNAVAILABLE = 11
+        const val OP_ERR_FAILED = 12
         const val OP_ERR_EMPTY = 13
 
         // Must match `nativeReportSystemEvent` in `android_platform_jni.rs`.
@@ -754,13 +758,178 @@ class AndroidPlatformHost internal constructor(
         const val EVENT_BIOMETRIC_ENVIRONMENT_CHANGED = 5
 
         private const val SAF_EXECUTOR_THREADS = 3
+        private const val MAX_PENDING_EVENTS = 64
+
+        /**
+         * Coordinates asynchronous native runtime startup off the main thread while preserving
+         * pending lifecycle events, locale updates, and wake signals until Rust is ready.
+         */
+        internal class RuntimeBootstrap {
+            private val lock = Any()
+            private var shutdownRequested = false
+            private var initialized = false
+            private var initThread: Thread? = null
+            private var initLatch: CountDownLatch? = null
+            private var pendingLocale: String? = null
+            private var pendingWake = false
+            private val pendingEvents = ArrayList<Int>()
+
+            val isInitialized: Boolean
+                get() = synchronized(lock) { initialized }
+
+            fun start(
+                schedule: (Runnable) -> Unit,
+                initRuntime: () -> Boolean,
+                onSetLocale: (String) -> Unit,
+                onReportEvent: (Int) -> Unit,
+                onWake: () -> Unit,
+                onFailure: (Throwable) -> Unit = {},
+            ) {
+                val latch = CountDownLatch(1)
+                synchronized(lock) {
+                    if (shutdownRequested || initialized || initLatch != null) return
+                    initLatch = latch
+                }
+                try {
+                    schedule(Runnable {
+                        val current = Thread.currentThread()
+                        synchronized(lock) { initThread = current }
+                        try {
+                            val ok = initRuntime()
+                            val drainLocale: String?
+                            val drainEvents: List<Int>
+                            val drainWake: Boolean
+                            synchronized(lock) {
+                                initialized = ok
+                                if (ok && !shutdownRequested) {
+                                    drainLocale = pendingLocale
+                                    pendingLocale = null
+                                    drainEvents = ArrayList(pendingEvents)
+                                    pendingEvents.clear()
+                                    drainWake = pendingWake
+                                    pendingWake = false
+                                } else {
+                                    drainLocale = null
+                                    drainEvents = emptyList()
+                                    drainWake = false
+                                }
+                            }
+                            if (drainLocale != null) onSetLocale(drainLocale)
+                            for (code in drainEvents) onReportEvent(code)
+                            if (drainWake) onWake()
+                        } catch (error: Throwable) {
+                            onFailure(error)
+                        } finally {
+                            synchronized(lock) {
+                                initThread = null
+                                if (initLatch === latch) {
+                                    initLatch = null
+                                }
+                            }
+                            latch.countDown()
+                        }
+                    })
+                } catch (error: Throwable) {
+                    synchronized(lock) {
+                        if (initLatch === latch) {
+                            initLatch = null
+                        }
+                    }
+                    latch.countDown()
+                    onFailure(error)
+                }
+            }
+
+            fun setLocale(locale: String, apply: (String) -> Unit) {
+                val ready = synchronized(lock) {
+                    if (shutdownRequested) return
+                    if (initialized) {
+                        true
+                    } else {
+                        pendingLocale = locale
+                        false
+                    }
+                }
+                if (ready) apply(locale)
+            }
+
+            fun reportEvent(eventCode: Int, apply: (Int) -> Unit) {
+                val ready = synchronized(lock) {
+                    if (shutdownRequested) return
+                    if (initialized) {
+                        true
+                    } else {
+                        if (pendingEvents.size < MAX_PENDING_EVENTS) {
+                            pendingEvents.add(eventCode)
+                        }
+                        false
+                    }
+                }
+                if (ready) apply(eventCode)
+            }
+
+            fun wakeNow(apply: () -> Unit) {
+                val ready = synchronized(lock) {
+                    if (shutdownRequested) return
+                    if (initialized) {
+                        true
+                    } else {
+                        pendingWake = true
+                        false
+                    }
+                }
+                if (ready) apply()
+            }
+
+            fun shutdown(apply: () -> Unit) {
+                val latchToAwait: CountDownLatch?
+                val onInitThread: Boolean
+                synchronized(lock) {
+                    shutdownRequested = true
+                    pendingLocale = null
+                    pendingEvents.clear()
+                    pendingWake = false
+                    latchToAwait = initLatch
+                    onInitThread = initThread === Thread.currentThread()
+                }
+                if (latchToAwait != null && !onInitThread) {
+                    try {
+                        latchToAwait.await()
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+                val shouldShutdown = synchronized(lock) {
+                    val wasInit = initialized
+                    initialized = false
+                    wasInit
+                }
+                if (shouldShutdown) {
+                    apply()
+                }
+            }
+
+            fun resetForNextInstall() {
+                synchronized(lock) {
+                    shutdownRequested = false
+                    initialized = false
+                    initThread = null
+                    initLatch = null
+                    pendingLocale = null
+                    pendingWake = false
+                    pendingEvents.clear()
+                }
+            }
+        }
+
+        private val installLock = Any()
 
         @Volatile
         var shared: AndroidPlatformHost? = null
             private set
 
         @Volatile
-        private var runtimeInitialized = false
+        private var runtimeBootstrap = RuntimeBootstrap()
 
         @JvmStatic
         external fun nativeInitRuntime(
@@ -790,125 +959,143 @@ class AndroidPlatformHost internal constructor(
             sysCode: Int,
         )
 
-        @Synchronized
         fun install(application: Application): AndroidPlatformHost {
-            shared?.let { return it }
-            val appContext = application.applicationContext
-            // Load `libkeeva_facade.so` and initialize TLS verifier + cached `JavaVM` before `nativeInitRuntime`.
-            SystemAutofillNative.ensureLoaded(appContext)
+            val host = synchronized(installLock) {
+                shared?.let { return it }
+                val appContext = application.applicationContext
+                val mainHandler = Handler(Looper.getMainLooper())
+                val mainPoster: (Runnable) -> Unit = { runnable -> mainHandler.post(runnable) }
+                val safExecutor: ExecutorService = Executors.newFixedThreadPool(SAF_EXECUTOR_THREADS)
+                val imageExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, "keeva-image").apply { isDaemon = true }
+                }
 
-            val mainHandler = Handler(Looper.getMainLooper())
-            val mainPoster: (Runnable) -> Unit = { runnable -> mainHandler.post(runnable) }
-            val safExecutor: ExecutorService = Executors.newFixedThreadPool(SAF_EXECUTOR_THREADS)
-            val imageExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "keeva-image").apply { isDaemon = true }
+                lateinit var created: AndroidPlatformHost
+                val safService = SafFileService(
+                    contentResolver = appContext.contentResolver,
+                    executor = safExecutor,
+                    mainHandler = mainHandler,
+                    pickerLauncher = { intent, onUri ->
+                        val bridge = created.currentResultBridge(requireMedia = false)
+                        if (bridge == null) {
+                            throw FileOpException("unavailable")
+                        }
+                        bridge.launchDocumentPicker(intent, onUri)
+                    },
+                )
+                val secureStore = AndroidSecureStore(
+                    context = appContext,
+                    activityProvider = { created.currentActivity() },
+                    supportDirProvider = { appContext.noBackupFilesDir },
+                )
+                val clipboard = SharedClipboardHolder.shared(appContext)
+                val externalUrl = AndroidExternalUrlOpener(appContext)
+                val imageCapture = AndroidImageCaptureService(
+                    context = appContext,
+                    contentResolver = appContext.contentResolver,
+                    executor = imageExecutor,
+                    photoPickerLauncher = { onUri ->
+                        val bridge = created.currentResultBridge(requireMedia = true)
+                        if (bridge == null) {
+                            onUri(null)
+                        } else {
+                            bridge.launchPhotoPicker(onUri)
+                        }
+                    },
+                    cameraPermissionLauncher = { onResult ->
+                        val bridge = created.currentResultBridge(requireMedia = true)
+                        if (bridge == null) {
+                            onResult(false)
+                        } else {
+                            bridge.requestCameraPermission(onResult)
+                        }
+                    },
+                    cameraCaptureLauncher = { intent, onResult ->
+                        val bridge = created.currentResultBridge(requireMedia = true)
+                        if (bridge == null) {
+                            onResult(Activity.RESULT_CANCELED, null)
+                        } else {
+                            bridge.launchCameraCapture(intent, onResult)
+                        }
+                    },
+                    mainPoster = mainPoster,
+                )
+
+                val bootstrap = RuntimeBootstrap()
+                created = AndroidPlatformHost(
+                    supportDirectoryProvider = { appContext.noBackupFilesDir.absolutePath },
+                    filePort = safService,
+                    secureStorePort = secureStore,
+                    clipboardPort = clipboard,
+                    externalUrlPort = externalUrl,
+                    imageCapturePort = imageCapture,
+                    webAuthProvider = { created.currentWebAuth() },
+                    hasActiveActivity = { created.currentActivity() != null },
+                    hasMediaActivity = { created.currentResultBridge(requireMedia = true) != null },
+                    mainPoster = mainPoster,
+                    opCompleter = { opId, status, payload, sysDomain, sysCode ->
+                        nativeCompleteOp(opId, status, payload, sysDomain, sysCode)
+                    },
+                    eventReporter = { eventCode ->
+                        bootstrap.reportEvent(eventCode) { code ->
+                            nativeReportSystemEvent(code)
+                        }
+                    },
+                    wakeReporter = { wakeNow() },
+                    onClose = {
+                        safExecutor.shutdown()
+                        imageExecutor.shutdown()
+                    },
+                )
+                created.registerLifecycle(application)
+                created.systemEventMonitor = SystemEventMonitor(appContext) { eventName ->
+                    created.handleSystemEvent(eventName)
+                }
+                runtimeBootstrap = bootstrap
+                shared = created
+
+                val initialLocale = currentLocale(appContext.resources.configuration)
+                bootstrap.start(
+                    schedule = { task ->
+                        SystemAutofillNative.ensureLoadedAndThen(appContext) {
+                            task.run()
+                        }
+                    },
+                    initRuntime = {
+                        nativeInitRuntime(created, appContext.noBackupFilesDir.absolutePath, initialLocale)
+                    },
+                    onSetLocale = { loc -> nativeSetLocale(loc) },
+                    onReportEvent = { code -> nativeReportSystemEvent(code) },
+                    onWake = { nativeWakeNow() },
+                )
+                created
             }
-
-            lateinit var host: AndroidPlatformHost
-            val safService = SafFileService(
-                contentResolver = appContext.contentResolver,
-                executor = safExecutor,
-                mainHandler = mainHandler,
-                pickerLauncher = { intent, onUri ->
-                    val bridge = host.currentResultBridge(requireMedia = false)
-                    if (bridge == null) {
-                        throw FileOpException("unavailable")
-                    }
-                    bridge.launchDocumentPicker(intent, onUri)
-                },
-            )
-            val secureStore = AndroidSecureStore(
-                context = appContext,
-                activityProvider = { host.currentActivity() },
-                supportDirProvider = { appContext.noBackupFilesDir },
-            )
-            val clipboard = SharedClipboardHolder.shared(appContext)
-            val externalUrl = AndroidExternalUrlOpener(appContext)
-            val imageCapture = AndroidImageCaptureService(
-                context = appContext,
-                contentResolver = appContext.contentResolver,
-                executor = imageExecutor,
-                photoPickerLauncher = { onUri ->
-                    val bridge = host.currentResultBridge(requireMedia = true)
-                    if (bridge == null) {
-                        onUri(null)
-                    } else {
-                        bridge.launchPhotoPicker(onUri)
-                    }
-                },
-                cameraPermissionLauncher = { onResult ->
-                    val bridge = host.currentResultBridge(requireMedia = true)
-                    if (bridge == null) {
-                        onResult(false)
-                    } else {
-                        bridge.requestCameraPermission(onResult)
-                    }
-                },
-                cameraCaptureLauncher = { intent, onResult ->
-                    val bridge = host.currentResultBridge(requireMedia = true)
-                    if (bridge == null) {
-                        onResult(Activity.RESULT_CANCELED, null)
-                    } else {
-                        bridge.launchCameraCapture(intent, onResult)
-                    }
-                },
-                mainPoster = mainPoster,
-            )
-
-            host = AndroidPlatformHost(
-                supportDirectoryProvider = { appContext.noBackupFilesDir.absolutePath },
-                filePort = safService,
-                secureStorePort = secureStore,
-                clipboardPort = clipboard,
-                externalUrlPort = externalUrl,
-                imageCapturePort = imageCapture,
-                webAuthProvider = { host.currentWebAuth() },
-                hasActiveActivity = { host.currentActivity() != null },
-                hasMediaActivity = { host.currentResultBridge(requireMedia = true) != null },
-                mainPoster = mainPoster,
-                opCompleter = { opId, status, payload, sysDomain, sysCode ->
-                    nativeCompleteOp(opId, status, payload, sysDomain, sysCode)
-                },
-                eventReporter = { eventCode ->
-                    if (runtimeInitialized) {
-                        nativeReportSystemEvent(eventCode)
-                    }
-                },
-                wakeReporter = { wakeNow() },
-                onClose = {
-                    safExecutor.shutdown()
-                    imageExecutor.shutdown()
-                },
-            )
-            host.registerLifecycle(application)
-            host.systemEventMonitor = SystemEventMonitor(appContext) { eventName ->
-                host.handleSystemEvent(eventName)
-            }
-            shared = host
-
-            val locale = currentLocale(appContext.resources.configuration)
-            runtimeInitialized = nativeInitRuntime(host, appContext.noBackupFilesDir.absolutePath, locale)
             return host
         }
 
         fun setLocale(config: Configuration) {
-            if (!runtimeInitialized) return
-            nativeSetLocale(currentLocale(config))
+            val locale = currentLocale(config)
+            runtimeBootstrap.setLocale(locale) { loc ->
+                nativeSetLocale(loc)
+            }
         }
 
         fun wakeNow() {
-            if (!runtimeInitialized) return
-            nativeWakeNow()
+            runtimeBootstrap.wakeNow {
+                nativeWakeNow()
+            }
         }
 
-        @Synchronized
         fun shutdown() {
-            val current = shared ?: return
-            shared = null
-            val wasInit = runtimeInitialized
-            runtimeInitialized = false
+            val current: AndroidPlatformHost
+            val bootstrap: RuntimeBootstrap
+            synchronized(installLock) {
+                current = shared ?: return
+                shared = null
+                bootstrap = runtimeBootstrap
+            }
             current.close()
-            if (wasInit) {
+            bootstrap.shutdown {
                 nativeShutdown()
             }
         }

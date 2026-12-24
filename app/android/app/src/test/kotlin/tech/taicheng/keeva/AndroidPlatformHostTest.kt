@@ -320,8 +320,10 @@ class AndroidPlatformHostTest {
         assertEquals(6, AndroidPlatformHost.OP_ERR_UNSUPPORTED)
         assertEquals(7, AndroidPlatformHost.OP_ERR_IO)
         assertEquals(8, AndroidPlatformHost.OP_ERR_OUTCOME_UNCERTAIN)
+        assertEquals(9, AndroidPlatformHost.OP_ERR_UNEXPECTED)
         assertEquals(10, AndroidPlatformHost.OP_ERR_CANCELLED)
         assertEquals(11, AndroidPlatformHost.OP_ERR_UNAVAILABLE)
+        assertEquals(12, AndroidPlatformHost.OP_ERR_FAILED)
         assertEquals(13, AndroidPlatformHost.OP_ERR_EMPTY)
 
         assertEquals(0, AndroidPlatformHost.eventCodeForName("screenLocked"))
@@ -888,6 +890,55 @@ class AndroidPlatformHostTest {
             assertTrue("source buffer must be zeroized", rawBuffer.all { it == 0.toByte() })
             assertTrue("encoded payload must be zeroized after completion", encoded.all { it == 0.toByte() })
         } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun runtimeBootstrapDefersInitOffCallerThreadAndDrainsPendingSignals() {
+        val bootstrap = AndroidPlatformHost.Companion.RuntimeBootstrap()
+        val initEntered = CountDownLatch(1)
+        val allowInitFinish = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "test-init-worker") }
+        val log = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val initThreadName = AtomicReference<String?>()
+        try {
+            bootstrap.start(
+                schedule = { task -> worker.execute(task) },
+                initRuntime = {
+                    initThreadName.set(Thread.currentThread().name)
+                    initEntered.countDown()
+                    assertTrue(allowInitFinish.await(5, TimeUnit.SECONDS))
+                    log += "init"
+                    true
+                },
+                onSetLocale = { loc -> log += "locale:$loc" },
+                onReportEvent = { code -> log += "event:$code" },
+                onWake = { log += "wake" },
+            )
+            assertTrue(initEntered.await(5, TimeUnit.SECONDS))
+            assertFalse(bootstrap.isInitialized)
+
+            bootstrap.setLocale("en-US") { log += "locale:$it" }
+            bootstrap.setLocale("zh-Hans") { log += "locale:$it" }
+            bootstrap.reportEvent(AndroidPlatformHost.EVENT_SCREEN_LOCKED) { log += "event:$it" }
+            bootstrap.wakeNow { log += "wake" }
+            assertTrue("Pending signals must not invoke native before init completes", log.isEmpty())
+
+            allowInitFinish.countDown()
+            val shutdownLog = mutableListOf<String>()
+            bootstrap.shutdown { shutdownLog += "shutdown" }
+            assertEquals("test-init-worker", initThreadName.get())
+            assertEquals(listOf("init", "locale:zh-Hans", "event:0", "wake"), log)
+            assertEquals(listOf("shutdown"), shutdownLog)
+
+            // Post-shutdown calls are ignored.
+            bootstrap.setLocale("fr") { log += "locale:$it" }
+            bootstrap.reportEvent(1) { log += "event:$it" }
+            bootstrap.wakeNow { log += "wake" }
+            assertEquals(4, log.size)
+        } finally {
+            allowInitFinish.countDown()
             worker.shutdownNow()
         }
     }

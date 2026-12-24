@@ -319,6 +319,25 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(zhStrings["lock-item.title"], "锁定密码库")
     XCTAssertEqual(zhStrings["recycleEntry-item.title"], "移入回收站")
     XCTAssertEqual(zhStrings["toggleSidebar-item.title"], "切换侧栏")
+
+    // Full MainMenu.xib <-> zh-Hans.lproj/MainMenu.strings XML key parity (excluding app-name Keeva nodes).
+    let brandIDs: Set<String> = ["1Xt-HY-uBw", "uQy-DD-JDr"]
+    let titledNodes = try XCTUnwrap(document.nodes(forXPath: "//menu[@id and @title]|//menuItem[@id and @title]") as? [XMLElement])
+    let expectedKeys = Set(titledNodes.compactMap { node -> String? in
+      guard let id = node.attribute(forName: "id")?.stringValue, !brandIDs.contains(id) else {
+        return nil
+      }
+      return "\(id).title"
+    })
+    let actualKeys = Set(zhStrings.keys)
+    XCTAssertEqual(
+      actualKeys,
+      expectedKeys,
+      "Missing: \(expectedKeys.subtracting(actualKeys).sorted()), extra: \(actualKeys.subtracting(expectedKeys).sorted())"
+    )
+    for (key, value) in zhStrings {
+      XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Empty localization for \(key)")
+    }
   }
 
   @MainActor
@@ -1779,6 +1798,231 @@ final class RunnerTests: XCTestCase {
       SecureStore.Failure(errSecAuthFailed).systemError,
       PlatformSystemErrorDetail(domain: .osStatus, code: errSecAuthFailed)
     )
+    XCTAssertEqual(SecureStore.Failure(errSecInteractionNotAllowed).kind, .unavailable)
+    XCTAssertEqual(
+      SecureStore.Failure(errSecInteractionNotAllowed).systemError,
+      PlatformSystemErrorDetail(domain: .osStatus, code: errSecInteractionNotAllowed)
+    )
+  }
+
+  func testReleaseFallbackOnMissingEntitlementUsesLoginKeychainAndRAMWithoutPlaintextFiles() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    var addedQueries: [[String: Any]] = []
+    var copiedQueries: [[String: Any]] = []
+    var deletedQueries: [[String: Any]] = []
+    var items: [String: Data] = [:]
+    var failNextDeleteStatus: OSStatus?
+    var simulateDuplicateOnNextAdd = false
+
+    let loginOps = SystemKeychainOps(
+      add: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        addedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if simulateDuplicateOnNextAdd {
+          simulateDuplicateOnNextAdd = false
+          return errSecDuplicateItem
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = query[kSecValueData as String] as? Data else {
+          return errSecParam
+        }
+        items[account] = data
+        return errSecSuccess
+      },
+      copyMatching: { cfQuery, resultPtr in
+        let query = cfQuery as! [String: Any]
+        copiedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if query[kSecReturnAttributes as String] as? Bool == true {
+          let attrs = items.keys.sorted().map { [kSecAttrAccount as String: $0] as [String: Any] }
+          resultPtr?.pointee = attrs as CFArray
+          return errSecSuccess
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = items[account] else {
+          return errSecItemNotFound
+        }
+        resultPtr?.pointee = data as CFData
+        return errSecSuccess
+      },
+      delete: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        deletedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if let status = failNextDeleteStatus {
+          failNextDeleteStatus = nil
+          return status
+        }
+        guard let account = query[kSecAttrAccount as String] as? String else {
+          return errSecParam
+        }
+        return items.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+      }
+    )
+    let loginBackend = FileBasedKeychainBackend(ops: loginOps)
+    let biometric = InMemoryBiometricStorage()
+    var currentDomain = Data([0xAA, 0xBB])
+    let store = SecureStore(
+      service: service,
+      makeContext: { RecordingBiometricContext(domainState: currentDomain) },
+      backend: MissingEntitlementKeychainBackend(),
+      fallbackBackend: loginBackend,
+      storageDirectory: dir,
+      biometricStorage: biometric,
+      allowPlaintextFileFallback: false
+    )
+
+    // Pre-seed a stray debug file to confirm Release never reads or lists it.
+    let fileStore = RawKeyFileStore(service: service, baseDirectoryURL: dir)
+    try fileStore.write(account: "stray-debug", data: Data(repeating: 0xEE, count: 32))
+
+    // deviceUnlocked stores in Login Keychain and removes any stale debug file.
+    let deviceDek = Data(repeating: 0x41, count: 32)
+    try await store.put("stray-debug", deviceDek, policy: "deviceUnlocked")
+    XCTAssertEqual(items["stray-debug"], deviceDek)
+    XCTAssertNil(try fileStore.read(account: "stray-debug"))
+    let readStray = try await store.get("stray-debug", prompt: "")
+    XCTAssertEqual(readStray, deviceDek)
+    XCTAssertEqual(try store.list(), ["stray-debug"])
+
+    // Fresh deviceUnlocked write never creates any file in dir.
+    let dev2 = Data(repeating: 0x42, count: 32)
+    try await store.put("dev-release", dev2, policy: "deviceUnlocked")
+    XCTAssertEqual(items["dev-release"], dev2)
+    let serviceDir = dir.appendingPathComponent(RawKeyFileStore.sha256Hex(service), isDirectory: true)
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: serviceDir.path), [])
+
+    // Duplicate item where delete fails propagates error without overwriting.
+    simulateDuplicateOnNextAdd = true
+    failNextDeleteStatus = errSecAuthFailed
+    do {
+      try await store.put("dev-release", Data(repeating: 0x99, count: 32), policy: "deviceUnlocked")
+      XCTFail("Duplicate delete failure must surface error")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecAuthFailed))
+    }
+    XCTAssertEqual(items["dev-release"], dev2)
+
+    // FileBasedKeychainBackend rejects biometricProtected directly.
+    if case .failure(let failure) = loginBackend.put(
+      service: service,
+      account: "bio-bad",
+      data: dev2,
+      policy: .biometricProtected,
+      context: nil
+    ) {
+      XCTAssertEqual(failure.kind, .unavailable)
+    } else {
+      XCTFail("FileBasedKeychainBackend must reject biometricProtected policy")
+    }
+
+    // Re-enrolling as biometricProtected stores in RAM only and removes Login Keychain copy.
+    let bioDek = Data(repeating: 0x77, count: 32)
+    try await store.put("dev-release", bioDek, policy: "biometricProtected", prompt: "Enable Touch ID")
+    XCTAssertNil(items["dev-release"])
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: serviceDir.path), [])
+    XCTAssertEqual(try store.list(), ["dev-release", "stray-debug"])
+    let readBio = try await store.get("dev-release", prompt: "Unlock")
+    XCTAssertEqual(readBio, bioDek)
+
+    // Domain state change invalidates RAM entry and deletes it.
+    currentDomain = Data([0xCC, 0xDD])
+    do {
+      _ = try await store.get("dev-release", prompt: "Unlock")
+      XCTFail("Changed biometry domain state must invalidate entry")
+    } catch {
+      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notFound)
+    }
+    XCTAssertEqual(try store.list(), ["stray-debug"])
+
+    // Delete removes from Login Keychain.
+    try store.delete("stray-debug")
+    XCTAssertTrue(items.isEmpty)
+    XCTAssertEqual(try store.list(), [])
+    XCTAssertFalse(addedQueries.isEmpty)
+    XCTAssertFalse(copiedQueries.isEmpty)
+    XCTAssertFalse(deletedQueries.isEmpty)
+  }
+
+  func testActiveDPKNotFoundDoesNotFallThroughAndListDoesNotUnionFallbackStores() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    let fileStore = RawKeyFileStore(service: service, baseDirectoryURL: dir)
+    let biometric = InMemoryBiometricStorage()
+    let fallbackBytes = Data(repeating: 0x33, count: 32)
+    try fileStore.write(account: "only-in-file", data: fallbackBytes)
+    biometric.set(fallbackBytes, domainState: Data([1, 2]), service: service, account: "only-in-ram")
+
+    var failDeleteStatus: OSStatus?
+    var simulateDuplicate = false
+    var primaryItems: [String: Data] = ["only-in-dpk": Data(repeating: 0x55, count: 32)]
+    let ops = SystemKeychainOps(
+      add: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        if simulateDuplicate {
+          simulateDuplicate = false
+          return errSecDuplicateItem
+        }
+        primaryItems[query[kSecAttrAccount as String] as! String] = query[kSecValueData as String] as? Data
+        return errSecSuccess
+      },
+      copyMatching: { cfQuery, resultPtr in
+        let query = cfQuery as! [String: Any]
+        if query[kSecReturnAttributes as String] as? Bool == true {
+          let attrs = primaryItems.keys.sorted().map { [kSecAttrAccount as String: $0] as [String: Any] }
+          resultPtr?.pointee = attrs as CFArray
+          return errSecSuccess
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = primaryItems[account] else {
+          return errSecItemNotFound
+        }
+        resultPtr?.pointee = data as CFData
+        return errSecSuccess
+      },
+      delete: { cfQuery in
+        if let status = failDeleteStatus {
+          failDeleteStatus = nil
+          return status
+        }
+        let query = cfQuery as! [String: Any]
+        let account = query[kSecAttrAccount as String] as! String
+        return primaryItems.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+      }
+    )
+
+    let store = SecureStore(
+      service: service,
+      makeContext: { RecordingBiometricContext(domainState: Data([1, 2])) },
+      backend: DataProtectionKeychainBackend(ops: ops),
+      storageDirectory: dir,
+      biometricStorage: biometric,
+      allowPlaintextFileFallback: true
+    )
+
+    // Even when allowPlaintextFileFallback is true, active DPK .notFound must never fall through.
+    for account in ["only-in-file", "only-in-ram", "missing"] {
+      do {
+        _ = try await store.get(account, prompt: "Unlock")
+        XCTFail("Active DPK .notFound must not fall through for \(account)")
+      } catch {
+        XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notFound)
+      }
+    }
+    XCTAssertEqual(try store.list(), ["only-in-dpk"])
+
+    // Duplicate item delete failure in DPK surfaces mapped OSStatus error.
+    simulateDuplicate = true
+    failDeleteStatus = errSecUserCanceled
+    do {
+      try await store.put("only-in-dpk", Data(repeating: 0x66, count: 32), policy: "deviceUnlocked")
+      XCTFail("Duplicate delete failure must throw")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecUserCanceled))
+    }
+    XCTAssertEqual(primaryItems["only-in-dpk"], Data(repeating: 0x55, count: 32))
   }
 
   func testStructuredSystemErrorWhitelistAndUnknownDomainDiscard() {

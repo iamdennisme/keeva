@@ -2076,4 +2076,48 @@ class SecureStoreTest {
             cb(BiometricAuthResult.Failed(code))
         }
     }
+
+    @Test
+    fun deliverOnMainFalseCompletesDirectlyOnWorkerThreadWithoutMainDispatcher() {
+        val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "test-store-worker") }
+        val mainCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val callbackThread = java.util.concurrent.atomic.AtomicReference<String?>()
+        val directStore = AndroidSecureStore(
+            storageRootProvider = { tempRoot },
+            keyBackend = keyBackend,
+            biometricAuthenticator = biometric,
+            negativeButtonText = "Synthetic Cancel",
+            workerExecutor = worker,
+            mainDispatcher = { block ->
+                mainCalls.incrementAndGet()
+                block()
+            },
+            deliverOnMain = false,
+        )
+        try {
+            val putDone = CountDownLatch(1)
+            val expected = dek("worker-delivery")
+            directStore.put("acct-worker", expected.copyOf(), "deviceUnlocked") {
+                callbackThread.set(Thread.currentThread().name)
+                putDone.countDown()
+            }
+            assertTrue(putDone.await(5, TimeUnit.SECONDS))
+            assertEquals("test-store-worker", callbackThread.get())
+            assertEquals(0, mainCalls.get())
+
+            val getDone = CountDownLatch(1)
+            var got: ByteArray? = null
+            directStore.get("acct-worker", "") { result ->
+                callbackThread.set(Thread.currentThread().name)
+                got = result.getOrNull()
+                getDone.countDown()
+            }
+            assertTrue(getDone.await(5, TimeUnit.SECONDS))
+            assertEquals("test-store-worker", callbackThread.get())
+            assertArrayEquals(expected, got)
+            assertEquals(0, mainCalls.get())
+        } finally {
+            worker.shutdownNow()
+        }
+    }
 }

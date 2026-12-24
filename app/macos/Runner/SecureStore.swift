@@ -2,10 +2,21 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// Thin DEK store backed by Data Protection Keychain with unsigned Debug fallback (-34018).
+/// Thin DEK store backed by Data Protection Keychain.
+/// On -34018: Release uses Login Keychain + RAM biometric storage; Debug allows raw key files.
 final class SecureStore {
+  static var defaultAllowPlaintextFileFallback: Bool {
+    #if DEBUG
+    return true
+    #else
+    return false
+    #endif
+  }
+
   private let service: String
   private let backend: KeychainBackend
+  private let fallbackBackend: KeychainBackend
+  private let allowPlaintextFileFallback: Bool
   private let fileStore: RawKeyFileStore
   private let biometricStorage: InMemoryBiometricStorage
   private let makeContext: () -> BiometricAuthContext
@@ -18,12 +29,16 @@ final class SecureStore {
     service: String,
     makeContext: @escaping () -> BiometricAuthContext = { LABiometricAuthContext() },
     backend: KeychainBackend = DataProtectionKeychainBackend(),
+    fallbackBackend: KeychainBackend = FileBasedKeychainBackend(),
     storageDirectory: URL = RawKeyFileStore.defaultBaseDirectoryURL(),
-    biometricStorage: InMemoryBiometricStorage = .shared
+    biometricStorage: InMemoryBiometricStorage = .shared,
+    allowPlaintextFileFallback: Bool = SecureStore.defaultAllowPlaintextFileFallback
   ) {
     self.service = service
     self.makeContext = makeContext
     self.backend = backend
+    self.fallbackBackend = fallbackBackend
+    self.allowPlaintextFileFallback = allowPlaintextFileFallback
     self.biometricStorage = biometricStorage
     self.fileStore = RawKeyFileStore(
       service: service,
@@ -143,8 +158,26 @@ final class SecureStore {
         biometricStorage.delete(service: service, account: account)
         try? fileStore.delete(account: account)
       case .missingEntitlement:
-        try fileStore.write(account: account, data: secret)
-        biometricStorage.delete(service: service, account: account)
+        if allowPlaintextFileFallback {
+          try fileStore.write(account: account, data: secret)
+          biometricStorage.delete(service: service, account: account)
+        } else {
+          switch fallbackBackend.put(
+            service: service,
+            account: account,
+            data: secret,
+            policy: .deviceUnlocked,
+            context: nil
+          ) {
+          case .success:
+            biometricStorage.delete(service: service, account: account)
+            try? fileStore.delete(account: account)
+          case .missingEntitlement:
+            throw Failure(errSecMissingEntitlement)
+          case .failure(let failure):
+            throw failure
+          }
+        }
       case .failure(let failure):
         throw failure
       }
@@ -170,6 +203,9 @@ final class SecureStore {
           try ensureContextActive(context)
           biometricStorage.set(secret, domainState: domainState, service: service, account: account)
           try? fileStore.delete(account: account)
+          if !allowPlaintextFileFallback {
+            _ = fallbackBackend.delete(service: service, account: account)
+          }
         case .failure(let failure):
           throw failure
         }
@@ -197,7 +233,7 @@ final class SecureStore {
       case .missingEntitlement:
         break
       case .failure(let failure) where failure.kind == .notFound:
-        break
+        throw failure
       case .failure(let failure):
         if lock.withLock({ closing || contexts[ObjectIdentifier(context)] == nil }) {
           throw Failure(.cancelled, systemError: failure.systemError)
@@ -221,20 +257,43 @@ final class SecureStore {
         return entry.data.withUnsafeBytes { Data($0) }
       }
 
-      if var raw = try fileStore.read(account: account) {
-        defer { raw.resetBytes(in: raw.indices) }
-        return raw.withUnsafeBytes { Data($0) }
+      if allowPlaintextFileFallback {
+        if var raw = try fileStore.read(account: account) {
+          defer { raw.resetBytes(in: raw.indices) }
+          return raw.withUnsafeBytes { Data($0) }
+        }
+        throw Failure.notFound
       }
 
-      throw Failure.notFound
+      switch fallbackBackend.get(
+        service: service,
+        account: account,
+        interactive: interactive,
+        prompt: prompt,
+        context: context
+      ) {
+      case .success(let data):
+        guard !data.isEmpty else { throw Failure.failed }
+        return data
+      case .missingEntitlement:
+        throw Failure(errSecMissingEntitlement)
+      case .failure(let failure):
+        if failure.kind != .notFound && lock.withLock({ closing || contexts[ObjectIdentifier(context)] == nil }) {
+          throw Failure(.cancelled, systemError: failure.systemError)
+        }
+        throw failure
+      }
     }
   }
 
   func delete(_ account: String) throws {
     guard !account.isEmpty else { return }
+    var primaryMissingEntitlement = false
     switch backend.delete(service: service, account: account) {
-    case .success, .missingEntitlement:
+    case .success:
       break
+    case .missingEntitlement:
+      primaryMissingEntitlement = true
     case .failure(let failure) where failure.kind == .notFound:
       break
     case .failure(let failure):
@@ -242,20 +301,42 @@ final class SecureStore {
     }
     biometricStorage.delete(service: service, account: account)
     try fileStore.delete(account: account)
+    if primaryMissingEntitlement && !allowPlaintextFileFallback {
+      switch fallbackBackend.delete(service: service, account: account) {
+      case .success:
+        break
+      case .failure(let failure) where failure.kind == .notFound:
+        break
+      case .missingEntitlement:
+        throw Failure(errSecMissingEntitlement)
+      case .failure(let failure):
+        throw failure
+      }
+    }
   }
 
   func list() throws -> [String] {
-    var accounts = Set<String>()
     switch backend.list(service: service) {
     case .success(let primary):
-      accounts.formUnion(primary)
+      return Set(primary).sorted()
     case .missingEntitlement:
       break
     case .failure(let failure):
       throw failure
     }
-    accounts.formUnion(biometricStorage.list(service: service))
-    accounts.formUnion(try fileStore.list())
+    var accounts = Set<String>(biometricStorage.list(service: service))
+    if allowPlaintextFileFallback {
+      accounts.formUnion(try fileStore.list())
+    } else {
+      switch fallbackBackend.list(service: service) {
+      case .success(let fallback):
+        accounts.formUnion(fallback)
+      case .missingEntitlement:
+        throw Failure(errSecMissingEntitlement)
+      case .failure(let failure):
+        throw failure
+      }
+    }
     return accounts.sorted()
   }
 }

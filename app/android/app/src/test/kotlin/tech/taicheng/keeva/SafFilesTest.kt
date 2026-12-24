@@ -860,6 +860,51 @@ class SafFilesTest {
         assertEquals(0, mainPosterCalls.get())
     }
 
+    @Test
+    fun mutatingSafOperationsDeliverDirectlyOnWorkerThreadWithoutMainPoster() {
+        val callerThread = Thread.currentThread().name
+        val worker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-saf-mut-worker")
+        }
+        val mainPosterCalls = AtomicInteger(0)
+        val replaceThread = AtomicReference<String?>()
+        val writeNewThread = AtomicReference<String?>()
+        val transport = FakeSafTransport()
+        val replaceUri = "content://com.android.externalstorage.documents/document/primary%3Arep.kdbx"
+        val newUri = "content://com.android.externalstorage.documents/document/primary%3Anew-bg.kdbx"
+        transport.putFile(replaceUri, "rep.kdbx", byteArrayOf(1), true, null)
+        transport.putFile(newUri, "new-bg.kdbx", ByteArray(0), true, null)
+        val grants = SaveGrantStore()
+        val grant = grants.register(newUri)
+        val service = SafFileService(
+            transport = transport,
+            executor = worker,
+            mainPoster = { _ -> mainPosterCalls.incrementAndGet() },
+            pickerGateway = SafPickerGateway { _, onResult -> onResult(null) },
+            saveGrantStore = grants,
+        )
+        try {
+            val doneReplace = CountDownLatch(1)
+            val doneWrite = CountDownLatch(1)
+            service.atomicReplace(replaceUri, byteArrayOf(2, 3)) {
+                replaceThread.set(Thread.currentThread().name)
+                doneReplace.countDown()
+            }
+            service.writeNewFile(grant, byteArrayOf(4, 5)) {
+                writeNewThread.set(Thread.currentThread().name)
+                doneWrite.countDown()
+            }
+            assertTrue(doneReplace.await(5, TimeUnit.SECONDS))
+            assertTrue(doneWrite.await(5, TimeUnit.SECONDS))
+            assertEquals("test-saf-mut-worker", replaceThread.get())
+            assertEquals("test-saf-mut-worker", writeNewThread.get())
+            assertNotEquals(callerThread, replaceThread.get())
+            assertEquals(0, mainPosterCalls.get())
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
     private class TestPosixException(val errnoCode: Int) : RuntimeException()
 
     private fun createService(

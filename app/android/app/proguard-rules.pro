@@ -2,3 +2,5 @@
 -keep class org.rustls.platformverifier.** { *; }
 # Rust invokes AndroidPlatformHost callbacks and resolves its static JNI methods by name.
 -keep class tech.taicheng.keeva.AndroidPlatformHost { *; }
+# Rust resolves SystemAutofillNative static JNI methods and TLS init callback by name.
+-keep class tech.taicheng.keeva.SystemAutofillNative { *; }

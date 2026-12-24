@@ -86,7 +86,7 @@ internal class SafFileService internal constructor(
         callback: (Result<T>) -> Unit,
         writeStarted: Boolean = false,
         mutating: Boolean = false,
-        deliverOnMain: Boolean = true,
+        deliverOnMain: Boolean = false,
         onDispatchFailure: (() -> Unit)? = null,
         work: () -> T,
     ) {
