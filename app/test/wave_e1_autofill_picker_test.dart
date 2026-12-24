@@ -63,15 +63,15 @@ class _WaveE1AutofillApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillDecidePairing({
+  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
-  }) {
+  }) async {
     pairingDecisions.add((id, approved));
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: const [UiDomainView.autofill],
       events: [],
     );
   }
@@ -255,7 +255,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );
@@ -267,7 +267,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );
@@ -395,7 +395,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );

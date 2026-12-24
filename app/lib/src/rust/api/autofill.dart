@@ -27,7 +27,7 @@ AutofillView autofillView() =>
 Future<CommandResultView> autofillSetEnabled({required bool enabled}) =>
     RustLib.instance.api.crateApiAutofillAutofillSetEnabled(enabled: enabled);
 
-CommandResultView autofillDecidePairing({
+Future<CommandResultView> autofillDecidePairing({
   required String id,
   required bool approved,
 }) => RustLib.instance.api.crateApiAutofillAutofillDecidePairing(
@@ -38,9 +38,6 @@ CommandResultView autofillDecidePairing({
 Future<CommandResultView> autofillRevokeClient({required String id}) =>
     RustLib.instance.api.crateApiAutofillAutofillRevokeClient(id: id);
 
-CommandResultView autofillSyncAppearance() =>
-    RustLib.instance.api.crateApiAutofillAutofillSyncAppearance();
-
 WebTotpBindView? autofillWebTotpBindView() =>
     RustLib.instance.api.crateApiAutofillAutofillWebTotpBindView();
 
@@ -49,7 +46,7 @@ bool autofillCanSaveWebTotpBind({required WebTotpBindConfirmInput input}) =>
       input: input,
     );
 
-CommandResultView autofillConfirmWebTotpBind({
+Future<CommandResultView> autofillConfirmWebTotpBind({
   required WebTotpBindConfirmInput input,
 }) => RustLib.instance.api.crateApiAutofillAutofillConfirmWebTotpBind(
   input: input,

@@ -82,7 +82,7 @@ void main() {
         api.saveReply = (_) async => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: const [
             EventView.save(
               event: SaveEventView.failed(

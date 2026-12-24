@@ -52,7 +52,7 @@ Future<CommandResultView> submitAccessAt({
   nowMs: nowMs,
 );
 
-CommandResultView fileDropped({
+Future<CommandResultView> fileDropped({
   required String handle,
   DropContextView? context,
 }) => RustLib.instance.api.crateApiAccessFileDropped(

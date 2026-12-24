@@ -25,10 +25,10 @@ class _PairingFixture extends WorkspaceStructureFixture {
   );
 
   @override
-  CommandResultView crateApiAutofillAutofillDecidePairing({
+  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
-  }) {
+  }) async {
     decisions.add((id, approved));
     pending = null;
     return changed;

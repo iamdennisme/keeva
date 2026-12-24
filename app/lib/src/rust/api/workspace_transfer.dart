@@ -25,15 +25,16 @@ TransferStatusView workspaceTransferStatus({required String session}) => RustLib
     .api
     .crateApiWorkspaceTransferWorkspaceTransferStatus(session: session);
 
-CommandResultView workspaceImportPickFile({required String session}) => RustLib
-    .instance
-    .api
-    .crateApiWorkspaceTransferWorkspaceImportPickFile(session: session);
-
-CommandResultView workspaceImportPickKeyFile({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickKeyFile(
+Future<CommandResultView> workspaceImportPickFile({required String session}) =>
+    RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickFile(
       session: session,
     );
+
+Future<CommandResultView> workspaceImportPickKeyFile({
+  required String session,
+}) => RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickKeyFile(
+  session: session,
+);
 
 CommandResultView workspaceImportClearKeyFile({required String session}) =>
     RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportClearKeyFile(

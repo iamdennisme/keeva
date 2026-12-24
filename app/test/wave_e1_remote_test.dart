@@ -864,7 +864,7 @@ void main() {
       api.openReply = () => CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: [],
       );
       await controller.openVault(
@@ -964,7 +964,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: const [],
         ),
       );

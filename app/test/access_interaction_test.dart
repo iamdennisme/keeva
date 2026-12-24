@@ -291,7 +291,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [EventView.created()],
       );
     };
@@ -647,7 +647,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [EventView.created()],
       );
     };
@@ -703,15 +703,13 @@ void main() {
     });
     await tester.pumpWidget(KeevaApp(host: appHost, platform: platform));
     await tester.pumpAndSettle();
-    final before = api.reschedules;
-    final initialSyncs = api.appearanceSyncs;
 
     Future<void> notify() async {
       await appHost.run(
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: const [UiDomainView.settings, UiDomainView.access],
           events: const [],
         ),
       );
@@ -751,13 +749,10 @@ void main() {
       expect(tokens().iconPack, expected);
       expect(tokens().surfaceMaterial, KSurfaceMaterial.standard);
     }
-    expect(api.reschedules, before);
-    expect(api.appearanceSyncs, initialSyncs);
     expect(find.byKey(const Key('quick-unlock')), findsNothing);
 
     api.quick = true;
     await notify();
-    expect(api.appearanceSyncs, initialSyncs);
     expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
     api
       ..paused = true
@@ -930,7 +925,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: [EventView.locked(reason: LockReasonView.idle)],
       ),
     );
@@ -1340,7 +1335,7 @@ void main() {
         return CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [],
         );
       };
@@ -1361,7 +1356,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -1541,7 +1536,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [EventView.locked(reason: reason)],
         ),
       );
@@ -1563,7 +1558,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [EventView.locked(reason: reason)],
         ),
       );

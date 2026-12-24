@@ -259,7 +259,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
 
   Future<void> _runAttachment(
     DraftEditorController controller,
-    CommandResultView Function() request,
+    FutureOr<CommandResultView> Function() request,
   ) async {
     try {
       final events = await widget.host.run(request());

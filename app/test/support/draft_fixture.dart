@@ -80,24 +80,26 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
+  Future<CommandResultView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
     required String session,
     String? revision,
-  }) => _beginTotp(TotpSetupSourceView.pickImage, session, revision);
+  }) async => _beginTotp(TotpSetupSourceView.pickImage, session, revision);
 
   @override
-  CommandResultView
+  Future<CommandResultView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage({
     required String session,
     String? revision,
-  }) => _beginTotp(TotpSetupSourceView.clipboardImage, session, revision);
+  }) async => _beginTotp(TotpSetupSourceView.clipboardImage, session, revision);
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
+  Future<CommandResultView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
     required String session,
     String? revision,
     int? displayId,
-  }) => _beginTotp(
+  }) async => _beginTotp(
     TotpSetupSourceView.screenCapture,
     session,
     revision,
@@ -105,16 +107,18 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   );
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
+  Future<CommandResultView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
     required String session,
     String? revision,
-  }) => _beginTotp(TotpSetupSourceView.photoImage, session, revision);
+  }) async => _beginTotp(TotpSetupSourceView.photoImage, session, revision);
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
+  Future<CommandResultView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
     required String session,
     String? revision,
-  }) => _beginTotp(TotpSetupSourceView.cameraImage, session, revision);
+  }) async => _beginTotp(TotpSetupSourceView.cameraImage, session, revision);
 
   @override
   TotpPreviewView crateApiWorkspaceDraftWorkspacePreviewDraftTotpManual({
@@ -189,10 +193,10 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  CommandResultView crateApiAccessFileDropped({
+  Future<CommandResultView> crateApiAccessFileDropped({
     required String handle,
     DropContextView? context,
-  }) {
+  }) async {
     totpOrder.add('drop/$handle');
     totpDrops.add((handle: handle, context: context));
     final reply = totpDrop;
@@ -243,11 +247,11 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
-  }) {
+  }) async {
     attachmentPicks.add((revision, operation));
     return attachmentRequest!();
   }

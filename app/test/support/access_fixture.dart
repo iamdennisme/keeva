@@ -27,7 +27,7 @@ final unchanged = CommandResultView(
 final changed = CommandResultView(
   stateSeq: BigInt.zero,
   changed: true,
-  domains: const [],
+  domains: UiDomainView.values,
   events: const [],
 );
 
@@ -164,9 +164,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
+  }) async {
     webTotpConfirmations.add(input);
     return webTotpConfirm?.call(input) ?? changed;
   }
@@ -188,20 +188,12 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
-  }) {
+  }) async {
     webTotpReadbackRetries.add((session: session, bindId: bindId));
     return webTotpReadbackRetry?.call(session, bindId) ?? changed;
-  }
-
-  int appearanceSyncs = 0;
-
-  @override
-  CommandResultView crateApiAutofillAutofillSyncAppearance() {
-    appearanceSyncs++;
-    return unchanged;
   }
 
   // Tests supply the Rust projection and resolution independently. Keep all
@@ -263,7 +255,6 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   bool hang = false;
   bool quick = false;
   bool paused = false;
-  int reschedules = 0;
   OpenErrorView? unlockError = OpenErrorView.wrongPassword;
   ColorStyleView settingsStyle = ColorStyleView.ocean;
   AppearanceModeView settingsMode = AppearanceModeView.system;
@@ -493,10 +484,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiAccessFileDropped({
+  Future<CommandResultView> crateApiAccessFileDropped({
     required String handle,
     DropContextView? context,
-  }) {
+  }) async {
     drops.add(handle);
     return unchanged;
   }
@@ -608,16 +599,15 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
 
   @override
-  CommandResultView crateApiVaultRescheduleSettingsTimers() {
-    reschedules++;
-    return unchanged;
-  }
-
-  @override
-  CommandResultView crateApiSessionLock() {
+  Future<CommandResultView> crateApiSessionLock() async {
     phase = AccessPhase.locked;
     return commandResult(
       changed: true,
+      domains: const [
+        UiDomainView.access,
+        UiDomainView.workspace,
+        UiDomainView.autofill,
+      ],
       events: const [EventView.locked(reason: LockReasonView.manual)],
     );
   }
@@ -704,9 +694,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => saveBlock;
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
-  }) {
+  }) async {
     reloaded.add(session);
     saveBlock = null;
     return crateApiSessionLock();
@@ -753,7 +743,11 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     if (remoteCreateReply != null) {
       return await remoteCreateReply!(trimmedName, normalizedDestination);
     }
-    return commandResult(changed: true, events: const [EventView.created()]);
+    return commandResult(
+      changed: true,
+      domains: const [UiDomainView.access],
+      events: const [EventView.created()],
+    );
   }
 
   SystemAutofillQueryResultView Function(SystemAutofillQueryView query)?

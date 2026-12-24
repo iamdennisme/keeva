@@ -24,7 +24,7 @@ part 'passkey.freezed.dart';
 WebPasskeyCreateView? autofillWebPasskeyCreateView() =>
     RustLib.instance.api.crateApiPasskeyAutofillWebPasskeyCreateView();
 
-CommandResultView autofillConfirmWebPasskeyCreate({
+Future<CommandResultView> autofillConfirmWebPasskeyCreate({
   required PasskeyCreateConfirmInput input,
 }) => RustLib.instance.api.crateApiPasskeyAutofillConfirmWebPasskeyCreate(
   input: input,

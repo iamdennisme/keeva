@@ -191,15 +191,12 @@ class EffectHost {
   }
 
   void _dispatchDomains(bool changed, List<ui.UiDomainView> domains) {
-    if (_disposed || (!changed && domains.isEmpty)) return;
-    if (domains.isEmpty) {
-      _accessChanges.add(null);
-      _workspaceChanges.add(null);
-      _settingsChanges.add(null);
-      _autofillChanges.add(null);
-      _diagnosticsChanges.add(null);
-      return;
-    }
+    if (_disposed) return;
+    assert(
+      !changed || domains.isNotEmpty,
+      'UiUpdate/CommandResult with changed=true must declare explicit UiDomainView targets',
+    );
+    if (domains.isEmpty) return;
     for (final domain in domains) {
       if (_disposed) return;
       switch (domain) {

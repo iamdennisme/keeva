@@ -369,7 +369,7 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }
@@ -395,7 +395,7 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }
@@ -557,7 +557,7 @@ class _Phase1MockApi implements RustLibApi {
   }) async => CommandResultView(
     stateSeq: BigInt.zero,
     changed: true,
-    domains: const [],
+    domains: UiDomainView.values,
     events: [
       EventView.save(
         event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -615,7 +615,7 @@ class _Phase1MockApi implements RustLibApi {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: [
           EventView.save(
             event: SaveEventView.credentialsSaved(reference: BigInt.from(99)),
@@ -1074,7 +1074,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: [],
           ),
         );

@@ -61,11 +61,11 @@ class _DraftMockApi extends Fake implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
-  }) => nextAttachmentReply!;
+  }) async => nextAttachmentReply!;
 
   @override
   TotpPreviewView crateApiWorkspaceDraftWorkspacePreviewDraftTotpManual({

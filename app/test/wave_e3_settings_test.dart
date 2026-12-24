@@ -274,7 +274,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [
         EventView.save(
           event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -357,7 +357,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }

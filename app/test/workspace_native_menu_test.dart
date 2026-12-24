@@ -331,7 +331,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );
@@ -432,7 +432,11 @@ void main() {
       );
       api.recent = [...api.recent, row];
       api.startup = row.id;
-      return commandResult(changed: true, events: const [EventView.created()]);
+      return commandResult(
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [EventView.created()],
+      );
     };
     addTearDown(() => api.localCreateReply = null);
     await setupMenu(t, savePanel: savePanel);
@@ -475,10 +479,21 @@ void main() {
         reference: 'R-45',
       ),
     ];
-    api.menuResults['R-45'] = () => MenuResultView(
-      command: MenuItemActionView.lock,
-      result: api.crateApiSessionLock(),
-    );
+    api.menuResults['R-45'] = () {
+      api.phase = AccessPhase.locked;
+      return MenuResultView(
+        command: MenuItemActionView.lock,
+        result: commandResult(
+          changed: true,
+          domains: const [
+            UiDomainView.access,
+            UiDomainView.workspace,
+            UiDomainView.autofill,
+          ],
+          events: const [EventView.locked(reason: LockReasonView.manual)],
+        ),
+      );
+    };
     await setupMenu(t);
     await select(t, await openItem(t, 'lock'));
     final password = field('password');

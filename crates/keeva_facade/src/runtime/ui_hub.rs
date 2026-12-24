@@ -185,6 +185,10 @@ impl UiSubscriptionHub {
         if !changed && domains.is_empty() && events.is_empty() {
             return self.current_seq();
         }
+        debug_assert!(
+            !changed || !domains.is_empty(),
+            "changed UI updates must declare at least one UiDomain"
+        );
         let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if !guard.sinks.contains_key(MAIN_WINDOW_ID) {

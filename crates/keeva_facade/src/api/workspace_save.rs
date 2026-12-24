@@ -65,7 +65,6 @@ pub fn save_block_kind() -> Option<SaveBlockKindView> {
     })
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_reload_after_save_block(
     session: String,
 ) -> Result<CommandResultView, DraftSaveIssueView> {
@@ -74,7 +73,6 @@ pub fn workspace_reload_after_save_block(
 
 /// Retry only the authenticated readback of one unresolved web TOTP bind.
 /// Core never writes again. A wrong bind id returns `Expired`.
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_retry_web_totp_readback(
     session: String,
     bind_id: String,

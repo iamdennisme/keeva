@@ -69,7 +69,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [EventView.connectionsChanged()],
     );
   }
@@ -86,7 +86,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [EventView.connectionsChanged()],
     );
   }
@@ -145,7 +145,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }
@@ -431,7 +431,7 @@ class _FakeApi implements RustLibApi {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: [event],
       );
     }
@@ -440,7 +440,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [EventView.quickUnlockDisabled()],
     );
   }
@@ -1579,7 +1579,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -1598,7 +1598,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );

@@ -34,7 +34,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: [EventView.save(event: SaveEventView.failed(issue: issue))],
           );
         };

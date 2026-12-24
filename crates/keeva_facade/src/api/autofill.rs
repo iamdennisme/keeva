@@ -40,18 +40,12 @@ pub fn autofill_set_enabled(enabled: bool) -> CommandResultView {
     dispatch_reply_wait(core().autofill_set_enabled(enabled))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn autofill_decide_pairing(id: String, approved: bool) -> CommandResultView {
     dispatch_reply(core().autofill_decide_pairing(&id, approved))
 }
 
 pub fn autofill_revoke_client(id: String) -> CommandResultView {
     dispatch_reply_wait(core().autofill_revoke_client(&id))
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn autofill_sync_appearance() -> CommandResultView {
-    dispatch_reply(core().autofill_sync_appearance())
 }
 
 #[derive(Clone, Copy)]
@@ -161,7 +155,6 @@ pub fn autofill_can_save_web_totp_bind(input: WebTotpBindConfirmInput) -> bool {
     core().can_save_web_totp_bind(input.into())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn autofill_confirm_web_totp_bind(input: WebTotpBindConfirmInput) -> CommandResultView {
     dispatch_reply(core().confirm_web_totp_bind(input.into()))
 }

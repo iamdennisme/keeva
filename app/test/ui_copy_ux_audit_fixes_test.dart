@@ -98,7 +98,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
   }
 
   @override
-  CommandResultView crateApiSessionLock() {
+  Future<CommandResultView> crateApiSessionLock() async {
     lockCalls++;
     return super.crateApiSessionLock();
   }
@@ -233,7 +233,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [EventView.remoteBrowseChanged()],
     );
   }
@@ -1059,7 +1059,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );

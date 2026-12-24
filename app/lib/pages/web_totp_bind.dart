@@ -160,7 +160,7 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
   }
 
   Future<void> _act(
-    CommandResultView Function() action, {
+    FutureOr<CommandResultView> Function() action, {
     bool save = false,
     bool leave = false,
   }) async {

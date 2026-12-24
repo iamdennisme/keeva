@@ -76,7 +76,7 @@ void main() {
   });
   setUp(api.resetDraft);
 
-  final states = <String, WebTotpBindView>{
+  Map<String, WebTotpBindView> buildStates() => <String, WebTotpBindView>{
     'pending': _bind(const WebTotpBindPhaseView.pendingConfirm()),
     'cross-site': _bind(
       const WebTotpBindPhaseView.pendingConfirm(),
@@ -117,13 +117,14 @@ void main() {
         ('desktop', Size(1280, 800)),
         ('phone', Size(390, 844)),
       ]) {
-        for (final MapEntry(key: state, value: view) in states.entries) {
+        for (final MapEntry(key: state, value: view) in buildStates().entries) {
           api.webTotpBind = view;
           final boundary = await mountWorkspace(
             t,
             api,
             size: size,
             theme: theme,
+            inputPlatform: TargetPlatform.macOS,
             settle: state != 'saving',
           );
           if (state == 'saving') {

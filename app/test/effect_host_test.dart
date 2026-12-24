@@ -108,7 +108,7 @@ void main() {
       UiUpdateView(
         stateSeq: BigInt.from(10),
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [EventView.unlocked()],
         intent: UiLaunchIntentView.openMain,
       ),
@@ -153,6 +153,7 @@ void main() {
         commandResult(
           stateSeq: BigInt.from(7),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.clipboardCleared()],
         ),
       );
@@ -160,7 +161,7 @@ void main() {
         UiUpdateView(
           stateSeq: BigInt.from(7),
           changed: true,
-          domains: const [],
+          domains: const [UiDomainView.access],
           events: const [EventView.clipboardCleared()],
         ),
       );
@@ -175,7 +176,7 @@ void main() {
         UiUpdateView(
           stateSeq: BigInt.from(8),
           changed: true,
-          domains: const [],
+          domains: const [UiDomainView.access],
           events: const [EventView.unlocked()],
         ),
       );
@@ -184,6 +185,7 @@ void main() {
         commandResult(
           stateSeq: BigInt.from(8),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.unlocked()],
         ),
       );
@@ -324,4 +326,35 @@ void main() {
     expect(autofillCount, 0);
     expect(diagnosticsCount, 0);
   });
+
+  test(
+    'asserts when changed=true omits explicit UiDomainView targets',
+    () async {
+      final platform = _DropPlatform();
+      addTearDown(platform.close);
+      final host = EffectHost(
+        platform,
+        attachUiFn: (_) => const Stream.empty(),
+        takeUiBootstrapFn: (_) => UiBootstrapView(
+          stateSeq: BigInt.zero,
+          pendingNotices: const [],
+          isReattach: false,
+        ),
+        detachUiFn: (_) {},
+      );
+      addTearDown(host.dispose);
+
+      await expectLater(
+        host.run(
+          CommandResultView(
+            stateSeq: BigInt.from(99),
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    },
+  );
 }

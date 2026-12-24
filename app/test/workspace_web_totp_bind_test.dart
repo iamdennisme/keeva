@@ -376,7 +376,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: [],
       ),
     );
@@ -583,7 +583,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );

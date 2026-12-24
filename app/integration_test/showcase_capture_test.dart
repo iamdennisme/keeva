@@ -353,7 +353,7 @@ class _RealGpuShowcaseApi extends CredentialsFixture {
     return CommandResultView(
       stateSeq: BigInt.one,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: const [EventView.remoteBrowseChanged()],
     );
   }

@@ -13,6 +13,16 @@ class RemoteTestPlatform extends PlatformChannel {
   const RemoteTestPlatform();
   @override
   Stream<DroppedFile> fileDrops() => const Stream.empty();
+
+  @override
+  Stream<String> menuSelections() => const Stream.empty();
+
+  @override
+  Future<void> setMenuItems(
+    Map<String, bool> items, {
+    Map<String, String> references = const {},
+    Map<String, bool> visibility = const {},
+  }) async {}
 }
 
 Future<({EffectHost host, GlobalKey boundary})> mountRemoteShell(

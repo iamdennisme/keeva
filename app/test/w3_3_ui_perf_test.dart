@@ -106,6 +106,23 @@ class _FakeAndroidFillBridge extends AndroidFillBridge {
       const AndroidFillStatus(autofillEnabled: true);
 }
 
+class _NoopPlatform extends PlatformChannel {
+  const _NoopPlatform();
+
+  @override
+  Stream<DroppedFile> fileDrops() => const Stream.empty();
+
+  @override
+  Stream<String> menuSelections() => const Stream.empty();
+
+  @override
+  Future<void> setMenuItems(
+    Map<String, bool> items, {
+    Map<String, String> references = const {},
+    Map<String, bool> visibility = const {},
+  }) async {}
+}
+
 class _CountingBody extends StatefulWidget {
   const _CountingBody({required this.controller, required this.onInit});
 
@@ -174,7 +191,7 @@ void main() {
     addTearDown(updates.close);
     api.phase = AccessPhase.locked;
     final host = EffectHost(
-      const PlatformChannel(),
+      const _NoopPlatform(),
       observeSystemEvents: false,
       attachUiFn: (_) => updates.stream,
       takeUiBootstrapFn: (_) => UiBootstrapView(
@@ -188,7 +205,7 @@ void main() {
 
     await t.pumpWidget(
       _app(
-        home: AppShell(host: host, platform: const PlatformChannel()),
+        home: AppShell(host: host, platform: const _NoopPlatform()),
       ),
     );
     await t.pump();
@@ -609,7 +626,7 @@ void main() {
       final updates = StreamController<UiUpdateView>.broadcast();
       addTearDown(updates.close);
       final host = EffectHost(
-        const PlatformChannel(),
+        const _NoopPlatform(),
         observeSystemEvents: false,
         attachUiFn: (_) => updates.stream,
         takeUiBootstrapFn: (_) => UiBootstrapView(
@@ -628,7 +645,7 @@ void main() {
           home: AppShell(
             key: shellKey,
             host: host,
-            platform: const PlatformChannel(),
+            platform: const _NoopPlatform(),
           ),
         ),
       );

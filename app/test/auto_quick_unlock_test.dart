@@ -409,7 +409,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: [EventView.locked(reason: LockReasonView.manual)],
           ),
         );
@@ -461,7 +461,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [EventView.locked(reason: LockReasonView.manual)],
           ),
         );

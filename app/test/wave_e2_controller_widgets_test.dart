@@ -159,7 +159,7 @@ class _ControllerMockApi implements RustLibApi {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [
             EventView.save(
               event: SaveEventView.structureSaved(
@@ -174,9 +174,9 @@ class _ControllerMockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
-  }) {
+  }) async {
     if (nextReloadError case final error?) {
       nextReloadError = null;
       throw error;
@@ -243,7 +243,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -258,7 +258,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );

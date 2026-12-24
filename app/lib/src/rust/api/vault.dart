@@ -60,10 +60,6 @@ Future<bool> setLockOnScreenSleep({required bool enabled}) =>
 Future<bool> setClipboardTimeout({required ClipboardTimeoutView timeout}) =>
     RustLib.instance.api.crateApiVaultSetClipboardTimeout(timeout: timeout);
 
-/// 重新安排超时设置变更后的唤醒期限。
-CommandResultView rescheduleSettingsTimers() =>
-    RustLib.instance.api.crateApiVaultRescheduleSettingsTimers();
-
 enum AppearanceModeView { system, light, dark }
 
 enum ClipboardTimeoutView { fifteenSeconds, thirtySeconds, oneMinute }

@@ -31,9 +31,9 @@ class _CreateApi extends AccessFixture {
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => create;
 
   @override
-  CommandResultView crateApiPasskeyAutofillConfirmWebPasskeyCreate({
+  Future<CommandResultView> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
-  }) {
+  }) async {
     confirmations.add(input);
     return onConfirm?.call(input) ?? changed;
   }

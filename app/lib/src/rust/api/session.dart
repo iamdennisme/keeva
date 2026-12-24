@@ -35,7 +35,7 @@ Future<CommandResultView> createVaultValidated({
   destination: destination,
 );
 
-CommandResultView lock() => RustLib.instance.api.crateApiSessionLock();
+Future<CommandResultView> lock() => RustLib.instance.api.crateApiSessionLock();
 
 CommandResultView reportActivity({BigInt? nowMs}) =>
     RustLib.instance.api.crateApiSessionReportActivity(nowMs: nowMs);

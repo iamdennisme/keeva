@@ -331,7 +331,6 @@ pub enum DropContextView {
     },
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn file_dropped(handle: String, context: Option<DropContextView>) -> CommandResultView {
     let context = match context {
         None | Some(DropContextView::Access) => domain::DropContext::Access,

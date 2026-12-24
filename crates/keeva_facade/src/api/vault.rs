@@ -323,12 +323,6 @@ fn sync_appearance_side_effects() {
     }
 }
 
-/// 重新安排超时设置变更后的唤醒期限。
-#[flutter_rust_bridge::frb(sync)]
-pub fn reschedule_settings_timers() -> CommandResultView {
-    dispatch_reply(core().reschedule_settings_timers())
-}
-
 #[cfg(test)]
 mod remote_projection_tests {
     use super::*;

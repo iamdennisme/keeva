@@ -34,14 +34,15 @@ bool draftSaveIssueBlocksSave({required DraftSaveIssueView issue}) => RustLib
 SaveBlockKindView? saveBlockKind() =>
     RustLib.instance.api.crateApiWorkspaceSaveSaveBlockKind();
 
-CommandResultView workspaceReloadAfterSaveBlock({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock(
-      session: session,
-    );
+Future<CommandResultView> workspaceReloadAfterSaveBlock({
+  required String session,
+}) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock(
+  session: session,
+);
 
 /// Retry only the authenticated readback of one unresolved web TOTP bind.
 /// Core never writes again. A wrong bind id returns `Expired`.
-CommandResultView workspaceRetryWebTotpReadback({
+Future<CommandResultView> workspaceRetryWebTotpReadback({
   required String session,
   required String bindId,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback(

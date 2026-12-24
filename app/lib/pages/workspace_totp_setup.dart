@@ -199,7 +199,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
   }
 
   Future<void> _read(
-    CommandResultView Function() request,
+    FutureOr<CommandResultView> Function() request,
     TotpSetupSourceView source,
     FocusNode focus,
   ) async {
@@ -266,7 +266,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
   void _beginSource(
     TotpSetupSourceView source,
     FocusNode focus,
-    CommandResultView Function(String session, String? revision) api,
+    FutureOr<CommandResultView> Function(String session, String? revision) api,
   ) => _read(() => api(widget.session, widget.revision), source, focus);
 
   void _pickImage() => _beginSource(

@@ -519,7 +519,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.one,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-ok'),
             ],
@@ -547,7 +547,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.two,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-fail'),
             ],
@@ -580,7 +580,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
-              domains: const [],
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -753,7 +753,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
-              domains: const [],
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -888,7 +888,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
-              domains: const [],
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -974,7 +974,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
-              domains: const [],
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),

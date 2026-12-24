@@ -1200,7 +1200,7 @@ void main() {
     final mounted = await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
     var notified = 0;
-    final sub = mounted.host.settingsChanges.listen((_) => notified++);
+    final sub = mounted.host.accessChanges.listen((_) => notified++);
     addTearDown(sub.cancel);
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);

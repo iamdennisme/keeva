@@ -646,7 +646,7 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [EventView.created()],
     );
   }
@@ -661,17 +661,17 @@ class _Phase1MockApi implements RustLibApi {
   );
 
   @override
-  CommandResultView crateApiAutofillAutofillDecidePairing({
+  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
-  }) {
+  }) async {
     if (failPairingDecision) throw StateError('synthetic');
     pairingDecisions.add((id, approved));
     pairing = null;
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: const [UiDomainView.autofill],
       events: [],
     );
   }
@@ -719,14 +719,14 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
+  }) async {
     webTotpConfirmations.add(input);
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: const [UiDomainView.autofill],
       events: [],
     );
   }
@@ -740,7 +740,7 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }
@@ -901,21 +901,21 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: UiDomainView.values,
       events: [],
     );
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
-  }) {
+  }) async {
     webTotpCancels.add('recheck:$bindId');
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
-      domains: const [],
+      domains: const [UiDomainView.autofill],
       events: [],
     );
   }
@@ -1405,7 +1405,7 @@ void main() {
         api.onAddWebdav = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [
             EventView.connectionsChanged(),
             EventView.connectionAdded(id: 'conn-b'),
@@ -1425,7 +1425,7 @@ void main() {
         api.onOpenRemoteVault = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
         );
         final outcome = await controller.openVault(
@@ -1464,7 +1464,7 @@ void main() {
         api.onUpdateWebdav = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
-          domains: const [],
+          domains: UiDomainView.values,
           events: [
             EventView.connectionsChanged(),
             EventView.connectionUpdated(id: 'conn-b'),
@@ -1508,7 +1508,7 @@ void main() {
             return CommandResultView(
               stateSeq: BigInt.zero,
               changed: true,
-              domains: const [],
+              domains: UiDomainView.values,
               events: [EventView.remoteBrowseChanged()],
             );
           };
@@ -2007,7 +2007,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
-            domains: const [],
+            domains: UiDomainView.values,
             events: const [],
           ),
         );

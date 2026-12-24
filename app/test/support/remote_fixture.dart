@@ -54,8 +54,11 @@ VaultSummary remoteVault({
   canRevealInFileManager: false,
 );
 
-CommandResultView remoteEvents(List<EventView> events) =>
-    commandResult(changed: true, events: events);
+CommandResultView remoteEvents(List<EventView> events) => commandResult(
+  changed: true,
+  domains: const [UiDomainView.access],
+  events: events,
+);
 
 class RemoteFixture extends AccessFixture {
   List<ConnectionSummaryView> connections = [syntheticWebdav, syntheticDropbox];

@@ -456,7 +456,6 @@ pub fn autofill_web_passkey_create_view() -> Option<WebPasskeyCreateView> {
     core().web_passkey_create_view().map(Into::into)
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn autofill_confirm_web_passkey_create(input: PasskeyCreateConfirmInput) -> CommandResultView {
     dispatch_reply(core().confirm_web_passkey_create(input.into()))
 }

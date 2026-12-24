@@ -190,7 +190,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -544,7 +544,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -559,7 +559,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -615,7 +615,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );
@@ -657,7 +657,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
-        domains: const [],
+        domains: UiDomainView.values,
         events: const [],
       ),
     );

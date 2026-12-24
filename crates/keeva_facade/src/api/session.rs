@@ -38,7 +38,6 @@ pub fn create_vault_validated(
         .map_err(Into::into)
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn lock() -> CommandResultView {
     dispatch_reply(core().lock())
 }

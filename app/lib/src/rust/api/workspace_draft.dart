@@ -68,7 +68,7 @@ DraftView workspaceFillDraftPassword({
   candidateId: candidateId,
 );
 
-CommandResultView workspacePickDraftAttachment({
+Future<CommandResultView> workspacePickDraftAttachment({
   required String session,
   required String revision,
   required BigInt operation,
@@ -86,7 +86,7 @@ CommandResultView workspaceDecideDraftAttachment({
   replace: replace,
 );
 
-CommandResultView workspaceBeginDraftTotpPickImage({
+Future<CommandResultView> workspaceBeginDraftTotpPickImage({
   required String session,
   String? revision,
 }) =>
@@ -95,7 +95,7 @@ CommandResultView workspaceBeginDraftTotpPickImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpClipboardImage({
+Future<CommandResultView> workspaceBeginDraftTotpClipboardImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -104,7 +104,7 @@ CommandResultView workspaceBeginDraftTotpClipboardImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpScreenCapture({
+Future<CommandResultView> workspaceBeginDraftTotpScreenCapture({
   required String session,
   String? revision,
   int? displayId,
@@ -115,7 +115,7 @@ CommandResultView workspaceBeginDraftTotpScreenCapture({
       displayId: displayId,
     );
 
-CommandResultView workspaceBeginDraftTotpPhotoImage({
+Future<CommandResultView> workspaceBeginDraftTotpPhotoImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -124,7 +124,7 @@ CommandResultView workspaceBeginDraftTotpPhotoImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpCameraImage({
+Future<CommandResultView> workspaceBeginDraftTotpCameraImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api

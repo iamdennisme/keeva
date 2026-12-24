@@ -144,6 +144,7 @@ void main() {
     api.save = CloseReplyView.startSave(
       result: commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [
           EventView.save(
             event: SaveEventView.saved(
@@ -199,6 +200,7 @@ void main() {
     pendingSave.complete(
       commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [EventView.closeSaveSettled(requestId: 'close-id')],
       ),
     );
@@ -232,6 +234,7 @@ void main() {
     pendingSave.complete(
       commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [EventView.closeSaveSettled(requestId: 'close-id')],
       ),
     );

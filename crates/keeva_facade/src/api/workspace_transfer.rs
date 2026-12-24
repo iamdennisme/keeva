@@ -270,14 +270,12 @@ pub fn workspace_transfer_status(
     Ok(core().workspace_transfer_status(&session)?.into())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_import_pick_file(
     session: String,
 ) -> Result<CommandResultView, TransferApiErrorView> {
     Ok(dispatch_reply(core().workspace_import_pick_file(&session)?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_import_pick_key_file(
     session: String,
 ) -> Result<CommandResultView, TransferApiErrorView> {

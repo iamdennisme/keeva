@@ -213,7 +213,6 @@ pub enum DraftAttachmentStatusView {
     ReadFailed { error: FileErrorView },
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_pick_draft_attachment(
     session: String,
     revision: String,
@@ -297,7 +296,6 @@ fn totp_revision(reference: Option<&str>) -> Result<Option<Revision>, TotpSetupE
         .transpose()
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_pick_image(
     session: String,
     revision: Option<String>,
@@ -309,7 +307,6 @@ pub fn workspace_begin_draft_totp_pick_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_clipboard_image(
     session: String,
     revision: Option<String>,
@@ -321,7 +318,6 @@ pub fn workspace_begin_draft_totp_clipboard_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_screen_capture(
     session: String,
     revision: Option<String>,
@@ -335,7 +331,6 @@ pub fn workspace_begin_draft_totp_screen_capture(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_photo_image(
     session: String,
     revision: Option<String>,
@@ -347,7 +342,6 @@ pub fn workspace_begin_draft_totp_photo_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_camera_image(
     session: String,
     revision: Option<String>,

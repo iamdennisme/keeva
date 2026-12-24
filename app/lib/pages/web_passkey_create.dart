@@ -161,7 +161,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
   }
 
   Future<void> _act(
-    CommandResultView Function() action, {
+    FutureOr<CommandResultView> Function() action, {
     bool leave = false,
   }) async {
     if (_busy || _closed) return;
@@ -170,7 +170,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
       _inlineError = null;
     });
     try {
-      final reply = action();
+      final reply = await action();
       if (!leave) _reload();
       await widget.host.run(reply);
     } on PasskeySessionErrorView catch (error) {
