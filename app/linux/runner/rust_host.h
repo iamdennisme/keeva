@@ -68,9 +68,21 @@ class RustHost {
   void ExecuteStatusAction(const std::string& reference);
   void FileDropped(const std::string& handle);
   void SetUiAttached(const std::string& window_id, bool attached);
-  void BeginCloseCoordination(uint32_t kind, const std::vector<std::string>& secondary_ids);
+  void BeginCloseCoordination(uint32_t kind);
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
   void WakeNow();
+  bool LoadWindowBounds(
+      int32_t* x,
+      int32_t* y,
+      int32_t* width,
+      int32_t* height,
+      bool* maximized) const;
+  void SaveWindowBounds(
+      int32_t x,
+      int32_t y,
+      int32_t width,
+      int32_t height,
+      bool maximized);
   void CompleteOp(
       uint64_t op_id,
       uint32_t status,
@@ -91,6 +103,8 @@ class RustHost {
     decltype(&::keeva_host_begin_close_coordination) begin_close_coordination = nullptr;
     decltype(&::keeva_host_report_window_close_result) report_window_close_result = nullptr;
     decltype(&::keeva_host_wake_now) wake_now = nullptr;
+    decltype(&::keeva_host_load_window_bounds) load_window_bounds = nullptr;
+    decltype(&::keeva_host_save_window_bounds) save_window_bounds = nullptr;
     decltype(&::keeva_host_complete_op) complete_op = nullptr;
   };
 
@@ -158,15 +172,11 @@ class RustHost {
   static void CbSetStatusItem(void* user_data, const char* status_item_json);
   static void CbActivateWindow(void* user_data);
   static void CbHideWindow(void* user_data);
-  static void CbOpenSettingsWindow(void* user_data, const char* argument);
-  static void CbCloseSecondaryWindows(void* user_data);
   static void CbRequestApplicationTermination(void* user_data);
 
   static void CbPromptWindowClose(
       void* user_data, const char* request_id, const char* window_id, uint32_t scope);
-  static void CbHideSecondaryWindow(void* user_data, const char* window_id);
-  static void CbRestoreSecondaryWindows(void* user_data, const char* window_ids_json);
-  static void CbCompleteTermination(void* user_data, const char* close_window_ids_json);
+  static void CbCompleteTermination(void* user_data);
 
   void* dl_handle_ = nullptr;
   Symbols symbols_;

@@ -162,16 +162,27 @@ final class KeevaHostBridge {
     windowId.withCString { keeva_host_set_ui_attached($0, attached) }
   }
 
-  func beginCloseCoordination(kind: KeevaHostCloseKind, secondaryIds: [String]) {
+  func beginCloseCoordination(kind: KeevaHostCloseKind) {
     guard isInitialized else { return }
-    let json: String
-    if let data = KeevaHostCodec.encodeJSON(secondaryIds),
-       let text = String(data: data, encoding: .utf8) {
-      json = text
-    } else {
-      json = "[]"
+    keeva_host_begin_close_coordination(kind.rawValue)
+  }
+
+  func loadWindowBounds() -> MainWindowBounds? {
+    guard isInitialized else { return nil }
+    var x: Int32 = 0
+    var y: Int32 = 0
+    var width: Int32 = 0
+    var height: Int32 = 0
+    var maximized = false
+    guard keeva_host_load_window_bounds(&x, &y, &width, &height, &maximized) else {
+      return nil
     }
-    json.withCString { keeva_host_begin_close_coordination(kind.rawValue, $0) }
+    return MainWindowBounds(x: x, y: y, width: width, height: height, maximized: maximized)
+  }
+
+  func saveWindowBounds(_ bounds: MainWindowBounds) {
+    guard isInitialized else { return }
+    keeva_host_save_window_bounds(bounds.x, bounds.y, bounds.width, bounds.height, bounds.maximized)
   }
 
   func reportWindowCloseResult(requestId: String, approved: Bool) {
@@ -225,12 +236,8 @@ final class KeevaHostBridge {
       set_status_item: keevaSetStatusItem,
       activate_window: keevaActivateWindow,
       hide_window: keevaHideWindow,
-      open_settings_window: keevaOpenSettingsWindow,
-      close_secondary_windows: keevaCloseSecondaryWindows,
       request_application_termination: keevaRequestApplicationTermination,
       prompt_window_close: keevaPromptWindowClose,
-      hide_secondary_window: keevaHideSecondaryWindow,
-      restore_secondary_windows: keevaRestoreSecondaryWindows,
       complete_termination: keevaCompleteTermination
     )
   }
@@ -764,23 +771,6 @@ final class KeevaHostBridge {
     }
   }
 
-  fileprivate func handleOpenSettingsWindow(argument: String?) {
-    onMain {
-      ChildWindows.open(
-        main: "settingsMain",
-        id: "settings",
-        title: "",
-        argument: argument
-      ) { _ in }
-    }
-  }
-
-  fileprivate func handleCloseSecondaryWindows() {
-    onMain {
-      ChildWindows.closeAllOpenWindows()
-    }
-  }
-
   fileprivate func handleRequestApplicationTermination() {
     onMain { [weak self] in
       self?.appDelegate?.requestApplicationTermination(NSApp)
@@ -805,23 +795,9 @@ final class KeevaHostBridge {
     }
   }
 
-  fileprivate func handleHideSecondaryWindow(windowId: String) {
+  fileprivate func handleCompleteTermination() {
     onMain { [weak self] in
-      self?.appDelegate?.hideSecondaryWindow(windowId)
-    }
-  }
-
-  fileprivate func handleRestoreSecondaryWindows(windowIdsJSON: String) {
-    guard let ids = KeevaHostCodec.decodeStringArray(from: windowIdsJSON) else { return }
-    onMain { [weak self] in
-      self?.appDelegate?.restoreSecondaryWindows(ids)
-    }
-  }
-
-  fileprivate func handleCompleteTermination(closeWindowIdsJSON: String) {
-    let ids = KeevaHostCodec.decodeStringArray(from: closeWindowIdsJSON) ?? []
-    onMain { [weak self] in
-      self?.appDelegate?.completeTermination(closeWindowIds: ids)
+      self?.appDelegate?.completeTermination()
     }
   }
 }
@@ -1117,19 +1093,6 @@ private func keevaHideWindow(_ userData: UnsafeMutableRawPointer?) {
   bridge.handleHideWindow()
 }
 
-private func keevaOpenSettingsWindow(
-  _ userData: UnsafeMutableRawPointer?,
-  _ argument: UnsafePointer<CChar>?
-) {
-  guard let bridge = bridgeFromUserData(userData) else { return }
-  bridge.handleOpenSettingsWindow(argument: optionalCString(argument))
-}
-
-private func keevaCloseSecondaryWindows(_ userData: UnsafeMutableRawPointer?) {
-  guard let bridge = bridgeFromUserData(userData) else { return }
-  bridge.handleCloseSecondaryWindows()
-}
-
 private func keevaRequestApplicationTermination(_ userData: UnsafeMutableRawPointer?) {
   guard let bridge = bridgeFromUserData(userData) else { return }
   bridge.handleRequestApplicationTermination()
@@ -1149,26 +1112,7 @@ private func keevaPromptWindowClose(
   )
 }
 
-private func keevaHideSecondaryWindow(
-  _ userData: UnsafeMutableRawPointer?,
-  _ windowId: UnsafePointer<CChar>?
-) {
+private func keevaCompleteTermination(_ userData: UnsafeMutableRawPointer?) {
   guard let bridge = bridgeFromUserData(userData) else { return }
-  bridge.handleHideSecondaryWindow(windowId: cString(windowId))
-}
-
-private func keevaRestoreSecondaryWindows(
-  _ userData: UnsafeMutableRawPointer?,
-  _ windowIdsJSON: UnsafePointer<CChar>?
-) {
-  guard let bridge = bridgeFromUserData(userData) else { return }
-  bridge.handleRestoreSecondaryWindows(windowIdsJSON: cString(windowIdsJSON))
-}
-
-private func keevaCompleteTermination(
-  _ userData: UnsafeMutableRawPointer?,
-  _ closeWindowIdsJSON: UnsafePointer<CChar>?
-) {
-  guard let bridge = bridgeFromUserData(userData) else { return }
-  bridge.handleCompleteTermination(closeWindowIdsJSON: cString(closeWindowIdsJSON))
+  bridge.handleCompleteTermination()
 }

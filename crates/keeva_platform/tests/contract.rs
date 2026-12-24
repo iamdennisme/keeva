@@ -154,10 +154,6 @@ fn status_and_window_effects_update_host_state() {
     assert!(!host.termination_requested());
     execute_effect(&host, Effect::SetStatusItem { item: None });
     assert!(host.status_item().is_none());
-    host.open_settings_window(Some("autofill"));
-    assert_eq!(host.settings_opened(), vec![Some("autofill".into())]);
-    host.close_secondary_windows();
-    assert_eq!(host.secondary_closed(), 1);
 }
 
 #[test]
@@ -278,11 +274,7 @@ fn capability_inventory_matches_effects() {
         .map(|e| e.capability_name().unwrap())
         .collect();
     assert_eq!(dispatched.len(), native_effects.len());
-    let non_effect_caps = [
-        "applicationSupportDirectory",
-        "openSettingsWindow",
-        "closeSecondaryWindows",
-    ];
+    let non_effect_caps = ["applicationSupportDirectory"];
     assert_eq!(
         dispatched,
         declared
@@ -459,7 +451,6 @@ fn ui_channel_methods_match_across_desktop_hosts_and_dart() {
     assert!(linux_cc.contains("\"keeva/ui\""));
 
     let expected: BTreeSet<String> = [
-        "openWindow",
         "closeWindow",
         "activateWindow",
         "windowInsets",
@@ -1392,11 +1383,10 @@ fn android_platform_jni_methods_match_kotlin_host() {
 }
 
 #[test]
-fn close_scope_distinguishes_window_process_and_secondary_window() {
+fn close_scope_distinguishes_window_and_process() {
     let scopes = [
         (CloseScope::Window, "Window"),
         (CloseScope::Process, "Process"),
-        (CloseScope::SecondaryWindow, "SecondaryWindow"),
     ];
     let distinct: BTreeSet<_> = scopes.iter().map(|(_, name)| *name).collect();
     assert_eq!(distinct.len(), scopes.len());

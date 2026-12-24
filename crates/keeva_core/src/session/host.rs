@@ -252,7 +252,6 @@ impl Core {
     pub fn begin_close_coordination(
         &self,
         kind: close::CloseCoordinationKind,
-        open_secondary_ids: Vec<String>,
     ) -> close::CloseCoordinationStep {
         self.with(|state| {
             if state.access.stopped {
@@ -263,7 +262,7 @@ impl Core {
             state
                 .close
                 .termination
-                .begin_close_coordination(kind, open_secondary_ids, now_ms)
+                .begin_close_coordination(kind, now_ms)
         })
     }
 

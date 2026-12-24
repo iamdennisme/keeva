@@ -134,25 +134,24 @@ void OnDrainMethodReply(GObject* source, GAsyncResult* res, gpointer user_data) 
   }
 }
 
-struct SecondaryDrainTimerContext {
+struct WindowDrainTimerContext {
   std::shared_ptr<ChannelCallbackState> state;
   PlatformChannel* owner = nullptr;
-  std::string window_id;
   std::shared_ptr<bool> settled;
 };
 
-gboolean OnSecondaryDrainTimeout(gpointer user_data) {
-  auto* ctx = static_cast<SecondaryDrainTimerContext*>(user_data);
+gboolean OnWindowDrainTimeout(gpointer user_data) {
+  auto* ctx = static_cast<WindowDrainTimerContext*>(user_data);
   if (ctx != nullptr && ctx->settled && !(*ctx->settled) && IsCallbackAlive(ctx->state) &&
       ctx->owner != nullptr) {
     *ctx->settled = true;
-    ctx->owner->CancelSecondaryWindowDrain(ctx->window_id);
+    ctx->owner->CancelWindowDrain(/*remove_timer=*/false);
   }
   return G_SOURCE_REMOVE;
 }
 
-void DestroySecondaryDrainTimer(gpointer user_data) {
-  delete static_cast<SecondaryDrainTimerContext*>(user_data);
+void DestroyWindowDrainTimer(gpointer user_data) {
+  delete static_cast<WindowDrainTimerContext*>(user_data);
 }
 
 }  // namespace
@@ -179,15 +178,15 @@ PlatformChannel::~PlatformChannel() {
 }
 
 void PlatformChannel::Shutdown() {
-  for (auto& [_, drain] : secondary_drains_) {
-    if (drain.timer_id != 0) {
-      g_source_remove(drain.timer_id);
+  if (pending_drain_.has_value()) {
+    if (pending_drain_->timer_id != 0) {
+      g_source_remove(pending_drain_->timer_id);
     }
-    if (drain.settled) {
-      *drain.settled = true;
+    if (pending_drain_->settled) {
+      *pending_drain_->settled = true;
     }
+    pending_drain_.reset();
   }
-  secondary_drains_.clear();
 
   {
     std::lock_guard<std::mutex> lock(callback_state_->mutex);
@@ -237,11 +236,6 @@ FlMethodErrorResponse* PlatformChannel::OnEventListen(
   }
   self->event_listening_ = true;
   self->NotifyUiAttached(true);
-  std::vector<std::pair<std::string, std::string>> pending;
-  pending.swap(self->pending_window_arguments_);
-  for (const auto& [window_id, argument] : pending) {
-    self->DeliverWindowArgument(window_id, argument);
-  }
   return nullptr;
 }
 
@@ -284,17 +278,6 @@ void PlatformChannel::EmitWindowInsetsChanged(
   EmitEventMap("windowInsetsChanged", map);
 }
 
-void PlatformChannel::DeliverWindowArgument(std::string window_id, std::string argument) {
-  if (!event_listening_) {
-    pending_window_arguments_.emplace_back(std::move(window_id), std::move(argument));
-    return;
-  }
-  FlValue* map = fl_value_new_map();
-  fl_value_set_string_take(map, "windowId", fl_value_new_string(window_id.c_str()));
-  fl_value_set_string_take(map, "argument", fl_value_new_string(argument.c_str()));
-  EmitEventMap("windowArgument", map);
-}
-
 void PlatformChannel::EmitFileDropped(const std::string& handle) {
   FlValue* map = fl_value_new_map();
   fl_value_set_string_take(map, "handle", fl_value_new_string(handle.c_str()));
@@ -322,41 +305,40 @@ void PlatformChannel::InvokeRequestClose(
   fl_value_unref(args);
 }
 
-void PlatformChannel::BeginSecondaryWindowDrain(
+void PlatformChannel::BeginWindowDrain(
     const std::string& window_id, std::function<void()> finish) {
-  CancelSecondaryWindowDrain(window_id);
+  CancelWindowDrain(/*remove_timer=*/true);
   if (methods_ == nullptr) {
     if (finish) finish();
     return;
   }
   auto settled = std::make_shared<bool>(false);
-  SecondaryDrain drain;
+  WindowDrain drain;
   drain.settled = settled;
   drain.complete = std::move(finish);
-  auto* timer_ctx = new SecondaryDrainTimerContext{callback_state_, this, window_id, settled};
+  auto* timer_ctx = new WindowDrainTimerContext{callback_state_, this, settled};
   drain.timer_id = g_timeout_add_full(
-      G_PRIORITY_DEFAULT, kDrainTimeoutMs, OnSecondaryDrainTimeout, timer_ctx, DestroySecondaryDrainTimer);
-  secondary_drains_.emplace(window_id, std::move(drain));
+      G_PRIORITY_DEFAULT, kDrainTimeoutMs, OnWindowDrainTimeout, timer_ctx, DestroyWindowDrainTimer);
+  pending_drain_ = std::move(drain);
 
   FlValue* args = fl_value_new_map();
   fl_value_set_string_take(args, "windowId", fl_value_new_string(window_id.c_str()));
   auto* ctx = new DrainReplyContext{
       callback_state_,
       settled,
-      [this, window_id]() { CancelSecondaryWindowDrain(window_id); }};
+      [this]() { CancelWindowDrain(/*remove_timer=*/true); }};
   fl_method_channel_invoke_method(
       methods_, "windowWillClose", args, nullptr, OnDrainMethodReply, ctx);
   fl_value_unref(args);
 }
 
-void PlatformChannel::CancelSecondaryWindowDrain(const std::string& window_id) {
-  auto it = secondary_drains_.find(window_id);
-  if (it == secondary_drains_.end()) {
+void PlatformChannel::CancelWindowDrain(bool remove_timer) {
+  if (!pending_drain_.has_value()) {
     return;
   }
-  SecondaryDrain drain = std::move(it->second);
-  secondary_drains_.erase(it);
-  if (drain.timer_id != 0) {
+  WindowDrain drain = std::move(*pending_drain_);
+  pending_drain_.reset();
+  if (remove_timer && drain.timer_id != 0) {
     g_source_remove(drain.timer_id);
   }
   if (drain.settled) {
@@ -369,82 +351,34 @@ void PlatformChannel::CancelSecondaryWindowDrain(const std::string& window_id) {
 
 void PlatformChannel::DispatchMethod(
     const std::string& method, FlValue* args, FlMethodCall* call) {
-  if (method == "openWindow") {
-    auto* wm = host_ ? host_->GetWindowManager() : nullptr;
-    auto id = GetStringArg(args, "id");
-    if (wm == nullptr || !id.has_value() || id->empty()) {
-      RespondErrorCode(call, "unsupported");
-      return;
-    }
-    OpenWindowSpec spec;
-    spec.id = *id;
-    spec.title = GetStringArg(args, "title");
-    spec.argument = GetStringArg(args, "argument");
-    spec.initial_width = GetDoubleArg(args, "initialWidth");
-    spec.initial_height = GetDoubleArg(args, "initialHeight");
-    spec.min_width = GetDoubleArg(args, "minWidth");
-    spec.min_height = GetDoubleArg(args, "minHeight");
-    if (auto bg = GetIntArg(args, "backgroundArgb")) {
-      spec.background_argb = static_cast<uint32_t>(*bg);
-    }
-    g_object_ref(call);
-    wm->OpenSecondaryWindow(
-        std::move(spec),
-        [call](std::optional<int64_t> view_id, std::optional<std::string> err) {
-          if (err.has_value() || !view_id.has_value()) {
-            RespondErrorCode(call, err.value_or("failed").c_str());
-          } else {
-            RespondSuccess(call, fl_value_new_int(*view_id));
-          }
-          g_object_unref(call);
-        });
-  } else if (method == "closeWindow") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
+  if (method == "closeWindow") {
     auto* wm = host_ ? host_->GetWindowManager() : nullptr;
     if (wm != nullptr) {
-      if (window_id == "main") {
-        wm->BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
-      } else {
-        wm->RequestSecondaryClose(window_id);
-      }
+      wm->BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
     }
     RespondSuccess(call, nullptr);
   } else if (method == "activateWindow") {
     if (host_ != nullptr) host_->ActivateMainWindow();
     RespondSuccess(call, nullptr);
   } else if (method == "windowInsets") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
     WindowChromeInsets insets;
-    if (window_id != "main" && host_ != nullptr && host_->GetWindowManager() != nullptr) {
-      if (auto sec = host_->GetWindowManager()->GetSecondaryChromeInsets(window_id)) {
-        insets = *sec;
-      }
-    } else if (host_ != nullptr) {
+    if (host_ != nullptr) {
       insets = host_->GetWindowChromeInsets();
     }
     RespondSuccess(call, EncodeWindowInsets(insets));
   } else if (method == "startWindowDrag") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
-    if (window_id != "main" && host_ != nullptr && host_->GetWindowManager() != nullptr) {
-      host_->GetWindowManager()->StartSecondaryWindowDrag(window_id);
-    } else if (host_ != nullptr) {
+    if (host_ != nullptr) {
       host_->StartWindowDrag();
     }
     RespondSuccess(call, nullptr);
   } else if (method == "performTitlebarDoubleClick") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
-    if (window_id != "main" && host_ != nullptr && host_->GetWindowManager() != nullptr) {
-      host_->GetWindowManager()->PerformSecondaryTitlebarDoubleClick(window_id);
-    } else if (host_ != nullptr) {
+    if (host_ != nullptr) {
       host_->PerformTitlebarDoubleClick();
     }
     RespondSuccess(call, nullptr);
   } else if (method == "performWindowControl") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
     auto action = GetStringArg(args, "action").value_or("");
-    if (window_id != "main" && host_ != nullptr && host_->GetWindowManager() != nullptr) {
-      host_->GetWindowManager()->PerformSecondaryWindowControl(window_id, action);
-    } else if (host_ != nullptr) {
+    if (host_ != nullptr) {
       host_->PerformWindowControl(action);
     }
     RespondSuccess(call, nullptr);
@@ -453,16 +387,13 @@ void PlatformChannel::DispatchMethod(
   } else if (method == "setMenuItems") {
     RespondErrorCode(call, "unsupported");
   } else if (method == "setWindowPresentation") {
-    auto window_id = GetStringArg(args, "windowId").value_or(default_window_id_);
     auto title = GetStringArg(args, "title");
     auto min_w = GetDoubleArg(args, "minWidth");
     auto min_h = GetDoubleArg(args, "minHeight");
     auto bg_raw = GetIntArg(args, "backgroundArgb");
     std::optional<uint32_t> bg =
         bg_raw.has_value() ? std::optional<uint32_t>(static_cast<uint32_t>(*bg_raw)) : std::nullopt;
-    if (window_id != "main" && host_ != nullptr && host_->GetWindowManager() != nullptr) {
-      host_->GetWindowManager()->ApplySecondaryPresentation(window_id, title, min_w, min_h, bg);
-    } else if (host_ != nullptr) {
+    if (host_ != nullptr) {
       host_->ApplyWindowPresentation(title, min_w, min_h, bg);
     }
     RespondSuccess(call, nullptr);

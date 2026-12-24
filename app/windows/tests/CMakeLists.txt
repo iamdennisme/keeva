@@ -8,7 +8,6 @@ add_executable(keeva_windows_tests
   "../runner/utils.cpp"
   "../runner/file_store.cpp"
   "../runner/clipboard_store.cpp"
-  "../runner/held_windows.cpp"
   "../native_messaging_host/local_ipc_transport.cpp"
   "../runner/screen_capture.cpp"
   "../runner/secure_store.cpp"

@@ -5682,7 +5682,6 @@ impl SseDecode for crate::api::close::CloseScopeView {
         return match inner {
             0 => crate::api::close::CloseScopeView::Window,
             1 => crate::api::close::CloseScopeView::Process,
-            2 => crate::api::close::CloseScopeView::SecondaryWindow,
             _ => unreachable!("Invalid variant for CloseScopeView: {}", inner),
         };
     }
@@ -9404,6 +9403,7 @@ impl SseDecode for crate::api::ui::UiLaunchIntentView {
         return match inner {
             0 => crate::api::ui::UiLaunchIntentView::OpenMain,
             1 => crate::api::ui::UiLaunchIntentView::OpenGenerator,
+            2 => crate::api::ui::UiLaunchIntentView::OpenSettings,
             _ => unreachable!("Invalid variant for UiLaunchIntentView: {}", inner),
         };
     }
@@ -11072,7 +11072,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::close::CloseScopeView {
         match self {
             Self::Window => 0.into_dart(),
             Self::Process => 1.into_dart(),
-            Self::SecondaryWindow => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -14578,6 +14577,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ui::UiLaunchIntentView {
         match self {
             Self::OpenMain => 0.into_dart(),
             Self::OpenGenerator => 1.into_dart(),
+            Self::OpenSettings => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -15637,7 +15637,6 @@ impl SseEncode for crate::api::close::CloseScopeView {
             match self {
                 crate::api::close::CloseScopeView::Window => 0,
                 crate::api::close::CloseScopeView::Process => 1,
-                crate::api::close::CloseScopeView::SecondaryWindow => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -18871,6 +18870,7 @@ impl SseEncode for crate::api::ui::UiLaunchIntentView {
             match self {
                 crate::api::ui::UiLaunchIntentView::OpenMain => 0,
                 crate::api::ui::UiLaunchIntentView::OpenGenerator => 1,
+                crate::api::ui::UiLaunchIntentView::OpenSettings => 2,
                 _ => {
                     unimplemented!("");
                 }

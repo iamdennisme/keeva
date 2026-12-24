@@ -363,8 +363,6 @@ KModalRoute<CloseDecisionView> closeConfirmationRoute(
   final (title, action, discard) = switch ((scope, canSave)) {
     (CloseScopeView.window, true) => ('关闭窗口前保存修改？', '保存并关闭', '放弃并关闭'),
     (CloseScopeView.window, false) => ('放弃修改并关闭窗口？', '放弃并关闭', '放弃并关闭'),
-    (CloseScopeView.secondaryWindow, true) => ('关闭前保存修改？', '保存并关闭', '放弃并关闭'),
-    (CloseScopeView.secondaryWindow, false) => ('放弃修改并关闭？', '放弃并关闭', '放弃并关闭'),
     (CloseScopeView.process, true) => ('退出应用前保存修改？', '保存并退出', '放弃并退出'),
     (CloseScopeView.process, false) => ('放弃修改并退出应用？', '放弃并退出', '放弃并退出'),
   };

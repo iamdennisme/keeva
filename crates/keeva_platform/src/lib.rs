@@ -45,8 +45,6 @@ pub const CAPABILITIES: &[&str] = &[
     "setStatusItem",
     "activateWindow",
     "hideWindow",
-    "openSettingsWindow",
-    "closeSecondaryWindows",
     "requestApplicationTermination",
     "openURL",
     "openWebAuth",

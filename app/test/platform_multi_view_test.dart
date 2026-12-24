@@ -26,25 +26,19 @@ void main() {
       );
     });
     const main = PlatformChannel();
-    final settings = main.forWindow('settings');
-    expect(await main.openWindow('settingsMain', 'settings'), 100);
+    final scoped = main.forWindow('autofill');
     await main.closeWindow();
     expect(calls.last.arguments, isNull);
-    await settings.closeWindow();
-    await settings.probeWindowInsets();
-    await settings.startWindowDrag();
-    await settings.performTitlebarDoubleClick();
-    await settings.performWindowControl('maximize');
-    await settings.setWindowPresentation(title: 'Synthetic settings');
-    for (final call in calls.skip(2)) {
-      expect((call.arguments as Map)['windowId'], 'settings');
+    await scoped.closeWindow();
+    await scoped.probeWindowInsets();
+    await scoped.startWindowDrag();
+    await scoped.performTitlebarDoubleClick();
+    await scoped.performWindowControl('maximize');
+    await scoped.setWindowPresentation(title: 'Synthetic view');
+    for (final call in calls.skip(1)) {
+      expect((call.arguments as Map)['windowId'], 'autofill');
     }
     expect((calls[calls.length - 2].arguments as Map)['action'], 'maximize');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      methods,
-      (_) async => null,
-    );
-    expect(await main.openWindow('settingsMain', 'settings'), isNull);
   });
 
   testWidgets('scoped streams filter one shared event subscription', (
@@ -62,16 +56,12 @@ void main() {
       ),
     );
     const main = PlatformChannel();
-    final settings = main.forWindow('settings');
-    final mainArguments = <String>[];
-    final settingsArguments = <String>[];
+    final autofill = main.forWindow('autofill');
     final mainInsets = <WindowInsets>[];
-    final settingsInsets = <WindowInsets>[];
+    final autofillInsets = <WindowInsets>[];
     final subscriptions = <StreamSubscription<Object?>>[
-      main.windowArguments().listen(mainArguments.add),
-      settings.windowArguments().listen(settingsArguments.add),
       main.windowInsetsChanges().listen(mainInsets.add),
-      settings.windowInsetsChanges().listen(settingsInsets.add),
+      autofill.windowInsetsChanges().listen(autofillInsets.add),
     ];
     addTearDown(() async {
       for (final subscription in subscriptions) {
@@ -84,13 +74,7 @@ void main() {
     });
     await tester.pump();
     expect(listens, 1);
-    sink.success({'event': 'windowArgument', 'argument': 'main'});
-    sink.success({
-      'event': 'windowArgument',
-      'windowId': 'settings',
-      'argument': 'secondary',
-    });
-    for (final target in ['main', 'settings', 'other']) {
+    for (final target in ['main', 'autofill', 'other']) {
       sink.success({
         'event': 'windowInsetsChanged',
         'windowId': target,
@@ -98,16 +82,14 @@ void main() {
       });
     }
     await tester.pump();
-    expect(mainArguments, ['main']);
-    expect(settingsArguments, ['secondary']);
     expect(mainInsets, hasLength(1));
-    expect(settingsInsets, hasLength(1));
+    expect(autofillInsets, hasLength(1));
   });
 
   testWidgets('close handler routes requestClose and windowWillClose', (
     tester,
   ) async {
-    const channel = PlatformChannel(windowId: 'settings');
+    const channel = PlatformChannel(windowId: 'main');
     final routed = <String>[];
     channel.setCloseHandler(
       onRequestClose: (id, scope) async {
@@ -121,17 +103,15 @@ void main() {
     );
     expect(
       await dispatchWindowCall(tester, 'requestClose', {
-        'id': 'S',
-        'scope': 'secondaryWindow',
+        'id': 'M',
+        'scope': 'window',
       }),
       isTrue,
     );
     expect(
-      await dispatchWindowCall(tester, 'windowWillClose', {
-        'windowId': 'settings',
-      }),
+      await dispatchWindowCall(tester, 'windowWillClose', {'windowId': 'main'}),
       isTrue,
     );
-    expect(routed, ['request:S:secondaryWindow', 'willClose:settings']);
+    expect(routed, ['request:M:window', 'willClose:main']);
   });
 }

@@ -15,7 +15,6 @@ add_executable(keeva_linux_tests
   "../native_messaging_host/local_ipc_transport.cc"
   "../runner/clipboard_store.cc"
   "../runner/file_store.cc"
-  "../runner/held_windows.cc"
   "../runner/screen_capture.cc"
   "../runner/secure_store.cc"
   "../runner/theme_policy.cc"

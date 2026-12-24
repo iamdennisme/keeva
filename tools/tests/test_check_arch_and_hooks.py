@@ -423,7 +423,7 @@ class CheckArchTest(unittest.TestCase):
                 'app/lib/platform/platform_channel.dart',
                 (
                     "// _methods.invokeMethod('ignoredMethod');\n"
-                    "await _methods.invokeMethod<void>('openWindow');\n"
+                    "await _methods.invokeMethod<void>('closeWindow');\n"
                     "await _methods.invokeMapMethod<String, Object?>('windowInsets');\n"
                 ),
             )
@@ -459,7 +459,7 @@ class CheckArchTest(unittest.TestCase):
             _write(
                 tmp,
                 'app/lib/platform/platform_channel.dart',
-                "await _methods.invokeMethod<void>('openWindow');\n",
+                "await _methods.invokeMethod<void>('closeWindow');\n",
             )
             _write(
                 tmp,
@@ -587,7 +587,7 @@ class CheckArchTest(unittest.TestCase):
                 'crates/keeva_facade/include/keeva_host.h',
                 'typedef struct KeevaPlatformVTable {\n  void (*read_file)(void *user_data);\n} KeevaPlatformVTable;\n',
             )
-            _write(tmp, 'app/lib/platform/platform_channel.dart', "await channel.invokeMethod<void>('openWindow');\n")
+            _write(tmp, 'app/lib/platform/platform_channel.dart', "await channel.invokeMethod<void>('closeWindow');\n")
             self.assertEqual(check_arch.check_inventory(tmp), [])
             self.assertEqual(check_arch.check_docs(tmp), [])
 

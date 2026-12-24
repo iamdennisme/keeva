@@ -8,7 +8,6 @@ import 'package:flutter/services.dart'
         LogicalKeyboardKey,
         MethodCall,
         MethodChannel,
-        MissingPluginException,
         PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
@@ -45,7 +44,7 @@ void main() {
   Future<void> setupMenu(
     WidgetTester t, {
     TargetPlatform platform = TargetPlatform.macOS,
-    bool windowUnavailable = false,
+    bool savePanelOpen = false,
     Completer<void>? savePanel,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
@@ -54,9 +53,6 @@ void main() {
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
       calls.add(call);
-      if (windowUnavailable && call.method == 'openWindow') {
-        throw MissingPluginException();
-      }
       if (call.method == 'setMenuItems') reports.add(call.arguments as Map);
       if (call.method == 'pickSaveFile') {
         await savePanel?.future;
@@ -142,24 +138,9 @@ void main() {
       },
     ]);
     expect(api.menuExecutions.map((e) => e.reference), ['R-41', 'R-16']);
-    final window = {
-      'main': 'settingsMain',
-      'id': 'settings',
-      'title': '设置',
-      'initialWidth': KWindow.settingsWidth,
-      'initialHeight': KWindow.settingsHeight,
-      'minWidth': KWindow.settingsMinWidth,
-      'minHeight': KWindow.settingsMinHeight,
-      'backgroundArgb': KColors.light.surface.toARGB32(),
-    };
-    expect(
-      calls.where((c) => c.method == 'openWindow').map((c) => c.arguments),
-      [
-        window,
-        window,
-        {...window, 'argument': 'vault-general'},
-      ],
-    );
+    expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    expect(find.byKey(const Key('library-settings-recycle')), findsOneWidget);
   });
 
   testWidgets('排序菜单不阻塞设置，设置命令先关闭浮层', (t) async {
@@ -186,35 +167,31 @@ void main() {
     expect(menu.isOpen, isTrue);
     await select(t, 'R-settings');
     expect(menu.isOpen, isFalse);
-    expect(calls.where((c) => c.method == 'openWindow').single.arguments, {
-      'main': 'settingsMain',
-      'id': 'settings',
-      'title': '设置',
-      'initialWidth': KWindow.settingsWidth,
-      'initialHeight': KWindow.settingsHeight,
-      'minWidth': KWindow.settingsMinWidth,
-      'minHeight': KWindow.settingsMinHeight,
-      'backgroundArgb': KColors.light.surface.toARGB32(),
-    });
+    expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
+    expect(find.byType(AppSettingsPage), findsOneWidget);
   });
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
-    testWidgets('$platform 保留工作区设置入口', (t) async {
+    testWidgets('$platform 在主窗口内打开设置', (t) async {
       await setupMenu(t, platform: platform);
       await tapWorkspace(t, 'workspace-settings');
-      expect(calls.where((c) => c.method == 'openWindow'), hasLength(1));
-      expect(find.byType(AppSettingsPage), findsNothing);
-      expect(workspaceKey('entry-synthetic'), findsOneWidget);
+      expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
+      expect(find.byType(AppSettingsPage), findsOneWidget);
+      expect(workspaceKey('settings-return'), findsOneWidget);
       expect(api.menuContexts, isNotEmpty);
       expect(reports, isEmpty);
     });
   }
 
-  testWidgets('桌面窗口端口缺失时报告失败，保留工作区', (t) async {
-    await setupMenu(t, platform: TargetPlatform.macOS, windowUnavailable: true);
+  testWidgets('桌面锁定时移除当前设置页', (t) async {
+    await setupMenu(t, platform: TargetPlatform.macOS);
+    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await tapWorkspace(t, 'workspace-settings');
-    expect(find.text('当前系统暂不支持设置窗口'), findsOneWidget);
-    expect(workspaceKey('entry-synthetic').hitTestable(), findsOneWidget);
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    await host.run(api.crateApiSessionLock());
+    await t.pumpAndSettle();
+    expect(find.byType(AppSettingsPage), findsNothing);
+    expect(workspaceKey('password'), findsOneWidget);
   });
 
   testWidgets('隐藏的 macOS 窗口收到锁定后立即排帧', (t) async {

@@ -19,13 +19,12 @@ void main() {
 
   group('keeva/ui method channel', () {
     test(
-      'invokes all 10 Dart-to-Native methods with expected arguments',
+      'invokes all 9 Dart-to-Native methods with expected arguments',
       () async {
         final calls = <MethodCall>[];
         messenger.setMockMethodCallHandler(uiChannel, (call) async {
           calls.add(call);
           return switch (call.method) {
-            'openWindow' => 7,
             'windowInsets' => {
               'topInset': 28.0,
               'extendsIntoTitlebar': true,
@@ -39,48 +38,32 @@ void main() {
         });
 
         const main = PlatformChannel();
-        final settings = main.forWindow('settings');
 
-        expect(
-          await main.openWindow(
-            'settingsMain',
-            'settings',
-            title: '设置',
-            argument: 'vault-general',
-            initialWidth: 720,
-            initialHeight: 540,
-            minWidth: 640,
-            minHeight: 480,
-            backgroundArgb: 0xFF112233,
-          ),
-          7,
-        );
-        await settings.closeWindow();
+        await main.closeWindow();
         await main.activateWindow();
-        final insets = await settings.probeWindowInsets();
+        final insets = await main.probeWindowInsets();
         expect(insets?.topInset, 28.0);
         expect(insets?.extendsIntoTitlebar, isTrue);
         expect(insets?.controlRects, [const Rect.fromLTWH(12, 6, 54, 16)]);
-        await settings.startWindowDrag();
-        await settings.performTitlebarDoubleClick();
-        await settings.performWindowControl('maximize');
+        await main.startWindowDrag();
+        await main.performTitlebarDoubleClick();
+        await main.performWindowControl('maximize');
         await main.setSecureInputActive(true);
         await main.setMenuItems(
           {'save': true, 'lock': false},
           references: {'save': 'ref-save'},
           visibility: {'lock': false},
         );
-        await settings.setWindowPresentation(
-          title: '设置',
-          initialWidth: 720,
-          initialHeight: 540,
-          minWidth: 640,
-          minHeight: 480,
+        await main.setWindowPresentation(
+          title: 'Keeva',
+          initialWidth: 1120,
+          initialHeight: 720,
+          minWidth: 720,
+          minHeight: 540,
           backgroundArgb: 0xFF112233,
         );
 
         expect(calls.map((c) => c.method).toList(), [
-          'openWindow',
           'closeWindow',
           'activateWindow',
           'windowInsets',
@@ -91,14 +74,11 @@ void main() {
           'setMenuItems',
           'setWindowPresentation',
         ]);
-        expect(calls[1].arguments, {'windowId': 'settings'});
-        expect(calls[3].arguments, {'windowId': 'settings'});
-        expect(calls[6].arguments, {
-          'windowId': 'settings',
-          'action': 'maximize',
-        });
-        expect(calls[7].arguments, {'active': true});
-        expect(calls[8].arguments, {
+        expect(calls[0].arguments, isNull);
+        expect(calls[2].arguments, isNull);
+        expect(calls[5].arguments, {'action': 'maximize'});
+        expect(calls[6].arguments, {'active': true});
+        expect(calls[7].arguments, {
           'items': [
             {
               'id': 'save',
@@ -166,70 +146,59 @@ void main() {
   });
 
   group('keeva/ui/events stream', () {
-    test('demultiplexes all 4 event types and filters by windowId', () async {
-      MockStreamHandlerEventSink? sink;
-      messenger.setMockStreamHandler(
-        uiEvents,
-        MockStreamHandler.inline(
-          onListen: (_, eventSink) => sink = eventSink,
-          onCancel: (_) => sink = null,
-        ),
-      );
+    test(
+      'demultiplexes all 3 event types and filters insets by windowId',
+      () async {
+        MockStreamHandlerEventSink? sink;
+        messenger.setMockStreamHandler(
+          uiEvents,
+          MockStreamHandler.inline(
+            onListen: (_, eventSink) => sink = eventSink,
+            onCancel: (_) => sink = null,
+          ),
+        );
 
-      const main = PlatformChannel();
-      final settings = main.forWindow('settings');
-      final insets = <WindowInsets>[];
-      final args = <String>[];
-      final menus = <String>[];
-      final drops = <String>[];
+        const main = PlatformChannel();
+        final insets = <WindowInsets>[];
+        final menus = <String>[];
+        final drops = <String>[];
 
-      final subs = <StreamSubscription<Object?>>[
-        settings.windowInsetsChanges().listen(insets.add),
-        settings.windowArguments().listen(args.add),
-        main.menuSelections().listen(menus.add),
-        main.fileDrops().listen((d) => drops.add(d.handle)),
-      ];
-      addTearDown(() async {
-        for (final sub in subs) {
-          await sub.cancel();
-        }
-      });
+        final subs = <StreamSubscription<Object?>>[
+          main.windowInsetsChanges().listen(insets.add),
+          main.menuSelections().listen(menus.add),
+          main.fileDrops().listen((d) => drops.add(d.handle)),
+        ];
+        addTearDown(() async {
+          for (final sub in subs) {
+            await sub.cancel();
+          }
+        });
 
-      sink!.success({
-        'event': 'windowInsetsChanged',
-        'windowId': 'main',
-        'insets': {'topInset': 10.0, 'extendsIntoTitlebar': false},
-      });
-      sink!.success({
-        'event': 'windowInsetsChanged',
-        'windowId': 'settings',
-        'insets': {'topInset': 24.0, 'extendsIntoTitlebar': true},
-      });
-      sink!.success({
-        'event': 'windowArgument',
-        'windowId': 'main',
-        'argument': 'ignored',
-      });
-      sink!.success({
-        'event': 'windowArgument',
-        'windowId': 'settings',
-        'argument': 'vault-transfer',
-      });
-      sink!.success({'event': 'menuSelected', 'item': 'ref-open'});
-      sink!.success({'event': 'fileDropped', 'handle': 'drop-1'});
-      await Future<void>.delayed(Duration.zero);
+        sink!.success({
+          'event': 'windowInsetsChanged',
+          'windowId': 'main',
+          'insets': {'topInset': 10.0, 'extendsIntoTitlebar': false},
+        });
+        sink!.success({
+          'event': 'windowInsetsChanged',
+          'windowId': 'other',
+          'insets': {'topInset': 24.0, 'extendsIntoTitlebar': true},
+        });
+        sink!.success({'event': 'menuSelected', 'item': 'ref-open'});
+        sink!.success({'event': 'fileDropped', 'handle': 'drop-1'});
+        await Future<void>.delayed(Duration.zero);
 
-      expect(insets, [
-        const WindowInsets(
-          topInset: 24.0,
-          extendsIntoTitlebar: true,
-          controlRects: [],
-        ),
-      ]);
-      expect(args, ['vault-transfer']);
-      expect(menus, ['ref-open']);
-      expect(drops, ['drop-1']);
-    });
+        expect(insets, [
+          const WindowInsets(
+            topInset: 10.0,
+            extendsIntoTitlebar: false,
+            controlRects: [],
+          ),
+        ]);
+        expect(menus, ['ref-open']);
+        expect(drops, ['drop-1']);
+      },
+    );
   });
 
   test('wipeBytes zeroes writable buffers and ignores read-only views', () {

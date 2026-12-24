@@ -52,4 +52,24 @@ std::optional<ResizeEdge> HitTestResizeEdge(
   return std::nullopt;
 }
 
+WindowBounds ClampWindowBoundsToWorkArea(
+    const WindowBounds& bounds,
+    const std::optional<WorkAreaRect>& work_area) {
+  WindowBounds out = bounds;
+  if (out.width < kMinWindowWidth) out.width = kMinWindowWidth;
+  if (out.height < kMinWindowHeight) out.height = kMinWindowHeight;
+
+  if (work_area.has_value() && work_area->width > 0 && work_area->height > 0) {
+    out.width = std::min(out.width, work_area->width);
+    out.height = std::min(out.height, work_area->height);
+    const int64_t max_x =
+        static_cast<int64_t>(work_area->x) + work_area->width - out.width;
+    const int64_t max_y =
+        static_cast<int64_t>(work_area->y) + work_area->height - out.height;
+    out.x = static_cast<int32_t>(std::clamp<int64_t>(out.x, work_area->x, max_x));
+    out.y = static_cast<int32_t>(std::clamp<int64_t>(out.y, work_area->y, max_y));
+  }
+  return out;
+}
+
 }  // namespace keeva::linux_host

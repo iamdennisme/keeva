@@ -20,6 +20,7 @@
 #include "secure_store.h"
 #include "tray_icon.h"
 #include "web_auth.h"
+#include "win32_window.h"
 #include "window_manager.h"
 
 class FlutterWindow;
@@ -28,8 +29,6 @@ namespace keeva::win {
 
 class PlatformChannel;
 
-inline constexpr UINT kWmRetireWindows = WM_APP + 103;
-inline constexpr UINT kWmManagerWork = WM_APP + 104;
 inline constexpr UINT kWmTrayIcon = WM_APP + 105;
 inline constexpr UINT kWmHostWork = WM_APP + 106;
 inline constexpr UINT kWmHostQuit = WM_APP + 107;
@@ -67,9 +66,13 @@ class RustHost {
   void ExecuteStatusAction(const std::string& reference);
   void FileDropped(const std::string& handle);
   void SetUiAttached(const std::string& window_id, bool attached);
-  void BeginCloseCoordination(uint32_t kind, const std::string& secondary_ids_json);
+  void BeginCloseCoordination(uint32_t kind);
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
   void WakeNow();
+  bool LoadWindowBounds(int32_t* x, int32_t* y, int32_t* width, int32_t* height,
+                        bool* maximized) const;
+  void SaveWindowBounds(int32_t x, int32_t y, int32_t width, int32_t height,
+                        bool maximized) const;
   void CompleteOp(uint64_t op_id, uint32_t status, const uint8_t* payload, size_t payload_len,
                   const char* sys_domain, int32_t sys_code);
 
@@ -81,9 +84,11 @@ class RustHost {
   using ExecuteStatusActionFn = void (*)(const char*);
   using FileDroppedFn = void (*)(const char*);
   using SetUiAttachedFn = void (*)(const char*, bool);
-  using BeginCloseCoordinationFn = void (*)(uint32_t, const char*);
+  using BeginCloseCoordinationFn = void (*)(uint32_t);
   using ReportWindowCloseResultFn = void (*)(const char*, bool);
   using WakeNowFn = void (*)();
+  using LoadWindowBoundsFn = bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*);
+  using SaveWindowBoundsFn = void (*)(int32_t, int32_t, int32_t, int32_t, bool);
   using CompleteOpFn = void (*)(uint64_t, uint32_t, const uint8_t*, size_t, const char*, int32_t);
 
   HMODULE module_ = nullptr;
@@ -98,6 +103,8 @@ class RustHost {
   BeginCloseCoordinationFn begin_close_coordination_fn_ = nullptr;
   ReportWindowCloseResultFn report_window_close_result_fn_ = nullptr;
   WakeNowFn wake_now_fn_ = nullptr;
+  LoadWindowBoundsFn load_window_bounds_fn_ = nullptr;
+  SaveWindowBoundsFn save_window_bounds_fn_ = nullptr;
   CompleteOpFn complete_op_fn_ = nullptr;
 };
 
@@ -116,7 +123,6 @@ class AppHost {
 
   HWND host_hwnd() const { return host_hwnd_; }
   const std::wstring& data_dir() const { return data_dir_; }
-  WindowManager* window_manager() { return &window_manager_; }
   DroppedFileHandles* drops() const { return drops_.get(); }
   SaveGrantStore* grants() const { return grants_.get(); }
   WindowsSecureStore* secure_store() const { return secure_store_.get(); }
@@ -131,6 +137,8 @@ class AppHost {
   void BeginCloseCoordination(uint32_t kind);
   void HandleQueryEndSession();
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
+  std::optional<SavedWindowBounds> LoadWindowBounds() const;
+  void SaveWindowBounds(const SavedWindowBounds& bounds) const;
 
   bool has_modal_dialog() const { return modal_dialog_depth_.load() > 0; }
   bool IsUiBlockedForTray() const {
@@ -206,15 +214,11 @@ class AppHost {
   static void CbSetStatusItem(void* user_data, const char* status_item_json);
   static void CbActivateWindow(void* user_data);
   static void CbHideWindow(void* user_data);
-  static void CbOpenSettingsWindow(void* user_data, const char* argument);
-  static void CbCloseSecondaryWindows(void* user_data);
   static void CbRequestApplicationTermination(void* user_data);
 
   static void CbPromptWindowClose(void* user_data, const char* request_id, const char* window_id,
                                   uint32_t scope);
-  static void CbHideSecondaryWindow(void* user_data, const char* window_id);
-  static void CbRestoreSecondaryWindows(void* user_data, const char* window_ids_json);
-  static void CbCompleteTermination(void* user_data, const char* close_window_ids_json);
+  static void CbCompleteTermination(void* user_data);
 
   std::wstring data_dir_;
   HWND host_hwnd_ = nullptr;

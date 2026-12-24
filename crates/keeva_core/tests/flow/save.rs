@@ -1835,7 +1835,7 @@ fn close_save_settled_emits_once_across_verified_finish_unresolved_and_cancel() 
     let _ = f.core.request_draft_save(&session, &revision).unwrap();
     assert!(matches!(
         f.core
-            .request_close("close-cancel".into(), CloseScope::SecondaryWindow),
+            .request_close("close-cancel".into(), CloseScope::Window),
         CloseReply::WaitForSave
     ));
     let locked = f.core.lock();

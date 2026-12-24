@@ -82,15 +82,11 @@ pub struct KeevaPlatformVTable {
     pub set_status_item: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
     pub activate_window: Option<unsafe extern "C" fn(*mut c_void)>,
     pub hide_window: Option<unsafe extern "C" fn(*mut c_void)>,
-    pub open_settings_window: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub close_secondary_windows: Option<unsafe extern "C" fn(*mut c_void)>,
     pub request_application_termination: Option<unsafe extern "C" fn(*mut c_void)>,
 
     pub prompt_window_close:
         Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char, u32)>,
-    pub hide_secondary_window: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub restore_secondary_windows: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub complete_termination: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
+    pub complete_termination: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
 // SAFETY: Host vtable pointers and user_data remain valid for the process lifetime.
@@ -734,23 +730,6 @@ impl Platform for CPlatformAdapter {
         }
     }
 
-    fn open_settings_window(&self, argument: Option<&str>) {
-        if let Some(f) = self.vtable.open_settings_window {
-            if let Some(arg) = argument {
-                let c = cstr(arg);
-                unsafe { f(self.vtable.user_data, c.as_ptr()) };
-            } else {
-                unsafe { f(self.vtable.user_data, ptr::null()) };
-            }
-        }
-    }
-
-    fn close_secondary_windows(&self) {
-        if let Some(f) = self.vtable.close_secondary_windows {
-            unsafe { f(self.vtable.user_data) };
-        }
-    }
-
     fn request_application_termination(&self) {
         if let Some(f) = self.vtable.request_application_termination {
             unsafe { f(self.vtable.user_data) };
@@ -805,31 +784,14 @@ impl CloseHostCallbacks for CPlatformAdapter {
             let code = match scope {
                 CloseScope::Window => 0,
                 CloseScope::Process => 1,
-                CloseScope::SecondaryWindow => 2,
             };
             unsafe { f(self.vtable.user_data, r.as_ptr(), w.as_ptr(), code) };
         }
     }
 
-    fn hide_secondary_window(&self, window_id: &str) {
-        if let Some(f) = self.vtable.hide_secondary_window {
-            let w = cstr(window_id);
-            unsafe { f(self.vtable.user_data, w.as_ptr()) };
-        }
-    }
-
-    fn restore_secondary_windows(&self, window_ids: &[String]) {
-        if let Some(f) = self.vtable.restore_secondary_windows {
-            let json = cstr(&serde_json::to_string(window_ids).unwrap_or_else(|_| "[]".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
-        }
-    }
-
-    fn complete_termination(&self, close_window_ids: &[String]) {
+    fn complete_termination(&self) {
         if let Some(f) = self.vtable.complete_termination {
-            let json =
-                cstr(&serde_json::to_string(close_window_ids).unwrap_or_else(|_| "[]".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            unsafe { f(self.vtable.user_data) };
         }
     }
 }
@@ -944,23 +906,15 @@ pub unsafe extern "C" fn keeva_host_set_ui_attached(window_id: *const c_char, at
     }
 }
 
-/// # Safety
-///
-/// `secondary_ids_json`, when non-null, must be a valid NUL-terminated UTF-8 JSON array string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn keeva_host_begin_close_coordination(
-    kind: u32,
-    secondary_ids_json: *const c_char,
-) {
+pub extern "C" fn keeva_host_begin_close_coordination(kind: u32) {
     let kind = match kind {
         0 => CloseCoordinationKind::Window,
         1 => CloseCoordinationKind::Termination,
         _ => return,
     };
-    let json = unsafe { read_cstr(secondary_ids_json) };
-    let ids: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
     if let Some(rt) = HostRuntime::global() {
-        rt.begin_close_coordination(kind, ids);
+        rt.begin_close_coordination(kind);
     }
 }
 
@@ -982,6 +936,55 @@ pub unsafe extern "C" fn keeva_host_report_window_close_result(
 pub extern "C" fn keeva_host_wake_now() {
     if let Some(rt) = HostRuntime::global() {
         rt.wake_now();
+    }
+}
+
+/// # Safety
+///
+/// All non-null output pointers must be valid for writes of one value.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keeva_host_load_window_bounds(
+    x: *mut i32,
+    y: *mut i32,
+    width: *mut i32,
+    height: *mut i32,
+    maximized: *mut bool,
+) -> bool {
+    if x.is_null() || y.is_null() || width.is_null() || height.is_null() || maximized.is_null() {
+        return false;
+    }
+    let Some(rt) = HostRuntime::global() else {
+        return false;
+    };
+    let Some(bounds) = rt.load_window_bounds() else {
+        return false;
+    };
+    unsafe {
+        *x = bounds.x;
+        *y = bounds.y;
+        *width = bounds.width;
+        *height = bounds.height;
+        *maximized = bounds.maximized;
+    }
+    true
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn keeva_host_save_window_bounds(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    maximized: bool,
+) {
+    if let Some(rt) = HostRuntime::global() {
+        rt.save_window_bounds(crate::runtime::window_bounds::WindowBounds {
+            x,
+            y,
+            width,
+            height,
+            maximized,
+        });
     }
 }
 
@@ -1103,12 +1106,8 @@ mod tests {
             set_status_item: None,
             activate_window: None,
             hide_window: None,
-            open_settings_window: None,
-            close_secondary_windows: None,
             request_application_termination: None,
             prompt_window_close: None,
-            hide_secondary_window: None,
-            restore_secondary_windows: None,
             complete_termination: None,
         };
         let adapter = CPlatformAdapter::new(vtable, Arc::clone(&ops));

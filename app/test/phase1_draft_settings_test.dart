@@ -2023,24 +2023,16 @@ void main() {
           await t.pumpAndSettle();
           expect(pageState.hasUnsubmittedInput, isTrue);
 
-          // Navigate back to categories list and attempt route leave via Core SecondaryWindow close.
+          // Navigate back to categories list and verify local discard confirmation guard.
           await t.tap(find.byKey(const Key('settings-back')));
           await t.pumpAndSettle();
 
-          api.onRequestClose = (requestId, scope, unsubmitted) {
-            expect(scope, CloseScopeView.secondaryWindow);
-            expect(unsubmitted, isTrue);
-            return const CloseReplyView.confirm(canSave: false);
-          };
-          api.onDecideClose = (requestId, decision) {
-            return decision == CloseDecisionView.discard
-                ? CloseReplyView.allow(result: _Phase1MockApi.emptyReply)
-                : const CloseReplyView.cancel();
-          };
-
           await t.tap(find.byKey(const Key('settings-return')));
           await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsOneWidget,
+          );
           await t.tap(find.text('继续编辑'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsOneWidget);
@@ -2050,11 +2042,8 @@ void main() {
           await t.tap(find.text('放弃并关闭'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsNothing);
-          final firstReqId = api.closeRequests.first.$1;
-          final secondReqId = api.closeRequests.last.$1;
-          expect(firstReqId, isNot(secondReqId));
 
-          // Mount a second AppSettingsPage instance and verify _closeSeq keeps advancing (no duplicate requestId).
+          // Mount a second AppSettingsPage instance and verify local leave guard works cleanly.
           final pageKey2 = GlobalKey<AppSettingsPageState>();
           unawaited(
             navKey.currentState!.push(
@@ -2064,12 +2053,8 @@ void main() {
             ),
           );
           await t.pumpAndSettle();
-          api.onRequestClose = (requestId, scope, unsubmitted) =>
-              CloseReplyView.allow(result: _Phase1MockApi.emptyReply);
           await t.tap(find.byKey(const Key('settings-return')));
           await t.pumpAndSettle();
-          expect(api.closeRequests.last.$1, isNot(firstReqId));
-          expect(api.closeRequests.last.$1, isNot(secondReqId));
           expect(find.byType(AppSettingsPage), findsNothing);
         },
       );

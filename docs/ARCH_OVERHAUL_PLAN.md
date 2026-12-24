@@ -95,14 +95,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W2-1: Desktop Settings inside main window (single `FlutterEngine`)
 
-- [ ] Depends on: W1-3.
-- [ ] Files: `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{app_shell,app_settings*}.dart`, `app/lib/platform/platform_channel.dart`, `crates/keeva_core/src/session/{menu,close}.rs`, `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,runtime/*}.rs`, `app/macos/Runner/*`, `app/windows/runner/*`, `app/linux/runner/*`.
-- [ ] Change: Render desktop Settings inside the main window while preserving headless main-engine teardown on close (`OpenSettings` tray intent reopens main window onto Settings). Delete `SecondaryFlutterWindow`, `HeldSecondaryWindows`, `settingsMain`, `windowArguments`, `openSettingsWindow`, `closeSecondaryWindows`, and `CloseScope::SecondaryWindow`. Move desktop window-bounds persistence into Rust `AppStorage`.
-- [ ] Visible result: Only one `FlutterEngine` exists on desktop; Settings opens as an in-window modal/route matching Android's single-engine navigation, and closing main tears down the engine cleanly.
-- [ ] Verification:
-  - [ ] Unit: Rust close/menu flow tests, Dart settings route tests, Swift/Windows/Linux host contract tests updated.
-  - [ ] Live: `make test-ui` on macOS (real window open/close/settings/reattach) + `make shots` comparing Settings and Workspace 2x PNGs.
-  - [ ] Perf: Measure macOS RSS and Settings open latency before vs after removing second engine.
+- [x] Depends on: W1-3.
+- [x] Files: `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{app_shell,app_settings*}.dart`, `app/lib/platform/platform_channel.dart`, `crates/keeva_core/src/session/{menu,close}.rs`, `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,runtime/*}.rs`, `app/macos/Runner/*`, `app/windows/runner/*`, `app/linux/runner/*`.
+- [x] Change: Render desktop Settings inside the main window while preserving headless main-engine teardown on close (`OpenSettings` tray intent reopens main window onto Settings). Delete `SecondaryFlutterWindow`, `HeldSecondaryWindows`, `settingsMain`, `windowArguments`, `openSettingsWindow`, `closeSecondaryWindows`, and `CloseScope::SecondaryWindow`. Move desktop window-bounds persistence into Rust `AppStorage`.
+- [x] Visible result: Only one `FlutterEngine` exists on desktop; Settings opens as an in-window modal/route matching Android's single-engine navigation, and closing main tears down the engine cleanly.
+- [x] Verification:
+  - [x] Unit: Rust close/menu flow tests, Dart settings route tests, Swift/Windows/Linux host contract tests updated.
+  - [x] Live: `make test-ui` on macOS (real window open/close/settings/reattach) + `make shots` comparing Settings and Workspace 2x PNGs (1,514/1,514 non-TOTP PNGs byte-identical to baseline; 19 TOTP countdown drift only).
+  - [ ] Perf: Measure macOS RSS and Settings open latency before vs after removing second engine (pending live release profile measurement).
 
 ### W2-2: Unified Rust SecureStore envelope and macOS Data Protection Keychain
 

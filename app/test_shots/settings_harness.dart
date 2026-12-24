@@ -3,11 +3,12 @@ import 'package:keeva/src/rust/api/remote.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart'
     show EventChannel, FontLoader, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/main.dart' show KeevaApp;
+import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -122,6 +123,23 @@ Future<GlobalKey> mountSettingsShot(
   final host = EffectHost(platform, observeFileDrops: false);
   addTearDown(host.dispose);
   final boundary = GlobalKey();
+  final platformKind =
+      defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android
+      ? defaultTargetPlatform
+      : TargetPlatform.macOS;
+  final font = platformFontFamily(platformKind);
+  final fontFallback = platformFontFallback(platformKind);
+  final theme = keevaTheme(
+    brightness: brightness,
+    highContrast: highContrast,
+    style: style,
+    surfaceMaterial: KSurfaceMaterial.values.byName(material.name),
+    iconPack: KIconPack.values.byName(pack.name),
+    fontFamily: font,
+    fontFamilyFallback: fontFallback,
+    platform: platformKind,
+  );
   await tester.pumpWidget(
     RepaintBoundary(
       key: boundary,
@@ -130,7 +148,11 @@ Future<GlobalKey> mountSettingsShot(
           highContrast: highContrast,
           textScaler: TextScaler.linear(textScale),
         ),
-        child: KeevaApp.settings(host: host, platform: platform),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          home: AppSettingsPage(host: host, platform: platform),
+        ),
       ),
     ),
   );

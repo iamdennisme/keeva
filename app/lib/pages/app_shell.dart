@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
-import 'package:flutter/services.dart'
-    show MissingPluginException, PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
@@ -142,6 +140,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     switch (intent) {
       case UiLaunchIntentView.openGenerator:
         _coordinator.openGenerator();
+      case UiLaunchIntentView.openSettings:
+        unawaited(_settings());
       case UiLaunchIntentView.openMain:
         break;
     }
@@ -229,12 +229,29 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool get _composing =>
       _coordinator.isComposing(_activeWorkspace, focusedEditField);
 
-  NativeMenuContext _menuContext() =>
-      _coordinator.buildMenuContext(_activeWorkspace, isComposing: _composing);
+  NativeMenuContext _menuContext() {
+    final settings = _currentSettingsPage;
+    if (settings != null && settings.mounted) {
+      return NativeMenuContext(
+        window: 'settings',
+        modal: settings.isModal,
+        busy:
+            settings.isBusy ||
+            _activeWorkspace?.isMenuBusy == true ||
+            _coordinator.creatingBusy,
+        unsubmitted: hasUnsubmittedInput,
+        session: _activeWorkspace?.activeSession,
+      );
+    }
+    return _coordinator.buildMenuContext(
+      _activeWorkspace,
+      isComposing: _composing,
+    );
+  }
 
   bool get canRequestClose {
     final settings = _currentSettingsPage;
-    if (settings != null) {
+    if (settings != null && settings.mounted) {
       return mounted &&
           settings.canRequestClose &&
           _activeWorkspace?.isMenuBusy != true &&
@@ -273,7 +290,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       case MenuItemActionView.importVault || MenuItemActionView.exportVault:
         await _settings('vault-transfer');
       case MenuItemActionView.closeWindow:
-        await widget.platform.closeWindow();
+        if (_currentSettingsPage case final settings?) {
+          await settings.leaveRoute();
+        } else {
+          await widget.platform.closeWindow();
+        }
       case MenuItemActionView.newVault:
         _coordinator.openCreate();
       case MenuItemActionView.openVault:
@@ -390,33 +411,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _settings([String? argument]) async {
-    final targetPlatform = Theme.of(context).platform;
-    if (usesSeparateSettingsWindow(targetPlatform)) {
-      final ui = KUi.of(context);
-      try {
-        await widget.platform.openWindow(
-          'settingsMain',
-          'settings',
-          title: '设置',
-          argument: argument,
-          initialWidth: KWindow.settingsWidth,
-          initialHeight: KWindow.settingsHeight,
-          minWidth: KWindow.settingsMinWidth,
-          minHeight: KWindow.settingsMinHeight,
-          backgroundArgb: ui.colors.surface.toARGB32(),
-        );
-      } on MissingPluginException {
-        if (mounted) {
-          KStatusToast.show(context, '当前系统暂不支持设置窗口', tone: KToastTone.error);
-        }
-      } on PlatformException {
-        if (mounted) {
-          KStatusToast.show(context, '无法打开设置窗口', tone: KToastTone.error);
-        }
-      }
+    if (_settingsRoute != null) {
+      _settingsPageKey?.currentState?.openArgument(argument);
       return;
     }
-    if (_settingsRoute != null || ModalRoute.of(context)?.isCurrent != true) {
+    if (ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     final pageKey = GlobalKey<AppSettingsPageState>();

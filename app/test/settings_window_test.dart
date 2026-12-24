@@ -1,5 +1,3 @@
-import 'package:keeva/src/rust/api/remote.dart';
-
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -7,10 +5,12 @@ import 'package:flutter/widgets.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/main.dart';
+import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 
@@ -18,6 +18,8 @@ import 'support/access_fixture.dart';
 
 class _SettingsFixture extends AccessFixture {
   late MenuContextView menuContext;
+  Completer<CommandResultView>? pending;
+
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
@@ -33,7 +35,16 @@ class _SettingsFixture extends AccessFixture {
   }) {
     menuContext = context;
     return MenuResultView(
-      action: reference == 'close-ref' ? 'closeWindow' : null,
+      action: switch (reference) {
+        'close-ref' => 'closeWindow',
+        'vault-settings-ref' => 'vaultSettings',
+        _ => null,
+      },
+      command: switch (reference) {
+        'close-ref' => MenuItemActionView.closeWindow,
+        'vault-settings-ref' => MenuItemActionView.vaultSettings,
+        _ => null,
+      },
       result: unchanged,
     );
   }
@@ -55,8 +66,6 @@ class _SettingsFixture extends AccessFixture {
       ? CloseReplyView.allow(result: unchanged)
       : const CloseReplyView.cancel();
 
-  late Completer<CommandResultView> pending;
-
   @override
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
@@ -64,7 +73,7 @@ class _SettingsFixture extends AccessFixture {
     required BigInt nowMs,
   }) {
     pending = Completer<CommandResultView>();
-    return pending.future;
+    return pending!.future;
   }
 }
 
@@ -72,25 +81,17 @@ void main() {
   final api = _SettingsFixture();
   RustLib.initMock(api: api);
 
-  Future<Object?> requestClose(WidgetTester t, String scope) async {
-    const codec = StandardMethodCodec();
-    Object? reply;
-    await t.binding.defaultBinaryMessenger.handlePlatformMessage(
-      'keeva/ui',
-      codec.encodeMethodCall(
-        MethodCall('requestClose', {'id': 'close-1', 'scope': scope}),
-      ),
-      (data) => reply = data == null ? null : codec.decodeEnvelope(data),
-    );
-    return reply;
-  }
-
   late MockStreamHandlerEventSink events;
 
-  Future<List<MethodCall>> mount(
+  Future<({List<MethodCall> calls, EffectHost host})> mountMain(
     WidgetTester t, {
-    String? initialArgument,
+    UiLaunchIntentView? initialIntent,
   }) async {
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1120, 760);
+    addTearDown(t.view.reset);
+
     const channel = MethodChannel('keeva/ui');
     const platform = PlatformChannel();
     final calls = <MethodCall>[];
@@ -100,12 +101,6 @@ void main() {
       MockStreamHandler.inline(
         onListen: (_, sink) {
           events = sink;
-          if (initialArgument != null) {
-            sink.success({
-              'event': 'windowArgument',
-              'argument': initialArgument,
-            });
-          }
         },
       ),
     );
@@ -113,20 +108,36 @@ void main() {
       calls.add(call);
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockStreamHandler(
+        const EventChannel('keeva/ui/events'),
+        null,
+      );
+    });
+    final uiUpdates = StreamController<UiUpdateView>.broadcast();
+    addTearDown(uiUpdates.close);
+    final host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: (_) => uiUpdates.stream,
+      takeUiBootstrapFn: (_) => UiBootstrapView(
+        stateSeq: BigInt.zero,
+        initialIntent: initialIntent,
+        pendingNotices: const [],
+        isReattach: false,
+      ),
+    );
     addTearDown(host.dispose);
-    final window = bindSettingsWindow(host, platform);
-    expect(await requestClose(t, 'window'), isFalse);
-    await t.idle();
-    await t.pumpWidget(window);
+    await t.pumpWidget(bindMainWindow(host, platform));
     await t.pumpAndSettle();
-    return calls;
+    return (calls: calls, host: host);
   }
 
   setUp(() {
     api.phase = AccessPhase.welcome;
     api.target = null;
+    api.pending = null;
   });
 
   void unlockFixture() {
@@ -142,60 +153,55 @@ void main() {
     );
   }
 
-  testWidgets('设置窗挂载前保留当前库参数', (t) async {
+  testWidgets('托盘 OpenSettings 启动意图在主窗口内打开设置', (t) async {
     unlockFixture();
-    await mount(t, initialArgument: 'vault-general');
-    expect(find.byKey(const Key('library-settings-recycle')), findsOneWidget);
+    final mounted = await mountMain(
+      t,
+      initialIntent: UiLaunchIntentView.openSettings,
+    );
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    expect(mounted.calls.where((c) => c.method == 'openWindow'), isEmpty);
   });
 
-  testWidgets('已有设置窗切换到常规，普通打开保留当前分类', (t) async {
+  testWidgets('已有设置路由时，库设置命令直接切换分类而不重复压栈', (t) async {
     unlockFixture();
-    await mount(t);
+    await mountMain(t, initialIntent: UiLaunchIntentView.openSettings);
     await t.tap(find.byKey(const Key('settings-category-security')));
     await t.pumpAndSettle();
-    events.success({'event': 'windowArgument', 'argument': ''});
+    events.success({'event': 'menuSelected', 'item': 'vault-settings-ref'});
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('settings-clipboard-time')));
-    await t.pumpAndSettle();
-    expect(find.text('30 秒'), findsOneWidget);
-    events.success({'event': 'windowArgument', 'argument': 'vault-general'});
-    await t.pumpAndSettle();
+    expect(find.byType(AppSettingsPage), findsOneWidget);
     expect(find.byKey(const Key('library-settings-recycle')), findsOneWidget);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('原生关闭请求询问设置页，拒绝进程退出', (t) async {
-    final calls = await mount(t);
-    expect(await requestClose(t, 'window'), isTrue);
-    expect(await requestClose(t, 'process'), isFalse);
-    expect(calls.where((c) => c.method == 'closeWindow'), isEmpty);
-  });
-
-  testWidgets('设置窗的 Esc 先收起菜单，再关闭调用窗口', (t) async {
-    final calls = await mount(t);
-    final closes = calls.where((c) => c.method == 'closeWindow');
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await t.pumpAndSettle();
-    expect(closes.length, 1);
-    expect(closes.single.arguments, isNull);
+  testWidgets('主窗口设置页的 Esc 先收起菜单，再弹出设置路由且不关闭主窗口', (t) async {
+    unlockFixture();
+    final mounted = await mountMain(
+      t,
+      initialIntent: UiLaunchIntentView.openSettings,
+    );
     await t.tap(find.byKey(const Key('settings-category-security')));
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('settings-clipboard-time')));
     await t.pumpAndSettle();
     await t.tap(find.text('30 秒'));
     await t.pumpAndSettle();
-    expect(await requestClose(t, 'window'), isFalse);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(find.text('15 秒'), findsNothing);
-    expect(closes.length, 1);
+    expect(find.byType(AppSettingsPage), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
-    expect(closes.length, 2);
+    expect(find.byType(AppSettingsPage), findsNothing);
+    expect(mounted.calls.where((c) => c.method == 'closeWindow'), isEmpty);
   });
 
-  testWidgets('设置前台菜单提交本窗状态并执行关闭', (t) async {
+  testWidgets('设置前台菜单上报 settings 路由状态，closeWindow 仅关闭设置页', (t) async {
     unlockFixture();
-    final calls = await mount(t);
+    final mounted = await mountMain(
+      t,
+      initialIntent: UiLaunchIntentView.openSettings,
+    );
     expect(api.menuContext.window, 'settings');
     expect(api.menuContext.session, isNotNull);
     await t.tap(find.byKey(const Key('settings-category-security')));
@@ -210,22 +216,16 @@ void main() {
     await t.pumpAndSettle();
     events.success({'event': 'menuSelected', 'item': 'close-ref'});
     await t.pumpAndSettle();
-    expect(api.menuContext.modal, isFalse);
-    expect(calls.where((call) => call.method == 'closeWindow'), hasLength(1));
+    expect(find.byType(AppSettingsPage), findsNothing);
+    expect(
+      mounted.calls.where((call) => call.method == 'closeWindow'),
+      isEmpty,
+    );
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('设置操作完成前，Esc 保留设置窗口', (t) async {
-    api.phase = AccessPhase.unlocked;
-    api.target = const VaultSummary(
-      sourceKind: VaultSourceKindView.local,
-      id: 's',
-      displayName: 'Synthetic',
-      fileName: 's.kdbx',
-      directory: '',
-      readOnly: false,
-      canRevealInFileManager: false,
-    );
-    final calls = await mount(t);
+  testWidgets('设置操作完成前，Esc 保留设置页', (t) async {
+    unlockFixture();
+    await mountMain(t, initialIntent: UiLaunchIntentView.openSettings);
     await t.tap(find.byKey(const Key('settings-category-security')));
     await t.pumpAndSettle();
     final toggle = find.byKey(const Key('quick-unlock-switch'));
@@ -234,14 +234,11 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
-    final closes = calls.where((call) => call.method == 'closeWindow');
-    expect(closes, isEmpty);
-    expect(await requestClose(t, 'window'), isFalse);
-    api.pending.complete(unchanged);
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    api.pending!.complete(unchanged);
     await t.pumpAndSettle();
-    expect(await requestClose(t, 'window'), isTrue);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
-    expect(closes.length, 1);
+    expect(find.byType(AppSettingsPage), findsNothing);
   });
 }

@@ -14,7 +14,6 @@
 
 namespace keeva::win {
 class AppHost;
-class WindowManager;
 }
 
 class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost {
@@ -41,7 +40,6 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) override;
   void RequestClose() override;
-  keeva::win::WindowManager* GetWindowManager() const override;
   void NotifyUiAttached(const std::string& window_id, bool attached) override;
 
  protected:
@@ -49,6 +47,8 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
   void OnDestroy() override;
   void OnChromeInsetsChanged() override;
   void OnDpiChanged() override;
+  std::optional<SavedWindowBounds> LoadWindowBounds() const override;
+  void SaveWindowBounds(const SavedWindowBounds& bounds) const override;
   LRESULT MessageHandler(HWND window, UINT const message, WPARAM const wparam,
                          LPARAM const lparam) noexcept override;
 

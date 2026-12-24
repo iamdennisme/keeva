@@ -92,8 +92,6 @@ struct Inner {
     last_prompt: Option<KeychainPromptKind>,
     status_item: Option<StatusItem>,
     window_visible: bool,
-    settings_opened: Vec<Option<String>>,
-    secondary_closed: usize,
     termination_requested: bool,
     opened_url: Option<String>,
     next_web_auth: Option<Result<String, WebAuthError>>,
@@ -338,14 +336,6 @@ impl FakePlatform {
 
     pub fn window_visible(&self) -> bool {
         self.lock().window_visible
-    }
-
-    pub fn settings_opened(&self) -> Vec<Option<String>> {
-        self.lock().settings_opened.clone()
-    }
-
-    pub fn secondary_closed(&self) -> usize {
-        self.lock().secondary_closed
     }
 
     pub fn termination_requested(&self) -> bool {
@@ -798,16 +788,6 @@ impl Platform for FakePlatform {
 
     fn hide_window(&self) {
         self.lock().window_visible = false;
-    }
-
-    fn open_settings_window(&self, argument: Option<&str>) {
-        self.lock()
-            .settings_opened
-            .push(argument.map(str::to_owned));
-    }
-
-    fn close_secondary_windows(&self) {
-        self.lock().secondary_closed += 1;
     }
 
     fn request_application_termination(&self) {

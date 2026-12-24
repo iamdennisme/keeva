@@ -8,12 +8,12 @@ private final class StubWindowHost: WindowChannelHost {
   var updatedHiddenMenuIds: Set<String>?
   var updateMenuItemsResult = true
   var activateResult = true
-  var closeSecondaryResult = true
+  var closeWindowResult = true
   var dragCount = 0
   var doubleClickCount = 0
   var windowControlActions: [String] = []
   var appliedPresentations: [WindowPresentation] = []
-  var openSecondaryRequests: [(main: String, id: String, title: String, argument: String?, presentation: WindowPresentation)] = []
+  var closeWindowCallCount = 0
   var metrics = WindowChromeMetrics(
     topInset: 38,
     extendsIntoTitlebar: true,
@@ -38,19 +38,10 @@ private final class StubWindowHost: WindowChannelHost {
     return true
   }
 
-  func openSecondaryWindow(
-    main: String,
-    id: String,
-    title: String,
-    argument: String?,
-    presentation: WindowPresentation,
-    reply: @escaping PlatformReply
-  ) {
-    openSecondaryRequests.append((main, id, title, argument, presentation))
-    reply(.success(nil))
+  func closeWindow() -> Bool {
+    closeWindowCallCount += 1
+    return closeWindowResult
   }
-
-  func closeSecondaryWindow() -> Bool { closeSecondaryResult }
   func currentWindowChromeMetrics() -> WindowChromeMetrics? { metrics }
   func startWindowDrag() { dragCount += 1 }
   func performTitlebarDoubleClick() { doubleClickCount += 1 }
@@ -78,12 +69,11 @@ final class PlatformChannelHandlersTests: XCTestCase {
     return try XCTUnwrap(outcome)
   }
 
-  func testWindowHandlerAcceptsExactlyTenThinUiMethodsAndRejectsLegacyMethods() throws {
+  func testWindowHandlerAcceptsExactlyNineThinUiMethodsAndRejectsLegacyMethods() throws {
     let host = StubWindowHost()
     let handler = WindowChannelHandler(host: host)
 
     let uiMethods = [
-      "openWindow",
       "closeWindow",
       "activateWindow",
       "windowInsets",
@@ -100,6 +90,7 @@ final class PlatformChannelHandlersTests: XCTestCase {
     }
 
     let removedMethods = [
+      "openWindow",
       "setStatusItem",
       "hideWindow",
       "requestApplicationTermination",
@@ -146,7 +137,7 @@ final class PlatformChannelHandlersTests: XCTestCase {
     }
   }
 
-  func testWindowHandlerForwardsPresentationOpenWindowControlsAndEvents() throws {
+  func testWindowHandlerForwardsPresentationWindowControlsAndEvents() throws {
     let windowHost = StubWindowHost()
     let windowHandler = WindowChannelHandler(host: windowHost)
     var windowEvents: [[String: Any]] = []
@@ -159,28 +150,21 @@ final class PlatformChannelHandlersTests: XCTestCase {
     XCTAssertEqual(windowHost.secureInputTransitions, [true])
 
     _ = try invoke(windowHandler, method: "activateWindow").get()
+    _ = try invoke(windowHandler, method: "closeWindow").get()
+    XCTAssertEqual(windowHost.closeWindowCallCount, 1)
+    windowHost.closeWindowResult = false
+    guard case .failure(let closeError) = try invoke(windowHandler, method: "closeWindow") else {
+      return XCTFail("Expected invalidArgument when closeWindow fails")
+    }
+    XCTAssertEqual(closeError, .invalidArgument)
+    windowHost.closeWindowResult = true
+
     _ = try invoke(windowHandler, method: "startWindowDrag").get()
     _ = try invoke(windowHandler, method: "performTitlebarDoubleClick").get()
     _ = try invoke(windowHandler, method: "performWindowControl", arguments: ["action": "minimize"]).get()
     XCTAssertEqual(windowHost.dragCount, 1)
     XCTAssertEqual(windowHost.doubleClickCount, 1)
     XCTAssertEqual(windowHost.windowControlActions, ["minimize"])
-
-    _ = try invoke(windowHandler, method: "openWindow", arguments: [
-      "main": "settingsMain",
-      "id": "settings",
-      "title": "Settings",
-      "argument": "appearance",
-      "initialWidth": 720,
-      "initialHeight": 540,
-      "minWidth": 500,
-      "minHeight": 400,
-      "backgroundArgb": 0xFFFFFFFF,
-    ]).get()
-    XCTAssertEqual(windowHost.openSecondaryRequests.last?.argument, "appearance")
-    XCTAssertEqual(windowHost.openSecondaryRequests.last?.presentation.initialSize, NSSize(width: 720, height: 540))
-    XCTAssertEqual(windowHost.openSecondaryRequests.last?.presentation.minimumSize, NSSize(width: 500, height: 400))
-    XCTAssertEqual(windowHost.openSecondaryRequests.last?.presentation.backgroundArgb, 0xFFFFFFFF)
 
     _ = try invoke(windowHandler, method: "setWindowPresentation", arguments: [
       "title": "Synthetic Title",
@@ -312,7 +296,7 @@ final class PlatformChannelHandlersTests: XCTestCase {
     XCTAssertEqual(KeevaHostCodec.mapWebAuthError(.unsupported), .unsupported)
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 0)?.wireName, "window")
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 1)?.wireName, "process")
-    XCTAssertEqual(KeevaHostCloseScope(rawValue: 2)?.wireName, "secondaryWindow")
+    XCTAssertNil(KeevaHostCloseScope(rawValue: 2))
     XCTAssertEqual(KeevaHostSystemEvent.biometricEnvironmentChanged.rawValue, 5)
 
     XCTAssertNil(KeevaHostCodec.validateExternalURL("javascript:alert(1)"))

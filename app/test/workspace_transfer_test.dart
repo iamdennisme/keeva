@@ -10,7 +10,6 @@ import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/pages/workspace_library_transfer.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -23,7 +22,6 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart' show unchanged;
 import 'support/transfer_fixture.dart';
 
 void main() {
@@ -819,8 +817,7 @@ void main() {
       bool unlocked = true,
       bool readOnly = false,
       String? initialArgument,
-      Stream<String>? windowArguments,
-      bool standaloneWindow = false,
+      GlobalKey<AppSettingsPageState>? pageKey,
     }) async {
       tester.view
         ..devicePixelRatio = 1
@@ -879,11 +876,10 @@ void main() {
             child: KFocusVisibility(child: child!),
           ),
           home: AppSettingsPage(
+            key: pageKey,
             host: host,
             platform: platform,
-            standaloneWindow: standaloneWindow,
             initialArgument: initialArgument,
-            windowArguments: windowArguments,
           ),
         ),
       );
@@ -956,7 +952,7 @@ void main() {
     );
 
     testWidgets(
-      'initialArgument and windowArguments vault-transfer open 导入与导出 category',
+      'initialArgument and openArgument vault-transfer open 导入与导出 category',
       (tester) async {
         await mountSettingsPage(
           tester,
@@ -966,15 +962,10 @@ void main() {
         expect(keyed('settings-detail-transfer'), findsOneWidget);
         expect(keyed('transfer-import-pick'), findsOneWidget);
 
-        final args = StreamController<String>();
-        addTearDown(args.close);
-        await mountSettingsPage(
-          tester,
-          windowArguments: args.stream,
-          unlocked: true,
-        );
+        final pageKey = GlobalKey<AppSettingsPageState>();
+        await mountSettingsPage(tester, pageKey: pageKey, unlocked: true);
         expect(keyed('settings-detail-appearance'), findsOneWidget);
-        args.add('vault-transfer');
+        pageKey.currentState!.openArgument('vault-transfer');
         await tester.pumpAndSettle();
         expect(keyed('settings-detail-transfer'), findsOneWidget);
         expect(keyed('transfer-import-pick'), findsOneWidget);
@@ -1018,36 +1009,16 @@ void main() {
     );
 
     testWidgets(
-      'settings menu actions importVault and exportVault open 导入与导出 category',
+      'openArgument switches to 导入与导出 category without duplicating route',
       (tester) async {
-        api.menuResults['import-ref'] = () =>
-            MenuResultView(action: 'importVault', result: unchanged);
-        api.menuResults['export-ref'] = () =>
-            MenuResultView(action: 'exportVault', result: unchanged);
-        final mounted = await mountSettingsPage(
-          tester,
-          standaloneWindow: true,
-          unlocked: true,
-        );
+        final pageKey = GlobalKey<AppSettingsPageState>();
+        await mountSettingsPage(tester, pageKey: pageKey, unlocked: true);
         expect(keyed('settings-detail-appearance'), findsOneWidget);
 
-        mounted.events!.success({
-          'event': 'menuSelected',
-          'item': 'import-ref',
-        });
+        pageKey.currentState!.openArgument('vault-transfer');
         await tester.pumpAndSettle();
         expect(keyed('settings-detail-transfer'), findsOneWidget);
-
-        await tester.tap(keyed('settings-category-appearance'));
-        await tester.pumpAndSettle();
-        expect(keyed('settings-detail-appearance'), findsOneWidget);
-
-        mounted.events!.success({
-          'event': 'menuSelected',
-          'item': 'export-ref',
-        });
-        await tester.pumpAndSettle();
-        expect(keyed('settings-detail-transfer'), findsOneWidget);
+        expect(keyed('transfer-import-pick'), findsOneWidget);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );

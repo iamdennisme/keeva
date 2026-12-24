@@ -14,11 +14,6 @@ import '../src/rust/api/ui.dart' as ui;
 
 BigInt _now() => BigInt.from(DateTime.now().millisecondsSinceEpoch);
 
-bool usesSeparateSettingsWindow(TargetPlatform platform) =>
-    platform == TargetPlatform.macOS ||
-    platform == TargetPlatform.windows ||
-    platform == TargetPlatform.linux;
-
 bool usesDesktopWindows(TargetPlatform platform) => switch (platform) {
   TargetPlatform.macOS ||
   TargetPlatform.windows ||

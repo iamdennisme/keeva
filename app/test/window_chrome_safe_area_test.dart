@@ -15,6 +15,8 @@ import 'package:flutter/services.dart'
         SystemUiOverlayStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/host/window_presentation.dart'
+    show WindowInsetsTracker, buildAppWindowChrome;
 import 'package:keeva/main.dart' show KeevaApp;
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
@@ -30,6 +32,54 @@ import 'package:material_ui/material_ui.dart';
 import 'support/draft_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+
+class _SettingsChromeApp extends StatefulWidget {
+  const _SettingsChromeApp({
+    required this.host,
+    required this.platform,
+    required this.theme,
+  });
+
+  final EffectHost host;
+  final PlatformChannel platform;
+  final ThemeData theme;
+
+  @override
+  State<_SettingsChromeApp> createState() => _SettingsChromeAppState();
+}
+
+class _SettingsChromeAppState extends State<_SettingsChromeApp> {
+  late final _insets = WindowInsetsTracker((_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_insets.sync(widget.platform));
+  }
+
+  @override
+  void dispose() {
+    _insets.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: widget.theme,
+      builder: (_, child) => buildAppWindowChrome(
+        host: widget.host,
+        platform: widget.platform,
+        insets: _insets.current,
+        child: child!,
+      ),
+      home: AppSettingsPage(host: widget.host, platform: widget.platform),
+    );
+  }
+}
 
 void main() {
   final api = WorkspaceDraftFixture();
@@ -208,7 +258,11 @@ void main() {
       MediaQuery(
         data: MediaQueryData.fromView(t.view)
             .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: KeevaApp.settings(host: host, platform: channel),
+        child: _SettingsChromeApp(
+          host: host,
+          platform: channel,
+          theme: keevaTheme(brightness: Brightness.light),
+        ),
       ),
     );
     await t.pumpAndSettle();
@@ -839,7 +893,13 @@ void main() {
       const channel = PlatformChannel();
       final host = EffectHost(channel, observeSystemEvents: false);
       addTearDown(host.dispose);
-      await t.pumpWidget(KeevaApp.settings(host: host, platform: channel));
+      await t.pumpWidget(
+        _SettingsChromeApp(
+          host: host,
+          platform: channel,
+          theme: keevaTheme(brightness: Brightness.light),
+        ),
+      );
       await t.pumpAndSettle();
 
       calls.clear();

@@ -1995,10 +1995,10 @@ void main() {
     expect(find.byKey(const Key('app-settings')), findsOneWidget);
     await tester.tap(find.byKey(const Key('app-settings')));
     await tester.pumpAndSettle();
-    final openCalls = calls.where((c) => c.method == 'openWindow').toList();
-    expect(openCalls, hasLength(1));
-    expect((openCalls.single.arguments as Map)['main'], 'settingsMain');
-    expect((openCalls.single.arguments as Map)['id'], 'settings');
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    expect(find.byKey(const Key('settings-return')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-return')));
+    await tester.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
 
     await tester.tap(find.byKey(const Key('vault-trigger')));

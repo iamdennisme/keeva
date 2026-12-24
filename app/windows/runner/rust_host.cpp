@@ -406,9 +406,6 @@ uint32_t MapCloseScopeCode(uint32_t scope_code, std::string* out_scope) {
     case KEEVA_CLOSE_SCOPE_PROCESS:
       *out_scope = "process";
       return 1;
-    case KEEVA_CLOSE_SCOPE_SECONDARY_WINDOW:
-      *out_scope = "secondaryWindow";
-      return 1;
     default:
       return 0;
   }
@@ -710,6 +707,8 @@ bool RustHost::Load() {
       LoadSymbol(module_, "keeva_host_report_window_close_result",
                  &report_window_close_result_fn_) &&
       LoadSymbol(module_, "keeva_host_wake_now", &wake_now_fn_) &&
+      LoadSymbol(module_, "keeva_host_load_window_bounds", &load_window_bounds_fn_) &&
+      LoadSymbol(module_, "keeva_host_save_window_bounds", &save_window_bounds_fn_) &&
       LoadSymbol(module_, "keeva_host_complete_op", &complete_op_fn_);
 
   if (!ok) {
@@ -732,6 +731,8 @@ void RustHost::Unload() {
   begin_close_coordination_fn_ = nullptr;
   report_window_close_result_fn_ = nullptr;
   wake_now_fn_ = nullptr;
+  load_window_bounds_fn_ = nullptr;
+  save_window_bounds_fn_ = nullptr;
   complete_op_fn_ = nullptr;
   if (module_ != nullptr) {
     ::FreeLibrary(module_);
@@ -780,9 +781,9 @@ void RustHost::SetUiAttached(const std::string& window_id, bool attached) {
   }
 }
 
-void RustHost::BeginCloseCoordination(uint32_t kind, const std::string& secondary_ids_json) {
+void RustHost::BeginCloseCoordination(uint32_t kind) {
   if (begin_close_coordination_fn_ != nullptr) {
-    begin_close_coordination_fn_(kind, secondary_ids_json.c_str());
+    begin_close_coordination_fn_(kind);
   }
 }
 
@@ -795,6 +796,22 @@ void RustHost::ReportWindowCloseResult(const std::string& request_id, bool appro
 void RustHost::WakeNow() {
   if (wake_now_fn_ != nullptr) {
     wake_now_fn_();
+  }
+}
+
+bool RustHost::LoadWindowBounds(int32_t* x, int32_t* y, int32_t* width, int32_t* height,
+                                bool* maximized) const {
+  if (load_window_bounds_fn_ == nullptr || x == nullptr || y == nullptr || width == nullptr ||
+      height == nullptr || maximized == nullptr) {
+    return false;
+  }
+  return load_window_bounds_fn_(x, y, width, height, maximized);
+}
+
+void RustHost::SaveWindowBounds(int32_t x, int32_t y, int32_t width, int32_t height,
+                                bool maximized) const {
+  if (save_window_bounds_fn_ != nullptr) {
+    save_window_bounds_fn_(x, y, width, height, maximized);
   }
 }
 
@@ -870,8 +887,6 @@ bool AppHost::Start() {
   web_auth_.AttachTimers(
       [hwnd](UINT timeout_ms) { ::SetTimer(hwnd, kWebAuthTimeoutTimerId, timeout_ms, nullptr); },
       [hwnd]() { ::KillTimer(hwnd, kWebAuthTimeoutTimerId); });
-
-  window_manager_.Initialize(data_dir_, host_hwnd_, this);
 
   auto support_res = ApplicationSupportDirectory();
   const std::string support_dir = support_res.ok() ? *support_res.value : std::string();
@@ -971,10 +986,7 @@ void AppHost::BeginCloseCoordination(uint32_t kind) {
   if (termination_draining_ || !rust_initialized_) {
     return;
   }
-  const std::vector<std::string> secondary_ids =
-      kind == KEEVA_CLOSE_KIND_TERMINATION ? window_manager_.OrderedSecondaryIds()
-                                           : std::vector<std::string>{};
-  rust_.BeginCloseCoordination(kind, JsonEncodeStringArray(secondary_ids));
+  rust_.BeginCloseCoordination(kind);
 }
 
 void AppHost::HandleQueryEndSession() {
@@ -988,6 +1000,30 @@ void AppHost::ReportWindowCloseResult(const std::string& request_id, bool approv
   if (rust_initialized_) {
     rust_.ReportWindowCloseResult(request_id, approved);
   }
+}
+
+std::optional<SavedWindowBounds> AppHost::LoadWindowBounds() const {
+  if (!rust_initialized_) {
+    return std::nullopt;
+  }
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t width = 0;
+  int32_t height = 0;
+  bool maximized = false;
+  if (!rust_.LoadWindowBounds(&x, &y, &width, &height, &maximized)) {
+    return std::nullopt;
+  }
+  return SavedWindowBounds{x, y, width, height, maximized};
+}
+
+void AppHost::SaveWindowBounds(const SavedWindowBounds& bounds) const {
+  if (!rust_initialized_) {
+    return;
+  }
+  rust_.SaveWindowBounds(static_cast<int32_t>(bounds.left), static_cast<int32_t>(bounds.top),
+                         static_cast<int32_t>(bounds.width), static_cast<int32_t>(bounds.height),
+                         bounds.maximized);
 }
 
 void AppHost::PostToHostThread(std::function<void()> task) {
@@ -1094,7 +1130,6 @@ bool AppHost::ActivateMainWindow() {
   project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
 
   auto window = std::make_unique<FlutterWindow>(project, data_dir_, this);
-  window->SetPersistenceKey("main");
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1120, 760);
   if (!window->Create(L"Keeva", origin, size)) {
@@ -1236,14 +1271,6 @@ LRESULT AppHost::HandleHostMessage(HWND hwnd, UINT message, WPARAM wparam,
       CompleteShutdownAndQuit();
       return 0;
 
-    case kWmRetireWindows:
-      window_manager_.FlushRetiredWindows();
-      return 0;
-
-    case kWmManagerWork:
-      window_manager_.FlushDeferredTasks();
-      return 0;
-
     case kWmTrayIcon:
       tray_icon_.HandleTrayMessage(lparam);
       return 0;
@@ -1345,13 +1372,9 @@ KeevaPlatformVTable AppHost::BuildVTable() {
   vt.set_status_item = &AppHost::CbSetStatusItem;
   vt.activate_window = &AppHost::CbActivateWindow;
   vt.hide_window = &AppHost::CbHideWindow;
-  vt.open_settings_window = &AppHost::CbOpenSettingsWindow;
-  vt.close_secondary_windows = &AppHost::CbCloseSecondaryWindows;
   vt.request_application_termination = &AppHost::CbRequestApplicationTermination;
 
   vt.prompt_window_close = &AppHost::CbPromptWindowClose;
-  vt.hide_secondary_window = &AppHost::CbHideSecondaryWindow;
-  vt.restore_secondary_windows = &AppHost::CbRestoreSecondaryWindows;
   vt.complete_termination = &AppHost::CbCompleteTermination;
   return vt;
 }
@@ -1648,8 +1671,7 @@ void AppHost::CbCaptureScreenImage(void* user_data, uint64_t op_id, bool has_dis
   self->PostToHostThread([self, op_id, display_opt, exclude_self, edge_limit, byte_limit]() {
     const HWND owner =
         self->main_window_ != nullptr ? self->main_window_->GetHandle() : self->host_hwnd_;
-    const std::vector<HWND> extra = self->window_manager_.OpenSecondaryHandles();
-    const ScreenCaptureContext context = SnapshotScreenCaptureContext(owner, exclude_self, extra);
+    const ScreenCaptureContext context = SnapshotScreenCaptureContext(owner, exclude_self);
     self->RunWorker([self, op_id, context, display_opt, exclude_self, edge_limit, byte_limit]() {
       auto captured =
           CaptureScreenImagePng(context, display_opt, exclude_self, edge_limit, byte_limit);
@@ -1765,24 +1787,6 @@ void AppHost::CbHideWindow(void* user_data) {
   });
 }
 
-void AppHost::CbOpenSettingsWindow(void* user_data, const char* argument) {
-  auto* self = static_cast<AppHost*>(user_data);
-  const std::optional<std::string> arg_copy =
-      argument != nullptr ? std::optional<std::string>(argument) : std::nullopt;
-  self->PostToHostThread([self, arg_copy]() {
-    OpenWindowSpec spec;
-    spec.id = "settings";
-    spec.entrypoint = "settingsMain";
-    spec.argument = arg_copy;
-    self->window_manager_.OpenSecondaryWindow(std::move(spec), nullptr);
-  });
-}
-
-void AppHost::CbCloseSecondaryWindows(void* user_data) {
-  auto* self = static_cast<AppHost*>(user_data);
-  self->PostToHostThread([self]() { self->window_manager_.CloseAllSecondaryWindows(); });
-}
-
 void AppHost::CbRequestApplicationTermination(void* user_data) {
   auto* self = static_cast<AppHost*>(user_data);
   self->PostToHostThread([self]() { self->BeginCloseCoordination(KEEVA_CLOSE_KIND_TERMINATION); });
@@ -1807,30 +1811,13 @@ void AppHost::CbPromptWindowClose(void* user_data, const char* request_id, const
   });
 }
 
-void AppHost::CbHideSecondaryWindow(void* user_data, const char* window_id) {
+void AppHost::CbCompleteTermination(void* user_data) {
   auto* self = static_cast<AppHost*>(user_data);
-  const std::string win_copy = SafeCString(window_id);
-  self->PostToHostThread([self, win_copy]() { (void)self->window_manager_.HideSecondaryWindow(win_copy); });
-}
-
-void AppHost::CbRestoreSecondaryWindows(void* user_data, const char* window_ids_json) {
-  auto* self = static_cast<AppHost*>(user_data);
-  const std::string json_copy = SafeCString(window_ids_json);
-  self->PostToHostThread([self, json_copy]() {
-    const auto ids = JsonParseStringArray(json_copy).value_or(std::vector<std::string>{});
-    self->window_manager_.RestoreSecondaryWindows(ids);
-  });
-}
-
-void AppHost::CbCompleteTermination(void* user_data, const char* close_window_ids_json) {
-  auto* self = static_cast<AppHost*>(user_data);
-  const std::string json_copy = SafeCString(close_window_ids_json);
-  self->PostToHostThread([self, json_copy]() {
+  self->PostToHostThread([self]() {
     self->termination_draining_ = true;
     self->tray_icon_.Remove();
-    const auto ids = JsonParseStringArray(json_copy).value_or(std::vector<std::string>{});
     self->window_manager_.CompleteTermination(
-        ids, [self](std::optional<std::string>) { self->FinishProcessExit(); });
+        [self](std::optional<std::string>) { self->FinishProcessExit(); });
   });
 }
 

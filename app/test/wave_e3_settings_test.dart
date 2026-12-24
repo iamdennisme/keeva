@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/main.dart' show bindSettingsWindow;
+import 'package:keeva/main.dart' show bindMainWindow;
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_appearance.dart';
 import 'package:keeva/pages/app_settings_choice_grid.dart';
@@ -29,12 +29,15 @@ import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
+import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
+import 'package:keeva/src/rust/api/workspace_structure.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/glyphs.dart';
@@ -57,6 +60,15 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   BiometricMethod? biometric;
   String session = 'session-1';
   Future<CommandResultView> Function(String id, bool enabled)? onSetQuickUnlock;
+
+  @override
+  List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
+
+  @override
+  WebTotpBindView? crateApiAutofillAutofillWebTotpBindView() => null;
+
+  @override
+  WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
   LibrarySettingsView library = const LibrarySettingsView(
     name: '个人密码库',
     historyEnabled: true,
@@ -161,6 +173,41 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   LibrarySettingsView crateApiWorkspaceSaveWorkspaceLibrarySettings({
     required String session,
   }) => library;
+
+  @override
+  DraftView? crateApiWorkspaceDraftWorkspaceResumeDraft({
+    required String session,
+  }) => null;
+
+  @override
+  StructureUndoStateView crateApiWorkspaceStructureWorkspaceStructureUndoState({
+    required String session,
+  }) => StructureUndoStateView(
+    reference: BigInt.zero,
+    canUndo: false,
+    canRedo: false,
+  );
+
+  @override
+  BrowsePageView crateApiWorkspaceWorkspaceBrowse({
+    required String session,
+    required BrowseScopeView scope,
+    required String query,
+    required BrowseOrderView order,
+    required bool descending,
+    String? selectedId,
+  }) => const BrowsePageView(
+    totpEntries: 0,
+    groups: [],
+    entries: [],
+    total: 0,
+    selectedMatches: false,
+    inRecycle: false,
+    totalEntries: 0,
+    favoriteEntries: 0,
+    showSections: true,
+    removeMenu: RemoveMenuKindView.moveToRecycle,
+  );
 
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => null;
@@ -1087,31 +1134,11 @@ void main() {
           expect(find.byKey(const Key('settings-back')), findsOneWidget);
           expect(find.byKey(const Key('settings-return')), findsNothing);
 
-          // Return to categories while _librarySection is still null, then system back must invoke Rust requestClose (not bypass PopScope).
+          // Return to categories while _librarySection is still null and clean;
+          // system back goes through _leaveRoute and pops cleanly.
           await t.tap(find.byKey(const Key('settings-back')));
           await t.pumpAndSettle();
           await t.binding.handlePopRoute();
-          await t.pumpAndSettle();
-
-          expect(pageApi.closeRequests, hasLength(1));
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-
-          // Dismiss confirmation via system back, then double-tap settings-return to verify _leaveRoute reentrancy guard.
-          await t.binding.handlePopRoute();
-          await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsNothing);
-
-          await t.tap(find.byKey(const Key('settings-return')));
-          await t.pump();
-          await t.tap(
-            find.byKey(const Key('settings-return')),
-            warnIfMissed: false,
-          );
-          await t.pumpAndSettle();
-          expect(pageApi.closeRequests, hasLength(2));
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-
-          await t.tap(find.text('放弃并关闭'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsNothing);
         },
@@ -1169,13 +1196,18 @@ void main() {
 
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-          expect(pageApi.closeRequests.last.$3, isTrue);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsOneWidget,
+          );
 
           // Dismiss confirmation (stay in settings) -> restores ordinary blur commit.
           await t.binding.handlePopRoute();
           await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsNothing);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsNothing,
+          );
 
           await t.tap(find.byKey(const Key('library-settings-name')));
           await t.pump();
@@ -1619,7 +1651,7 @@ void main() {
       );
 
       testWidgets(
-        'QA-standalone-close: bindSettingsWindow native requestClose(window) with dirty focused library field opens confirmation without preview/save and continueEditing preserves input & restores ordinary blur commit',
+        'QA-in-window-close: bindMainWindow native requestClose(window) with dirty focused library field opens confirmation without preview/save and continueEditing preserves input & restores ordinary blur commit',
         (t) async {
           mockPlatform(t);
           pageApi.resetUnlocked();
@@ -1633,10 +1665,21 @@ void main() {
 
           final messenger = t.binding.defaultBinaryMessenger;
           const platform = PlatformChannel();
-          final host = EffectHost(platform, observeSystemEvents: false);
+          final host = EffectHost(
+            platform,
+            observeSystemEvents: false,
+            attachUiFn: (_) => const Stream.empty(),
+            detachUiFn: (_) {},
+            takeUiBootstrapFn: (_) => UiBootstrapView(
+              stateSeq: BigInt.zero,
+              initialIntent: UiLaunchIntentView.openSettings,
+              pendingNotices: const [],
+              isReattach: false,
+            ),
+          );
           addTearDown(host.dispose);
 
-          await t.pumpWidget(bindSettingsWindow(host, platform));
+          await t.pumpWidget(bindMainWindow(host, platform));
           await t.pumpAndSettle();
 
           await t.tap(find.byKey(const Key('settings-category-general')));
@@ -1644,7 +1687,7 @@ void main() {
           await t.tap(find.byKey(const Key('library-settings-name')));
           await t.enterText(
             find.byKey(const Key('library-settings-name')),
-            '独立窗口未提交库名',
+            '主窗口未提交库名',
           );
           await t.pump();
           expect(pageApi.previewCalls, 0);
@@ -1673,7 +1716,7 @@ void main() {
           expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
-          expect(pageApi.closeRequests.last.$2, CloseScopeView.secondaryWindow);
+          expect(pageApi.closeRequests.last.$2, CloseScopeView.window);
           expect(pageApi.closeRequests.last.$3, isTrue);
 
           await t.tap(find.text('继续编辑'));
@@ -1689,7 +1732,7 @@ void main() {
               )
               .controller
               .text;
-          expect(nameText, '独立窗口未提交库名');
+          expect(nameText, '主窗口未提交库名');
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
 

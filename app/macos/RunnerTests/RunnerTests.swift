@@ -336,18 +336,6 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(action.count, 2)
   }
 
-  func testSettingsWindowFullSizeContentViewGeometry() {
-    let window = NSWindow(
-      contentRect: NSRect(origin: .zero, size: NSSize(width: 720, height: 520)),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-      backing: .buffered, defer: false)
-    window.titlebarAppearsTransparent = true
-    window.titleVisibility = .hidden
-    window.isMovableByWindowBackground = true
-    XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, window.frame.size)
-    XCTAssertLessThan(window.contentLayoutRect.height, window.frame.height)
-  }
-
   func testCloseTimeoutCancelsOnceAndIgnoresLateApproval() {
     var replies: [Bool] = []
     var cancellations = 0
@@ -367,7 +355,7 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(replies, [true])
   }
 
-  func testClosePrepareTimeoutSettlesSecondaryWindowOnceWithFalseAndIgnoresLateCallback() throws {
+  func testClosePrepareTimeoutSettlesWindowOnceWithFalseAndIgnoresLateCallback() throws {
     var scheduledTimeout: (() -> Void)?
     var cancelCount = 0
     let coordinator = ClosePrepareCoordinator { timeout in
@@ -1944,137 +1932,96 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(cancelledReveals, 0)
   }
 
-  @MainActor
-  func testHeldSecondaryWindowsOrderedIdsAndHideRestorePreservesOSVisibility() {
-    let first = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    let second = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    let hidden = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    first.orderBack(nil)
-    second.orderBack(nil)
+  func testMainWindowBoundsFromFrameValidatesAndPreservesMaximized() {
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 0, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 800, height: -10), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: CGFloat.nan, y: 0, width: 800, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: CGFloat.infinity, width: 800, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 1e12, height: 600), maximized: false))
 
-    let open = ["alpha": hidden, "beta": second, "gamma": first]
-    let ordered = HeldSecondaryWindows.orderedIds(open: open, orderedWindows: [first, second])
-    XCTAssertEqual(ordered, ["gamma", "beta", "alpha"])
+    let valid = MainWindowBounds.from(
+      frame: NSRect(x: 120.4, y: 80.6, width: 1024.2, height: 768.8),
+      maximized: true
+    )
+    XCTAssertEqual(
+      valid,
+      MainWindowBounds(x: 120, y: 81, width: 1024, height: 769, maximized: true)
+    )
+  }
 
-    var held = HeldSecondaryWindows()
-    held.hide(id: "gamma", window: first)
-    held.hide(id: "alpha", window: hidden)
-    XCTAssertFalse(first.isVisible)
-    XCTAssertFalse(hidden.isVisible)
+  func testMainWindowBoundsClampsOffscreenOversizedAndMultiMonitorFrames() {
+    let primary = NSRect(x: 0, y: 25, width: 1440, height: 875)
+    let secondary = NSRect(x: 1440, y: 0, width: 1920, height: 1080)
+    let screens = [primary, secondary]
 
-    held.restore(ids: ["alpha", "gamma"], windowForId: { open[$0] })
-    XCTAssertTrue(first.isVisible)
-    XCTAssertFalse(hidden.isVisible)
-    first.orderOut(nil)
-    second.orderOut(nil)
+    // Completely offscreen falls back to primary visible frame.
+    let offscreen = MainWindowBounds(x: 5000, y: 4000, width: 900, height: 600, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(offscreen, visibleFrames: screens, primaryVisibleFrame: primary),
+      NSRect(x: 540, y: 300, width: 900, height: 600)
+    )
+
+    // Straddling displays picks the display with the larger overlap area.
+    let mostlySecondary = MainWindowBounds(x: 1340, y: 100, width: 1000, height: 700, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(mostlySecondary, visibleFrames: screens, primaryVisibleFrame: primary),
+      NSRect(x: 1440, y: 100, width: 1000, height: 700)
+    )
+
+    // Oversized frame shrinks to target visible frame and anchors top edge.
+    let oversized = MainWindowBounds(x: -100, y: -50, width: 2000, height: 1200, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(oversized, visibleFrames: [primary], primaryVisibleFrame: primary),
+      primary
+    )
+
+    // Valid frame inside a screen stays untouched.
+    let normal = MainWindowBounds(x: 200, y: 150, width: 960, height: 640, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(normal, visibleFrames: screens, primaryVisibleFrame: primary),
+      normal.rect
+    )
+
+    // Empty screen list returns desired frame; non-positive bounds return nil.
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(normal, visibleFrames: [], primaryVisibleFrame: nil),
+      normal.rect
+    )
+    XCTAssertNil(
+      MainWindowBounds.clampedFrame(
+        MainWindowBounds(x: 0, y: 0, width: 0, height: 500, maximized: false),
+        visibleFrames: screens,
+        primaryVisibleFrame: primary
+      )
+    )
   }
 
   @MainActor
-  func testPromptBeforeHidePreservesOriginalMinimizedStateAndIsolatesRequestAndWindowLifecycles() {
-    final class TrackingWindow: NSWindow {
-      var mockVisible = false
-      var mockMiniaturized = false
-      var events: [String] = []
-
-      override var isVisible: Bool { mockVisible }
-      override var isMiniaturized: Bool { mockMiniaturized }
-
-      override func orderBack(_ sender: Any?) {
-        events.append("orderBack")
-        mockVisible = true
-      }
-
-      override func orderOut(_ sender: Any?) {
-        events.append("orderOut")
-        mockVisible = false
-      }
-
-      override func miniaturize(_ sender: Any?) {
-        events.append("miniaturize")
-        mockMiniaturized = true
-        mockVisible = false
-      }
-
-      override func deminiaturize(_ sender: Any?) {
-        events.append("deminiaturize")
-        mockMiniaturized = false
-        mockVisible = true
-      }
-
-      func simulateActivate() {
-        if mockMiniaturized { deminiaturize(nil) }
-        orderBack(nil)
-      }
-    }
-
-    let minimized = TrackingWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-      styleMask: [.titled, .closable, .miniaturizable],
+  func testWindowPresentationControllerRestoresClampedBoundsWithoutAutosaveName() {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: true
     )
-    minimized.mockMiniaturized = true
-    minimized.mockVisible = false
-
-    let activateWindow: (NSWindow) -> Void = { window in
-      if window.isMiniaturized { window.deminiaturize(nil) }
-      window.orderBack(nil)
-    }
-
-    var held = HeldSecondaryWindows()
-    held.beginPrompt(requestId: "r1", id: "settings", window: minimized, activate: activateWindow)
-    XCTAssertFalse(minimized.isMiniaturized)
-    XCTAssertTrue(minimized.isVisible)
-
-    held.finishPrompt(requestId: "wrong", id: "settings", approved: false)
-    held.finishPrompt(requestId: "r1", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    XCTAssertFalse(minimized.isVisible)
-
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertEqual(minimized.events, ["orderBack", "miniaturize"])
-    XCTAssertTrue(minimized.isMiniaturized)
-
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertTrue(minimized.events.isEmpty)
-
-    held.beginPrompt(requestId: "r2", id: "settings", window: minimized, activate: activateWindow)
-    XCTAssertTrue(minimized.isVisible)
-    XCTAssertFalse(minimized.isMiniaturized)
-    held.finishPrompt(requestId: "r2", id: "settings", approved: false)
-
-    held.beginPrompt(requestId: "r3", id: "settings", window: minimized, activate: activateWindow)
-    held.finishPrompt(requestId: "r3", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertEqual(minimized.events, ["orderBack"])
-    XCTAssertTrue(minimized.isVisible)
-    XCTAssertFalse(minimized.isMiniaturized)
-
-    minimized.mockMiniaturized = true
-    minimized.mockVisible = false
-    held.beginPrompt(requestId: "r4", id: "settings", window: minimized, activate: activateWindow)
-    held.finishPrompt(requestId: "r4", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    held.remove(id: "settings")
-
-    let replacement = TrackingWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-      styleMask: [.titled, .closable, .miniaturizable],
-      backing: .buffered,
-      defer: true
+    window.isReleasedWhenClosed = false
+    let primary = NSRect(x: 0, y: 25, width: 1280, height: 775)
+    let controller = WindowPresentationController()
+    let restored = controller.configure(
+      window: window,
+      restoredBounds: MainWindowBounds(x: 9000, y: 9000, width: 800, height: 600, maximized: false),
+      visibleFrames: [primary],
+      primaryVisibleFrame: primary,
+      setControllerBackground: { _ in }
     )
-    replacement.mockVisible = true
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? replacement : nil })
-    XCTAssertTrue(replacement.events.isEmpty)
-    XCTAssertTrue(replacement.isVisible)
-    XCTAssertFalse(replacement.isMiniaturized)
+    XCTAssertTrue(restored)
+    XCTAssertEqual(window.frameAutosaveName, "")
+    XCTAssertTrue(primary.contains(window.frame))
+    XCTAssertEqual(window.frame.size, NSSize(width: 800, height: 600))
+    let captured = controller.captureBounds()
+    XCTAssertEqual(captured?.width, 800)
+    XCTAssertEqual(captured?.height, 600)
+    XCTAssertEqual(captured?.maximized, false)
   }
 }
 

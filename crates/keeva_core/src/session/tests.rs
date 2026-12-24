@@ -1411,63 +1411,40 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         window_id: w1,
         scope: s1,
         timeout_ms,
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
-        panic!("expected PromptWindow for secondary window");
+        panic!("expected PromptWindow for main termination");
     };
-    assert_eq!(w1, "settings");
-    assert_eq!(s1, crate::CloseScope::SecondaryWindow);
+    assert_eq!(w1, "main");
+    assert_eq!(s1, crate::CloseScope::Process);
     assert_eq!(timeout_ms, close::TERMINATION_STEP_TIMEOUT_MS);
 
-    clock.mono.store(15_000, Ordering::SeqCst);
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        hide_window_id,
-        request_id: r2,
-        next_window_id,
-        scope: s2,
-        ..
-    } = core.advance_close_coordination(&r1, true)
-    else {
-        panic!("expected HideAndPromptNext for main window");
-    };
-    assert_eq!(hide_window_id, "settings");
-    assert_eq!(next_window_id, "main");
-    assert_eq!(s2, crate::CloseScope::Process);
-
     clock.mono.store(
-        15_000 + close::TERMINATION_STEP_TIMEOUT_MS - 1,
+        10_000 + close::TERMINATION_STEP_TIMEOUT_MS - 1,
         Ordering::SeqCst,
     );
     assert_eq!(
-        core.timeout_close_coordination(&r2),
+        core.timeout_close_coordination(&r1),
         close::CloseCoordinationStep::NoOp
     );
 
     clock.mono.store(
-        15_000 + close::TERMINATION_STEP_TIMEOUT_MS,
+        10_000 + close::TERMINATION_STEP_TIMEOUT_MS,
         Ordering::SeqCst,
     );
     assert_eq!(
-        core.timeout_close_coordination(&r2),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        core.timeout_close_coordination(&r1),
+        close::CloseCoordinationStep::AbortTerminate
     );
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected PromptWindow for Window");
     };
     assert_eq!(
-        core.begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        ),
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination),
         close::CloseCoordinationStep::NoOp
     );
     assert_eq!(
@@ -1475,31 +1452,18 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         close::CloseCoordinationStep::StartQueuedTermination
     );
 
-    let close::CloseCoordinationStep::PromptWindow { request_id: r3, .. } = core
-        .begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        )
+    let close::CloseCoordinationStep::PromptWindow { request_id: r3, .. } =
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected PromptWindow for queued termination");
     };
-    let close::CloseCoordinationStep::HideAndPromptNext { request_id: r4, .. } =
-        core.advance_close_coordination(&r3, true)
-    else {
-        panic!("expected HideAndPromptNext for main commit");
-    };
     assert_eq!(
-        core.advance_close_coordination(&r4, true),
-        close::CloseCoordinationStep::CommitTerminate {
-            close_window_ids: vec!["gen".into()],
-        }
+        core.advance_close_coordination(&r3, true),
+        close::CloseCoordinationStep::CommitTerminate
     );
 
-    let close::CloseCoordinationStep::PromptWindow { request_id: r5, .. } = core
-        .begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        )
+    let close::CloseCoordinationStep::PromptWindow { request_id: r5, .. } =
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected PromptWindow before shutdown");
     };
@@ -1513,7 +1477,7 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         close::CloseCoordinationStep::NoOp
     );
     assert_eq!(
-        core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![]),
+        core.begin_close_coordination(close::CloseCoordinationKind::Window),
         close::CloseCoordinationStep::NoOp
     );
 }
@@ -1584,7 +1548,7 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
         window_id,
         scope,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1641,37 +1605,12 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
     assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_sec,
-        scope: s_sec,
-        ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
-    else {
-        panic!("expected Termination SecondaryWindow PromptWindow");
-    };
-    assert_eq!(s_sec, CloseScope::SecondaryWindow);
-    let close::CloseReply::Allow(sec_allow) =
-        core.request_close(r_sec.clone(), CloseScope::SecondaryWindow)
-    else {
-        panic!("expected secondary window close to allow with clean secondary input");
-    };
-    assert!(
-        !sec_allow
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::HideWindow))
-    );
-
-    clock.advance_by(1_000);
-    let close::CloseCoordinationStep::HideAndPromptNext {
         request_id: r_main,
         scope: s_main,
         ..
-    } = core.advance_close_coordination(&r_sec, true)
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
-        panic!("expected HideAndPromptNext for main Process step");
+        panic!("expected Termination Process PromptWindow");
     };
     assert_eq!(s_main, CloseScope::Process);
     assert!(matches!(
@@ -1697,10 +1636,10 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
         close::CloseCoordinationStep::NoOp
     );
     assert!(core.close_request_active(&r_main));
-    assert!(eq_step_abort_restore(
+    assert_eq!(
         core.timeout_close_coordination(&r_main),
-        &["settings"],
-    ));
+        close::CloseCoordinationStep::AbortTerminate
+    );
     assert!(!core.close_request_active(&r_main));
     assert!(matches!(
         core.choose_close(&r_main, close::Decision::Discard),
@@ -1712,45 +1651,6 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
             .is_some_and(|d| d.dirty && d.revision == revision)
     );
     assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
-
-    let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_sec2, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
-    else {
-        panic!("expected Termination SecondaryWindow PromptWindow");
-    };
-    assert!(matches!(
-        core.request_close_with_input(r_sec2.clone(), CloseScope::SecondaryWindow, true),
-        close::CloseReply::Confirm { can_save: false }
-    ));
-    assert!(core.close_request_active(&r_sec2));
-    clock.advance_by(close::TERMINATION_STEP_TIMEOUT_MS);
-    assert_eq!(
-        core.timeout_close_coordination(&r_sec2),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec![],
-        }
-    );
-    assert!(!core.close_request_active(&r_sec2));
-    assert!(matches!(
-        core.choose_close(&r_sec2, close::Decision::Discard),
-        close::CloseReply::Cancel
-    ));
-    assert!(
-        core.resume_draft(&session)
-            .unwrap()
-            .is_some_and(|d| d.dirty && d.revision == revision)
-    );
-    assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
-}
-
-fn eq_step_abort_restore(step: close::CloseCoordinationStep, expected: &[&str]) -> bool {
-    step == close::CloseCoordinationStep::AbortTerminate {
-        restore_window_ids: expected.iter().map(|id| (*id).to_owned()).collect(),
-    }
 }
 
 #[test]
@@ -1810,7 +1710,7 @@ fn close_coordination_timeout_revokes_close_without_canceling_inflight_save() {
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1883,7 +1783,7 @@ fn close_coordination_timeout_revokes_close_without_canceling_inflight_save() {
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_shut, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow before shutdown");
     };
@@ -1903,7 +1803,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win1, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1936,7 +1836,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win2, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected second Window PromptWindow");
     };
@@ -1969,19 +1869,10 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     );
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_t1, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+        request_id: r_t2, ..
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected Termination PromptWindow");
-    };
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        request_id: r_t2, ..
-    } = core.advance_close_coordination(&r_t1, true)
-    else {
-        panic!("expected HideAndPromptNext");
     };
     assert!(matches!(
         core.request_close(r_t2.clone(), CloseScope::Process),
@@ -1989,9 +1880,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     ));
     assert_eq!(
         core.advance_close_coordination(&r_t2, false),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        close::CloseCoordinationStep::AbortTerminate
     );
     assert!(matches!(
         core.choose_close(&r_t2, close::Decision::Discard),
@@ -1999,19 +1888,10 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     ));
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_t3, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+        request_id: r_t4, ..
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected second Termination PromptWindow");
-    };
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        request_id: r_t4, ..
-    } = core.advance_close_coordination(&r_t3, true)
-    else {
-        panic!("expected second HideAndPromptNext");
     };
     assert!(matches!(
         core.request_close(r_t4.clone(), CloseScope::Process),
@@ -2020,9 +1900,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     clock.advance_by(close::TERMINATION_STEP_TIMEOUT_MS);
     assert_eq!(
         core.advance_close_coordination(&r_t4, true),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        close::CloseCoordinationStep::AbortTerminate
     );
     assert!(matches!(
         core.choose_close(&r_t4, close::Decision::Discard),
@@ -2032,7 +1910,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win_ok,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected timely Window PromptWindow");
     };
@@ -2063,7 +1941,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_other_win,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow with non-matching pending close");
     };

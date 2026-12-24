@@ -25,7 +25,6 @@ ANDROID_FILL_PORTS = frozenset({
     'autofill_settings.dart',
 })
 UI_CHANNEL_METHODS = frozenset({
-    'openWindow',
     'closeWindow',
     'activateWindow',
     'windowInsets',

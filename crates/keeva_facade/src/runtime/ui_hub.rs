@@ -10,11 +10,13 @@ use crate::api::session_views::EventView;
 const MAX_PENDING_NOTICES: usize = 16;
 pub(crate) const MAIN_WINDOW_ID: &str = "main";
 
+#[allow(clippy::enum_variant_names)]
 #[cfg_attr(target_os = "android", allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UiLaunchIntent {
     OpenMain,
     OpenGenerator,
+    OpenSettings,
 }
 
 #[derive(Clone)]

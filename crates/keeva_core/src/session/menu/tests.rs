@@ -12,7 +12,7 @@ fn main_window() -> Context {
 fn locked_menu_hides_vault_commands_and_status_omits_lock() {
     let core = crate::session::tests::unlocked(0);
     core.lock();
-    for window in ["main", "settings", "generator", "background"] {
+    for window in ["main", "generator", "background"] {
         let snapshot = core.menu_snapshot(Context {
             window: window.into(),
             ..Default::default()
@@ -379,7 +379,7 @@ fn status_item_references_fail_closed_after_projection_changes_and_lock() {
 #[test]
 fn menu_projection_does_not_expose_save_block_reload() {
     for core in [Core::new(), crate::session::tests::unlocked(0)] {
-        for window in ["main", "settings", "generator", "background"] {
+        for window in ["main", "generator", "background"] {
             let menu = core.menu_snapshot(Context {
                 window: window.into(),
                 ..Default::default()
@@ -483,13 +483,22 @@ fn auxiliary_windows_keep_the_main_status_menu_and_background_generator_activate
     };
     let resident = core.menu_snapshot(background.clone());
     let generator = resident.items.iter().find(|i| i.id == "generator").unwrap();
-    for window in ["settings", "generator"] {
-        let auxiliary = core.menu_snapshot(Context {
-            window: window.into(),
-            ..Default::default()
-        });
-        assert!(auxiliary.reply.effects.is_empty());
-    }
+    let generator_menu = core.menu_snapshot(Context {
+        window: "generator".into(),
+        ..Default::default()
+    });
+    assert!(generator_menu.reply.effects.is_empty());
+    let settings_menu = core.menu_snapshot(Context {
+        window: "settings".into(),
+        ..Default::default()
+    });
+    assert!(
+        settings_menu
+            .reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::SetStatusItem { .. }))
+    );
     let result = core.menu_execute(&generator.reference, &background);
     assert!(matches!(
         result.reply.effects.as_slice(),
@@ -499,10 +508,41 @@ fn auxiliary_windows_keep_the_main_status_menu_and_background_generator_activate
 }
 
 #[test]
-fn busy_settings_window_suppresses_window_and_resident_actions() {
+fn settings_route_mode_keeps_lifecycle_and_vault_settings_and_suppresses_workspace_commands() {
+    let unlocked = crate::session::tests::unlocked(0);
+    let session = unlocked.workspace_start(1).unwrap().session;
+    let settings = unlocked.menu_snapshot(Context {
+        window: "settings".into(),
+        session: Some(session),
+        focus: Some("name".into()),
+        text_actions: vec!["copy".into()],
+        ..Default::default()
+    });
+    let enabled: Vec<_> = settings
+        .items
+        .iter()
+        .filter(|i| i.enabled)
+        .map(|i| i.id)
+        .collect();
+    for required in ["closeWindow", "quit", "lock", "vaultSettings", "copy"] {
+        assert!(
+            enabled.contains(&required),
+            "settings route must enable {required}, got {enabled:?}"
+        );
+    }
+    for forbidden in ["newEntry", "importVault", "exportVault"] {
+        assert!(
+            !enabled.contains(&forbidden),
+            "settings route must disable {forbidden}, got {enabled:?}"
+        );
+    }
+}
+
+#[test]
+fn busy_auxiliary_window_suppresses_window_and_resident_actions() {
     let core = crate::session::tests::unlocked(0);
     let menu = core.menu_snapshot(Context {
-        window: "settings".into(),
+        window: "generator".into(),
         busy: true,
         focus: Some("name".into()),
         text_actions: vec!["copy".into()],
@@ -679,13 +719,13 @@ fn import_and_export_vault_menu_permissions_match_session_and_writability() {
             .enabled
     );
 
-    let settings = unlocked.menu_snapshot(Context {
-        window: "settings".into(),
+    let auxiliary = unlocked.menu_snapshot(Context {
+        window: "generator".into(),
         session: Some(session.clone()),
         ..Default::default()
     });
     assert!(
-        !settings
+        !auxiliary
             .items
             .iter()
             .find(|i| i.id == "importVault")
@@ -693,7 +733,7 @@ fn import_and_export_vault_menu_permissions_match_session_and_writability() {
             .enabled
     );
     assert!(
-        !settings
+        !auxiliary
             .items
             .iter()
             .find(|i| i.id == "exportVault")

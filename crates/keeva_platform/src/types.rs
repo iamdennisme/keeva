@@ -298,7 +298,6 @@ pub enum SystemEvent {
 pub enum CloseScope {
     Window,
     Process,
-    SecondaryWindow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

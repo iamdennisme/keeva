@@ -189,9 +189,8 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
       // Step 1: cancel pending reveal and window-scoped operations while keeping Touch ID memory.
       main.cancelStartupRevealForHide()
       KeevaHostBridge.shared.cancelWindowOperations(closingStore: false)
-      // Step 2: persist frame and detach SecureKeyboardGuard before dropping window reference.
-      main.saveFrame(usingName: main.frameAutosaveName)
-      main.setFrameAutosaveName("")
+      // Step 2: persist bounds and detach SecureKeyboardGuard before dropping window reference.
+      main.saveWindowBounds()
       SecureKeyboardGuard.shared.detach(main)
       // Steps 3-4: hide immediately and detach FlutterView to stop CVDisplayLink before engine shutdown.
       main.orderOut(nil)
@@ -258,9 +257,8 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
     if termination == .ready { return .terminateNow }
     guard termination != .draining, !hasNativeModal else { return .terminateCancel }
     guard KeevaHostBridge.shared.isInitialized else { return .terminateNow }
-    let secondaryIds = ChildWindows.orderedOpenIds()
     DispatchQueue.main.async {
-      KeevaHostBridge.shared.beginCloseCoordination(kind: .termination, secondaryIds: secondaryIds)
+      KeevaHostBridge.shared.beginCloseCoordination(kind: .termination)
     }
     return .terminateCancel
   }
@@ -268,7 +266,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   func requestWindowClose(_ window: MainFlutterWindow) {
     guard termination == .running, !hasNativeModal else { return }
     DispatchQueue.main.async {
-      KeevaHostBridge.shared.beginCloseCoordination(kind: .window, secondaryIds: [])
+      KeevaHostBridge.shared.beginCloseCoordination(kind: .window)
     }
   }
 
@@ -283,51 +281,27 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
     scope: String,
     completion: @escaping (Bool) -> Void
   ) {
-    guard termination == .running else {
+    guard termination == .running, windowId == "main" else {
       completion(false)
       return
     }
-    if windowId == "main" {
-      if engineLifecycle.isHeadless || engineLifecycle.isDraining {
-        completion(true)
-        return
-      }
-      guard let main = residentWindow, let channel = main.platform else {
-        completion(true)
-        return
-      }
-      channel.requestClose(id: requestId, scope: scope) { outcome in
-        completion((try? outcome.get()) == true)
-      }
+    if engineLifecycle.isHeadless || engineLifecycle.isDraining {
+      completion(true)
       return
     }
-    guard let window = ChildWindows.window(for: windowId), let channel = window.platform else {
-      completion(false)
+    guard let main = residentWindow, let channel = main.platform else {
+      completion(true)
       return
     }
-    ChildWindows.beginPrompt(requestId: requestId, id: windowId, window: window)
     channel.requestClose(id: requestId, scope: scope) { outcome in
-      let approved = (try? outcome.get()) == true
-      ChildWindows.finishPrompt(requestId: requestId, id: windowId, approved: approved)
-      completion(approved)
+      completion((try? outcome.get()) == true)
     }
   }
 
-  func hideSecondaryWindow(_ windowId: String) {
-    guard termination == .running else { return }
-    _ = ChildWindows.hideSecondaryWindow(id: windowId)
-  }
-
-  func restoreSecondaryWindows(_ windowIds: [String]) {
-    guard termination == .running else { return }
-    ChildWindows.restoreSecondaryWindows(ids: windowIds)
-  }
-
-  func completeTermination(closeWindowIds: [String]) {
+  func completeTermination() {
     guard termination == .running else { return }
     termination = .draining
     _ = engineLifecycle.requestTermination()
-    ChildWindows.beginTerminationDraining()
     KeevaHostBridge.shared.cancelWindowOperations(closingStore: true)
 
     let draining = DispatchGroup()
@@ -342,8 +316,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
         closingGen = nil
       }
       main.cancelStartupRevealForHide()
-      main.saveFrame(usingName: main.frameAutosaveName)
-      main.setFrameAutosaveName("")
+      main.saveWindowBounds()
       main.platform?.detachForShutdown()
       main.orderOut(nil)
       main.contentViewController = nil
@@ -368,8 +341,6 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
       }
     }
 
-    draining.enter()
-    ChildWindows.closeWindows(ids: closeWindowIds) { draining.leave() }
     draining.notify(queue: .main) {
       self.removeStatusItem()
       self.termination = .ready
@@ -386,8 +357,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
 
   private var foregroundPlatform: PlatformChannel? {
     guard !hasNativeModal, let window = NSApp.keyWindow, window.isVisible else { return nil }
-    if let main = window as? MainFlutterWindow { return main.platform }
-    return (window as? SettingsWindow)?.platform
+    return (window as? MainFlutterWindow)?.platform
   }
 
   private static let nativeTextActions = ["undo", "redo", "cut", "copy", "paste", "delete", "selectAll"]

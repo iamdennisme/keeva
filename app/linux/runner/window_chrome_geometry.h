@@ -1,6 +1,7 @@
 #ifndef RUNNER_WINDOW_CHROME_GEOMETRY_H_
 #define RUNNER_WINDOW_CHROME_GEOMETRY_H_
 
+#include <cstdint>
 #include <optional>
 
 namespace keeva::linux_host {
@@ -9,6 +10,33 @@ inline constexpr double kImmersiveTitlebarHeight = 38.0;
 inline constexpr double kImmersiveControlsWidth = 118.0;
 inline constexpr double kResizeBorderPx = 6.0;
 inline constexpr double kTopResizeBorderPx = 4.0;
+inline constexpr int32_t kDefaultWindowWidth = 1120;
+inline constexpr int32_t kDefaultWindowHeight = 760;
+inline constexpr int32_t kMinWindowWidth = 320;
+inline constexpr int32_t kMinWindowHeight = 240;
+
+struct WindowBounds {
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t width = kDefaultWindowWidth;
+  int32_t height = kDefaultWindowHeight;
+  bool maximized = false;
+
+  bool operator==(const WindowBounds& other) const {
+    return x == other.x &&
+           y == other.y &&
+           width == other.width &&
+           height == other.height &&
+           maximized == other.maximized;
+  }
+};
+
+struct WorkAreaRect {
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t width = 0;
+  int32_t height = 0;
+};
 
 // Matches GdkWindowEdge enum ordering (0..7).
 enum class ResizeEdge {
@@ -51,6 +79,10 @@ std::optional<ResizeEdge> HitTestResizeEdge(
     double height,
     bool is_maximized,
     const WindowChromeInsets& insets);
+
+WindowBounds ClampWindowBoundsToWorkArea(
+    const WindowBounds& bounds,
+    const std::optional<WorkAreaRect>& work_area);
 
 }  // namespace keeva::linux_host
 

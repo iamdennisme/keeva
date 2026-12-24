@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "utils.h"
-#include "window_manager.h"
 
 namespace keeva::win {
 
@@ -116,19 +115,9 @@ PlatformChannel::PlatformChannel(flutter::BinaryMessenger* messenger, std::strin
       [this](const flutter::EncodableValue*,
              std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& sink)
           -> std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> {
-        std::optional<std::string> pending;
         {
           std::lock_guard<std::mutex> guard(sink_mutex_);
           event_sink_ = std::move(sink);
-          pending = std::move(pending_argument_);
-          pending_argument_.reset();
-        }
-        if (pending.has_value()) {
-          EmitEventMap({
-              {flutter::EncodableValue("event"), flutter::EncodableValue("windowArgument")},
-              {flutter::EncodableValue("windowId"), flutter::EncodableValue(window_id_)},
-              {flutter::EncodableValue("argument"), flutter::EncodableValue(*pending)},
-          });
         }
         EmitWindowInsetsIfChanged();
         return nullptr;
@@ -169,7 +158,6 @@ void PlatformChannel::Shutdown() {
   {
     std::lock_guard<std::mutex> guard(sink_mutex_);
     event_sink_.reset();
-    pending_argument_.reset();
   }
   if (methods_) {
     methods_->SetMethodCallHandler(nullptr);
@@ -233,17 +221,6 @@ void PlatformChannel::EmitWindowInsetsIfChanged() {
           {flutter::EncodableValue("insets"), flutter::EncodableValue(EncodeWindowInsets(current))},
       })) {
     last_insets_ = current;
-  }
-}
-
-void PlatformChannel::DeliverWindowArgument(std::string argument) {
-  if (!EmitEventMap({
-          {flutter::EncodableValue("event"), flutter::EncodableValue("windowArgument")},
-          {flutter::EncodableValue("windowId"), flutter::EncodableValue(window_id_)},
-          {flutter::EncodableValue("argument"), flutter::EncodableValue(argument)},
-      })) {
-    std::lock_guard<std::mutex> guard(sink_mutex_);
-    pending_argument_ = std::move(argument);
   }
 }
 
@@ -413,42 +390,7 @@ void PlatformChannel::DispatchMethod(
     }
   }
 
-  if (method == "openWindow") {
-    WindowManager* manager = host_ != nullptr ? host_->GetWindowManager() : nullptr;
-    auto id = GetStringArg(args, "id");
-    auto entrypoint = GetStringArg(args, "main");
-    if (manager == nullptr || !id.has_value() || id->empty() || *id == "main") {
-      result->Error("invalidArgument");
-      return;
-    }
-    OpenWindowSpec spec;
-    spec.id = std::move(*id);
-    spec.entrypoint = (entrypoint.has_value() && !entrypoint->empty()) ? std::move(*entrypoint)
-                                                                       : std::string("settingsMain");
-    if (spec.entrypoint != "settingsMain") {
-      result->Error("invalidArgument");
-      return;
-    }
-    if (auto title = GetStringArg(args, "title")) {
-      spec.title = Utf16FromUtf8(*title);
-    }
-    spec.argument = GetStringArg(args, "argument");
-    spec.initial_width = GetDoubleArg(args, "initialWidth");
-    spec.initial_height = GetDoubleArg(args, "initialHeight");
-    spec.min_width = GetDoubleArg(args, "minWidth");
-    spec.min_height = GetDoubleArg(args, "minHeight");
-    if (auto raw_argb = GetIntArg(args, "backgroundArgb")) {
-      spec.background_argb = static_cast<uint32_t>(*raw_argb);
-    }
-    std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared(std::move(result));
-    manager->OpenSecondaryWindow(std::move(spec), [shared](std::optional<std::string> err) {
-      if (err.has_value()) {
-        shared->Error(*err);
-      } else {
-        shared->Success();
-      }
-    });
-  } else if (method == "closeWindow") {
+  if (method == "closeWindow") {
     if (!MatchesThisWindow(args)) {
       result->Error("notFound");
       return;

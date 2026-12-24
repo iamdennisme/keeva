@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,13 +29,21 @@
 static void activate_main_window_from_host(MyApplication* self);
 static void hide_main_window_from_host(MyApplication* self);
 static void disconnect_main_window_signals(MyApplication* self);
+static void save_main_window_bounds(MyApplication* self);
 
 namespace {
 
 using keeva::linux_host::ApplicationSupportDirectory;
 using keeva::linux_host::BeginWindowMoveDrag;
+using keeva::linux_host::ClampWindowBoundsToWorkArea;
 using keeva::linux_host::ComputeGtkWindowChromeInsets;
 using keeva::linux_host::ConfigureFramelessWindow;
+using keeva::linux_host::kDefaultWindowHeight;
+using keeva::linux_host::kDefaultWindowWidth;
+using keeva::linux_host::kMinWindowHeight;
+using keeva::linux_host::kMinWindowWidth;
+using keeva::linux_host::WindowBounds;
+using keeva::linux_host::WorkAreaRect;
 using keeva::linux_host::DroppedFileHandles;
 using keeva::linux_host::DroppedRegularFiles;
 using keeva::linux_host::ExtractCallbackUriFromArgs;
@@ -89,6 +99,35 @@ std::string ResolveOsLocale() {
     }
   }
   return "en";
+}
+
+std::optional<WorkAreaRect> QueryMonitorWorkAreaForPoint(int32_t x, int32_t y) {
+#if GTK_CHECK_VERSION(3, 22, 0)
+  GdkDisplay* display = gdk_display_get_default();
+  if (display == nullptr) {
+    return std::nullopt;
+  }
+  GdkMonitor* monitor = gdk_display_get_monitor_at_point(display, x, y);
+  if (monitor == nullptr) {
+    monitor = gdk_display_get_primary_monitor(display);
+  }
+  if (monitor == nullptr && gdk_display_get_n_monitors(display) > 0) {
+    monitor = gdk_display_get_monitor(display, 0);
+  }
+  if (monitor == nullptr) {
+    return std::nullopt;
+  }
+  GdkRectangle rect{};
+  gdk_monitor_get_workarea(monitor, &rect);
+  if (rect.width <= 0 || rect.height <= 0) {
+    return std::nullopt;
+  }
+  return WorkAreaRect{rect.x, rect.y, rect.width, rect.height};
+#else
+  (void)x;
+  (void)y;
+  return std::nullopt;
+#endif
 }
 
 struct AppServices {
@@ -152,9 +191,6 @@ class LinuxMainHost final : public PlatformWindowHost {
         gtk_widget_hide(GTK_WIDGET(window_));
       }
     }
-    if (services_ != nullptr) {
-      services_->window_manager.HideAllSecondaryWindows();
-    }
     if (GdkDisplay* display = gdk_display_get_default()) {
       gdk_display_flush(display);
     }
@@ -203,9 +239,6 @@ class LinuxMainHost final : public PlatformWindowHost {
       gtk_window_present(window_);
     }
     main_was_visible_ = false;
-    if (services_ != nullptr) {
-      services_->window_manager.RestoreAllSecondaryWindows();
-    }
   }
 
   void ApplyWindowPresentation(
@@ -265,7 +298,13 @@ struct _MyApplication {
   gulong main_delete_signal_id;
   gulong main_active_signal_id;
   gulong main_state_signal_id;
+  gulong main_configure_signal_id;
   gulong main_size_allocate_signal_id;
+  gint last_normal_x;
+  gint last_normal_y;
+  gint last_normal_width;
+  gint last_normal_height;
+  gboolean has_last_normal_bounds;
   WindowChromeInsets last_main_insets;
   gboolean has_last_main_insets;
   gboolean app_held;
@@ -290,6 +329,7 @@ static void disconnect_main_window_signals(MyApplication* self) {
              &self->main_delete_signal_id,
              &self->main_active_signal_id,
              &self->main_state_signal_id,
+             &self->main_configure_signal_id,
          }) {
       if (*id != 0) {
         g_signal_handler_disconnect(self->main_window, *id);
@@ -303,8 +343,52 @@ static void disconnect_main_window_signals(MyApplication* self) {
   }
 }
 
+static void save_main_window_bounds(MyApplication* self) {
+  if (self == nullptr ||
+      self->services == nullptr ||
+      self->main_window == nullptr ||
+      self->main_engine_state != MainEngineState::kRunning) {
+    return;
+  }
+  const bool maximized = gtk_window_is_maximized(self->main_window) == TRUE;
+  gint x = self->last_normal_x;
+  gint y = self->last_normal_y;
+  gint w = self->last_normal_width;
+  gint h = self->last_normal_height;
+  if (!maximized || !self->has_last_normal_bounds) {
+    gint cur_x = 0;
+    gint cur_y = 0;
+    gint cur_w = 0;
+    gint cur_h = 0;
+    gtk_window_get_position(self->main_window, &cur_x, &cur_y);
+    gtk_window_get_size(self->main_window, &cur_w, &cur_h);
+    if (cur_w > 0 && cur_h > 0) {
+      x = cur_x;
+      y = cur_y;
+      w = cur_w;
+      h = cur_h;
+      if (!maximized) {
+        self->last_normal_x = cur_x;
+        self->last_normal_y = cur_y;
+        self->last_normal_width = cur_w;
+        self->last_normal_height = cur_h;
+        self->has_last_normal_bounds = TRUE;
+      }
+    }
+  }
+  if (w >= kMinWindowWidth && h >= kMinWindowHeight) {
+    self->services->rust_host.SaveWindowBounds(
+        static_cast<int32_t>(x),
+        static_cast<int32_t>(y),
+        static_cast<int32_t>(w),
+        static_cast<int32_t>(h),
+        maximized);
+  }
+}
+
 void LinuxMainHost::CompleteApprovedClose() {
   closing_approved_ = true;
+  save_main_window_bounds(app_);
   if (app_ != nullptr) {
     app_->termination_draining = TRUE;
     app_->pending_main_activate = FALSE;
@@ -368,6 +452,7 @@ static gboolean on_main_delete_event(GtkWidget*, GdkEvent*, gpointer user_data) 
   if (self->host != nullptr && self->host->closing_approved()) {
     return FALSE;
   }
+  save_main_window_bounds(self);
   if (self->services != nullptr) {
     self->services->window_manager.BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
   }
@@ -405,6 +490,31 @@ static gboolean on_main_window_state_event(
   auto* self = MY_APPLICATION(user_data);
   if (event != nullptr && (event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED) != 0) {
     emit_main_insets_if_changed(self);
+  }
+  return FALSE;
+}
+
+static gboolean on_main_configure_event(
+    GtkWidget* widget, GdkEventConfigure*, gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  if (self == nullptr || widget == nullptr) {
+    return FALSE;
+  }
+  GtkWindow* window = GTK_WINDOW(widget);
+  if (gtk_widget_get_visible(widget) == TRUE && gtk_window_is_maximized(window) == FALSE) {
+    gint x = 0;
+    gint y = 0;
+    gint w = 0;
+    gint h = 0;
+    gtk_window_get_position(window, &x, &y);
+    gtk_window_get_size(window, &w, &h);
+    if (w >= kMinWindowWidth && h >= kMinWindowHeight) {
+      self->last_normal_x = x;
+      self->last_normal_y = y;
+      self->last_normal_width = w;
+      self->last_normal_height = h;
+      self->has_last_normal_bounds = TRUE;
+    }
   }
   return FALSE;
 }
@@ -531,6 +641,7 @@ static void hide_main_window_from_host(MyApplication* self) {
     }
     return;
   }
+  save_main_window_bounds(self);
   self->pending_main_activate = FALSE;
   self->main_engine_state = MainEngineState::kDraining;
   const guint64 closing_gen = self->main_engine_generation;
@@ -545,7 +656,7 @@ static void hide_main_window_from_host(MyApplication* self) {
     g_idle_add(finish_main_window_teardown, new MainTeardownTask{self, closing_gen});
   };
   if (self->platform_channel != nullptr) {
-    self->platform_channel->BeginSecondaryWindowDrain("main", schedule_destroy);
+    self->platform_channel->BeginWindowDrain("main", schedule_destroy);
   } else {
     schedule_destroy();
   }
@@ -571,7 +682,30 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_title(window, "Keeva");
-  gtk_window_set_default_size(window, 1120, 760);
+  int32_t saved_x = 0;
+  int32_t saved_y = 0;
+  int32_t saved_w = kDefaultWindowWidth;
+  int32_t saved_h = kDefaultWindowHeight;
+  bool saved_max = false;
+  if (self->services->rust_host.LoadWindowBounds(
+          &saved_x, &saved_y, &saved_w, &saved_h, &saved_max)) {
+    const WindowBounds raw{saved_x, saved_y, saved_w, saved_h, saved_max};
+    const auto clamped =
+        ClampWindowBoundsToWorkArea(raw, QueryMonitorWorkAreaForPoint(saved_x, saved_y));
+    gtk_window_set_default_size(window, clamped.width, clamped.height);
+    gtk_window_move(window, clamped.x, clamped.y);
+    self->last_normal_x = clamped.x;
+    self->last_normal_y = clamped.y;
+    self->last_normal_width = clamped.width;
+    self->last_normal_height = clamped.height;
+    self->has_last_normal_bounds = TRUE;
+    if (clamped.maximized) {
+      gtk_window_maximize(window);
+    }
+  } else {
+    gtk_window_set_default_size(window, kDefaultWindowWidth, kDefaultWindowHeight);
+    self->has_last_normal_bounds = FALSE;
+  }
   ConfigureFramelessWindow(window);
   gtk_window_set_icon_name(window, "tech.taicheng.keeva");
 
@@ -607,6 +741,8 @@ static void my_application_activate(GApplication* application) {
       g_signal_connect(window, "notify::is-active", G_CALLBACK(on_main_active_changed), self);
   self->main_state_signal_id =
       g_signal_connect(window, "window-state-event", G_CALLBACK(on_main_window_state_event), self);
+  self->main_configure_signal_id =
+      g_signal_connect(window, "configure-event", G_CALLBACK(on_main_configure_event), self);
   self->main_size_allocate_signal_id =
       g_signal_connect(GTK_WIDGET(view), "size-allocate", G_CALLBACK(on_main_view_size_allocate), self);
   RegisterChromeWindow(window, GTK_WIDGET(view));
@@ -672,6 +808,7 @@ static gint my_application_command_line(
 
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  save_main_window_bounds(self);
   if (self->theme_sync != nullptr) {
     self->theme_sync->Stop();
     delete self->theme_sync;

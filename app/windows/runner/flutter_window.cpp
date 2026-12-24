@@ -9,7 +9,6 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "rust_host.h"
-#include "window_manager.h"
 
 namespace {
 
@@ -30,8 +29,7 @@ FlutterWindow::FlutterWindow(
     const flutter::DartProject& project,
     std::wstring data_dir,
     keeva::win::AppHost* app_host)
-    : Win32Window(false),
-      project_(project),
+    : project_(project),
       data_dir_(std::move(data_dir)),
       app_host_(app_host) {}
 
@@ -196,8 +194,17 @@ void FlutterWindow::RequestClose() {
   }
 }
 
-keeva::win::WindowManager* FlutterWindow::GetWindowManager() const {
-  return app_host_ != nullptr ? app_host_->window_manager() : nullptr;
+std::optional<SavedWindowBounds> FlutterWindow::LoadWindowBounds() const {
+  if (app_host_ == nullptr) {
+    return std::nullopt;
+  }
+  return app_host_->LoadWindowBounds();
+}
+
+void FlutterWindow::SaveWindowBounds(const SavedWindowBounds& bounds) const {
+  if (app_host_ != nullptr) {
+    app_host_->SaveWindowBounds(bounds);
+  }
 }
 
 void FlutterWindow::NotifyUiAttached(const std::string& window_id, bool attached) {

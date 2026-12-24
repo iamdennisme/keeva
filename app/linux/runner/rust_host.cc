@@ -633,6 +633,8 @@ bool RustHost::LoadLibrary() {
           "keeva_host_report_window_close_result",
           &symbols_.report_window_close_result) &&
       LoadSymbol(dl_handle_, "keeva_host_wake_now", &symbols_.wake_now) &&
+      LoadSymbol(dl_handle_, "keeva_host_load_window_bounds", &symbols_.load_window_bounds) &&
+      LoadSymbol(dl_handle_, "keeva_host_save_window_bounds", &symbols_.save_window_bounds) &&
       LoadSymbol(dl_handle_, "keeva_host_complete_op", &symbols_.complete_op);
   loaded_ = ok;
   return ok;
@@ -674,13 +676,9 @@ KeevaPlatformVTable RustHost::BuildVTable() {
   t.set_status_item = &RustHost::CbSetStatusItem;
   t.activate_window = &RustHost::CbActivateWindow;
   t.hide_window = &RustHost::CbHideWindow;
-  t.open_settings_window = &RustHost::CbOpenSettingsWindow;
-  t.close_secondary_windows = &RustHost::CbCloseSecondaryWindows;
   t.request_application_termination = &RustHost::CbRequestApplicationTermination;
 
   t.prompt_window_close = &RustHost::CbPromptWindowClose;
-  t.hide_secondary_window = &RustHost::CbHideSecondaryWindow;
-  t.restore_secondary_windows = &RustHost::CbRestoreSecondaryWindows;
   t.complete_termination = &RustHost::CbCompleteTermination;
   return t;
 }
@@ -877,11 +875,9 @@ void RustHost::SetUiAttached(const std::string& window_id, bool attached) {
   }
 }
 
-void RustHost::BeginCloseCoordination(
-    uint32_t kind, const std::vector<std::string>& secondary_ids) {
+void RustHost::BeginCloseCoordination(uint32_t kind) {
   if (initialized_ && symbols_.begin_close_coordination != nullptr) {
-    const std::string json = EncodeJsonStringArray(secondary_ids);
-    symbols_.begin_close_coordination(kind, json.c_str());
+    symbols_.begin_close_coordination(kind);
   }
 }
 
@@ -894,6 +890,31 @@ void RustHost::ReportWindowCloseResult(const std::string& request_id, bool appro
 void RustHost::WakeNow() {
   if (initialized_ && symbols_.wake_now != nullptr) {
     symbols_.wake_now();
+  }
+}
+
+bool RustHost::LoadWindowBounds(
+    int32_t* x,
+    int32_t* y,
+    int32_t* width,
+    int32_t* height,
+    bool* maximized) const {
+  if (!initialized_ || symbols_.load_window_bounds == nullptr ||
+      x == nullptr || y == nullptr || width == nullptr || height == nullptr ||
+      maximized == nullptr) {
+    return false;
+  }
+  return symbols_.load_window_bounds(x, y, width, height, maximized);
+}
+
+void RustHost::SaveWindowBounds(
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    bool maximized) {
+  if (initialized_ && symbols_.save_window_bounds != nullptr) {
+    symbols_.save_window_bounds(x, y, width, height, maximized);
   }
 }
 
@@ -1380,28 +1401,6 @@ void RustHost::CbHideWindow(void* user_data) {
   });
 }
 
-void RustHost::CbOpenSettingsWindow(void* user_data, const char* argument) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  std::optional<std::string> arg =
-      argument != nullptr ? std::optional<std::string>(argument) : std::nullopt;
-  self->PostToMain([self, arg = std::move(arg)]() mutable {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->OpenSettingsWindow(std::move(arg));
-    }
-  });
-}
-
-void RustHost::CbCloseSecondaryWindows(void* user_data) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  self->PostToMain([self]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->CloseAllSecondaryWindows();
-    }
-  });
-}
-
 void RustHost::CbRequestApplicationTermination(void* user_data) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
@@ -1427,35 +1426,12 @@ void RustHost::CbPromptWindowClose(
   });
 }
 
-void RustHost::CbHideSecondaryWindow(void* user_data, const char* window_id) {
+void RustHost::CbCompleteTermination(void* user_data) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
-  auto win_id = CopyCStr(window_id);
-  self->PostToMain([self, win_id = std::move(win_id)]() {
+  self->PostToMain([self]() {
     if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->HideSecondaryWindow(win_id);
-    }
-  });
-}
-
-void RustHost::CbRestoreSecondaryWindows(void* user_data, const char* window_ids_json) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  auto ids = ParseJsonStringArray(CopyCStr(window_ids_json));
-  self->PostToMain([self, ids = std::move(ids)]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->RestoreSecondaryWindows(ids);
-    }
-  });
-}
-
-void RustHost::CbCompleteTermination(void* user_data, const char* close_window_ids_json) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  auto ids = ParseJsonStringArray(CopyCStr(close_window_ids_json));
-  self->PostToMain([self, ids = std::move(ids)]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->CompleteTermination(ids);
+      self->services_.window_manager->CompleteTermination();
     } else if (self->services_.window_host != nullptr) {
       self->services_.window_host->CompleteApprovedClose();
     }

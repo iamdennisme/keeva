@@ -12,9 +12,9 @@
 #include <type_traits>
 #include <vector>
 
+#include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "held_windows.h"
 #include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
@@ -285,48 +285,6 @@ void TestClipboardTextAndImages() {
   CHECK(!bad_png.ok() && bad_png.error->code == "failed");
 }
 
-void TestHeldSecondaryWindows() {
-  using keeva::win::HeldSecondaryWindows;
-  using keeva::win::SecondaryWindowVisibility;
-
-  const auto ordered = HeldSecondaryWindows::OrderedIds(
-      {"z", "a", "m", "a"},
-      {"m", "stale", "z", "m"});
-  CHECK(ordered.size() == 3);
-  CHECK(ordered[0] == "m" && ordered[1] == "z" && ordered[2] == "a");
-
-  HeldSecondaryWindows held;
-  constexpr uintptr_t kHandle1 = 0x1001;
-  constexpr uintptr_t kHandle2 = 0x2002;
-
-  held.BeginPrompt("req-1", "settings", kHandle1, {false, true});
-  held.BeginPrompt("req-1", "settings", kHandle1, {true, false});
-  held.FinishPrompt("req-1", "settings", false);
-  held.MarkHidden("settings", kHandle1, {true, false});
-  const auto after_abort = held.TakeRestoreState("settings", kHandle1);
-  CHECK(after_abort.has_value() && after_abort->visible && !after_abort->minimized);
-
-  held.BeginPrompt("req-2", "settings", kHandle1, {false, true});
-  held.FinishPrompt("req-2", "settings", true);
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.MarkHidden("settings", kHandle1, {false, false});
-  CHECK(!held.TakeRestoreState("settings", kHandle2).has_value());
-
-  held.BeginPrompt("req-3", "settings", kHandle1, {true, true});
-  held.MarkHidden("settings", kHandle1, {false, false});
-  const auto restored = held.TakeRestoreState("settings", kHandle1);
-  CHECK(restored.has_value() && restored->visible && restored->minimized);
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
-
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.Remove("settings");
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
-
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.RemoveAll();
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
-}
-
 void TestSingleInstanceGuard() {
   using keeva::win::ActivateExistingInstanceMessage;
   using keeva::win::SingleInstanceGuard;
@@ -551,7 +509,7 @@ void TestWindowReentrantChildDestroyDuringOnDestroy() {
 }
 
 void TestWindowActivatePreservesMaximizedAndClearsTopmost() {
-  Win32Window window(true);
+  Win32Window window;
   CHECK(window.Create(L"Synthetic activate test", {40, 40}, {480, 320}));
   HWND hwnd = window.GetHandle();
   CHECK(hwnd != nullptr);
@@ -608,7 +566,7 @@ void TestWindowInactiveActivateDoesNotFocusChild() {
     }
   };
 
-  Win32Window window(true);
+  Win32Window window;
   CHECK(window.Create(L"Synthetic focus guard test", {60, 60}, {420, 280}));
   HWND hwnd = window.GetHandle();
   CHECK(hwnd != nullptr);
@@ -1245,6 +1203,75 @@ void TestLocalIpcTransportAndSyncFraming() {
   }
 }
 
+static_assert(KEEVA_CLOSE_KIND_WINDOW == 0 && KEEVA_CLOSE_KIND_TERMINATION == 1);
+static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0 && KEEVA_CLOSE_SCOPE_PROCESS == 1);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::prompt_window_close),
+                             void (*)(void*, const char*, const char*, uint32_t)>);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::complete_termination),
+                             void (*)(void*)>);
+static_assert(std::is_same_v<decltype(&keeva_host_begin_close_coordination),
+                             void (*)(uint32_t)>);
+static_assert(std::is_same_v<decltype(&keeva_host_load_window_bounds),
+                             bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*)>);
+static_assert(std::is_same_v<decltype(&keeva_host_save_window_bounds),
+                             void (*)(int32_t, int32_t, int32_t, int32_t, bool)>);
+
+void TestWindowBoundsHooksAndWorkAreaClamping() {
+  const RECT work{0, 0, 1920, 1040};
+  const RECT clamped = ClampWindowRectToWorkArea(
+      SavedWindowBounds{-2500, 1400, 3000, 2000, true}, work, 320, 240);
+  CHECK(clamped.left == 0 && clamped.top == 0 &&
+        clamped.right == 1920 && clamped.bottom == 1040);
+
+  const RECT work2{100, 50, 1380, 770};
+  const RECT shifted = ClampWindowRectToWorkArea(
+      SavedWindowBounds{1200, 700, 400, 300, false}, work2, 320, 240);
+  CHECK(shifted.left == 980 && shifted.top == 470 &&
+        shifted.right == 1380 && shifted.bottom == 770);
+
+  const RECT min_clamped = ClampWindowRectToWorkArea(
+      SavedWindowBounds{150, 100, 100, 80, false}, work2, 320, 240);
+  CHECK(min_clamped.left == 150 && min_clamped.top == 100 &&
+        min_clamped.right == 470 && min_clamped.bottom == 340);
+
+  class BoundsTestWindow : public Win32Window {
+   public:
+    std::optional<SavedWindowBounds> initial_bounds;
+    mutable int load_calls = 0;
+    mutable std::optional<SavedWindowBounds> saved_bounds;
+
+   protected:
+    std::optional<SavedWindowBounds> LoadWindowBounds() const override {
+      ++load_calls;
+      return initial_bounds;
+    }
+    void SaveWindowBounds(const SavedWindowBounds& bounds) const override {
+      saved_bounds = bounds;
+    }
+  };
+
+  BoundsTestWindow window;
+  window.initial_bounds = SavedWindowBounds{-2500, 1400, 640, 480, true};
+  CHECK(window.Create(L"Synthetic bounds test", {0, 0}, {400, 300}));
+  CHECK(window.load_calls == 1);
+  if (window.GetHandle() != nullptr) {
+    RECT actual{};
+    CHECK(::GetWindowRect(window.GetHandle(), &actual) != FALSE);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    HMONITOR mon = ::MonitorFromWindow(window.GetHandle(), MONITOR_DEFAULTTONEAREST);
+    if (::GetMonitorInfoW(mon, &mi)) {
+      CHECK(actual.left >= mi.rcWork.left && actual.top >= mi.rcWork.top);
+      CHECK(actual.right <= mi.rcWork.right && actual.bottom <= mi.rcWork.bottom);
+    }
+    window.Destroy();
+    CHECK(window.saved_bounds.has_value());
+    if (window.saved_bounds.has_value()) {
+      CHECK(window.saved_bounds->width > 0 && window.saved_bounds->height > 0);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1255,7 +1282,6 @@ int main() {
   TestWriteNewFileAndAtomicReplace(dir);
   TestDropHandlesAndUrlValidation(dir);
   TestClipboardTextAndImages();
-  TestHeldSecondaryWindows();
   TestSingleInstanceGuard();
   TestIconResourceFrames(KEEVA_WINDOWS_APP_ICON_PATH, {16, 24, 32, 48, 64, 256});
   TestIconResourceFrames(KEEVA_WINDOWS_TRAY_ICON_PATH, {16, 20, 24, 32, 48});
@@ -1277,37 +1303,7 @@ int main() {
   TestWebAuthValidationAndLifecycle();
   TestSecureStoreEnvelopesAndPolicies(dir);
   TestLocalIpcTransportAndSyncFraming();
-  {
-    const std::wstring bounds_path = dir.path + L"\\window_bounds_test.json";
-    CHECK(!LoadSavedWindowBounds(bounds_path).has_value());
-    SavedWindowBounds saved{-2500, 1400, 3000, 2000, true};
-    CHECK(SaveWindowBounds(bounds_path, saved));
-    auto loaded = LoadSavedWindowBounds(bounds_path);
-    CHECK(loaded.has_value());
-    if (loaded.has_value()) {
-      CHECK(loaded->left == -2500 && loaded->top == 1400 &&
-            loaded->width == 3000 && loaded->height == 2000 && loaded->maximized);
-      const RECT work{0, 0, 1920, 1040};
-      const RECT clamped = ClampWindowRectToWorkArea(*loaded, work, 320, 240);
-      CHECK(clamped.left == 0 && clamped.top == 0 &&
-            clamped.right == 1920 && clamped.bottom == 1040);
-    }
-    const RECT work{100, 50, 1380, 770};
-    const RECT shifted = ClampWindowRectToWorkArea(
-        SavedWindowBounds{1200, 700, 400, 300, false}, work, 320, 240);
-    CHECK(shifted.left == 980 && shifted.top == 470 &&
-          shifted.right == 1380 && shifted.bottom == 770);
-
-    HANDLE bad = ::CreateFileW(
-        bounds_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (bad != INVALID_HANDLE_VALUE) {
-      const char corrupt[] = "{\"left\":10,\"width\":-5}";
-      DWORD nw = 0;
-      ::WriteFile(bad, corrupt, static_cast<DWORD>(sizeof(corrupt) - 1), &nw, nullptr);
-      ::CloseHandle(bad);
-    }
-    CHECK(!LoadSavedWindowBounds(bounds_path).has_value());
-  }
+  TestWindowBoundsHooksAndWorkAreaClamping();
   if (g_failures > 0) {
     std::fprintf(stderr, "Total failures: %d\n", g_failures);
     return 1;

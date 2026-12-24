@@ -4,6 +4,7 @@ import 'package:flutter/services.dart'
     show EventChannel, MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/pages/app_shell_feedback.dart';
 import 'package:keeva/pages/native_menu.dart';
@@ -11,11 +12,13 @@ import 'package:keeva/pages/web_totp_bind.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
+import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
+import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -49,6 +52,39 @@ class _WaveE1MenuBindFixture implements RustLibApi {
     actions: [],
     autoQuickUnlockReady: false,
   );
+
+  @override
+  SettingsProjectionView crateApiVaultSettingsProjection() =>
+      const SettingsProjectionView(
+        unlockLanding: UnlockLandingView.all,
+        colorStyle: ColorStyleView.ocean,
+        appearanceMode: AppearanceModeView.system,
+        surfaceMaterial: SurfaceMaterialView.liquid,
+        iconPack: IconPackView.mingcute,
+        idleTimeout: IdleTimeoutView.fiveMinutes,
+        lockOnScreenSleep: true,
+        clipboardTimeout: ClipboardTimeoutView.thirtySeconds,
+        diagnosticLoggingEnabled: false,
+        dropboxEnabled: false,
+        hasBuiltinDropboxAppKey: false,
+        customDropboxAppKey: null,
+        canChangeDropboxAppKey: true,
+        dropboxAppKeyBlockReason: null,
+        canResetDropboxAppKey: false,
+        quickUnlockConfigured: false,
+        canToggleQuickUnlock: false,
+      );
+
+  @override
+  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+      const DiagnosticStatusView(
+        enabled: false,
+        hasLogs: false,
+        clearing: false,
+        exportInProgress: false,
+        canExport: false,
+        canClear: false,
+      );
 
   @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
@@ -231,9 +267,9 @@ void main() {
     );
   });
 
-  group('AppShell openWindow presentation & dispose safety', () {
+  group('AppShell in-window settings route & dispose safety', () {
     testWidgets(
-      'openWindow includes KWindow settings dimensions and KColors surface ARGB',
+      'appSettings command opens Settings inside main window without openWindow RPC',
       (t) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -283,11 +319,6 @@ void main() {
         );
         addTearDown(host.dispose);
         final theme = keevaTheme(brightness: Brightness.light);
-        final expectedBg = theme
-            .extension<KeevaTokens>()!
-            .colors
-            .surface
-            .toARGB32();
 
         await t.pumpWidget(
           MaterialApp(
@@ -300,17 +331,11 @@ void main() {
         events.success({'event': 'menuSelected', 'item': 'R-open-settings'});
         await t.pumpAndSettle();
 
-        final openCall = calls.singleWhere((c) => c.method == 'openWindow');
-        expect(openCall.arguments, {
-          'main': 'settingsMain',
-          'id': 'settings',
-          'title': '设置',
-          'initialWidth': KWindow.settingsWidth,
-          'initialHeight': KWindow.settingsHeight,
-          'minWidth': KWindow.settingsMinWidth,
-          'minHeight': KWindow.settingsMinHeight,
-          'backgroundArgb': expectedBg,
-        });
+        events.success({'event': 'menuSelected', 'item': 'R-open-settings'});
+        await t.pumpAndSettle();
+
+        expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
+        expect(find.byType(AppSettingsPage), findsOneWidget);
       },
     );
   });

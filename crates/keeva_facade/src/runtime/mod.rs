@@ -6,6 +6,7 @@ pub(crate) mod close_driver;
 pub(crate) mod labels;
 pub(crate) mod ui_hub;
 pub(crate) mod wake;
+pub(crate) mod window_bounds;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,8 +19,8 @@ use keeva_core::{
     MenuItemAction, Reply, SystemEvent,
 };
 use keeva_platform::{
-    Effect, EffectClass, FileError, KeychainPolicy, KeychainPromptKind, Outcome, Platform,
-    PlatformFailure, SystemErrorDetail,
+    AppStorage, Effect, EffectClass, FileError, KeychainPolicy, KeychainPromptKind, Outcome,
+    Platform, PlatformFailure, SystemErrorDetail,
 };
 
 use crate::api::session_conversions::map_reply_event;
@@ -70,6 +71,7 @@ pub(crate) struct HostRuntime {
     core: Arc<Core>,
     platform: Arc<dyn Platform>,
     close_callbacks: Arc<dyn CloseHostCallbacks>,
+    storage: Mutex<Option<Arc<dyn AppStorage>>>,
     locale: Mutex<String>,
     ipc: Arc<LocalIpcServer>,
     ipc_queues: Arc<Mutex<IpcQueues>>,
@@ -156,9 +158,10 @@ impl HostRuntime {
             && !support_dir.is_empty()
             && !rt.support_dir_started.swap(true, Ordering::AcqRel)
         {
-            let storage = Arc::new(crate::app_storage::FsAppStorage::new(
+            let storage: Arc<dyn AppStorage> = Arc::new(crate::app_storage::FsAppStorage::new(
                 keeva_core::app_data_dir_from_support(std::path::Path::new(&support_dir)),
             ));
+            *rt.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&storage));
             let reply = rt.core.start(storage);
             rt.submit_sync(reply);
             rt.refresh_background_status();
@@ -203,6 +206,7 @@ impl HostRuntime {
             core,
             platform,
             close_callbacks,
+            storage: Mutex::new(None),
             locale: Mutex::new(locale),
             ipc,
             ipc_queues: Arc::new(Mutex::new(IpcQueues {
@@ -223,6 +227,29 @@ impl HostRuntime {
     #[allow(dead_code)]
     pub(crate) fn core(&self) -> &Core {
         &self.core
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub(crate) fn load_window_bounds(&self) -> Option<window_bounds::WindowBounds> {
+        let storage = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()?;
+        window_bounds::load_window_bounds(&*storage)
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub(crate) fn save_window_bounds(&self, bounds: window_bounds::WindowBounds) -> bool {
+        let Some(storage) = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        else {
+            return false;
+        };
+        window_bounds::save_window_bounds(&*storage, bounds)
     }
 
     pub(crate) fn locale(&self) -> String {
@@ -303,6 +330,9 @@ impl HostRuntime {
             Some(MenuItemAction::Generator) => {
                 self.ui_hub.set_launch_intent(UiLaunchIntent::OpenGenerator);
             }
+            Some(MenuItemAction::AppSettings) => {
+                self.ui_hub.set_launch_intent(UiLaunchIntent::OpenSettings);
+            }
             _ => {}
         }
         let has_activate = exec
@@ -321,7 +351,7 @@ impl HostRuntime {
                 self.platform.activate_window();
             }
             Some(MenuItemAction::AppSettings) => {
-                self.platform.open_settings_window(None);
+                self.platform.activate_window();
             }
             Some(MenuItemAction::Lock) => {
                 self.refresh_background_status();
@@ -337,20 +367,14 @@ impl HostRuntime {
     pub(crate) fn begin_close_coordination(
         &self,
         kind: CloseCoordinationKind,
-        open_secondary_ids: Vec<String>,
     ) -> CloseCoordinationStep {
         let now_ms = now_wall_ms();
-        let step = self.close_driver.begin(
-            &self.core,
-            &*self.close_callbacks,
-            kind,
-            open_secondary_ids,
-            now_ms,
-            || self.shutdown(),
-        );
-        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. }
-        | CloseCoordinationStep::HideAndPromptNext { timeout_ms, .. } = &step
-        {
+        let step =
+            self.close_driver
+                .begin(&self.core, &*self.close_callbacks, kind, now_ms, || {
+                    self.shutdown()
+                });
+        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
         }
         step
@@ -371,9 +395,7 @@ impl HostRuntime {
             now_ms,
             || self.shutdown(),
         );
-        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. }
-        | CloseCoordinationStep::HideAndPromptNext { timeout_ms, .. } = &step
-        {
+        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
         }
         step
@@ -392,9 +414,6 @@ impl HostRuntime {
         let (has_lock, has_unlock, events) = map_events(reply.events);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
         let state_seq = self.ui_hub.publish(changed, events.clone());
-        if has_lock {
-            self.platform.close_secondary_windows();
-        }
         if has_work {
             let effects = reply.effects;
             let http_tasks = reply.http_tasks;
@@ -436,9 +455,6 @@ impl HostRuntime {
         let (has_lock, has_unlock, mut all_events) = map_events(reply.events);
         let mut last_seq = self.ui_hub.publish(any_changed, all_events.clone());
         let mut should_refresh_status = any_changed || has_lock || has_unlock;
-        if has_lock {
-            self.platform.close_secondary_windows();
-        }
 
         let (more_changed, more_events, more_seq, more_lock_or_unlock) =
             self.drain_work(reply.effects, reply.http_tasks);
@@ -572,9 +588,6 @@ impl HostRuntime {
         let (has_lock, has_unlock, events) = map_events(reply.events);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
-        }
-        if has_lock {
-            self.platform.close_secondary_windows();
         }
         if changed || !events.is_empty() {
             let seq = self.ui_hub.publish(changed, events.clone());
@@ -876,14 +889,10 @@ mod tests {
     #[derive(Default)]
     struct MockState {
         status_items: Vec<Option<StatusItem>>,
-        secondary_closed: usize,
         activated: usize,
-        settings_opened: usize,
         termination_requested: usize,
         prompted: Vec<(String, String, keeva_core::CloseScope)>,
-        hidden_sec: Vec<String>,
-        restored_sec: Vec<Vec<String>>,
-        committed: Vec<Vec<String>>,
+        committed: usize,
     }
 
     #[derive(Default)]
@@ -996,12 +1005,6 @@ mod tests {
             self.state.lock().unwrap().activated += 1;
         }
         fn hide_window(&self) {}
-        fn open_settings_window(&self, _: Option<&str>) {
-            self.state.lock().unwrap().settings_opened += 1;
-        }
-        fn close_secondary_windows(&self) {
-            self.state.lock().unwrap().secondary_closed += 1;
-        }
         fn request_application_termination(&self) {
             self.state.lock().unwrap().termination_requested += 1;
         }
@@ -1031,26 +1034,8 @@ mod tests {
                 scope,
             ));
         }
-        fn hide_secondary_window(&self, window_id: &str) {
-            self.state
-                .lock()
-                .unwrap()
-                .hidden_sec
-                .push(window_id.to_owned());
-        }
-        fn restore_secondary_windows(&self, window_ids: &[String]) {
-            self.state
-                .lock()
-                .unwrap()
-                .restored_sec
-                .push(window_ids.to_vec());
-        }
-        fn complete_termination(&self, close_window_ids: &[String]) {
-            self.state
-                .lock()
-                .unwrap()
-                .committed
-                .push(close_window_ids.to_vec());
+        fn complete_termination(&self) {
+            self.state.lock().unwrap().committed += 1;
         }
     }
 
@@ -1107,18 +1092,18 @@ mod tests {
             .reference
             .clone();
         rt.execute_status_action(&settings_ref);
-        assert_eq!(host.state.lock().unwrap().settings_opened, 1);
+        assert_eq!(host.state.lock().unwrap().activated, 2);
 
         rt.submit_and_wait(Reply {
             effects: Vec::new(),
             http_tasks: Vec::new(),
             events: vec![Event::Locked(LockReason::ScreenLocked)],
         });
-        assert_eq!(host.state.lock().unwrap().secondary_closed, 1);
 
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
         let b2 = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         assert!(b2.is_reattach);
+        assert_eq!(b2.initial_intent, Some(UiLaunchIntent::OpenSettings));
         assert_eq!(b2.pending_notices.len(), 1);
         assert!(matches!(
             b2.pending_notices[0],
@@ -1140,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn close_driver_coordinates_secondary_and_main_termination() {
+    fn close_driver_coordinates_main_termination() {
         let host = Arc::new(MockHost::default());
         let rt = HostRuntime::new_for_test(
             Arc::new(Core::new()),
@@ -1148,8 +1133,7 @@ mod tests {
             host.clone(),
             "en-US".into(),
         );
-        let step1 = rt
-            .begin_close_coordination(CloseCoordinationKind::Termination, vec!["settings".into()]);
+        let step1 = rt.begin_close_coordination(CloseCoordinationKind::Termination);
         let CloseCoordinationStep::PromptWindow {
             request_id: r1,
             window_id: w1,
@@ -1158,24 +1142,10 @@ mod tests {
         else {
             panic!("expected PromptWindow");
         };
-        assert_eq!(w1, "settings");
+        assert_eq!(w1, "main");
         let step2 = rt.report_window_close_result(&r1, true);
-        let CloseCoordinationStep::HideAndPromptNext {
-            request_id: r2,
-            next_window_id: w2,
-            ..
-        } = step2
-        else {
-            panic!("expected HideAndPromptNext");
-        };
-        assert_eq!(w2, "main");
-        let step3 = rt.report_window_close_result(&r2, true);
-        assert!(matches!(
-            step3,
-            CloseCoordinationStep::CommitTerminate { .. }
-        ));
-        assert_eq!(host.state.lock().unwrap().hidden_sec, vec!["settings"]);
-        assert_eq!(host.state.lock().unwrap().committed.len(), 1);
+        assert!(matches!(step2, CloseCoordinationStep::CommitTerminate));
+        assert_eq!(host.state.lock().unwrap().committed, 1);
     }
 
     #[test]
@@ -1315,12 +1285,6 @@ mod tests {
             }
             fn hide_window(&self) {
                 self.inner.hide_window()
-            }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
             }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()
@@ -1571,12 +1535,6 @@ mod tests {
             }
             fn hide_window(&self) {
                 self.inner.hide_window()
-            }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
             }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()
@@ -1851,12 +1809,6 @@ mod tests {
             }
             fn hide_window(&self) {
                 self.inner.hide_window()
-            }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
             }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()

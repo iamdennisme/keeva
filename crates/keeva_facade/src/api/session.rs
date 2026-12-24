@@ -117,10 +117,6 @@ mod tests {
             CloseScope::from(CloseScopeView::Process),
             CloseScope::Process
         );
-        assert_eq!(
-            CloseScope::from(CloseScopeView::SecondaryWindow),
-            CloseScope::SecondaryWindow
-        );
         assert!(Decision::from(CloseDecisionView::ContinueEditing) == Decision::Continue);
         assert!(Decision::from(CloseDecisionView::Discard) == Decision::Discard);
         assert!(Decision::from(CloseDecisionView::Save) == Decision::Save);

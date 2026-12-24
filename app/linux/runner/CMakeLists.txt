@@ -4,13 +4,11 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "clipboard_store.cc"
   "file_store.cc"
-  "held_windows.cc"
   "main.cc"
   "my_application.cc"
   "platform_channel.cc"
   "rust_host.cc"
   "screen_capture.cc"
-  "secondary_window.cc"
   "secure_store.cc"
   "system_events.cc"
   "theme_policy.cc"

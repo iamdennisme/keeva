@@ -16,11 +16,12 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
+#include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "held_windows.h"
 #include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
@@ -284,7 +285,7 @@ void TestClipboardAndScreenPng() {
   CHECK(!ComputeBoundedDimensions(0, 100, 500).has_value());
 }
 
-void TestWebAuthAndTrayAndHeldWindows() {
+void TestWebAuthAndTray() {
   CHECK(IsValidCustomCallbackScheme("keeva"));
   CHECK(!IsValidCustomCallbackScheme("https"));
   CHECK(!IsValidCustomCallbackScheme("javascript"));
@@ -321,15 +322,6 @@ void TestWebAuthAndTrayAndHeldWindows() {
   CHECK(!pres.IsValid());
   // Calling IsAppIndicatorAvailable must not crash regardless of desktop environment.
   (void)TrayIconController::IsAppIndicatorAvailable();
-
-  HeldSecondaryWindows held;
-  const auto ordered = HeldSecondaryWindows::OrderedIds({"b", "a", "c"}, {"c", "x"});
-  CHECK(ordered.size() == 3 && ordered[0] == "c" && ordered[1] == "a" && ordered[2] == "b");
-  held.BeginPrompt("r1", "settings", 42, {true, false});
-  held.MarkHidden("settings", 42, {false, false});
-  auto restored = held.TakeRestoreState("settings", 42);
-  CHECK(restored.has_value() && restored->visible && !restored->minimized);
-  CHECK(!held.TakeRestoreState("settings", 42).has_value());
 }
 
 void TestLocalIpc() {
@@ -409,6 +401,54 @@ void TestChromeGeometryAndThemePolicy() {
         "{\"textScaleFactor\":0.5,\"alwaysUse24HourFormat\":false,\"platformBrightness\":\"light\"}");
 }
 
+void TestWindowBoundsAndHostAbi() {
+  // Compile-time verification against crates/keeva_facade/include/keeva_host.h.
+  static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0);
+  static_assert(KEEVA_CLOSE_SCOPE_PROCESS == 1);
+  static_assert(std::is_same_v<decltype(&keeva_host_begin_close_coordination), void (*)(uint32_t)>);
+  static_assert(std::is_same_v<
+                decltype(&keeva_host_load_window_bounds),
+                bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*)>);
+  static_assert(std::is_same_v<
+                decltype(&keeva_host_save_window_bounds),
+                void (*)(int32_t, int32_t, int32_t, int32_t, bool)>);
+  static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::complete_termination),
+                void (*)(void*)>);
+
+  const WorkAreaRect monitor{0, 28, 1920, 1052};
+  const WindowBounds inside{120, 80, 1280, 820, true};
+  CHECK(ClampWindowBoundsToWorkArea(inside, monitor) == inside);
+
+  const WindowBounds tiny{100, 100, 100, 120, false};
+  const WindowBounds tiny_clamped = ClampWindowBoundsToWorkArea(tiny, monitor);
+  CHECK(tiny_clamped.width == kMinWindowWidth);
+  CHECK(tiny_clamped.height == kMinWindowHeight);
+  CHECK(tiny_clamped.x == 100 && tiny_clamped.y == 100);
+  CHECK(!tiny_clamped.maximized);
+
+  const WindowBounds huge{500, 500, 3000, 2000, false};
+  const WindowBounds huge_clamped = ClampWindowBoundsToWorkArea(huge, monitor);
+  CHECK(huge_clamped.width == 1920 && huge_clamped.height == 1052);
+  CHECK(huge_clamped.x == 0 && huge_clamped.y == 28);
+
+  const WindowBounds offscreen{-200, 2000, 1120, 760, false};
+  const WindowBounds offscreen_clamped = ClampWindowBoundsToWorkArea(offscreen, monitor);
+  CHECK(offscreen_clamped.x == 0);
+  CHECK(offscreen_clamped.y == 28 + 1052 - 760);
+
+  const WindowBounds no_area{50, 60, 100, 100, true};
+  const WindowBounds no_area_clamped = ClampWindowBoundsToWorkArea(no_area, std::nullopt);
+  CHECK(no_area_clamped.width == kMinWindowWidth);
+  CHECK(no_area_clamped.height == kMinWindowHeight);
+  CHECK(no_area_clamped.x == 50 && no_area_clamped.y == 60 && no_area_clamped.maximized);
+
+  const WorkAreaRect small_monitor{10, 20, 200, 150};
+  const WindowBounds small_clamped = ClampWindowBoundsToWorkArea(inside, small_monitor);
+  CHECK(small_clamped.x == 10 && small_clamped.y == 20);
+  CHECK(small_clamped.width == 200 && small_clamped.height == 150);
+}
+
 }  // namespace
 
 int main() {
@@ -416,9 +456,10 @@ int main() {
   TestFileStore();
   TestSecureStore();
   TestClipboardAndScreenPng();
-  TestWebAuthAndTrayAndHeldWindows();
+  TestWebAuthAndTray();
   TestLocalIpc();
   TestChromeGeometryAndThemePolicy();
+  TestWindowBoundsAndHostAbi();
   if (g_failures != 0) {
     std::fprintf(stderr, "Linux host tests failed: %d failure(s)\n", g_failures);
     return 1;

@@ -88,7 +88,7 @@ class UiBootstrapView {
           isReattach == other.isReattach;
 }
 
-enum UiLaunchIntentView { openMain, openGenerator }
+enum UiLaunchIntentView { openMain, openGenerator, openSettings }
 
 class UiUpdateView {
   final BigInt stateSeq;

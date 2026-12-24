@@ -208,30 +208,7 @@ class PlatformChannel {
     'backgroundArgb': ?backgroundArgb,
   });
 
-  /// 打开或聚焦窗口。同一 [id] 只开一个。
-  Future<int?> openWindow(
-    String main,
-    String id, {
-    String? title,
-    String? argument,
-    double? initialWidth,
-    double? initialHeight,
-    double? minWidth,
-    double? minHeight,
-    int? backgroundArgb,
-  }) => _methods.invokeMethod<int>('openWindow', {
-    'main': main,
-    'id': id,
-    'title': ?title,
-    'argument': ?argument,
-    'initialWidth': ?initialWidth,
-    'initialHeight': ?initialHeight,
-    'minWidth': ?minWidth,
-    'minHeight': ?minHeight,
-    'backgroundArgb': ?backgroundArgb,
-  });
-
-  /// 关闭当前窗口，或由 [windowId] 指定的附加窗口。
+  /// 关闭当前窗口。
   Future<void> closeWindow() =>
       _methods.invokeMethod<void>('closeWindow', _windowTarget);
 
@@ -315,12 +292,6 @@ class PlatformChannel {
         return raw is Map ? WindowInsets.fromPlatform(raw) : WindowInsets.zero;
       })
       .handleError((_) {}, test: (e) => e is MissingPluginException);
-
-  Stream<String> windowArguments() => _stream
-      .where(
-        (e) => e is Map && e['event'] == 'windowArgument' && _matchesWindow(e),
-      )
-      .map((e) => (e! as Map)['argument']! as String);
 
   /// 上报原生菜单动作（macOS NSMenu bar）。
   Stream<String> menuSelections() => _stream

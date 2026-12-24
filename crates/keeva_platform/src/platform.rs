@@ -79,8 +79,6 @@ pub trait Platform: Send + Sync {
     fn set_status_item(&self, item: Option<&StatusItem>);
     fn activate_window(&self);
     fn hide_window(&self);
-    fn open_settings_window(&self, argument: Option<&str>);
-    fn close_secondary_windows(&self);
     fn request_application_termination(&self);
     fn open_url(&self, url: &str) -> bool;
     fn open_web_auth(
@@ -546,8 +544,6 @@ mod tests {
         fn hide_window(&self) {
             self.state.lock().unwrap().window_visible = false;
         }
-        fn open_settings_window(&self, _: Option<&str>) {}
-        fn close_secondary_windows(&self) {}
         fn request_application_termination(&self) {}
         fn open_url(&self, _: &str) -> bool {
             true

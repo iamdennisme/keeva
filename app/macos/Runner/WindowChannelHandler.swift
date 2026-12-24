@@ -6,15 +6,7 @@ protocol WindowChannelHost: AnyObject {
   func updateMenuItems(references: [String: String], hiddenIds: Set<String>) -> Bool
   func activateMainWindow() -> Bool
   func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool
-  func openSecondaryWindow(
-    main: String,
-    id: String,
-    title: String,
-    argument: String?,
-    presentation: WindowPresentation,
-    reply: @escaping PlatformReply
-  )
-  func closeSecondaryWindow() -> Bool
+  func closeWindow() -> Bool
   func currentWindowChromeMetrics() -> WindowChromeMetrics?
   func startWindowDrag()
   func performTitlebarDoubleClick()
@@ -60,10 +52,8 @@ final class WindowChannelHandler: PlatformMethodHandling {
   func handle(method: String, arguments: Any?, reply: @escaping PlatformReply) -> Bool {
     guard let host else { return false }
     switch method {
-    case "openWindow":
-      handleOpenWindow(arguments, host: host, reply: reply)
     case "closeWindow":
-      guard host.closeSecondaryWindow() else {
+      guard host.closeWindow() else {
         reply(.failure(.invalidArgument))
         return true
       }
@@ -153,36 +143,5 @@ final class WindowChannelHandler: PlatformMethodHandling {
       return
     }
     reply(.success(nil))
-  }
-
-  private func handleOpenWindow(_ arguments: Any?, host: WindowChannelHost, reply: @escaping PlatformReply) {
-    guard let args = arguments as? [String: Any],
-          let main = args["main"] as? String,
-          !main.isEmpty,
-          let id = args["id"] as? String,
-          !id.isEmpty,
-          id != "main",
-          let presentation = WindowPresentation.parse(args, allowEmpty: true) else {
-      reply(.failure(.invalidArgument))
-      return
-    }
-    let argument: String?
-    if let rawArg = args["argument"], !(rawArg is NSNull) {
-      guard let parsed = rawArg as? String else {
-        reply(.failure(.invalidArgument))
-        return
-      }
-      argument = parsed
-    } else {
-      argument = nil
-    }
-    host.openSecondaryWindow(
-      main: main,
-      id: id,
-      title: presentation.title ?? "",
-      argument: argument,
-      presentation: presentation,
-      reply: reply
-    )
   }
 }

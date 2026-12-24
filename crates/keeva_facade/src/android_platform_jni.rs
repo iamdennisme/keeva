@@ -564,8 +564,6 @@ impl Platform for JniPlatformAdapter {
     fn set_status_item(&self, _: Option<&StatusItem>) {}
     fn activate_window(&self) {}
     fn hide_window(&self) {}
-    fn open_settings_window(&self, _: Option<&str>) {}
-    fn close_secondary_windows(&self) {}
     fn request_application_termination(&self) {}
 
     fn open_url(&self, url: &str) -> bool {

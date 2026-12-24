@@ -599,7 +599,7 @@ mod tests {
         let (_dir, core, _vault_id, account) = setup_enrolled_locked_core(clock.clone());
         assert!(core.access_view().auto_quick_unlock_ready);
 
-        let step = core.begin_close_coordination(CloseCoordinationKind::Window, vec![]);
+        let step = core.begin_close_coordination(CloseCoordinationKind::Window);
         let request_id = match step {
             close::CloseCoordinationStep::PromptWindow { request_id, .. } => request_id,
             other => panic!("expected PromptWindow, got {other:?}"),

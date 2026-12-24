@@ -7,6 +7,7 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
   private(set) var controller: FlutterViewController?
   private var didStartEngine = false
   private var didShutDownEngine = false
+  private var isRestoringBounds = false
   private let presentationController = WindowPresentationController()
   private var startupReveal: StartupWindowRevealController?
 
@@ -52,10 +53,14 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
 
     let surface = WindowPresentation.defaultCanvasColor
     self.backgroundColor = surface
-    presentationController.configure(
+    isRestoringBounds = true
+    defer { isRestoringBounds = false }
+    let restoredBounds = KeevaHostBridge.shared.loadWindowBounds()
+    let hasRestoredFrame = presentationController.configure(
       window: self,
-      autosaveName: "KeevaMainWindow",
-      forceAutosave: !preserveNibFrame
+      restoredBounds: restoredBounds,
+      visibleFrames: NSScreen.screens.map(\.visibleFrame),
+      primaryVisibleFrame: NSScreen.main?.visibleFrame
     ) { [weak self] color in
       self?.controller?.backgroundColor = color
     }
@@ -92,8 +97,11 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
     controller.backgroundColor = self.backgroundColor
     let windowFrame = self.frame
     self.contentViewController = controller
-    if preserveNibFrame {
+    if preserveNibFrame || hasRestoredFrame {
       self.setFrame(windowFrame, display: true)
+    }
+    if restoredBounds?.maximized == true && !self.isZoomed {
+      self.zoom(nil)
     }
     return true
   }
@@ -129,6 +137,29 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
     alphaValue = 1
   }
 
+  func saveWindowBounds() {
+    guard didStartEngine, !isRestoringBounds, !didShutDownEngine else { return }
+    guard let bounds = presentationController.captureBounds() else { return }
+    KeevaHostBridge.shared.saveWindowBounds(bounds)
+  }
+
+  func windowDidMove(_ notification: Notification) {
+    guard !isRestoringBounds else { return }
+    presentationController.recordFrameIfNormal()
+  }
+
+  func windowDidResize(_ notification: Notification) {
+    guard !isRestoringBounds else { return }
+    presentationController.recordFrameIfNormal()
+    if !inLiveResize {
+      saveWindowBounds()
+    }
+  }
+
+  func windowDidEndLiveResize(_ notification: Notification) {
+    saveWindowBounds()
+  }
+
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     guard platform != nil, let app = NSApp.delegate as? AppDelegate else { return true }
     app.requestWindowClose(self)
@@ -138,6 +169,7 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
   func windowWillClose(_ notification: Notification) {
     startupReveal?.cancel()
     guard !didShutDownEngine else { return }
+    saveWindowBounds()
     KeevaHostBridge.shared.setUIAttached(windowId: "main", attached: false)
     KeevaHostBridge.shared.cancelWindowOperations(closingStore: false)
   }
@@ -161,232 +193,6 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
       forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
     else { return nil }
     return ScopedFiles.firstDroppedRegularFile(in: urls)
-  }
-}
-
-final class SettingsWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigurable {
-  weak var platform: PlatformChannel?
-  private var closeRequest: UUID?
-  private let presentationController = WindowPresentationController()
-
-  func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool {
-    presentationController.apply(presentation)
-  }
-
-  func configureGeometry(
-    using name: NSWindow.FrameAutosaveName,
-    presentation: WindowPresentation,
-    fallbackContentSize: NSSize,
-    controller: FlutterViewController
-  ) {
-    presentationController.configure(
-      window: self,
-      autosaveName: name,
-      forceAutosave: true,
-      initialPresentation: presentation,
-      fallbackContentSize: fallbackContentSize
-    ) { [weak controller] color in
-      controller?.backgroundColor = color
-    }
-  }
-
-  func windowShouldClose(_ sender: NSWindow) -> Bool {
-    guard ChildWindows.allowsWindowClose else { return false }
-    requestLeave { [weak self] approved in
-      if approved { self?.close() }
-    }
-    return false
-  }
-
-  func requestLeave(_ completion: @escaping (Bool) -> Void) {
-    guard let platform, closeRequest == nil, attachedSheet == nil else { return completion(false) }
-    let request = UUID()
-    closeRequest = request
-    DispatchQueue.main.async {
-      platform.requestClose(id: request.uuidString, scope: "window") { outcome in
-        guard self.closeRequest == request else { return completion(false) }
-        self.closeRequest = nil
-        switch outcome {
-        case .success(let approved):
-          completion(approved)
-        case .failure(let error):
-          NSLog("Secondary window requestClose failed without fallback: %@", error.code)
-          completion(false)
-        }
-      }
-    }
-  }
-
-  func windowWillClose(_ notification: Notification) {
-    closeRequest = nil
-    if let windowId = platform?.windowId {
-      KeevaHostBridge.shared.setUIAttached(windowId: windowId, attached: false)
-    }
-  }
-}
-
-/// 由 Dart 入口函数驱动的附加窗口：每个窗口一个 FlutterEngine，同一 id 只开一个。
-/// 同进程，静态链接的 Rust 只有一份。窗口关闭后等待引擎归还在途回执。
-enum ChildWindows {
-  private static var open: [String: SettingsWindow] = [:]
-  private static var observers: [String: NSObjectProtocol] = [:]
-
-  private static var draining: [String: DispatchGroup] = [:]
-  private static var pendingOpens: [UUID: FlutterResult] = [:]
-  private static let closing = DispatchGroup()
-  private static var terminationDraining = false
-  private static var held = HeldSecondaryWindows()
-
-  static var allowsWindowClose: Bool { !terminationDraining }
-
-  static func beginTerminationDraining() {
-    terminationDraining = true
-  }
-
-  static func orderedOpenIds() -> [String] {
-    HeldSecondaryWindows.orderedIds(open: open, orderedWindows: NSApp.orderedWindows)
-  }
-
-  static func window(for id: String) -> SettingsWindow? {
-    open[id]
-  }
-
-  static func beginPrompt(requestId: String, id: String, window: SettingsWindow) {
-    held.beginPrompt(requestId: requestId, id: id, window: window) { $0.activate() }
-  }
-
-  static func finishPrompt(requestId: String, id: String, approved: Bool) {
-    held.finishPrompt(requestId: requestId, id: id, approved: approved)
-  }
-
-  static func hideSecondaryWindow(id: String) -> Bool {
-    guard let window = open[id] else { return false }
-    held.hide(id: id, window: window)
-    return true
-  }
-
-  static func restoreSecondaryWindows(ids: [String]) {
-    held.restore(ids: ids, windowForId: { open[$0] })
-  }
-
-  static func closeAllOpenWindows() {
-    let pending = pendingOpens
-    pendingOpens.removeAll()
-    for result in pending.values {
-      result(FlutterError(code: "closing", message: nil, details: nil))
-    }
-    closeWindows(ids: orderedOpenIds()) {}
-  }
-
-  static func closeWindows(ids: [String], completion: @escaping () -> Void) {
-    held.removeAll()
-    for id in ids {
-      open[id]?.close()
-    }
-    closing.notify(queue: .main, execute: completion)
-  }
-
-  static func open(
-    main: String,
-    id: String,
-    title: String,
-    argument: String?,
-    presentation: WindowPresentation = WindowPresentation(title: nil, initialSize: nil, minimumSize: nil, backgroundArgb: nil),
-    result: @escaping FlutterResult
-  ) {
-    guard !terminationDraining else { return result(FlutterError(code: "closing", message: nil, details: nil)) }
-    if let pending = draining[id] {
-      let requestId = UUID()
-      pendingOpens[requestId] = result
-      pending.notify(queue: .main) {
-        guard let result = pendingOpens.removeValue(forKey: requestId) else { return }
-        open(main: main, id: id, title: title, argument: argument, presentation: presentation, result: result)
-      }
-      return
-    }
-    if let w = open[id] {
-      _ = w.applyWindowPresentation(presentation)
-      if let argument { w.platform?.windowArgument(argument) }
-      w.activate()
-      return result(nil)
-    }
-    let project = FlutterDartProject()
-    let engine = FlutterEngine(name: "keeva.\(id)", project: project, allowHeadlessExecution: true)
-    let surface = presentation.backgroundColor ?? WindowPresentation.defaultCanvasColor
-    let visible = NSScreen.main?.visibleFrame
-    let initialSize = presentation.initialSize ?? WindowGeometry.fallbackContentSize(visible: visible)
-    let window = SettingsWindow(
-      contentRect: NSRect(origin: .zero, size: initialSize),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-      backing: .buffered, defer: false)
-    window.titlebarAppearsTransparent = true
-    window.titleVisibility = .hidden
-    window.isMovableByWindowBackground = false
-    window.isReleasedWhenClosed = false
-    window.backgroundColor = surface
-    window.collectionBehavior = [.fullScreenNone]
-    window.title = presentation.title ?? title
-    RegisterGeneratedPlugins(registry: engine)
-    let channel = PlatformChannel(messenger: engine.binaryMessenger, window: window, windowId: id)
-    if let argument { channel.windowArgument(argument) }
-    window.platform = channel
-    window.delegate = window
-    guard engine.run(withEntrypoint: main) else {
-      channel.detachForShutdown()
-      window.delegate = nil
-      window.platform = nil
-      engine.viewController = nil
-      engine.shutDownEngine()
-      return result(FlutterError(code: "failed", message: nil, details: nil))
-    }
-    let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
-    controller.backgroundColor = surface
-    window.contentViewController = controller
-    window.setContentSize(initialSize)
-    window.configureGeometry(
-      using: "Keeva-\(id)",
-      presentation: presentation,
-      fallbackContentSize: initialSize,
-      controller: controller
-    )
-    observeClose(id: id, window: window, engine: engine, channel: channel)
-    open[id] = window
-    window.activate()
-    result(nil)
-  }
-
-  private static func observeClose(
-    id: String,
-    window: SettingsWindow,
-    engine: FlutterEngine,
-    channel: PlatformChannel
-  ) {
-    observers[id] = NotificationCenter.default.addObserver(
-      forName: NSWindow.willCloseNotification, object: window, queue: .main
-    ) { _ in
-      if let o = observers.removeValue(forKey: id) { NotificationCenter.default.removeObserver(o) }
-      window.saveFrame(usingName: window.frameAutosaveName)
-      window.setFrameAutosaveName("")
-      open.removeValue(forKey: id)
-      held.remove(id: id)
-      window.orderOut(nil)
-      window.contentViewController = nil
-      window.delegate = nil
-      KeevaHostBridge.shared.setUIAttached(windowId: id, attached: false)
-      let pending = DispatchGroup()
-      pending.enter()
-      draining[id] = pending
-      closing.enter()
-      channel.prepareToClose {
-        DispatchQueue.main.async {
-          engine.viewController = nil
-          engine.shutDownEngine()
-          draining.removeValue(forKey: id)
-          pending.leave()
-          closing.leave()
-        }
-      }
-    }
   }
 }
 

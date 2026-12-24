@@ -22,8 +22,6 @@
 
 namespace keeva::win {
 
-class WindowManager;
-
 inline constexpr UINT kWmChannelCallback = WM_APP + 101;
 inline constexpr UINT kWmApprovedClose = WM_APP + 102;
 inline constexpr UINT_PTR kWindowDrainTimerId = 1001;
@@ -43,7 +41,6 @@ class PlatformWindowHost {
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) = 0;
   virtual void RequestClose() = 0;
-  virtual WindowManager* GetWindowManager() const = 0;
   virtual void NotifyUiAttached(const std::string& window_id, bool attached) = 0;
 };
 
@@ -70,7 +67,6 @@ class PlatformChannel {
   void Shutdown();
 
   void EmitWindowInsetsIfChanged();
-  void DeliverWindowArgument(std::string argument);
   bool EmitFileDrop(const std::string& handle);
 
   void InvokeRequestClose(
@@ -96,7 +92,6 @@ class PlatformChannel {
   std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> events_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> event_sink_;
   std::mutex sink_mutex_;
-  std::optional<std::string> pending_argument_;
   std::shared_ptr<ChannelCallbackState> callback_state_;
   std::optional<WindowChromeInsets> last_insets_;
   bool ui_attached_notified_ = false;

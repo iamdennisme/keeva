@@ -34,13 +34,11 @@ enum KeevaHostCloseKind: UInt32, Equatable {
 enum KeevaHostCloseScope: UInt32, Equatable {
   case window = 0
   case process = 1
-  case secondaryWindow = 2
 
   var wireName: String {
     switch self {
     case .window: return "window"
     case .process: return "process"
-    case .secondaryWindow: return "secondaryWindow"
     }
   }
 }

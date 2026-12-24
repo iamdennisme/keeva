@@ -356,7 +356,7 @@ void main() {
 
         var phase = 0;
         mockApi.onRequestClose = (requestId, scope, unsubmitted) {
-          expect(scope, CloseScopeView.secondaryWindow);
+          expect(scope, CloseScopeView.window);
           if (phase == 0) {
             phase = 1;
             // Simulate save settling immediately before WaitForSave branch even begins awaiting.
@@ -378,15 +378,15 @@ void main() {
           host,
           navigator,
           'sec-req-1',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
         await t.pumpAndSettle();
         expect(approved, isTrue);
         expect(mockApi.closeRequests, [
-          ('sec-req-1', CloseScopeView.secondaryWindow, false),
-          ('sec-req-1', CloseScopeView.secondaryWindow, false),
+          ('sec-req-1', CloseScopeView.window, false),
+          ('sec-req-1', CloseScopeView.window, false),
         ]);
       },
     );
@@ -495,7 +495,7 @@ void main() {
           hostB,
           navB,
           'sec-cross-ok',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -525,7 +525,7 @@ void main() {
           hostB,
           navB,
           'sec-cross-fail',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -603,7 +603,7 @@ void main() {
           hostB,
           navB,
           'sec-unrelated',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         ).then((v) => approved = v);
@@ -638,7 +638,7 @@ void main() {
           hostB,
           navB,
           'sec-lost-wake',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -653,7 +653,7 @@ void main() {
           hostB,
           navB,
           'sec-cancel',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -712,7 +712,7 @@ void main() {
           spyHost,
           nav,
           'sec-sync-lost',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -781,7 +781,7 @@ void main() {
           host,
           nav,
           'sec-busy-wait',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => allowRequest,
           hasUnsubmittedInput: () => false,
         );
@@ -840,21 +840,21 @@ void main() {
           host,
           capturedNav,
           'settings-route-1',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => true,
         );
         await t.pumpAndSettle();
 
         expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-        expect(find.text('放弃修改并关闭？'), findsOneWidget);
+        expect(find.text('放弃修改并关闭窗口？'), findsOneWidget);
         expect(find.text('放弃并关闭'), findsOneWidget);
         await t.tap(find.text('放弃并关闭'));
         await t.pumpAndSettle();
 
         expect(await pending, isTrue);
         expect(mockApi.closeRequests, [
-          ('settings-route-1', CloseScopeView.secondaryWindow, true),
+          ('settings-route-1', CloseScopeView.window, true),
         ]);
         expect(mockApi.closeDecisions, [
           ('settings-route-1', CloseDecisionView.discard),
@@ -894,7 +894,7 @@ void main() {
           host,
           null,
           'nav-null',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -930,7 +930,7 @@ void main() {
           host,
           routeNav,
           'nav-unmount',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );

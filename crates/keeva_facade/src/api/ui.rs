@@ -14,6 +14,7 @@ use super::session_views::EventView;
 pub enum UiLaunchIntentView {
     OpenMain,
     OpenGenerator,
+    OpenSettings,
 }
 
 impl From<UiLaunchIntent> for UiLaunchIntentView {
@@ -21,6 +22,7 @@ impl From<UiLaunchIntent> for UiLaunchIntentView {
         match value {
             UiLaunchIntent::OpenMain => Self::OpenMain,
             UiLaunchIntent::OpenGenerator => Self::OpenGenerator,
+            UiLaunchIntent::OpenSettings => Self::OpenSettings,
         }
     }
 }

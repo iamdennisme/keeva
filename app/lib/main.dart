@@ -9,7 +9,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'host/close_bindings.dart';
 import 'host/effect_host.dart';
 import 'host/window_presentation.dart';
-import 'pages/app_settings.dart';
 import 'pages/app_shell.dart';
 import 'pages/app_shell_feedback.dart';
 import 'pages/autofill_picker.dart';
@@ -29,10 +28,6 @@ ExternalLibrary _rustLibrary() => Platform.isAndroid || Platform.isLinux
     : ExternalLibrary.process(iKnowHowToUseIt: true);
 
 Future<void> main(List<String> args) async {
-  if (args.contains('--entrypoint=settingsMain')) {
-    await settingsMain();
-    return;
-  }
   final binding = WidgetsFlutterBinding.ensureInitialized();
   binding.deferFirstFrame();
   registerFontLicenses();
@@ -66,49 +61,6 @@ KeevaApp bindMainWindow(EffectHost host, PlatformChannel platform) {
     platform: platform,
     navigatorKey: navigator,
     shellKey: shell,
-  );
-}
-
-/// 应用设置窗口的 Dart 入口（桌面独立引擎）。
-/// 与主窗口同进程，共用同一份 Rust `HostRuntime` 与会话。
-@pragma('vm:entry-point')
-Future<void> settingsMain() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  registerFontLicenses();
-  await RustLib.init(externalLibrary: _rustLibrary());
-  const platform = PlatformChannel(windowId: 'settings');
-  final host = EffectHost(
-    platform,
-    windowId: 'settings',
-    observeFileDrops: false,
-  );
-  runApp(bindSettingsWindow(host, platform));
-}
-
-KeevaApp bindSettingsWindow(EffectHost host, PlatformChannel platform) {
-  final navigator = GlobalKey<NavigatorState>();
-  final page = GlobalKey<AppSettingsPageState>();
-  // The host can deliver the first argument before Flutter mounts the route.
-  final arguments = StreamController<String>();
-  final subscription = platform.windowArguments().listen(arguments.add);
-  arguments.onCancel = subscription.cancel;
-  attachSettingsCloseHandler(
-    host: host,
-    platform: platform,
-    navigator: navigator,
-    argumentSubscription: subscription,
-    arguments: arguments,
-    canRequestClose: () => page.currentState?.canRequestClose ?? false,
-    hasUnsubmittedInput: () => page.currentState?.hasUnsubmittedInput ?? false,
-    runCloseRequest: (request) =>
-        page.currentState?.runCloseRequest(request) ?? request(),
-  );
-  return KeevaApp.settings(
-    host: host,
-    platform: platform,
-    navigatorKey: navigator,
-    settingsPageKey: page,
-    windowArguments: arguments.stream,
   );
 }
 
@@ -234,25 +186,7 @@ class KeevaApp extends StatefulWidget {
     required this.platform,
     this.navigatorKey,
     this.shellKey,
-  }) : settingsWindow = false,
-       initialArgument = null,
-       windowArguments = null,
-       settingsPageKey = null,
-       fillBridge = null,
-       fillController = null,
-       autofillHomeKey = null,
-       navigatorObservers = const [];
-  const KeevaApp.settings({
-    super.key,
-    required this.host,
-    required this.platform,
-    this.navigatorKey,
-    this.settingsPageKey,
-    this.windowArguments,
-    this.initialArgument,
-  }) : settingsWindow = true,
-       shellKey = null,
-       fillBridge = null,
+  }) : fillBridge = null,
        fillController = null,
        autofillHomeKey = null,
        navigatorObservers = const [];
@@ -265,18 +199,10 @@ class KeevaApp extends StatefulWidget {
     this.navigatorKey,
     this.autofillHomeKey,
     this.navigatorObservers = const [],
-  }) : settingsWindow = false,
-       initialArgument = null,
-       windowArguments = null,
-       settingsPageKey = null,
-       shellKey = null;
+  }) : shellKey = null;
 
   final EffectHost host;
   final PlatformChannel platform;
-  final GlobalKey<AppSettingsPageState>? settingsPageKey;
-  final bool settingsWindow;
-  final Stream<String>? windowArguments;
-  final String? initialArgument;
   final GlobalKey<AppShellState>? shellKey;
   final GlobalKey<NavigatorState>? navigatorKey;
   final AndroidFillBridge? fillBridge;
@@ -309,12 +235,11 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
     _prefs = prefs;
     if (next != _appearance) {
       setState(() => _appearance = next);
-      if (!widget.settingsWindow &&
-          supportsBrowserAutofill(defaultTargetPlatform)) {
+      if (supportsBrowserAutofill(defaultTargetPlatform)) {
         unawaited(widget.host.run(autofill.autofillSyncAppearance()));
       }
     }
-    if (updateTimers && !widget.settingsWindow) {
+    if (updateTimers) {
       unawaited(widget.host.run(vault.rescheduleSettingsTimers()));
     }
   }
@@ -375,16 +300,6 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
               ),
       );
     }
-    if (widget.settingsWindow) {
-      return AppSettingsPage(
-        key: widget.settingsPageKey,
-        host: widget.host,
-        platform: widget.platform,
-        standaloneWindow: true,
-        windowArguments: widget.windowArguments,
-        initialArgument: widget.initialArgument,
-      );
-    }
     return AppShell(
       key: widget.shellKey,
       host: widget.host,
@@ -407,7 +322,6 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
       enabled:
           widget.fillController == null &&
           usesDesktopWindows(defaultTargetPlatform),
-      settingsWindow: widget.settingsWindow,
       appearance: _appearance,
       platformBrightness: platformBrightness,
       highContrast: contrast,
@@ -420,11 +334,10 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
     return MaterialApp(
       navigatorKey: widget.navigatorKey,
       navigatorObservers: [
-        if (!widget.settingsWindow && widget.fillController == null)
-          _mainRoutes,
+        if (widget.fillController == null) _mainRoutes,
         ...widget.navigatorObservers,
       ],
-      title: widget.settingsWindow ? '设置' : 'Keeva',
+      title: 'Keeva',
       debugShowCheckedModeBanner: false,
       themeMode: _appearance.mode,
       theme: themes.light,

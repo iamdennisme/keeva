@@ -6,7 +6,6 @@ use super::ui::CommandResultView;
 pub enum CloseScopeView {
     Window,
     Process,
-    SecondaryWindow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

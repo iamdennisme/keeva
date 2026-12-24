@@ -36,7 +36,6 @@ impl From<CloseScopeView> for CloseScope {
         match value {
             CloseScopeView::Window => Self::Window,
             CloseScopeView::Process => Self::Process,
-            CloseScopeView::SecondaryWindow => Self::SecondaryWindow,
         }
     }
 }
@@ -46,7 +45,6 @@ impl From<CloseScope> for CloseScopeView {
         match value {
             CloseScope::Window => Self::Window,
             CloseScope::Process => Self::Process,
-            CloseScope::SecondaryWindow => Self::SecondaryWindow,
         }
     }
 }

@@ -263,7 +263,10 @@ class NativeMenuHostState extends State<NativeMenuHost> {
       busy: view.busy,
       inRecycle: view.inRecycle,
       unsubmitted: view.unsubmitted,
-      modal: view.modal || ModalRoute.of(context)?.isCurrent == false,
+      modal:
+          view.modal ||
+          (view.window != 'settings' &&
+              ModalRoute.of(context)?.isCurrent == false),
       focus: field == null ? null : 'field-$_focusSerial',
       textActions: actions,
     );
