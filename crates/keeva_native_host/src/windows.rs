@@ -1,7 +1,7 @@
 //! Windows Named Pipe helpers, SID/Authenticode peer verification, and Native Messaging helper.
 
 use std::ffi::{c_int, c_void};
-use std::io::{self, Read, Write};
+use std::io;
 use std::mem;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ type Long = i32;
 
 const INVALID_HANDLE_VALUE: Handle = (-1isize) as Handle;
 const FALSE: Bool = 0;
+const TRUE: Bool = 1;
 const GENERIC_READ: Dword = 0x8000_0000;
 const GENERIC_WRITE: Dword = 0x4000_0000;
 const OPEN_EXISTING: Dword = 3;
@@ -246,10 +247,10 @@ pub fn process_user_sid(proc_h: Handle) -> Result<Vec<u8>, FileError> {
         )
     };
     unsafe { CloseHandle(tok) };
-    if ok == FALSE {
+    if ok == FALSE || info.len() < mem::size_of::<TokenUser>() {
         return Err(FileError::PermissionDenied);
     }
-    let user = unsafe { &*info.as_ptr().cast::<TokenUser>() };
+    let user = unsafe { ptr::read_unaligned(info.as_ptr().cast::<TokenUser>()) };
     if user.user.sid.is_null() || unsafe { IsValidSid(user.user.sid) } == FALSE {
         return Err(FileError::PermissionDenied);
     }
@@ -345,6 +346,11 @@ pub fn embedded_leaf_sha1(path: &Path) -> Option<[u8; 20]> {
         pb_data: *mut u8,
     }
     #[repr(C)]
+    struct CryptAlgorithmIdentifier {
+        psz_obj_id: *const u8,
+        parameters: Blob,
+    }
+    #[repr(C)]
     struct SignerPrefix {
         dw_version: Dword,
         issuer: Blob,
@@ -354,10 +360,24 @@ pub fn embedded_leaf_sha1(path: &Path) -> Option<[u8; 20]> {
     struct CertInfoLookup {
         dw_version: Dword,
         serial_number: Blob,
-        sig_alg: [usize; 2],
+        sig_alg: CryptAlgorithmIdentifier,
         issuer: Blob,
         _pad: [u8; 256],
     }
+    #[cfg(target_pointer_width = "64")]
+    const _: () = {
+        assert!(mem::size_of::<CryptAlgorithmIdentifier>() == 24);
+        assert!(mem::offset_of!(CertInfoLookup, serial_number) == 8);
+        assert!(mem::offset_of!(CertInfoLookup, sig_alg) == 24);
+        assert!(mem::offset_of!(CertInfoLookup, issuer) == 48);
+    };
+    #[cfg(target_pointer_width = "32")]
+    const _: () = {
+        assert!(mem::size_of::<CryptAlgorithmIdentifier>() == 12);
+        assert!(mem::offset_of!(CertInfoLookup, serial_number) == 4);
+        assert!(mem::offset_of!(CertInfoLookup, sig_alg) == 12);
+        assert!(mem::offset_of!(CertInfoLookup, issuer) == 24);
+    };
 
     let path_w = wide_null(&path.to_string_lossy());
     let (mut enc, mut ctype, mut ftype) = (0, 0, 0);
@@ -411,7 +431,7 @@ pub fn embedded_leaf_sha1(path: &Path) -> Option<[u8; 20]> {
         {
             return None;
         }
-        let signer = unsafe { &*buf.as_ptr().cast::<SignerPrefix>() };
+        let signer = unsafe { ptr::read_unaligned(buf.as_ptr().cast::<SignerPrefix>()) };
         let mut lookup: CertInfoLookup = unsafe { mem::zeroed() };
         lookup.issuer = Blob {
             cb_data: signer.issuer.cb_data,
@@ -576,7 +596,11 @@ fn write_frame_pipe_deadline(pipe: Handle, payload: &[u8]) -> Result<(), FileErr
             written
         } else if unsafe { GetLastError() } == ERROR_IO_PENDING {
             if unsafe { WaitForSingleObject(ev, remain_ms) } != WAIT_OBJECT_0 {
-                unsafe { CancelIoEx(pipe, &mut ov) };
+                unsafe {
+                    CancelIoEx(pipe, &mut ov);
+                    let mut done: Dword = 0;
+                    GetOverlappedResult(pipe, &mut ov, &mut done, TRUE);
+                }
                 break Err(FileError::Io);
             }
             let mut done: Dword = 0;
@@ -716,9 +740,11 @@ fn relay_pipe(pipe: Handle) -> Result<(), FileError> {
     };
     unsafe {
         CancelIoEx(pipe, ptr::null_mut());
-        CloseHandle(pipe);
     }
     let _ = reader.join();
+    unsafe {
+        CloseHandle(pipe);
+    }
     res
 }
 

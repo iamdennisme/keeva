@@ -290,12 +290,20 @@ fn sync_parent_dir(parent: &Path) -> io::Result<()> {
     use std::os::windows::fs::OpenOptionsExt as _;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_SHARE_ALL: u32 = 0x0000_0007;
-    OpenOptions::new()
+    // On Win32, `FlushFileBuffers` (`File::sync_all`) fails with ERROR_ACCESS_DENIED on
+    // read-only directory handles and NTFS does not reliably permit unprivileged callers to
+    // flush directory buffers. The target file is already flushed before `fs::rename`, and
+    // NTFS journals directory metadata updates atomically.
+    let dir = OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_ALL)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(parent)?
-        .sync_all()
+        .open(parent)?;
+    match dir.sync_all() {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => Ok(()),
+        Err(err) => Err(err),
+    }
 }
 
 #[cfg(not(any(unix, windows)))]

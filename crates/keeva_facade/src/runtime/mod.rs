@@ -27,7 +27,7 @@ use keeva_platform::{
 use crate::api::session_conversions::map_reply_event;
 use crate::api::session_views::EventView;
 use crate::http::transport;
-use crate::local_ipc::LocalIpcServer;
+use crate::local_ipc::{LocalIpcServer, MAX_PENDING_EVENTS};
 use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
 use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
@@ -121,12 +121,54 @@ enum WorkItem {
     Http(HttpTaskSpec),
 }
 
-enum IpcJob {
-    Message(LocalIpcEvent),
+struct IpcQueues {
+    senders: HashMap<String, mpsc::SyncSender<LocalIpcEvent>>,
 }
 
-struct IpcQueues {
-    senders: HashMap<String, mpsc::Sender<IpcJob>>,
+fn route_ipc_event<H>(
+    queues: &Arc<Mutex<IpcQueues>>,
+    event: LocalIpcEvent,
+    mut spawn_worker: impl FnMut(String, mpsc::Receiver<LocalIpcEvent>),
+    sync_dispatch: H,
+) where
+    H: FnOnce(LocalIpcEvent),
+{
+    match event {
+        LocalIpcEvent::Connected { .. } => sync_dispatch(event),
+        LocalIpcEvent::Disconnected { connection_id } => {
+            let tx = queues
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .senders
+                .remove(&connection_id);
+            if let Some(tx) = tx {
+                let _ = tx.send(LocalIpcEvent::Disconnected { connection_id });
+            } else {
+                sync_dispatch(LocalIpcEvent::Disconnected { connection_id });
+            }
+        }
+        msg @ LocalIpcEvent::Message { .. } => {
+            let LocalIpcEvent::Message {
+                ref connection_id, ..
+            } = msg
+            else {
+                unreachable!();
+            };
+            let conn_id = connection_id.clone();
+            let tx = {
+                let mut q = queues.lock().unwrap_or_else(|e| e.into_inner());
+                q.senders
+                    .entry(conn_id.clone())
+                    .or_insert_with(|| {
+                        let (tx, rx) = mpsc::sync_channel::<LocalIpcEvent>(MAX_PENDING_EVENTS);
+                        spawn_worker(conn_id, rx);
+                        tx
+                    })
+                    .clone()
+            };
+            let _ = tx.send(msg);
+        }
+    }
 }
 
 pub(crate) struct HostRuntime {
@@ -946,79 +988,47 @@ impl HostRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return;
         }
-        match event {
-            LocalIpcEvent::Connected {
-                connection_id,
-                peer,
-            } => {
-                let reply = self.core.autofill_local_event(
-                    LocalIpcEvent::Connected {
-                        connection_id,
-                        peer,
-                    },
-                    now_wall_ms(),
-                );
-                self.drive_reply_sync(reply);
-            }
-            LocalIpcEvent::Disconnected { connection_id } => {
-                self.ipc_queues
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .senders
-                    .remove(&connection_id);
-                let reply = self.core.autofill_local_event(
-                    LocalIpcEvent::Disconnected { connection_id },
-                    now_wall_ms(),
-                );
-                self.drive_reply_sync(reply);
-            }
-            msg @ LocalIpcEvent::Message { .. } => {
-                let LocalIpcEvent::Message {
-                    ref connection_id, ..
-                } = msg
-                else {
-                    unreachable!();
-                };
-                let conn_id = connection_id.clone();
-                let tx = {
-                    let mut queues = self.ipc_queues.lock().unwrap_or_else(|e| e.into_inner());
-                    queues
-                        .senders
-                        .entry(conn_id.clone())
-                        .or_insert_with(|| {
-                            let (tx, rx) = mpsc::channel::<IpcJob>();
-                            if let Some(weak) = self.runtime_self.get() {
-                                let worker_weak = weak.clone();
-                                let q_ref = Arc::clone(&self.ipc_queues);
-                                let id_owned = conn_id.clone();
-                                let _ = thread::Builder::new()
-                                    .name(format!("keeva-ipc-disp-{id_owned}"))
-                                    .spawn(move || {
-                                        while let Ok(IpcJob::Message(ev)) = rx.recv() {
-                                            let Some(rt) = worker_weak.upgrade() else {
-                                                break;
-                                            };
-                                            if rt.stopped.load(Ordering::Acquire) {
-                                                break;
-                                            }
-                                            let reply =
-                                                rt.core.autofill_local_event(ev, now_wall_ms());
-                                            rt.drive_reply_sync(reply);
-                                        }
-                                        q_ref
-                                            .lock()
-                                            .unwrap_or_else(|e| e.into_inner())
-                                            .senders
-                                            .remove(&id_owned);
-                                    });
+        route_ipc_event(
+            &self.ipc_queues,
+            event,
+            |conn_id, rx| {
+                if let Some(weak) = self.runtime_self.get() {
+                    let worker_weak = weak.clone();
+                    let q_ref = Arc::clone(&self.ipc_queues);
+                    let _ = thread::Builder::new()
+                        .name(format!("keeva-ipc-disp-{conn_id}"))
+                        .spawn(move || {
+                            let mut saw_disconnect = false;
+                            while let Ok(ev) = rx.recv() {
+                                let Some(rt) = worker_weak.upgrade() else {
+                                    break;
+                                };
+                                if rt.stopped.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                let is_disconnect = matches!(ev, LocalIpcEvent::Disconnected { .. });
+                                let reply = rt.core.autofill_local_event(ev, now_wall_ms());
+                                rt.drive_reply_sync(reply);
+                                if is_disconnect {
+                                    saw_disconnect = true;
+                                    break;
+                                }
                             }
-                            tx
-                        })
-                        .clone()
-                };
-                let _ = tx.send(IpcJob::Message(msg));
-            }
-        }
+                            if !saw_disconnect {
+                                q_ref
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .senders
+                                    .remove(&conn_id);
+                            }
+                        });
+                }
+            },
+            |ev| {
+                let reply = self.core.autofill_local_event(ev, now_wall_ms());
+                self.drive_reply_sync(reply);
+            },
+        );
     }
 
     pub(crate) fn shutdown(&self) {
@@ -2318,6 +2328,197 @@ mod tests {
         assert_eq!(
             updates,
             vec![vec![UiDomain::Settings], vec![UiDomain::Settings]]
+        );
+    }
+
+    #[test]
+    fn ipc_queue_enforces_bounded_backpressure() {
+        use std::time::Duration;
+        use zeroize::Zeroizing;
+
+        let queues = Arc::new(Mutex::new(IpcQueues {
+            senders: HashMap::new(),
+        }));
+        let (first_started_tx, first_started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let received = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let worker_handle = Arc::new(Mutex::new(None));
+
+        let spawn = |conn_id: String, rx: mpsc::Receiver<LocalIpcEvent>| {
+            let started = first_started_tx.clone();
+            let release = Arc::clone(&release_rx);
+            let recv_log = Arc::clone(&received);
+            let h = thread::spawn(move || {
+                let mut first = true;
+                while let Ok(ev) = rx.recv() {
+                    if let LocalIpcEvent::Message { bytes, .. } = ev {
+                        if first {
+                            first = false;
+                            let _ = started.send(());
+                            let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                        }
+                        recv_log.lock().unwrap().push(bytes[0]);
+                    }
+                }
+                let _ = conn_id;
+            });
+            *worker_handle.lock().unwrap() = Some(h);
+        };
+
+        // Message 0 is popped immediately by the worker and blocks on `release_rx`.
+        let mut spawn_opt = Some(spawn);
+        route_ipc_event(
+            &queues,
+            LocalIpcEvent::Message {
+                connection_id: "c1".into(),
+                bytes: Zeroizing::new(vec![0]),
+            },
+            |id, rx| {
+                if let Some(f) = spawn_opt.take() {
+                    f(id, rx);
+                }
+            },
+            |_| panic!("unexpected sync dispatch"),
+        );
+        first_started_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("worker started first message");
+
+        // Next MAX_PENDING_EVENTS messages fill the bounded channel without blocking.
+        for i in 1..=MAX_PENDING_EVENTS {
+            route_ipc_event(
+                &queues,
+                LocalIpcEvent::Message {
+                    connection_id: "c1".into(),
+                    bytes: Zeroizing::new(vec![i as u8]),
+                },
+                |_, _| panic!("worker already spawned"),
+                |_| panic!("unexpected sync dispatch"),
+            );
+        }
+
+        // Message MAX_PENDING_EVENTS + 1 must block until the worker consumes an item.
+        let queues_bg = Arc::clone(&queues);
+        let (overflow_done_tx, overflow_done_rx) = mpsc::channel();
+        let extra = (MAX_PENDING_EVENTS + 1) as u8;
+        let producer = thread::spawn(move || {
+            route_ipc_event(
+                &queues_bg,
+                LocalIpcEvent::Message {
+                    connection_id: "c1".into(),
+                    bytes: Zeroizing::new(vec![extra]),
+                },
+                |_, _| panic!("worker already spawned"),
+                |_| panic!("unexpected sync dispatch"),
+            );
+            let _ = overflow_done_tx.send(());
+        });
+
+        assert!(
+            overflow_done_rx
+                .recv_timeout(Duration::from_millis(60))
+                .is_err(),
+            "send beyond MAX_PENDING_EVENTS must block for backpressure"
+        );
+
+        release_tx.send(()).unwrap();
+        overflow_done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("blocked send must complete after worker consumes");
+        producer.join().unwrap();
+        queues.lock().unwrap().senders.clear();
+        if let Some(h) = worker_handle.lock().unwrap().take() {
+            h.join().unwrap();
+        }
+        let expected: Vec<u8> = (0..=extra).collect();
+        assert_eq!(*received.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn ipc_queue_delivers_messages_before_disconnected() {
+        use std::time::Duration;
+        use zeroize::Zeroizing;
+
+        let queues = Arc::new(Mutex::new(IpcQueues {
+            senders: HashMap::new(),
+        }));
+        let (first_started_tx, first_started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let worker_handle = Arc::new(Mutex::new(None));
+
+        let mut spawn_opt = Some(|_id: String, rx: mpsc::Receiver<LocalIpcEvent>| {
+            let started = first_started_tx.clone();
+            let release = Arc::clone(&release_rx);
+            let ev_log = Arc::clone(&log);
+            let h = thread::spawn(move || {
+                let mut first = true;
+                while let Ok(ev) = rx.recv() {
+                    match ev {
+                        LocalIpcEvent::Message { bytes, .. } => {
+                            if first {
+                                first = false;
+                                let _ = started.send(());
+                                let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                            }
+                            ev_log.lock().unwrap().push(format!("msg:{}", bytes[0]));
+                        }
+                        LocalIpcEvent::Disconnected { .. } => {
+                            ev_log.lock().unwrap().push("disc".into());
+                            break;
+                        }
+                        LocalIpcEvent::Connected { .. } => {}
+                    }
+                }
+            });
+            *worker_handle.lock().unwrap() = Some(h);
+        });
+
+        for i in 0u8..=3 {
+            route_ipc_event(
+                &queues,
+                LocalIpcEvent::Message {
+                    connection_id: "c-order".into(),
+                    bytes: Zeroizing::new(vec![i]),
+                },
+                |id, rx| {
+                    if let Some(f) = spawn_opt.take() {
+                        f(id, rx);
+                    }
+                },
+                |_| panic!("unexpected sync dispatch"),
+            );
+            if i == 0 {
+                first_started_rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("worker started first message");
+            }
+        }
+
+        let sync_log = Arc::clone(&log);
+        route_ipc_event(
+            &queues,
+            LocalIpcEvent::Disconnected {
+                connection_id: "c-order".into(),
+            },
+            |_, _| panic!("worker already spawned"),
+            |_| sync_log.lock().unwrap().push("sync-disc".into()),
+        );
+        assert!(
+            log.lock().unwrap().is_empty(),
+            "Disconnected must wait behind queued Messages"
+        );
+        assert!(queues.lock().unwrap().senders.is_empty());
+
+        release_tx.send(()).unwrap();
+        if let Some(h) = worker_handle.lock().unwrap().take() {
+            h.join().unwrap();
+        }
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["msg:0", "msg:1", "msg:2", "msg:3", "disc"]
         );
     }
 }

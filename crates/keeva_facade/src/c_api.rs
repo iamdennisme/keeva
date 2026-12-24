@@ -280,11 +280,11 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.pick_open_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
-        let (op_id, rx) = self.ops.allocate();
         let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
         let Some(exts) = try_cstr(&exts_json) else {
             return Err(PlatformFailure::new(FileError::InvalidReference));
         };
+        let (op_id, rx) = self.ops.allocate();
         unsafe { f(self.vtable.user_data, op_id, exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -306,11 +306,11 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.pick_save_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
-        let (op_id, rx) = self.ops.allocate();
         let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
         let (Some(name), Some(exts)) = (try_cstr(suggested_name), try_cstr(&exts_json)) else {
             return Err(PlatformFailure::new(FileError::InvalidReference));
         };
+        let (op_id, rx) = self.ops.allocate();
         unsafe { f(self.vtable.user_data, op_id, name.as_ptr(), exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -403,13 +403,16 @@ impl Platform for CPlatformAdapter {
             comp.payload[2],
             comp.payload[3],
         ]) as usize;
-        if comp.payload.len() < 4 + meta_len {
+        let Some(end) = 4usize.checked_add(meta_len) else {
+            return Err(PlatformFailure::new(FileError::Unexpected));
+        };
+        if comp.payload.len() < end {
             return Err(PlatformFailure::new(FileError::Unexpected));
         }
-        let meta: ReadFileMeta = serde_json::from_slice(&comp.payload[4..4 + meta_len])
+        let meta: ReadFileMeta = serde_json::from_slice(&comp.payload[4..end])
             .map_err(|_| PlatformFailure::new(FileError::Unexpected))?;
         Ok(FileRead {
-            bytes: Zeroizing::new(comp.payload[4 + meta_len..].to_vec()),
+            bytes: Zeroizing::new(comp.payload[end..].to_vec()),
             identity: meta.identity,
             writable: meta.writable,
         })
@@ -796,8 +799,9 @@ impl Platform for CPlatformAdapter {
         if comp.status != OP_OK {
             return Err(Self::map_web_auth_err(comp.status, comp.system_error));
         }
-        let text = String::from_utf8(comp.payload.to_vec())
-            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?;
+        let text = std::str::from_utf8(&comp.payload)
+            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?
+            .to_owned();
         Ok(Zeroizing::new(text))
     }
 
@@ -836,14 +840,18 @@ fn global_ops() -> Arc<OpTable> {
     Arc::clone(GLOBAL_OPS.get_or_init(|| Arc::new(OpTable::default())))
 }
 
-unsafe fn read_cstr(ptr: *const c_char) -> String {
+unsafe fn read_cstr_strict(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
-        return String::new();
+        return None;
     }
     unsafe { CStr::from_ptr(ptr) }
         .to_str()
-        .unwrap_or_default()
-        .to_owned()
+        .ok()
+        .map(str::to_owned)
+}
+
+unsafe fn read_cstr(ptr: *const c_char) -> String {
+    unsafe { read_cstr_strict(ptr) }.unwrap_or_default()
 }
 
 /// # Safety
@@ -864,7 +872,12 @@ pub unsafe extern "C" fn keeva_host_init(
     if table.abi_version != KEEVA_HOST_ABI_VERSION {
         return false;
     }
-    let support = unsafe { read_cstr(support_dir) };
+    let Some(support) = (unsafe { read_cstr_strict(support_dir) }) else {
+        return false;
+    };
+    if support.is_empty() {
+        return false;
+    }
     let loc = unsafe { read_cstr(locale) };
     let ops = global_ops();
     let adapter = Arc::new(CPlatformAdapter::new(table, ops));
@@ -1179,6 +1192,135 @@ mod tests {
         assert!(!adapter.open_url("javascript:alert(1)"));
         assert!(!adapter.open_url("file:///etc/passwd"));
         assert!(!adapter.open_url("data:text/html,hi"));
+
+        unsafe { drop(Box::from_raw(ops_ptr.cast::<Arc<OpTable>>())) };
+    }
+
+    #[test]
+    fn c_abi_rejects_invalid_inputs_without_leaking_pending_ops() {
+        let ops = Arc::new(OpTable::default());
+        let ops_c = Arc::clone(&ops);
+        let ops_ptr = Box::into_raw(Box::new(ops_c)).cast::<c_void>();
+
+        unsafe extern "C" fn panic_pick_save(
+            _user_data: *mut c_void,
+            _op_id: u64,
+            _name: *const c_char,
+            _exts: *const c_char,
+        ) {
+            panic!("callback must not run when suggested_name contains NUL");
+        }
+
+        unsafe extern "C" fn overflow_read(
+            user_data: *mut c_void,
+            op_id: u64,
+            _ref_ptr: *const c_char,
+            _max_bytes: u64,
+        ) {
+            let ops = unsafe { &*user_data.cast::<Arc<OpTable>>() }.clone();
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&u32::MAX.to_le_bytes());
+            ops.complete(
+                op_id,
+                OpCompletion {
+                    status: OP_OK,
+                    payload: Zeroizing::new(payload),
+                    system_error: None,
+                },
+            );
+        }
+
+        unsafe extern "C" fn mock_web_auth(
+            user_data: *mut c_void,
+            op_id: u64,
+            _auth_url: *const c_char,
+            _scheme: *const c_char,
+        ) {
+            let ops = unsafe { &*user_data.cast::<Arc<OpTable>>() }.clone();
+            ops.complete(
+                op_id,
+                OpCompletion {
+                    status: OP_OK,
+                    payload: Zeroizing::new(b"keeva://callback?code=synthetic".to_vec()),
+                    system_error: None,
+                },
+            );
+        }
+
+        let vtable = KeevaPlatformVTable {
+            abi_version: KEEVA_HOST_ABI_VERSION,
+            user_data: ops_ptr,
+            pick_open_file: None,
+            pick_save_file: Some(panic_pick_save),
+            application_support_directory: None,
+            create_reference: None,
+            read_file: Some(overflow_read),
+            atomic_replace: None,
+            write_new_file: None,
+            keychain_put: None,
+            keychain_get: None,
+            keychain_delete: None,
+            keychain_list: None,
+            biometric_capability: None,
+            clipboard_write: None,
+            clipboard_clear_if_token: None,
+            clipboard_read_image: None,
+            capture_screen_image: None,
+            pick_photo_image: None,
+            capture_camera_image: None,
+            open_url: None,
+            open_web_auth: Some(mock_web_auth),
+            release_reference: None,
+            discard_handle: None,
+            discard_save_grant: None,
+            reveal_in_file_manager: None,
+            set_status_item: None,
+            activate_window: None,
+            hide_window: None,
+            request_application_termination: None,
+            prompt_window_close: None,
+            complete_termination: None,
+        };
+        let adapter = CPlatformAdapter::new(vtable, Arc::clone(&ops));
+
+        // Embedded NUL in suggested_name must fail before allocating an OpTable entry.
+        assert_eq!(
+            adapter.pick_save_file("bad\0name", &[]).unwrap_err().error,
+            FileError::InvalidReference
+        );
+        assert!(ops.pending.lock().unwrap().is_empty());
+
+        // Overflowing meta_len must return Unexpected instead of panicking or wrapping.
+        assert_eq!(
+            adapter.read_file("ref-overflow", 1024).unwrap_err().error,
+            FileError::Unexpected
+        );
+        assert!(ops.pending.lock().unwrap().is_empty());
+
+        // open_web_auth returns valid UTF-8 callback URL wrapped in Zeroizing.
+        assert_eq!(
+            adapter
+                .open_web_auth("https://example.invalid/auth", "keeva")
+                .unwrap()
+                .as_str(),
+            "keeva://callback?code=synthetic"
+        );
+
+        // keeva_host_init rejects null vtable, mismatched ABI, null/empty/invalid-UTF-8 support_dir.
+        assert!(!unsafe { keeva_host_init(ptr::null(), c"/tmp".as_ptr(), c"en".as_ptr()) });
+        let mut bad_abi = vtable;
+        bad_abi.abi_version = KEEVA_HOST_ABI_VERSION + 1;
+        assert!(!unsafe { keeva_host_init(&bad_abi, c"/tmp".as_ptr(), c"en".as_ptr()) });
+        assert!(!unsafe { keeva_host_init(&vtable, ptr::null(), c"en".as_ptr()) });
+        assert!(!unsafe { keeva_host_init(&vtable, c"".as_ptr(), c"en".as_ptr()) });
+        let invalid_utf8: [u8; 2] = [0xFF, 0x00];
+        assert!(!unsafe {
+            keeva_host_init(
+                &vtable,
+                invalid_utf8.as_ptr().cast::<c_char>(),
+                c"en".as_ptr(),
+            )
+        });
 
         unsafe { drop(Box::from_raw(ops_ptr.cast::<Arc<OpTable>>())) };
     }

@@ -18,7 +18,7 @@ use keeva_platform::{
 };
 use zeroize::Zeroizing;
 
-use crate::android_tls::java_vm;
+use crate::android_tls::{java_vm, set_java_vm};
 use crate::runtime::close_driver::NoopCloseHostCallbacks;
 use crate::runtime::{HostRuntime, labels};
 
@@ -93,6 +93,16 @@ fn global_ops() -> Arc<OpTable> {
     Arc::clone(GLOBAL_OPS.get_or_init(|| Arc::new(OpTable::default())))
 }
 
+fn clear_exc_on_err<T>(
+    env: &mut jni::Env<'_>,
+    res: jni::errors::Result<T>,
+) -> jni::errors::Result<T> {
+    if res.is_err() && env.exception_check() {
+        env.exception_clear();
+    }
+    res
+}
+
 struct JniPlatformAdapter {
     host: Global<JObject<'static>>,
     ops: Arc<OpTable>,
@@ -124,8 +134,10 @@ impl JniPlatformAdapter {
         };
         let (op_id, rx) = self.ops.allocate();
         let dispatch = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let jmethod = env.new_string(method)?;
-            let jarg = env.new_string(arg)?;
+            let r = env.new_string(method);
+            let jmethod = clear_exc_on_err(env, r)?;
+            let r = env.new_string(arg);
+            let jarg = clear_exc_on_err(env, r)?;
             let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchOp"),
@@ -137,11 +149,7 @@ impl JniPlatformAdapter {
                     JValue::Object(&JObject::null()),
                 ],
             );
-            if env.exception_check() {
-                env.exception_clear();
-                return Err(jni::errors::Error::JavaException);
-            }
-            res?;
+            clear_exc_on_err(env, res)?;
             Ok(())
         });
         if dispatch.is_err() {
@@ -177,9 +185,12 @@ impl JniPlatformAdapter {
         };
         let (op_id, rx) = self.ops.allocate();
         let dispatch = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let jmethod = env.new_string(method)?;
-            let jarg = env.new_string(arg)?;
-            let jbytes = env.byte_array_from_slice(bytes)?;
+            let r = env.new_string(method);
+            let jmethod = clear_exc_on_err(env, r)?;
+            let r = env.new_string(arg);
+            let jarg = clear_exc_on_err(env, r)?;
+            let r = env.byte_array_from_slice(bytes);
+            let jbytes = clear_exc_on_err(env, r)?;
             let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchOp"),
@@ -191,11 +202,7 @@ impl JniPlatformAdapter {
                     JValue::Object(&jbytes),
                 ],
             );
-            if env.exception_check() {
-                env.exception_clear();
-                return Err(jni::errors::Error::JavaException);
-            }
-            res?;
+            clear_exc_on_err(env, res)?;
             Ok(())
         });
         if dispatch.is_err() {
@@ -222,19 +229,17 @@ impl JniPlatformAdapter {
             return;
         };
         let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let jmethod = env.new_string(method)?;
-            let jarg = env.new_string(arg)?;
+            let r = env.new_string(method);
+            let jmethod = clear_exc_on_err(env, r)?;
+            let r = env.new_string(arg);
+            let jarg = clear_exc_on_err(env, r)?;
             let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchImmediate"),
                 jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
                 &[JValue::Object(&jmethod), JValue::Object(&jarg)],
             );
-            if env.exception_check() {
-                env.exception_clear();
-                return Err(jni::errors::Error::JavaException);
-            }
-            res?;
+            clear_exc_on_err(env, res)?;
             Ok(())
         });
     }
@@ -382,7 +387,10 @@ impl Platform for JniPlatformAdapter {
             comp.payload[2],
             comp.payload[3],
         ]) as usize;
-        if comp.payload.len() < 4 + meta_len {
+        let Some(end) = 4usize.checked_add(meta_len) else {
+            return Err(PlatformFailure::new(FileError::Unexpected));
+        };
+        if comp.payload.len() < end {
             return Err(PlatformFailure::new(FileError::Unexpected));
         }
         #[derive(serde::Deserialize)]
@@ -390,10 +398,10 @@ impl Platform for JniPlatformAdapter {
             identity: Option<FileIdentity>,
             writable: Option<bool>,
         }
-        let meta: Meta = serde_json::from_slice(&comp.payload[4..4 + meta_len])
+        let meta: Meta = serde_json::from_slice(&comp.payload[4..end])
             .map_err(|_| PlatformFailure::new(FileError::Unexpected))?;
         Ok(FileRead {
-            bytes: Zeroizing::new(comp.payload[4 + meta_len..].to_vec()),
+            bytes: Zeroizing::new(comp.payload[end..].to_vec()),
             identity: meta.identity,
             writable: meta.writable,
         })
@@ -517,12 +525,20 @@ impl Platform for JniPlatformAdapter {
     }
 
     fn clipboard_write(&self, text: &str, concealed: bool) -> Option<String> {
-        let arg = serde_json::json!({ "text": text, "concealed": concealed }).to_string();
-        let comp = self.call_op_json("clipboardWrite", &arg);
+        #[derive(serde::Serialize)]
+        struct Wire<'a> {
+            text: &'a str,
+            concealed: bool,
+        }
+        let json_bytes = serde_json::to_vec(&Wire { text, concealed })
+            .ok()
+            .map(Zeroizing::new)?;
+        let arg = std::str::from_utf8(&json_bytes).ok()?;
+        let comp = self.call_op_json("clipboardWrite", arg);
         if comp.status != OP_OK || comp.payload.is_empty() {
             return None;
         }
-        String::from_utf8(comp.payload.to_vec()).ok()
+        std::str::from_utf8(&comp.payload).ok().map(str::to_owned)
     }
 
     fn clipboard_clear_if_token(
@@ -608,12 +624,22 @@ impl Platform for JniPlatformAdapter {
         auth_url: &str,
         callback_scheme: &str,
     ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
-        let arg = serde_json::json!({
-            "authUrl": auth_url,
-            "callbackScheme": callback_scheme,
+        #[derive(serde::Serialize)]
+        struct Wire<'a> {
+            #[serde(rename = "authUrl")]
+            auth_url: &'a str,
+            #[serde(rename = "callbackScheme")]
+            callback_scheme: &'a str,
+        }
+        let json_bytes = serde_json::to_vec(&Wire {
+            auth_url,
+            callback_scheme,
         })
-        .to_string();
-        let comp = self.call_op_json("openWebAuth", &arg);
+        .map(Zeroizing::new)
+        .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?;
+        let arg = std::str::from_utf8(&json_bytes)
+            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?;
+        let comp = self.call_op_json("openWebAuth", arg);
         if comp.status != OP_OK {
             let err = match comp.status {
                 OP_ERR_CANCELLED => WebAuthError::Cancelled,
@@ -622,8 +648,9 @@ impl Platform for JniPlatformAdapter {
             };
             return Err(PlatformFailure::with_system_error(err, comp.system_error));
         }
-        let url = String::from_utf8(comp.payload.to_vec())
-            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?;
+        let url = std::str::from_utf8(&comp.payload)
+            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?
+            .to_owned();
         Ok(Zeroizing::new(url))
     }
 
@@ -639,9 +666,14 @@ pub extern "system" fn Java_tech_taicheng_keeva_AndroidPlatformHost_nativeInitRu
     locale: JString<'caller>,
 ) -> jboolean {
     let outcome = env.with_env(|env| -> jni::errors::Result<bool> {
-        let global = env.new_global_ref(platform_host)?;
-        let dir = support_dir.try_to_string(env)?;
-        let loc = locale.try_to_string(env)?;
+        let r = set_java_vm(env);
+        clear_exc_on_err(env, r)?;
+        let r = env.new_global_ref(platform_host);
+        let global = clear_exc_on_err(env, r)?;
+        let r = support_dir.try_to_string(env);
+        let dir = clear_exc_on_err(env, r)?;
+        let r = locale.try_to_string(env);
+        let loc = clear_exc_on_err(env, r)?;
         let adapter = Arc::new(JniPlatformAdapter {
             host: global,
             ops: global_ops(),
@@ -669,13 +701,15 @@ pub extern "system" fn Java_tech_taicheng_keeva_AndroidPlatformHost_nativeSetLoc
     _class: JClass<'caller>,
     locale: JString<'caller>,
 ) {
-    let _ = env.with_env(|env| -> jni::errors::Result<()> {
-        let loc = locale.try_to_string(env)?;
+    let outcome = env.with_env(|env| -> jni::errors::Result<()> {
+        let r = locale.try_to_string(env);
+        let loc = clear_exc_on_err(env, r)?;
         if let Some(rt) = HostRuntime::global() {
             rt.set_locale(loc);
         }
         Ok(())
     });
+    outcome.resolve::<ThrowRuntimeExAndDefault>();
 }
 
 #[unsafe(no_mangle)]
@@ -720,26 +754,54 @@ pub extern "system" fn Java_tech_taicheng_keeva_AndroidPlatformHost_nativeComple
     sys_domain: JString<'caller>,
     sys_code: jint,
 ) {
-    let _ = env.with_env(|env| -> jni::errors::Result<()> {
+    let mut completed = false;
+    let outcome = env.with_env(|env| -> jni::errors::Result<()> {
         let bytes = if payload.is_null() {
-            Vec::new()
+            Zeroizing::new(Vec::new())
         } else {
-            env.convert_byte_array(&payload)?
+            let r = env.convert_byte_array(&payload);
+            Zeroizing::new(clear_exc_on_err(env, r)?)
         };
         let system_error = if sys_domain.is_null() {
             None
         } else {
-            let dom = sys_domain.try_to_string(env)?;
-            SystemErrorDetail::from_whitelisted(&dom, sys_code)
+            let r = sys_domain.try_to_string(env);
+            match clear_exc_on_err(env, r) {
+                Ok(dom) => SystemErrorDetail::from_whitelisted(&dom, sys_code),
+                Err(err) => {
+                    global_ops().complete(
+                        op_id as u64,
+                        OpCompletion {
+                            status: status as u32,
+                            payload: bytes,
+                            system_error: None,
+                        },
+                    );
+                    completed = true;
+                    return Err(err);
+                }
+            }
         };
         global_ops().complete(
             op_id as u64,
             OpCompletion {
                 status: status as u32,
-                payload: Zeroizing::new(bytes),
+                payload: bytes,
                 system_error,
             },
         );
+        completed = true;
         Ok(())
     });
+    if !completed {
+        global_ops().complete(
+            op_id as u64,
+            OpCompletion {
+                status: OP_ERR_IO,
+                payload: Zeroizing::new(Vec::new()),
+                system_error: None,
+            },
+        );
+    }
+    outcome.resolve::<ThrowRuntimeExAndDefault>();
 }

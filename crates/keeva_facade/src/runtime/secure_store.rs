@@ -1,6 +1,7 @@
 //! Unified SecureStore orchestration over `AppStorage` (`KVSE\x01`) and OS key store (32B DEK).
 
 use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 use keeva_core::secure_envelope::{self, DEK_LEN, INDEX_KEY, MAX_ENVELOPE_BYTES};
 use keeva_platform::{
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 const MAX_INDEX_BYTES: usize = 256 * 1024;
+static INDEX_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct IndexEntry {
@@ -62,15 +64,23 @@ pub(crate) fn keychain_put(
         let _ = platform.keychain_delete(account);
         return Err(PlatformFailure::new(KeychainError::Failed));
     }
-    let mut index = load_index(storage);
-    index.accounts.insert(
-        account.to_owned(),
-        IndexEntry {
-            policy: policy.as_str().to_owned(),
-            key,
-        },
-    );
-    save_index(storage, &index).map_err(PlatformFailure::new)?;
+    let save_result = {
+        let _guard = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut index = load_index(storage);
+        index.accounts.insert(
+            account.to_owned(),
+            IndexEntry {
+                policy: policy.as_str().to_owned(),
+                key: key.clone(),
+            },
+        );
+        save_index(storage, &index)
+    };
+    if let Err(err) = save_result {
+        let _ = storage.remove_file(&key);
+        let _ = platform.keychain_delete(account);
+        return Err(PlatformFailure::new(err));
+    }
     Ok(())
 }
 
@@ -97,6 +107,7 @@ pub(crate) fn keychain_get(
     let dek_bytes = match platform.keychain_get(account, interactive, prompt) {
         Ok(bytes) => bytes,
         Err(failure) if failure.error == KeychainError::NotFound => {
+            let _guard = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let _ = storage.remove_file(&key);
             let mut index = load_index(storage);
             if index.accounts.remove(account).is_some() {
@@ -128,6 +139,7 @@ pub(crate) fn keychain_delete(
     }
     let key = secure_envelope::storage_key(account)
         .map_err(|_| PlatformFailure::new(KeychainError::Failed))?;
+    let _guard = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _ = storage.remove_file(&key);
     let mut index = load_index(storage);
     if index.accounts.remove(account).is_some() {
@@ -432,5 +444,229 @@ mod tests {
         assert_eq!(platform.get_calls.load(Ordering::Relaxed), get_before);
         assert_eq!(platform.list_calls.load(Ordering::Relaxed), list_before);
         assert!(elapsed.as_millis() < 50, "keychain_list took {elapsed:?}");
+    }
+
+    #[test]
+    fn rejects_tampered_header_policy_downgrade_wrong_account_and_truncated_envelope() {
+        let storage = MemoryAppStorage::new();
+        let platform = DekStore::default();
+
+        keychain_put(
+            &storage,
+            &platform,
+            "acct-bio",
+            b"synthetic-secret",
+            KeychainPolicy::BiometricProtected,
+            Some(KeychainPromptKind::Enroll),
+        )
+        .unwrap();
+        let bio_key = secure_envelope::storage_key("acct-bio").unwrap();
+        let original = storage.read_private(&bio_key, MAX_ENVELOPE_BYTES).unwrap().unwrap();
+
+        // Policy downgrade (BiometricProtected -> DeviceUnlocked) fails AAD check even non-interactively.
+        let mut downgraded = original.to_vec();
+        downgraded[5] = 1;
+        storage.write_atomic(&bio_key, &downgraded).unwrap();
+        assert_eq!(
+            keychain_get(&storage, &platform, "acct-bio", false, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+
+        // Tampered magic byte fails header check before OS keychain lookup.
+        let before = platform.get_calls.load(Ordering::Relaxed);
+        let mut bad_magic = original.to_vec();
+        bad_magic[0] ^= 0xFF;
+        storage.write_atomic(&bio_key, &bad_magic).unwrap();
+        assert_eq!(
+            keychain_get(&storage, &platform, "acct-bio", true, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+        assert_eq!(platform.get_calls.load(Ordering::Relaxed), before);
+
+        // Wrong-account AAD fails even when OS DEK matches.
+        let dek = platform.items.lock().unwrap().get("acct-bio").unwrap().clone();
+        platform.items.lock().unwrap().insert("acct-other".into(), dek);
+        let other_key = secure_envelope::storage_key("acct-other").unwrap();
+        storage.write_atomic(&other_key, &original).unwrap();
+        assert_eq!(
+            keychain_get(&storage, &platform, "acct-other", true, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+
+        // Truncated envelope fails header validation.
+        let trunc_key = secure_envelope::storage_key("acct-trunc").unwrap();
+        storage
+            .write_atomic(&trunc_key, &original[..secure_envelope::HEADER_LEN])
+            .unwrap();
+        assert_eq!(
+            keychain_get(&storage, &platform, "acct-trunc", true, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+    }
+
+    #[test]
+    fn concurrent_put_and_delete_preserve_index_consistency() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let storage = Arc::new(MemoryAppStorage::new());
+        let platform = Arc::new(DekStore::default());
+
+        // Pre-populate accounts that will be deleted concurrently with puts.
+        for i in 0..20 {
+            keychain_put(
+                &*storage,
+                &*platform,
+                &format!("del-{i:02}"),
+                b"old",
+                KeychainPolicy::DeviceUnlocked,
+                None,
+            )
+            .unwrap();
+        }
+
+        let mut handles = Vec::new();
+        for t in 0..6 {
+            let s = Arc::clone(&storage);
+            let p = Arc::clone(&platform);
+            handles.push(thread::spawn(move || {
+                for i in 0..20 {
+                    keychain_put(
+                        &*s,
+                        &*p,
+                        &format!("keep-{t}-{i:02}"),
+                        b"val",
+                        KeychainPolicy::DeviceUnlocked,
+                        None,
+                    )
+                    .unwrap();
+                }
+            }));
+        }
+        for t in 0..2 {
+            let s = Arc::clone(&storage);
+            let p = Arc::clone(&platform);
+            handles.push(thread::spawn(move || {
+                for i in (t * 10)..((t + 1) * 10) {
+                    keychain_delete(&*s, &*p, &format!("del-{i:02}")).unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let listed = keychain_list(&*storage).unwrap();
+        assert_eq!(listed.len(), 120);
+        for t in 0..6 {
+            for i in 0..20 {
+                assert!(listed.contains(&format!("keep-{t}-{i:02}")));
+            }
+        }
+    }
+
+    #[test]
+    fn keychain_put_rolls_back_dek_and_envelope_when_save_index_fails() {
+        use keeva_platform::{AppStorageWriteError, LogSlotStamp};
+        use std::io;
+
+        struct FailIndexWriteStorage {
+            inner: MemoryAppStorage,
+            fail_index: std::sync::atomic::AtomicBool,
+        }
+
+        impl AppStorage for FailIndexWriteStorage {
+            fn read_private(&self, key: &str, max_bytes: usize) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+                self.inner.read_private(key, max_bytes)
+            }
+            fn read_bytes(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+                self.inner.read_bytes(key)
+            }
+            fn read_bounded(&self, key: &str, max_bytes: usize) -> io::Result<Option<Vec<u8>>> {
+                self.inner.read_bounded(key, max_bytes)
+            }
+            fn write_atomic(&self, key: &str, data: &[u8]) -> Result<(), AppStorageWriteError> {
+                if key == INDEX_KEY && self.fail_index.load(Ordering::Acquire) {
+                    return Err(AppStorageWriteError::NotPublished(io::Error::other(
+                        "synthetic index failure",
+                    )));
+                }
+                self.inner.write_atomic(key, data)
+            }
+            fn write_new_private(&self, key: &str, data: &[u8]) -> io::Result<()> {
+                self.inner.write_new_private(key, data)
+            }
+            fn prepare_private_dir(&self, dir_key: &str) -> io::Result<()> {
+                self.inner.prepare_private_dir(dir_key)
+            }
+            fn check_private_dir(&self, dir_key: &str) -> io::Result<()> {
+                self.inner.check_private_dir(dir_key)
+            }
+            fn check_private_file(&self, key: &str, max_bytes: usize) -> io::Result<bool> {
+                self.inner.check_private_file(key, max_bytes)
+            }
+            fn private_file_len(&self, key: &str, max_bytes: usize) -> io::Result<Option<u64>> {
+                self.inner.private_file_len(key, max_bytes)
+            }
+            fn exists(&self, key: &str) -> io::Result<bool> {
+                self.inner.exists(key)
+            }
+            fn remove_file(&self, key: &str) -> io::Result<()> {
+                self.inner.remove_file(key)
+            }
+            fn append_log_line(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_bytes: usize,
+                max_files: usize,
+                line_bytes: &[u8],
+            ) -> io::Result<()> {
+                self.inner
+                    .append_log_line(dir_key, file_name, max_bytes, max_files, line_bytes)
+            }
+            fn read_log_slots(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> io::Result<Vec<Vec<u8>>> {
+                self.inner.read_log_slots(dir_key, file_name, max_files)
+            }
+            fn log_stamp(&self, dir_key: &str, file_name: &str, max_files: usize) -> Vec<LogSlotStamp> {
+                self.inner.log_stamp(dir_key, file_name, max_files)
+            }
+            fn clear_log_slots(&self, dir_key: &str, file_name: &str, max_files: usize) -> io::Result<()> {
+                self.inner.clear_log_slots(dir_key, file_name, max_files)
+            }
+        }
+
+        let storage = FailIndexWriteStorage {
+            inner: MemoryAppStorage::new(),
+            fail_index: std::sync::atomic::AtomicBool::new(true),
+        };
+        let platform = DekStore::default();
+        let err = keychain_put(
+            &storage,
+            &platform,
+            "rollback-acct",
+            b"secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(err.error, KeychainError::Failed);
+        assert!(!platform.items.lock().unwrap().contains_key("rollback-acct"));
+        let env_key = secure_envelope::storage_key("rollback-acct").unwrap();
+        assert!(!storage.exists(&env_key).unwrap());
+        assert!(keychain_list(&storage).unwrap().is_empty());
     }
 }

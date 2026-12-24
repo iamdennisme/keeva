@@ -859,4 +859,179 @@ mod tests {
             false
         ));
     }
+
+    #[test]
+    fn peer_requirement_pins_identifier_and_leaf_sha1() {
+        let hash = "a1b2c3d4".repeat(5);
+        let rule = peer_requirement_string(PeerKind::Helper, &hash.to_ascii_uppercase()).unwrap();
+        assert_eq!(
+            rule,
+            format!("identifier \"tech.taicheng.keeva.bridge\" and certificate leaf = H\"{hash}\"")
+        );
+        let cf = cf_string(&rule).unwrap();
+        let mut req: *const c_void = ptr::null();
+        assert_eq!(
+            unsafe { SecRequirementCreateWithString(cf.as_ptr(), 0, &mut req) },
+            ERR_SEC_SUCCESS
+        );
+        assert!(CfRef::from_create(req).is_some());
+
+        assert!(peer_requirement_string(PeerKind::Helper, "").is_none());
+        assert!(peer_requirement_string(PeerKind::Helper, "abcd").is_none());
+        assert!(peer_requirement_string(PeerKind::Helper, &"g".repeat(40)).is_none());
+    }
+
+    #[test]
+    fn hardened_runtime_and_entitlement_policies_match_swift_contract() {
+        let valid_rt = CS_VALID | CS_DYNAMIC_RUNTIME;
+        assert!(has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            valid_rt,
+            false
+        ));
+        assert!(!has_active_hardened_runtime(0, valid_rt, false));
+        assert!(!has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            CS_DYNAMIC_RUNTIME,
+            false
+        ));
+        assert!(!has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            CS_VALID,
+            false
+        ));
+        assert!(!has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            valid_rt | CS_DEBUGGED,
+            false
+        ));
+        assert!(!has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            valid_rt | CS_GET_TASK_ALLOW,
+            false
+        ));
+        assert!(has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            valid_rt | CS_DEBUGGED,
+            true
+        ));
+        assert!(has_active_hardened_runtime(
+            CS_RUNTIME_STATIC,
+            valid_rt | CS_GET_TASK_ALLOW,
+            true
+        ));
+
+        let lv = vec![(
+            "com.apple.security.cs.disable-library-validation".to_owned(),
+            true,
+        )];
+        let debug_app = vec![
+            ("com.apple.security.get-task-allow".to_owned(), true),
+            ("com.apple.security.cs.allow-jit".to_owned(), true),
+            (
+                "com.apple.security.cs.disable-library-validation".to_owned(),
+                true,
+            ),
+        ];
+        let debug_helper = vec![("com.apple.security.get-task-allow".to_owned(), true)];
+        let dyld_env = vec![(
+            "com.apple.security.cs.allow-dyld-environment-variables".to_owned(),
+            true,
+        )];
+        assert!(has_allowed_entitlements(
+            PeerKind::App,
+            true,
+            Some(&lv),
+            false
+        ));
+        assert!(has_allowed_entitlements(PeerKind::App, false, None, false));
+        assert!(has_allowed_entitlements(
+            PeerKind::Helper,
+            true,
+            Some(&[]),
+            false
+        ));
+        assert!(!has_allowed_entitlements(
+            PeerKind::Helper,
+            true,
+            Some(&lv),
+            false
+        ));
+        assert!(!has_allowed_entitlements(
+            PeerKind::App,
+            true,
+            Some(&debug_app),
+            false
+        ));
+        assert!(!has_allowed_entitlements(
+            PeerKind::Helper,
+            true,
+            Some(&debug_helper),
+            false
+        ));
+        assert!(!has_allowed_entitlements(PeerKind::App, true, None, false));
+        assert!(!has_allowed_entitlements(
+            PeerKind::App,
+            true,
+            Some(&dyld_env),
+            true
+        ));
+        assert!(has_allowed_entitlements(
+            PeerKind::App,
+            true,
+            Some(&debug_app),
+            true
+        ));
+        assert!(has_allowed_entitlements(
+            PeerKind::Helper,
+            true,
+            Some(&debug_helper),
+            true
+        ));
+    }
+
+    #[test]
+    fn dynamic_signing_information_reports_code_status() {
+        let mut self_code: *const c_void = ptr::null();
+        assert_eq!(
+            unsafe { SecCodeCopySelf(0, &mut self_code) },
+            ERR_SEC_SUCCESS
+        );
+        let self_code = CfRef::from_create(self_code).unwrap();
+
+        let mut info_ptr: *const c_void = ptr::null();
+        assert_eq!(
+            unsafe {
+                SecCodeCopySigningInformation(
+                    self_code.as_ptr(),
+                    K_SEC_CS_DYNAMIC_INFORMATION,
+                    &mut info_ptr,
+                )
+            },
+            ERR_SEC_SUCCESS
+        );
+        let info = CfRef::from_create(info_ptr).unwrap();
+        let status =
+            cf_number_u32(unsafe { CFDictionaryGetValue(info.as_ptr(), kSecCodeInfoStatus) });
+        assert!(
+            matches!(status, Some(code) if code != 0),
+            "expected non-zero kSecCodeInfoStatus, got {status:?}"
+        );
+    }
+
+    #[test]
+    fn empty_entitlements_dict_returns_empty_vec() {
+        let empty = CfRef::from_create(unsafe {
+            CFDictionaryCreate(
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                0,
+                &kCFTypeDictionaryKeyCallBacks,
+                &kCFTypeDictionaryValueCallBacks,
+            )
+        })
+        .unwrap();
+        assert_eq!(cf_entitlements_dict(empty.as_ptr()), Some(Vec::new()));
+    }
 }
