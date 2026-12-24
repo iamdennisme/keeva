@@ -1,11 +1,13 @@
 import { cancelPairing, connectionView } from './broker.mjs';
 import { cancelled, origin } from './broker_context.mjs';
 import { decodeBase64 } from './crypto/codec.mjs';
+import { ensureProtocolConfig, protocolConfig } from './protocol.mjs';
 
 const MAX_PROBE_EDGE = 320;
 const MAX_PROBE_BASE64_CHARS = Math.ceil(MAX_PROBE_EDGE * MAX_PROBE_EDGE * 4 / 3) + 4;
+const MAX_CLASSIFY_GROUPS = 64;
 
-export function createRouter(browser, broker, channel, readAppearance, { probeTotpQr } = {}) {
+export function createRouter(browser, broker, channel, readAppearance, { probeTotpQr, inspectWebForms } = {}) {
   const popups = new Map();
   const focused = new Map();
   const scans = new Map();
@@ -13,6 +15,11 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     if (probeTotpQr) return probeTotpQr(luma, width, height);
     const mod = await import('./crypto/noise.mjs');
     return mod.probeTotpQr(luma, width, height);
+  }
+  async function classifyForms(payload) {
+    if (inspectWebForms) return inspectWebForms(payload);
+    const mod = await import('./crypto/noise.mjs');
+    return mod.inspectWebForms(payload);
   }
   const activeTab = async () => (await browser.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
   const deliver = (target, command) =>
@@ -79,6 +86,7 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
   }
 
   async function scanTotp(tabId, contextKey = 'shortcut') {
+    await ensureProtocolConfig();
     if (scans.has(contextKey) || broker.webTotp) return { status: 'webTotpError', code: 'busy' };
     const attempt = { controller: new AbortController(), tabId };
     scans.set(contextKey, attempt);
@@ -116,7 +124,11 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
       const activeWebTotp = broker.activeWebTotpView?.(key);
       if (activeWebTotp) {
         popups.delete(key);
-        return { ...activeWebTotp, appearance: await readAppearance() };
+        return {
+          ...activeWebTotp,
+          appearance: await readAppearance(),
+          webTotpErrors: protocolConfig().WEB_TOTP_ERRORS,
+        };
       }
     }
     const tabId = await activeTab();
@@ -135,7 +147,12 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
         const view = state.status === 'ready'
           ? { status: 'unsupported', canWebTotp: Boolean(pageOrigin) }
           : connectionView(state, pair);
-        return { ...view, ...(pageOrigin ? { origin: pageOrigin } : {}), appearance: await readAppearance() };
+        return {
+          ...view,
+          ...(pageOrigin ? { origin: pageOrigin } : {}),
+          appearance: await readAppearance(),
+          webTotpErrors: protocolConfig().WEB_TOTP_ERRORS,
+        };
       }
       for (const [oldKey, old] of popups) if (old.tabId === tabId) popups.delete(oldKey);
       popups.set(key, target);
@@ -161,9 +178,13 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
       confirmationToken: msg.confirmationToken,
     });
     if (reply && reply.appearance === undefined) {
-      return { ...reply, appearance: await readAppearance() };
+      return {
+        ...reply,
+        appearance: await readAppearance(),
+        ...(msg.op === 'open' ? { webTotpErrors: protocolConfig().WEB_TOTP_ERRORS } : {}),
+      };
     }
-    return reply;
+    return msg.op === 'open' && reply ? { ...reply, webTotpErrors: protocolConfig().WEB_TOTP_ERRORS } : reply;
   }
 
   async function handleProbeQr(msg) {
@@ -193,6 +214,27 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     }
   }
 
+  async function handleClassifyForms(msg) {
+    if (!Array.isArray(msg.groups) || msg.groups.length > MAX_CLASSIFY_GROUPS) {
+      return { groups: [], fallback: null };
+    }
+    const fallbackField = msg.fallbackField && typeof msg.fallbackField === 'object' ? msg.fallbackField : null;
+    try {
+      return await classifyForms({ groups: msg.groups, fallbackField });
+    } catch {
+      return {
+        groups: msg.groups.map(() => ({
+          username: null,
+          password: null,
+          totp: null,
+          totpCells: null,
+          explicitTotp: [],
+        })),
+        fallback: null,
+      };
+    }
+  }
+
   async function handleWebTotpElement(msg, sender) {
     if (typeof msg.contextKey !== 'string' || !msg.contextKey || msg.contextKey.length > 128) {
       return cancelled();
@@ -208,7 +250,14 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
 
   async function message(msg, sender) {
     if (!msg || sender.id !== browser.runtime.id) return cancelled();
-    if (msg.action === 'appearance') return { appearance: await readAppearance() };
+    await ensureProtocolConfig();
+    if (msg.action === 'appearance') {
+      return {
+        appearance: await readAppearance(),
+        webTotpErrors: protocolConfig().WEB_TOTP_ERRORS,
+      };
+    }
+    if (msg.action === 'classifyForms' && sender.tab) return handleClassifyForms(msg);
     if (msg.action === 'focus') {
       const context = await broker.context(sender);
       if (context) focused.set(context.tabId, context.documentId);

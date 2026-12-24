@@ -177,14 +177,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W4-1: Chrome extension isomorphic with Android Autofill
 
-- [ ] Depends on: W3-3.
-- [ ] Files: `crates/keeva_core/src/autofill/*`, `extensions/chrome/crypto/wasm/src/*`, `extensions/chrome/{forms,content,content_dom,qr_dom,passkey_page,passkey_bridge,protocol.mjs,worker.mjs,ui_views,ui}.*`, `extensions/chrome/manifest.json`, `extensions/chrome/test/*.test.mjs`.
-- [ ] Change: Merge Android `assist.rs` and Chrome `protocol_constants.rs` into one shared `keeva_core` form classifier compiled into WASM. Route form classification, `protocol_config()`, error maps, and Passkey policy through Service Worker WASM, deleting duplicated JS rule sets (`forms.js` classifier, `protocol.mjs`/error-map duplicates). Fix `passkey_bridge.js` UTF-8 byte-length validation. Drop global `style`/`class` `MutationObserver` and plaintext macOS `BarcodeDetector` path (use zeroized WASM `rqrr` uniformly). Add `"mac"` shortcut override in `manifest.json`.
-- [ ] Visible result: Chrome extension and Android share one Rust classifier and protocol source with zero JS rule drift.
-- [ ] Verification:
-  - [ ] Unit: `make test-extension` (Node + WASM + `chrome_core` interop) and Rust autofill classifier tests.
-  - [ ] Live: `make check && make test && make test-extension`.
-  - [ ] Perf (P9): Synthetic 10,000-node HTML + 32 non-QR image scroll trace comparing mutation/IPC volume.
+- [x] Depends on: W3-3.
+- [x] Files: `crates/keeva_core/src/autofill/*`, `extensions/chrome/crypto/wasm/src/*`, `extensions/chrome/{forms,content,content_dom,qr_dom,passkey_page,passkey_bridge,protocol.mjs,worker.mjs,ui_views,ui}.*`, `extensions/chrome/manifest.json`, `extensions/chrome/test/*.test.mjs`.
+- [x] Change: Merge Android `assist.rs` and Chrome `protocol_constants.rs` into one shared `keeva_core/src/autofill/form_classifier.rs` compiled into WASM. Route form classification (`inspect_web_forms`), `protocol_config()`, `WEB_TOTP_ERRORS`, and Passkey policy through Service Worker WASM, deleting duplicated JS rule sets (`forms.js` classifier, `protocol.mjs`/error-map duplicates). Fix `passkey_bridge.js` UTF-8 byte-length validation. Drop global `style`/`class` `MutationObserver` and plaintext macOS `BarcodeDetector` path (use zeroized WASM `rqrr` uniformly with capped probe passes). Add `"mac"` shortcut override (`Command+Shift+K`) in `manifest.json`.
+- [x] Visible result: Chrome extension and Android share one Rust classifier and protocol source with zero JS rule drift.
+- [x] Verification:
+  - [x] Unit: `make test-extension` (8 WASM unit + 283/283 Node + 3/3 `chrome_core` interop) and Rust autofill classifier tests (`keeva_core` 542 unit + full workspace 993 Rust tests).
+  - [x] Live: `make check && make test && make test-extension` (104 Python, 993 Rust, 1,283 Flutter, 283 Node, 3 `chrome_core` interop; 0 warnings, 0 failures).
+  - [x] Perf (P9): `extensions/chrome/test/p9-perf.test.mjs` synthetic 10,000-node DOM + 32 non-QR images + CSS class toggles: `cssWakeups=0 classifyIpc=1 qrPasses=6 qrProbes=32 maxQrPassBytes=184848 totalQrBytes=985856` (<1 MB/pass cap).
 
 ### W4-2: Delete fake Dart Rust mocks and align platform test coverage
 

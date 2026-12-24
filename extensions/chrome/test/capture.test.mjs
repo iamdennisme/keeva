@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {captureElementPng, capturePage, encodeChunk} from '../capture.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+const protocolConfig = await initTestProtocol();
 
 function platform(t, {width = 4096, height = 1024, output = Uint8Array.of(137, 80, 78, 71), fail} = {}) {
   const calls = [], bitmap = {width, height, close() { calls.push(['close']); }};
@@ -106,14 +109,13 @@ test('small captured PNGs also obey the two MiB budget', async t => {
 });
 
 test('capture uses shared protocol constants and codec base64url encoder', async () => {
-  const protocol = await import('../protocol.mjs');
   const { encodeBase64Url } = await import('../crypto/codec.mjs');
   const sample = Uint8Array.of(0xfb, 0xff, 0x00, 0x12, 0x34);
   assert.equal(encodeChunk(sample), encodeBase64Url(sample));
-  assert.equal(protocol.MAX_EDGE_PX, 2048);
-  assert.equal(protocol.MAX_CAPTURE_BYTES, 2 * 1024 * 1024);
-  assert.equal(protocol.CHUNK_BYTES, 32768);
-  assert.equal(protocol.MAX_CHUNKS, 64);
+  assert.equal(protocolConfig.MAX_EDGE_PX, 2048);
+  assert.equal(protocolConfig.MAX_CAPTURE_BYTES, 2 * 1024 * 1024);
+  assert.equal(protocolConfig.CHUNK_BYTES, 32768);
+  assert.equal(protocolConfig.MAX_CHUNKS, 64);
 });
 
 test('captureElementPng normalizes PNG data URLs and rejects invalid or oversized payloads before decode', async t => {

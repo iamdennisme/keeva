@@ -1,8 +1,8 @@
 import {
-  CHUNK_BYTES,
-  UPLOAD_TIMEOUT_MS,
+  ensureProtocolConfig,
   isValidPageUrl,
   isValidTotpCode,
+  protocolConfig,
 } from './protocol.mjs';
 import { cancelled, sameContext } from './broker_context.mjs';
 
@@ -36,7 +36,7 @@ export class WebTotpBroker {
     if (req.timer) return;
     req.timer = setTimeout(() => {
       if (this.webTotp === req) this.cancel();
-    }, UPLOAD_TIMEOUT_MS);
+    }, protocolConfig().UPLOAD_TIMEOUT_MS);
     req.timer.unref?.();
   }
 
@@ -122,6 +122,7 @@ export class WebTotpBroker {
   }
 
   async #startFlow(resolveBound, captureFn, contextKey, signal) {
+    await ensureProtocolConfig();
     if (this.webTotp) return { status: 'webTotpError', code: 'busy' };
     let req;
     const onAbort = () => {
@@ -231,6 +232,7 @@ export class WebTotpBroker {
   }
 
   async upload(req) {
+    const { CHUNK_BYTES } = await ensureProtocolConfig();
     const { encodeChunk } = await import('./capture.mjs');
     if (req.signal?.aborted || this.webTotp !== req) return cancelled();
     req.view = { status: 'webTotpUploading' };

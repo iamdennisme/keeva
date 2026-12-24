@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EncryptedConnection } from '../crypto/connection.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+await initTestProtocol();
 
 const remote = new Uint8Array(32).fill(5);
 const hash = new Uint8Array(32).fill(19);

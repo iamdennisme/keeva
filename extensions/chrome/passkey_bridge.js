@@ -3,6 +3,12 @@
   const NativeEvent = CustomEvent;
   const dispatch = document.dispatchEvent.bind(document);
   const add = EventTarget.prototype.addEventListener;
+  const utf8 = new TextEncoder();
+  const exceedsUtf8Bytes = (text, maxBytes) => {
+    if (text.length > maxBytes) return true;
+    if (text.length * 3 <= maxBytes) return false;
+    return utf8.encode(text).length > maxBytes;
+  };
   let active;
   const respond = detail => dispatch(new NativeEvent('keeva-passkey-response', { detail }));
   const ready = () => dispatch(new NativeEvent('keeva-passkey-ready'));
@@ -72,13 +78,18 @@
   add.call(document, 'keeva-passkey-ping', ready);
   add.call(document, 'keeva-passkey-request', event => {
     const detail = event.detail;
-    if (!detail || typeof detail.id !== 'string' || !detail.id || detail.id.length > 64) return;
+    if (!detail || typeof detail.id !== 'string' || !detail.id || exceedsUtf8Bytes(detail.id, 64)) return;
     if (detail.action === 'cancel') {
       if (active?.id === detail.id) finish(active, null, {}, true);
       return;
     }
     if (detail.action !== 'begin') return;
-    if (!['assert', 'create'].includes(detail.kind) || typeof detail.requestJson !== 'string' || detail.requestJson.length > 65519) {
+    if (
+      !['assert', 'create'].includes(detail.kind) ||
+      typeof detail.requestJson !== 'string' ||
+      !detail.requestJson ||
+      exceedsUtf8Bytes(detail.requestJson, 65519)
+    ) {
       respond({ id: detail.id, action: 'fallback', code: 'invalidRequest' }); return;
     }
     if (active) { respond({ id: detail.id, action: 'fallback', code: 'busy' }); return; }
@@ -93,8 +104,13 @@
         if (!view) return;
         if (['passkeyCreated', 'passkeySigned'].includes(view.status) && typeof view.responseJson === 'string') {
           finish(item, 'result', { responseJson: view.responseJson });
-        } else if (view.status === 'error') finish(item, 'fallback', { code: view.code });
-        else render(item, view);
+        } else if (view.status === 'error') {
+          const action = view.disposition === 'fallback' ? 'fallback' : 'reject';
+          finish(item, action, {
+            code: view.code,
+            ...(view.exception ? { exception: view.exception } : {}),
+          });
+        } else render(item, view);
       });
       render(item, { status: 'working' });
       item.port.postMessage({ op: 'begin', kind: detail.kind, requestJson: detail.requestJson });

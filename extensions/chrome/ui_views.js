@@ -2,44 +2,12 @@
   'use strict';
   const fieldNames = { username: '用户名', password: '密码', usernamePassword: '用户名和密码', totp: '验证码' };
   const matchLabels = { host: '精确匹配', site: '同注册域名', manual: '手动搜索结果' };
-  const webTotpErrors = {
-    unsupported: '当前页面不支持绑定验证码',
-    unavailable: '验证码服务暂不可用',
-    busy: '正在处理，请稍后重试',
-    denied: '没有权限绑定验证码',
-    cancelled: '已取消绑定',
-    timeout: '请求已超时，请重新发起绑定',
-    readOnly: '密码库为只读，无法保存',
-    draftActive: '有未保存的编辑草稿，请先处理',
-    saveBlocked: '上次保存尚未恢复，请先处理',
-    invalidUpload: '无法读取此二维码图片',
-    tooLarge: '图片过大，请缩小后重试',
-    unsupportedFormat: '无法读取此二维码图片',
-    invalidImage: '无法读取此二维码图片',
-    noQrFound: '未识别到二维码',
-    notOtpAuth: '不是验证码二维码',
-    unsupportedHotp: '不支持 HOTP 验证码',
-    multipleQrCodes: '不支持多个二维码',
-    invalidConfig: '验证码配置无效',
-    saveFailed: '保存失败，修改未保存',
-    readbackUncertain: '无法确认保存结果，未填入验证码',
-  };
-  const webTotpErrorGroups = [
-    { codes: new Set(['readbackUncertain']), title: '保存结果待确认', retry: false },
-    { codes: new Set(['readOnly', 'draftActive', 'saveBlocked']), title: '无法保存验证码', retry: false },
-    { codes: new Set(['saveFailed']), title: '无法保存验证码', retry: true },
-    { codes: new Set(['busy']), title: 'Keeva 正忙', retry: true },
-    { codes: new Set(['denied', 'unsupported']), title: '无法绑定验证码', retry: false },
-    { codes: new Set(['timeout', 'unavailable']), title: '无法绑定验证码', retry: true },
-    {
-      codes: new Set([
-        'noQrFound', 'notOtpAuth', 'invalidConfig', 'tooLarge',
-        'unsupportedFormat', 'invalidImage', 'invalidUpload', 'unsupportedHotp', 'multipleQrCodes',
-      ]),
-      title: '无法识别二维码',
-      retry: true,
-    },
-  ];
+  let configuredWebTotpErrors = {};
+  function configure(webTotpErrors) {
+    if (webTotpErrors && typeof webTotpErrors === 'object') {
+      configuredWebTotpErrors = webTotpErrors;
+    }
+  }
   const webTotpSpecs = {
     webTotpUploading: { title: '正在识别二维码…', busy: true, buttons: [['取消识别', 'cancelWebTotp']] },
     webTotpUnlocking: { title: '正在等待 Keeva 解锁…', busy: true, buttons: [['取消', 'cancelWebTotp']] },
@@ -306,13 +274,15 @@
     }
     if (view.status !== 'webTotpError') return null;
     if (view.code === 'cancelled') return { title: '已取消绑定', buttons: [['关闭', 'close', 'kl-primary']] };
-    const group = webTotpErrorGroups.find((item) => item.codes.has(view.code));
+    const spec = view.errorSpec ||
+      (Object.hasOwn(configuredWebTotpErrors, view.code) ? configuredWebTotpErrors[view.code] : null);
     const buttons = [['取消', 'cancelWebTotp']];
-    if (group?.retry && canRetry) buttons.push(['重新识别', 'webTotp', 'kl-primary']);
+    if (spec?.retry && canRetry) buttons.push(['重新识别', 'webTotp', 'kl-primary']);
     return {
-      title: group?.title || '无法绑定验证码',
-      tone: 'error', icon: 'error',
-      text: webTotpErrors[view.code],
+      title: spec?.title || '无法绑定验证码',
+      tone: spec?.tone || 'error',
+      icon: 'error',
+      text: spec?.text,
       buttons,
     };
   }
@@ -436,6 +406,7 @@
   }
 
   globalThis.KeevaUIViews = Object.freeze({
+    configure,
     focusElement,
     updateClearSearch,
     appendWaiting,

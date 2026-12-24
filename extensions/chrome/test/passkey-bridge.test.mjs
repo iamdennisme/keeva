@@ -30,7 +30,7 @@ function fixture(rootExists = true, pingFirst = false) {
       postMessage(message) { this.sent.push(message); }, disconnect() { this.disconnected = true; callbacks.disconnect?.(); } };
     ports.push(port); return port;
   } } };
-  vm.runInNewContext(source, { document, window, chrome, CustomEvent, EventTarget,
+  vm.runInNewContext(source, { document, window, chrome, CustomEvent, EventTarget, TextEncoder,
     location: { origin: 'https://example.com', hostname: 'example.com' } });
   const send = detail => document.dispatchEvent(new CustomEvent('keeva-passkey-request', { detail }));
   const begin = () => send({ id: 'page-id', action: 'begin', kind: 'assert', requestJson: '{"rpId":"example.com"}' });
@@ -105,4 +105,57 @@ test('abort, pagehide and port loss clean the chooser and reject late status', (
     assert.equal(f.document.documentElement.children.length, 0);
     f.status({ status: 'passkeySigned', responseJson: '{}' }); assert.equal(f.responses.length, count);
   }
+});
+
+test('bridge enforces UTF-8 byte-length limits for multi-byte requestJson and id', () => {
+  const f = fixture();
+  const maxCjk = '测'.repeat(21839); // 21839 * 3 = 65517 <= 65519
+  const overCjk = '测'.repeat(21840); // 21840 * 3 = 65520 > 65519
+  const overEmoji = '🔐'.repeat(16380); // 16380 * 4 = 65520 > 65519
+  assert.ok(overCjk.length < 65519 && overEmoji.length < 65519);
+
+  f.send({ id: 'over-cjk', action: 'begin', kind: 'assert', requestJson: overCjk });
+  assert.equal(f.ports.length, 0);
+  assert.deepEqual({ ...f.responses.at(-1) }, { id: 'over-cjk', action: 'fallback', code: 'invalidRequest' });
+
+  f.send({ id: 'over-emoji', action: 'begin', kind: 'assert', requestJson: overEmoji });
+  assert.equal(f.ports.length, 0);
+  assert.deepEqual({ ...f.responses.at(-1) }, { id: 'over-emoji', action: 'fallback', code: 'invalidRequest' });
+
+  f.send({ id: '测'.repeat(22), action: 'begin', kind: 'assert', requestJson: '{}' }); // 66 UTF-8 bytes > 64
+  assert.equal(f.ports.length, 0);
+
+  f.send({ id: 'ok-cjk', action: 'begin', kind: 'assert', requestJson: maxCjk });
+  assert.equal(f.ports.length, 1);
+  assert.equal(f.ports[0].sent[0].op, 'begin');
+});
+
+test('bridge forwards WASM-derived reject vs fallback error dispositions faithfully', () => {
+  const f1 = fixture();
+  f1.begin();
+  f1.status({ status: 'error', code: 'invalidOrigin', disposition: 'reject', exception: 'SecurityError' });
+  assert.deepEqual({ ...f1.responses.at(-1) }, {
+    id: 'page-id',
+    action: 'reject',
+    code: 'invalidOrigin',
+    exception: 'SecurityError',
+  });
+
+  const f2 = fixture();
+  f2.begin();
+  f2.status({ status: 'error', code: 'readOnly', disposition: 'fallback' });
+  assert.deepEqual({ ...f2.responses.at(-1) }, {
+    id: 'page-id',
+    action: 'fallback',
+    code: 'readOnly',
+  });
+
+  const f3 = fixture();
+  f3.begin();
+  f3.status({ status: 'error', code: 'saveFailed' });
+  assert.deepEqual({ ...f3.responses.at(-1) }, {
+    id: 'page-id',
+    action: 'reject',
+    code: 'saveFailed',
+  });
 });

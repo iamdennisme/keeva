@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AutofillBroker } from '../broker.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+await initTestProtocol();
 
 function fixture(options) {
   const top = { documentId: 'top-doc', url: 'https://login.fixture.test/', documentLifecycle: 'active' };

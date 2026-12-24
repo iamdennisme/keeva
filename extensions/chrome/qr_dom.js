@@ -5,15 +5,12 @@
   const MAX_QR_PX = 800;
   const MAX_ASPECT = 1.35;
   const MAX_CANDIDATES = 40;
-  const MAX_PROBES_PER_PASS = 16;
-  const PROBE_EDGE = 320;
+  const MAX_PROBES_PER_PASS = 6;
+  const MAX_PROBE_IPC_BYTES_PER_PASS = 512 * 1024;
+  const PROBE_EDGE = 256;
   const PROBE_PAD = 12;
   const CAPTURE_EDGE = 512;
   const CAPTURE_PAD = 16;
-
-  function isTotpUri(text) {
-    return typeof text === 'string' && text.startsWith('otpauth://totp/');
-  }
 
   function elementSignature(el, rect) {
     const tag = el?.tagName?.toUpperCase?.() || '';
@@ -74,15 +71,23 @@
     );
   }
 
+  function candidatePriority(el) {
+    const tag = el.tagName?.toUpperCase?.();
+    if (tag === 'CANVAS' || tag === 'SVG') return 0;
+    const src = String(el.currentSrc || el.src || '');
+    return src.startsWith('data:') || src.startsWith('blob:') ? 0 : 1;
+  }
+
   function collectQrCandidates(host) {
-    const results = [];
+    const preferred = [];
+    const fallback = [];
     for (const el of document.querySelectorAll('img,canvas,svg')) {
-      if (isQrCandidate(el, host)) {
-        results.push(el);
-        if (results.length >= MAX_CANDIDATES) break;
-      }
+      if (!isQrCandidate(el, host)) continue;
+      if (candidatePriority(el) === 0) preferred.push(el);
+      else fallback.push(el);
+      if (preferred.length >= MAX_CANDIDATES) break;
     }
-    return results;
+    return [...preferred, ...fallback].slice(0, MAX_CANDIDATES);
   }
 
   function sourceDimensions(el) {
@@ -146,17 +151,6 @@
     }
   }
 
-  function isCanvasTainted(canvas) {
-    const ctx = canvas.getContext?.('2d', { willReadFrequently: true });
-    if (!ctx) return true;
-    try {
-      ctx.getImageData(0, 0, 1, 1);
-      return false;
-    } catch {
-      return true;
-    }
-  }
-
   function extractLuma(canvas) {
     const ctx = canvas.getContext?.('2d', { willReadFrequently: true });
     if (!ctx) return { tainted: true };
@@ -194,94 +188,44 @@
     }
   }
 
-  function createQrScanner({ probeRemote, barcodeDetector } = {}) {
+  function createQrScanner({ probeRemote } = {}) {
     const cache = new WeakMap();
-    let detectorPromise;
 
-    async function getDetector() {
-      if (barcodeDetector !== undefined) return barcodeDetector;
-      if (!detectorPromise) {
-        detectorPromise = (async () => {
-          const Detector = globalThis.BarcodeDetector;
-          if (typeof Detector !== 'function') return null;
-          try {
-            const formats = typeof Detector.getSupportedFormats === 'function'
-              ? await Detector.getSupportedFormats()
-              : ['qr_code'];
-            if (!Array.isArray(formats) || !formats.includes('qr_code')) return null;
-            return new Detector({ formats: ['qr_code'] });
-          } catch {
-            return null;
-          }
-        })();
-      }
-      return detectorPromise;
-    }
-
-    async function probeElement(el, sig) {
+    async function probeElement(el, sig, ipcBudget) {
       const cached = cache.get(el);
       const retries = cached && cached.sig === sig ? cached.canvasRetries : 0;
       const canvas = await drawElementToCanvas(el, PROBE_EDGE, PROBE_PAD);
       if (!canvas) {
         cache.set(el, { sig, hash: 0, status: 'unreadable', canvasRetries: retries + 1 });
-        return 'unreadable';
+        return { status: 'unreadable', ipcBytes: 0, deferred: false };
       }
       let luma;
       try {
+        const extracted = extractLuma(canvas);
+        if (extracted.tainted) {
+          cache.set(el, { sig, hash: 0, status: 'tainted', canvasRetries: 99 });
+          return { status: 'tainted', ipcBytes: 0, deferred: false };
+        }
+        luma = extracted.luma;
+        const { hash, width, height } = extracted;
         const isCanvasEl = el.tagName?.toUpperCase?.() === 'CANVAS';
-        let hash = 0;
-        let width = canvas.width;
-        let height = canvas.height;
-        const detector = await getDetector();
-        if (isCanvasEl) {
-          const extracted = extractLuma(canvas);
-          if (extracted.tainted) {
-            cache.set(el, { sig, hash: 0, status: 'tainted', canvasRetries: 99 });
-            return 'tainted';
-          }
-          luma = extracted.luma;
-          hash = extracted.hash;
-          width = extracted.width;
-          height = extracted.height;
-          if (cached && cached.sig === sig && cached.hash === hash) {
-            cached.canvasRetries = retries + 1;
-            return cached.status;
-          }
-        } else if (detector) {
-          if (isCanvasTainted(canvas)) {
-            cache.set(el, { sig, hash: 0, status: 'tainted', canvasRetries: 99 });
-            return 'tainted';
-          }
+        if (isCanvasEl && cached && cached.sig === sig && cached.hash === hash) {
+          cached.canvasRetries = retries + 1;
+          return { status: cached.status, ipcBytes: 0, deferred: false };
         }
-        let status;
-        if (detector) {
-          try {
-            const codes = await detector.detect(canvas);
-            if (Array.isArray(codes)) {
-              status = codes.some((code) => isTotpUri(code?.rawValue)) ? 'totp' : codes.length ? 'other' : 'unreadable';
-            }
-          } catch {
-            status = undefined;
-          }
+        const estIpcBytes = Math.ceil(luma.length * 4 / 3);
+        if (ipcBudget.probes > 0 && ipcBudget.bytes + estIpcBytes > MAX_PROBE_IPC_BYTES_PER_PASS) {
+          return { status: 'deferred', ipcBytes: 0, deferred: true };
         }
-        if (status === undefined && typeof probeRemote === 'function') {
-          if (!luma) {
-            const extracted = extractLuma(canvas);
-            if (extracted.tainted) {
-              cache.set(el, { sig, hash: 0, status: 'tainted', canvasRetries: 99 });
-              return 'tainted';
-            }
-            luma = extracted.luma;
-            hash = extracted.hash;
-            width = extracted.width;
-            height = extracted.height;
-          }
+        let status = 'unreadable';
+        if (typeof probeRemote === 'function') {
           const res = await probeRemote({ luma, width, height });
           status = res?.isTotp === true ? 'totp' : 'other';
+          ipcBudget.bytes += estIpcBytes;
+          ipcBudget.probes += 1;
         }
-        status ??= 'unreadable';
         cache.set(el, { sig, hash, status, canvasRetries: retries + 1 });
-        return status;
+        return { status, ipcBytes: estIpcBytes, deferred: false };
       } finally {
         luma?.fill(0);
         canvas.width = 0;
@@ -291,7 +235,7 @@
 
     async function scan(host, savedSigs) {
       const candidates = collectQrCandidates(host);
-      let probes = 0;
+      const ipcBudget = { probes: 0, bytes: 0 };
       let needsFollowup = false;
       for (const el of candidates) {
         const sig = elementSignature(el);
@@ -302,10 +246,16 @@
           if (cached.status === 'totp') return { target: el, sig, needsFollowup: false };
           if (cached.status === 'tainted' || !isCanvas || cached.canvasRetries >= 2) continue;
         }
-        if (probes >= MAX_PROBES_PER_PASS) break;
-        probes++;
-        const status = await probeElement(el, sig);
-        if (status === 'totp') return { target: el, sig, needsFollowup: false };
+        if (ipcBudget.probes >= MAX_PROBES_PER_PASS || ipcBudget.bytes >= MAX_PROBE_IPC_BYTES_PER_PASS) {
+          needsFollowup = true;
+          break;
+        }
+        const outcome = await probeElement(el, sig, ipcBudget);
+        if (outcome.deferred) {
+          needsFollowup = true;
+          break;
+        }
+        if (outcome.status === 'totp') return { target: el, sig, needsFollowup: false };
         if (isCanvas && (cache.get(el)?.canvasRetries ?? 0) < 2) needsFollowup = true;
       }
       return { target: null, sig: '', needsFollowup };
@@ -332,7 +282,7 @@
         const tag = target.tagName?.toUpperCase?.();
         return tag === 'IMG' || tag === 'CANVAS' || tag === 'SVG' || Boolean(qrTarget && target.contains?.(qrTarget));
       }
-      if (attr === 'hidden' || attr === 'inert' || attr === 'aria-hidden' || attr === 'style' || attr === 'class') {
+      if (attr === 'hidden' || attr === 'inert' || attr === 'aria-hidden') {
         return Boolean(isQrElementNode(target, host) || (qrTarget && (target === qrTarget || target.contains?.(qrTarget))));
       }
       return false;

@@ -3,6 +3,7 @@
 pub(crate) mod channel;
 pub(crate) use channel::Identity;
 pub use channel::PairingPrompt;
+pub mod form_classifier;
 pub(crate) mod lookup;
 pub(crate) mod matching;
 pub mod passkey_session;
@@ -225,6 +226,41 @@ mod tests {
                 "totp": ["totp"]
             })
         );
+        let errors = parsed["WEB_TOTP_ERRORS"].as_object().unwrap();
+        assert_eq!(errors.len(), protocol_constants::WEB_TOTP_ERRORS.len());
+        assert_eq!(errors.len(), 20);
+        for &(code, title, text, retry, tone) in protocol_constants::WEB_TOTP_ERRORS {
+            assert_eq!(
+                errors[code],
+                json!({ "title": title, "text": text, "retry": retry, "tone": tone }),
+                "WEB_TOTP_ERRORS mismatch for {code}"
+            );
+        }
+        let policy = &parsed["PASSKEY_POLICY"];
+        assert_eq!(
+            policy["maxRequestBytes"],
+            protocol_constants::MAX_NOISE_PLAINTEXT_BYTES
+        );
+        assert_eq!(
+            policy["retryableCreateErrors"],
+            json!(protocol_constants::PASSKEY_RETRYABLE_CREATE_ERRORS)
+        );
+        assert_eq!(
+            policy["fallbackEligibleErrors"],
+            json!(protocol_constants::PASSKEY_FALLBACK_ELIGIBLE_ERRORS)
+        );
+        assert_eq!(
+            policy["allowedCreateExtensions"],
+            json!(protocol_constants::PASSKEY_ALLOWED_CREATE_EXTENSIONS)
+        );
+        let exceptions = policy["exceptionByError"].as_object().unwrap();
+        assert_eq!(
+            exceptions.len(),
+            protocol_constants::PASSKEY_EXCEPTION_BY_ERROR.len()
+        );
+        for &(code, exception) in protocol_constants::PASSKEY_EXCEPTION_BY_ERROR {
+            assert_eq!(exceptions[code], json!(exception));
+        }
     }
 
     #[test]

@@ -200,6 +200,7 @@
         this.dom.input.value = '';
         this.search = '';
       }
+      if (view?.webTotpErrors) this.views.configure?.(view.webTotpErrors);
       if (view?.appearance) applyAppearance(this.dom.theme, view.appearance);
       if (view?.canWebTotp !== undefined) this.pageCanWebTotp = view.canWebTotp === true;
       if (view?.status === 'confirmation') this.intent = view.intent;

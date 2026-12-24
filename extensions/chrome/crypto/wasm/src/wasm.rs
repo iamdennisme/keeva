@@ -1,11 +1,15 @@
+use super::form_classifier::{self, WebFormFieldInput};
 use super::protocol_constants::{self, EXTENSION_ORIGIN, MAX_NOISE_BYTES};
 use snow::{HandshakeState, TransportState};
 use std::cell::RefCell;
+use std::fmt::Write as _;
 
 const PROTOCOL: &str = "Noise_XX_25519_AESGCM_SHA256";
 const MAX_PACKET: usize = MAX_NOISE_BYTES;
 const MAX_QR_EDGE: usize = 320;
 const MAX_QR_LUMA: usize = MAX_QR_EDGE * MAX_QR_EDGE;
+const MAX_WEB_GROUPS: usize = 64;
+const MAX_WEB_FIELDS: usize = 128;
 const ERROR: i32 = -1;
 
 enum Session {
@@ -144,12 +148,168 @@ pub extern "C" fn noise_finish() -> i32 {
     }
 }
 
+fn read_u16_le(cursor: &mut &[u8]) -> Option<usize> {
+    let (bytes, rest) = cursor.split_at_checked(2)?;
+    *cursor = rest;
+    Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+}
+
+fn read_i32_le(cursor: &mut &[u8]) -> Option<i32> {
+    let (bytes, rest) = cursor.split_at_checked(4)?;
+    *cursor = rest;
+    Some(i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
 fn read_str_field<'a>(cursor: &mut &'a [u8]) -> Option<&'a str> {
-    let (len_bytes, rest) = cursor.split_at_checked(2)?;
-    let field_len = usize::from(u16::from_le_bytes([len_bytes[0], len_bytes[1]]));
-    let (raw, tail) = rest.split_at_checked(field_len)?;
+    let field_len = read_u16_le(cursor)?;
+    let (raw, tail) = cursor.split_at_checked(field_len)?;
     *cursor = tail;
     std::str::from_utf8(raw).ok()
+}
+
+fn read_str_list<'a>(cursor: &mut &'a [u8], max_items: usize) -> Option<Vec<&'a str>> {
+    let count = read_u16_le(cursor)?;
+    if count > max_items {
+        return None;
+    }
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        items.push(read_str_field(cursor)?);
+    }
+    Some(items)
+}
+
+fn read_web_field<'a>(cursor: &mut &'a [u8]) -> Option<WebFormFieldInput<'a>> {
+    let field_type = read_str_field(cursor)?;
+    let autocomplete = read_str_field(cursor)?;
+    let hints = read_str_field(cursor)?;
+    let input_mode = read_str_field(cursor)?;
+    let pattern = read_str_field(cursor)?;
+    let max_length = read_i32_le(cursor)?;
+    Some(WebFormFieldInput {
+        field_type,
+        autocomplete,
+        hints,
+        input_mode,
+        pattern,
+        max_length,
+    })
+}
+
+fn push_opt_usize(out: &mut String, value: Option<usize>) {
+    match value {
+        Some(idx) => {
+            let _ = write!(out, "{idx}");
+        }
+        None => out.push_str("null"),
+    }
+}
+
+fn push_usize_array(out: &mut String, items: &[usize]) {
+    out.push('[');
+    for (idx, item) in items.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{item}");
+    }
+    out.push(']');
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn inspect_web_forms(len: usize) -> i32 {
+    if len > MAX_PACKET {
+        return ERROR;
+    }
+    INPUT.with_borrow(|input| {
+        let mut cursor = &input[..len];
+        let Some(group_count) = read_u16_le(&mut cursor) else {
+            return ERROR;
+        };
+        if group_count > MAX_WEB_GROUPS {
+            return ERROR;
+        }
+        let mut out = String::with_capacity(256);
+        out.push_str("{\"groups\":[");
+        for group_idx in 0..group_count {
+            let Some(path) = read_str_field(&mut cursor) else {
+                return ERROR;
+            };
+            let Some(control_labels) = read_str_list(&mut cursor, MAX_WEB_FIELDS) else {
+                return ERROR;
+            };
+            let Some(owner_meta) = read_str_list(&mut cursor, MAX_WEB_FIELDS) else {
+                return ERROR;
+            };
+            let Some(field_count) = read_u16_le(&mut cursor) else {
+                return ERROR;
+            };
+            if field_count > MAX_WEB_FIELDS {
+                return ERROR;
+            }
+            let mut fields = Vec::with_capacity(field_count);
+            for _ in 0..field_count {
+                let Some(field) = read_web_field(&mut cursor) else {
+                    return ERROR;
+                };
+                fields.push(field);
+            }
+            let description =
+                form_classifier::build_form_description(path, &control_labels, &owner_meta);
+            let result = form_classifier::inspect_web_form(&fields, &description);
+            if group_idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"username\":");
+            push_opt_usize(&mut out, result.username);
+            out.push_str(",\"password\":");
+            push_opt_usize(&mut out, result.password);
+            out.push_str(",\"totp\":");
+            push_opt_usize(&mut out, result.totp);
+            out.push_str(",\"totpCells\":");
+            if result.totp_cells.is_empty() {
+                out.push_str("null");
+            } else {
+                push_usize_array(&mut out, &result.totp_cells);
+            }
+            out.push_str(",\"explicitTotp\":");
+            push_usize_array(&mut out, &result.explicit_totp);
+            out.push('}');
+        }
+        let Some((&[has_fallback], tail)) = cursor.split_at_checked(1) else {
+            return ERROR;
+        };
+        cursor = tail;
+        let fallback_role = match has_fallback {
+            0 => None,
+            1 => {
+                let Some(fallback_field) = read_web_field(&mut cursor) else {
+                    return ERROR;
+                };
+                form_classifier::classify_fallback_role(&fallback_field)
+            }
+            _ => return ERROR,
+        };
+        if !cursor.is_empty() {
+            return ERROR;
+        }
+        out.push_str("],\"fallback\":");
+        match fallback_role {
+            Some(role) => {
+                out.push('"');
+                out.push_str(role.as_str());
+                out.push('"');
+            }
+            None => out.push_str("null"),
+        }
+        out.push('}');
+        let bytes = out.as_bytes();
+        if bytes.len() > MAX_PACKET {
+            return ERROR;
+        }
+        OUTPUT.with_borrow_mut(|dst| dst[..bytes.len()].copy_from_slice(bytes));
+        bytes.len() as i32
+    })
 }
 
 #[unsafe(no_mangle)]

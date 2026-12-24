@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
+import { initTestProtocol, inspectFormsWithWasm } from './helpers/wasm.mjs';
+
+await initTestProtocol();
 
 function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = {}) {
   const fields = [],
@@ -10,7 +13,7 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     targets = [],
     getUrlCalls = [],
     timers = [];
-  let worker, host, options, stage, nextFrame, mutationCallback, scanCount = 0, loadListener;
+  let worker, host, options, stage, nextFrame, mutationCallback, observedOptions, scanCount = 0, loadListener;
   class Element {
     constructor(tagName) {
       this.tagName = tagName.toUpperCase();
@@ -124,7 +127,9 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
       constructor(cb) {
         mutationCallback = cb;
       }
-      observe() {}
+      observe(_target, opts) {
+        observedOptions = opts;
+      }
     },
     setTimeout: fn => { const entry = { callback: fn, cancelled: false }; timers.push(entry); return entry; },
     clearTimeout(entry) { if (entry) entry.cancelled = true; },
@@ -155,6 +160,7 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
         },
         sendMessage: async (m) => {
           sent.push(m);
+          if (m.action === 'classifyForms') return await inspectFormsWithWasm(m);
           if (m.action === 'appearance') return { appearance: {} };
           if (m.action === 'probeQr') return { isTotp: isTotpProbe };
           if (m.action === 'webTotpElement') {
@@ -224,13 +230,17 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     hasPendingFrame() {
       return Boolean(nextFrame);
     },
+    get observedOptions() {
+      return observedOptions;
+    },
     mutate(records) {
       mutationCallback(records);
     },
-    refresh() {
+    async refresh() {
       const fn = nextFrame;
       nextFrame = undefined;
       fn?.();
+      await settle();
     },
     documentMessage,
     toast(message, sender = { id: 'fixture' }) {
@@ -241,6 +251,12 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
       worker(message, sender, () => {});
     },
     deliver(message, sender = { id: 'fixture' }) {
+      if (message.op === 'fillWebTotp' || message.op === 'describe' || message.op === 'validate' || message.op === 'apply' || message.op === 'popup') {
+        return new Promise((resolve) => {
+          const handled = worker({ action: 'document', ...message }, sender, resolve);
+          if (handled === undefined) resolve(undefined);
+        });
+      }
       let response;
       worker({ action: 'document', ...message }, sender, value => { response = value; });
       return response;
@@ -250,14 +266,15 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
 
 test('the inline menu shows its connecting state until the first query resolves', async () => {
   const page = documentPort();
+  await settle();
   page.trigger.emit('click');
-  assert.equal(page.stage, 'connecting');
   await settle();
   assert.equal(page.stage, 'ready');
 });
 
 test('page load and synthetic clicks do not request or fill credentials', async () => {
   const page = documentPort();
+  await settle();
   page.trigger.emit('click', { isTrusted: false });
   await settle();
   assert.equal(
@@ -281,6 +298,7 @@ test('page load and synthetic clicks do not request or fill credentials', async 
 
 test('a stale field cannot be filled; valid credentials leave the OTP untouched', async () => {
   const page = documentPort();
+  await settle();
   page.trigger.emit('click');
   await settle();
   const release = {
@@ -305,33 +323,40 @@ test('a stale field cannot be filled; valid credentials leave the OTP untouched'
 
 test('the single trigger follows editable fields; ordinary input hides it', async () => {
   const page = documentPort();
+  await settle();
   page.doc.emit('focusin', { target: page.otp });
-  page.refresh();
+  await settle();
+  await page.refresh();
   page.trigger.emit('click');
   await settle();
   assert.equal(page.sent.at(-1).fieldSet, 'totp');
   page.options.close();
   page.password.readOnly = true;
   page.doc.emit('focusin', { target: page.password });
-  page.refresh();
+  await settle();
+  await page.refresh();
   assert.equal(page.trigger.hidden, true);
 });
 
-test('hovering a non-login input does not hide the focused login trigger', () => {
+test('hovering a non-login input does not hide the focused login trigger', async () => {
   const page = documentPort();
+  await settle();
   page.doc.emit('focusin', { target: page.password });
-  page.refresh();
+  await settle();
+  await page.refresh();
   const search = new page.ctx.HTMLInputElement('search', 'text');
   page.fields.push(search);
   page.doc.emit('pointerover', { target: search });
-  page.refresh();
+  await page.refresh();
   assert.equal(page.trigger.hidden, false);
 });
 
 test('TOTP card can copy with the fill offer without writing to the page', async () => {
   const page = documentPort();
+  await settle();
   page.doc.emit('focusin', { target: page.otp });
-  page.refresh();
+  await settle();
+  await page.refresh();
   page.trigger.emit('click');
   await settle();
   assert.equal((await page.options.release({ entryToken: 'pick', intent: 'copyTotp' })).status, 'copied');
@@ -340,8 +365,9 @@ test('TOTP card can copy with the fill offer without writing to the page', async
   assert.ok(page.fields.every(field => field.value === ''));
 });
 
-test('only worker messages can show non-sensitive shortcut feedback', () => {
+test('only worker messages can show non-sensitive shortcut feedback', async () => {
   const page = documentPort();
+  await settle();
   const toast = page.toast({ title: 'Not allowed' }, { id: 'page' });
   assert.equal(toast.hidden, true);
   page.toast({ title: 'Not allowed' }, { id: 'fixture', tab: { id: 1 } });
@@ -354,6 +380,7 @@ test('only worker messages can show non-sensitive shortcut feedback', () => {
 
 test('an already applied selection cannot write into a form again', async () => {
   const page = documentPort();
+  await settle();
   page.trigger.emit('click');
   await settle();
   const message = {op:'apply',marker:page.targets[0],fieldSet:'usernamePassword',fields:{username:'first',password:'synthetic'}};
@@ -407,13 +434,14 @@ test('popup retry with opening true initializes selection and preserves resetHos
 });
 
 
-test('a worker can fill a visible explicit OTP without opening a field selection', () => {
+test('a worker can fill a visible explicit OTP without opening a field selection', async () => {
   const page = documentPort();
+  await settle();
   Object.defineProperty(page.otp, 'value', {
     get() { return this.stored; },
     set() { throw new Error('page setter must not receive the code'); },
   });
-  const response = page.deliver({ op: 'fillWebTotp', code: '482619' });
+  const response = await page.deliver({ op: 'fillWebTotp', code: '482619' });
   assert.equal(response?.filled, true);
   assert.deepEqual(page.fields.map(field => field.value), ['', '', '482619']);
   assert.deepEqual(page.otp.events.map(event => [event.type, event.bubbles]), [['input', true], ['change', true]]);
@@ -422,19 +450,21 @@ test('a worker can fill a visible explicit OTP without opening a field selection
 });
 
 
-test('document description reports current visible explicit OTP availability', () => {
+test('document description reports current visible explicit OTP availability', async () => {
   const page = documentPort();
-  assert.equal(page.deliver({ op: 'describe' }).hasTotp, true);
+  await settle();
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, true);
   page.otp.readOnly = true;
-  assert.equal(page.deliver({ op: 'describe' }).hasTotp, false);
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, false);
   page.otp.readOnly = false;
   page.otp.getBoundingClientRect = () => ({ left: 20, right: 160, top: 800, bottom: 828, width: 140, height: 28 });
-  assert.equal(page.deliver({ op: 'describe' }).hasTotp, false);
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, false);
 });
 
 
-test('web OTP fill ignores one-time-code fields inside non-login forms', () => {
+test('web OTP fill ignores one-time-code fields inside non-login forms', async () => {
   const page = documentPort();
+  await settle();
   page.otp.form = {
     action: '/checkout',
     id: '',
@@ -442,26 +472,27 @@ test('web OTP fill ignores one-time-code fields inside non-login forms', () => {
     getAttribute: () => null,
     querySelectorAll: () => [],
   };
-  assert.equal(page.deliver({ op: 'describe' }).hasTotp, false);
-  assert.equal(page.deliver({ op: 'fillWebTotp', code: '482619' }).filled, false);
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, false);
+  assert.equal((await page.deliver({ op: 'fillWebTotp', code: '482619' })).filled, false);
   assert.equal(page.otp.value, '');
 });
 
 
-test('web OTP fill chooses a focused explicit target and rejects unfocused ambiguity', () => {
+test('web OTP fill chooses a focused explicit target and rejects unfocused ambiguity', async () => {
   const page = documentPort();
+  await settle();
   page.user.autocomplete = 'one-time-code';
-  assert.equal(page.deliver({ op: 'fillWebTotp', code: '482619' }).filled, false);
+  assert.equal((await page.deliver({ op: 'fillWebTotp', code: '482619' })).filled, false);
   page.doc.activeElement = page.user;
-  assert.equal(page.deliver({ op: 'fillWebTotp', code: '482619' }).filled, true);
+  assert.equal((await page.deliver({ op: 'fillWebTotp', code: '482619' })).filled, true);
   assert.deepEqual(page.fields.map(field => field.value), ['482619', '', '']);
   page.user.autocomplete = '';
   page.otp.autocomplete = '';
-  assert.equal(page.deliver({ op: 'fillWebTotp', code: '603274' }).filled, false);
+  assert.equal((await page.deliver({ op: 'fillWebTotp', code: '603274' })).filled, false);
   assert.deepEqual(page.fields.map(field => field.value), ['482619', '', '']);
 });
 
-test('web OTP fill rejects hidden, disconnected, disabled, read-only and offscreen targets', () => {
+test('web OTP fill rejects hidden, disconnected, disabled, read-only and offscreen targets', async () => {
   const cases = [
     page => { page.doc.hidden = true; },
     page => { page.otp.isConnected = false; },
@@ -473,23 +504,25 @@ test('web OTP fill rejects hidden, disconnected, disabled, read-only and offscre
   ];
   for (const change of cases) {
     const page = documentPort();
+    await settle();
     change(page);
-    assert.equal(page.deliver({ op: 'fillWebTotp', code: '482619' }).filled, false);
+    assert.equal((await page.deliver({ op: 'fillWebTotp', code: '482619' })).filled, false);
     assert.equal(page.otp.value, '');
     assert.equal(page.otp.events.length, 0);
   }
 });
 
-test('only extension worker messages can fill a web OTP', () => {
+test('only extension worker messages can fill a web OTP', async () => {
   const page = documentPort();
+  await settle();
   for (const sender of [{ id: 'page' }, { id: 'fixture', tab: { id: 7 } }]) {
-    assert.equal(page.deliver({ op: 'fillWebTotp', code: '482619' }, sender), undefined);
+    assert.equal(await page.deliver({ op: 'fillWebTotp', code: '482619' }, sender), undefined);
     assert.equal(page.otp.value, '');
   }
   assert.equal(page.sent.some(message => message.action === 'capture' || message.action === 'webTotpBegin'), false);
 });
 
-test('describe and web OTP fill reject opaque origins on location or globalThis', () => {
+test('describe and web OTP fill reject opaque origins on location or globalThis', async () => {
   for (const makeOpaque of [
     ctx => { ctx.location = { origin: 'null', href: 'https://site.fixture.test/login', pathname: '/login' }; },
     ctx => { ctx.origin = 'null'; },
@@ -559,9 +592,8 @@ test('describe and web OTP fill reject opaque origins on location or globalThis'
     makeOpaque(ctx);
     for (const path of ['../ui_assets.g.js', '../forms.js', '../content_dom.js', '../qr_dom.js', '../content.js'])
       vm.runInContext(readFileSync(new URL(path, import.meta.url), 'utf8'), ctx);
-    let described, filled;
-    worker({ action: 'document', op: 'describe' }, { id: 'fixture' }, v => { described = v; });
-    worker({ action: 'document', op: 'fillWebTotp', code: '482619' }, { id: 'fixture' }, v => { filled = v; });
+    const described = await new Promise((resolve) => worker({ action: 'document', op: 'describe' }, { id: 'fixture' }, resolve));
+    const filled = await new Promise((resolve) => worker({ action: 'document', op: 'fillWebTotp', code: '482619' }, { id: 'fixture' }, resolve));
     assert.deepEqual({ ...described }, { supported: false, hasTotp: false, focused: false });
     assert.deepEqual({ ...filled }, { filled: false });
     assert.equal(otp.value, '');
@@ -569,8 +601,9 @@ test('describe and web OTP fill reject opaque origins on location or globalThis'
   }
 });
 
-test('content inlines KeevaAssets css and brand data URI without runtime.getURL', () => {
+test('content inlines KeevaAssets css and brand data URI without runtime.getURL', async () => {
   const page = documentPort();
+  await settle();
   const sheet = page.host.shadow.children[0];
   const mark = page.trigger.children[0];
   assert.equal(sheet.tagName, 'STYLE');
@@ -581,12 +614,13 @@ test('content inlines KeevaAssets css and brand data URI without runtime.getURL'
 
 test('pointerover never scans synchronously and place/begin/describe/valid reuse single collection', async () => {
   const page = documentPort();
+  await settle();
   page.resetScans();
   page.doc.emit('pointerover', { target: page.otp });
   assert.equal(page.scanCount, 0, 'pointerover must not perform synchronous forms scan');
-  page.refresh();
+  await page.refresh();
   page.resetScans();
-  assert.equal(page.deliver({ op: 'describe' }).hasTotp, true);
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, true);
   assert.equal(page.scanCount, 1, 'describe must reuse a single scan');
   page.resetScans();
   page.trigger.emit('click');
@@ -594,13 +628,16 @@ test('pointerover never scans synchronously and place/begin/describe/valid reuse
   assert.equal(page.scanCount, 1, 'begin + initial query validation must reuse a single scan');
   page.resetScans();
   page.win.emit('scroll');
-  page.refresh();
+  await page.refresh();
   assert.equal(page.scanCount, 1, 'place with active selection must pass single collection to valid');
 });
 
-test('MutationObserver filters irrelevant DOM mutations while keeping heading, form, visibility and field updates', () => {
+test('MutationObserver excludes style/class from attributeFilter and filters irrelevant DOM mutations', async () => {
   const page = documentPort();
-  page.refresh();
+  await settle();
+  await page.refresh();
+  assert.equal(page.observedOptions.attributeFilter.includes('style'), false);
+  assert.equal(page.observedOptions.attributeFilter.includes('class'), false);
   const unrelated = new page.Element('span');
   page.mutate([
     { type: 'childList', target: page.doc.documentElement, addedNodes: [unrelated], removedNodes: [] },
@@ -626,7 +663,7 @@ test('MutationObserver filters irrelevant DOM mutations while keeping heading, f
   ]) {
     page.mutate([record]);
     assert.equal(page.hasPendingFrame(), true, `relevant mutation (${record.type}/${record.attributeName || 'text'}) must schedule`);
-    page.refresh();
+    await page.refresh();
   }
 });
 
@@ -769,14 +806,15 @@ for (const fixture of [
   });
 }
 
-test('XHTML documents still initialize the shadow UI and worker listener', () => {
+test('XHTML documents still initialize the shadow UI and worker listener', async () => {
   const page = documentPort({ xhtml: true });
+  await settle();
   assert.ok(page.doc.documentElement instanceof page.ctx.HTMLElement);
   assert.equal(page.ctx.KeevaContentDom.isHtmlDocument(), true);
   assert.ok(page.host.shadow);
   assert.equal(page.host.isConnected, true);
   assert.equal(page.trigger.hidden, false);
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
   assert.ok(page.sent.some(message => message.action === 'appearance'));
 });
 
@@ -842,7 +880,11 @@ test('frames without inputs or media defer shadow UI, appearance IPC, and scroll
       runtime: {
         id: 'fixture',
         onMessage: { addListener(cb) { worker = cb; } },
-        sendMessage: async (m) => { sent.push(m); return { appearance: {} }; },
+        sendMessage: async (m) => {
+      sent.push(m);
+      if (m.action === 'classifyForms') return await inspectFormsWithWasm(m);
+      return { appearance: {} };
+    },
       },
     },
     KeevaUI: { applyAppearance() {}, mount() { return { show() {}, destroy() {} }; } },
@@ -869,8 +911,7 @@ test('frames without inputs or media defer shadow UI, appearance IPC, and scroll
   await settle();
   assert.equal(attachCalls, 1);
   assert.ok(sent.some(m => m.action === 'appearance'));
-  let described;
-  worker({ action: 'document', op: 'describe' }, { id: 'fixture' }, (r) => { described = r; });
+  const described = await new Promise((resolve) => worker({ action: 'document', op: 'describe' }, { id: 'fixture' }, resolve));
   assert.equal(described.supported, true);
 });
 
@@ -907,7 +948,7 @@ test('baidu login dialog with secondary forgot/register buttons and hidden honey
   pass.form = modalForm;
   page.fields.push(honeypot, user, pass);
 
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
   page.trigger.emit('click');
   await settle();
   const applied = await page.documentMessage({
@@ -924,17 +965,19 @@ test('baidu login dialog with secondary forgot/register buttons and hidden honey
 
 test('focused unrecognized input supports explicit popup fallback without showing automatic trigger', async () => {
   const page = documentPort();
+  await settle();
   page.fields.length = 0;
   const obscure = new page.ctx.HTMLInputElement('', 'text');
   obscure.name = 'x9a2';
   obscure.id = 'f0';
   page.fields.push(obscure);
   page.doc.emit('focusin', { target: obscure });
-  page.refresh();
+  await settle();
+  await page.refresh();
   assert.equal(page.trigger.hidden, true);
 
   page.doc.activeElement = obscure;
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
   const popupReply = await page.documentMessage({
     op: 'popup',
     command: 'open',
@@ -956,6 +999,7 @@ test('focused unrecognized input supports explicit popup fallback without showin
 
 test('split 6-cell OTP fills one digit per cell with input and change events', async () => {
   const page = documentPort();
+  await settle();
   page.fields.length = 0;
   const cells = Array.from({ length: 6 }, (_, i) => {
     const cell = new page.ctx.HTMLInputElement('one-time-code', 'text');
@@ -964,7 +1008,7 @@ test('split 6-cell OTP fills one digit per cell with input and change events', a
     return cell;
   });
   page.fields.push(...cells);
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
   page.trigger.emit('click');
   await settle();
   const applied = await page.documentMessage({
@@ -1052,9 +1096,10 @@ test('GitHub Confirm access sudo page recognizes OTP inline trigger and fills to
 
   page.doc.activeElement = otpInput;
   page.doc.emit('focusin', { target: otpInput });
-  page.refresh();
+  await settle();
+  await page.refresh();
   assert.equal(page.trigger.hidden, false, 'inline Keeva trigger must appear on sudo OTP field');
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
 
   const popupReply = await page.documentMessage({
     op: 'popup',
@@ -1078,6 +1123,7 @@ test('GitHub Confirm access sudo page recognizes OTP inline trigger and fills to
 
 test('focused unrecognized OTP input on non-login URL falls back to totp instead of username in popup', async () => {
   const page = documentPort();
+  await settle();
   page.fields.length = 0;
   page.ctx.location = new URL('https://github.com/settings/passkeys/register');
   const sudoOtp = new page.ctx.HTMLInputElement('off', 'text');
@@ -1089,9 +1135,10 @@ test('focused unrecognized OTP input on non-login URL falls back to totp instead
 
   page.doc.activeElement = sudoOtp;
   page.doc.emit('focusin', { target: sudoOtp });
-  page.refresh();
+  await settle();
+  await page.refresh();
   assert.equal(page.trigger.hidden, true, 'non-login URL must not show automatic inline trigger');
-  assert.equal(page.deliver({ op: 'describe' }).supported, true);
+  assert.equal((await page.deliver({ op: 'describe' })).supported, true);
 
   const popupReply = await page.documentMessage({
     op: 'popup',

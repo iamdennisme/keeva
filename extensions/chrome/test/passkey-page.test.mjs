@@ -102,7 +102,7 @@ test('failed or uncertain persistence never starts another native registration',
     Object.assign(value.publicKey, { rp: { name: 'Synthetic' }, user: { id: Uint8Array.of(8), name: 'user' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }] });
     const pending = f.credentials.create(value);
-    f.reply({ action: 'fallback', code });
+    f.reply({ action: 'reject', code, exception: 'NotAllowedError' });
     await assert.rejects(pending, { name: 'NotAllowedError' });
     assert.equal(f.native.length, 0);
   }
@@ -132,7 +132,7 @@ test('pageshow restores interception after pagehide without retaining the old re
 for (const [code, name] of [['excludedCredential', 'InvalidStateError'], ['invalidOrigin', 'SecurityError'], ['rpIdMismatch', 'SecurityError']]) {
   test(`${code} returns the WebAuthn exception without native fallback`, async () => {
     const f = fixture(), pending = f.credentials.get(options());
-    f.reply({ action: 'fallback', code });
+    f.reply({ action: 'reject', code, exception: name });
     await assert.rejects(pending, { name });
     assert.equal(f.native.length, 0);
   });

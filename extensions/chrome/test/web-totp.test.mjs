@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as flush } from 'node:timers/promises';
 import { AutofillBroker } from '../broker.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+await initTestProtocol();
 
 function fixture() {
   const top = { frameId: 0, documentId: 'original', documentLifecycle: 'active', url: 'https://fixture.test/security' };

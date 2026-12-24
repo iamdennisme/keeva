@@ -1,8 +1,20 @@
-import { MAX_NOISE_BYTES } from '../protocol.mjs';
-
 const empty = new Uint8Array();
+const decodeUtf8 = new TextDecoder('utf-8', { fatal: true });
+const encodeUtf8 = new TextEncoder();
+const MAX_WEB_GROUPS = 64;
+const MAX_WEB_FIELDS = 128;
+
 let modulePromise;
-let qrInstancePromise;
+let utilityInstancePromise;
+let cachedConfig;
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
 
 function loadNoiseModule() {
   if (!modulePromise) {
@@ -45,15 +57,152 @@ async function instantiateModule() {
   return api;
 }
 
-function loadQrInstance() {
-  if (!qrInstancePromise) {
+function loadUtilityInstance() {
+  if (!utilityInstancePromise) {
     const pending = instantiateModule().catch((error) => {
-      if (qrInstancePromise === pending) qrInstancePromise = undefined;
+      if (utilityInstancePromise === pending) utilityInstancePromise = undefined;
       throw error;
     });
-    qrInstancePromise = pending;
+    utilityInstancePromise = pending;
   }
-  return qrInstancePromise;
+  return utilityInstancePromise;
+}
+
+function readProtocolConfigFromApi(api) {
+  const len = api.protocol_config();
+  if (len <= 0) throw new Error('Protocol config unavailable');
+  const outputPtr = api.noise_output();
+  try {
+    const bytes = new Uint8Array(api.memory.buffer, outputPtr, len);
+    cachedConfig = deepFreeze(JSON.parse(decodeUtf8.decode(bytes)));
+    return cachedConfig;
+  } finally {
+    new Uint8Array(api.memory.buffer, outputPtr, len).fill(0);
+  }
+}
+
+export async function loadProtocolConfig() {
+  if (cachedConfig) return cachedConfig;
+  const api = await loadUtilityInstance();
+  return cachedConfig ?? readProtocolConfigFromApi(api);
+}
+
+export function getLoadedProtocolConfig() {
+  if (!cachedConfig) {
+    throw new Error('Protocol config not loaded; call ensureProtocolConfig() first');
+  }
+  return cachedConfig;
+}
+
+function truncateUtf8(value, maxBytes) {
+  const raw = encodeUtf8.encode(typeof value === 'string' ? value : '');
+  if (raw.length <= maxBytes) return raw;
+  let end = maxBytes;
+  while (end > 0 && (raw[end] & 0xc0) === 0x80) end--;
+  return raw.subarray(0, end);
+}
+
+function emptyInspection(groupCount) {
+  return {
+    groups: Array.from({ length: groupCount }, () => ({
+      username: null,
+      password: null,
+      totp: null,
+      totpCells: null,
+      explicitTotp: [],
+    })),
+    fallback: null,
+  };
+}
+
+export async function inspectWebForms({ groups = [], fallbackField = null } = {}) {
+  if (!Array.isArray(groups) || groups.length > MAX_WEB_GROUPS) {
+    return emptyInspection(0);
+  }
+  const api = await loadUtilityInstance();
+  const config = cachedConfig ?? readProtocolConfigFromApi(api);
+  const maxPacket = config.MAX_NOISE_BYTES;
+
+  const chunks = [];
+  let total = 0;
+  const pushU16 = (val) => { chunks.push({ kind: 'u16', val }); total += 2; };
+  const pushU8 = (val) => { chunks.push({ kind: 'u8', val }); total += 1; };
+  const pushI32 = (val) => { chunks.push({ kind: 'i32', val }); total += 4; };
+  const pushStr = (value, maxBytes) => {
+    const bytes = truncateUtf8(value, maxBytes);
+    chunks.push({ kind: 'str', bytes });
+    total += 2 + bytes.length;
+  };
+  const pushField = (field) => {
+    pushStr(field?.type, 64);
+    pushStr(field?.autocomplete, 128);
+    pushStr(field?.hints, 512);
+    pushStr(field?.inputMode, 64);
+    pushStr(field?.pattern, 512);
+    const maxLen = Number(field?.maxLength);
+    pushI32(Number.isInteger(maxLen) ? maxLen : -1);
+  };
+
+  pushU16(groups.length);
+  for (const group of groups) {
+    const labels = Array.isArray(group?.context?.controlLabels)
+      ? group.context.controlLabels.slice(0, MAX_WEB_FIELDS)
+      : [];
+    const meta = Array.isArray(group?.context?.ownerMeta)
+      ? group.context.ownerMeta.slice(0, MAX_WEB_FIELDS)
+      : [];
+    const fields = Array.isArray(group?.fields)
+      ? group.fields.slice(0, MAX_WEB_FIELDS)
+      : [];
+    pushStr(group?.context?.path, 512);
+    pushU16(labels.length);
+    for (const label of labels) pushStr(label, 512);
+    pushU16(meta.length);
+    for (const item of meta) pushStr(item, 512);
+    pushU16(fields.length);
+    for (const field of fields) pushField(field);
+  }
+  if (fallbackField && typeof fallbackField === 'object') {
+    pushU8(1);
+    pushField(fallbackField);
+  } else {
+    pushU8(0);
+  }
+  if (total > maxPacket) {
+    return emptyInspection(groups.length);
+  }
+
+  const inputPtr = api.noise_input();
+  const outputPtr = api.noise_output();
+  let outLen = -1;
+  try {
+    const memoryBytes = new Uint8Array(api.memory.buffer);
+    const view = new DataView(api.memory.buffer);
+    let offset = inputPtr;
+    for (const chunk of chunks) {
+      if (chunk.kind === 'u16') {
+        view.setUint16(offset, chunk.val, true);
+        offset += 2;
+      } else if (chunk.kind === 'u8') {
+        view.setUint8(offset, chunk.val);
+        offset += 1;
+      } else if (chunk.kind === 'i32') {
+        view.setInt32(offset, chunk.val, true);
+        offset += 4;
+      } else {
+        view.setUint16(offset, chunk.bytes.length, true);
+        offset += 2;
+        memoryBytes.set(chunk.bytes, offset);
+        offset += chunk.bytes.length;
+      }
+    }
+    outLen = api.inspect_web_forms(total);
+    if (outLen <= 0) return emptyInspection(groups.length);
+    return JSON.parse(decodeUtf8.decode(new Uint8Array(api.memory.buffer, outputPtr, outLen)));
+  } finally {
+    new Uint8Array(api.memory.buffer, inputPtr, total).fill(0);
+    new Uint8Array(api.memory.buffer, outputPtr, outLen > 0 ? outLen : 0).fill(0);
+  }
 }
 
 export async function probeTotpQr(luma, width, height) {
@@ -69,7 +218,7 @@ export async function probeTotpQr(luma, width, height) {
   ) {
     return false;
   }
-  const api = await loadQrInstance();
+  const api = await loadUtilityInstance();
   const inputPtr = api.qr_input();
   try {
     new Uint8Array(api.memory.buffer, inputPtr, luma.length).set(luma);
@@ -85,12 +234,14 @@ export async function openNoise(privateKey) {
     throw new TypeError('Noise requires a 32-byte private key');
   }
   let api = await instantiateModule();
+  const config = cachedConfig ?? readProtocolConfigFromApi(api);
+  const maxNoiseBytes = config.MAX_NOISE_BYTES;
   const input = api.noise_input();
   const output = api.noise_output();
 
   function call(operation, bytes = empty) {
     if (!api) throw new Error('Noise connection closed');
-    if (!(bytes instanceof Uint8Array) || bytes.length > MAX_NOISE_BYTES) {
+    if (!(bytes instanceof Uint8Array) || bytes.length > maxNoiseBytes) {
       throw new RangeError('Invalid Noise packet');
     }
     const memory = api.memory;
@@ -106,7 +257,7 @@ export async function openNoise(privateKey) {
     } finally {
       // The allocator may grow memory during the call. Recreate views after it returns.
       new Uint8Array(memory.buffer, input, bytes.length).fill(0);
-      new Uint8Array(memory.buffer, output, length < 0 ? MAX_NOISE_BYTES : length).fill(0);
+      new Uint8Array(memory.buffer, output, length < 0 ? maxNoiseBytes : length).fill(0);
     }
   }
 

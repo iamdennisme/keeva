@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import '../ui_views.js';
 import '../ui.js';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+const protocolConfig = await initTestProtocol();
+KeevaUIViews.configure(protocolConfig.WEB_TOTP_ERRORS);
 
 class TestElement {
   constructor(tag, ownerDocument) {

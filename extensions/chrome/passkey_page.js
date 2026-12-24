@@ -83,23 +83,17 @@
         if (item.signal) remove.call(item.signal, 'abort', item.abort);
         if (active === item) active = undefined;
       };
-      item.fallback = code => {
+      item.fallback = () => {
         if (active !== item) return;
         send({ id: item.id, action: 'cancel' });
         cleanup();
-        const exception = code === 'excludedCredential' ? 'InvalidStateError'
-          : ['invalidOrigin', 'rpIdMismatch'].includes(code) ? 'SecurityError' : null;
-        if (exception) {
-          reject(new DOMException('Keeva could not complete this request', exception));
-          return;
-        }
-        const eligible = ['unavailable', 'cancelled', 'noMatchingCredential', 'unsupported', 'unsupportedAlgorithm',
-          'unpaired', 'locked', 'expired', 'timeout', 'busy', 'invalidRequest', 'readOnly', 'offlineCache', 'draftActive'];
-        if (code && !eligible.includes(code)) {
-          reject(new DOMException('Keeva could not complete this request', 'NotAllowedError'));
-          return;
-        }
         Promise.resolve().then(() => native[kind](options)).then(resolve, reject);
+      };
+      item.rejectError = exception => {
+        if (active !== item) return;
+        send({ id: item.id, action: 'cancel' });
+        cleanup();
+        reject(new DOMException('Keeva could not complete this request', exception || 'NotAllowedError'));
       };
       item.abort = () => {
         if (active !== item) return;
@@ -127,7 +121,8 @@
     const detail = event.detail;
     if (detail?.id !== active?.id) return;
     if (detail.action === 'result' && typeof detail.responseJson === 'string') active.result(detail.responseJson);
-    else if (detail.action === 'fallback') active.fallback(detail.code);
+    else if (detail.action === 'reject') active.rejectError(detail.exception);
+    else if (detail.action === 'fallback') active.fallback();
   });
   add.call(window, 'pageshow', () => dispatch(new NativeEvent('keeva-passkey-ping')));
   add.call(window, 'pagehide', () => { ready = false; active?.abort(); });
