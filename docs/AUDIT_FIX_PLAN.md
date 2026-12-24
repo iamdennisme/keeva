@@ -63,5 +63,5 @@ flowchart TD
   - Scope: `tools/check_arch.py`, `tools/check_ui.py`, `tools/tests/test_check_*.py`, `crates/keeva_platform/tests/contract.rs`
   - Gate: `make check && cargo test --locked -p keeva_platform --test contract`
 - [x] **F11b** (Wave 5, serial): Pre-Verification Hygiene (`vendor/keepass/keeva.patch` offline sync, `cargo fmt --all`, `keeva_chrome_noise` warning, `check-rust-android`)
-- [ ] **F12** (Wave 6, serial, fresh read-only verifier): Full End-to-End Verification & Trail Audit
+- [x] **F12** (Wave 6, serial, fresh read-only verifier): Full End-to-End Verification & Trail Audit
   - Gate: `make check && make test`, `vendor/keepass` test+clippy, `make test-swift`, `make test-android`, `make test-extension`, `make test-ui`, `make shots`
