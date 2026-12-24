@@ -95,6 +95,7 @@ pub use settings::{
 pub use strength::{Strength, password_strength};
 pub use totp::qr::probe_luma_qr_presence;
 pub use transfer::{ExportFormat, ImportFormat, ImportPreview, ImportSourceHint, TransferError};
+pub use url::is_safe_external_url;
 pub use view::{EntryDetail, EntryGlyphKind, FieldRole, FieldView, GroupNode, RemoveMenuKind};
 pub use zeroize::Zeroizing;
 

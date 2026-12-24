@@ -28,9 +28,14 @@ pub(crate) fn website_address(address: &str) -> Result<::url::Url, OpenError> {
     Ok(url)
 }
 
+/// Returns true only when `raw` is a syntactically valid `http` or `https` URL with a host.
+pub fn is_safe_external_url(raw: &str) -> bool {
+    website_address(raw).is_ok()
+}
+
 #[cfg(test)]
 mod website_tests {
-    use super::website_address;
+    use super::{is_safe_external_url, website_address};
 
     #[test]
     fn it_accepts_http_and_https_with_a_host_only() {
@@ -53,6 +58,16 @@ mod website_tests {
             "https://example.invalid/a?b=c#section",
         ] {
             assert!(website_address(address).is_ok());
+            assert!(is_safe_external_url(address));
+        }
+        for bad in [
+            "",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "file:///etc/passwd",
+            "https://example.invalid/\0",
+        ] {
+            assert!(!is_safe_external_url(bad));
         }
     }
 }

@@ -1542,10 +1542,17 @@ mod tests {
 
         let mut writer_b = FdWrite(client_b);
         write_frame(&mut writer_b, &[9, 8, 7]).unwrap();
-        match rx.recv_timeout(Duration::from_secs(3)).unwrap() {
-            LocalIpcEvent::Message { bytes, .. } => assert_eq!(bytes.as_slice(), &[9, 8, 7]),
+        let id_b = match rx.recv_timeout(Duration::from_secs(3)).unwrap() {
+            LocalIpcEvent::Message {
+                connection_id,
+                bytes,
+            } => {
+                assert_eq!(bytes.as_slice(), &[9, 8, 7]);
+                connection_id
+            }
             other => panic!("expected Message, got {other:?}"),
-        }
+        };
+        let id_a = ids.iter().find(|id| *id != &id_b).expect("id_a").clone();
 
         let small: c_int = 1024;
         unsafe {
@@ -1566,13 +1573,12 @@ mod tests {
         }
         let server_arc = Arc::new(server);
         let s1 = Arc::clone(&server_arc);
-        let id_a1 = ids[0].clone();
         let t1 = thread::spawn(move || {
-            let _ = s1.send(&id_a1, Zeroizing::new(vec![0xAAu8; 64 * 1024]));
-            let _ = s1.send(&id_a1, Zeroizing::new(vec![0xAAu8; 64 * 1024]));
+            let _ = s1.send(&id_a, Zeroizing::new(vec![0xAAu8; 64 * 1024]));
+            let _ = s1.send(&id_a, Zeroizing::new(vec![0xAAu8; 64 * 1024]));
         });
         server_arc
-            .send(&ids[1], Zeroizing::new(vec![1, 2, 3]))
+            .send(&id_b, Zeroizing::new(vec![1, 2, 3]))
             .unwrap();
         let mut reader_b = FdRead(client_b);
         assert_eq!(

@@ -1,0 +1,50 @@
+/* Main Menu */
+"AYu-sK-qS6.title" = "主菜单";
+
+/* Keeva Menu */
+"5kV-Vb-QxS.title" = "关于 Keeva";
+"BOF-NM-1cW.title" = "设置…";
+"Olw-nP-bQN.title" = "隐藏 Keeva";
+"Vdr-fp-XzO.title" = "隐藏其他";
+"Kd2-mp-pUS.title" = "全部显示";
+"4sb-4s-VLi.title" = "退出 Keeva";
+
+/* File Menu */
+"Kfn-AB-CDE.title" = "文件";
+"Kfn-FG-HIJ.title" = "文件";
+"newEntry-item.title" = "新建条目";
+"save-item.title" = "保存";
+"newVault-item.title" = "新建密码库";
+"openVault-item.title" = "打开密码库…";
+"vaultSettings-item.title" = "当前密码库设置…";
+"importVault-item.title" = "导入…";
+"exportVault-item.title" = "导出…";
+"lock-item.title" = "锁定密码库";
+"Kfn-KL-MNO.title" = "关闭窗口";
+
+/* Edit Menu */
+"5QF-Oa-p0T.title" = "编辑";
+"W48-6f-4Dl.title" = "编辑";
+"undo-item.title" = "撤销";
+"redo-item.title" = "重做";
+"cut-item.title" = "剪切";
+"copy-item.title" = "拷贝";
+"paste-item.title" = "粘贴";
+"delete-item.title" = "删除";
+"selectAll-item.title" = "全选";
+"editEntry-item.title" = "编辑条目";
+"recycleEntry-item.title" = "移入回收站";
+"search-item.title" = "搜索密码库";
+
+/* View Menu */
+"H8h-7b-M4v.title" = "显示";
+"HyV-fh-RgO.title" = "显示";
+"toggleSidebar-item.title" = "切换侧栏";
+"4J7-dP-txa.title" = "进入全屏幕";
+
+/* Window Menu */
+"aUF-d1-5bR.title" = "窗口";
+"Td7-aD-5lo.title" = "窗口";
+"OY7-WF-poV.title" = "最小化";
+"R4o-n2-Eq4.title" = "缩放";
+"LE2-aR-0XJ.title" = "前置全部窗口";

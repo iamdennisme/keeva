@@ -13,7 +13,13 @@ import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class SafFilesTest {
 
@@ -758,6 +764,100 @@ class SafFilesTest {
             releaseWrite.countDown()
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun readFileDelivers20MiBPayloadOnBackgroundThreadAndZeroizesSourceBuffer() {
+        val callerThread = Thread.currentThread().name
+        val worker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-saf-io-worker")
+        }
+        val sizeBytes = 20 * 1024 * 1024
+        val rawBuffer = ByteArray(sizeBytes) { i -> ((i * 31 + 7) and 0xFF).toByte() }
+        val expectedHead = rawBuffer.copyOfRange(0, 16)
+        val expectedMid = rawBuffer.copyOfRange(sizeBytes / 2, sizeBytes / 2 + 16)
+        val expectedTail = rawBuffer.copyOfRange(sizeBytes - 16, sizeBytes)
+        val uri = "content://com.android.externalstorage.documents/document/primary%3Abig.kdbx"
+        val mainPosterCalls = AtomicInteger(0)
+        val callbackThread = AtomicReference<String?>()
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+
+        val transport = object : SafTransport {
+            override fun isValidContentUri(reference: String): Boolean = reference == uri
+            override fun takePersistablePermission(uriString: String, requestWrite: Boolean): Boolean? = true
+            override fun releasePersistablePermission(uriString: String) = Unit
+            override fun queryMeta(uriString: String): SafDocumentMeta = SafDocumentMeta("big.kdbx", true, sizeBytes.toLong())
+            override fun ensureZeroByteTarget(uriString: String) = Unit
+            override fun readBounded(uriString: String, maxBytes: Long): Map<String, Any?> = mapOf(
+                "bytes" to rawBuffer,
+                "identity" to mapOf("scope" to "com.android.externalstorage.documents", "value" to "primary:big.kdbx:1:1"),
+                "writable" to true,
+            )
+            override fun openNewWriteHandle(uriString: String): SafWriteHandle = error("unused")
+            override fun openReplaceHandle(uriString: String): SafWriteHandle = error("unused")
+            override fun readIdentityAndMeta(uriString: String): Pair<FileIdentityValue?, SafDocumentMeta> = error("unused")
+            override fun deleteIfEmpty(uriString: String) = Unit
+        }
+
+        val service = SafFileService(
+            transport = transport,
+            executor = worker,
+            mainPoster = { _ -> mainPosterCalls.incrementAndGet() },
+            pickerGateway = SafPickerGateway { _, onResult -> onResult(null) },
+        )
+        try {
+            service.readFile(uri, sizeBytes.toLong()) { result ->
+                callbackThread.set(Thread.currentThread().name)
+                try {
+                    val map = result.getOrThrow()
+                    val source = map["bytes"] as ByteArray
+                    val encoded = AndroidPlatformHost.encodeReadFilePayload(
+                        map["identity"] as? Map<*, *>,
+                        map["writable"] as? Boolean,
+                        source,
+                    )
+                    assertTrue("source buffer must be zeroized", source.all { it == 0.toByte() })
+                    val metaLen =
+                        (encoded[0].toInt() and 0xFF) or
+                            ((encoded[1].toInt() and 0xFF) shl 8) or
+                            ((encoded[2].toInt() and 0xFF) shl 16) or
+                            ((encoded[3].toInt() and 0xFF) shl 24)
+                    val payloadOffset = 4 + metaLen
+                    assertEquals(sizeBytes, encoded.size - payloadOffset)
+                    assertArrayEquals(expectedHead, encoded.copyOfRange(payloadOffset, payloadOffset + 16))
+                    assertArrayEquals(
+                        expectedMid,
+                        encoded.copyOfRange(payloadOffset + sizeBytes / 2, payloadOffset + sizeBytes / 2 + 16),
+                    )
+                    assertArrayEquals(expectedTail, encoded.copyOfRange(encoded.size - 16, encoded.size))
+                    encoded.fill(0)
+                } catch (err: Throwable) {
+                    failure.set(err)
+                } finally {
+                    done.countDown()
+                }
+            }
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            failure.get()?.let { throw it }
+            assertEquals("test-saf-io-worker", callbackThread.get())
+            assertNotEquals(callerThread, callbackThread.get())
+            assertEquals(0, mainPosterCalls.get())
+            assertTrue(rawBuffer.all { it == 0.toByte() })
+        } finally {
+            worker.shutdownNow()
+        }
+
+        val rejectingService = SafFileService(
+            transport = transport,
+            executor = Executor { _ -> throw RejectedExecutionException("shutdown") },
+            mainPoster = { _ -> mainPosterCalls.incrementAndGet() },
+            pickerGateway = SafPickerGateway { _, onResult -> onResult(null) },
+        )
+        var rejectedResult: Result<Map<String, Any?>>? = null
+        rejectingService.readFile(uri, sizeBytes.toLong()) { rejectedResult = it }
+        assertTrue(requireNotNull(rejectedResult).isFailure)
+        assertEquals(0, mainPosterCalls.get())
     }
 
     private class TestPosixException(val errnoCode: Int) : RuntimeException()

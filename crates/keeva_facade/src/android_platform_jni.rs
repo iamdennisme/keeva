@@ -108,6 +108,13 @@ impl JniPlatformAdapter {
     }
 
     fn call_op_json(&self, method: &str, arg: &str) -> OpCompletion {
+        if method.bytes().any(|b| b == 0) || arg.bytes().any(|b| b == 0) {
+            return OpCompletion {
+                status: OP_ERR_INVALID_REFERENCE,
+                payload: Zeroizing::new(Vec::new()),
+                system_error: None,
+            };
+        }
         let Some(vm) = java_vm() else {
             return OpCompletion {
                 status: OP_ERR_UNAVAILABLE,
@@ -119,7 +126,7 @@ impl JniPlatformAdapter {
         let dispatch = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
             let jmethod = env.new_string(method)?;
             let jarg = env.new_string(arg)?;
-            let _ = env.call_method(
+            let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchOp"),
                 jni::jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
@@ -130,6 +137,11 @@ impl JniPlatformAdapter {
                     JValue::Object(&JObject::null()),
                 ],
             );
+            if env.exception_check() {
+                env.exception_clear();
+                return Err(jni::errors::Error::JavaException);
+            }
+            res?;
             Ok(())
         });
         if dispatch.is_err() {
@@ -149,6 +161,13 @@ impl JniPlatformAdapter {
     }
 
     fn call_op_bytes(&self, method: &str, arg: &str, bytes: &[u8]) -> OpCompletion {
+        if method.bytes().any(|b| b == 0) || arg.bytes().any(|b| b == 0) {
+            return OpCompletion {
+                status: OP_ERR_INVALID_REFERENCE,
+                payload: Zeroizing::new(Vec::new()),
+                system_error: None,
+            };
+        }
         let Some(vm) = java_vm() else {
             return OpCompletion {
                 status: OP_ERR_UNAVAILABLE,
@@ -161,7 +180,7 @@ impl JniPlatformAdapter {
             let jmethod = env.new_string(method)?;
             let jarg = env.new_string(arg)?;
             let jbytes = env.byte_array_from_slice(bytes)?;
-            let _ = env.call_method(
+            let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchOp"),
                 jni::jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
@@ -172,6 +191,11 @@ impl JniPlatformAdapter {
                     JValue::Object(&jbytes),
                 ],
             );
+            if env.exception_check() {
+                env.exception_clear();
+                return Err(jni::errors::Error::JavaException);
+            }
+            res?;
             Ok(())
         });
         if dispatch.is_err() {
@@ -191,18 +215,26 @@ impl JniPlatformAdapter {
     }
 
     fn call_immediate(&self, method: &str, arg: &str) {
+        if method.bytes().any(|b| b == 0) || arg.bytes().any(|b| b == 0) {
+            return;
+        }
         let Some(vm) = java_vm() else {
             return;
         };
         let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
             let jmethod = env.new_string(method)?;
             let jarg = env.new_string(arg)?;
-            let _ = env.call_method(
+            let res = env.call_method(
                 self.host.as_obj(),
                 jni::jni_str!("dispatchImmediate"),
                 jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
                 &[JValue::Object(&jmethod), JValue::Object(&jarg)],
             );
+            if env.exception_check() {
+                env.exception_clear();
+                return Err(jni::errors::Error::JavaException);
+            }
+            res?;
             Ok(())
         });
     }
@@ -564,6 +596,9 @@ impl Platform for JniPlatformAdapter {
     fn request_application_termination(&self) {}
 
     fn open_url(&self, url: &str) -> bool {
+        if !keeva_core::is_safe_external_url(url) {
+            return false;
+        }
         let comp = self.call_op_json("openURL", url);
         comp.status == OP_OK && comp.payload.first() == Some(&1)
     }

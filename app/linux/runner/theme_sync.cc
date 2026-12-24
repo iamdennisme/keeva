@@ -43,6 +43,10 @@ std::optional<uint32_t> UnwrapColorSchemeVariant(GVariant* outer) {
   return std::nullopt;
 }
 
+struct AsyncCallContext {
+  std::shared_ptr<LinuxThemeSync::CallbackState> state;
+};
+
 }  // namespace
 
 LinuxThemeSync::~LinuxThemeSync() {
@@ -57,22 +61,11 @@ void LinuxThemeSync::Start(FlBinaryMessenger* messenger, FlView* view) {
     return;
   }
 
-  g_autoptr(GError) bus_err = nullptr;
-  bus_ = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
-  if (bus_ != nullptr) {
-    portal_color_scheme_ = ReadPortalColorScheme();
-    dbus_sub_id_ = g_dbus_connection_signal_subscribe(
-        bus_,
-        kPortalBusName,
-        kPortalSettingsInterface,
-        "SettingChanged",
-        kPortalObjectPath,
-        kAppearanceNamespace,
-        G_DBUS_SIGNAL_FLAGS_NONE,
-        OnPortalSettingChanged,
-        this,
-        nullptr);
-  }
+  state_ = std::make_shared<CallbackState>();
+  state_->owner = this;
+  state_->alive = true;
+  cancellable_ = g_cancellable_new();
+  g_bus_get(G_BUS_TYPE_SESSION, cancellable_, OnSessionBusReady, new AsyncCallContext{state_});
 
   if (GSettingsSchemaSource* source = g_settings_schema_source_get_default()) {
     GSettingsSchema* schema = g_settings_schema_source_lookup(source, kInterfaceSchema, TRUE);
@@ -105,6 +98,16 @@ void LinuxThemeSync::Start(FlBinaryMessenger* messenger, FlView* view) {
 }
 
 void LinuxThemeSync::Stop() {
+  if (state_) {
+    state_->alive = false;
+    state_->owner = nullptr;
+    state_.reset();
+  }
+  if (cancellable_ != nullptr) {
+    g_cancellable_cancel(cancellable_);
+    g_object_unref(cancellable_);
+    cancellable_ = nullptr;
+  }
   if (idle_id_ != 0) {
     g_source_remove(idle_id_);
     idle_id_ = 0;
@@ -142,12 +145,39 @@ void LinuxThemeSync::Stop() {
   messenger_ = nullptr;
 }
 
-std::optional<uint32_t> LinuxThemeSync::ReadPortalColorScheme() {
-  if (bus_ == nullptr) {
-    return std::nullopt;
-  }
+void LinuxThemeSync::OnSessionBusReady(GObject*, GAsyncResult* res, gpointer user_data) {
+  std::unique_ptr<AsyncCallContext> ctx(static_cast<AsyncCallContext*>(user_data));
   g_autoptr(GError) err = nullptr;
-  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+  GDBusConnection* bus = g_bus_get_finish(res, &err);
+  if (ctx == nullptr || !ctx->state || !ctx->state->alive || ctx->state->owner == nullptr ||
+      bus == nullptr || err != nullptr ||
+      g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+    if (bus != nullptr) {
+      g_object_unref(bus);
+    }
+    return;
+  }
+  LinuxThemeSync* self = ctx->state->owner;
+  self->bus_ = bus;
+  self->dbus_sub_id_ = g_dbus_connection_signal_subscribe(
+      self->bus_,
+      kPortalBusName,
+      kPortalSettingsInterface,
+      "SettingChanged",
+      kPortalObjectPath,
+      kAppearanceNamespace,
+      G_DBUS_SIGNAL_FLAGS_NONE,
+      OnPortalSettingChanged,
+      self,
+      nullptr);
+  self->ReadPortalColorSchemeAsync();
+}
+
+void LinuxThemeSync::ReadPortalColorSchemeAsync() {
+  if (bus_ == nullptr || cancellable_ == nullptr || !state_ || !state_->alive) {
+    return;
+  }
+  g_dbus_connection_call(
       bus_,
       kPortalBusName,
       kPortalObjectPath,
@@ -157,12 +187,27 @@ std::optional<uint32_t> LinuxThemeSync::ReadPortalColorScheme() {
       G_VARIANT_TYPE("(v)"),
       G_DBUS_CALL_FLAGS_NONE,
       kPortalTimeoutMs,
-      nullptr,
-      &err);
-  if (reply == nullptr || err != nullptr) {
-    return std::nullopt;
+      cancellable_,
+      OnPortalColorSchemeReady,
+      new AsyncCallContext{state_});
+}
+
+void LinuxThemeSync::OnPortalColorSchemeReady(
+    GObject* source_object, GAsyncResult* res, gpointer user_data) {
+  std::unique_ptr<AsyncCallContext> ctx(static_cast<AsyncCallContext*>(user_data));
+  g_autoptr(GError) err = nullptr;
+  g_autoptr(GVariant) reply =
+      g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &err);
+  if (ctx == nullptr || !ctx->state || !ctx->state->alive || ctx->state->owner == nullptr) {
+    return;
   }
-  return UnwrapColorSchemeVariant(reply);
+  if (g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED) || reply == nullptr ||
+      err != nullptr) {
+    return;
+  }
+  LinuxThemeSync* self = ctx->state->owner;
+  self->portal_color_scheme_ = UnwrapColorSchemeVariant(reply);
+  self->SyncNow();
 }
 
 void LinuxThemeSync::SyncNow() {

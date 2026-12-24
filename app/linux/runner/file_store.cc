@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -115,7 +116,7 @@ struct StatxIdentity {
   int64_t btime_sec = 0;
   uint32_t btime_nsec = 0;
 
-  FileIdentity ToFileIdentity() const {
+  std::string ToValueString() const {
     std::array<char, 160> buf{};
     if (has_btime) {
       std::snprintf(buf.data(), buf.size(), "%u:%u:%llu:%lld.%09u",
@@ -128,7 +129,11 @@ struct StatxIdentity {
                     dev_major, dev_minor,
                     static_cast<unsigned long long>(ino));
     }
-    return FileIdentity{"linux-inode", std::string(buf.data())};
+    return std::string(buf.data());
+  }
+
+  FileIdentity ToFileIdentity() const {
+    return FileIdentity{"linux-inode", ToValueString()};
   }
 
   bool Matches(const StatxIdentity& other) const {
@@ -144,18 +149,32 @@ struct StatxIdentity {
 
 std::optional<StatxIdentity> QueryStatx(int dirfd, const char* pathname, int flags) {
   struct statx sx{};
-  if (::statx(dirfd, pathname, flags, STATX_INO | STATX_BTIME | STATX_MODE, &sx) != 0) {
+  if (::statx(dirfd, pathname, flags, STATX_INO | STATX_BTIME | STATX_MODE, &sx) == 0) {
+    StatxIdentity out;
+    out.dev_major = sx.stx_dev_major;
+    out.dev_minor = sx.stx_dev_minor;
+    out.ino = sx.stx_ino;
+    if ((sx.stx_mask & STATX_BTIME) != 0) {
+      out.has_btime = true;
+      out.btime_sec = sx.stx_btime.tv_sec;
+      out.btime_nsec = sx.stx_btime.tv_nsec;
+    }
+    return out;
+  }
+  struct stat st{};
+  int rc = -1;
+  if ((flags & AT_EMPTY_PATH) != 0 && pathname != nullptr && pathname[0] == '\0') {
+    rc = ::fstat(dirfd, &st);
+  } else {
+    rc = ::fstatat(dirfd, pathname, &st, flags & AT_SYMLINK_NOFOLLOW);
+  }
+  if (rc != 0) {
     return std::nullopt;
   }
   StatxIdentity out;
-  out.dev_major = sx.stx_dev_major;
-  out.dev_minor = sx.stx_dev_minor;
-  out.ino = sx.stx_ino;
-  if ((sx.stx_mask & STATX_BTIME) != 0) {
-    out.has_btime = true;
-    out.btime_sec = sx.stx_btime.tv_sec;
-    out.btime_nsec = sx.stx_btime.tv_nsec;
-  }
+  out.dev_major = static_cast<uint32_t>(major(st.st_dev));
+  out.dev_minor = static_cast<uint32_t>(minor(st.st_dev));
+  out.ino = static_cast<uint64_t>(st.st_ino);
   return out;
 }
 
@@ -224,6 +243,22 @@ FileResult<UniqueFd> OpenParentDirectory(const std::string& parent_path) {
   return FileResult<UniqueFd>::Ok(UniqueFd(fd));
 }
 
+std::optional<FileIdentity> ComputeDestinationIdentity(
+    const std::string& parent_path, const std::string& name) {
+  if (!HasValidPathChars(parent_path) || !HasValidFileName(name)) {
+    return std::nullopt;
+  }
+  auto parent_fd = OpenParentDirectory(parent_path);
+  if (!parent_fd.ok()) {
+    return std::nullopt;
+  }
+  auto parent_id = QueryFdIdentity(parent_fd.value->fd);
+  if (!parent_id.has_value()) {
+    return std::nullopt;
+  }
+  return FileIdentity{"linux-dest", parent_id->ToValueString() + ":" + name};
+}
+
 FileResult<std::pair<std::string, FileIdentity>> PublishFile(
     const std::string& destination,
     const std::vector<uint8_t>& bytes,
@@ -257,6 +292,23 @@ FileResult<std::pair<std::string, FileIdentity>> PublishFile(
     }
     if (!S_ISREG(existing_st.st_mode)) {
       return FileResult<std::pair<std::string, FileIdentity>>::Err("invalidReference");
+    }
+    // Refuse replacing read-only files even when the parent directory is writable
+    // (renameat only checks directory write permission). Checking mode bits also
+    // prevents root/CI runs from silently overwriting 0400/0444 files.
+    const bool no_write_bits = (existing_st.st_mode & 0222) == 0;
+    const bool owner_readonly =
+        (existing_st.st_uid == ::geteuid()) && ((existing_st.st_mode & S_IWUSR) == 0);
+    if (no_write_bits || owner_readonly) {
+      return FileResult<std::pair<std::string, FileIdentity>>::Err(
+          "permissionDenied", PosixError(EACCES));
+    }
+    if (::faccessat(parent_fd, name.c_str(), W_OK, AT_SYMLINK_NOFOLLOW) != 0) {
+      const int err = errno;
+      if (err == EACCES || err == EPERM || err == EROFS) {
+        return FileResult<std::pair<std::string, FileIdentity>>::Err(
+            "permissionDenied", PosixError(err));
+      }
     }
     target_mode = existing_st.st_mode & 07777;
   } else {
@@ -489,10 +541,7 @@ FileResult<SaveGrantInfo> SaveGrantStore::CreateGrant(std::string target_path) {
   }
   std::string parent = ParentDirectory(target_path);
   std::string name = BaseNamePart(target_path);
-  std::optional<FileIdentity> dest_identity;
-  if (auto sx = QueryStatx(AT_FDCWD, target_path.c_str(), AT_SYMLINK_NOFOLLOW)) {
-    dest_identity = sx->ToFileIdentity();
-  }
+  auto dest_identity = ComputeDestinationIdentity(parent, name);
   std::lock_guard<std::mutex> lock(mutex_);
   const std::string token = "save-" + std::to_string(next_id_++);
   grants_.emplace(token, std::move(target_path));
@@ -748,7 +797,7 @@ FileResult<bool> RevealReferenceInFileManager(std::string_view reference) {
   return ok == TRUE ? FileResult<bool>::Ok(true) : FileResult<bool>::Err("failed");
 }
 
-bool OpenHttpOrHttpsUrl(std::string_view url) {
+bool IsValidHttpOrHttpsUrl(std::string_view url) {
   if (url.empty() || url.size() > 16 * 1024) {
     return false;
   }
@@ -758,15 +807,81 @@ bool OpenHttpOrHttpsUrl(std::string_view url) {
     }
   }
   auto has_prefix = [&](std::string_view prefix) {
-    if (url.size() <= prefix.size()) return false;
+    if (url.size() <= prefix.size()) {
+      return false;
+    }
     for (size_t i = 0; i < prefix.size(); ++i) {
       char c = url[i];
-      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
-      if (c != prefix[i]) return false;
+      if (c >= 'A' && c <= 'Z') {
+        c = static_cast<char>(c + ('a' - 'A'));
+      }
+      if (c != prefix[i]) {
+        return false;
+      }
     }
     return true;
   };
-  if (!has_prefix("http://") && !has_prefix("https://")) {
+  size_t scheme_len = 0;
+  if (has_prefix("http://")) {
+    scheme_len = 7;
+  } else if (has_prefix("https://")) {
+    scheme_len = 8;
+  } else {
+    return false;
+  }
+  const std::string_view rest = url.substr(scheme_len);
+  const size_t auth_end = rest.find_first_of("/?#");
+  const std::string_view authority =
+      auth_end == std::string_view::npos ? rest : rest.substr(0, auth_end);
+  if (authority.empty() || authority.find('\\') != std::string_view::npos) {
+    return false;
+  }
+  const size_t at = authority.rfind('@');
+  const std::string_view hostport =
+      at == std::string_view::npos ? authority : authority.substr(at + 1);
+  if (hostport.empty()) {
+    return false;
+  }
+  std::string_view host;
+  std::string_view port;
+  if (hostport.front() == '[') {
+    const size_t close = hostport.find(']');
+    if (close == std::string_view::npos) {
+      return false;
+    }
+    host = hostport.substr(1, close - 1);
+    const std::string_view after = hostport.substr(close + 1);
+    if (!after.empty()) {
+      if (after.front() != ':') {
+        return false;
+      }
+      port = after.substr(1);
+    }
+  } else {
+    const size_t colon = hostport.find(':');
+    if (colon == std::string_view::npos) {
+      host = hostport;
+    } else {
+      if (hostport.find(':', colon + 1) != std::string_view::npos) {
+        return false;
+      }
+      host = hostport.substr(0, colon);
+      port = hostport.substr(colon + 1);
+    }
+  }
+  if (host.empty()) {
+    return false;
+  }
+  for (unsigned char ch : port) {
+    if (ch < '0' || ch > '9') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool OpenHttpOrHttpsUrl(std::string_view url) {
+  if (!IsValidHttpOrHttpsUrl(url)) {
     return false;
   }
   std::string owned(url);

@@ -1235,13 +1235,24 @@ void RustHost::CbClipboardReadImage(
       self->CompleteEmpty(op_id, KEEVA_OP_ERR_UNAVAILABLE);
       return;
     }
-    auto res = self->services_.clipboard->ReadImagePng(static_cast<int64_t>(max_edge_px), max_b);
-    if (!res.ok()) {
-      self->CompleteError(op_id, *res.error);
+    auto captured = self->services_.clipboard->CaptureImage(
+        static_cast<int64_t>(max_edge_px), max_b);
+    if (!captured.ok()) {
+      self->CompleteError(op_id, *captured.error);
       return;
     }
-    self->CompleteOp(op_id, KEEVA_OP_OK, res.value->data(), res.value->size(), nullptr, 0);
-    SecureWipe(*res.value);
+    auto image = std::make_shared<CapturedClipboardImage>(std::move(*captured.value));
+    self->RunAsync([self, op_id, image, max_edge_px, max_b]() {
+      auto res = EncodeCapturedClipboardImage(
+          *image, false, static_cast<int64_t>(max_edge_px), max_b);
+      SecureWipe(image->pixels);
+      if (!res.ok()) {
+        self->CompleteError(op_id, *res.error);
+        return;
+      }
+      self->CompleteOp(op_id, KEEVA_OP_OK, res.value->data(), res.value->size(), nullptr, 0);
+      SecureWipe(*res.value);
+    });
   });
 }
 
@@ -1300,6 +1311,12 @@ void RustHost::CbOpenUrl(void* user_data, uint64_t op_id, const char* url) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   auto owned = std::make_shared<std::string>(CopyCStr(url));
+  if (!IsValidHttpOrHttpsUrl(*owned)) {
+    SecureWipe(*owned);
+    const uint8_t ok = 0;
+    self->CompleteOp(op_id, KEEVA_OP_OK, &ok, 1, nullptr, 0);
+    return;
+  }
   self->RunAsync([self, op_id, owned]() {
     const uint8_t ok = OpenHttpOrHttpsUrl(*owned) ? 1 : 0;
     SecureWipe(*owned);

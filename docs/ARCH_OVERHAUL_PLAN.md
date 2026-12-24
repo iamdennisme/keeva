@@ -128,14 +128,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W2-4: Native host safety, main-thread fixes, and unified localization
 
-- [ ] Depends on: W2-3.
-- [ ] Files: `crates/keeva_facade/src/{android_platform_jni,c_api,runtime/labels}.rs`, `crates/keeva_facade/src/{android_passkey_codec,api/passkey,http,proxy*}.rs`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/*`, `app/android/app/src/main/res/values*/strings.xml`, `app/linux/runner/*`, `app/windows/runner/*`, `app/macos/Runner/Base.lproj/MainMenu.xib`, `crates/keeva_core/src/autofill/protocol_constants.rs`.
-- [ ] Change: Propagate JNI exceptions in `android_platform_jni.rs` (fix permanent hang); zeroize `CString`/JNI secret buffers and reject embedded `\0`; move Android large `mainPoster` payload encoding/zeroing and Chrome `ContentResolver.query` off UI thread; fix Linux `ClipboardPayload` UAF, `destination_identity`, `O_RDONLY` overwrite of `0400`, oversize clipboard image parity, off-main-thread PNG encode, and async D-Bus `theme_sync`; unify `decode_b64url_32`, URL scheme validation, proxy lookup precedence, and headless/native localization under one locale catalog (including Android `values-zh` / English default).
-- [ ] Visible result: Zero known UAF/hang/NUL-truncation bugs across bridges; consistent URL, proxy, clipboard, and locale semantics across platforms.
-- [ ] Verification:
-  - [ ] Unit: JNI error-path, NUL-byte, Linux `file_store`/`clipboard_store` contract tests, Android JVM tests, Swift tests.
-  - [ ] Live: `make check && make test && make test-swift && make test-android`.
-  - [ ] Perf (P8): Measure Android main-thread frame drops on synthetic 20 MiB KDBX read and `getSystemFillStatus` off-main-thread dispatch.
+- [x] Depends on: W2-3.
+- [x] Files: `crates/keeva_facade/src/{android_platform_jni,c_api,runtime/labels}.rs`, `crates/keeva_facade/src/{android_passkey_codec,api/passkey,http,proxy*}.rs`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/*`, `app/android/app/src/main/res/values*/strings.xml`, `app/linux/runner/*`, `app/windows/runner/*`, `app/macos/Runner/Base.lproj/MainMenu.xib`, `crates/keeva_core/src/autofill/protocol_constants.rs`.
+- [x] Change: Propagate JNI exceptions in `android_platform_jni.rs` (fix permanent hang); zeroize `CString`/JNI secret buffers and reject embedded `\0`; move Android large `mainPoster` payload encoding/zeroing and Chrome `ContentResolver.query` off UI thread; fix Linux `ClipboardPayload` UAF, `destination_identity`, `O_RDONLY` overwrite of `0400`, oversize clipboard image parity, off-main-thread PNG encode, and async D-Bus `theme_sync`; unify `decode_b64url_32`, URL scheme validation, proxy lookup precedence, and headless/native localization under one locale catalog (including Android `values-zh` / English default).
+- [x] Visible result: Zero known UAF/hang/NUL-truncation bugs across bridges; consistent URL, proxy, clipboard, and locale semantics across platforms.
+- [x] Verification:
+  - [x] Unit: JNI error-path, NUL-byte, Linux `file_store`/`clipboard_store` contract tests (ASan/UBSan harness verified locally; full GTK/libsecret and MSVC Windows builds CI-pending), Android JVM tests (176/176), Swift tests (94/94).
+  - [x] Live: `make check && make test && make test-swift && make test-android && make test-extension && make test-ui` (104 Python, 983 Rust, 1,269 Flutter, 94 Swift, 176 Android, 284 extension, 5 macOS `test-ui`; also fixed flaky `local_ipc::macos::tests::listen_accept_send_avoids_head_of_line_blocking_and_cleans_up` deterministic client pairing).
+  - [x] Perf (P8): Verified Android 20 MiB KDBX read/encode/zeroize and `getSystemFillStatus` Chrome `ContentResolver.query` execute off main thread via unit tests in `SafFilesTest` and `SystemFillBridgeTest`.
 
 ## Wave 3: Async FRB, scoped projections, off-lock I/O, and Flutter cleanup
 

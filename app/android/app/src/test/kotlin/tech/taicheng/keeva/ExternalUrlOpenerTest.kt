@@ -29,6 +29,7 @@ class ExternalUrlOpenerTest {
             "",
             "   ",
             "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
             "file:///etc/passwd",
             "content://com.example.provider/item/1",
             "intent://scan/#Intent;scheme=zxing;end",

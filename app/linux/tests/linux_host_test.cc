@@ -149,6 +149,23 @@ void TestFileStore() {
   CHECK(grant.ok());
   CHECK(grant.value->display_name == "sample.bin");
   CHECK(grant.value->directory == tmp.path);
+  CHECK(grant.value->destination_identity.has_value());
+  CHECK(grant.value->destination_identity->scope == "linux-dest");
+  CHECK(!grant.value->destination_identity->value.empty());
+
+  auto same_target_grant = grants.CreateGrant(tmp.path + "/./sample.bin");
+  CHECK(same_target_grant.ok());
+  CHECK(same_target_grant.value->destination_identity.has_value());
+  CHECK(same_target_grant.value->destination_identity->value ==
+        grant.value->destination_identity->value);
+  grants.DiscardGrant(same_target_grant.value->token);
+
+  auto other_target_grant = grants.CreateGrant(tmp.Child("other.bin"));
+  CHECK(other_target_grant.ok());
+  CHECK(other_target_grant.value->destination_identity.has_value());
+  CHECK(other_target_grant.value->destination_identity->value !=
+        grant.value->destination_identity->value);
+  grants.DiscardGrant(other_target_grant.value->token);
 
   const std::vector<uint8_t> v1 = {'v', '1', '-', 'd', 'a', 't', 'a'};
   auto created = WriteExclusiveNewFile(grants, grant.value->token, v1);
@@ -191,6 +208,19 @@ void TestFileStore() {
   auto read_v2 = ReadBoundedFile(target, 64);
   CHECK(read_v2.ok());
   CHECK(read_v2.value->bytes == v2);
+
+  // Read-only (0400) file must refuse atomic replace with permissionDenied.
+  const std::string ro_target = tmp.Child("readonly.bin");
+  auto ro_grant = grants.CreateGrant(ro_target);
+  CHECK(ro_grant.ok());
+  CHECK(WriteExclusiveNewFile(grants, ro_grant.value->token, v1).ok());
+  CHECK(::chmod(ro_target.c_str(), 0400) == 0);
+  auto ro_replace = AtomicReplaceFile(ro_target, v2);
+  CHECK(!ro_replace.ok());
+  CHECK(ro_replace.error->code == "permissionDenied");
+  auto ro_read = ReadBoundedFile(ro_target, 64);
+  CHECK(ro_read.ok() && ro_read.value->bytes == v1);
+  CHECK(::chmod(ro_target.c_str(), 0600) == 0);
 
   // Dropped file handles reject symlinks and are single-use.
   DroppedFileHandles drops;
@@ -291,6 +321,44 @@ void TestClipboardAndScreenPng() {
   auto roundtrip = ProcessClipboardImageBytes(*png.value, 64, 4096);
   CHECK(roundtrip.ok() && roundtrip.value->size() > 8);
 
+  // Oversize encoded PNG must return tooLarge (both direct and via ProcessClipboardImageBytes).
+  auto png_too_large = EncodeBoundedPng(rgba.data(), 4, 4, 16, true, false, 64, 10);
+  CHECK(!png_too_large.ok() && png_too_large.error->code == "tooLarge");
+  auto proc_too_large = ProcessClipboardImageBytes(*png.value, 64, 10);
+  CHECK(!proc_too_large.ok() && proc_too_large.error->code == "tooLarge");
+
+  // Off-main-thread CapturedClipboardImage encoding and safe buffer wipe on teardown.
+  CapturedClipboardImage captured;
+  captured.width = 4;
+  captured.height = 4;
+  captured.stride_bytes = 16;
+  captured.has_alpha = true;
+  captured.pixels = rgba;
+  auto cap_png = EncodeCapturedClipboardImage(captured, false, 64, 4096);
+  CHECK(cap_png.ok() && cap_png.value->size() > 8);
+  auto cap_too_large = EncodeCapturedClipboardImage(captured, false, 64, 10);
+  CHECK(!cap_too_large.ok() && cap_too_large.error->code == "tooLarge");
+
+  // ClipboardPayload lifetime: detaching state clears secret and prevents UAF after owner drop.
+  auto state = std::make_shared<ClipboardState>();
+  std::string payload_token;
+  uint64_t payload_gen = 0;
+  {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    payload_token = state->tracker.RecordWrite("synthetic-payload-secret", true);
+    payload_gen = state->tracker.current_generation();
+  }
+  auto* payload = new ClipboardPayload{state, payload_gen};
+  CHECK(payload->IsConcealed());
+  CHECK(payload->ReadText().value_or("") == "synthetic-payload-secret");
+  state->Detach();
+  state.reset();  // Simulate LinuxClipboardStore destruction before clear_func fires.
+  CHECK(!payload->IsConcealed());
+  CHECK(!payload->ReadText().has_value());
+  payload->NotifyExternalClear();
+  delete payload;
+  CHECK(!payload_token.empty());
+
   auto dims = ComputeBoundedDimensions(2000, 1000, 500);
   CHECK(dims.has_value() && dims->first == 500 && dims->second == 250);
   CHECK(!ComputeBoundedDimensions(0, 100, 500).has_value());
@@ -302,6 +370,34 @@ void TestWebAuthAndTray() {
   CHECK(!IsValidCustomCallbackScheme("javascript"));
   CHECK(IsValidHttpsAuthUrl("https://auth.synthetic.invalid/oauth"));
   CHECK(!IsValidHttpsAuthUrl("http://auth.synthetic.invalid/oauth"));
+
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com"));
+  CHECK(IsValidHttpOrHttpsUrl("http://example.com:8080/path?q=1#frag"));
+  CHECK(IsValidHttpOrHttpsUrl("HTTPS://EXAMPLE.COM/login"));
+  CHECK(IsValidHttpOrHttpsUrl("http://[::1]:8080/api"));
+  CHECK(IsValidHttpOrHttpsUrl("https://user:pass@example.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl(""));
+  CHECK(!IsValidHttpOrHttpsUrl("file:///etc/passwd"));
+  CHECK(!IsValidHttpOrHttpsUrl("javascript:alert(1)"));
+  CHECK(!IsValidHttpOrHttpsUrl("data:text/html,<script>"));
+  CHECK(!IsValidHttpOrHttpsUrl("ftp://example.com"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://"));
+  CHECK(!IsValidHttpOrHttpsUrl("http://"));
+  CHECK(!IsValidHttpOrHttpsUrl("https:///path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://:8080/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://?query"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://#frag"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@:8080/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[]/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://evil.com\\@good.com"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:abc/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://a:b:c/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://exa mple.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com\t/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com\r\n/path"));
+  CHECK(!IsValidHttpOrHttpsUrl(std::string_view("https://example.com\0ignored", 27)));
 
   const std::vector<std::string> args = {"--flag", "keeva://auth/dropbox?code=123"};
   CHECK(ExtractCallbackUriFromArgs(args).value_or("") == "keeva://auth/dropbox?code=123");

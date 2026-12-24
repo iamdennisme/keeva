@@ -88,6 +88,7 @@ FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     const std::vector<std::string>& allowed_extensions);
 
 FileResult<bool> RevealReferenceInFileManager(std::string_view reference);
+bool IsValidHttpOrHttpsUrl(std::string_view url);
 bool OpenHttpOrHttpsUrl(std::string_view url);
 
 std::vector<std::string> DroppedRegularFiles(const std::vector<std::string>& paths);

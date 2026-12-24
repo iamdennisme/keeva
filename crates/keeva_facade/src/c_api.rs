@@ -4,7 +4,7 @@
 //! operations via `keeva_host_complete_op` without blocking OS main loops.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -222,12 +222,30 @@ impl CPlatformAdapter {
     fn current_locale() -> String {
         HostRuntime::global()
             .map(|rt| rt.locale())
-            .unwrap_or_else(|| "zh-CN".to_owned())
+            .unwrap_or_else(|| "en-US".to_owned())
     }
 }
 
-fn cstr(text: &str) -> CString {
-    CString::new(text).unwrap_or_else(|_| CString::new("").unwrap())
+struct ZeroizingCString(Zeroizing<Vec<u8>>);
+
+impl ZeroizingCString {
+    fn new(text: &str) -> Option<Self> {
+        if text.bytes().any(|b| b == 0) {
+            return None;
+        }
+        let mut buf = Vec::with_capacity(text.len() + 1);
+        buf.extend_from_slice(text.as_bytes());
+        buf.push(0);
+        Some(Self(Zeroizing::new(buf)))
+    }
+
+    fn as_ptr(&self) -> *const c_char {
+        self.0.as_ptr().cast::<c_char>()
+    }
+}
+
+fn try_cstr(text: &str) -> Option<ZeroizingCString> {
+    ZeroizingCString::new(text)
 }
 
 #[derive(serde::Deserialize)]
@@ -263,7 +281,10 @@ impl Platform for CPlatformAdapter {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
         let (op_id, rx) = self.ops.allocate();
-        let exts = cstr(&serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into()));
+        let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
+        let Some(exts) = try_cstr(&exts_json) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         unsafe { f(self.vtable.user_data, op_id, exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -286,8 +307,10 @@ impl Platform for CPlatformAdapter {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
         let (op_id, rx) = self.ops.allocate();
-        let name = cstr(suggested_name);
-        let exts = cstr(&serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into()));
+        let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
+        let (Some(name), Some(exts)) = (try_cstr(suggested_name), try_cstr(&exts_json)) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         unsafe { f(self.vtable.user_data, op_id, name.as_ptr(), exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -333,8 +356,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.create_reference else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(h) = try_cstr(handle) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let h = cstr(handle);
         unsafe { f(self.vtable.user_data, op_id, h.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -345,15 +370,13 @@ impl Platform for CPlatformAdapter {
     }
 
     fn release_reference(&self, reference: &str) {
-        if let Some(f) = self.vtable.release_reference {
-            let r = cstr(reference);
+        if let (Some(f), Some(r)) = (self.vtable.release_reference, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
         }
     }
 
     fn discard_handle(&self, handle: &str) {
-        if let Some(f) = self.vtable.discard_handle {
-            let h = cstr(handle);
+        if let (Some(f), Some(h)) = (self.vtable.discard_handle, try_cstr(handle)) {
             unsafe { f(self.vtable.user_data, h.as_ptr()) };
         }
     }
@@ -362,8 +385,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.read_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(r) = try_cstr(reference) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let r = cstr(reference);
         unsafe { f(self.vtable.user_data, op_id, r.as_ptr(), max_bytes) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -398,8 +423,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.atomic_replace else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(r) = try_cstr(reference) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let r = cstr(reference);
         unsafe {
             f(
                 self.vtable.user_data,
@@ -425,8 +452,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.write_new_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(g) = try_cstr(grant) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let g = cstr(grant);
         unsafe {
             f(
                 self.vtable.user_data,
@@ -458,8 +487,7 @@ impl Platform for CPlatformAdapter {
     }
 
     fn discard_save_grant(&self, grant: &str) {
-        if let Some(f) = self.vtable.discard_save_grant {
-            let g = cstr(grant);
+        if let (Some(f), Some(g)) = (self.vtable.discard_save_grant, try_cstr(grant)) {
             unsafe { f(self.vtable.user_data, g.as_ptr()) };
         }
     }
@@ -474,8 +502,6 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_put else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
-        let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         let policy_code = match policy {
             KeychainPolicy::BiometricProtected => 0,
             KeychainPolicy::DeviceUnlocked => 1,
@@ -483,7 +509,10 @@ impl Platform for CPlatformAdapter {
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))
             .unwrap_or("");
-        let prompt_c = cstr(prompt_str);
+        let (Some(acc), Some(prompt_c)) = (try_cstr(account), try_cstr(prompt_str)) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
+        let (op_id, rx) = self.ops.allocate();
         unsafe {
             f(
                 self.vtable.user_data,
@@ -511,12 +540,13 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_get else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
-        let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))
             .unwrap_or("");
-        let prompt_c = cstr(prompt_str);
+        let (Some(acc), Some(prompt_c)) = (try_cstr(account), try_cstr(prompt_str)) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
+        let (op_id, rx) = self.ops.allocate();
         unsafe {
             f(
                 self.vtable.user_data,
@@ -537,8 +567,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_delete else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
+        let Some(acc) = try_cstr(account) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         unsafe { f(self.vtable.user_data, op_id, acc.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -574,8 +606,8 @@ impl Platform for CPlatformAdapter {
 
     fn clipboard_write(&self, text: &str, concealed: bool) -> Option<String> {
         let f = self.vtable.clipboard_write?;
+        let t = try_cstr(text)?;
         let (op_id, rx) = self.ops.allocate();
-        let t = cstr(text);
         unsafe { f(self.vtable.user_data, op_id, t.as_ptr(), concealed) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK || comp.payload.is_empty() {
@@ -591,8 +623,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.clipboard_clear_if_token else {
             return (ClipboardClearResult::Failed, None);
         };
+        let Some(tok) = try_cstr(clipboard_token) else {
+            return (ClipboardClearResult::Failed, None);
+        };
         let (op_id, rx) = self.ops.allocate();
-        let tok = cstr(clipboard_token);
         unsafe { f(self.vtable.user_data, op_id, tok.as_ptr()) };
         let comp = self.wait_op(rx);
         match std::str::from_utf8(&comp.payload).ok() {
@@ -702,8 +736,10 @@ impl Platform for CPlatformAdapter {
                     })
                     .collect(),
             };
-            let json = cstr(&serde_json::to_string(&wire).unwrap_or_else(|_| "null".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            let json_text = serde_json::to_string(&wire).unwrap_or_else(|_| "null".into());
+            if let Some(json) = try_cstr(&json_text) {
+                unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            }
         } else {
             unsafe { f(self.vtable.user_data, ptr::null()) };
         }
@@ -728,11 +764,16 @@ impl Platform for CPlatformAdapter {
     }
 
     fn open_url(&self, url: &str) -> bool {
+        if !keeva_core::is_safe_external_url(url) {
+            return false;
+        }
         let Some(f) = self.vtable.open_url else {
             return false;
         };
+        let Some(u) = try_cstr(url) else {
+            return false;
+        };
         let (op_id, rx) = self.ops.allocate();
-        let u = cstr(url);
         unsafe { f(self.vtable.user_data, op_id, u.as_ptr()) };
         let comp = self.wait_op(rx);
         comp.status == OP_OK && comp.payload.first() == Some(&1)
@@ -746,9 +787,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.open_web_auth else {
             return Err(PlatformFailure::new(WebAuthError::Unsupported));
         };
+        let (Some(u), Some(s)) = (try_cstr(auth_url), try_cstr(callback_scheme)) else {
+            return Err(PlatformFailure::new(WebAuthError::Failed));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let u = cstr(auth_url);
-        let s = cstr(callback_scheme);
         unsafe { f(self.vtable.user_data, op_id, u.as_ptr(), s.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -760,8 +802,7 @@ impl Platform for CPlatformAdapter {
     }
 
     fn reveal_in_file_manager(&self, reference: &str) {
-        if let Some(f) = self.vtable.reveal_in_file_manager {
-            let r = cstr(reference);
+        if let (Some(f), Some(r)) = (self.vtable.reveal_in_file_manager, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
         }
     }
@@ -769,9 +810,11 @@ impl Platform for CPlatformAdapter {
 
 impl CloseHostCallbacks for CPlatformAdapter {
     fn prompt_window_close(&self, request_id: &str, window_id: &str, scope: CloseScope) {
-        if let Some(f) = self.vtable.prompt_window_close {
-            let r = cstr(request_id);
-            let w = cstr(window_id);
+        if let (Some(f), Some(r), Some(w)) = (
+            self.vtable.prompt_window_close,
+            try_cstr(request_id),
+            try_cstr(window_id),
+        ) {
             let code = match scope {
                 CloseScope::Window => 0,
                 CloseScope::Process => 1,
@@ -1118,6 +1161,24 @@ mod tests {
         let cancelled = rx.recv().unwrap();
         assert_eq!(cancelled.status, OP_ERR_CANCELLED);
         let _ = pending_id;
+
+        // Embedded NUL bytes are rejected instead of truncated.
+        assert!(try_cstr("ok").is_some());
+        assert!(try_cstr("bad\0tail").is_none());
+        assert_eq!(
+            adapter.read_file("ref\0evil", 1024).unwrap_err().error,
+            FileError::InvalidReference
+        );
+        assert_eq!(
+            adapter
+                .keychain_get("acc\0evil", false, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+        assert!(!adapter.open_url("javascript:alert(1)"));
+        assert!(!adapter.open_url("file:///etc/passwd"));
+        assert!(!adapter.open_url("data:text/html,hi"));
 
         unsafe { drop(Box::from_raw(ops_ptr.cast::<Arc<OpTable>>())) };
     }

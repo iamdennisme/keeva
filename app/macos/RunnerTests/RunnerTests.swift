@@ -300,18 +300,25 @@ final class RunnerTests: XCTestCase {
     let runner = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     let document = try XMLDocument(contentsOf: runner.appendingPathComponent("Runner/Base.lproj/MainMenu.xib"))
     let menus = try XCTUnwrap(document.nodes(forXPath: "//menu[@systemMenu='main']/items/menuItem/menu") as? [XMLElement])
-    XCTAssertEqual(menus.map { $0.attribute(forName: "title")?.stringValue }, ["Keeva", "文件", "编辑", "显示", "窗口"])
+    XCTAssertEqual(menus.map { $0.attribute(forName: "title")?.stringValue }, ["Keeva", "File", "Edit", "View", "Window"])
     XCTAssertTrue(try document.nodes(forXPath: "//menu[@systemMenu='services']").isEmpty)
-    let file = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "文件" })
+    let file = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "File" })
     let items = try XCTUnwrap(file.nodes(forXPath: "items/menuItem[@title]") as? [XMLElement])
     XCTAssertEqual(items.map { $0.attribute(forName: "title")?.stringValue },
-                   ["新建条目", "保存", "新建密码库", "打开密码库…", "当前密码库设置…", "导入…", "导出…", "锁定密码库", "关闭窗口"])
+                   ["New Entry", "Save", "New Vault", "Open Vault…", "Vault Settings…", "Import…", "Export…", "Lock Vault", "Close Window"])
     XCTAssertEqual(items.map { $0.attribute(forName: "keyEquivalent")?.stringValue ?? "" },
                    ["n", "s", "N", "o", "", "", "", "l", "w"])
-    let edit = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "编辑" })
+    let edit = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "Edit" })
     let editItems = try XCTUnwrap(edit.nodes(forXPath: "items/menuItem[@title]") as? [XMLElement])
     XCTAssertEqual(editItems.map { $0.attribute(forName: "title")?.stringValue },
-                   ["撤销", "重做", "剪切", "拷贝", "粘贴", "删除", "全选", "编辑条目", "移入回收站", "搜索密码库"])
+                   ["Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All", "Edit Entry", "Move to Trash", "Search Vault"])
+    let zhStringsURL = runner.appendingPathComponent("Runner/zh-Hans.lproj/MainMenu.strings")
+    let zhStrings = try XCTUnwrap(NSDictionary(contentsOf: zhStringsURL) as? [String: String])
+    XCTAssertEqual(zhStrings["Kfn-FG-HIJ.title"], "文件")
+    XCTAssertEqual(zhStrings["newEntry-item.title"], "新建条目")
+    XCTAssertEqual(zhStrings["lock-item.title"], "锁定密码库")
+    XCTAssertEqual(zhStrings["recycleEntry-item.title"], "移入回收站")
+    XCTAssertEqual(zhStrings["toggleSidebar-item.title"], "切换侧栏")
   }
 
   @MainActor
@@ -320,11 +327,11 @@ final class RunnerTests: XCTestCase {
     let previous = application.mainMenu
     defer { application.mainMenu = previous }
     let main = NSMenu()
-    let file = NSMenu(title: "文件")
+    let file = NSMenu(title: "File")
     file.autoenablesItems = false
-    main.addItem(withTitle: "文件", action: nil, keyEquivalent: "").submenu = file
+    main.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
     let action = MenuActionRecorder()
-    let item = file.addItem(withTitle: "保存", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "s")
+    let item = file.addItem(withTitle: "Save", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "s")
     item.identifier = .init("save")
     item.target = action
     application.mainMenu = main

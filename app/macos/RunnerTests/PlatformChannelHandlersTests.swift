@@ -303,13 +303,46 @@ final class PlatformChannelHandlersTests: XCTestCase {
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 1)?.wireName, "process")
     XCTAssertNil(KeevaHostCloseScope(rawValue: 2))
     XCTAssertEqual(KeevaHostSystemEvent.biometricEnvironmentChanged.rawValue, 5)
+  }
 
-    XCTAssertNil(KeevaHostCodec.validateExternalURL("javascript:alert(1)"))
-    XCTAssertNil(KeevaHostCodec.validateExternalURL("file:///synthetic"))
-    XCTAssertNil(KeevaHostCodec.validateExternalURL("https://example.invalid\n"))
-    XCTAssertEqual(
-      KeevaHostCodec.validateExternalURL("https://example.invalid/path")?.absoluteString,
-      "https://example.invalid/path"
-    )
+  func testValidateExternalURLStrictlyAllowsHttpAndHttpsWithHost() {
+    let rejected = [
+      "",
+      "javascript:alert(1)",
+      "file:///synthetic",
+      "data:text/html,hi",
+      "ftp://example.invalid/",
+      "https:///synthetic",
+      "https://:8443/path",
+      "https://user@example.invalid/",
+      "https://user:pass@example.invalid/",
+      "https://ex ample.invalid/",
+      "https://example.invalid\t/path",
+      "https://example.invalid\n",
+      "https://example.invalid/\0",
+      "https://example.invalid/\u{0007}",
+      "https://example.invalid\\other.invalid",
+      "https://example.invalid:0/",
+      "https://example.invalid:65536/",
+      "https://example.invalid/" + String(repeating: "a", count: 16 * 1024),
+    ]
+    for address in rejected {
+      XCTAssertNil(KeevaHostCodec.validateExternalURL(address), "Expected reject for \(address.debugDescription)")
+    }
+
+    let accepted = [
+      "https://example.invalid/path",
+      "http://localhost:8080/",
+      "HTTP://localhost:8080/",
+      "https://[::1]:443/path",
+      "https://example.invalid/@user?next=a@b#sec",
+    ]
+    for address in accepted {
+      XCTAssertEqual(
+        KeevaHostCodec.validateExternalURL(address)?.absoluteString,
+        address,
+        "Expected accept for \(address)"
+      )
+    }
   }
 }

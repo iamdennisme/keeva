@@ -53,16 +53,17 @@ std::pair<int, int> FitWithinEdge(int width, int height, int64_t max_edge_px) {
 struct PngWriteState {
   std::vector<uint8_t>* out = nullptr;
   int64_t max_bytes = 0;
-  bool overflow = false;
+  volatile bool* overflow = nullptr;
 };
 
 void PngWriteCallback(png_structp png_ptr, png_bytep data, png_size_t length) {
   auto* state = static_cast<PngWriteState*>(png_get_io_ptr(png_ptr));
-  if (state == nullptr || state->out == nullptr || state->overflow) {
+  if (state == nullptr || state->out == nullptr || state->overflow == nullptr || *state->overflow) {
     return;
   }
-  if (static_cast<int64_t>(state->out->size() + length) > state->max_bytes) {
-    state->overflow = true;
+  const size_t limit = static_cast<size_t>(state->max_bytes);
+  if (length > limit || state->out->size() > limit - length) {
+    *state->overflow = true;
     png_error(png_ptr, "tooLarge");
     return;
   }
@@ -77,23 +78,17 @@ void PngErrorCallback(png_structp png_ptr, png_const_charp) {
 
 void PngWarningCallback(png_structp, png_const_charp) {}
 
-struct ClipboardPayload {
-  ClipboardOwnershipTracker* tracker = nullptr;
-  uint64_t generation = 0;
-  bool alive = true;
-};
-
 void OnClipboardGet(
     GtkClipboard*,
     GtkSelectionData* selection_data,
     guint info,
     gpointer user_data) {
   auto* payload = static_cast<ClipboardPayload*>(user_data);
-  if (payload == nullptr || !payload->alive || payload->tracker == nullptr) {
+  if (payload == nullptr) {
     return;
   }
   if (info == kTargetPasswordHint) {
-    if (payload->tracker->IsOwnedConcealed(payload->generation)) {
+    if (payload->IsConcealed()) {
       const char kSecret[] = "secret";
       gtk_selection_data_set(
           selection_data,
@@ -104,7 +99,7 @@ void OnClipboardGet(
     }
     return;
   }
-  auto text = payload->tracker->ReadOwnedText(payload->generation);
+  auto text = payload->ReadText();
   if (text.has_value()) {
     gtk_selection_data_set_text(selection_data, text->c_str(), static_cast<gint>(text->size()));
     SecureWipe(*text);
@@ -116,9 +111,7 @@ void OnClipboardClear(GtkClipboard*, gpointer user_data) {
   if (payload == nullptr) {
     return;
   }
-  if (payload->alive && payload->tracker != nullptr) {
-    payload->tracker->OnExternalClear(payload->generation);
-  }
+  payload->NotifyExternalClear();
   delete payload;
 }
 
@@ -152,8 +145,10 @@ FileResult<std::vector<uint8_t>> EncodePixbufBoundedPng(
       pixels, dst_w, dst_h, stride, has_alpha, grayscale, max_edge_px, max_bytes);
   if (unref_working) {
     guchar* mutable_pixels = gdk_pixbuf_get_pixels(working);
-    const size_t total = static_cast<size_t>(stride) * static_cast<size_t>(dst_h);
-    SecureWipeBytes(mutable_pixels, total);
+    const gsize total = gdk_pixbuf_get_byte_length(working);
+    if (mutable_pixels != nullptr && total > 0) {
+      SecureWipeBytes(mutable_pixels, static_cast<size_t>(total));
+    }
     g_object_unref(working);
   }
   return res;
@@ -216,26 +211,87 @@ bool ClipboardOwnershipTracker::IsOwnedConcealed(uint64_t generation) const {
   return owns_clipboard_ && generation == current_generation_ && concealed_;
 }
 
+void ClipboardState::Detach() {
+  std::lock_guard<std::mutex> lock(mutex);
+  alive = false;
+  tracker.OnExternalClear(tracker.current_generation());
+}
+
+bool ClipboardPayload::IsConcealed() const {
+  if (!state) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(state->mutex);
+  return state->alive && state->tracker.IsOwnedConcealed(generation);
+}
+
+std::optional<std::string> ClipboardPayload::ReadText() const {
+  if (!state) {
+    return std::nullopt;
+  }
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (!state->alive) {
+    return std::nullopt;
+  }
+  return state->tracker.ReadOwnedText(generation);
+}
+
+void ClipboardPayload::NotifyExternalClear() const {
+  if (!state) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (state->alive) {
+    state->tracker.OnExternalClear(generation);
+  }
+}
+
+CapturedClipboardImage::~CapturedClipboardImage() {
+  SecureWipe(pixels);
+}
+
+LinuxClipboardStore::LinuxClipboardStore()
+    : state_(std::make_shared<ClipboardState>()) {}
+
 LinuxClipboardStore::~LinuxClipboardStore() {
   DetachCallbacks();
 }
 
 void LinuxClipboardStore::DetachCallbacks() {
-  detached_ = true;
+  if (state_) {
+    state_->Detach();
+  }
 }
 
 FileResult<std::string> LinuxClipboardStore::WriteText(std::string text, bool concealed) {
-  if (detached_) {
+  if (!state_) {
     SecureWipe(text);
     return FileResult<std::string>::Err("unavailable");
+  }
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->alive) {
+      SecureWipe(text);
+      return FileResult<std::string>::Err("unavailable");
+    }
   }
   GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   if (clipboard == nullptr) {
     SecureWipe(text);
     return FileResult<std::string>::Err("unavailable");
   }
-  std::string token = tracker_.RecordWrite(std::move(text), concealed);
-  auto* payload = new ClipboardPayload{&tracker_, tracker_.current_generation(), true};
+  std::string token;
+  uint64_t generation = 0;
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->alive) {
+      SecureWipe(text);
+      return FileResult<std::string>::Err("unavailable");
+    }
+    token = state_->tracker.RecordWrite(std::move(text), concealed);
+    generation = state_->tracker.current_generation();
+  }
+  auto* payload = new ClipboardPayload{state_, generation};
 
   GtkTargetEntry targets[4];
   gint n_targets = 0;
@@ -248,8 +304,11 @@ FileResult<std::string> LinuxClipboardStore::WriteText(std::string text, bool co
   const gboolean ok = gtk_clipboard_set_with_data(
       clipboard, targets, n_targets, OnClipboardGet, OnClipboardClear, payload);
   if (ok != TRUE) {
-    bool unused = false;
-    tracker_.CheckAndClearToken(token, &unused);
+    {
+      std::lock_guard<std::mutex> lock(state_->mutex);
+      bool unused = false;
+      state_->tracker.CheckAndClearToken(token, &unused);
+    }
     delete payload;
     return FileResult<std::string>::Err("io");
   }
@@ -257,8 +316,18 @@ FileResult<std::string> LinuxClipboardStore::WriteText(std::string text, bool co
 }
 
 ClipboardClearStatus LinuxClipboardStore::ClearIfToken(std::string_view token) {
+  if (!state_) {
+    return ClipboardClearStatus::kFailed;
+  }
   bool should_clear_os = false;
-  const auto status = tracker_.CheckAndClearToken(token, &should_clear_os);
+  ClipboardClearStatus status = ClipboardClearStatus::kFailed;
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->alive) {
+      return ClipboardClearStatus::kOwnerChanged;
+    }
+    status = state_->tracker.CheckAndClearToken(token, &should_clear_os);
+  }
   if (should_clear_os) {
     GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
     if (clipboard != nullptr) {
@@ -268,25 +337,133 @@ ClipboardClearStatus LinuxClipboardStore::ClearIfToken(std::string_view token) {
   return status;
 }
 
-FileResult<std::vector<uint8_t>> LinuxClipboardStore::ReadImagePng(
+FileResult<CapturedClipboardImage> LinuxClipboardStore::CaptureImage(
     int64_t max_edge_px, int64_t max_bytes) {
   if (max_edge_px <= 0 || max_bytes <= 0) {
-    return FileResult<std::vector<uint8_t>>::Err("failed");
+    return FileResult<CapturedClipboardImage>::Err("failed");
   }
   GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   if (clipboard == nullptr) {
-    return FileResult<std::vector<uint8_t>>::Err("unavailable");
+    return FileResult<CapturedClipboardImage>::Err("unavailable");
   }
   GdkPixbuf* pixbuf = gtk_clipboard_wait_for_image(clipboard);
   if (pixbuf == nullptr) {
-    return FileResult<std::vector<uint8_t>>::Err("empty");
+    return FileResult<CapturedClipboardImage>::Err("empty");
   }
-  auto res = EncodePixbufBoundedPng(pixbuf, false, max_edge_px, max_bytes);
-  guchar* pixels = gdk_pixbuf_get_pixels(pixbuf);
-  const size_t total = static_cast<size_t>(gdk_pixbuf_get_rowstride(pixbuf)) *
-                       static_cast<size_t>(gdk_pixbuf_get_height(pixbuf));
-  SecureWipeBytes(pixels, total);
-  g_object_unref(pixbuf);
+  const int width = gdk_pixbuf_get_width(pixbuf);
+  const int height = gdk_pixbuf_get_height(pixbuf);
+  const int src_stride = gdk_pixbuf_get_rowstride(pixbuf);
+  const int bits_per_sample = gdk_pixbuf_get_bits_per_sample(pixbuf);
+  const int n_channels = gdk_pixbuf_get_n_channels(pixbuf);
+  const bool has_alpha = gdk_pixbuf_get_has_alpha(pixbuf) == TRUE;
+  const guchar* src_pixels = gdk_pixbuf_get_pixels(pixbuf);
+  const gsize byte_len = gdk_pixbuf_get_byte_length(pixbuf);
+  const int expected_channels = has_alpha ? 4 : 3;
+
+  auto wipe_and_unref = [&]() {
+    guchar* mutable_pixels = gdk_pixbuf_get_pixels(pixbuf);
+    if (mutable_pixels != nullptr && byte_len > 0) {
+      SecureWipeBytes(mutable_pixels, static_cast<size_t>(byte_len));
+    }
+    g_object_unref(pixbuf);
+  };
+
+  if (src_pixels == nullptr || width <= 0 || height <= 0 || src_stride <= 0 ||
+      gdk_pixbuf_get_colorspace(pixbuf) != GDK_COLORSPACE_RGB ||
+      bits_per_sample != 8 || n_channels != expected_channels) {
+    wipe_and_unref();
+    return FileResult<CapturedClipboardImage>::Err("failed");
+  }
+  const size_t row_bytes = static_cast<size_t>(width) * static_cast<size_t>(n_channels);
+  if (row_bytes == 0 || static_cast<size_t>(src_stride) < row_bytes ||
+      row_bytes > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+      static_cast<uint64_t>(row_bytes) > kMaxRawImageBytes / static_cast<uint64_t>(height)) {
+    wipe_and_unref();
+    return FileResult<CapturedClipboardImage>::Err("tooLarge");
+  }
+  const size_t required_src =
+      static_cast<size_t>(src_stride) * static_cast<size_t>(height - 1) + row_bytes;
+  if (required_src > static_cast<size_t>(byte_len)) {
+    wipe_and_unref();
+    return FileResult<CapturedClipboardImage>::Err("failed");
+  }
+
+  CapturedClipboardImage captured;
+  captured.width = width;
+  captured.height = height;
+  captured.stride_bytes = static_cast<int>(row_bytes);
+  captured.has_alpha = has_alpha;
+  captured.pixels.resize(row_bytes * static_cast<size_t>(height));
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(
+        captured.pixels.data() + static_cast<size_t>(y) * row_bytes,
+        src_pixels + static_cast<size_t>(y) * static_cast<size_t>(src_stride),
+        row_bytes);
+  }
+  wipe_and_unref();
+  return FileResult<CapturedClipboardImage>::Ok(std::move(captured));
+}
+
+FileResult<std::vector<uint8_t>> LinuxClipboardStore::ReadImagePng(
+    int64_t max_edge_px, int64_t max_bytes) {
+  auto captured = CaptureImage(max_edge_px, max_bytes);
+  if (!captured.ok()) {
+    return FileResult<std::vector<uint8_t>>{std::nullopt, captured.error};
+  }
+  auto res = EncodeCapturedClipboardImage(*captured.value, false, max_edge_px, max_bytes);
+  SecureWipe(captured.value->pixels);
+  return res;
+}
+
+FileResult<std::vector<uint8_t>> EncodeCapturedClipboardImage(
+    const CapturedClipboardImage& image,
+    bool grayscale,
+    int64_t max_edge_px,
+    int64_t max_bytes) {
+  if (image.pixels.empty() || image.width <= 0 || image.height <= 0 ||
+      image.stride_bytes <= 0 || max_edge_px <= 0 || max_bytes <= 0) {
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  const int channels = image.has_alpha ? 4 : 3;
+  const size_t row_bytes = static_cast<size_t>(image.width) * static_cast<size_t>(channels);
+  if (static_cast<size_t>(image.stride_bytes) < row_bytes) {
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  const size_t min_bytes =
+      static_cast<size_t>(image.stride_bytes) * static_cast<size_t>(image.height - 1) + row_bytes;
+  if (image.pixels.size() < min_bytes) {
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  auto [dst_w, dst_h] = FitWithinEdge(image.width, image.height, max_edge_px);
+  if (dst_w <= 0 || dst_h <= 0) {
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  if (dst_w == image.width && dst_h == image.height) {
+    return EncodeBoundedPng(
+        image.pixels.data(),
+        image.width,
+        image.height,
+        image.stride_bytes,
+        image.has_alpha,
+        grayscale,
+        max_edge_px,
+        max_bytes);
+  }
+  GdkPixbuf* src = gdk_pixbuf_new_from_data(
+      image.pixels.data(),
+      GDK_COLORSPACE_RGB,
+      image.has_alpha ? TRUE : FALSE,
+      8,
+      image.width,
+      image.height,
+      image.stride_bytes,
+      nullptr,
+      nullptr);
+  if (src == nullptr) {
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  auto res = EncodePixbufBoundedPng(src, grayscale, max_edge_px, max_bytes);
+  g_object_unref(src);
   return res;
 }
 
@@ -308,7 +485,8 @@ FileResult<std::vector<uint8_t>> EncodeBoundedPng(
   }
   const int channels = has_alpha ? 4 : 3;
   std::vector<uint8_t> out;
-  PngWriteState state{&out, max_bytes, false};
+  volatile bool overflow = false;
+  PngWriteState state{&out, max_bytes, &overflow};
 
   png_structp png_ptr = png_create_write_struct(
       PNG_LIBPNG_VER_STRING, nullptr, PngErrorCallback, PngWarningCallback);
@@ -325,7 +503,7 @@ FileResult<std::vector<uint8_t>> EncodeBoundedPng(
     SecureWipe(gray_row);
     SecureWipe(out);
     png_destroy_write_struct(&png_ptr, &info_ptr);
-    return FileResult<std::vector<uint8_t>>::Err(state.overflow ? "tooLarge" : "failed");
+    return FileResult<std::vector<uint8_t>>::Err(overflow ? "tooLarge" : "failed");
   }
 
   png_set_write_fn(png_ptr, &state, PngWriteCallback, PngFlushCallback);
@@ -359,6 +537,10 @@ FileResult<std::vector<uint8_t>> EncodeBoundedPng(
   }
   png_write_end(png_ptr, info_ptr);
   png_destroy_write_struct(&png_ptr, &info_ptr);
+  if (overflow || static_cast<int64_t>(out.size()) > max_bytes) {
+    SecureWipe(out);
+    return FileResult<std::vector<uint8_t>>::Err("tooLarge");
+  }
   return FileResult<std::vector<uint8_t>>::Ok(std::move(out));
 }
 
@@ -397,9 +579,10 @@ FileResult<std::vector<uint8_t>> ProcessClipboardImageBytes(
   }
   auto res = EncodePixbufBoundedPng(pixbuf, false, max_edge_px, max_bytes);
   guchar* pixels = gdk_pixbuf_get_pixels(pixbuf);
-  const size_t total = static_cast<size_t>(gdk_pixbuf_get_rowstride(pixbuf)) *
-                       static_cast<size_t>(gdk_pixbuf_get_height(pixbuf));
-  SecureWipeBytes(pixels, total);
+  const gsize total = gdk_pixbuf_get_byte_length(pixbuf);
+  if (pixels != nullptr && total > 0) {
+    SecureWipeBytes(pixels, static_cast<size_t>(total));
+  }
   g_object_unref(loader);
   return res;
 }

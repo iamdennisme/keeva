@@ -47,7 +47,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
     #if DEBUG
     if let menu = NSApp.windowsMenu ?? NSApp.mainMenu?.items.first?.submenu {
       menu.addItem(.separator())
-      let item = menu.addItem(withTitle: "允许窗口共享（仅 Debug）",
+      let item = menu.addItem(withTitle: "Allow Window Sharing (Debug Only)",
                               action: #selector(toggleDebugWindowSharing(_:)), keyEquivalent: "")
       item.target = self
       item.state = MenuWindow.debugScreenCaptureAllowed ? .on : .off

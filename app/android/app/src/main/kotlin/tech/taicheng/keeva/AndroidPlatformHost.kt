@@ -372,7 +372,13 @@ class AndroidPlatformHost internal constructor(
                     val rawBytes = map["bytes"] as? ByteArray ?: ByteArray(0)
                     val identity = map["identity"] as? Map<*, *>
                     val writable = map["writable"] as? Boolean
-                    val encoded = encodeReadFilePayload(identity, writable, rawBytes)
+                    val encoded = try {
+                        encodeReadFilePayload(identity, writable, rawBytes)
+                    } catch (_: Throwable) {
+                        rawBytes.fill(0)
+                        complete(OP_ERR_IO, null, null, false)
+                        return@fold
+                    }
                     complete(OP_OK, encoded, null, true)
                 },
                 onFailure = { error -> completeFileError(error, complete) },
@@ -617,6 +623,10 @@ class AndroidPlatformHost internal constructor(
         rawUrl: String,
         complete: (Int, ByteArray?, WireSystemError?, Boolean) -> Unit,
     ) {
+        if (!isAllowedExternalUrl(rawUrl)) {
+            complete(OP_OK, byteArrayOf(0), null, false)
+            return
+        }
         mainPoster(Runnable {
             val ok = try {
                 externalUrlPort.open(rawUrl)
@@ -905,7 +915,7 @@ class AndroidPlatformHost internal constructor(
 
         internal fun currentLocale(config: Configuration?): String {
             val locale = config?.locales?.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-            return locale?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "zh-CN"
+            return locale?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en-US"
         }
 
         internal fun eventCodeForName(name: String): Int? = when (name) {
@@ -1013,20 +1023,23 @@ class AndroidPlatformHost internal constructor(
             writable: Boolean?,
             bytes: ByteArray,
         ): ByteArray {
-            val meta = JSONObject()
-                .put("identity", identityToJson(identity) ?: JSONObject.NULL)
-                .put("writable", writable ?: JSONObject.NULL)
-            val metaBytes = meta.toString().toByteArray(Charsets.UTF_8)
-            val out = ByteArray(4 + metaBytes.size + bytes.size)
-            val len = metaBytes.size
-            out[0] = (len and 0xFF).toByte()
-            out[1] = ((len ushr 8) and 0xFF).toByte()
-            out[2] = ((len ushr 16) and 0xFF).toByte()
-            out[3] = ((len ushr 24) and 0xFF).toByte()
-            System.arraycopy(metaBytes, 0, out, 4, len)
-            System.arraycopy(bytes, 0, out, 4 + len, bytes.size)
-            bytes.fill(0)
-            return out
+            try {
+                val meta = JSONObject()
+                    .put("identity", identityToJson(identity) ?: JSONObject.NULL)
+                    .put("writable", writable ?: JSONObject.NULL)
+                val metaBytes = meta.toString().toByteArray(Charsets.UTF_8)
+                val out = ByteArray(4 + metaBytes.size + bytes.size)
+                val len = metaBytes.size
+                out[0] = (len and 0xFF).toByte()
+                out[1] = ((len ushr 8) and 0xFF).toByte()
+                out[2] = ((len ushr 16) and 0xFF).toByte()
+                out[3] = ((len ushr 24) and 0xFF).toByte()
+                System.arraycopy(metaBytes, 0, out, 4, len)
+                System.arraycopy(bytes, 0, out, 4 + len, bytes.size)
+                return out
+            } finally {
+                bytes.fill(0)
+            }
         }
 
         private fun parseJson(raw: String): JSONObject? = try {

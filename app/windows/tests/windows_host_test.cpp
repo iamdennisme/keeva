@@ -34,6 +34,7 @@ using keeva::win::DescribePathReference;
 using keeva::win::DecodePathReference;
 using keeva::win::DroppedFileHandles;
 using keeva::win::EncodePathReference;
+using keeva::win::IsSafeExternalUrl;
 using keeva::win::OpenHttpOrHttpsUrl;
 using keeva::win::ProcessClipboardImageBytes;
 using keeva::win::ReadBoundedFile;
@@ -236,10 +237,45 @@ void TestDropHandlesAndUrlValidation(const TempDir& dir) {
   drops.DiscardDrop(*h2.value);
   CHECK(!drops.TakeDrop(*h2.value).ok());
 
+  CHECK(IsSafeExternalUrl("https://example.invalid/path"));
+  CHECK(IsSafeExternalUrl("http://localhost:8080/"));
+  CHECK(IsSafeExternalUrl("HTTP://EXAMPLE.INVALID/a?b=c#d"));
+  CHECK(IsSafeExternalUrl("https://[::1]:443/path"));
+  CHECK(IsSafeExternalUrl("https://example.invalid/@user?to=a@b"));
+
+  CHECK(!IsSafeExternalUrl(""));
+  CHECK(!IsSafeExternalUrl("file:///C:/Windows/System32/calc.exe"));
+  CHECK(!IsSafeExternalUrl("javascript:alert(1)"));
+  CHECK(!IsSafeExternalUrl("data:text/html,hi"));
+  CHECK(!IsSafeExternalUrl("ftp://example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https:///missing-host"));
+  CHECK(!IsSafeExternalUrl("https://:8443/missing-host"));
+  CHECK(!IsSafeExternalUrl("https://[]/missing-ipv6"));
+  CHECK(!IsSafeExternalUrl("https://user@example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://user:pass@example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://ex ample.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\t/path"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\n"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\\other.invalid"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid/a\\b"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:0/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:65536/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:abc/"));
+  std::string url_with_nul = "https://example.invalid/";
+  url_with_nul.push_back('\0');
+  url_with_nul.append("path");
+  CHECK(!IsSafeExternalUrl(url_with_nul));
+  std::string oversized_url = "https://example.invalid/";
+  oversized_url.append(16 * 1024, 'a');
+  CHECK(!IsSafeExternalUrl(oversized_url));
+
   CHECK(!OpenHttpOrHttpsUrl(""));
   CHECK(!OpenHttpOrHttpsUrl("file:///C:/Windows/System32/calc.exe"));
   CHECK(!OpenHttpOrHttpsUrl("javascript:alert(1)"));
   CHECK(!OpenHttpOrHttpsUrl("https://example.com\n"));
+  CHECK(!OpenHttpOrHttpsUrl("https://user@example.invalid/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid\\other.invalid"));
+  CHECK(!OpenHttpOrHttpsUrl(url_with_nul));
 }
 
 void TestClipboardTextAndImages() {

@@ -105,6 +105,7 @@ FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     const std::vector<std::string>& allowed_extensions);
 
 FileResult<bool> RevealReferenceInExplorer(std::string_view reference);
+bool IsSafeExternalUrl(std::string_view url);
 bool OpenHttpOrHttpsUrl(std::string_view url);
 
 }  // namespace keeva::win

@@ -9,6 +9,8 @@ import android.provider.Settings
 import android.view.autofill.AutofillManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal sealed interface DispatchResult {
@@ -155,11 +157,12 @@ internal class AndroidSystemFillSettingsPort(
     private val context: Context,
     private val launcher: (Intent) -> Boolean,
     private val chromeThirdPartyReader: (String) -> Int? = { pkg ->
-        queryChromeThirdPartyState(context.contentResolver, pkg)
+        queryChromeThirdPartyState((context.applicationContext ?: context).contentResolver, pkg)
     },
 ) : SystemFillSettingsPort {
     override fun status(): SystemFillStatusSnapshot {
-        val manager = context.getSystemService(AutofillManager::class.java)
+        val appContext = context.applicationContext ?: context
+        val manager = appContext.getSystemService(AutofillManager::class.java)
         val (chromeState, chromePkg) = detectChromeThirdPartyState(chromeThirdPartyReader)
         return SystemFillStatusSnapshot(
             autofillEnabled = manager?.hasEnabledAutofillServices() == true,
@@ -271,6 +274,7 @@ internal class SystemFillBridgeHandler(
     private val settingsPort: SystemFillSettingsPort,
     private val sessionPort: SystemFillSessionPort? = null,
     private val mainPoster: (Runnable) -> Unit = defaultMainDispatcher(),
+    private val statusExecutor: Executor = defaultStatusExecutor,
 ) : MethodChannel.MethodCallHandler {
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val replied = AtomicBoolean(false)
@@ -300,12 +304,18 @@ internal class SystemFillBridgeHandler(
         val args = arguments as? Map<*, *>
         when (method) {
             "getSystemFillStatus" -> {
-                val result = try {
-                    DispatchResult.Success(settingsPort.status().toWireMap())
+                try {
+                    statusExecutor.execute {
+                        val result = try {
+                            DispatchResult.Success(settingsPort.status().toWireMap())
+                        } catch (_: RuntimeException) {
+                            DispatchResult.Error("unavailable")
+                        }
+                        respond(result)
+                    }
                 } catch (_: RuntimeException) {
-                    DispatchResult.Error("unavailable")
+                    respond(DispatchResult.Error("unavailable"))
                 }
-                respond(result)
             }
             "openSystemFillSettings" -> {
                 val target = args?.get("target") as? String
@@ -395,6 +405,12 @@ internal class SystemFillBridgeHandler(
     companion object {
         const val CHANNEL = "keeva/system_fill"
         const val METHOD_PENDING_FILL_REQUEST_CHANGED = "pendingFillRequestChanged"
+
+        private val defaultStatusExecutor: Executor by lazy {
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "keeva-system-fill-status").apply { isDaemon = true }
+            }
+        }
 
         fun forActivity(
             activity: Activity,
