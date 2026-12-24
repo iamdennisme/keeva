@@ -94,6 +94,7 @@ if(NOT DEFINED KEEVA_FACADE_SO OR "${KEEVA_FACADE_SO}" STREQUAL "")
   add_custom_target(keeva_facade_build
     COMMAND ${_KEEVA_CARGO_ENV_CMD} cargo build ${_KEEVA_CARGO_ARGS} --locked -p keeva_facade -p keeva_native_host
       --target ${_KEEVA_RUST_TARGET} --release --target-dir "${KEEVA_ROOT}/target"
+    BYPRODUCTS "${KEEVA_NATIVE_HOST_LIB}" "${KEEVA_FACADE_SO}"
     WORKING_DIRECTORY "${KEEVA_ROOT}"
     VERBATIM)
   add_dependencies(flutter_assemble keeva_facade_build)
