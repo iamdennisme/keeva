@@ -1,78 +1,7 @@
 use super::*;
 
 impl Core {
-    pub(in crate::session) fn record_created(
-        &self,
-        state: &mut State,
-        file: &FileSelection,
-        header: CheckedHeader,
-        now: u64,
-        reply: &mut Reply,
-    ) -> Option<String> {
-        let _ = self.checked(
-            state,
-            Inspect::Open,
-            &SourceSelection::from(file.clone()),
-            None,
-            header,
-            None,
-            now,
-            reply,
-        );
-        state
-            .access
-            .issue
-            .is_none()
-            .then(|| state.access.target.as_ref().map(|v| v.id.clone()))
-            .flatten()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn checked(
-        &self,
-        s: &mut State,
-        mode: Inspect,
-        file: &SourceSelection,
-        remote_version: Option<RemoteVersion>,
-        header: CheckedHeader,
-        diag: Option<(DiagnosticOp, u64, Option<u64>)>,
-        now: u64,
-        reply: &mut Reply,
-    ) -> bool {
-        s.clear_inspected_remote();
-        let Some(recent) = self.recent() else {
-            s.issue(AccessIssueKind::SaveFailed);
-            return false;
-        };
-        let (v, retry_resolved_auth) =
-            Self::build_checked_record(s, recent, mode, file, remote_version, header, now);
-        match recent.store_entry(v.clone(), mode == Inspect::Open) {
-            Ok(released) => {
-                self.commit_checked_record(s, mode, v, retry_resolved_auth, diag, released, reply);
-                true
-            }
-            Err(_) => {
-                if let Some((op, op_id, related_op_id)) = diag {
-                    self.diagnostics.record(
-                        DiagnosticEvent::new(
-                            DiagnosticLevel::ERROR,
-                            op,
-                            DiagnosticStage::RustVerify,
-                            DiagnosticOutcome::Failed,
-                            op_id,
-                        )
-                        .vault(Some(v.id))
-                        .related_op(related_op_id)
-                        .reason(Some(DiagnosticReason::RecentSaveFailed)),
-                    );
-                }
-                s.issue(AccessIssueKind::SaveFailed);
-                false
-            }
-        }
-    }
-
-    fn build_checked_record(
+    pub(in crate::session) fn build_checked_record(
         s: &State,
         recent: &RecentVaults,
         mode: Inspect,
@@ -144,7 +73,7 @@ impl Core {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn commit_checked_record(
+    pub(in crate::session) fn commit_checked_record(
         &self,
         s: &mut State,
         mode: Inspect,

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 const FILE_NAME: &str = "settings.json";
+const MAX_SETTINGS_BYTES: usize = 256 * 1024;
 
 /// 配色风格（design/tokens.json styles）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +117,7 @@ impl ClipboardTimeout {
 pub struct SettingsSnapshot {
     #[serde(deserialize_with = "deserialize_preference")]
     pub color_style: ColorStyle,
+    #[serde(deserialize_with = "deserialize_preference")]
     pub appearance_mode: AppearanceMode,
     #[serde(deserialize_with = "deserialize_preference")]
     pub surface_material: SurfaceMaterial,
@@ -125,8 +127,10 @@ pub struct SettingsSnapshot {
     pub unlock_landing: UnlockLanding,
     #[serde(deserialize_with = "deserialize_preference")]
     pub last_stable_section: StableSection,
+    #[serde(deserialize_with = "deserialize_preference")]
     pub idle_timeout: IdleTimeout,
     pub lock_on_screen_sleep: bool,
+    #[serde(deserialize_with = "deserialize_preference")]
     pub clipboard_timeout: ClipboardTimeout,
     #[serde(default)]
     pub diagnostic_logging_enabled: bool,
@@ -232,7 +236,7 @@ impl AppSettings {
     /// 读取 `settings.json`；缺失或损坏时用默认值。
     pub fn load(storage: Arc<dyn AppStorage>) -> Self {
         let state = storage
-            .read_bytes(FILE_NAME)
+            .read_bounded(FILE_NAME, MAX_SETTINGS_BYTES)
             .ok()
             .flatten()
             .and_then(|b| serde_json::from_slice::<SettingsSnapshot>(&b).ok())
@@ -275,20 +279,25 @@ impl AppSettings {
         Ok(())
     }
 
-    /// Hold settings before the session guard through validation, persistence and publication.
-    pub(crate) fn update_guarded<G, R>(
+    /// Persist candidate settings without holding the session lock, returning the previous snapshot for rollback.
+    pub(crate) fn persist_candidate(
         &self,
-        acquire: impl FnOnce() -> G,
-        change: impl FnOnce(&mut SettingsSnapshot, &mut G) -> Result<(), DropboxSupportError>,
-        after_commit: impl FnOnce(&SettingsSnapshot, &mut G) -> R,
-    ) -> Result<R, DropboxSupportError> {
+        change: impl FnOnce(&mut SettingsSnapshot) -> Result<(), DropboxSupportError>,
+    ) -> Result<(SettingsSnapshot, SettingsSnapshot), DropboxSupportError> {
         let mut current = self.lock();
-        let mut guard = acquire();
-        let mut next = current.clone();
-        change(&mut next, &mut guard)?;
+        let previous = current.clone();
+        let mut next = previous.clone();
+        change(&mut next)?;
         write_json(&*self.storage, FILE_NAME, &next)?;
-        *current = next;
-        Ok(after_commit(&current, &mut guard))
+        *current = next.clone();
+        Ok((previous, next))
+    }
+
+    pub(crate) fn restore_snapshot(&self, previous: SettingsSnapshot) -> io::Result<()> {
+        let mut current = self.lock();
+        write_json(&*self.storage, FILE_NAME, &previous)?;
+        *current = previous;
+        Ok(())
     }
 
     fn lock(&self) -> MutexGuard<'_, SettingsSnapshot> {
@@ -772,6 +781,39 @@ mod tests {
         assert_eq!(
             AppSettings::load(storage).snapshot().unlock_landing,
             UnlockLanding::LastSection
+        );
+    }
+
+    #[test]
+    fn corrupt_appearance_or_timeouts_preserve_dropbox_app_key_and_other_settings() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
+            br#"{
+                "appearance_mode": "sepia",
+                "idle_timeout": 999,
+                "clipboard_timeout": "forever",
+                "color_style": "berry",
+                "lock_on_screen_sleep": false,
+                "dropbox_app_key": "synthetic-preserved-key"
+            }"#,
+        );
+        let loaded = AppSettings::load(storage.clone()).snapshot();
+        assert_eq!(loaded.appearance_mode, AppearanceMode::default());
+        assert_eq!(loaded.idle_timeout, IdleTimeout::default());
+        assert_eq!(loaded.clipboard_timeout, ClipboardTimeout::default());
+        assert_eq!(loaded.color_style, ColorStyle::Berry);
+        assert!(!loaded.lock_on_screen_sleep);
+        assert_eq!(
+            loaded.custom_dropbox_app_key(),
+            Some("synthetic-preserved-key")
+        );
+
+        let oversized = vec![b' '; MAX_SETTINGS_BYTES + 1];
+        storage.seed_bytes(FILE_NAME, oversized);
+        assert_eq!(
+            AppSettings::load(storage).snapshot(),
+            SettingsSnapshot::default()
         );
     }
 }

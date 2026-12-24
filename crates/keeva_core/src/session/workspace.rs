@@ -17,7 +17,6 @@ use keepass::db::{EntryRef, GroupId, fields};
 use keeva_platform::AppStorage;
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -43,7 +42,6 @@ pub enum Order {
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub(super) struct Library {
-    scope: Scope,
     #[serde(default)]
     recycled_group: bool,
     favorites: BTreeSet<String>,
@@ -197,15 +195,6 @@ pub(super) fn known_tags(unlocked: &mut Unlocked) -> &[String] {
     index::ensure(unlocked).known_tags()
 }
 
-// The saved tag identifier must not disclose the label to someone reading app preferences.
-fn tag_id(library: &str, tag: &str) -> String {
-    let mut hash = Sha256::new();
-    hash.update(b"Keeva/workspace/tag/v1");
-    hash.update(library.as_bytes());
-    hash.update(tag.as_bytes());
-    hex::encode(hash.finalize())
-}
-
 fn title_key(text: &str) -> String {
     let mut result = String::new();
     for ch in text.trim().chars() {
@@ -340,7 +329,7 @@ impl Core {
             Scope::Totp => Some(crate::StableSection::Totp),
             Scope::Recycle | Scope::Group(_) | Scope::Tag(_) => None,
         };
-        let (store, key, stored_scope, recycled_group) = self.with(|s| {
+        let (store, key, recycled_group) = self.with(|s| {
             let _ = unlocked(s, session)?;
             let data = self.local_data.get().ok_or(OpenError::StaleSession)?;
             let target = s.access.target.as_ref().ok_or(OpenError::StaleSession)?;
@@ -349,19 +338,14 @@ impl Core {
                 .as_mut()
                 .filter(|u| u.workspace == session)
                 .ok_or(OpenError::StaleSession)?;
-            let (stored_scope, recycled_group) =
-                index::ensure(u).scope_for_storage(&target.id, scope.clone())?;
-            Ok((
-                &data.workspace,
-                target.id.clone(),
-                stored_scope,
-                recycled_group,
-            ))
+            let recycled_group = index::ensure(u).validate_scope(&scope)?;
+            Ok((&data.workspace, target.id.clone(), recycled_group))
         })?;
-        store.update(&key, |p| {
-            p.scope = stored_scope;
-            p.recycled_group = recycled_group;
-        })?;
+        if store.read(&key).recycled_group != recycled_group {
+            store.update(&key, |p| {
+                p.recycled_group = recycled_group;
+            })?;
+        }
         self.with(|s| {
             if let Some(u) = s.unlocked.as_mut().filter(|u| u.workspace == session) {
                 u.active_scope = scope;

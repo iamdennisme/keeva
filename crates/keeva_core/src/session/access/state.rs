@@ -134,6 +134,7 @@ pub(in crate::session) struct AccessState {
     pub(super) inflight: HashMap<Token, Job>,
     pub(super) reading: HashMap<Token, ActiveRead>,
     pub(super) inspected_remote: Option<InspectedRemote>,
+    pub(super) cached_offline_available: Option<(String, VaultSource, bool)>,
     pub(in crate::session) started: bool,
     pub(in crate::session) stopped: bool,
 }
@@ -179,7 +180,7 @@ pub(super) struct ActiveRead {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Inspect {
+pub(in crate::session) enum Inspect {
     Open,
     Retry,
     Reload,

@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-use crate::template::TemplateFieldKind;
+use crate::template::{Template, TemplateFieldKind};
+
+const KEEVA_TYPE_FIELD: &str = "Keeva.Type";
 
 use super::{
     GroupTreeBuilder, ImportFormat, ImportSourceHint, ImportedEntry, ImportedField, ParsedImport,
@@ -162,7 +164,10 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                 if let Some(totp) = &login.totp {
                     let trimmed = totp.trim();
                     if !trimmed.is_empty() {
-                        entry.totp = Some(Zeroizing::new(trimmed.to_owned()));
+                        entry.totp = Some(
+                            crate::totp::prepare_configuration(trimmed)
+                                .unwrap_or_else(|| Zeroizing::new(trimmed.to_owned())),
+                        );
                     }
                 }
                 if let Some(uris) = &login.uris {
@@ -190,8 +195,19 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                 }
             }
         }
-        Some(2) => {}
+        Some(2) => {
+            entry.fields.push(ImportedField {
+                name: KEEVA_TYPE_FIELD.to_owned(),
+                value: Zeroizing::new(Template::SecureNote.key().to_owned()),
+                protected: false,
+            });
+        }
         Some(3) => {
+            entry.fields.push(ImportedField {
+                name: KEEVA_TYPE_FIELD.to_owned(),
+                value: Zeroizing::new(Template::BankCard.key().to_owned()),
+                protected: false,
+            });
             if let Some(card) = &item.card {
                 push_opt_plain(
                     &mut entry.fields,
@@ -223,6 +239,11 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
             }
         }
         Some(4) => {
+            entry.fields.push(ImportedField {
+                name: KEEVA_TYPE_FIELD.to_owned(),
+                value: Zeroizing::new(Template::Identity.key().to_owned()),
+                protected: false,
+            });
             if let Some(identity) = &item.identity {
                 if let Some(username) = identity.username.as_deref().filter(|s| !s.is_empty()) {
                     entry.username = username.to_owned();
@@ -369,7 +390,7 @@ fn join_non_empty<const N: usize>(parts: [Option<&str>; N], sep: &str) -> String
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::template::TemplateFieldKind;
+    use crate::template::{Template, TemplateFieldKind};
 
     #[test]
     fn bitwarden_rejects_encrypted_corrupted_unrecognized_and_empty_exports() {
@@ -664,5 +685,72 @@ mod tests {
             parse_plaintext_import(many_groups_json.as_bytes(), None).err(),
             Some(TransferError::TooManyItems)
         );
+    }
+
+    #[test]
+    fn bitwarden_normalizes_base32_totp_and_sets_keeva_type_for_non_login_items() {
+        let json = r#"{
+            "encrypted": false,
+            "items": [
+                {
+                    "type": 1,
+                    "name": "Seed Login",
+                    "login": {
+                        "username": "alice",
+                        "password": "pw",
+                        "totp": "jbsw y3dp ehpk 3pxp"
+                    }
+                },
+                {
+                    "type": 2,
+                    "name": "Safe Note",
+                    "notes": "secret note"
+                },
+                {
+                    "type": 3,
+                    "name": "Card Item",
+                    "card": {
+                        "cardholderName": "Alice",
+                        "number": "4111111111111111"
+                    }
+                },
+                {
+                    "type": 4,
+                    "name": "ID Item",
+                    "identity": {
+                        "firstName": "Alice",
+                        "lastName": "Smith"
+                    }
+                }
+            ]
+        }"#;
+        let parsed = parse_plaintext_import(json.as_bytes(), None).unwrap();
+        let login = &parsed.root_entries[0];
+        let totp = login.totp.as_ref().unwrap().as_str();
+        assert_eq!(totp, "otpauth://totp/Keeva?secret=JBSWY3DPEHPK3PXP");
+        assert!(crate::totp::code_at(totp, 59_000).is_some());
+
+        let mut db = keepass::Database::new();
+        db.config.kdf_config = keepass::config::KdfConfig::Aes { rounds: 10 };
+        let plan = ImportPlan {
+            target_group_name: "Imported".into(),
+            parsed,
+        };
+        let group_uuid = plan.apply(&mut db).unwrap();
+        let group = db.group(keepass::db::GroupId::from_uuid(group_uuid)).unwrap();
+        for entry in group.entries() {
+            let title = entry.get(keepass::db::fields::TITLE).unwrap_or("");
+            match title {
+                "Seed Login" => {
+                    let stored_otp = entry.get(keepass::db::fields::OTP).unwrap();
+                    assert!(crate::totp::code_at(stored_otp, 59_000).is_some());
+                    assert!(crate::totp::accepts_configuration(stored_otp));
+                }
+                "Safe Note" => assert_eq!(Template::from_entry(&entry), Some(Template::SecureNote)),
+                "Card Item" => assert_eq!(Template::from_entry(&entry), Some(Template::BankCard)),
+                "ID Item" => assert_eq!(Template::from_entry(&entry), Some(Template::Identity)),
+                other => panic!("unexpected entry {other}"),
+            }
+        }
     }
 }

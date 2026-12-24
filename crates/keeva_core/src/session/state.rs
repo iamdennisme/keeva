@@ -64,6 +64,7 @@ impl TokenRegistry {
 #[derive(Default)]
 pub(super) struct LateFileTracker {
     pub(super) retired_new_writes: HashMap<Token, String>,
+    pub(super) deferred_releases: Vec<String>,
     pub(super) receipt_diagnostics: receipt_diagnostics::ReceiptDiagnostics,
 }
 
@@ -218,6 +219,23 @@ pub(crate) struct State {
 }
 
 impl State {
+    pub(super) fn revoke_draft_picker(&mut self, picker: draft::attachment_picker::PendingPicker) {
+        if let Some(token) = picker.receipt_token() {
+            self.tokens.remove(token);
+        }
+        if let Some(reference) = picker.cleanup() {
+            self.files.deferred_releases.push(reference);
+        }
+    }
+
+    pub(super) fn revoke_totp_setup(&mut self, setup: draft::totp_setup::PendingTotpSetup) {
+        if let Some(token) = setup.receipt_token() {
+            self.tokens.remove(token);
+        }
+        if let Some(reference) = setup.cleanup() {
+            self.files.deferred_releases.push(reference);
+        }
+    }
     pub(super) fn has_unlocked_dropbox_vault(&mut self) -> bool {
         self.unlocked.is_some()
             && self.access.target.as_ref().is_some_and(|target| {

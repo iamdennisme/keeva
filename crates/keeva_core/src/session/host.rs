@@ -34,6 +34,7 @@ impl State {
         self.revoke_access();
         self.clear_inspected_remote();
         let mut refs = self.revoke_creation(reply);
+        refs.append(&mut self.files.deferred_releases);
         self.save.block = None;
         self.revoke_quick();
         self.revoke_connection();

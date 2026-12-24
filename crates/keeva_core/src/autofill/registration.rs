@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::{io, sync::Arc};
 
 const SETTINGS: &str = "chrome-registration.json";
+const MAX_SETTINGS_BYTES: usize = 64 * 1024;
 const ENDPOINT: &str = "ipc.sock";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -33,7 +34,7 @@ pub(crate) struct Registration {
 
 impl Registration {
     pub(crate) fn new(storage: Arc<dyn AppStorage>) -> Self {
-        let loaded = match storage.read_bytes(SETTINGS) {
+        let loaded = match storage.read_bounded(SETTINGS, MAX_SETTINGS_BYTES) {
             Ok(Some(data)) => serde_json::from_slice(&data).map_err(io::Error::other),
             Ok(None) => Ok(Stored::default()),
             Err(error) => Err(error),

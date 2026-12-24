@@ -356,3 +356,6 @@ mod remote_sources;
 
 #[path = "flow/system_autofill.rs"]
 mod system_autofill;
+
+#[path = "flow/resilience.rs"]
+mod resilience;

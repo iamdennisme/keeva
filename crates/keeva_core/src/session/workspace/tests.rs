@@ -598,7 +598,7 @@ fn workspace_remember_and_favorite_release_state_lock_before_metadata_write() {
         .unwrap();
     core.workspace_favorite(&start.session, &entry_id, true)
         .unwrap();
-    assert!(observed_unlocked.load(Ordering::SeqCst) == 2);
+    assert!(observed_unlocked.load(Ordering::SeqCst) == 1);
 
     core.local_data
         .get()
@@ -619,7 +619,7 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     let store = Arc::new(WorkspaceMetadata::load(storage));
     store
         .update("vault-1", |lib| {
-            lib.scope = Scope::All;
+            lib.recycled_group = false;
         })
         .unwrap();
 
@@ -628,7 +628,7 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     let writer_store = Arc::clone(&store);
     let writer = std::thread::spawn(move || {
         writer_store.update("vault-1", |lib| {
-            lib.scope = Scope::Favorites;
+            lib.recycled_group = true;
             entered_tx.send(()).unwrap();
             let _ = release_rx.recv_timeout(Duration::from_secs(2));
         })
@@ -650,8 +650,8 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     let _ = reader.join();
 
     let during_snapshot = during_update.expect("metadata read must not block while update runs");
-    assert!(during_snapshot.scope == Scope::All);
-    assert!(store.read("vault-1").scope == Scope::Favorites);
+    assert!(!during_snapshot.recycled_group);
+    assert!(store.read("vault-1").recycled_group);
 }
 
 #[test]
@@ -660,7 +660,7 @@ fn workspace_metadata_failed_write_keeps_previous_snapshot() {
     let store = WorkspaceMetadata::load(storage.clone());
     store
         .update("vault-1", |lib| {
-            lib.scope = Scope::Tag("initial".into());
+            lib.recycled_group = false;
             lib.favorites.insert("entry-0".into());
         })
         .unwrap();
@@ -668,13 +668,13 @@ fn workspace_metadata_failed_write_keeps_previous_snapshot() {
     storage.set_file_is_dir("workspace.json", true);
 
     let failed = store.update("vault-1", |lib| {
-        lib.scope = Scope::Favorites;
+        lib.recycled_group = true;
         lib.favorites.insert("entry-1".into());
     });
     assert!(matches!(failed, Err(OpenError::Io)));
 
     let preserved = store.read("vault-1");
-    assert!(preserved.scope == Scope::Tag("initial".into()));
+    assert!(!preserved.recycled_group);
     assert!(preserved.favorites.len() == 1 && preserved.favorites.contains("entry-0"));
 }
 
@@ -691,7 +691,7 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     let store1 = Arc::clone(&store);
     let t1 = std::thread::spawn(move || {
         store1.update("vault-1", |lib| {
-            lib.scope = Scope::Favorites;
+            lib.recycled_group = true;
             t1_entered_tx.send(()).unwrap();
             let _ = t1_release_rx.recv_timeout(Duration::from_secs(2));
         })
@@ -729,11 +729,11 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     t2.join().unwrap();
 
     let in_memory = store.read("vault-1");
-    assert!(in_memory.scope == Scope::Favorites);
+    assert!(in_memory.recycled_group);
     assert!(in_memory.favorites.contains("entry-1"));
 
     let reloaded = WorkspaceMetadata::load(storage).read("vault-1");
-    assert!(reloaded.scope == Scope::Favorites);
+    assert!(reloaded.recycled_group);
     assert!(reloaded.favorites.contains("entry-1"));
 }
 

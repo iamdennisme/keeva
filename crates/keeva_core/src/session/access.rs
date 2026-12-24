@@ -179,7 +179,7 @@ impl Core {
     }
 
     fn submit_inner(&self, intent: AccessIntent) -> Reply {
-        self.with(|s| {
+        let (mut reply, forget) = self.with(|s| {
             let mut reply = Reply::default();
             let (kind, id) = intent.action();
             if !self
@@ -188,11 +188,12 @@ impl Core {
                 .iter()
                 .any(|a| a.enabled && a.kind == kind && a.id.as_deref() == id)
             {
-                return reply;
+                return (reply, None);
             }
             let target = s.access.target.clone();
             let history = self.visible_recent(s);
             use AccessIntent as I;
+            let mut forget = None;
             match intent {
                 I::SelectRecent(id) => {
                     if target.as_ref().is_none_or(|current| current.id != id)
@@ -202,7 +203,7 @@ impl Core {
                     }
                 }
                 I::ForgetRecent(id) => {
-                    self.submit_forget_recent(s, &id, history, &mut reply);
+                    forget = Some((id, history));
                 }
                 I::RevealRecent(id) => {
                     Self::submit_reveal_recent(&id, history, &mut reply);
@@ -229,24 +230,33 @@ impl Core {
                     self.submit_quick_unlock(s, target.unwrap(), &mut reply);
                 }
             }
-            reply
-        })
+            (reply, forget)
+        });
+        if let Some((id, history)) = forget {
+            self.finish_forget_recent(&id, history, &mut reply);
+        }
+        reply
     }
 
-    fn submit_forget_recent(
-        &self,
-        s: &mut State,
-        id: &str,
-        mut history: Vec<RecentVault>,
-        reply: &mut Reply,
-    ) {
+    fn finish_forget_recent(&self, id: &str, mut history: Vec<RecentVault>, reply: &mut Reply) {
         let Some(index) = history.iter().position(|v| v.id == id) else {
             return;
         };
         let Some(r) = self.recent() else {
             return;
         };
-        match r.forget_id(id) {
+        let _persist_guard = self.disk_persist_guard();
+        let forget_result = r.forget_id(id);
+        let cache_failed = if matches!(forget_result, Ok(true))
+            && history[index].source.connection_id().is_some()
+        {
+            self.local_data
+                .get()
+                .is_some_and(|local| local.cache.remove_vault(id).is_err())
+        } else {
+            false
+        };
+        self.with(|s| match forget_result {
             Ok(true) => {
                 let v = history.remove(index);
                 s.access.last_failure_op_id.remove(id);
@@ -255,14 +265,10 @@ impl Core {
                     .as_ref()
                     .is_some_and(|target| target.id == id)
                 {
-                    self.switch_selection(s, history.into_iter().next(), reply);
+                    let next = history.into_iter().next();
+                    self.switch_selection(s, next, reply);
                 }
-                if v.source.connection_id().is_some()
-                    && self
-                        .local_data
-                        .get()
-                        .is_some_and(|local| local.cache.remove_vault(&v.id).is_err())
-                {
+                if cache_failed {
                     reply
                         .events
                         .push(Event::ConnectionFailed(RemoteError::Storage));
@@ -281,7 +287,7 @@ impl Core {
             }
             Err(_) => s.issue(AccessIssueKind::SaveFailed),
             _ => {}
-        }
+        });
     }
 
     fn submit_reveal_recent(id: &str, history: Vec<RecentVault>, reply: &mut Reply) {

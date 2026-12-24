@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_RECENT_VAULTS: usize = 5;
 
 const FILE_NAME: &str = "access-v2.json";
+const MAX_RECENT_BYTES: usize = 4 * 1024 * 1024;
 
 /// 最近列表条目不可用的原因（解锁页报错卡片据此选文案和可用操作）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,7 +233,7 @@ impl RecentVaults {
             registrations: Vec::new(),
             registrations_complete: complete,
         };
-        let (state, corrupted) = match storage.read_bytes(FILE_NAME) {
+        let (state, corrupted) = match storage.read_bounded(FILE_NAME, MAX_RECENT_BYTES) {
             Ok(Some(bytes)) => match serde_json::from_slice::<Stored>(&bytes) {
                 Ok(stored) if stored.valid() => {
                     let legacy = serde_json::from_slice::<serde_json::Value>(&bytes)

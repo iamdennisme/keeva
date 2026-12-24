@@ -167,6 +167,7 @@ impl Core {
     }
 
     pub fn delete_connection(&self, connection_id: &str) -> Result<Reply, RemoteError> {
+        let _persist_guard = self.disk_persist_guard();
         let (connections, recent) = self.with(|state| {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
@@ -181,34 +182,49 @@ impl Core {
             let recent = self.recent().ok_or(RemoteError::NotStarted)?;
             Ok((connections, recent))
         })?;
-        let (removed, recent_removed, cache_failed) = {
-            let _persist_guard = self.disk_persist_guard();
-            if !connections.is_complete() || !recent.registrations_complete() {
-                return Err(RemoteError::Storage);
+        if !connections.is_complete() || !recent.registrations_complete() {
+            return Err(RemoteError::Storage);
+        }
+        if connections.get(connection_id).is_none() {
+            return Err(RemoteError::NotFound);
+        }
+        let removed = connections
+            .remove(connection_id)
+            .map_err(|_| RemoteError::Storage)?
+            .ok_or(RemoteError::NotFound)?;
+        let raced = self.with(|state| {
+            if !state.access.started || state.access.stopped {
+                return Err(RemoteError::NotStarted);
             }
-            if connections.get(connection_id).is_none() {
-                return Err(RemoteError::NotFound);
+            if state.connections.pending.is_some()
+                || state.access.connection_is_active(connection_id)
+                || state.connections.remote.connection_is_active(connection_id)
+            {
+                return Err(RemoteError::Busy);
             }
-            let removed = connections
-                .remove(connection_id)
-                .map_err(|_| RemoteError::Storage)?
-                .ok_or(RemoteError::NotFound)?;
-            let recent_removed = recent.remove_by_connection(connection_id);
-            let cache_failed = self
-                .local_data
-                .get()
-                .is_some_and(|local| local.cache.remove_by_connection(connection_id).is_err());
-            (removed, recent_removed, cache_failed)
-        };
-        let mut reply = self.with(|state| {
             state.connections.remote.forget_connection(connection_id);
             state.clear_inspected_remote_for_connection(connection_id);
             let token = state.tokens.issue(TokenOwner::ConnectionDelete);
             state.connections.deletes.insert(token);
+            Ok(token)
+        });
+        let delete_token = match raced {
+            Ok(token) => token,
+            Err(error) => {
+                let _ = connections.upsert(removed);
+                return Err(error);
+            }
+        };
+        let recent_removed = recent.remove_by_connection(connection_id);
+        let cache_failed = self
+            .local_data
+            .get()
+            .is_some_and(|local| local.cache.remove_by_connection(connection_id).is_err());
+        let mut reply = self.with(|state| {
             let mut reply = Reply {
                 http_tasks: Vec::new(),
                 effects: vec![Effect::KeychainDelete {
-                    token,
+                    token: delete_token,
                     account: removed.keychain_account,
                 }],
                 events: vec![Event::ConnectionsChanged],
@@ -305,45 +321,71 @@ impl Core {
         let Some((observed_epoch, mode, record)) = next else {
             return reply;
         };
-        let storage_ok = {
-            let _persist_guard = self.disk_persist_guard();
-            match mode {
-                PendingConnectionMode::Update => self.connections().is_some_and(|store| {
-                    store.is_complete()
-                        && store.get(&record.connection_id).as_ref() == Some(&record)
-                }),
-                PendingConnectionMode::Create => self
-                    .connections()
-                    .is_some_and(|store| store.upsert(record.clone()).is_ok()),
+        let _persist_guard = self.disk_persist_guard();
+        let still_current = self.with(|state| !state.access.stopped && state.epoch == observed_epoch);
+        if !still_current {
+            if mode == PendingConnectionMode::Create {
+                self.with(|state| {
+                    reply.effects.push(Effect::KeychainDelete {
+                        token: state.token(),
+                        account: record.keychain_account,
+                    });
+                });
             }
+            return reply;
+        }
+        let storage_ok = match mode {
+            PendingConnectionMode::Update => self.connections().is_some_and(|store| {
+                store.is_complete()
+                    && store.get(&record.connection_id).as_ref() == Some(&record)
+            }),
+            PendingConnectionMode::Create => self
+                .connections()
+                .is_some_and(|store| store.upsert(record.clone()).is_ok()),
         };
-        self.with(|state| match mode {
+        let rollback_create = self.with(|state| match mode {
             PendingConnectionMode::Update => {
+                if state.access.stopped || state.epoch != observed_epoch {
+                    return false;
+                }
                 if !storage_ok {
                     reply
                         .events
                         .push(Event::ConnectionFailed(RemoteError::Storage));
-                    return;
+                    return false;
                 }
-                self.finish_connection_update(state, record, &mut reply);
+                self.finish_connection_update(state, record.clone(), &mut reply);
+                false
             }
             PendingConnectionMode::Create => {
                 if !storage_ok {
                     reply.effects.push(Effect::KeychainDelete {
                         token: state.token(),
-                        account: record.keychain_account,
+                        account: record.keychain_account.clone(),
                     });
                     reply
                         .events
                         .push(Event::ConnectionFailed(RemoteError::Storage));
-                    return;
+                    return false;
                 }
                 if state.access.stopped || state.epoch != observed_epoch {
-                    return;
+                    return true;
                 }
-                self.finish_connection_create(state, record, &mut reply);
+                self.finish_connection_create(state, record.clone(), &mut reply);
+                false
             }
         });
+        if rollback_create {
+            if let Some(store) = self.connections() {
+                let _ = store.remove(&record.connection_id);
+            }
+            self.with(|state| {
+                reply.effects.push(Effect::KeychainDelete {
+                    token: state.token(),
+                    account: record.keychain_account,
+                });
+            });
+        }
         reply
     }
 

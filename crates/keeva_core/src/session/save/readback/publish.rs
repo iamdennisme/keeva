@@ -276,6 +276,8 @@ impl Core {
         let snapshot = model.as_ref().map(|_| state.token());
         let mut web_totp_receipt = None;
         let mut passkey_receipt = None;
+        let mut revoked_picker = None;
+        let mut revoked_totp = None;
         let is_import = matches!(save.operation, Operation::Import(_));
         let mut applied = false;
         if let Ok(live) = workspace::unlocked_mut(state, &save.session)
@@ -286,7 +288,12 @@ impl Core {
             && let Some((model, snapshot)) = model.zip(snapshot)
         {
             applied = true;
-            (web_totp_receipt, passkey_receipt) = Self::apply_published_model_to_live(
+            (
+                web_totp_receipt,
+                passkey_receipt,
+                revoked_picker,
+                revoked_totp,
+            ) = Self::apply_published_model_to_live(
                 live,
                 &save,
                 *model,
@@ -296,6 +303,22 @@ impl Core {
                 recent_saved,
                 reply,
             );
+        }
+        let mut revoked_refs = Vec::new();
+        if let Some(picker) = revoked_picker {
+            if let Some(token) = picker.receipt_token() {
+                state.tokens.remove(token);
+            }
+            revoked_refs.extend(picker.cleanup());
+        }
+        if let Some(setup) = revoked_totp {
+            if let Some(token) = setup.receipt_token() {
+                state.tokens.remove(token);
+            }
+            revoked_refs.extend(setup.cleanup());
+        }
+        if !revoked_refs.is_empty() {
+            self.release_access_refs(state, revoked_refs, reply);
         }
         let (pending_export, pending_vault_export, pending_import) =
             match workspace::unlocked_mut(state, &save.session) {
@@ -331,7 +354,7 @@ impl Core {
         save.finish_verified(state, reply);
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn apply_published_model_to_live(
         live: &mut super::super::super::Unlocked,
         save: &Pending,
@@ -344,13 +367,18 @@ impl Core {
     ) -> (
         Option<super::super::VerifiedWebTotpSave>,
         Option<super::super::VerifiedPasskeySave>,
+        Option<super::super::draft::attachment_picker::PendingPicker>,
+        Option<super::super::draft::totp_setup::PendingTotpSetup>,
     ) {
         let draft_origin = if matches!(save.operation, Operation::Draft { .. }) {
             live.drafts.save_origin()
         } else {
             None
         };
-        save.operation.complete(live, &save.original);
+        let revoked_picker = save
+            .operation
+            .complete(live, &save.original)
+            .or_else(|| live.draft_picker.take());
         let draft_outcome = resolve_draft_save_outcome(
             &save.operation,
             &save.session,
@@ -362,7 +390,7 @@ impl Core {
             save.operation
                 .event(&model.database, &save.session, draft_outcome.as_ref())
         else {
-            return (None, None);
+            return (None, None, revoked_picker, live.totp_setup.take());
         };
         let web_totp_receipt = if let Operation::WebTotpBind(operation) = &save.operation
             && let Event::WebTotpSaved { entry, group, .. } = &event
@@ -428,13 +456,18 @@ impl Core {
         }
         live.structure_command = None;
         live.settings_preview = None;
-        live.totp_setup = None;
+        let revoked_totp = live.totp_setup.take();
         reply.events.push(SessionEvent::Save(event));
         if !recent_saved {
             reply
                 .events
                 .push(SessionEvent::Save(Event::RecentSaveFailed));
         }
-        (web_totp_receipt, passkey_receipt)
+        (
+            web_totp_receipt,
+            passkey_receipt,
+            revoked_picker,
+            revoked_totp,
+        )
     }
 }

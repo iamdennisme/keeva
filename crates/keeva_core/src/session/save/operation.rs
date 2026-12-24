@@ -89,7 +89,12 @@ impl Operation {
         }
     }
 
-    pub(super) fn complete(&self, vault: &mut Unlocked, original: &FileVersion) {
+    pub(super) fn complete(
+        &self,
+        vault: &mut Unlocked,
+        original: &FileVersion,
+    ) -> Option<draft::attachment_picker::PendingPicker> {
+        let cleared_picker = vault.draft_picker.take();
         if let Self::Draft { revision, .. } = self {
             vault.drafts.complete_saved(
                 revision,
@@ -102,6 +107,7 @@ impl Operation {
         } else if let Self::Import(_) = self {
             vault.pending_import = None;
         }
+        cleared_picker
     }
 
     pub(super) fn event(

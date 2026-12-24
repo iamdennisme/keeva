@@ -444,19 +444,28 @@ impl Core {
         _now_ms: u64,
     ) -> Result<Reply, RemoteError> {
         let connection = self.validate_remote_source(&mut selection.source)?;
-        self.ensure_remote_connection_enabled(&connection)?;
-        self.with(|state| {
+        let before = self.access_view();
+        let mut reply = self.with(|state| {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
+            }
+            if connection.kind == ConnectionKind::Dropbox
+                && state.connections.dropbox_app_key.is_none()
+            {
+                return Err(RemoteError::DropboxNotConfigured);
             }
             if state.connection_credentials_busy(&connection.connection_id)
                 || !matches!(state.phase(), AccessPhase::Welcome | AccessPhase::Locked)
             {
                 return Err(RemoteError::Busy);
             }
-            Ok(())
+            Ok(self.begin_remote_open_locked(state, selection))
         })?;
-        Ok(self.begin_remote_open(selection))
+        self.autofill_session_changed(&mut reply);
+        if before != self.access_view() && reply.events.is_empty() {
+            reply.events.push(Event::AccessChanged);
+        }
+        Ok(reply)
     }
 
     pub(in crate::session) fn cache_authenticated_remote_raw(

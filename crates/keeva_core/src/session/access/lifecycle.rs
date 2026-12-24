@@ -151,6 +151,9 @@ impl Core {
 
     pub fn set_quick_unlock(&self, id: &str, enabled: bool, _now_ms: u64) -> Reply {
         self.track_access(|| {
+            if !enabled {
+                return self.disable_enrollment(id);
+            }
             self.with(|s| {
                 let mut reply = Reply::default();
                 if s.access.stopped {
@@ -162,17 +165,13 @@ impl Core {
                 if v.id != id {
                     return reply;
                 }
-                if enabled {
-                    if s.access.biometric.is_none() || v.identity.is_none() {
-                        reply.events.push(Event::QuickUnlockEnableFailed(
-                            QuickUnlockError::NotAvailable,
-                        ));
-                        return reply;
-                    }
-                    self.begin_enrollment(s, &v, &mut reply);
-                } else {
-                    self.disable_enrollment(s, &v, &mut reply);
+                if s.access.biometric.is_none() || v.identity.is_none() {
+                    reply.events.push(Event::QuickUnlockEnableFailed(
+                        QuickUnlockError::NotAvailable,
+                    ));
+                    return reply;
                 }
+                self.begin_enrollment(s, &v, &mut reply);
                 reply
             })
         })
@@ -180,23 +179,23 @@ impl Core {
 }
 
 impl Core {
-    pub(in crate::session) fn begin_remote_open(&self, selection: SourceSelection) -> Reply {
-        self.track_access(|| {
-            self.with(|state| {
-                let mut reply = Reply::default();
-                state.access.issue = None;
-                self.leave_offline_selection(state);
-                let job = Job::new(
-                    state.epoch,
-                    self.diagnostics.next_op_id(),
-                    None,
-                    None,
-                    Task::Inspect(Inspect::Open),
-                );
-                state.begin(self, job, selection, &mut reply);
-                reply
-            })
-        })
+    pub(in crate::session) fn begin_remote_open_locked(
+        &self,
+        state: &mut State,
+        selection: SourceSelection,
+    ) -> Reply {
+        let mut reply = Reply::default();
+        state.access.issue = None;
+        self.leave_offline_selection(state);
+        let job = Job::new(
+            state.epoch,
+            self.diagnostics.next_op_id(),
+            None,
+            None,
+            Task::Inspect(Inspect::Open),
+        );
+        state.begin(self, job, selection, &mut reply);
+        reply
     }
 
     pub(in crate::session) fn leave_offline_selection(&self, state: &mut State) {

@@ -312,6 +312,23 @@ pub(crate) fn source_read_from_cached(
     })
 }
 
+fn dropbox_api_arg_header(value: &serde_json::Value) -> Result<Zeroizing<String>, RemoteError> {
+    let raw = Zeroizing::new(serde_json::to_string(value).map_err(|_| RemoteError::InvalidResponse)?);
+    let mut out = Zeroizing::new(String::with_capacity(raw.len()));
+    for ch in raw.chars() {
+        if (ch as u32) < 0x7f {
+            out.push(ch);
+        } else {
+            let mut buf = [0u16; 2];
+            for unit in ch.encode_utf16(&mut buf) {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{unit:04x}");
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn download_request(
     connection: &ConnectionRecord,
     secret: &DropboxSecret,
@@ -336,7 +353,7 @@ pub(crate) fn download_request(
         .retain(|header| header.name != "Content-Type");
     request.headers.push(HttpHeader {
         name: "Dropbox-API-Arg".into(),
-        value: Zeroizing::new(serde_json::json!({"path":file_id}).to_string()),
+        value: dropbox_api_arg_header(&serde_json::json!({"path":file_id}))?,
     });
     Ok(request)
 }
@@ -439,15 +456,12 @@ pub(crate) fn upload_request(
     }
     request.headers.push(HttpHeader {
         name: "Dropbox-API-Arg".into(),
-        value: Zeroizing::new(
-            serde_json::json!({
-                "path": file_id,
-                "mode": {".tag": "update", "update": version.0},
-                "autorename": false,
-                "strict_conflict": true,
-            })
-            .to_string(),
-        ),
+        value: dropbox_api_arg_header(&serde_json::json!({
+            "path": file_id,
+            "mode": {".tag": "update", "update": version.0},
+            "autorename": false,
+            "strict_conflict": true,
+        }))?,
     });
     Ok(request)
 }
@@ -486,15 +500,12 @@ pub(crate) fn upload_create_request(
     }
     request.headers.push(HttpHeader {
         name: "Dropbox-API-Arg".into(),
-        value: Zeroizing::new(
-            serde_json::json!({
-                "path": path,
-                "mode": "add",
-                "autorename": false,
-                "strict_conflict": true,
-            })
-            .to_string(),
-        ),
+        value: dropbox_api_arg_header(&serde_json::json!({
+            "path": path,
+            "mode": "add",
+            "autorename": false,
+            "strict_conflict": true,
+        }))?,
     });
     Ok(request)
 }

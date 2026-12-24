@@ -162,6 +162,21 @@ enum Phase {
 }
 
 impl PendingTotpSetup {
+    #[cfg(test)]
+    pub(super) fn for_test_reading(state: &mut State, token: Token, reference: String) -> Self {
+        Self {
+            id: state.token(),
+            token,
+            epoch: state.epoch,
+            snapshot: state.unlocked.as_ref().unwrap().snapshot,
+            target: SetupTarget::NewEntry {
+                session: state.unlocked.as_ref().unwrap().workspace.clone(),
+            },
+            source: TotpSetupSource::PickImage,
+            phase: Phase::ReadingFile { reference },
+        }
+    }
+
     pub(super) fn has_reading_reference(&self) -> bool {
         matches!(self.phase, Phase::ReadingFile { .. })
     }

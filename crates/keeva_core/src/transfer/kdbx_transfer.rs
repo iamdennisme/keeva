@@ -166,10 +166,13 @@ fn convert_kdbx_entry(entry: &EntryRef<'_>) -> ImportedEntry {
             .map(|v| v.get().clone())
             .unwrap_or_default(),
     );
-    let totp = entry
-        .fields
-        .get(fields::OTP)
-        .and_then(|v| (!v.get().is_empty()).then(|| Zeroizing::new(v.get().clone())));
+    let totp = entry.fields.get(fields::OTP).and_then(|v| {
+        let raw = v.get().trim();
+        (!raw.is_empty()).then(|| {
+            crate::totp::prepare_configuration(raw)
+                .unwrap_or_else(|| Zeroizing::new(raw.to_owned()))
+        })
+    });
 
     let mut custom_fields: Vec<ImportedField> = entry
         .fields
@@ -415,7 +418,9 @@ fn insert_group_contents(
         if let Some(totp) = &item.totp
             && !totp.is_empty()
         {
-            entry.set_protected(fields::OTP, totp.as_str());
+            let normalized = crate::totp::prepare_configuration(totp.as_str())
+                .unwrap_or_else(|| totp.clone());
+            entry.set_protected(fields::OTP, normalized.as_str());
         }
         entry.tags = item
             .tags

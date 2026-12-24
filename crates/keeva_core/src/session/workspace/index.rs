@@ -1,7 +1,7 @@
 //! Per-snapshot browse index for unlocked workspaces.
 use super::{
     EntryGlyphKind, Library, Order, Page, Query, RemoveMenuKind, Row, Scope, WriteRestriction,
-    tag_id, title_key, trash_groups,
+    title_key, trash_groups,
 };
 use crate::session::{OpenError, Unlocked};
 use crate::template::Template;
@@ -546,24 +546,19 @@ impl BrowseIndex {
             .count() as u32
     }
 
-    pub(super) fn scope_for_storage(
-        &self,
-        library: &str,
-        scope: Scope,
-    ) -> Result<(Scope, bool), OpenError> {
+    pub(super) fn validate_scope(&self, scope: &Scope) -> Result<bool, OpenError> {
         match scope {
             Scope::Tag(tag) => {
-                if self.tags.binary_search(&tag).is_err() {
+                if self.tags.binary_search(tag).is_err() {
                     return Err(OpenError::NoSuchItem);
                 }
-                Ok((Scope::Tag(tag_id(library, &tag)), false))
+                Ok(false)
             }
-            Scope::Group(ref id) => {
+            Scope::Group(id) => {
                 let idx = self.group_idx_by_str(id)?;
-                let recycled_group = self.groups[idx].in_trash;
-                Ok((scope, recycled_group))
+                Ok(self.groups[idx].in_trash)
             }
-            other => Ok((other, false)),
+            _ => Ok(false),
         }
     }
 
