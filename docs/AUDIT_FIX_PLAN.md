@@ -47,7 +47,7 @@ flowchart TD
 - [x] **F6** (Wave 2, parallel): Rust Core Correctness, Off-Lock TOCTOU Races, Lock-Hold I/O & Settings Resilience
   - Scope: `crates/keeva_core/src/{remote/dropbox*,transfer/**,settings.rs,recent.rs,autofill/registration.rs,session.rs,session/**}`, `crates/keeva_core/tests/**`
   - Gate: `cargo test --locked -p keeva_core && cargo clippy --locked -p keeva_core --all-targets -- -D warnings`
-- [ ] **F7** (Wave 3, serial): Facade FRB API Cleanup, Dead API Deletion & Blocking Sync Offload
+- [x] **F7** (Wave 3, serial): Facade FRB API Cleanup, Dead API Deletion & Blocking Sync Offload
   - Scope: `crates/keeva_facade/src/api/**`, `crates/keeva_facade/src/runtime/{mod.rs,ui_hub.rs}`, `crates/keeva_facade/src/frb_generated.*`, `app/lib/src/rust/**`, minimal caller updates
   - Gate: `make check-rust && cargo test --locked -p keeva_facade && (cd app && flutter analyze && flutter test test/effect_host_test.dart test/workspace_library_credentials_test.dart)`
 - [ ] **F8** (Wave 4, parallel): Flutter Concurrency, Lifecycle, Domain-Routing, Perf & Boundary Fixes
