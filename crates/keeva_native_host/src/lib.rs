@@ -39,11 +39,11 @@ pub unsafe extern "C" fn keeva_native_host_run_macos(
 pub extern "C" fn keeva_native_host_main() -> std::ffi::c_int {
     #[cfg(target_os = "linux")]
     {
-        return linux::run_helper();
+        linux::run_helper()
     }
     #[cfg(target_os = "windows")]
     {
-        return windows::run_helper();
+        windows::run_helper()
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {

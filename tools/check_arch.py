@@ -796,7 +796,11 @@ def check_source(relative, raw):
                 continue
             report(match.start(), '禁止在 tools/tests/ 中使用 unittest.skip* / expectedFailure / self.skipTest 跳过测试；请直接修复或删除失效用例')
 
-    if relative.startswith(('crates/keeva_core/src/', 'crates/keeva_facade/src/')) and relative.endswith('.rs'):
+    if (
+        relative.startswith(('crates/keeva_core/src/', 'crates/keeva_facade/src/'))
+        and relative.endswith('.rs')
+        and ('danger_accept_invalid_' in raw or 'dangerous' in raw)
+    ):
         for match in re.finditer(
             r'\bdanger_accept_invalid_(?:certs|hostnames)\s*\(|\.\s*dangerous\s*\(',
             _production_rust(raw),
@@ -1001,11 +1005,11 @@ def check_frb_api(root=ROOT):
         if drel.startswith('app/lib/src/rust/'):
             continue
         dart_chunks.append(mask(dp.read_text(encoding='utf-8')))
-    dart_corpus = '\n'.join(dart_chunks)
+    dart_idents = set(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', '\n'.join(dart_chunks)))
 
     for rel, line, fn_name, is_sync in frb_fns:
         camel = _snake_to_camel(fn_name)
-        if not re.search(rf'\b{re.escape(camel)}\b', dart_corpus):
+        if camel not in dart_idents:
             problems.append(
                 f'{rel}:{line}: FRB 导出函数 {fn_name}（Dart: {camel}）在 app/lib/ 中无任何调用方；请移除死接口或补充调用',
             )
@@ -1318,7 +1322,7 @@ def check_vendor_patch(root=ROOT):
 def check_repository_files(root=ROOT):
     """Check filenames without reading secrets, vaults, or generated artifacts."""
     excluded = {
-        '.git', 'target', 'build', '.dart_tool', 'node_modules', 'Pods',
+        '.git', '.worktrees', '.wrangler', 'target', 'build', '.dart_tool', 'node_modules', 'Pods',
         '.symlinks', 'ephemeral', '__pycache__', '.gradle', '.fenv', '.idea', '.swiftpm', 'pkg',
     }
     scripts = {'.py', '.sh', '.js', '.mjs', '.cjs', '.ts', '.rs', '.dart'}
@@ -1326,10 +1330,11 @@ def check_repository_files(root=ROOT):
     for folder, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(name for name in dirs if name not in excluded)
         for name in sorted(files):
-            rel = (Path(folder) / name).relative_to(root).as_posix()
             if name == '.DS_Store':
+                rel = (Path(folder) / name).relative_to(root).as_posix()
                 problems.append(f'{rel}:1: 仓库禁止 .DS_Store 本机缓存；请删除该文件')
             elif name.startswith('verify_') and Path(name).suffix in scripts:
+                rel = (Path(folder) / name).relative_to(root).as_posix()
                 problems.append(f'{rel}:1: 禁止一次性 verify_* 探针脚本；将契约断言纳入现有门禁的回归测试')
     return problems
 
