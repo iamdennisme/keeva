@@ -25,7 +25,7 @@ add_executable(keeva_linux_tests
 )
 
 target_compile_features(keeva_linux_tests PUBLIC cxx_std_17)
-target_compile_options(keeva_linux_tests PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter)
+target_compile_options(keeva_linux_tests PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -O3)
 target_include_directories(keeva_linux_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/../runner"
 )

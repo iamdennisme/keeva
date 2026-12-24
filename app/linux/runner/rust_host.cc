@@ -746,6 +746,20 @@ void RustHost::PostToMain(std::function<void()> fn) {
   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, RunIdleTask, task, DestroyIdleTask);
 }
 
+void RustHost::PostToMainAsync(std::function<void()> fn) {
+  if (!fn) {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->alive) {
+      return;
+    }
+  }
+  auto* task = new IdleTask{state_, std::move(fn)};
+  g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, RunIdleTask, task, DestroyIdleTask);
+}
+
 bool RustHost::PostToMainAndWait(std::function<void()> fn) {
   if (!fn) {
     return false;
@@ -1381,7 +1395,7 @@ void RustHost::CbSetStatusItem(void* user_data, const char* status_item_json) {
   if (self == nullptr) return;
   const bool is_null = (status_item_json == nullptr);
   auto json = is_null ? std::string() : std::string(status_item_json);
-  self->PostToMain([self, is_null, json = std::move(json)]() {
+  self->PostToMainAsync([self, is_null, json = std::move(json)]() {
     if (self->services_.tray == nullptr) {
       return;
     }

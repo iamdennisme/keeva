@@ -242,8 +242,17 @@ void TestDropHandlesAndUrlValidation(const TempDir& dir) {
   CHECK(IsSafeExternalUrl("HTTP://EXAMPLE.INVALID/a?b=c#d"));
   CHECK(IsSafeExternalUrl("https://[::1]:443/path"));
   CHECK(IsSafeExternalUrl("https://example.invalid/@user?to=a@b"));
+  CHECK(IsSafeExternalUrl("https://example.invalid:1/"));
+  CHECK(IsSafeExternalUrl("https://example.invalid:65535/"));
+  std::string max_len_url = "https://example.invalid/";
+  max_len_url.append(16 * 1024 - 24, 'a');
+  CHECK(max_len_url.size() == size_t{16 * 1024});
+  CHECK(IsSafeExternalUrl(max_len_url));
+  CHECK(!IsSafeExternalUrl(max_len_url + "a"));
 
   CHECK(!IsSafeExternalUrl(""));
+  CHECK(!IsSafeExternalUrl("https://"));
+  CHECK(!IsSafeExternalUrl("http://"));
   CHECK(!IsSafeExternalUrl("file:///C:/Windows/System32/calc.exe"));
   CHECK(!IsSafeExternalUrl("javascript:alert(1)"));
   CHECK(!IsSafeExternalUrl("data:text/html,hi"));
@@ -259,7 +268,12 @@ void TestDropHandlesAndUrlValidation(const TempDir& dir) {
   CHECK(!IsSafeExternalUrl("https://example.invalid\\other.invalid"));
   CHECK(!IsSafeExternalUrl("https://example.invalid/a\\b"));
   CHECK(!IsSafeExternalUrl("https://example.invalid:0/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:00/"));
   CHECK(!IsSafeExternalUrl("https://example.invalid:65536/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:1:2/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]:0/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]:65536/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]extra/"));
   CHECK(!IsSafeExternalUrl("https://example.invalid:abc/"));
   std::string url_with_nul = "https://example.invalid/";
   url_with_nul.push_back('\0');
@@ -274,7 +288,11 @@ void TestDropHandlesAndUrlValidation(const TempDir& dir) {
   CHECK(!OpenHttpOrHttpsUrl("javascript:alert(1)"));
   CHECK(!OpenHttpOrHttpsUrl("https://example.com\n"));
   CHECK(!OpenHttpOrHttpsUrl("https://user@example.invalid/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://user:pass@example.invalid/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid:0/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid:65536/"));
   CHECK(!OpenHttpOrHttpsUrl("https://example.invalid\\other.invalid"));
+  CHECK(!OpenHttpOrHttpsUrl(oversized_url));
   CHECK(!OpenHttpOrHttpsUrl(url_with_nul));
 }
 

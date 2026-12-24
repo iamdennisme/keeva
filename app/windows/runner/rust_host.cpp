@@ -732,10 +732,9 @@ void RustHost::Unload() {
   load_window_bounds_fn_ = nullptr;
   save_window_bounds_fn_ = nullptr;
   complete_op_fn_ = nullptr;
-  if (module_ != nullptr) {
-    ::FreeLibrary(module_);
-    module_ = nullptr;
-  }
+  // Intentionally retain keeva_facade.dll until process exit (matching Linux skipping dlclose);
+  // unloading a Rust cdylib can crash TLS destructors or background runtime state.
+  module_ = nullptr;
 }
 
 bool RustHost::Init(const KeevaPlatformVTable& vtable, const std::string& support_dir,

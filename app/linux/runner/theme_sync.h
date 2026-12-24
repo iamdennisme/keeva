@@ -62,6 +62,10 @@ class LinuxThemeSync {
   gulong first_frame_handler_id_ = 0;
   gulong gtk_notify_handler_id_ = 0;
   gulong gsettings_handler_id_ = 0;
+  bool has_color_scheme_key_ = false;
+  bool has_gtk_theme_key_ = false;
+  bool has_text_scaling_factor_key_ = false;
+  bool has_clock_format_key_ = false;
 };
 
 }  // namespace keeva::linux_host

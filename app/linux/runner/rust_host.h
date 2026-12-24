@@ -112,6 +112,7 @@ class RustHost {
   KeevaPlatformVTable BuildVTable();
   bool IsMainThread() const;
   void PostToMain(std::function<void()> fn);
+  void PostToMainAsync(std::function<void()> fn);
   bool PostToMainAndWait(std::function<void()> fn);
   void RunAsync(std::function<void()> task);
   void CompleteEmpty(uint64_t op_id, uint32_t status, const char* sys_domain = nullptr, int32_t sys_code = 0);

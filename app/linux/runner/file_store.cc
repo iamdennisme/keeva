@@ -802,7 +802,7 @@ bool IsValidHttpOrHttpsUrl(std::string_view url) {
     return false;
   }
   for (unsigned char ch : url) {
-    if (ch <= 0x20 || ch == 0x7F) {
+    if (ch <= 0x20 || ch == 0x7F || ch == '\\') {
       return false;
     }
   }
@@ -821,6 +821,22 @@ bool IsValidHttpOrHttpsUrl(std::string_view url) {
     }
     return true;
   };
+  auto is_valid_port = [](std::string_view port) {
+    if (port.empty()) {
+      return true;
+    }
+    uint32_t value = 0;
+    for (unsigned char ch : port) {
+      if (ch < '0' || ch > '9') {
+        return false;
+      }
+      value = value * 10 + static_cast<uint32_t>(ch - '0');
+      if (value > 65535) {
+        return false;
+      }
+    }
+    return value >= 1;
+  };
   size_t scheme_len = 0;
   if (has_prefix("http://")) {
     scheme_len = 7;
@@ -833,24 +849,18 @@ bool IsValidHttpOrHttpsUrl(std::string_view url) {
   const size_t auth_end = rest.find_first_of("/?#");
   const std::string_view authority =
       auth_end == std::string_view::npos ? rest : rest.substr(0, auth_end);
-  if (authority.empty() || authority.find('\\') != std::string_view::npos) {
-    return false;
-  }
-  const size_t at = authority.rfind('@');
-  const std::string_view hostport =
-      at == std::string_view::npos ? authority : authority.substr(at + 1);
-  if (hostport.empty()) {
+  if (authority.empty() || authority.find('@') != std::string_view::npos) {
     return false;
   }
   std::string_view host;
   std::string_view port;
-  if (hostport.front() == '[') {
-    const size_t close = hostport.find(']');
+  if (authority.front() == '[') {
+    const size_t close = authority.find(']');
     if (close == std::string_view::npos) {
       return false;
     }
-    host = hostport.substr(1, close - 1);
-    const std::string_view after = hostport.substr(close + 1);
+    host = authority.substr(1, close - 1);
+    const std::string_view after = authority.substr(close + 1);
     if (!after.empty()) {
       if (after.front() != ':') {
         return false;
@@ -858,26 +868,18 @@ bool IsValidHttpOrHttpsUrl(std::string_view url) {
       port = after.substr(1);
     }
   } else {
-    const size_t colon = hostport.find(':');
+    const size_t colon = authority.find(':');
     if (colon == std::string_view::npos) {
-      host = hostport;
+      host = authority;
     } else {
-      if (hostport.find(':', colon + 1) != std::string_view::npos) {
-        return false;
-      }
-      host = hostport.substr(0, colon);
-      port = hostport.substr(colon + 1);
+      host = authority.substr(0, colon);
+      port = authority.substr(colon + 1);
     }
   }
   if (host.empty()) {
     return false;
   }
-  for (unsigned char ch : port) {
-    if (ch < '0' || ch > '9') {
-      return false;
-    }
-  }
-  return true;
+  return is_valid_port(port);
 }
 
 bool OpenHttpOrHttpsUrl(std::string_view url) {

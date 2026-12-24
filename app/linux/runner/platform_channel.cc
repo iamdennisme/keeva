@@ -307,15 +307,22 @@ void PlatformChannel::InvokeRequestClose(
 
 void PlatformChannel::BeginWindowDrain(
     const std::string& window_id, std::function<void()> finish) {
-  CancelWindowDrain(/*remove_timer=*/true);
   if (methods_ == nullptr) {
     if (finish) finish();
+    return;
+  }
+  if (pending_drain_.has_value()) {
+    if (finish) {
+      pending_drain_->completions.push_back(std::move(finish));
+    }
     return;
   }
   auto settled = std::make_shared<bool>(false);
   WindowDrain drain;
   drain.settled = settled;
-  drain.complete = std::move(finish);
+  if (finish) {
+    drain.completions.push_back(std::move(finish));
+  }
   auto* timer_ctx = new WindowDrainTimerContext{callback_state_, this, settled};
   drain.timer_id = g_timeout_add_full(
       G_PRIORITY_DEFAULT, kDrainTimeoutMs, OnWindowDrainTimeout, timer_ctx, DestroyWindowDrainTimer);
@@ -344,8 +351,14 @@ void PlatformChannel::CancelWindowDrain(bool remove_timer) {
   if (drain.settled) {
     *drain.settled = true;
   }
-  if (drain.complete) {
-    drain.complete();
+  auto state = callback_state_;
+  for (auto& complete : drain.completions) {
+    if (!IsCallbackAlive(state)) {
+      break;
+    }
+    if (complete) {
+      complete();
+    }
   }
 }
 

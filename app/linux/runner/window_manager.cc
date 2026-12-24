@@ -70,6 +70,14 @@ void WindowManager::CompleteTermination() {
     return;
   }
   termination_draining_ = true;
+  if (main_channel_ != nullptr) {
+    main_channel_->BeginWindowDrain("main", [this]() {
+      if (main_host_ != nullptr) {
+        main_host_->CompleteApprovedClose();
+      }
+    });
+    return;
+  }
   if (main_host_ != nullptr) {
     main_host_->CompleteApprovedClose();
   }

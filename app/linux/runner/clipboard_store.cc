@@ -53,7 +53,24 @@ std::pair<int, int> FitWithinEdge(int width, int height, int64_t max_edge_px) {
 struct PngWriteState {
   std::vector<uint8_t>* out = nullptr;
   int64_t max_bytes = 0;
-  volatile bool* overflow = nullptr;
+  bool* overflow = nullptr;
+};
+
+struct PngEncodeContext {
+  const uint8_t* pixels = nullptr;
+  int width = 0;
+  int height = 0;
+  int stride_bytes = 0;
+  int channels = 0;
+  bool has_alpha = false;
+  bool grayscale = false;
+  int64_t max_bytes = 0;
+  bool overflow = false;
+  std::vector<uint8_t> out;
+  std::vector<uint8_t> gray_row;
+  PngWriteState write_state;
+  png_structp png_ptr = nullptr;
+  png_infop info_ptr = nullptr;
 };
 
 void PngWriteCallback(png_structp png_ptr, png_bytep data, png_size_t length) {
@@ -77,6 +94,55 @@ void PngErrorCallback(png_structp png_ptr, png_const_charp) {
 }
 
 void PngWarningCallback(png_structp, png_const_charp) {}
+
+void WritePngRows(PngEncodeContext* ctx) {
+  png_set_write_fn(ctx->png_ptr, &ctx->write_state, PngWriteCallback, PngFlushCallback);
+  const int color_type = ctx->grayscale
+                             ? PNG_COLOR_TYPE_GRAY
+                             : (ctx->has_alpha ? PNG_COLOR_TYPE_RGB_ALPHA : PNG_COLOR_TYPE_RGB);
+  png_set_IHDR(
+      ctx->png_ptr,
+      ctx->info_ptr,
+      static_cast<png_uint_32>(ctx->width),
+      static_cast<png_uint_32>(ctx->height),
+      8,
+      color_type,
+      PNG_INTERLACE_NONE,
+      PNG_COMPRESSION_TYPE_DEFAULT,
+      PNG_FILTER_TYPE_DEFAULT);
+  png_write_info(ctx->png_ptr, ctx->info_ptr);
+
+  if (ctx->grayscale) {
+    ctx->gray_row.resize(static_cast<size_t>(ctx->width));
+    for (int y = 0; y < ctx->height; ++y) {
+      const uint8_t* src =
+          ctx->pixels + static_cast<size_t>(y) * static_cast<size_t>(ctx->stride_bytes);
+      for (int x = 0; x < ctx->width; ++x) {
+        const uint8_t r = src[x * ctx->channels];
+        const uint8_t g = src[x * ctx->channels + 1];
+        const uint8_t b = src[x * ctx->channels + 2];
+        ctx->gray_row[static_cast<size_t>(x)] =
+            static_cast<uint8_t>((77 * r + 150 * g + 29 * b) >> 8);
+      }
+      png_write_row(ctx->png_ptr, ctx->gray_row.data());
+    }
+  } else {
+    for (int y = 0; y < ctx->height; ++y) {
+      const uint8_t* row =
+          ctx->pixels + static_cast<size_t>(y) * static_cast<size_t>(ctx->stride_bytes);
+      png_write_row(ctx->png_ptr, const_cast<png_bytep>(row));
+    }
+  }
+  png_write_end(ctx->png_ptr, ctx->info_ptr);
+}
+
+bool RunPngEncodeSetjmp(PngEncodeContext* ctx) {
+  if (setjmp(png_jmpbuf(ctx->png_ptr)) != 0) {
+    return false;
+  }
+  WritePngRows(ctx);
+  return true;
+}
 
 void OnClipboardGet(
     GtkClipboard*,
@@ -483,65 +549,38 @@ FileResult<std::vector<uint8_t>> EncodeBoundedPng(
   if (std::max(width, height) > max_edge_px) {
     return FileResult<std::vector<uint8_t>>::Err("tooLarge");
   }
-  const int channels = has_alpha ? 4 : 3;
-  std::vector<uint8_t> out;
-  volatile bool overflow = false;
-  PngWriteState state{&out, max_bytes, &overflow};
+  auto ctx = std::make_unique<PngEncodeContext>();
+  ctx->pixels = pixels;
+  ctx->width = width;
+  ctx->height = height;
+  ctx->stride_bytes = stride_bytes;
+  ctx->channels = has_alpha ? 4 : 3;
+  ctx->has_alpha = has_alpha;
+  ctx->grayscale = grayscale;
+  ctx->max_bytes = max_bytes;
+  ctx->write_state = PngWriteState{&ctx->out, max_bytes, &ctx->overflow};
 
-  png_structp png_ptr = png_create_write_struct(
+  ctx->png_ptr = png_create_write_struct(
       PNG_LIBPNG_VER_STRING, nullptr, PngErrorCallback, PngWarningCallback);
-  if (png_ptr == nullptr) {
+  if (ctx->png_ptr == nullptr) {
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
-  png_infop info_ptr = png_create_info_struct(png_ptr);
-  if (info_ptr == nullptr) {
-    png_destroy_write_struct(&png_ptr, nullptr);
+  ctx->info_ptr = png_create_info_struct(ctx->png_ptr);
+  if (ctx->info_ptr == nullptr) {
+    png_destroy_write_struct(&ctx->png_ptr, nullptr);
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
-  std::vector<uint8_t> gray_row;
-  if (setjmp(png_jmpbuf(png_ptr))) {
-    SecureWipe(gray_row);
-    SecureWipe(out);
-    png_destroy_write_struct(&png_ptr, &info_ptr);
-    return FileResult<std::vector<uint8_t>>::Err(overflow ? "tooLarge" : "failed");
-  }
 
-  png_set_write_fn(png_ptr, &state, PngWriteCallback, PngFlushCallback);
-  const int color_type = grayscale
-                             ? PNG_COLOR_TYPE_GRAY
-                             : (has_alpha ? PNG_COLOR_TYPE_RGB_ALPHA : PNG_COLOR_TYPE_RGB);
-  png_set_IHDR(
-      png_ptr, info_ptr, static_cast<png_uint_32>(width), static_cast<png_uint_32>(height),
-      8, color_type, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
-  png_write_info(png_ptr, info_ptr);
-
-  if (grayscale) {
-    gray_row.resize(static_cast<size_t>(width));
-    for (int y = 0; y < height; ++y) {
-      const uint8_t* src = pixels + static_cast<size_t>(y) * static_cast<size_t>(stride_bytes);
-      for (int x = 0; x < width; ++x) {
-        const uint8_t r = src[x * channels];
-        const uint8_t g = src[x * channels + 1];
-        const uint8_t b = src[x * channels + 2];
-        gray_row[static_cast<size_t>(x)] =
-            static_cast<uint8_t>((77 * r + 150 * g + 29 * b) >> 8);
-      }
-      png_write_row(png_ptr, gray_row.data());
-    }
-    SecureWipe(gray_row);
-  } else {
-    for (int y = 0; y < height; ++y) {
-      const uint8_t* row = pixels + static_cast<size_t>(y) * static_cast<size_t>(stride_bytes);
-      png_write_row(png_ptr, const_cast<png_bytep>(row));
-    }
+  const bool ok = RunPngEncodeSetjmp(ctx.get());
+  SecureWipe(ctx->gray_row);
+  png_destroy_write_struct(&ctx->png_ptr, &ctx->info_ptr);
+  if (!ok || ctx->overflow || static_cast<int64_t>(ctx->out.size()) > max_bytes) {
+    const bool too_large =
+        ctx->overflow || (ok && static_cast<int64_t>(ctx->out.size()) > max_bytes);
+    SecureWipe(ctx->out);
+    return FileResult<std::vector<uint8_t>>::Err(too_large ? "tooLarge" : "failed");
   }
-  png_write_end(png_ptr, info_ptr);
-  png_destroy_write_struct(&png_ptr, &info_ptr);
-  if (overflow || static_cast<int64_t>(out.size()) > max_bytes) {
-    SecureWipe(out);
-    return FileResult<std::vector<uint8_t>>::Err("tooLarge");
-  }
-  return FileResult<std::vector<uint8_t>>::Ok(std::move(out));
+  return FileResult<std::vector<uint8_t>>::Ok(std::move(ctx->out));
 }
 
 FileResult<std::vector<uint8_t>> ProcessClipboardImageBytes(

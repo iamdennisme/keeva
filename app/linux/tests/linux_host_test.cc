@@ -375,7 +375,24 @@ void TestWebAuthAndTray() {
   CHECK(IsValidHttpOrHttpsUrl("http://example.com:8080/path?q=1#frag"));
   CHECK(IsValidHttpOrHttpsUrl("HTTPS://EXAMPLE.COM/login"));
   CHECK(IsValidHttpOrHttpsUrl("http://[::1]:8080/api"));
-  CHECK(IsValidHttpOrHttpsUrl("https://user:pass@example.com/path"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.invalid/@user?next=a@b#sec"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com:1/path"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com:65535/path"));
+  std::string max_len_url = "https://example.invalid/";
+  max_len_url.append(16 * 1024 - 24, 'a');
+  CHECK(max_len_url.size() == size_t{16 * 1024});
+  CHECK(IsValidHttpOrHttpsUrl(max_len_url));
+  CHECK(!IsValidHttpOrHttpsUrl(max_len_url + "a"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user:pass@example.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@example.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com/a\\b"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:0/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:00/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:65536/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]:0/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]:65536/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]extra/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:1:2/path"));
   CHECK(!IsValidHttpOrHttpsUrl(""));
   CHECK(!IsValidHttpOrHttpsUrl("file:///etc/passwd"));
   CHECK(!IsValidHttpOrHttpsUrl("javascript:alert(1)"));
@@ -429,6 +446,9 @@ void TestWebAuthAndTray() {
   CHECK(!pres.IsValid());
   // Calling IsAppIndicatorAvailable must not crash regardless of desktop environment.
   (void)TrayIconController::IsAppIndicatorAvailable();
+  TrayIconController tray;
+  CHECK(tray.SetPresentation(std::nullopt));
+  tray.Remove();
 }
 
 void TestChromeGeometryAndThemePolicy() {

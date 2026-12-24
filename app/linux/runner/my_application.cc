@@ -834,17 +834,20 @@ static void my_application_dispose(GObject* object) {
     delete self->platform_channel;
     self->platform_channel = nullptr;
   }
+  if (self->host != nullptr) {
+    self->host->SetHandles(nullptr, nullptr, nullptr);
+  }
+  release_app_hold(self);
+  self->main_window = nullptr;
+  g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
   if (self->services != nullptr) {
     self->services->rust_host.Shutdown();
     delete self->services;
     self->services = nullptr;
   }
-  release_app_hold(self);
   delete self->host;
   self->host = nullptr;
-  self->main_window = nullptr;
-  g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
-  G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
 static void my_application_class_init(MyApplicationClass* klass) {

@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "window_chrome_geometry.h"
 
@@ -101,7 +102,7 @@ class PlatformChannel {
   struct WindowDrain {
     guint timer_id = 0;
     std::shared_ptr<bool> settled;
-    std::function<void()> complete;
+    std::vector<std::function<void()>> completions;
   };
   std::optional<WindowDrain> pending_drain_;
 };

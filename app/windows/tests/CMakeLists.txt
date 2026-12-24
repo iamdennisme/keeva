@@ -49,7 +49,6 @@ target_link_libraries(keeva_windows_tests PRIVATE
   "shlwapi.lib"
   "uuid.lib"
   "windowscodecs.lib"
-  "wintrust.lib"
 )
 
 add_test(NAME keeva_windows_tests COMMAND keeva_windows_tests)

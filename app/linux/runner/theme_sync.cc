@@ -67,9 +67,18 @@ void LinuxThemeSync::Start(FlBinaryMessenger* messenger, FlView* view) {
   cancellable_ = g_cancellable_new();
   g_bus_get(G_BUS_TYPE_SESSION, cancellable_, OnSessionBusReady, new AsyncCallContext{state_});
 
+  has_color_scheme_key_ = false;
+  has_gtk_theme_key_ = false;
+  has_text_scaling_factor_key_ = false;
+  has_clock_format_key_ = false;
   if (GSettingsSchemaSource* source = g_settings_schema_source_get_default()) {
     GSettingsSchema* schema = g_settings_schema_source_lookup(source, kInterfaceSchema, TRUE);
     if (schema != nullptr) {
+      has_color_scheme_key_ = g_settings_schema_has_key(schema, kColorSchemeKey) == TRUE;
+      has_gtk_theme_key_ = g_settings_schema_has_key(schema, "gtk-theme") == TRUE;
+      has_text_scaling_factor_key_ =
+          g_settings_schema_has_key(schema, "text-scaling-factor") == TRUE;
+      has_clock_format_key_ = g_settings_schema_has_key(schema, "clock-format") == TRUE;
       interface_settings_ = g_settings_new_full(schema, nullptr, nullptr);
       g_settings_schema_unref(schema);
       if (interface_settings_ != nullptr) {
@@ -136,6 +145,10 @@ void LinuxThemeSync::Stop() {
     g_object_unref(interface_settings_);
     interface_settings_ = nullptr;
   }
+  has_color_scheme_key_ = false;
+  has_gtk_theme_key_ = false;
+  has_text_scaling_factor_key_ = false;
+  has_clock_format_key_ = false;
   if (bus_ != nullptr) {
     g_object_unref(bus_);
     bus_ = nullptr;
@@ -221,18 +234,26 @@ void LinuxThemeSync::SyncNow() {
   bool use_24h = true;
 
   if (interface_settings_ != nullptr) {
-    g_autofree gchar* scheme = g_settings_get_string(interface_settings_, kColorSchemeKey);
-    if (scheme != nullptr && scheme[0] != '\0') {
-      gsettings_scheme = scheme;
+    if (has_color_scheme_key_) {
+      g_autofree gchar* scheme = g_settings_get_string(interface_settings_, kColorSchemeKey);
+      if (scheme != nullptr && scheme[0] != '\0') {
+        gsettings_scheme = scheme;
+      }
     }
-    g_autofree gchar* theme = g_settings_get_string(interface_settings_, "gtk-theme");
-    if (theme != nullptr && theme[0] != '\0') {
-      gtk_theme = theme;
+    if (has_gtk_theme_key_) {
+      g_autofree gchar* theme = g_settings_get_string(interface_settings_, "gtk-theme");
+      if (theme != nullptr && theme[0] != '\0') {
+        gtk_theme = theme;
+      }
     }
-    text_scale = g_settings_get_double(interface_settings_, "text-scaling-factor");
-    g_autofree gchar* clock_format = g_settings_get_string(interface_settings_, "clock-format");
-    if (clock_format != nullptr && std::strcmp(clock_format, "12h") == 0) {
-      use_24h = false;
+    if (has_text_scaling_factor_key_) {
+      text_scale = g_settings_get_double(interface_settings_, "text-scaling-factor");
+    }
+    if (has_clock_format_key_) {
+      g_autofree gchar* clock_format = g_settings_get_string(interface_settings_, "clock-format");
+      if (clock_format != nullptr && std::strcmp(clock_format, "12h") == 0) {
+        use_24h = false;
+      }
     }
   }
 
