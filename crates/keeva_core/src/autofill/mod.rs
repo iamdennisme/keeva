@@ -229,10 +229,10 @@ mod tests {
         let errors = parsed["WEB_TOTP_ERRORS"].as_object().unwrap();
         assert_eq!(errors.len(), protocol_constants::WEB_TOTP_ERRORS.len());
         assert_eq!(errors.len(), 20);
-        for &(code, title, text, retry, tone) in protocol_constants::WEB_TOTP_ERRORS {
+        for &(code, retry, tone) in protocol_constants::WEB_TOTP_ERRORS {
             assert_eq!(
                 errors[code],
-                json!({ "title": title, "text": text, "retry": retry, "tone": tone }),
+                json!({ "retry": retry, "tone": tone }),
                 "WEB_TOTP_ERRORS mismatch for {code}"
             );
         }

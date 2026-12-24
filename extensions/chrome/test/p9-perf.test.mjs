@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
-import { initTestProtocol, inspectFormsWithWasm } from './helpers/wasm.mjs';
+import { probeTotpQr } from '../crypto/noise.mjs';
+import { initTestProtocol, inspectFormsWithWasm, installWasmFetch } from './helpers/wasm.mjs';
 
 await initTestProtocol();
 
-test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz CSS toggles', async () => {
+test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz CSS toggles', async (t) => {
+  const restoreWasmFetch = installWasmFetch();
+  t.after(restoreWasmFetch);
   const nodeCount = 10_000;
   const imageCount = 32;
   const styleToggleFrames = 300; // 5 s @ 60 Hz
@@ -21,6 +24,8 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
   let maxQrPassBytes = 0;
   let totalQrBytes = 0;
   let wakeupsFromCss = 0;
+  let treeWalkerScans = 0;
+  let treeWalkerNodesVisited = 0;
 
   class El {
     constructor(tag) {
@@ -83,10 +88,22 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
     return img;
   });
 
+  const allNodes = [...bulkNodes, user, pass, ...images];
   const doc = new El('document');
   doc.documentElement = new El('html');
   doc.documentElement.append = (n) => { n.isConnected = true; };
   doc.createElement = (tag) => new El(tag);
+  doc.createTreeWalker = (_root, whatToShow) => {
+    if (whatToShow === 1) treeWalkerScans++;
+    let index = 0;
+    return {
+      nextNode() {
+        if (index >= allNodes.length) return null;
+        treeWalkerNodesVisited++;
+        return allNodes[index++];
+      },
+    };
+  };
   doc.querySelectorAll = (selector) => {
     if (selector === 'input') return [user, pass];
     if (selector === 'img,canvas,svg') return images;
@@ -100,6 +117,7 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
     document: doc,
     window: win,
     HTMLInputElement: Input,
+    NodeFilter: { SHOW_ELEMENT: 1 },
     Event,
     crypto,
     btoa,
@@ -129,7 +147,9 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
             qrProbeCalls++;
             qrPassBytes += m.luma.length;
             totalQrBytes += m.luma.length;
-            return { isTotp: false };
+            const luma = new Uint8Array(Buffer.from(m.luma, 'base64'));
+            const isTotp = await probeTotpQr(luma, m.width, m.height);
+            return { isTotp };
           }
           return { appearance: {} };
         },
@@ -145,8 +165,12 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
   assert.equal(observedOptions.attributeFilter.includes('style'), false);
   assert.equal(observedOptions.attributeFilter.includes('class'), false);
   assert.equal(classifyCalls, 1, 'initial load classifies login form once');
+  assert.ok(treeWalkerScans >= 1, 'initial load runs real TreeWalker over 10,000 nodes');
+  assert.ok(treeWalkerNodesVisited >= nodeCount, 'initial TreeWalker visits all bulk nodes');
+  treeWalkerScans = 0;
+  treeWalkerNodesVisited = 0;
 
-  // Simulate 5 s @ 60 Hz CSS style/class toggles + scroll events.
+  // Simulate 5 s @ 60 Hz CSS style/class toggles + scroll/resize events on clean DOM.
   for (let frame = 0; frame < styleToggleFrames; frame++) {
     const filtered = [
       { type: 'attributes', target: bulkNodes[frame % nodeCount], attributeName: 'style' },
@@ -157,11 +181,14 @@ test('P9 synthetic trace: 10,000 nodes + 1 login form + 32 non-QR images + 60 Hz
       mutationCallback(filtered);
     }
     win.emit('scroll');
+    if (frame % 30 === 0) win.emit('resize');
     const fn = nextFrame;
     nextFrame = undefined;
     fn?.();
   }
   await settle();
+  assert.equal(treeWalkerScans, 0, '300 scroll/resize frames on clean DOM must run 0 TreeWalker scans');
+  assert.equal(treeWalkerNodesVisited, 0, '300 scroll/resize frames on clean DOM must visit 0 nodes');
 
   // Drain all scheduled QR passes and verify per-pass byte budget & single-pass caching.
   let qrPasses = 0;

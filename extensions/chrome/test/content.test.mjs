@@ -629,7 +629,7 @@ test('pointerover never scans synchronously and place/begin/describe/valid reuse
   page.resetScans();
   page.win.emit('scroll');
   await page.refresh();
-  assert.equal(page.scanCount, 1, 'place with active selection must pass single collection to valid');
+  assert.equal(page.scanCount, 0, 'scroll on clean DOM reuses cached snapshot with zero scans');
 });
 
 test('MutationObserver excludes style/class from attributeFilter and filters irrelevant DOM mutations', async () => {
@@ -1158,4 +1158,63 @@ test('focused unrecognized OTP input on non-login URL falls back to totp instead
   });
   assert.equal(applied.valid, true);
   assert.equal(sudoOtp.value, '739104');
+});
+
+test('transient offline or cancelled classifyForms never poisons cache and retries on next focus/describe', async () => {
+  const page = documentPort();
+  await settle();
+  let calls = 0;
+  let mode = 'offline';
+  page.ctx.chrome.runtime.sendMessage = async (m) => {
+    if (m.action !== 'classifyForms') return { appearance: {} };
+    calls++;
+    if (mode === 'offline') return { status: 'offline' };
+    if (mode === 'cancelled') return { status: 'cancelled' };
+    return await inspectFormsWithWasm(m);
+  };
+
+  page.mutate([{ type: 'attributes', target: page.password, attributeName: 'readonly' }]);
+  await page.refresh();
+  assert.equal(calls, 1);
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, false);
+  assert.equal(calls, 2, 'offline classifyForms must not poison cache; describe must retry');
+
+  mode = 'cancelled';
+  page.doc.emit('focusin', { target: page.otp });
+  await settle();
+  assert.equal(calls, 3, 'cancelled classifyForms must retry on next focus');
+
+  mode = 'ok';
+  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, true);
+  assert.equal(calls, 4, 'recovery retries once and succeeds');
+
+  // Once recovered and DOM stays clean, scroll performs 0 scans and 0 IPCs.
+  page.resetScans();
+  page.win.emit('scroll');
+  page.win.emit('resize');
+  await page.refresh();
+  assert.equal(page.scanCount, 0);
+  assert.equal(calls, 4);
+});
+
+test('hasInputs resets when DOM scan finds 0 inputs and button/h2 alone never re-enables scanning', async () => {
+  const page = documentPort();
+  await settle();
+  page.fields.length = 0;
+  page.mutate([{ type: 'childList', target: page.doc.documentElement, addedNodes: [], removedNodes: [page.user] }]);
+  await page.refresh();
+
+  page.resetScans();
+  const button = new page.Element('button');
+  button.matches = (sel) => sel.includes('button');
+  const heading = new page.Element('h2');
+  heading.matches = (sel) => sel.includes('h2');
+  page.mutate([
+    { type: 'childList', target: page.doc.documentElement, addedNodes: [button], removedNodes: [] },
+    { type: 'childList', target: page.doc.documentElement, addedNodes: [heading], removedNodes: [] },
+  ]);
+  assert.equal(page.hasPendingFrame(), false, 'button/h2 alone must not re-enable form scanning when hasInputs is false');
+  page.win.emit('scroll');
+  await page.refresh();
+  assert.equal(page.scanCount, 0);
 });

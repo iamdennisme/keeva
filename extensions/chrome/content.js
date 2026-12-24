@@ -18,7 +18,7 @@
   const formClassifier = createFormClassifier(send);
   let host = null, root = null, surface = null, trigger = null, panel = null, toast = null, qrBadge = null, qrLabel = null;
   let anchor, selection, menu, scheduled, appearance, appearanceRequested = false, cancelledTarget, hoverField, toastTimer;
-  let placeSeq = 0, focusSeq = 0;
+  let placeSeq = 0, focusSeq = 0, pendingPositionOnly = true, pendingForceScan = false;
   let qrTarget = null, qrTargetSig = '', qrState = 'idle', qrContextKey = null, qrScanTimer, qrScanRunning = false;
   const savedQrSigs = new WeakMap();
   const hasDocumentInputs = () => queryInputsDeep(host).length > 0;
@@ -145,7 +145,9 @@
   }
 
   async function classify(fallbackField = focusedInputCandidate()) {
-    return formClassifier.classify(host, fallbackField);
+    const snapshot = await formClassifier.classify(host, fallbackField);
+    if (typeof snapshot.inputCount === 'number') hasInputs = snapshot.inputCount > 0;
+    return snapshot;
   }
 
   async function fillWebTotp(code) {
@@ -335,19 +337,7 @@
     placeQrBadge();
   }
 
-  async function applyPlacement(snapshot) {
-    const collection = collectionOf(snapshot);
-    if (selection && !(await valid(selection.marker, selection.plan.fieldSet, snapshot))) close();
-    if (hoverField) {
-      const hovered = hoverField;
-      hoverField = null;
-      if (hovered.isConnected && plan(collection, hovered)) {
-        cancelledTarget = false;
-        anchor = hovered;
-      }
-    }
-    if (!plan(collection, anchor)) anchor = initialField(collection);
-    const rect = anchor?.getBoundingClientRect();
+  function positionTriggerAndPanel(rect) {
     const visible =
       rect &&
       rect.bottom > 0 &&
@@ -376,6 +366,34 @@
     placeQrBadge();
   }
 
+  function repositionAnchorOnly() {
+    if (
+      selection &&
+      (selection.href !== location.href ||
+        selection.field.form !== selection.owner ||
+        selection.owner?.action !== selection.action ||
+        document.hidden)
+    ) {
+      close();
+    }
+    positionTriggerAndPanel(anchor?.isConnected ? anchor.getBoundingClientRect() : null);
+  }
+
+  async function applyPlacement(snapshot) {
+    const collection = collectionOf(snapshot);
+    if (selection && !(await valid(selection.marker, selection.plan.fieldSet, snapshot))) close();
+    if (hoverField) {
+      const hovered = hoverField;
+      hoverField = null;
+      if (hovered.isConnected && plan(collection, hovered)) {
+        cancelledTarget = false;
+        anchor = hovered;
+      }
+    }
+    if (!plan(collection, anchor)) anchor = initialField(collection);
+    positionTriggerAndPanel(anchor?.getBoundingClientRect());
+  }
+
   async function place(snapshot) {
     scheduled = false;
     const seq = ++placeSeq;
@@ -386,11 +404,24 @@
     return resolved;
   }
 
-  function schedule() {
+  function schedule(positionOnly = false, forceScan = false) {
+    if (!positionOnly) pendingPositionOnly = false;
+    if (forceScan) pendingForceScan = true;
     if (!scheduled) {
       scheduled = true;
       requestAnimationFrame(() => {
-        if (hasInputs || anchor || selection) {
+        const posOnly = pendingPositionOnly;
+        const force = pendingForceScan;
+        pendingPositionOnly = true;
+        pendingForceScan = false;
+        if (posOnly && !force) {
+          scheduled = false;
+          const cached = formClassifier.cached();
+          if (cached) void applyPlacement(cached);
+          else repositionAnchorOnly();
+          return;
+        }
+        if (force || hasInputs || anchor || selection) {
           void place();
         } else {
           scheduled = false;
@@ -546,11 +577,11 @@
         } else if (fallbackFromSnapshot(snapshot, field)) {
           void send({ action: 'focus' });
         }
-        schedule();
+        schedule(true);
       });
     } else if (hasInputs || anchor) {
       cancelledTarget = false;
-      schedule();
+      schedule(true);
     }
   }
 
@@ -668,11 +699,11 @@
     }
   }, true);
   window.addEventListener('scroll', () => {
-    if (hasInputs || anchor || selection || qrTarget) schedule();
+    if (hasInputs || anchor || selection || qrTarget) schedule(true);
     if (hasMedia || qrTarget) scheduleQrScan(350);
   }, true);
   window.addEventListener('resize', () => {
-    if (hasInputs || anchor || selection || qrTarget) schedule();
+    if (hasInputs || anchor || selection || qrTarget) schedule(true);
     if (hasMedia || qrTarget) scheduleQrScan(350);
   });
   window.addEventListener('pagehide', () => {
@@ -681,17 +712,21 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) close();
-    if (hasInputs || anchor || selection || qrTarget) schedule();
+    if (hasInputs || anchor || selection || qrTarget) schedule(true);
     if (!document.hidden && (hasMedia || qrTarget)) scheduleQrScan(250);
   });
   new MutationObserver((records) => {
-    const formRelevant = hasInputs || anchor || selection
-      ? records.some((record) => isRelevantMutation(record, { host, anchor, selectionField: selection?.field }))
-      : records.some((record) => record.type === 'childList' && isRelevantMutation(record, { host, anchor, selectionField: null }));
+    const formRelevant = records.some((record) =>
+      isRelevantMutation(record, {
+        host,
+        anchor,
+        selectionField: selection?.field,
+        hasInputs: hasInputs || Boolean(anchor) || Boolean(selection),
+      }),
+    );
     if (formRelevant) {
-      hasInputs = true;
       formClassifier.invalidate();
-      schedule();
+      schedule(false, true);
     }
     if (qrDom) {
       const qrRelevant = hasMedia || qrTarget

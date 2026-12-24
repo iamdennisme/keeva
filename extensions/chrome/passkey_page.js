@@ -2,31 +2,104 @@
   'use strict';
   const credentials = navigator.credentials;
   if (!credentials?.create || !credentials?.get) return;
+  const call = Function.prototype.call.bind(Function.prototype.call);
   const native = { create: credentials.create.bind(credentials), get: credentials.get.bind(credentials) };
   const NativeEvent = CustomEvent;
+  const NativePromise = Promise;
+  const promiseResolve = Promise.resolve.bind(Promise);
+  const promiseReject = Promise.reject.bind(Promise);
+  const promiseThen = Promise.prototype.then;
+  const NativeDOMException = DOMException;
+  const NativeTypeError = TypeError;
+  const NativeArrayBuffer = ArrayBuffer;
+  const isArrayBufferView = ArrayBuffer.isView;
+  const NativeUint8Array = Uint8Array;
+  const jsonParse = JSON.parse;
+  const jsonStringify = JSON.stringify;
+  const objectCreate = Object.create;
+  const objectKeys = Object.keys;
+  const objectEntries = Object.entries;
+  const objectDefineProperty = Object.defineProperty;
+  const arrayEvery = Array.prototype.every;
+  const fromCharCode = String.fromCharCode;
+  const strCharCodeAt = String.prototype.charCodeAt;
+  const nativeAtob = atob;
+  const nativeBtoa = btoa;
+  const nativeSetTimeout = setTimeout;
+  const nativeClearTimeout = clearTimeout;
+  const isFiniteNumber = Number.isFinite;
+  const mathMin = Math.min;
+  const getRandomValues = crypto.getRandomValues.bind(crypto);
   const add = EventTarget.prototype.addEventListener;
   const remove = EventTarget.prototype.removeEventListener;
+  const stopImmediate = typeof Event === 'function' ? Event.prototype.stopImmediatePropagation : null;
   const dispatch = document.dispatchEvent.bind(document);
-  const requestEvent = 'keeva-passkey-request', responseEvent = 'keeva-passkey-response';
-  let ready = false, active, serial = 0;
-  const send = detail => dispatch(new NativeEvent(requestEvent, { detail }));
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const HEX = '0123456789abcdef';
+  let ready = false, channel = null, requestEvent = null, responseEvent = null, active;
+  const randomId = () => {
+    const bytes = new NativeUint8Array(16);
+    getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) {
+      const byte = bytes[i];
+      out += HEX[byte >> 4] + HEX[byte & 15];
+    }
+    return out;
+  };
+  const copyArray = items => {
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      objectDefineProperty(out, i, { value: items[i], enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  };
+  const send = detail => {
+    if (!channel || !requestEvent) return;
+    dispatch(new NativeEvent(requestEvent, { detail: { channel, ...detail } }));
+  };
+  const clone = value => jsonParse(jsonStringify(value));
   const binary = value => {
-    const bytes = Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0));
+    let b64 = '';
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i];
+      b64 += ch === '-' ? '+' : ch === '_' ? '/' : ch;
+    }
+    const decoded = nativeAtob(b64);
+    const bytes = new NativeUint8Array(decoded.length);
+    for (let i = 0; i < decoded.length; i++) bytes[i] = call(strCharCodeAt, decoded, i);
     return bytes.buffer;
   };
   const encode = value => {
-    const bytes = ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
-      : value instanceof ArrayBuffer ? new Uint8Array(value) : null;
-    if (!bytes) throw new TypeError('Expected BufferSource');
+    const bytes = isArrayBufferView(value) ? new NativeUint8Array(value.buffer, value.byteOffset, value.byteLength)
+      : value instanceof NativeArrayBuffer ? new NativeUint8Array(value) : null;
+    if (!bytes) throw new NativeTypeError('Expected BufferSource');
     let text = '';
-    for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    for (let i = 0; i < bytes.length; i++) text += fromCharCode(bytes[i]);
+    const raw = nativeBtoa(text);
+    let out = '';
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '=') break;
+      out += ch === '+' ? '-' : ch === '/' ? '_' : ch;
+    }
+    return out;
   };
   function serialize(kind, options) {
     const key = options.publicKey;
     const value = { ...key, challenge: encode(key.challenge) };
-    const descriptors = items => items.map(item => ({ ...item, id: encode(item.id) }));
+    const descriptors = items => {
+      const out = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        objectDefineProperty(out, i, {
+          value: { ...item, id: encode(item.id) },
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+      return out;
+    };
     if (kind === 'create') {
       value.rp = { ...key.rp, id: key.rp?.id ?? location.hostname };
       value.user = { ...key.user, id: encode(key.user.id) };
@@ -35,98 +108,114 @@
       value.rpId = key.rpId ?? location.hostname;
       if (key.allowCredentials) value.allowCredentials = descriptors(key.allowCredentials);
     }
-    return JSON.stringify(value);
+    return jsonStringify(value);
   }
   function facade(json, kind) {
-    const data = JSON.parse(json), source = data.response;
-    if (data.type !== 'public-key' || typeof data.id !== 'string' || !source) throw new TypeError('Invalid credential');
+    const data = jsonParse(json), source = data.response;
+    if (data.type !== 'public-key' || typeof data.id !== 'string' || !source) throw new NativeTypeError('Invalid credential');
     const prototype = kind === 'create' ? AuthenticatorAttestationResponse.prototype : AuthenticatorAssertionResponse.prototype;
-    const response = Object.create(prototype);
+    const response = objectCreate(prototype);
     const fields = { clientDataJSON: binary(source.clientDataJSON) };
     if (kind === 'create') {
       fields.attestationObject = binary(source.attestationObject);
-      Object.assign(fields, {
-        getTransports: () => [...(source.transports ?? [])],
-        getAuthenticatorData: () => binary(source.authenticatorData),
-        getPublicKey: () => source.publicKey ? binary(source.publicKey) : null,
-        getPublicKeyAlgorithm: () => source.publicKeyAlgorithm,
-      });
+      fields.getTransports = () => copyArray(source.transports ?? []);
+      fields.getAuthenticatorData = () => binary(source.authenticatorData);
+      fields.getPublicKey = () => source.publicKey ? binary(source.publicKey) : null;
+      fields.getPublicKeyAlgorithm = () => source.publicKeyAlgorithm;
     } else {
       fields.authenticatorData = binary(source.authenticatorData);
       fields.signature = binary(source.signature);
       fields.userHandle = source.userHandle == null ? null : binary(source.userHandle);
     }
-    for (const [key, value] of Object.entries(fields)) Object.defineProperty(response, key, { value, enumerable: true });
-    const credential = Object.create(PublicKeyCredential.prototype);
+    const fieldEntries = objectEntries(fields);
+    for (let i = 0; i < fieldEntries.length; i++) {
+      objectDefineProperty(response, fieldEntries[i][0], { value: fieldEntries[i][1], enumerable: true });
+    }
+    const credential = objectCreate(PublicKeyCredential.prototype);
     const values = { id: data.id, rawId: binary(data.rawId), type: 'public-key', response,
       authenticatorAttachment: data.authenticatorAttachment ?? 'platform',
       getClientExtensionResults: () => clone(data.clientExtensionResults ?? {}), toJSON: () => clone(data) };
-    for (const [key, value] of Object.entries(values)) Object.defineProperty(credential, key, { value, enumerable: true });
+    const valueEntries = objectEntries(values);
+    for (let i = 0; i < valueEntries.length; i++) {
+      objectDefineProperty(credential, valueEntries[i][0], { value: valueEntries[i][1], enumerable: true });
+    }
     return credential;
   }
   function supported(kind, options) {
-    const extensions = Object.keys(options?.publicKey?.extensions ?? {});
+    const extensions = objectKeys(options?.publicKey?.extensions ?? {});
     return options?.publicKey && options.mediation !== 'conditional' &&
       options.publicKey.authenticatorSelection?.authenticatorAttachment !== 'cross-platform' &&
-      (extensions.length === 0 || (kind === 'create' && extensions.every(key => key === 'credProps')));
+      (extensions.length === 0 || (kind === 'create' && call(arrayEvery, extensions, key => key === 'credProps')));
   }
   function intercept(kind, options) {
     if (!supported(kind, options)) return native[kind](options);
-    if (options.signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+    if (options.signal?.aborted) return promiseReject(new NativeDOMException('Aborted', 'AbortError'));
     if (!ready || active) return native[kind](options);
     let requestJson;
     try { requestJson = serialize(kind, options); } catch { return native[kind](options); }
-    return new Promise((resolve, reject) => {
-      const item = { id: String(++serial), kind, resolve, reject, signal: options.signal };
+    return new NativePromise((resolve, reject) => {
+      const item = { id: randomId(), kind, resolve, reject, signal: options.signal };
       const cleanup = () => {
-        clearTimeout(item.timer);
-        if (item.signal) remove.call(item.signal, 'abort', item.abort);
+        nativeClearTimeout(item.timer);
+        if (item.signal) call(remove, item.signal, 'abort', item.abort);
         if (active === item) active = undefined;
       };
       item.fallback = () => {
         if (active !== item) return;
         send({ id: item.id, action: 'cancel' });
         cleanup();
-        Promise.resolve().then(() => native[kind](options)).then(resolve, reject);
+        call(promiseThen, call(promiseThen, promiseResolve(), () => native[kind](options)), resolve, reject);
       };
       item.rejectError = exception => {
         if (active !== item) return;
         send({ id: item.id, action: 'cancel' });
         cleanup();
-        reject(new DOMException('Keeva could not complete this request', exception || 'NotAllowedError'));
+        reject(new NativeDOMException('Keeva could not complete this request', exception || 'NotAllowedError'));
       };
       item.abort = () => {
         if (active !== item) return;
         send({ id: item.id, action: 'cancel' }); cleanup();
-        reject(new DOMException('Aborted', 'AbortError'));
+        reject(new NativeDOMException('Aborted', 'AbortError'));
       };
       item.result = json => {
         if (active !== item) return;
         try { const value = facade(json, kind); cleanup(); resolve(value); }
         catch {
           cleanup();
-          reject(new DOMException('Keeva returned an invalid credential response', 'UnknownError'));
+          reject(new NativeDOMException('Keeva returned an invalid credential response', 'UnknownError'));
         }
       };
       active = item;
-      if (item.signal) add.call(item.signal, 'abort', item.abort, { once: true });
-      const timeout = Number.isFinite(options.publicKey.timeout) && options.publicKey.timeout > 0
-        ? Math.min(options.publicKey.timeout, 60000) : 60000;
-      item.timer = setTimeout(item.fallback, timeout);
+      if (item.signal) call(add, item.signal, 'abort', item.abort, { once: true });
+      const timeout = isFiniteNumber(options.publicKey.timeout) && options.publicKey.timeout > 0
+        ? mathMin(options.publicKey.timeout, 60000) : 60000;
+      item.timer = nativeSetTimeout(item.fallback, timeout);
       send({ id: item.id, action: 'begin', kind: kind === 'get' ? 'assert' : 'create', requestJson });
     });
   }
-  add.call(document, 'keeva-passkey-ready', () => { ready = true; });
-  add.call(document, responseEvent, event => {
+  const onResponse = event => {
     const detail = event.detail;
-    if (detail?.id !== active?.id) return;
+    if (detail?.channel !== channel || detail?.id !== active?.id) return;
     if (detail.action === 'result' && typeof detail.responseJson === 'string') active.result(detail.responseJson);
     else if (detail.action === 'reject') active.rejectError(detail.exception);
     else if (detail.action === 'fallback') active.fallback();
+  };
+  call(add, document, 'keeva-passkey-ready', event => {
+    if (stopImmediate) call(stopImmediate, event);
+    const nextChannel = event?.detail?.channel;
+    if (typeof nextChannel !== 'string' || !nextChannel || nextChannel.length > 64) return;
+    if (channel && channel !== nextChannel) return;
+    if (!channel) {
+      channel = nextChannel;
+      requestEvent = `keeva-passkey-request:${channel}`;
+      responseEvent = `keeva-passkey-response:${channel}`;
+      call(add, document, responseEvent, onResponse);
+    }
+    ready = true;
   });
-  add.call(window, 'pageshow', () => dispatch(new NativeEvent('keeva-passkey-ping')));
-  add.call(window, 'pagehide', () => { ready = false; active?.abort(); });
+  call(add, window, 'pageshow', () => dispatch(new NativeEvent('keeva-passkey-ping')));
+  call(add, window, 'pagehide', () => { ready = false; active?.abort(); });
   dispatch(new NativeEvent('keeva-passkey-ping'));
-  Object.defineProperty(credentials, 'create', { configurable: true, writable: true, value: options => intercept('create', options) });
-  Object.defineProperty(credentials, 'get', { configurable: true, writable: true, value: options => intercept('get', options) });
+  objectDefineProperty(credentials, 'create', { configurable: true, writable: true, value: options => intercept('create', options) });
+  objectDefineProperty(credentials, 'get', { configurable: true, writable: true, value: options => intercept('get', options) });
 })();

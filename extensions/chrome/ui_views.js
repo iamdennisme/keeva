@@ -8,12 +8,40 @@
       configuredWebTotpErrors = webTotpErrors;
     }
   }
+  const webTotpErrorCopy = Object.freeze({
+    readbackUncertain: Object.freeze({ title: '保存结果待确认', text: '无法确认保存结果，未填入验证码' }),
+    readOnly: Object.freeze({ title: '无法保存验证码', text: '密码库为只读，无法保存' }),
+    draftActive: Object.freeze({ title: '无法保存验证码', text: '有未保存的编辑草稿，请先处理' }),
+    saveBlocked: Object.freeze({ title: '无法保存验证码', text: '上次保存尚未恢复，请先处理' }),
+    saveFailed: Object.freeze({ title: '无法保存验证码', text: '保存失败，修改未保存' }),
+    busy: Object.freeze({ title: 'Keeva 正忙', text: '正在处理，请稍后重试' }),
+    cancelled: Object.freeze({ title: '已取消绑定', text: '' }),
+    denied: Object.freeze({ title: '无法绑定验证码', text: '没有权限绑定验证码' }),
+    unsupported: Object.freeze({ title: '无法绑定验证码', text: '当前页面不支持绑定验证码' }),
+    timeout: Object.freeze({ title: '无法绑定验证码', text: '请求已超时，请重新发起绑定' }),
+    unavailable: Object.freeze({ title: '无法绑定验证码', text: '验证码服务暂不可用' }),
+    noQrFound: Object.freeze({ title: '无法识别二维码', text: '未识别到二维码' }),
+    notOtpAuth: Object.freeze({ title: '无法识别二维码', text: '不是验证码二维码' }),
+    unsupportedHotp: Object.freeze({ title: '无法识别二维码', text: '不支持 HOTP 验证码' }),
+    multipleQrCodes: Object.freeze({ title: '无法识别二维码', text: '不支持多个二维码' }),
+    invalidConfig: Object.freeze({ title: '无法识别二维码', text: '验证码配置无效' }),
+    tooLarge: Object.freeze({ title: '无法识别二维码', text: '图片过大，请缩小后重试' }),
+    invalidImage: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
+    invalidUpload: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
+    unsupportedFormat: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
+  });
+  const defaultWebTotpErrorCopy = Object.freeze({ title: '无法绑定验证码', text: '请在 Keeva 中检查本次请求' });
+  const webTotpToastStatuses = new Set([
+    'webTotpLocked', 'offline', 'appNotRunning', 'serviceDisabled',
+    'hostMissing', 'unpaired', 'revoked', 'hostChanged', 'cancelled',
+  ]);
   const webTotpSpecs = {
     webTotpUploading: { title: '正在识别二维码…', busy: true, buttons: [['取消识别', 'cancelWebTotp']] },
     webTotpUnlocking: { title: '正在等待 Keeva 解锁…', busy: true, buttons: [['取消', 'cancelWebTotp']] },
     webTotpPending: { title: '请在 Keeva 主窗口确认保存', icon: 'qr', buttons: [['取消', 'cancelWebTotp']] },
     webTotpLocked: {
       title: '密码库已锁定',
+      text: '请在 Keeva 中解锁密码库',
       tone: 'warning', icon: 'lock',
       buttons: [['打开 Keeva', 'unlockWebTotp', 'kl-primary'], ['取消', 'cancelWebTotp']],
     },
@@ -273,18 +301,35 @@
       };
     }
     if (view.status !== 'webTotpError') return null;
-    if (view.code === 'cancelled') return { title: '已取消绑定', buttons: [['关闭', 'close', 'kl-primary']] };
-    const spec = view.errorSpec ||
+    if (view.code === 'cancelled') {
+      return { title: webTotpErrorCopy.cancelled.title, tone: 'info', buttons: [['关闭', 'close', 'kl-primary']] };
+    }
+    const meta = view.errorSpec ||
       (Object.hasOwn(configuredWebTotpErrors, view.code) ? configuredWebTotpErrors[view.code] : null);
+    const copy = Object.hasOwn(webTotpErrorCopy, view.code)
+      ? webTotpErrorCopy[view.code]
+      : defaultWebTotpErrorCopy;
     const buttons = [['取消', 'cancelWebTotp']];
-    if (spec?.retry && canRetry) buttons.push(['重新识别', 'webTotp', 'kl-primary']);
+    if (meta?.retry && canRetry) buttons.push(['重新识别', 'webTotp', 'kl-primary']);
     return {
-      title: spec?.title || '无法绑定验证码',
-      tone: spec?.tone || 'error',
+      title: copy.title,
+      tone: meta?.tone || 'error',
       icon: 'error',
-      text: spec?.text,
+      text: copy.text,
       buttons,
     };
+  }
+
+  function resolveWebTotpToast(view) {
+    const status = view?.status;
+    if (!status) return undefined;
+    if (status === 'webTotpError' || status === 'webTotpSaved' || status === 'webTotpLocked') {
+      const spec = resolveWebTotpSpec(view, false);
+      return spec ? { title: spec.title, text: spec.text || '', tone: spec.tone || 'info' } : undefined;
+    }
+    if (!webTotpToastStatuses.has(status)) return undefined;
+    const spec = resolveStatusSpec(view, undefined, null);
+    return { title: spec.title, text: spec.text || '', tone: spec.tone || 'info' };
   }
 
   function resolveStatusSpec(view, pendingPairingId, host) {
@@ -414,6 +459,7 @@
     resolveHeading,
     resolveWaitingText,
     resolveWebTotpSpec,
+    resolveWebTotpToast,
     renderCardView,
     renderReadyView,
     renderConfirmationView,

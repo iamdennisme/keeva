@@ -3,6 +3,7 @@ use super::protocol_constants::{self, EXTENSION_ORIGIN, MAX_NOISE_BYTES};
 use snow::{HandshakeState, TransportState};
 use std::cell::RefCell;
 use std::fmt::Write as _;
+use zeroize::Zeroize;
 
 const PROTOCOL: &str = "Noise_XX_25519_AESGCM_SHA256";
 const MAX_PACKET: usize = MAX_NOISE_BYTES;
@@ -323,44 +324,6 @@ pub extern "C" fn protocol_config() -> i32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn classify_field_role(len: usize) -> i32 {
-    if len > MAX_PACKET {
-        return ERROR;
-    }
-    INPUT.with_borrow(|input| {
-        let mut cursor = &input[..len];
-        let Some(field_type) = read_str_field(&mut cursor) else {
-            return ERROR;
-        };
-        let Some(autocomplete) = read_str_field(&mut cursor) else {
-            return ERROR;
-        };
-        let Some(name_or_id) = read_str_field(&mut cursor) else {
-            return ERROR;
-        };
-        let Some(description) = read_str_field(&mut cursor) else {
-            return ERROR;
-        };
-        if !cursor.is_empty() {
-            return ERROR;
-        }
-        match protocol_constants::classify_field_role(
-            field_type,
-            autocomplete,
-            name_or_id,
-            description,
-        ) {
-            None => 0,
-            Some(role) => {
-                let bytes = role.as_str().as_bytes();
-                OUTPUT.with_borrow_mut(|out| out[..bytes.len()].copy_from_slice(bytes));
-                bytes.len() as i32
-            }
-        }
-    })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn qr_input() -> *mut u8 {
     QR_INPUT.with_borrow_mut(|buf| buf.as_mut_ptr())
 }
@@ -381,10 +344,10 @@ pub extern "C" fn probe_totp_qr(width: usize, height: usize) -> i32 {
                     matched = true;
                 }
                 let mut raw = text.into_bytes();
-                raw.fill(0);
+                raw.zeroize();
             }
         }
-        buf[..len].fill(0);
+        buf[..len].zeroize();
         if matched { 1 } else { 0 }
     })
 }

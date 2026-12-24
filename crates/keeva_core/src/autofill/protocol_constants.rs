@@ -40,136 +40,28 @@ pub const FIELD_SETS: &[(&str, &[&str])] = &[
     ("totp", &["totp"]),
 ];
 
-/// Canonical web TOTP binding error catalog: `(code, title, text, retry, tone)`.
-pub const WEB_TOTP_ERRORS: &[(&str, &str, &str, bool, &str)] = &[
-    (
-        "readbackUncertain",
-        "保存结果待确认",
-        "无法确认保存结果，未填入验证码",
-        false,
-        "error",
-    ),
-    (
-        "readOnly",
-        "无法保存验证码",
-        "密码库为只读，无法保存",
-        false,
-        "error",
-    ),
-    (
-        "draftActive",
-        "无法保存验证码",
-        "有未保存的编辑草稿，请先处理",
-        false,
-        "error",
-    ),
-    (
-        "saveBlocked",
-        "无法保存验证码",
-        "上次保存尚未恢复，请先处理",
-        false,
-        "error",
-    ),
-    (
-        "saveFailed",
-        "无法保存验证码",
-        "保存失败，修改未保存",
-        true,
-        "error",
-    ),
-    ("busy", "Keeva 正忙", "正在处理，请稍后重试", true, "error"),
-    ("cancelled", "已取消绑定", "", false, "info"),
-    (
-        "denied",
-        "无法绑定验证码",
-        "没有权限绑定验证码",
-        false,
-        "error",
-    ),
-    (
-        "unsupported",
-        "无法绑定验证码",
-        "当前页面不支持绑定验证码",
-        false,
-        "error",
-    ),
-    (
-        "timeout",
-        "无法绑定验证码",
-        "请求已超时，请重新发起绑定",
-        true,
-        "error",
-    ),
-    (
-        "unavailable",
-        "无法绑定验证码",
-        "验证码服务暂不可用",
-        true,
-        "error",
-    ),
-    (
-        "noQrFound",
-        "无法识别二维码",
-        "未识别到二维码",
-        true,
-        "error",
-    ),
-    (
-        "notOtpAuth",
-        "无法识别二维码",
-        "不是验证码二维码",
-        true,
-        "error",
-    ),
-    (
-        "unsupportedHotp",
-        "无法识别二维码",
-        "不支持 HOTP 验证码",
-        true,
-        "error",
-    ),
-    (
-        "multipleQrCodes",
-        "无法识别二维码",
-        "不支持多个二维码",
-        true,
-        "error",
-    ),
-    (
-        "invalidConfig",
-        "无法识别二维码",
-        "验证码配置无效",
-        true,
-        "error",
-    ),
-    (
-        "tooLarge",
-        "无法识别二维码",
-        "图片过大，请缩小后重试",
-        true,
-        "error",
-    ),
-    (
-        "invalidImage",
-        "无法识别二维码",
-        "无法读取此二维码图片",
-        true,
-        "error",
-    ),
-    (
-        "invalidUpload",
-        "无法识别二维码",
-        "无法读取此二维码图片",
-        true,
-        "error",
-    ),
-    (
-        "unsupportedFormat",
-        "无法识别二维码",
-        "无法读取此二维码图片",
-        true,
-        "error",
-    ),
+/// Canonical web TOTP binding error metadata: `(code, retry, tone)`.
+pub const WEB_TOTP_ERRORS: &[(&str, bool, &str)] = &[
+    ("readbackUncertain", false, "error"),
+    ("readOnly", false, "error"),
+    ("draftActive", false, "error"),
+    ("saveBlocked", false, "error"),
+    ("saveFailed", true, "error"),
+    ("busy", true, "error"),
+    ("cancelled", false, "info"),
+    ("denied", false, "error"),
+    ("unsupported", false, "error"),
+    ("timeout", true, "error"),
+    ("unavailable", true, "error"),
+    ("noQrFound", true, "error"),
+    ("notOtpAuth", true, "error"),
+    ("unsupportedHotp", true, "error"),
+    ("multipleQrCodes", true, "error"),
+    ("invalidConfig", true, "error"),
+    ("tooLarge", true, "error"),
+    ("invalidImage", true, "error"),
+    ("invalidUpload", true, "error"),
+    ("unsupportedFormat", true, "error"),
 ];
 
 pub const PASSKEY_RETRYABLE_CREATE_ERRORS: &[&str] =
@@ -323,16 +215,12 @@ fn build_protocol_config_json() -> String {
         push_json_str_array(&mut out, fields);
     }
     out.push_str("},\"WEB_TOTP_ERRORS\":{");
-    for (idx, &(code, title, text, retry, tone)) in WEB_TOTP_ERRORS.iter().enumerate() {
+    for (idx, &(code, retry, tone)) in WEB_TOTP_ERRORS.iter().enumerate() {
         if idx > 0 {
             out.push(',');
         }
         push_json_str(&mut out, code);
-        out.push_str(":{\"title\":");
-        push_json_str(&mut out, title);
-        out.push_str(",\"text\":");
-        push_json_str(&mut out, text);
-        let _ = write!(out, ",\"retry\":{retry},\"tone\":");
+        let _ = write!(out, ":{{\"retry\":{retry},\"tone\":");
         push_json_str(&mut out, tone);
         out.push('}');
     }

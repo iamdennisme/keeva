@@ -100,11 +100,34 @@
 
   function createFormClassifier(send) {
     let cache = null;
+    let dirty = true;
+    let generation = 0;
 
-    async function classify(host, fallbackField = null) {
-      const rawGroups = collectRawFormGroups(host);
+    async function classify(host, fallbackField = null, { allowCached = false } = {}) {
       const validFallback = fallbackField && editable(fallbackField) ? fallbackField : null;
+      if (allowCached && !dirty && cache && cache.fallbackEl === validFallback) {
+        return {
+          groups: cache.groups,
+          fallbackRole: cache.fallbackRole,
+          fallbackField: validFallback,
+          inputCount: cache.inputCount,
+        };
+      }
+
+      const gen = generation;
+      const rawGroups = collectRawFormGroups(host);
+      let inputCount = 0;
+      for (const group of rawGroups) inputCount += group.fields.length;
       const fallbackRaw = validFallback ? extractFieldInput(validFallback) : null;
+      if (rawGroups.length === 0 && !fallbackRaw) {
+        const emptyResult = { groups: [], fallbackRole: null, fallbackField: null, inputCount: 0 };
+        if (gen === generation) {
+          cache = { key: '', groups: [], fallbackEl: null, fallbackRole: null, inputCount: 0 };
+          dirty = false;
+        }
+        return emptyResult;
+      }
+
       const payloadGroups = rawGroups.map((group) => ({
         context: group.context,
         fields: group.rawFields,
@@ -118,10 +141,12 @@
         cache.groups.length === rawGroups.length &&
         cache.groups.every((cached, idx) => sameFieldList(cached.visibleFields, rawGroups[idx].visibleFields))
       ) {
+        if (gen === generation) dirty = false;
         return {
           groups: cache.groups,
           fallbackRole: cache.fallbackRole,
           fallbackField: validFallback,
+          inputCount: cache.inputCount,
         };
       }
 
@@ -130,7 +155,28 @@
         groups: payloadGroups,
         fallbackField: fallbackRaw,
       });
-      const resultGroups = Array.isArray(reply?.groups) ? reply.groups : [];
+      const isTransientFailure =
+        !reply ||
+        reply.status === 'offline' ||
+        reply.status === 'cancelled' ||
+        !Array.isArray(reply.groups);
+      if (isTransientFailure) {
+        const emptyGroups = rawGroups.map((group) => ({
+          fields: group.fields,
+          visibleFields: group.visibleFields,
+          form: materializeForm(group.visibleFields, null),
+          explicitTotp: [],
+        }));
+        return {
+          groups: emptyGroups,
+          fallbackRole: null,
+          fallbackField: validFallback,
+          inputCount,
+          failed: true,
+        };
+      }
+
+      const resultGroups = reply.groups;
       const classifiedGroups = rawGroups.map((group, idx) => {
         const result = resultGroups[idx];
         const explicitTotp = Array.isArray(result?.explicitTotp)
@@ -143,21 +189,37 @@
           explicitTotp,
         };
       });
-      const fallbackRole = typeof reply?.fallback === 'string' ? reply.fallback : null;
-      cache = {
-        key: cacheKey,
-        groups: classifiedGroups,
-        fallbackEl: validFallback,
-        fallbackRole,
+      const fallbackRole = typeof reply.fallback === 'string' ? reply.fallback : null;
+      if (gen === generation) {
+        cache = {
+          key: cacheKey,
+          groups: classifiedGroups,
+          fallbackEl: validFallback,
+          fallbackRole,
+          inputCount,
+        };
+        dirty = false;
+      }
+      return { groups: classifiedGroups, fallbackRole, fallbackField: validFallback, inputCount };
+    }
+
+    function cached() {
+      if (dirty || !cache) return null;
+      return {
+        groups: cache.groups,
+        fallbackRole: cache.fallbackRole,
+        fallbackField: cache.fallbackEl,
+        inputCount: cache.inputCount,
       };
-      return { groups: classifiedGroups, fallbackRole, fallbackField: validFallback };
     }
 
     function invalidate() {
+      generation++;
+      dirty = true;
       cache = null;
     }
 
-    return { classify, invalidate };
+    return { classify, cached, invalidate };
   }
 
   function plan(collection, field) {
@@ -183,14 +245,23 @@
     return matches;
   }
 
+  function isInputSubtreeNode(node, host) {
+    if (!node || node === host || (node.nodeType !== undefined && node.nodeType !== 1)) return false;
+    return Boolean(node.tagName === 'INPUT' || node.querySelector?.('input') || node.shadowRoot);
+  }
+
   function isRelevantNode(node, host) {
     if (!node || node === host || (node.nodeType !== undefined && node.nodeType !== 1)) return false;
     return Boolean(node.tagName === 'INPUT' || node.matches?.(RELEVANT_SEL) || node.querySelector?.(RELEVANT_SEL) || node.shadowRoot);
   }
 
-  function isRelevantMutation(record, { host, anchor, selectionField }) {
+  function isRelevantMutation(record, { host, anchor, selectionField, hasInputs = true }) {
     const target = record.target;
     if (!target || target === host) return false;
+    if (!hasInputs && !anchor && !selectionField) {
+      if (record.type !== 'childList') return false;
+      return [...(record.addedNodes || [])].some((node) => isInputSubtreeNode(node, host));
+    }
     if (record.type === 'attributes') {
       if (FIELD_ATTRS.has(record.attributeName)) {
         return Boolean(target.tagName === 'INPUT' || target.tagName === 'FORM' || target.matches?.(RELEVANT_SEL));

@@ -31,26 +31,7 @@ async function instantiateWasm() {
   return api;
 }
 
-function classifyViaWasm(api, fieldType, autocomplete, nameOrId, description) {
-  const parts = [fieldType, autocomplete, nameOrId, description].map((s) => utf8.encode(s));
-  const total = parts.reduce((sum, part) => sum + 2 + part.length, 0);
-  const inputPtr = api.noise_input();
-  const outputPtr = api.noise_output();
-  const view = new DataView(api.memory.buffer);
-  let offset = inputPtr;
-  for (const part of parts) {
-    view.setUint16(offset, part.length, true);
-    offset += 2;
-    new Uint8Array(api.memory.buffer, offset, part.length).set(part);
-    offset += part.length;
-  }
-  const len = api.classify_field_role(total);
-  assert.ok(len >= 0, 'WASM classify_field_role failed on valid UTF-8 framing');
-  if (len === 0) return null;
-  return decodeUtf8.decode(new Uint8Array(api.memory.buffer, outputPtr, len));
-}
-
-test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS, and PASSKEY_POLICY into protocol.mjs', async () => {
+test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS metadata entries, and PASSKEY_POLICY into protocol.mjs', async () => {
   const api = await instantiateWasm();
   const len = api.protocol_config();
   assert.ok(len > 0 && len <= 65535);
@@ -62,6 +43,11 @@ test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS, and 
   assert.equal(Object.isFrozen(loaded.FIELDS_BY_SET), true);
   assert.equal(Object.isFrozen(loaded.WEB_TOTP_ERRORS), true);
   assert.equal(Object.keys(loaded.WEB_TOTP_ERRORS).length, 20);
+  for (const [code, meta] of Object.entries(loaded.WEB_TOTP_ERRORS)) {
+    assert.deepEqual(Object.keys(meta).sort(), ['retry', 'tone'], `${code} must carry metadata only`);
+    assert.equal(typeof meta.retry, 'boolean');
+    assert.ok(['error', 'info'].includes(meta.tone));
+  }
   assert.equal(Object.isFrozen(loaded.PASSKEY_POLICY), true);
   assert.deepEqual(protocol.resolvePasskeyErrorDisposition('excludedCredential'), {
     disposition: 'reject',
@@ -84,7 +70,7 @@ test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS, and 
   });
   assert.equal(protocol.resolveWebTotpError('readbackUncertain').retry, false);
   assert.equal(protocol.resolveWebTotpError('cancelled').tone, 'info');
-  assert.equal(protocol.resolveWebTotpError('futureUnknownCode').title, '无法绑定验证码');
+  assert.deepEqual(protocol.resolveWebTotpError('futureUnknownCode'), { retry: false, tone: 'error' });
 });
 
 test('protocol.mjs validators enforce shared TOTP digit and page URL rules from WASM config', async () => {
@@ -119,10 +105,11 @@ test('protocol.mjs validators enforce shared TOTP digit and page URL rules from 
   }
 });
 
-test('real WASM inspect_web_forms matches classify_field_role and handles multi-field forms + malformed framing', async (t) => {
+test('real WASM inspect_web_forms classifies fields and rejects malformed framing while dead classify_field_role export is removed', async (t) => {
   const restore = installWasmFetch();
   t.after(restore);
   const api = await instantiateWasm();
+  assert.equal(api.classify_field_role, undefined, 'dead classify_field_role WASM export must be removed');
   const descriptions = [
     '',
     'Sign in',
@@ -167,6 +154,7 @@ test('real WASM inspect_web_forms matches classify_field_role and handles multi-
     { type: 'text', autocomplete: '', name: '', id: '', placeholder: '一次性密码' },
   ];
 
+  const validRoles = new Set([null, 'username', 'password', 'totp']);
   for (const description of descriptions) {
     const groups = fields.map((spec) => ({
       context: { path: description, controlLabels: [], ownerMeta: [] },
@@ -185,22 +173,41 @@ test('real WASM inspect_web_forms matches classify_field_role and handles multi-
             : form.totp === spec
               ? 'totp'
               : null;
-      const singleRole = classifyViaWasm(
-        api,
-        spec.type,
-        spec.autocomplete,
-        [spec.name, spec.id, spec.placeholder].filter(Boolean).join(' '),
-        description,
-      );
-      assert.equal(formRole, singleRole, `mismatch for ${JSON.stringify({ spec, description })}`);
+      assert.ok(validRoles.has(formRole), `unexpected role ${formRole}`);
     }
   }
+
+  const loginCheck = await inspectWebForms({
+    groups: [
+      {
+        context: { path: '/login', controlLabels: ['Sign in'], ownerMeta: [] },
+        fields: [
+          extractFieldInput({ type: 'text', autocomplete: 'username', name: 'user', id: '' }),
+          extractFieldInput({ type: 'password', autocomplete: 'current-password', name: 'pw', id: '' }),
+          extractFieldInput({ type: 'text', autocomplete: 'one-time-code', name: 'otp', id: '' }),
+        ],
+      },
+      {
+        context: { path: '/checkout', controlLabels: ['Pay'], ownerMeta: [] },
+        fields: [
+          extractFieldInput({ type: 'text', autocomplete: 'one-time-code', name: 'code', id: '' }),
+          extractFieldInput({ type: 'text', autocomplete: '', name: 'postal_code', id: '', placeholder: '000000' }),
+        ],
+      },
+    ],
+    fallbackField: extractFieldInput({ type: 'text', autocomplete: 'off', name: 'app_otp', id: 'app_totp', placeholder: 'XXXXXX' }),
+  });
+  assert.deepEqual(loginCheck, {
+    groups: [
+      { username: 0, password: 1, totp: 2, totpCells: null, explicitTotp: [2] },
+      { username: null, password: null, totp: null, totpCells: null, explicitTotp: [] },
+    ],
+    fallback: 'totp',
+  });
 
   // Framing validation errors return -1 cleanly.
   const inputPtr = api.noise_input();
   new Uint8Array(api.memory.buffer, inputPtr, 4).set([10, 0, 0x41, 0x42]);
-  assert.equal(api.classify_field_role(4), -1);
-  assert.equal(api.classify_field_role(65536), -1);
   assert.equal(api.inspect_web_forms(1), -1);
   new Uint8Array(api.memory.buffer, inputPtr, 3).set([65, 0, 0]);
   assert.equal(api.inspect_web_forms(3), -1);

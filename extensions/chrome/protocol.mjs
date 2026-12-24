@@ -2,8 +2,6 @@ import { getLoadedProtocolConfig, loadProtocolConfig } from './crypto/noise.mjs'
 
 const utf8 = new TextEncoder();
 const FALLBACK_WEB_TOTP_ERROR = Object.freeze({
-  title: '无法绑定验证码',
-  text: '请在 Keeva 中检查本次请求',
   retry: false,
   tone: 'error',
 });

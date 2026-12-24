@@ -1,19 +1,8 @@
 import { NativeChannel } from './crypto/channel.mjs';
 import { AutofillBroker } from './broker.mjs';
 import { createRouter } from './router.mjs';
+import './ui_views.js';
 import { ensureProtocolConfig, resolveWebTotpError } from './protocol.mjs';
-
-const WEB_TOTP_TOASTS = {
-  webTotpLocked: { title: '扫码需要解锁', text: '请在 Keeva 中解锁密码库', tone: 'warning' },
-  offline: { title: '无法连接到 Keeva', text: '请打开 Keeva 后重试', tone: 'warning' },
-  appNotRunning: { title: 'Keeva 未启动', text: '请先启动 Keeva', tone: 'warning' },
-  serviceDisabled: { title: '浏览器填充未开启', text: '请在 Keeva 设置中开启自动填充', tone: 'warning' },
-  hostMissing: { title: '未找到 Keeva', text: '请先安装 Keeva 桌面应用', tone: 'warning' },
-  unpaired: { title: '扩展尚未配对', text: '请在扩展面板中连接 Keeva', tone: 'warning' },
-  revoked: { title: '扩展授权已撤销', text: '请在扩展面板中重新连接 Keeva', tone: 'warning' },
-  hostChanged: { title: 'Keeva 身份已变化', text: '仅在重装或重置 Keeva 后重新配对', tone: 'warning' },
-  cancelled: { title: '扫码已取消', text: '请在支持的网页上重试扫码', tone: 'info' },
-};
 
 function enrichWebTotpView(view) {
   if (view?.status !== 'webTotpError' || view.errorSpec) return view;
@@ -83,15 +72,12 @@ export function createWorkerHandlers(browser, broker, appearanceSettingsOverride
       .catch(() => {});
   }
   function toast(tabId, view) {
-    let message = WEB_TOTP_TOASTS[view?.status];
-    if (view?.status === 'webTotpError') {
-      const spec = view.errorSpec ?? resolveWebTotpError(view.code);
-      message = { title: spec.title, text: spec.text, tone: spec.tone };
-    } else if (view?.status === 'webTotpSaved') {
-      message = { title: view.filled === true ? '已保存并填入验证码' : '已保存到密码库',
-        text: view.filled === true ? '' : '可在条目详情中查看', tone: 'success' };
-    }
-    if (!message || !Number.isInteger(tabId) || tabId < 0) return;
+    if (!Number.isInteger(tabId) || tabId < 0) return;
+    const enriched = view?.status === 'webTotpError' && !view.errorSpec
+      ? enrichWebTotpView(view)
+      : view;
+    const message = globalThis.KeevaUIViews?.resolveWebTotpToast(enriched);
+    if (!message) return;
     void browser.tabs.sendMessage(tabId, { action: 'toast', ...message }, { frameId: 0 }).catch(() => {});
   }
   function finishShortcut(attempt, view) {
