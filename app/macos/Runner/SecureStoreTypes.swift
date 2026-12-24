@@ -1,54 +1,275 @@
 import CryptoKit
 import Darwin
 import Foundation
-import IOKit
 import LocalAuthentication
 import Security
 
-protocol DeviceIdentifierProviding {
-  func deviceIdentifier() -> Data?
+enum KeychainBackendResult<T> {
+  case success(T)
+  case missingEntitlement
+  case failure(SecureStore.Failure)
 }
 
-struct IOKitDeviceIdentifierProvider: DeviceIdentifierProviding {
-  func deviceIdentifier() -> Data? {
-    let matching = IOServiceMatching("IOPlatformExpertDevice")
-    let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
-    guard service != 0 else { return nil }
-    defer { IOObjectRelease(service) }
-    guard let uuidRef = IORegistryEntryCreateCFProperty(
-      service,
-      kIOPlatformUUIDKey as CFString,
-      kCFAllocatorDefault,
-      0
-    )?.takeRetainedValue(),
-    let uuid = uuidRef as? String,
-    !uuid.isEmpty else {
-      return nil
+protocol KeychainBackend {
+  func put(
+    service: String,
+    account: String,
+    data: Data,
+    policy: SecureStore.Policy,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Void>
+
+  func get(
+    service: String,
+    account: String,
+    interactive: Bool,
+    prompt: String,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Data>
+
+  func delete(service: String, account: String) -> KeychainBackendResult<Void>
+
+  func list(service: String) -> KeychainBackendResult<[String]>
+}
+
+struct SystemKeychainOps {
+  var add: (CFDictionary) -> OSStatus = { SecItemAdd($0, nil) }
+  var copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = {
+    SecItemCopyMatching($0, $1)
+  }
+  var delete: (CFDictionary) -> OSStatus = { SecItemDelete($0) }
+}
+
+/// Thin macOS Data Protection Keychain backend storing only the opaque DEK bytes.
+final class DataProtectionKeychainBackend: KeychainBackend {
+  private let ops: SystemKeychainOps
+
+  init(ops: SystemKeychainOps = SystemKeychainOps()) {
+    self.ops = ops
+  }
+
+  static func makeAddQuery(
+    service: String,
+    account: String,
+    data: Data,
+    policy: SecureStore.Policy,
+    context: LAContext?
+  ) throws -> [String: Any] {
+    var query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecUseDataProtectionKeychain as String: true,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecValueData as String: data,
+    ]
+    switch policy {
+    case .biometricProtected:
+      var cfError: Unmanaged<CFError>?
+      guard let accessControl = SecAccessControlCreateWithFlags(
+        kCFAllocatorDefault,
+        kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+        SecAccessControlCreateFlags.biometryCurrentSet,
+        &cfError
+      ) else {
+        let nsError = cfError?.takeRetainedValue() as Error? as NSError?
+        let detail = nsError.flatMap { PlatformSystemErrorDetail.fromNSError($0) }
+        throw SecureStore.Failure(.unavailable, systemError: detail)
+      }
+      query[kSecAttrAccessControl as String] = accessControl
+      if let context {
+        query[kSecUseAuthenticationContext as String] = context
+      }
+    case .deviceUnlocked:
+      query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     }
-    return Data(uuid.utf8)
+    return query
+  }
+
+  static func makeCopyQuery(
+    service: String,
+    account: String,
+    context: LAContext?
+  ) -> [String: Any] {
+    var query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecUseDataProtectionKeychain as String: true,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    if let context {
+      query[kSecUseAuthenticationContext as String] = context
+    }
+    return query
+  }
+
+  static func makeDeleteQuery(service: String, account: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecUseDataProtectionKeychain as String: true,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+    ]
+  }
+
+  static func makeListQuery(service: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecUseDataProtectionKeychain as String: true,
+      kSecAttrService as String: service,
+      kSecReturnAttributes as String: true,
+      kSecMatchLimit as String: kSecMatchLimitAll,
+    ]
+  }
+
+  func put(
+    service: String,
+    account: String,
+    data: Data,
+    policy: SecureStore.Policy,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Void> {
+    let query: [String: Any]
+    do {
+      query = try Self.makeAddQuery(
+        service: service,
+        account: account,
+        data: data,
+        policy: policy,
+        context: context?.nativeContext
+      )
+    } catch let failure as SecureStore.Failure {
+      return .failure(failure)
+    } catch {
+      return .failure(.unavailable)
+    }
+
+    var status = ops.add(query as CFDictionary)
+    if status == errSecDuplicateItem {
+      let deleteStatus = ops.delete(Self.makeDeleteQuery(service: service, account: account) as CFDictionary)
+      if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
+        return Self.mapVoidStatus(deleteStatus)
+      }
+      status = ops.add(query as CFDictionary)
+    }
+    return Self.mapVoidStatus(status)
+  }
+
+  func get(
+    service: String,
+    account: String,
+    interactive: Bool,
+    prompt: String,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Data> {
+    let laContext = context?.nativeContext
+    if let laContext {
+      laContext.interactionNotAllowed = !interactive
+      if interactive {
+        laContext.localizedReason = prompt
+      }
+    }
+    let query = Self.makeCopyQuery(
+      service: service,
+      account: account,
+      context: laContext
+    )
+    var item: CFTypeRef?
+    let status = ops.copyMatching(query as CFDictionary, &item)
+    if status == errSecMissingEntitlement {
+      return .missingEntitlement
+    }
+    guard status == errSecSuccess else {
+      return .failure(SecureStore.Failure(status))
+    }
+    guard let data = item as? Data, !data.isEmpty else {
+      NSLog("SecureStore keychain get returned unexpected or empty payload")
+      return .failure(.failed)
+    }
+    return .success(data.withUnsafeBytes { Data($0) })
+  }
+
+  func delete(service: String, account: String) -> KeychainBackendResult<Void> {
+    let status = ops.delete(Self.makeDeleteQuery(service: service, account: account) as CFDictionary)
+    if status == errSecItemNotFound {
+      return .success(())
+    }
+    return Self.mapVoidStatus(status)
+  }
+
+  func list(service: String) -> KeychainBackendResult<[String]> {
+    var item: CFTypeRef?
+    let status = ops.copyMatching(Self.makeListQuery(service: service) as CFDictionary, &item)
+    if status == errSecMissingEntitlement {
+      return .missingEntitlement
+    }
+    if status == errSecItemNotFound {
+      return .success([])
+    }
+    guard status == errSecSuccess else {
+      return .failure(SecureStore.Failure(status))
+    }
+    guard let entries = item as? [[String: Any]] else {
+      NSLog("SecureStore keychain list skipped unexpected attribute container")
+      return .success([])
+    }
+    var accounts = Set<String>()
+    for entry in entries {
+      guard let account = entry[kSecAttrAccount as String] as? String, !account.isEmpty else {
+        NSLog("SecureStore keychain list skipped item with missing or empty account attribute")
+        continue
+      }
+      accounts.insert(account)
+    }
+    return .success(accounts.sorted())
+  }
+
+  private static func mapVoidStatus(_ status: OSStatus) -> KeychainBackendResult<Void> {
+    if status == errSecSuccess { return .success(()) }
+    if status == errSecMissingEntitlement { return .missingEntitlement }
+    return .failure(SecureStore.Failure(status))
   }
 }
 
-/// Process-scoped RAM storage for biometric-protected items; cleared on quit.
+/// Process-scoped RAM storage for biometric-protected DEKs when Keychain entitlements are unavailable.
 final class InMemoryBiometricStorage {
+  struct Entry {
+    var domainState: Data
+    var data: Data
+  }
+
   static let shared = InMemoryBiometricStorage()
 
   private let lock = NSLock()
-  private var entries: [String: [String: Data]] = [:]
+  private var entries: [String: [String: Entry]] = [:]
 
   init() {}
 
-  func get(service: String, account: String) -> Data? {
-    lock.withLock { entries[service]?[account] }
+  func get(service: String, account: String) -> Entry? {
+    lock.withLock {
+      guard let entry = entries[service]?[account] else { return nil }
+      return Entry(
+        domainState: entry.domainState.withUnsafeBytes { Data($0) },
+        data: entry.data.withUnsafeBytes { Data($0) }
+      )
+    }
   }
 
-  func set(_ data: Data, service: String, account: String) {
+  func contains(service: String, account: String) -> Bool {
+    lock.withLock { entries[service]?[account] != nil }
+  }
+
+  func set(_ data: Data, domainState: Data, service: String, account: String) {
+    let copiedData = data.withUnsafeBytes { Data($0) }
+    let copiedDomain = domainState.withUnsafeBytes { Data($0) }
     lock.withLock {
       var bucket = entries[service] ?? [:]
       if var existing = bucket.removeValue(forKey: account) {
-        existing.resetBytes(in: existing.indices)
+        existing.data.resetBytes(in: existing.data.indices)
+        existing.domainState.resetBytes(in: existing.domainState.indices)
       }
-      bucket[account] = data
+      bucket[account] = Entry(domainState: copiedDomain, data: copiedData)
       entries[service] = bucket
     }
   }
@@ -57,7 +278,8 @@ final class InMemoryBiometricStorage {
     lock.withLock {
       guard var bucket = entries[service] else { return }
       if var existing = bucket.removeValue(forKey: account) {
-        existing.resetBytes(in: existing.indices)
+        existing.data.resetBytes(in: existing.data.indices)
+        existing.domainState.resetBytes(in: existing.domainState.indices)
       }
       if bucket.isEmpty {
         entries.removeValue(forKey: service)
@@ -79,8 +301,9 @@ final class InMemoryBiometricStorage {
       for service in Array(entries.keys) {
         guard var bucket = entries.removeValue(forKey: service) else { continue }
         for account in Array(bucket.keys) {
-          if var data = bucket.removeValue(forKey: account) {
-            data.resetBytes(in: data.indices)
+          if var entry = bucket.removeValue(forKey: account) {
+            entry.data.resetBytes(in: entry.data.indices)
+            entry.domainState.resetBytes(in: entry.domainState.indices)
           }
         }
       }
@@ -92,9 +315,14 @@ protocol BiometricAuthContext: AnyObject {
   var interactionNotAllowed: Bool { get set }
   var evaluatedPolicyDomainState: Data? { get }
   var biometryType: LABiometryType { get }
+  var nativeContext: LAContext? { get }
   func canEvaluateBiometrics() throws
   func evaluateBiometrics(localizedReason: String) async throws -> Bool
   func invalidate()
+}
+
+extension BiometricAuthContext {
+  var nativeContext: LAContext? { nil }
 }
 
 final class LABiometricAuthContext: BiometricAuthContext {
@@ -117,6 +345,10 @@ final class LABiometricAuthContext: BiometricAuthContext {
     context.biometryType
   }
 
+  var nativeContext: LAContext? {
+    context
+  }
+
   func canEvaluateBiometrics() throws {
     var authError: NSError?
     guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) else {
@@ -137,169 +369,30 @@ final class LABiometricAuthContext: BiometricAuthContext {
   }
 }
 
-enum EncryptedFileEnvelope {
-  static let magic: [UInt8] = [0x4B, 0x4D, 0x53, 0x31] // "KMS1"
-  static let version: UInt8 = 1
-  static let nonceLength = 12
-  static let tagLength = 16
-  static let maxAccountBytes = 64 * 1024
-  static let maxFileBytes = 16 * 1024 * 1024
-
-  private static let headerPrefixLength = 4 + 1 + 1 + 4
-
-  static func aad(
-    version: UInt8,
-    policy: SecureStore.Policy,
-    account: String,
-    service: String
-  ) -> Data {
-    let accountBytes = Data(account.utf8)
-    let serviceBytes = Data(service.utf8)
-    var out = Data(capacity: 4 + 1 + 1 + 4 + accountBytes.count + 4 + serviceBytes.count)
-    out.append(contentsOf: magic)
-    out.append(version)
-    out.append(policy.rawValue)
-    appendUInt32BE(UInt32(accountBytes.count), to: &out)
-    out.append(accountBytes)
-    appendUInt32BE(UInt32(serviceBytes.count), to: &out)
-    out.append(serviceBytes)
-    return out
+/// Simple POSIX-safe raw-key file store used only when Data Protection Keychain returns -34018.
+/// Stores opaque DEK bytes (already protecting Rust's KVSE\x01 AES-256-GCM envelope) with 0700/0600 modes.
+final class RawKeyFileStore {
+  private struct StoredRecord: Codable {
+    let account: String
+    let dek: String
   }
 
-  static func seal(
-    account: String,
-    service: String,
-    policy: SecureStore.Policy,
-    plaintext: Data,
-    key: SymmetricKey
-  ) throws -> Data {
-    let accountBytes = Data(account.utf8)
-    guard !accountBytes.isEmpty, accountBytes.count <= maxAccountBytes else {
-      throw SecureStore.Failure.failed
-    }
-    let nonce = AES.GCM.Nonce()
-    let aadData = aad(version: version, policy: policy, account: account, service: service)
-    let sealed: AES.GCM.SealedBox
-    do {
-      sealed = try AES.GCM.seal(plaintext, using: key, nonce: nonce, authenticating: aadData)
-    } catch {
-      throw SecureStore.Failure.failed
-    }
-    let nonceBytes = Data(sealed.nonce)
-    guard nonceBytes.count == nonceLength, sealed.tag.count == tagLength else {
-      throw SecureStore.Failure.failed
-    }
-    let total = headerPrefixLength + accountBytes.count + nonceLength + 4 + sealed.ciphertext.count + tagLength
-    guard total <= maxFileBytes else { throw SecureStore.Failure.failed }
-    var out = Data(capacity: total)
-    out.append(contentsOf: magic)
-    out.append(version)
-    out.append(policy.rawValue)
-    appendUInt32BE(UInt32(accountBytes.count), to: &out)
-    out.append(accountBytes)
-    out.append(nonceBytes)
-    appendUInt32BE(UInt32(sealed.ciphertext.count), to: &out)
-    out.append(sealed.ciphertext)
-    out.append(sealed.tag)
-    return out
-  }
+  private static let fileExtension = ".key"
+  private static let maxRecordBytes = 128 * 1024
 
-  static func decodeHeader(from data: Data) -> (policy: SecureStore.Policy, account: String)? {
-    guard data.count >= headerPrefixLength + nonceLength + 4 + tagLength,
-          data.count <= maxFileBytes else {
-      return nil
-    }
-    let start = data.startIndex
-    guard Array(data[start..<(start + 4)]) == magic,
-          data[start + 4] == version,
-          let policy = SecureStore.Policy(rawValue: data[start + 5]) else {
-      return nil
-    }
-    let accountLen = readUInt32BE(data, at: start + 6)
-    guard accountLen > 0, accountLen <= maxAccountBytes else { return nil }
-    let accountStart = start + headerPrefixLength
-    let accountEnd = accountStart + accountLen
-    guard accountEnd + nonceLength + 4 + tagLength <= data.endIndex else { return nil }
-    guard let account = String(bytes: data[accountStart..<accountEnd], encoding: .utf8),
-          !account.isEmpty else {
-      return nil
-    }
-    return (policy, account)
-  }
-
-  static func open(
-    _ data: Data,
-    expectedAccount: String,
-    service: String,
-    key: SymmetricKey
-  ) throws -> (SecureStore.Policy, Data) {
-    guard let header = decodeHeader(from: data), header.account == expectedAccount else {
-      throw SecureStore.Failure.unavailable
-    }
-    let start = data.startIndex
-    let accountLen = readUInt32BE(data, at: start + 6)
-    let nonceStart = start + headerPrefixLength + accountLen
-    let nonceEnd = nonceStart + nonceLength
-    let ctLenOffset = nonceEnd
-    let ctLen = readUInt32BE(data, at: ctLenOffset)
-    let ctStart = ctLenOffset + 4
-    let ctEnd = ctStart + ctLen
-    let tagEnd = ctEnd + tagLength
-    guard tagEnd == data.endIndex else {
-      throw SecureStore.Failure.unavailable
-    }
-    let aadData = aad(version: version, policy: header.policy, account: header.account, service: service)
-    do {
-      let nonce = try AES.GCM.Nonce(data: data[nonceStart..<nonceEnd])
-      let box = try AES.GCM.SealedBox(
-        nonce: nonce,
-        ciphertext: data[ctStart..<ctEnd],
-        tag: data[ctEnd..<tagEnd]
-      )
-      let plaintext = try AES.GCM.open(box, using: key, authenticating: aadData)
-      return (header.policy, plaintext)
-    } catch {
-      throw SecureStore.Failure.unavailable
-    }
-  }
-
-  private static func appendUInt32BE(_ value: UInt32, to data: inout Data) {
-    var big = value.bigEndian
-    withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
-  }
-
-  private static func readUInt32BE(_ data: Data, at index: Data.Index) -> Int {
-    (Int(data[index]) << 24)
-      | (Int(data[index + 1]) << 16)
-      | (Int(data[index + 2]) << 8)
-      | Int(data[index + 3])
-  }
-}
-
-/// App-local AES-256-GCM encrypted file store bound to this Mac's hardware UUID and per-install key.
-final class LocalEncryptedEnvelopeStore {
-  private static let deviceKeyFilename = ".device-key"
-  private static let deviceKeyBytes = 32
-  private static let envelopeExtension = ".dat"
-
-  private let service: String
   private let baseDirectoryURL: URL
   private let serviceDirectoryURL: URL
-  private let deviceIdentifierProvider: DeviceIdentifierProviding
   private let lock = NSLock()
 
   init(
     service: String,
-    baseDirectoryURL: URL = LocalEncryptedEnvelopeStore.defaultBaseDirectoryURL(),
-    deviceIdentifierProvider: DeviceIdentifierProviding = IOKitDeviceIdentifierProvider()
+    baseDirectoryURL: URL = RawKeyFileStore.defaultBaseDirectoryURL()
   ) {
-    self.service = service
     self.baseDirectoryURL = baseDirectoryURL
     self.serviceDirectoryURL = baseDirectoryURL.appendingPathComponent(
       Self.sha256Hex(service),
       isDirectory: true
     )
-    self.deviceIdentifierProvider = deviceIdentifierProvider
   }
 
   static func defaultBaseDirectoryURL() -> URL {
@@ -316,43 +409,42 @@ final class LocalEncryptedEnvelopeStore {
       .appendingPathComponent("secure_store", isDirectory: true)
   }
 
-  func write(account: String, policy: SecureStore.Policy, plaintext: Data) throws {
-    guard !account.isEmpty, account.utf8.count <= EncryptedFileEnvelope.maxAccountBytes else {
+  func write(account: String, data: Data) throws {
+    guard !account.isEmpty, !data.isEmpty, data.count <= SecureStore.maxKeyBytes else {
+      throw SecureStore.Failure.failed
+    }
+    let record = StoredRecord(account: account, dek: data.base64EncodedString())
+    var encoded = try JSONEncoder().encode(record)
+    defer { encoded.resetBytes(in: encoded.indices) }
+    guard encoded.count <= Self.maxRecordBytes else {
       throw SecureStore.Failure.failed
     }
     try lock.withLock {
       let dirFD = try ensureServiceDirectoryFD()
       defer { Darwin.close(dirFD) }
-      guard let key = try loadOrCreateKey(dirFD: dirFD, createIfMissing: true) else {
-        throw SecureStore.Failure.unavailable
-      }
-      let sealed = try EncryptedFileEnvelope.seal(
-        account: account,
-        service: service,
-        policy: policy,
-        plaintext: plaintext,
-        key: key
-      )
-      try writeFileAtomically(sealed, named: Self.filename(for: account), in: dirFD)
+      try writeFileAtomically(encoded, named: Self.filename(for: account), in: dirFD)
     }
   }
 
-  func read(account: String) throws -> (SecureStore.Policy, Data)? {
+  func read(account: String) throws -> Data? {
     guard !account.isEmpty else { return nil }
     return try lock.withLock {
       guard let dirFD = try openExistingServiceDirectoryFD() else { return nil }
       defer { Darwin.close(dirFD) }
-      guard let raw = try readRegularFile(
-        named: Self.filename(for: account),
-        in: dirFD,
-        maxBytes: EncryptedFileEnvelope.maxFileBytes
-      ) else {
+      let name = Self.filename(for: account)
+      guard var raw = try readRegularFile(named: name, in: dirFD, maxBytes: Self.maxRecordBytes) else {
         return nil
       }
-      guard let key = try loadOrCreateKey(dirFD: dirFD, createIfMissing: false) else {
+      defer { raw.resetBytes(in: raw.indices) }
+      guard let record = Self.decodeRecord(raw, expectedFilename: name),
+            record.account == account,
+            let dek = Data(base64Encoded: record.dek),
+            !dek.isEmpty,
+            dek.count <= SecureStore.maxKeyBytes else {
+        NSLog("SecureStore fallback skipped corrupt key record for %@", name)
         throw SecureStore.Failure.unavailable
       }
-      return try EncryptedFileEnvelope.open(raw, expectedAccount: account, service: service, key: key)
+      return dek
     }
   }
 
@@ -387,69 +479,32 @@ final class LocalEncryptedEnvelopeStore {
             String(cString: $0)
           }
         }
-        guard name.hasSuffix(Self.envelopeExtension), !name.hasPrefix(".") else { continue }
-        guard let raw = try? readRegularFile(
-          named: name,
-          in: dirFD,
-          maxBytes: EncryptedFileEnvelope.maxFileBytes
-        ) else {
+        guard name.hasSuffix(Self.fileExtension), !name.hasPrefix(".") else { continue }
+        guard var raw = try? readRegularFile(named: name, in: dirFD, maxBytes: Self.maxRecordBytes) else {
+          NSLog("SecureStore fallback list skipped unreadable file %@", name)
           continue
         }
-        if let header = EncryptedFileEnvelope.decodeHeader(from: raw),
-           Self.filename(for: header.account) == name {
-          accounts.insert(header.account)
+        defer { raw.resetBytes(in: raw.indices) }
+        guard let record = Self.decodeRecord(raw, expectedFilename: name) else {
+          NSLog("SecureStore fallback list skipped corrupt file %@", name)
+          continue
         }
+        accounts.insert(record.account)
       }
       return accounts.sorted()
     }
   }
 
-  private func loadOrCreateKey(dirFD: Int32, createIfMissing: Bool) throws -> SymmetricKey? {
-    guard let deviceId = deviceIdentifierProvider.deviceIdentifier(), !deviceId.isEmpty else {
-      throw SecureStore.Failure.unavailable
+  private static func decodeRecord(_ data: Data, expectedFilename: String) -> StoredRecord? {
+    guard let record = try? JSONDecoder().decode(StoredRecord.self, from: data),
+          !record.account.isEmpty,
+          filename(for: record.account) == expectedFilename,
+          let dek = Data(base64Encoded: record.dek),
+          !dek.isEmpty,
+          dek.count <= SecureStore.maxKeyBytes else {
+      return nil
     }
-    var rawKey = try readRegularFile(
-      named: Self.deviceKeyFilename,
-      in: dirFD,
-      maxBytes: Self.deviceKeyBytes
-    )
-    if rawKey == nil {
-      guard createIfMissing else { return nil }
-      var generated = Data(count: Self.deviceKeyBytes)
-      let status = generated.withUnsafeMutableBytes { buffer -> OSStatus in
-        guard let base = buffer.baseAddress else { return errSecAllocate }
-        return SecRandomCopyBytes(kSecRandomDefault, Self.deviceKeyBytes, base)
-      }
-      guard status == errSecSuccess else {
-        generated.resetBytes(in: generated.indices)
-        throw SecureStore.Failure.failed
-      }
-      do {
-        try writeNewExclusiveFileAtomically(generated, named: Self.deviceKeyFilename, in: dirFD)
-        rawKey = generated
-      } catch let error as POSIXError where error.code == .EEXIST {
-        generated.resetBytes(in: generated.indices)
-        rawKey = try readRegularFile(
-          named: Self.deviceKeyFilename,
-          in: dirFD,
-          maxBytes: Self.deviceKeyBytes
-        )
-      } catch {
-        generated.resetBytes(in: generated.indices)
-        throw SecureStore.Failure.failed
-      }
-    }
-    guard var keyMaterial = rawKey else { return nil }
-    defer { keyMaterial.resetBytes(in: keyMaterial.indices) }
-    guard keyMaterial.count == Self.deviceKeyBytes else {
-      throw SecureStore.Failure.unavailable
-    }
-    return HKDF<SHA256>.deriveKey(
-      inputKeyMaterial: SymmetricKey(data: keyMaterial),
-      salt: deviceId,
-      info: Data("keeva-secure-store-v1:\(service)".utf8),
-      outputByteCount: 32
-    )
+    return record
   }
 
   private func ensureServiceDirectoryFD() throws -> Int32 {
@@ -530,7 +585,7 @@ final class LocalEncryptedEnvelopeStore {
     }
     var data = Data()
     data.reserveCapacity(Int(info.st_size))
-    var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+    var buffer = [UInt8](repeating: 0, count: 4096)
     defer {
       buffer.withUnsafeMutableBytes { ptr in
         if let base = ptr.baseAddress {
@@ -573,29 +628,6 @@ final class LocalEncryptedEnvelopeStore {
     try Self.syncFD(dirFD)
   }
 
-  private func writeNewExclusiveFileAtomically(_ bytes: Data, named target: String, in dirFD: Int32) throws {
-    let temp = ".\(target).\(UUID().uuidString).tmp"
-    let fd = openat(dirFD, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard fd >= 0 else { throw SecureStore.Failure.failed }
-    var moved = false
-    var closed = false
-    defer {
-      if !closed { _ = Darwin.close(fd) }
-      if !moved { _ = unlinkat(dirFD, temp, 0) }
-    }
-    try Self.writeAll(bytes, to: fd)
-    guard fchmod(fd, 0o600) == 0 else { throw SecureStore.Failure.failed }
-    try Self.syncFD(fd)
-    guard Darwin.close(fd) == 0 else { throw SecureStore.Failure.failed }
-    closed = true
-    if renameatx_np(dirFD, temp, dirFD, target, UInt32(RENAME_EXCL)) != 0 {
-      if errno == EEXIST { throw POSIXError(.EEXIST) }
-      throw SecureStore.Failure.failed
-    }
-    moved = true
-    try Self.syncFD(dirFD)
-  }
-
   private static func writeAll(_ bytes: Data, to fd: Int32) throws {
     try bytes.withUnsafeBytes { raw in
       guard let base = raw.baseAddress else { return }
@@ -619,7 +651,7 @@ final class LocalEncryptedEnvelopeStore {
   }
 
   static func filename(for account: String) -> String {
-    sha256Hex(account) + envelopeExtension
+    sha256Hex(account) + fileExtension
   }
 
   static func sha256Hex(_ input: String) -> String {
@@ -630,63 +662,18 @@ final class LocalEncryptedEnvelopeStore {
 }
 
 extension SecureStore {
+  static let maxKeyBytes = 1024
+
   enum Policy: UInt8, Equatable {
-    case whenUnlockedThisDeviceOnly = 1
-    case biometryCurrentSet = 2
+    case biometricProtected = 0
+    case deviceUnlocked = 1
 
     init?(name: String) {
       switch name {
-      case "whenUnlockedThisDeviceOnly": self = .whenUnlockedThisDeviceOnly
-      case "biometryCurrentSet": self = .biometryCurrentSet
+      case "biometricProtected": self = .biometricProtected
+      case "deviceUnlocked": self = .deviceUnlocked
       default: return nil
       }
-    }
-  }
-
-  struct Envelope: Equatable {
-    private static let magic: [UInt8] = [0x4B, 0x4C, 0x53, 0x31] // "KLS1"
-    private static let headerSize = 7
-
-    let policy: Policy
-    let domainState: Data
-    let payload: Data
-
-    init?(policy: Policy, domainState: Data, payload: Data) {
-      switch policy {
-      case .whenUnlockedThisDeviceOnly:
-        guard domainState.isEmpty else { return nil }
-      case .biometryCurrentSet:
-        guard !domainState.isEmpty, domainState.count <= Int(UInt16.max) else { return nil }
-      }
-      self.policy = policy
-      self.domainState = domainState
-      self.payload = payload
-    }
-
-    func encode() -> Data {
-      var data = Data(capacity: Self.headerSize + domainState.count + payload.count)
-      data.append(contentsOf: Self.magic)
-      data.append(policy.rawValue)
-      let length = UInt16(domainState.count).bigEndian
-      withUnsafeBytes(of: length) { data.append(contentsOf: $0) }
-      data.append(domainState)
-      data.append(payload)
-      return data
-    }
-
-    static func decode(_ data: Data) -> Envelope? {
-      guard data.count >= headerSize else { return nil }
-      let magic = Array(data.prefix(4))
-      guard magic == Self.magic else { return nil }
-      guard let policy = Policy(rawValue: data[data.startIndex + 4]) else { return nil }
-      let lenStart = data.startIndex + 5
-      let domainLen = (Int(data[lenStart]) << 8) | Int(data[lenStart + 1])
-      let domainStart = data.startIndex + headerSize
-      let payloadStart = domainStart + domainLen
-      guard payloadStart <= data.endIndex else { return nil }
-      let domainState = Data(data[domainStart..<payloadStart])
-      let payload = Data(data[payloadStart..<data.endIndex])
-      return Envelope(policy: policy, domainState: domainState, payload: payload)
     }
   }
 

@@ -477,16 +477,7 @@ impl Platform for CPlatformAdapter {
         let (op_id, rx) = self.ops.allocate();
         let acc = cstr(account);
         let policy_code = match policy {
-            KeychainPolicy::BiometricProtected => {
-                #[cfg(target_os = "windows")]
-                {
-                    2
-                }
-                #[cfg(not(target_os = "windows"))]
-                {
-                    0
-                }
-            }
+            KeychainPolicy::BiometricProtected => 0,
             KeychainPolicy::DeviceUnlocked => 1,
         };
         let prompt_str = prompt

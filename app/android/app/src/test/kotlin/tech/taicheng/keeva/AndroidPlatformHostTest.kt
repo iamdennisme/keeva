@@ -451,12 +451,12 @@ class AndroidPlatformHostTest {
         val put = harness.dispatch(
             1,
             "keychainPut",
-            """{"account":"acct-1","policy":"biometryCurrentSet","prompt":"Enroll"}""",
+            """{"account":"acct-1","policy":"biometricProtected","prompt":"Enroll"}""",
             putBytes,
         )
         assertEquals(AndroidPlatformHost.OP_OK, put.status)
         assertTrue(putBytes.all { it == 0.toByte() })
-        assertEquals(listOf(Triple("acct-1", "biometryCurrentSet", "Enroll")), fakeStore.puts)
+        assertEquals(listOf(Triple("acct-1", "biometricProtected", "Enroll")), fakeStore.puts)
 
         val get = harness.dispatch(2, "keychainGet", """{"account":"acct-1","interactive":false,"prompt":""}""")
         assertEquals(AndroidPlatformHost.OP_OK, get.status)
@@ -513,6 +513,16 @@ class AndroidPlatformHostTest {
         assertEquals(AndroidPlatformHost.OP_OK, harness.completions.last().status)
         assertEquals("keeva://cb?code=1", harness.completions.last().payload?.decodeToString())
 
+        val emptyCapHarness = TestHarness(
+            storePort = object : FakeSecureStorePort() {
+                override fun biometricCapability(callback: (Result<String>) -> Unit) =
+                    callback(Result.success(""))
+            },
+        )
+        val emptyBio = emptyCapHarness.dispatch(13, "biometricCapability")
+        assertEquals(AndroidPlatformHost.OP_OK, emptyBio.status)
+        assertEquals("", emptyBio.payload?.decodeToString())
+
         val unknown = harness.dispatch(15, "localIpcListen", "{}")
         assertEquals(AndroidPlatformHost.OP_ERR_UNSUPPORTED, unknown.status)
     }
@@ -533,7 +543,7 @@ class AndroidPlatformHostTest {
             harness.dispatch(
                 6,
                 "keychainPut",
-                """{"account":"a","policy":"biometryCurrentSet","prompt":"Enroll"}""",
+                """{"account":"a","policy":"biometricProtected","prompt":"Enroll"}""",
                 bioPutBytes,
             ).status,
         )

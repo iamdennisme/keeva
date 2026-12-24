@@ -4,6 +4,7 @@
 
 pub(crate) mod close_driver;
 pub(crate) mod labels;
+pub(crate) mod secure_store;
 pub(crate) mod ui_hub;
 pub(crate) mod wake;
 pub(crate) mod window_bounds;
@@ -715,10 +716,26 @@ impl HostRuntime {
                     KeychainPolicy::BiometricProtected => Some(KeychainPromptKind::Enroll),
                     KeychainPolicy::DeviceUnlocked => None,
                 };
-                let outcome = platform_result_to_outcome(
-                    self.platform.keychain_put(&account, &bytes, policy, prompt),
-                    |result| Outcome::KeychainStored { token, result },
-                );
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_put(
+                        &*storage,
+                        &*self.platform,
+                        &account,
+                        &bytes,
+                        policy,
+                        prompt,
+                    )
+                } else {
+                    self.platform.keychain_put(&account, &bytes, policy, prompt)
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainStored { token, result }
+                });
                 (Some(outcome), None)
             }
             Effect::KeychainGet {
@@ -727,10 +744,58 @@ impl HostRuntime {
                 interactive,
             } => {
                 let prompt = interactive.then_some(KeychainPromptKind::Access);
-                let outcome = platform_result_to_outcome(
-                    self.platform.keychain_get(&account, interactive, prompt),
-                    |result| Outcome::KeychainRead { token, result },
-                );
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_get(
+                        &*storage,
+                        &*self.platform,
+                        &account,
+                        interactive,
+                        prompt,
+                    )
+                } else {
+                    self.platform.keychain_get(&account, interactive, prompt)
+                };
+                let outcome = platform_result_to_outcome(result, |result| Outcome::KeychainRead {
+                    token,
+                    result,
+                });
+                (Some(outcome), None)
+            }
+            Effect::KeychainDelete { token, account } => {
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_delete(&*storage, &*self.platform, &account)
+                } else {
+                    self.platform.keychain_delete(&account)
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainDeleted { token, result }
+                });
+                (Some(outcome), None)
+            }
+            Effect::KeychainList { token } => {
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_list(&*storage)
+                } else {
+                    self.platform.keychain_list()
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainListed { token, result }
+                });
                 (Some(outcome), None)
             }
             Effect::ClipboardClearIfToken {

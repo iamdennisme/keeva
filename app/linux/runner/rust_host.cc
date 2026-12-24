@@ -87,12 +87,10 @@ uint32_t MapErrorCode(std::string_view code) {
 
 std::string_view MapKeychainPolicy(uint32_t policy) {
   switch (policy) {
-    case KEEVA_KEYCHAIN_POLICY_BIOMETRY_CURRENT_SET:
-      return "biometryCurrentSet";
-    case KEEVA_KEYCHAIN_POLICY_WHEN_UNLOCKED_THIS_DEVICE_ONLY:
-      return "whenUnlockedThisDeviceOnly";
-    case KEEVA_KEYCHAIN_POLICY_WINDOWS_HELLO:
-      return "windowsHello";
+    case KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED:
+      return "biometricProtected";
+    case KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED:
+      return "deviceUnlocked";
     default:
       return "";
   }
@@ -1178,8 +1176,8 @@ void RustHost::CbBiometricCapability(void* user_data, uint64_t op_id) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   const std::string cap =
-      self->services_.secure_store ? self->services_.secure_store->BiometricCapability() : "unavailable";
-  if (cap.empty() || cap == "unavailable") {
+      self->services_.secure_store ? self->services_.secure_store->BiometricCapability() : "";
+  if (cap.empty()) {
     self->CompleteEmpty(op_id, KEEVA_OP_OK);
   } else {
     self->CompleteUtf8(op_id, KEEVA_OP_OK, cap);

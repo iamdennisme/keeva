@@ -2,10 +2,11 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// App-local encrypted storage for device-bound secrets and RAM-only storage for biometric secrets.
+/// Thin DEK store backed by Data Protection Keychain with unsigned Debug fallback (-34018).
 final class SecureStore {
   private let service: String
-  private let fileStore: LocalEncryptedEnvelopeStore
+  private let backend: KeychainBackend
+  private let fileStore: RawKeyFileStore
   private let biometricStorage: InMemoryBiometricStorage
   private let makeContext: () -> BiometricAuthContext
   private let lock = NSLock()
@@ -16,17 +17,17 @@ final class SecureStore {
   init(
     service: String,
     makeContext: @escaping () -> BiometricAuthContext = { LABiometricAuthContext() },
-    storageDirectory: URL = LocalEncryptedEnvelopeStore.defaultBaseDirectoryURL(),
-    biometricStorage: InMemoryBiometricStorage = .shared,
-    deviceIdentifierProvider: DeviceIdentifierProviding = IOKitDeviceIdentifierProvider()
+    backend: KeychainBackend = DataProtectionKeychainBackend(),
+    storageDirectory: URL = RawKeyFileStore.defaultBaseDirectoryURL(),
+    biometricStorage: InMemoryBiometricStorage = .shared
   ) {
     self.service = service
     self.makeContext = makeContext
+    self.backend = backend
     self.biometricStorage = biometricStorage
-    self.fileStore = LocalEncryptedEnvelopeStore(
+    self.fileStore = RawKeyFileStore(
       service: service,
-      baseDirectoryURL: storageDirectory,
-      deviceIdentifierProvider: deviceIdentifierProvider
+      baseDirectoryURL: storageDirectory
     )
   }
 
@@ -60,21 +61,6 @@ final class SecureStore {
     defer { _ = lock.withLock { contexts.removeValue(forKey: id) } }
     context.interactionNotAllowed = true
     return try await operation(context)
-  }
-
-  func unwrapBiometryEnvelope(
-    _ data: Data,
-    authenticatedDomainState: Data,
-    account: String
-  ) throws -> Data {
-    guard let envelope = Envelope.decode(data),
-          envelope.policy == .biometryCurrentSet
-    else { throw Failure.unavailable }
-    if envelope.domainState != authenticatedDomainState {
-      try? delete(account)
-      throw Failure.notFound
-    }
-    return envelope.payload
   }
 
   private func ensureContextActive(_ context: BiometricAuthContext) throws {
@@ -132,64 +118,112 @@ final class SecureStore {
     prompt: String = "",
     authGeneration expectedGeneration: UInt64? = nil
   ) async throws {
-    guard !account.isEmpty else { throw Failure.failed }
-    guard let policy = Policy(name: policyName) else { throw Failure.unavailable }
-    switch policy {
-    case .whenUnlockedThisDeviceOnly:
-      guard let envelope = Envelope(
-        policy: .whenUnlockedThisDeviceOnly,
-        domainState: Data(),
-        payload: bytes
-      ) else { throw Failure.unavailable }
-      var encoded = envelope.encode()
-      defer { encoded.resetBytes(in: encoded.indices) }
-      try fileStore.write(account: account, policy: .whenUnlockedThisDeviceOnly, plaintext: encoded)
-      biometricStorage.delete(service: service, account: account)
+    guard !account.isEmpty, !bytes.isEmpty, bytes.count <= Self.maxKeyBytes else {
+      throw Failure.failed
+    }
+    guard let policy = Policy(name: policyName) else {
+      throw Failure.unavailable
+    }
 
-    case .biometryCurrentSet:
+    var secret = bytes.withUnsafeBytes { Data($0) }
+    defer {
+      if !secret.isEmpty { secret.resetBytes(in: secret.indices) }
+    }
+
+    switch policy {
+    case .deviceUnlocked:
+      switch backend.put(
+        service: service,
+        account: account,
+        data: secret,
+        policy: .deviceUnlocked,
+        context: nil
+      ) {
+      case .success:
+        biometricStorage.delete(service: service, account: account)
+        try? fileStore.delete(account: account)
+      case .missingEntitlement:
+        try fileStore.write(account: account, data: secret)
+        biometricStorage.delete(service: service, account: account)
+      case .failure(let failure):
+        throw failure
+      }
+
+    case .biometricProtected:
       guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         throw Failure(errSecInteractionNotAllowed)
       }
       try await withContext(expectedGeneration: expectedGeneration) { context in
         let domainState = try await authenticateBiometrics(using: context, prompt: prompt)
-        guard let envelope = Envelope(
-          policy: .biometryCurrentSet,
-          domainState: domainState,
-          payload: bytes
-        ) else { throw Failure.unavailable }
-        var encoded = envelope.encode()
-        defer { encoded.resetBytes(in: encoded.indices) }
         try ensureContextActive(context)
-        biometricStorage.set(encoded, service: service, account: account)
-        try? fileStore.delete(account: account)
+        switch backend.put(
+          service: service,
+          account: account,
+          data: secret,
+          policy: .biometricProtected,
+          context: context
+        ) {
+        case .success:
+          biometricStorage.delete(service: service, account: account)
+          try? fileStore.delete(account: account)
+        case .missingEntitlement:
+          try ensureContextActive(context)
+          biometricStorage.set(secret, domainState: domainState, service: service, account: account)
+          try? fileStore.delete(account: account)
+        case .failure(let failure):
+          throw failure
+        }
       }
     }
   }
 
-  func get(_ account: String, prompt: String, authGeneration expectedGeneration: UInt64? = nil) async throws -> Data {
-    try await withContext(expectedGeneration: expectedGeneration) { context in
-      if biometricStorage.get(service: service, account: account) != nil {
-        let authenticatedDomainState = try await authenticateBiometrics(using: context, prompt: prompt)
-        guard var raw = biometricStorage.get(service: service, account: account) else {
-          throw Failure.notFound
+  func get(
+    _ account: String,
+    prompt: String,
+    authGeneration expectedGeneration: UInt64? = nil
+  ) async throws -> Data {
+    let interactive = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return try await withContext(expectedGeneration: expectedGeneration) { context in
+      switch backend.get(
+        service: service,
+        account: account,
+        interactive: interactive,
+        prompt: prompt,
+        context: context
+      ) {
+      case .success(let data):
+        guard !data.isEmpty else { throw Failure.failed }
+        return data
+      case .missingEntitlement:
+        break
+      case .failure(let failure) where failure.kind == .notFound:
+        break
+      case .failure(let failure):
+        if lock.withLock({ closing || contexts[ObjectIdentifier(context)] == nil }) {
+          throw Failure(.cancelled, systemError: failure.systemError)
         }
-        defer { raw.resetBytes(in: raw.indices) }
-        return try unwrapBiometryEnvelope(
-          raw,
-          authenticatedDomainState: authenticatedDomainState,
-          account: account
-        )
+        throw failure
       }
 
-      if let (storedPolicy, rawRead) = try fileStore.read(account: account) {
-        var raw = rawRead
-        defer { raw.resetBytes(in: raw.indices) }
-        guard storedPolicy == .whenUnlockedThisDeviceOnly,
-              let envelope = Envelope.decode(raw),
-              envelope.policy == .whenUnlockedThisDeviceOnly else {
-          throw Failure.unavailable
+      if biometricStorage.contains(service: service, account: account) {
+        let authenticatedDomainState = try await authenticateBiometrics(using: context, prompt: prompt)
+        guard var entry = biometricStorage.get(service: service, account: account) else {
+          throw Failure.notFound
         }
-        return envelope.payload
+        defer {
+          entry.domainState.resetBytes(in: entry.domainState.indices)
+          entry.data.resetBytes(in: entry.data.indices)
+        }
+        if entry.domainState != authenticatedDomainState {
+          try? delete(account)
+          throw Failure.notFound
+        }
+        return entry.data.withUnsafeBytes { Data($0) }
+      }
+
+      if var raw = try fileStore.read(account: account) {
+        defer { raw.resetBytes(in: raw.indices) }
+        return raw.withUnsafeBytes { Data($0) }
       }
 
       throw Failure.notFound
@@ -197,12 +231,30 @@ final class SecureStore {
   }
 
   func delete(_ account: String) throws {
+    guard !account.isEmpty else { return }
+    switch backend.delete(service: service, account: account) {
+    case .success, .missingEntitlement:
+      break
+    case .failure(let failure) where failure.kind == .notFound:
+      break
+    case .failure(let failure):
+      throw failure
+    }
     biometricStorage.delete(service: service, account: account)
     try fileStore.delete(account: account)
   }
 
   func list() throws -> [String] {
-    var accounts = Set<String>(biometricStorage.list(service: service))
+    var accounts = Set<String>()
+    switch backend.list(service: service) {
+    case .success(let primary):
+      accounts.formUnion(primary)
+    case .missingEntitlement:
+      break
+    case .failure(let failure):
+      throw failure
+    }
+    accounts.formUnion(biometricStorage.list(service: service))
     accounts.formUnion(try fileStore.list())
     return accounts.sorted()
   }

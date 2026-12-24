@@ -44,9 +44,8 @@ extern "C" {
 #define KEEVA_CLOSE_SCOPE_PROCESS 1
 
 /* Keychain policy codes delivered to keychain_put. */
-#define KEEVA_KEYCHAIN_POLICY_BIOMETRY_CURRENT_SET 0
-#define KEEVA_KEYCHAIN_POLICY_WHEN_UNLOCKED_THIS_DEVICE_ONLY 1
-#define KEEVA_KEYCHAIN_POLICY_WINDOWS_HELLO 2
+#define KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED 0
+#define KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED 1
 
 /*
  * Payload conventions for keeva_host_complete_op(op_id, status, data, len, sys_domain, sys_code):

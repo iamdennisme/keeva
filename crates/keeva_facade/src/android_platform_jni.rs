@@ -422,10 +422,7 @@ impl Platform for JniPlatformAdapter {
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))
             .unwrap_or("");
-        let policy_wire = match policy {
-            KeychainPolicy::BiometricProtected => "biometryCurrentSet",
-            KeychainPolicy::DeviceUnlocked => "whenUnlockedThisDeviceOnly",
-        };
+        let policy_wire = policy.as_str();
         let arg = serde_json::json!({
             "account": account,
             "policy": policy_wire,

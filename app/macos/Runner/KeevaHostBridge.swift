@@ -598,19 +598,18 @@ final class KeevaHostBridge {
     Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
       let context = LABiometricAuthContext()
+      let available: Bool
       do {
         try context.canEvaluateBiometrics()
+        available = true
       } catch {
-        self.completeOp(opId, status: .ok)
-        return
+        available = false
       }
-      let name: String?
-      switch context.biometryType {
-      case .touchID: name = "touchId"
-      case .faceID: name = "faceId"
-      default: name = nil
-      }
-      self.completeOp(opId, status: .ok, payload: name.map { Data($0.utf8) })
+      let name = KeevaHostCodec.biometricCapabilityName(
+        available: available,
+        biometryType: context.biometryType
+      )
+      self.completeOp(opId, status: .ok, payload: name.isEmpty ? nil : Data(name.utf8))
     }
   }
 

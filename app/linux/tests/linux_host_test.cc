@@ -76,6 +76,7 @@ struct TempDir {
 class MockSecretBackend final : public SecretStoreBackend {
  public:
   std::map<std::string, std::string> store;
+  std::vector<std::string> extra_list_entries;
   bool fail_unavailable = false;
 
   FileResult<bool> Put(std::string_view account, std::string_view encoded_secret) override {
@@ -93,9 +94,7 @@ class MockSecretBackend final : public SecretStoreBackend {
 
   FileResult<bool> Delete(std::string_view account) override {
     if (fail_unavailable) return FileResult<bool>::Err("unavailable");
-    if (store.erase(std::string(account)) == 0) {
-      return FileResult<bool>::Err("notFound");
-    }
+    store.erase(std::string(account));
     return FileResult<bool>::Ok(true);
   }
 
@@ -103,6 +102,9 @@ class MockSecretBackend final : public SecretStoreBackend {
     if (fail_unavailable) return FileResult<std::vector<std::string>>::Err("unavailable");
     std::vector<std::string> keys;
     for (const auto& [k, _] : store) {
+      keys.push_back(k);
+    }
+    for (const auto& k : extra_list_entries) {
       keys.push_back(k);
     }
     return FileResult<std::vector<std::string>>::Ok(std::move(keys));
@@ -214,31 +216,41 @@ void TestSecureStore() {
   auto* raw_mock = mock.get();
   LinuxSecureStore store(std::move(mock));
 
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
 
   const std::vector<uint8_t> secret = {1, 2, 3, 4, 5, 250, 255};
   // Unsupported policies must fail closed as unavailable.
-  CHECK(store.Put("acct1", secret, "biometryCurrentSet").error->code == "unavailable");
-  CHECK(store.Put("acct1", secret, "windowsHello").error->code == "unavailable");
+  CHECK(store.Put("acct1", secret, "biometricProtected").error->code == "unavailable");
+  CHECK(store.Put("acct1", secret, "unknownPolicy").error->code == "unavailable");
 
-  CHECK(store.Put("acct1", secret, "whenUnlockedThisDeviceOnly").ok());
+  CHECK(store.Put("acct1", secret, "deviceUnlocked").ok());
   auto got = store.Get("acct1");
   CHECK(got.ok() && *got.value == secret);
 
+  // Corrupt base64 fails cleanly.
+  raw_mock->store["corrupt"] = "not!valid!base64";
+  CHECK(store.Get("corrupt").error->code == "failed");
+  raw_mock->store.erase("corrupt");
+
+  // List skips empty and corrupt account entries.
+  raw_mock->extra_list_entries = {"", "bad\x01name", "has\nnewline", std::string(513, 'a')};
   auto list = store.List();
   CHECK(list.ok() && list.value->size() == 1 && (*list.value)[0] == "acct1");
+  raw_mock->extra_list_entries.clear();
 
+  // Delete is idempotent for missing items.
   CHECK(store.Delete("acct1").ok());
-  CHECK(store.Delete("acct1").error->code == "notFound");
+  CHECK(store.Delete("acct1").ok());
+  CHECK(store.Delete("never-existed").ok());
   CHECK(store.Get("acct1").error->code == "notFound");
 
   raw_mock->fail_unavailable = true;
-  CHECK(store.Put("acct2", secret, "whenUnlockedThisDeviceOnly").error->code == "unavailable");
+  CHECK(store.Put("acct2", secret, "deviceUnlocked").error->code == "unavailable");
   CHECK(store.List().error->code == "unavailable");
 
   // Real LibsecretBackend returns unavailable (never crashes or silently leaks) without D-Bus.
   auto real_store = LinuxSecureStore::CreateDefault();
-  CHECK(real_store->BiometricCapability() == "unavailable");
+  CHECK(real_store->BiometricCapability().empty());
   auto real_list = real_store->List();
   CHECK(!real_list.ok() || real_list.value.has_value());
 }
@@ -405,6 +417,8 @@ void TestWindowBoundsAndHostAbi() {
   // Compile-time verification against crates/keeva_facade/include/keeva_host.h.
   static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0);
   static_assert(KEEVA_CLOSE_SCOPE_PROCESS == 1);
+  static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
+  static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
   static_assert(std::is_same_v<decltype(&keeva_host_begin_close_coordination), void (*)(uint32_t)>);
   static_assert(std::is_same_v<
                 decltype(&keeva_host_load_window_bounds),

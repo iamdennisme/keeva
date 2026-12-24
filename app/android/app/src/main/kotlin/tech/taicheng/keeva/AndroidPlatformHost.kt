@@ -442,7 +442,7 @@ class AndroidPlatformHost internal constructor(
             complete(OP_ERR_IO, null, null, false)
             return
         }
-        if (policy == AndroidSecureStore.POLICY_BIOMETRY_CURRENT_SET && !hasActiveActivity()) {
+        if (policy == AndroidSecureStore.POLICY_BIOMETRIC_PROTECTED && !hasActiveActivity()) {
             bytes.fill(0)
             complete(OP_ERR_UNAVAILABLE, null, null, false)
             return
@@ -513,11 +513,7 @@ class AndroidPlatformHost internal constructor(
         secureStorePort.biometricCapability { result ->
             result.fold(
                 onSuccess = { capability ->
-                    if (capability.isEmpty() || capability == "unavailable") {
-                        complete(OP_ERR_UNAVAILABLE, null, null, false)
-                    } else {
-                        complete(OP_OK, capability.toByteArray(Charsets.UTF_8), null, false)
-                    }
+                    complete(OP_OK, capability.toByteArray(Charsets.UTF_8), null, false)
                 },
                 onFailure = { error -> completeKeychainError(error, complete) },
             )

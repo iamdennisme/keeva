@@ -33,6 +33,7 @@ mod diagnostics;
 mod kdbx;
 mod recent;
 pub mod remote;
+pub mod secure_envelope;
 mod session;
 mod settings;
 mod strength;

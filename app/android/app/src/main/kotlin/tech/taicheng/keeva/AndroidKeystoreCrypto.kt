@@ -187,6 +187,15 @@ internal class AndroidKeyStoreBackend internal constructor(
         internal const val RSA_OAEP_TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
         internal const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
 
+        internal fun rsaEncrypt(publicKey: PublicKey, plaintext: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, publicKey, rsaOaepSpec())
+            return cipher.doFinal(plaintext)
+        }
+
+        internal fun rsaDecrypt(cipher: Cipher, wrappedKey: ByteArray): ByteArray =
+            cipher.doFinal(wrappedKey)
+
         internal fun defaultRsaDecryptCipherFactory(): (PrivateKey) -> Cipher = { privateKey ->
             val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, privateKey, rsaOaepSpec())

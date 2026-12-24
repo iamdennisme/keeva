@@ -81,7 +81,7 @@ class WindowsSecureStore {
   void CancelPendingAuth();
 
  private:
-  std::wstring EnvelopePathForAccount(std::string_view account) const;
+  std::wstring RecordPathForAccount(std::string_view account) const;
 
   std::wstring directory_;
   std::unique_ptr<KeyWrappingBackend> wrapper_;

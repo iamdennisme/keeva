@@ -890,6 +890,7 @@ void TestWebAuthValidationAndLifecycle() {
 
 struct FakeWrapperState {
   bool available = true;
+  bool return_wrong_size = false;
   int is_available_calls = 0;
   int wrap_calls = 0;
   int unwrap_calls = 0;
@@ -923,6 +924,9 @@ class FakeKeyWrapper final : public keeva::win::KeyWrappingBackend {
       return keeva::win::FileResult<std::vector<uint8_t>>::Err("unavailable");
     }
     ++state_->unwrap_calls;
+    if (state_->return_wrong_size) {
+      return keeva::win::FileResult<std::vector<uint8_t>>::Ok(std::vector<uint8_t>(16, 0x11));
+    }
     std::vector<uint8_t> dek = wrapped;
     for (uint8_t& b : dek) {
       b ^= 0xA5;
@@ -962,70 +966,76 @@ class FakeHelloVerifier final : public keeva::win::HelloVerifier {
   FakeHelloState* state_;
 };
 
-void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
+void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   using keeva::win::HelloVerifyStatus;
   using keeva::win::WindowsSecureStore;
 
-  const std::wstring env_dir = dir.path + L"\\envelopes";
+  const std::wstring key_dir = dir.path + L"\\keys";
   FakeWrapperState wrap_state;
   FakeHelloState hello_state;
   WindowsSecureStore store(
-      env_dir,
+      key_dir,
       std::make_unique<FakeKeyWrapper>(&wrap_state),
       std::make_unique<FakeHelloVerifier>(&hello_state));
 
   CHECK(store.BiometricCapability() == "windowsHello");
   wrap_state.available = false;
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
   wrap_state.available = true;
   hello_state.available = false;
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
   hello_state.available = true;
   CHECK(store.BiometricCapability() == "windowsHello");
 
-  const std::vector<uint8_t> secret1 = Bytes("synthetic-remote-secret");
-  CHECK(store.Put(nullptr, "conn-1", secret1, "whenUnlockedThisDeviceOnly", "").ok());
+  const std::vector<uint8_t> dek1(32, 0x42);
+  const std::vector<uint8_t> dek2(32, 0x7E);
+  const std::vector<uint8_t> short_key(16, 0x01);
+  auto bad_len = store.Put(nullptr, "conn-bad-len", short_key, "deviceUnlocked", "");
+  CHECK(!bad_len.ok() && bad_len.error->code == "invalidArgument");
+
+  CHECK(store.Put(nullptr, "conn-1", dek1, "deviceUnlocked", "").ok());
   CHECK(hello_state.verify_calls == 0);
   auto listed = store.List();
   CHECK(listed.ok() && listed.value->size() == 1 && (*listed.value)[0] == "conn-1");
   const int wrapper_probes_before_get = wrap_state.is_available_calls;
   const int hello_probes_before_get = hello_state.is_available_calls;
   auto got1 = store.Get(nullptr, "conn-1", "");
-  CHECK(got1.ok() && *got1.value == secret1 && hello_state.verify_calls == 0);
+  CHECK(got1.ok() && *got1.value == dek1 && hello_state.verify_calls == 0);
   CHECK(wrap_state.is_available_calls == wrapper_probes_before_get);
   CHECK(hello_state.is_available_calls == hello_probes_before_get);
 
-  const std::vector<uint8_t> secret2 = Bytes("synthetic-remote-secret-v2");
-  CHECK(store.Put(nullptr, "conn-1", secret2, "whenUnlockedThisDeviceOnly", "").ok());
+  CHECK(store.Put(nullptr, "conn-1", dek2, "deviceUnlocked", "").ok());
   auto got2 = store.Get(nullptr, "conn-1", "");
-  CHECK(got2.ok() && *got2.value == secret2);
+  CHECK(got2.ok() && *got2.value == dek2);
   CHECK(store.Delete("conn-1").ok());
   auto missing_get = store.Get(nullptr, "conn-1", "");
   CHECK(!missing_get.ok() && missing_get.error->code == "notFound");
   auto missing_del = store.Delete("conn-1");
   CHECK(missing_del.ok() && *missing_del.value);
+  auto never_del = store.Delete("never-existed");
+  CHECK(never_del.ok() && *never_del.value);
 
   store.CancelPendingAuth();
   CHECK(hello_state.cancel_calls == 1);
 
   wrap_state.available = false;
-  auto no_tpm = store.Put(nullptr, "conn-no-tpm", secret1, "whenUnlockedThisDeviceOnly", "");
+  auto no_tpm = store.Put(nullptr, "conn-no-tpm", dek1, "deviceUnlocked", "");
   CHECK(!no_tpm.ok() && no_tpm.error->code == "unavailable");
   wrap_state.available = true;
 
-  auto bio_set = store.Put(nullptr, "quick-bad", secret1, "biometryCurrentSet", "Unlock");
-  CHECK(!bio_set.ok() && bio_set.error->code == "unavailable");
+  auto bad_policy = store.Put(nullptr, "quick-bad", dek1, "unsupportedPolicy", "Unlock");
+  CHECK(!bad_policy.ok() && bad_policy.error->code == "unavailable");
 
-  auto empty_prompt = store.Put(nullptr, "quick-1", secret1, "windowsHello", "  \t ");
+  auto empty_prompt = store.Put(nullptr, "quick-1", dek1, "biometricProtected", "  \t ");
   CHECK(!empty_prompt.ok() && empty_prompt.error->code == "invalidArgument");
 
   hello_state.next_status = HelloVerifyStatus::kCancelled;
-  auto cancelled_put = store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello");
+  auto cancelled_put = store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello");
   CHECK(!cancelled_put.ok() && cancelled_put.error->code == "cancelled");
   CHECK(!store.Get(nullptr, "quick-1", "Unlock").ok());
 
   hello_state.next_status = HelloVerifyStatus::kVerified;
-  CHECK(store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello").ok());
+  CHECK(store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello").ok());
 
   const int verify_before_list = hello_state.verify_calls;
   const int unwrap_before_list = wrap_state.unwrap_calls;
@@ -1034,6 +1044,15 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
         (*list_after_put.value)[0] == "quick-1");
   CHECK(hello_state.verify_calls == verify_before_list);
   CHECK(wrap_state.unwrap_calls == unwrap_before_list);
+
+  // Corrupt records in the directory must be skipped cleanly by List().
+  WriteRawFile(key_dir + L"\\corrupt_garbage.dek", Bytes("not-a-valid-record"));
+  WriteRawFile(key_dir + L"\\corrupt_short.dek", {0x01, 0x00});
+  WriteRawFile(key_dir + L"\\corrupt_policy.dek",
+               {0x09, 0x01, 0x00, 0x00, 0x00, 0xAA, 0x01, 0x00, 0x00, 0x00, 'a'});
+  auto list_with_corrupt = store.List();
+  CHECK(list_with_corrupt.ok() && list_with_corrupt.value->size() == 1 &&
+        (*list_with_corrupt.value)[0] == "quick-1");
 
   auto silent_get = store.Get(nullptr, "quick-1", "   ");
   CHECK(!silent_get.ok() && silent_get.error->code == "unavailable");
@@ -1052,7 +1071,8 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   auto stale_get = store.Get(nullptr, "quick-1", "Unlock", stale_gen);
   CHECK(!stale_get.ok() && stale_get.error->code == "cancelled");
   CHECK(hello_state.verify_calls == verify_before_stale);
-  auto stale_put = store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello", stale_gen);
+  auto stale_put =
+      store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello", stale_gen);
   CHECK(!stale_put.ok() && stale_put.error->code == "cancelled");
   CHECK(hello_state.verify_calls == verify_before_stale);
 
@@ -1060,9 +1080,15 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   const int wrapper_probes_before_verified_get = wrap_state.is_available_calls;
   const int hello_probes_before_verified_get = hello_state.is_available_calls;
   auto verified_get = store.Get(nullptr, "quick-1", "Unlock");
-  CHECK(verified_get.ok() && *verified_get.value == secret1);
+  CHECK(verified_get.ok() && *verified_get.value == dek1);
   CHECK(wrap_state.is_available_calls == wrapper_probes_before_verified_get);
   CHECK(hello_state.is_available_calls == hello_probes_before_verified_get);
+
+  // Wrong unwrapped DEK length must fail cleanly.
+  wrap_state.return_wrong_size = true;
+  auto wrong_size_get = store.Get(nullptr, "quick-1", "Unlock");
+  CHECK(!wrong_size_get.ok() && wrong_size_get.error->code == "failed");
+  wrap_state.return_wrong_size = false;
 
   const int unwrap_before_unavailable_hello = wrap_state.unwrap_calls;
   hello_state.next_status = HelloVerifyStatus::kUnavailable;
@@ -1076,42 +1102,52 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   CHECK(!unavailable_tpm_get.ok() && unavailable_tpm_get.error->code == "unavailable");
   wrap_state.available = true;
 
+  // Verify thin record format (1-byte policy tag 0 for biometricProtected) and tamper rejection.
   WIN32_FIND_DATAW fd{};
-  HANDLE find_h = ::FindFirstFileW((env_dir + L"\\*.env").c_str(), &fd);
+  HANDLE find_h = ::FindFirstFileW((key_dir + L"\\*.dek").c_str(), &fd);
   CHECK(find_h != INVALID_HANDLE_VALUE);
   if (find_h != INVALID_HANDLE_VALUE) {
-    const std::wstring file_path = env_dir + L"\\" + fd.cFileName;
+    std::wstring target_file;
+    do {
+      if (std::wstring(fd.cFileName).rfind(L"corrupt_", 0) != 0) {
+        target_file = key_dir + L"\\" + fd.cFileName;
+        break;
+      }
+    } while (::FindNextFileW(find_h, &fd) != FALSE);
     ::FindClose(find_h);
-    HANDLE fh = ::CreateFileW(
-        file_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    CHECK(fh != INVALID_HANDLE_VALUE);
-    if (fh != INVALID_HANDLE_VALUE) {
-      DWORD sz = ::GetFileSize(fh, nullptr);
-      std::vector<uint8_t> raw(sz, 0);
-      DWORD nr = 0;
-      CHECK(::ReadFile(fh, raw.data(), sz, &nr, nullptr) && nr == sz);
-      CHECK(raw.size() > 16 && raw[8] == 2);
-      raw[8] = 1;
-      ::SetFilePointer(fh, 0, nullptr, FILE_BEGIN);
-      DWORD nw = 0;
-      CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
-      ::CloseHandle(fh);
-      auto downgrade = store.Get(nullptr, "quick-1", "");
-      CHECK(!downgrade.ok() && downgrade.error->code == "failed");
-
-      raw[8] = 2;
-      raw.back() ^= 0xFF;
-      fh = ::CreateFileW(
-          file_path.c_str(), GENERIC_WRITE, 0, nullptr,
+    CHECK(!target_file.empty());
+    if (!target_file.empty()) {
+      HANDLE fh = ::CreateFileW(
+          target_file.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
       CHECK(fh != INVALID_HANDLE_VALUE);
       if (fh != INVALID_HANDLE_VALUE) {
+        DWORD sz = ::GetFileSize(fh, nullptr);
+        std::vector<uint8_t> raw(sz, 0);
+        DWORD nr = 0;
+        CHECK(::ReadFile(fh, raw.data(), sz, &nr, nullptr) && nr == sz);
+        CHECK(raw.size() > 1 + 4 + 32 + 4 && raw[0] == 0);
+        raw[0] = 99;
+        ::SetFilePointer(fh, 0, nullptr, FILE_BEGIN);
+        DWORD nw = 0;
         CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
         ::CloseHandle(fh);
+        auto bad_tag = store.Get(nullptr, "quick-1", "");
+        CHECK(!bad_tag.ok() && bad_tag.error->code == "failed");
+
+        raw[0] = 0;
+        raw.back() ^= 0xFF;
+        fh = ::CreateFileW(
+            target_file.c_str(), GENERIC_WRITE, 0, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(fh != INVALID_HANDLE_VALUE);
+        if (fh != INVALID_HANDLE_VALUE) {
+          CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
+          ::CloseHandle(fh);
+        }
+        auto corrupt = store.Get(nullptr, "quick-1", "Unlock");
+        CHECK(!corrupt.ok() && corrupt.error->code == "failed");
       }
-      auto corrupt = store.Get(nullptr, "quick-1", "Unlock");
-      CHECK(!corrupt.ok() && corrupt.error->code == "failed");
     }
   }
 }
@@ -1203,6 +1239,8 @@ void TestLocalIpcTransportAndSyncFraming() {
   }
 }
 
+static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
+static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
 static_assert(KEEVA_CLOSE_KIND_WINDOW == 0 && KEEVA_CLOSE_KIND_TERMINATION == 1);
 static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0 && KEEVA_CLOSE_SCOPE_PROCESS == 1);
 static_assert(std::is_same_v<decltype(KeevaPlatformVTable::prompt_window_close),
@@ -1301,7 +1339,7 @@ int main() {
   TestTrayIconPresentation();
   TestScreenCaptureEncoderAndDisplaySelection();
   TestWebAuthValidationAndLifecycle();
-  TestSecureStoreEnvelopesAndPolicies(dir);
+  TestSecureStoreDekRecordsAndPolicies(dir);
   TestLocalIpcTransportAndSyncFraming();
   TestWindowBoundsHooksAndWorkAreaClamping();
   if (g_failures > 0) {

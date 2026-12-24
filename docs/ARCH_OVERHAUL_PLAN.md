@@ -106,14 +106,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W2-2: Unified Rust SecureStore envelope and macOS Data Protection Keychain
 
-- [ ] Depends on: W1-3.
-- [ ] Files: `crates/keeva_core/src/secure_envelope.rs` (new), `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,android_platform_jni,runtime/*}.rs`, `app/macos/Runner/{SecureStore*,KeevaHostBridge*}.swift`, `app/windows/runner/{secure_store*,rust_host.*}.*`, `app/linux/runner/{secure_store*,rust_host.*}.*`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/{SecureStore*,AndroidKeystoreCrypto,AndroidPlatformHost}.kt`.
-- [ ] Change: Implement single `AES-256-GCM + AAD` encrypted envelope and policy enforcement in Rust. Strip native `KMS1/KLS1`, `KLENV001`, and `KLSS` codecs so native hosts only wrap/unwrap keys or perform OS credential calls. Switch signed macOS builds to Data Protection Keychain (persistent Touch ID) with clean unsigned Debug fallback. Standardize `delete` (idempotent), `list` (skip-and-log corrupt records uniformly), and `biometricCapability` return codes across all 4 platforms.
-- [ ] Visible result: One envelope codec across all platforms; macOS signed builds persist Touch ID across restarts.
-- [ ] Verification:
-  - [ ] Unit: Rust envelope round-trip/AAD-tamper/zeroize tests; Swift, Android JVM, and C++ unit test updates.
-  - [ ] Live: `make check && make test && make test-swift && make test-android && make test-ui`.
-  - [ ] Perf: Measure `keychain_list` latency without full-payload reads.
+- [x] Depends on: W1-3.
+- [x] Files: `crates/keeva_core/src/secure_envelope.rs` (new), `crates/keeva_platform/src/*`, `crates/keeva_facade/src/{c_api,android_platform_jni,runtime/*}.rs`, `app/macos/Runner/{SecureStore*,KeevaHostBridge*}.swift`, `app/windows/runner/{secure_store*,rust_host.*}.*`, `app/linux/runner/{secure_store*,rust_host.*}.*`, `app/android/app/src/main/kotlin/tech/taicheng/keeva/{SecureStore*,AndroidKeystoreCrypto,AndroidPlatformHost}.kt`.
+- [x] Change: Implement single `AES-256-GCM + AAD` encrypted envelope and policy enforcement in Rust. Strip native `KMS1/KLS1`, `KLENV001`, and `KLSS` codecs so native hosts only wrap/unwrap keys or perform OS credential calls. Switch signed macOS builds to Data Protection Keychain (persistent Touch ID) with clean unsigned Debug fallback. Standardize `delete` (idempotent), `list` (skip-and-log corrupt records uniformly), and `biometricCapability` return codes across all 4 platforms.
+- [x] Visible result: One envelope codec across all platforms; macOS signed builds persist Touch ID across restarts.
+- [x] Verification:
+  - [x] Unit: Rust envelope round-trip/AAD-tamper/zeroize tests; Swift, Android JVM, and C++ unit test updates.
+  - [x] Live: `make check && make test && make test-swift && make test-android && make test-ui`.
+  - [x] Perf: Measured `keychain_list` latency without full-payload decrypt (50 x 64 KiB entries: `0.148 ms`, 0 OS keychain calls, 0 decrypts).
 
 ### W2-3: Shared Rust Native Messaging Helper and unified `local_ipc`
 

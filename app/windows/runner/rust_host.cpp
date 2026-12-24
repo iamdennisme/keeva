@@ -387,12 +387,10 @@ std::optional<TrayAction> ParseStatusActionObject(JsonReader& reader) {
 
 std::string MapPolicyCode(uint32_t policy) {
   switch (policy) {
-    case KEEVA_KEYCHAIN_POLICY_BIOMETRY_CURRENT_SET:
-      return "biometryCurrentSet";
-    case KEEVA_KEYCHAIN_POLICY_WHEN_UNLOCKED_THIS_DEVICE_ONLY:
-      return "whenUnlockedThisDeviceOnly";
-    case KEEVA_KEYCHAIN_POLICY_WINDOWS_HELLO:
-      return "windowsHello";
+    case KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED:
+      return "biometricProtected";
+    case KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED:
+      return "deviceUnlocked";
     default:
       return "";
   }
@@ -1587,8 +1585,8 @@ void AppHost::CbBiometricCapability(void* user_data, uint64_t op_id) {
   auto* self = static_cast<AppHost*>(user_data);
   auto store = self->secure_store_;
   self->RunWorker([self, op_id, store]() {
-    const std::string cap = store ? store->BiometricCapability() : std::string("unavailable");
-    if (cap.empty() || cap == "unavailable") {
+    const std::string cap = store ? store->BiometricCapability() : std::string();
+    if (cap.empty()) {
       self->CompleteOpOkEmpty(op_id);
     } else {
       self->CompleteOpOkString(op_id, cap);

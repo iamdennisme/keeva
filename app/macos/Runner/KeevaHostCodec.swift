@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 
 enum KeevaHostOpStatus: UInt32, Equatable {
   case ok = 0
@@ -88,9 +89,18 @@ enum KeevaHostCodec {
 
   static func mapKeychainPolicyName(_ policyCode: UInt32) -> String? {
     switch policyCode {
-    case 0: return "biometryCurrentSet"
-    case 1: return "whenUnlockedThisDeviceOnly"
+    case 0: return "biometricProtected"
+    case 1: return "deviceUnlocked"
     default: return nil
+    }
+  }
+
+  static func biometricCapabilityName(available: Bool, biometryType: LABiometryType) -> String {
+    guard available else { return "" }
+    switch biometryType {
+    case .touchID: return "touchId"
+    case .faceID: return "faceId"
+    default: return ""
     }
   }
 
