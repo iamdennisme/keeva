@@ -59,8 +59,9 @@ flowchart TD
 - [x] **F10** (Wave 5, serial): Flutter Test Overhaul, Real-Rust Flow Tests & Real-Window E2E (`verify-keeva`)
   - Scope: `app/test/**`, `app/test_shots/**`, `app/integration_test/**`, `.agents/skills/verify-keeva/**`
   - Gate: `(cd app && flutter analyze && flutter test) && make test-ui`
-- [ ] **F11** (Wave 5, serial): Static Regression Gates & Planted-Violation Tests
+- [x] **F11** (Wave 5, serial): Static Regression Gates & Planted-Violation Tests
   - Scope: `tools/check_arch.py`, `tools/check_ui.py`, `tools/tests/test_check_*.py`, `crates/keeva_platform/tests/contract.rs`
   - Gate: `make check && cargo test --locked -p keeva_platform --test contract`
+- [ ] **F11b** (Wave 5, serial): Pre-Verification Hygiene (`vendor/keepass/keeva.patch` offline sync, `cargo fmt --all`, `keeva_chrome_noise` warning, `check-rust-android`)
 - [ ] **F12** (Wave 6, serial, fresh read-only verifier): Full End-to-End Verification & Trail Audit
   - Gate: `make check && make test`, `vendor/keepass` test+clippy, `make test-swift`, `make test-android`, `make test-extension`, `make test-ui`, `make shots`
