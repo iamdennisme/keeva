@@ -22,6 +22,7 @@ class WebTotpBindPresenter {
   final bool Function() _canPresent;
   final WebTotpBindView? Function() _readBind;
 
+  WebTotpBindView? _pending;
   PopupRoute<void>? _route;
   String? _displayedId;
   bool _queued = false;
@@ -35,8 +36,14 @@ class WebTotpBindPresenter {
     }
   }
 
+  void refresh(WebTotpBindView? pending) {
+    if (_disposed) return;
+    _pending = pending;
+    schedule();
+  }
+
   void schedule() {
-    if (_disposed || _queued || (_route == null && _readBind() == null)) return;
+    if (_disposed || _queued || (_pending == null && _route == null)) return;
     _queued = true;
     scheduleMicrotask(() {
       _queued = false;
@@ -48,7 +55,7 @@ class WebTotpBindPresenter {
 
   Future<void> _present() async {
     if (_disposed) return;
-    final view = _readBind();
+    final view = _pending;
     final route = _route;
     if (route != null) {
       if (view?.bindId != _displayedId) removeRouteSafely(route);
@@ -68,10 +75,13 @@ class WebTotpBindPresenter {
         _route = null;
         _displayedId = null;
       }
-      if (!_disposed &&
-          (_contextGetter()?.mounted ?? false) &&
-          _readBind()?.bindId != id) {
-        schedule();
+      if (!_disposed && (_contextGetter()?.mounted ?? false)) {
+        final next = _readBind();
+        if (next?.bindId != id) {
+          refresh(next);
+        } else {
+          _pending = next;
+        }
       }
     }
   }
@@ -96,6 +106,7 @@ class WebTotpBindPresenter {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _pending = null;
     final route = _route;
     _route = null;
     _displayedId = null;

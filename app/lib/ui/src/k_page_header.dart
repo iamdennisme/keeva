@@ -161,15 +161,13 @@ class _KScrollUnderBarState extends State<KScrollUnderBar> {
     final c = ui.colors;
     final headerBar = Stack(
       children: [
-        Positioned.fill(
+        const Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedContainer(
-              duration: KDurations.feedback,
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: c.surface.withValues(alpha: 0),
                 border: Border(
                   bottom: BorderSide(
-                    color: c.outline.withValues(alpha: 0),
+                    color: Colors.transparent,
                     width: KStroke.border,
                   ),
                 ),

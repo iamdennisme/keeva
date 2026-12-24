@@ -96,9 +96,6 @@ class DraftEditorController extends ChangeNotifier {
   String currentGroupName({String? entryGroupId, String? entryGroupName}) {
     final cached = _nonEmpty(_groupNames[_draft.groupId]);
     if (cached != null) return cached;
-    refreshGroupNames(notify: false);
-    final loaded = _nonEmpty(_groupNames[_draft.groupId]);
-    if (loaded != null) return loaded;
     if (entryGroupId == _draft.groupId) {
       final entryName = _nonEmpty(entryGroupName);
       if (entryName != null) return entryName;
@@ -184,6 +181,9 @@ class DraftEditorController extends ChangeNotifier {
 
   void _accept(DraftView reply) {
     _draft = reply;
+    if (_nonEmpty(_groupNames[reply.groupId]) == null) {
+      refreshGroupNames(notify: false);
+    }
     final activeNames = reply.orderedFields
         .where((field) => !field.isRemoved)
         .map((field) => field.name)

@@ -146,6 +146,7 @@ class WorkspaceController extends ChangeNotifier {
     _initialized = true;
     _mutations.publishedSettings = _browse.initialize();
     _store.saveBlock = saveBlockKind();
+    _store.refreshUndoState();
     _panes.seed(_paneSnapshot());
     _mutations.attachHostListeners();
   }

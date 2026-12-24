@@ -45,7 +45,7 @@ void main() {
       tester,
       api,
       size: const Size(900, 800),
-      inputPlatform: TargetPlatform.iOS,
+      inputPlatform: TargetPlatform.android,
     );
     Rect row(String key) => tester.getRect(workspaceKey(key));
     final browsingGap =

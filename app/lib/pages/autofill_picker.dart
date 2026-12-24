@@ -74,6 +74,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   bool _busy = false;
   bool _saving = false;
   int _requestGeneration = 0;
+  int _queryGeneration = 0;
   PasskeyAssertQueryResultView_Candidates? _passkeyAssert;
   PasskeyCreatePreviewView? _passkeyCreate;
   String? _passkeyError;
@@ -122,6 +123,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.request, widget.request)) {
       _requestGeneration++;
+      _queryGeneration++;
       _confirmation.dismiss();
       _searchDebounce?.cancel();
       _search.clear();
@@ -180,6 +182,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _requestGeneration++;
+    _queryGeneration++;
     _searchDebounce?.cancel();
     unawaited(_accessChanges.cancel());
     unawaited(_autofillChanges.cancel());
@@ -198,6 +201,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     final locked = next.phase != AccessPhase.unlocked;
     if (locked) {
       _requestGeneration++;
+      _queryGeneration++;
       _confirmation.dismiss();
       _searchDebounce?.cancel();
     }
@@ -486,6 +490,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
 
   void _onSearchChanged() {
     _searchDebounce?.cancel();
+    _queryGeneration++;
     final generation = _requestGeneration;
     setState(() {});
     if (_search.text.trim().isEmpty) {
@@ -501,14 +506,18 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   Future<void> _runQuery([int? expectedGeneration]) async {
     final generation = expectedGeneration ?? _requestGeneration;
     if (!_isActiveGeneration(generation)) return;
+    final queryGen = ++_queryGeneration;
     final result = await systemAutofillQuery(
       query: widget.request.toQuery(search: _search.text),
       nowMs: _nowMs(),
     );
-    if (!_isActiveGeneration(generation)) return;
+    if (!_isActiveGeneration(generation) || queryGen != _queryGeneration) {
+      return;
+    }
     switch (result) {
       case SystemAutofillQueryResultView_Locked():
         _requestGeneration++;
+        _queryGeneration++;
         _confirmation.dismiss();
         _searchDebounce?.cancel();
         setState(() {
@@ -619,6 +628,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         }
       case SystemFillStatus.locked:
         _requestGeneration++;
+        _queryGeneration++;
         _confirmation.dismiss();
         _searchDebounce?.cancel();
         setState(() {

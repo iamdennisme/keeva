@@ -170,13 +170,16 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
       _saving = save;
       _inlineError = null;
     });
+    var failed = false;
     try {
       final events = await widget.host.run(action());
       if (!mounted) return;
       if (saveResult(events) case SaveEventView_Failed(:final issue)) {
+        failed = true;
         _showInlineError(draftSaveIssueText(issue));
       }
     } on DraftSaveIssueView catch (issue) {
+      failed = true;
       if (mounted) _showInlineError(draftSaveIssueText(issue));
     } on OpenErrorView {
       // Rust revoked this bind. The reload below closes the dialog.
@@ -188,9 +191,9 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
         });
       }
     }
-    if (!mounted) return;
+    if (!mounted || _closed) return;
     if (leave) {
-      _leave();
+      if (!failed) _leave();
     } else {
       _reload();
     }

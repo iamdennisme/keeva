@@ -68,9 +68,7 @@ class LibraryCredentialBridge {
           issue == DraftSaveIssueView.readbackUnavailable ||
           (retry && issue == DraftSaveIssueView.busy);
       return (
-        issue: draftSaveIssueText(
-          verify ? DraftSaveIssueView.readbackUnavailable : issue,
-        ),
+        issue: verify ? DraftSaveIssueView.readbackUnavailable : issue,
         verify: verify,
       );
     } finally {
@@ -110,7 +108,7 @@ class LibraryCredentialBridge {
       final reference = pendingCredentialsReadback();
       if (reference == null) {
         return Future.value((
-          issue: draftSaveIssueText(DraftSaveIssueView.expired),
+          issue: DraftSaveIssueView.expired,
           verify: false,
         ));
       }

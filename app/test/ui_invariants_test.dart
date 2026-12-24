@@ -30,7 +30,7 @@ import 'support/access_fixture.dart';
 
 Widget _app({
   required Widget home,
-  TargetPlatform platform = TargetPlatform.iOS,
+  TargetPlatform platform = TargetPlatform.android,
   Brightness brightness = Brightness.light,
   KSurfaceMaterial material = KSurfaceMaterial.liquid,
   bool highContrast = false,
@@ -127,7 +127,7 @@ void main() {
       MaterialApp(
         navigatorObservers: [observer],
         theme: keevaTheme(brightness: Brightness.light)
-            .copyWith(platform: TargetPlatform.iOS),
+            .copyWith(platform: TargetPlatform.android),
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(

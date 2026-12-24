@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
@@ -35,6 +36,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   bool _toggling = false;
   bool _clearing = false;
   bool _reportedBusy = false;
+  int _diagGeneration = 0;
   final _clearFocus = FocusNode();
   final _recordingFocus = FocusNode();
   final _confirmation = KConfirmationController();
@@ -58,7 +60,10 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   void dispose() {
     if (_reportedBusy) {
       _reportedBusy = false;
-      widget.onBusyChanged(false);
+      final onBusyChanged = widget.onBusyChanged;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        onBusyChanged(false);
+      });
     }
     _clearFocus.dispose();
     _recordingFocus.dispose();
@@ -76,9 +81,12 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   }
 
   Future<void> _refresh() async {
+    final generation = ++_diagGeneration;
     try {
       final status = await diagnosticStatus();
-      if (mounted) setState(() => _status = status);
+      if (mounted && generation == _diagGeneration) {
+        setState(() => _status = status);
+      }
     } on Object {
       // Ignore transient status lookup failures during teardown.
     }
@@ -102,9 +110,12 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     var persisted = false;
     try {
       persisted = await setDiagnosticLoggingEnabled(enabled: enabled);
+      final statusGen = ++_diagGeneration;
       final status = await diagnosticStatus();
       if (!mounted) return;
-      setState(() => _status = status);
+      if (statusGen == _diagGeneration) {
+        setState(() => _status = status);
+      }
       if (!persisted) {
         _showResult('无法更新记录日志开关，请稍后重试', isError: true);
       }
@@ -139,9 +150,12 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     try {
       await widget.host.run(await exportDiagnosticLogs());
       if (!mounted) return;
+      final statusGen = ++_diagGeneration;
       final status = await diagnosticStatus();
       if (!mounted) return;
-      setState(() => _status = status);
+      if (statusGen == _diagGeneration) {
+        setState(() => _status = status);
+      }
       final (feedback, isError) = switch (status.lastExport) {
         DiagnosticExportOutcomeView_Succeeded() => ('已导出诊断日志', false),
         DiagnosticExportOutcomeView_Cancelled() => (null, false),
@@ -192,9 +206,12 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     _syncBusy();
     try {
       await clearDiagnosticLogs();
+      final statusGen = ++_diagGeneration;
       final status = await diagnosticStatus();
       if (!mounted) return;
-      setState(() => _status = status);
+      if (statusGen == _diagGeneration) {
+        setState(() => _status = status);
+      }
       _showResult('已清除诊断日志', isError: false);
     } on DiagnosticClearErrorView catch (error) {
       if (!mounted) return;

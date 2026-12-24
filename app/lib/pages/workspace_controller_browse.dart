@@ -19,6 +19,7 @@ class WorkspaceBrowseCoordinator {
   final Future<bool> Function() leaveDraft;
 
   final List<WorkspaceListLocation> _history = [];
+  int _historyVersion = 0;
   Timer? _debounce;
   Object? _rememberMarker;
   Object? _favoriteMarker;
@@ -30,7 +31,10 @@ class WorkspaceBrowseCoordinator {
 
   void cancelSearchDebounce() => _debounce?.cancel();
 
-  void clearHistory() => _history.clear();
+  void clearHistory() {
+    _historyVersion++;
+    _history.clear();
+  }
 
   void resetScrollOffset() => _offset = 0;
 
@@ -103,6 +107,7 @@ class WorkspaceBrowseCoordinator {
   void retry({ValueChanged<LibrarySettingsView?>? onPublishedSettings}) {
     if (_store.start == null) {
       final settings = initialize();
+      _store.refreshUndoState();
       onPublishedSettings?.call(settings);
     } else {
       read();
@@ -120,10 +125,12 @@ class WorkspaceBrowseCoordinator {
         _store.textLayoutCache.clear();
       }
       _store.start = start;
+      _store.refreshUndoState();
       return true;
     } on OpenErrorView catch (error) {
       _store.error = error;
       _store.results = null;
+      _store.undoState = null;
       if (error == OpenErrorView.staleSession) _store.selected = null;
       _store.showDetail = false;
       return false;
@@ -138,16 +145,18 @@ class WorkspaceBrowseCoordinator {
         _store.textLayoutCache.clear();
       }
       _store.start = start;
+      _store.refreshUndoState();
       _store.readerRefresh = Object();
       if (_store.scope != start.scope) {
         _store.scope = start.scope;
-        _history.clear();
+        clearHistory();
         _offset = 0;
       }
       read();
       _store.onNotify();
     } on OpenErrorView catch (error) {
       _store.error = error;
+      _store.undoState = null;
       _store.showDetail = false;
       _store.onNotify();
     }
@@ -190,8 +199,20 @@ class WorkspaceBrowseCoordinator {
     bool drill = false,
     WorkspaceListLocation? restoring,
   }) async {
+    await _navigate(scope, drill: drill, restoring: restoring);
+  }
+
+  Future<bool> _navigate(
+    BrowseScopeView scope, {
+    bool drill = false,
+    WorkspaceListLocation? restoring,
+  }) async {
+    final start = _store.start;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
-      return;
+      return false;
+    }
+    if (start != null && _store.start?.session != start.session) {
+      return false;
     }
     _store.onCloseDrawer?.call();
     _store.searchFocus.unfocus();
@@ -199,7 +220,7 @@ class WorkspaceBrowseCoordinator {
     if (scope == _store.scope && restoring == null) {
       read();
       _store.onNotify();
-      return;
+      return _store.error == null;
     }
     if (scope.kind == ScopeKindView.recycle || _store.inRecycle) {
       _store.searchController.clear();
@@ -207,12 +228,13 @@ class WorkspaceBrowseCoordinator {
     if (restoring == null) {
       if (drill) {
         final scroller = _store.listScrollController;
+        _historyVersion++;
         _history.add((
           scope: _store.scope,
           offset: scroller.hasClients ? scroller.offset : _offset,
         ));
       } else {
-        _history.clear();
+        clearHistory();
       }
     }
     _store.scope = scope;
@@ -223,6 +245,7 @@ class WorkspaceBrowseCoordinator {
       unawaited(rememberScope(_store.start!.session, scope));
     }
     scrollTo(restoring?.offset ?? 0);
+    return _store.error == null;
   }
 
   void back({required bool isDrawerOpen}) {
@@ -241,15 +264,29 @@ class WorkspaceBrowseCoordinator {
   }
 
   void ascend() {
+    unawaited(_ascend());
+  }
+
+  Future<void> _ascend() async {
     if (_history.isNotEmpty) {
-      final last = _history.removeLast();
-      unawaited(navigate(last.scope, restoring: last));
+      final version = _historyVersion;
+      final last = _history.last;
+      final moved = await _navigate(last.scope, restoring: last);
+      if (moved &&
+          !_store.disposed &&
+          _historyVersion == version &&
+          _history.isNotEmpty &&
+          _history.last == last) {
+        _historyVersion++;
+        _history.removeLast();
+        _store.onNotify();
+      }
       return;
     }
     final parent =
         _store.results?.parentScope ??
         const BrowseScopeView(kind: ScopeKindView.all);
-    unawaited(navigate(parent));
+    await _navigate(parent);
   }
 
   void queryChanged(String query) {
@@ -269,19 +306,23 @@ class WorkspaceBrowseCoordinator {
   }
 
   Future<void> clearQuery() async {
+    final start = _store.start;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
       return;
     }
+    if (start != null && _store.start?.session != start.session) return;
     _store.searchController.clear();
     queryChanged('');
     _store.searchFocus.requestFocus();
   }
 
   Future<void> select(BrowseEntryView entry) async {
+    final start = _store.start;
     if (_store.draft case final draft?) {
       if (draft.entryId == entry.id) return;
       if (!await leaveDraft() || _store.disposed) return;
     }
+    if (start != null && _store.start?.session != start.session) return;
     _store.searchFocus.unfocus();
     final scroller = _store.listScrollController;
     if (scroller.hasClients) _offset = scroller.offset;
@@ -334,9 +375,11 @@ class WorkspaceBrowseCoordinator {
   }
 
   Future<void> sort(BrowseOrderView order) async {
+    final start = _store.start;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
       return;
     }
+    if (start != null && _store.start?.session != start.session) return;
     _store.descending = _store.order == order && !_store.descending;
     _store.order = order;
     read();
@@ -350,9 +393,11 @@ class WorkspaceBrowseCoordinator {
       _store.onToast?.call('回收站暂不支持搜索');
       return;
     }
+    final start = _store.start;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
       return;
     }
+    if (start != null && _store.start?.session != start.session) return;
     _store.onCloseDrawer?.call();
     _store.showDetail = false;
     _store.onNotify();

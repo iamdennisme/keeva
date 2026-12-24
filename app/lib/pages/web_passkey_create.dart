@@ -23,13 +23,20 @@ class WebPasskeyCreatePresenter {
   final BuildContext? Function() _contextGetter;
   final bool Function() _canPresent;
   final WebPasskeyCreateView? Function() _readCreate;
+  WebPasskeyCreateView? _pending;
   PopupRoute<void>? _route;
   String? _displayedId;
   bool _queued = false;
   bool _disposed = false;
 
+  void refresh(WebPasskeyCreateView? pending) {
+    if (_disposed) return;
+    _pending = pending;
+    schedule();
+  }
+
   void schedule() {
-    if (_disposed || _queued || (_route == null && _readCreate() == null)) {
+    if (_disposed || _queued || (_pending == null && _route == null)) {
       return;
     }
     _queued = true;
@@ -43,7 +50,7 @@ class WebPasskeyCreatePresenter {
 
   Future<void> _present() async {
     if (_disposed) return;
-    final view = _readCreate();
+    final view = _pending;
     final route = _route;
     if (route != null) {
       if (view?.sessionId != _displayedId) removeRouteSafely(route);
@@ -75,10 +82,13 @@ class WebPasskeyCreatePresenter {
         _route = null;
         _displayedId = null;
       }
-      if (!_disposed &&
-          (_contextGetter()?.mounted ?? false) &&
-          _readCreate()?.sessionId != id) {
-        schedule();
+      if (!_disposed && (_contextGetter()?.mounted ?? false)) {
+        final next = _readCreate();
+        if (next?.sessionId != id) {
+          refresh(next);
+        } else {
+          _pending = next;
+        }
       }
     }
   }
@@ -86,6 +96,7 @@ class WebPasskeyCreatePresenter {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _pending = null;
     final route = _route;
     _route = null;
     _displayedId = null;
@@ -169,15 +180,17 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
       _busy = true;
       _inlineError = null;
     });
+    var failed = false;
     try {
       final reply = await action();
-      if (!leave) _reload();
       await widget.host.run(reply);
     } on PasskeySessionErrorView catch (error) {
+      failed = true;
       if (mounted) {
         setState(() => _inlineError = passkeySessionErrorText(error));
       }
     } on Object {
+      failed = true;
       if (mounted) {
         setState(() => _inlineError = '操作失败，请重试');
       }
@@ -186,7 +199,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     }
     if (!mounted || _closed) return;
     if (leave) {
-      _leave();
+      if (!failed) _leave();
     } else {
       _reload();
     }

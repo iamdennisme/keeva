@@ -158,6 +158,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
   Future<void> _submit({String? destination}) async {
     final preview = _preview;
     if (_saving || _submitBlocked || preview == null) return;
+    final session = widget.session;
     final selected = _targets?.current;
     final target =
         preview.fixedDestination ??
@@ -171,7 +172,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
     try {
       final result = await widget.host.run(
         workspaceCommitStructure(
-          session: widget.session,
+          session: session,
           reference: preview.reference,
           decision: StructureDecisionView(
             confirmed: preview.needsConfirmation,
@@ -179,7 +180,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
           ),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || widget.session != session) return;
       if (saveResult(result) is! SaveEventView_StructureSaved) {
         throw saveIssue(result);
       }
@@ -189,7 +190,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         preview.action == StructureActionView.restore ? target?.label : null,
       );
     } on DraftSaveIssueView catch (issue) {
-      if (mounted) {
+      if (mounted && widget.session == session) {
         final retryable = draftSaveIssueRetryable(issue: issue);
         setState(() {
           _issue = workspaceOperationErrorText(issue);
@@ -198,7 +199,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         });
       }
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && widget.session == session) {
         setState(() {
           _issue = workspaceOperationErrorText(error);
           _canRetrySave = false;
@@ -206,13 +207,14 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         });
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && widget.session == session) setState(() => _saving = false);
     }
   }
 
   void cancel() {
     if (_saving) return;
     if (_preview case final preview?) {
+      _preview = null;
       try {
         workspaceCancelStructurePreview(
           session: widget.session,
@@ -227,6 +229,19 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
 
   @override
   void dispose() {
+    if (_preview case final preview?) {
+      _preview = null;
+      if (!_saving) {
+        try {
+          workspaceCancelStructurePreview(
+            session: widget.session,
+            reference: preview.reference,
+          );
+        } on StructureIssueView {
+          // The Core already invalidated this reference.
+        }
+      }
+    }
     _name.dispose();
     super.dispose();
   }

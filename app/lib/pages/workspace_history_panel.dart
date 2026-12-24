@@ -62,6 +62,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
       _selected = 0;
       _showVersion = false;
       _confirmDelete = null;
+      _deleting = false;
       _reloadIssue = null;
     }
   }
@@ -136,17 +137,23 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
   Future<void> _delete() async {
     final version = _confirmDelete;
     if (version == null || _deleting) return;
+    final session = widget.session;
+    final entryId = widget.request.entryId;
     setState(() => _deleting = true);
     try {
       final outcome = await widget.host.run(
         workspaceDeleteHistory(
-          session: widget.session,
-          entryId: widget.request.entryId,
+          session: session,
+          entryId: entryId,
           versionId: version.id,
           confirmed: true,
         ),
       );
-      if (!mounted) return;
+      if (!mounted ||
+          widget.session != session ||
+          widget.request.entryId != entryId) {
+        return;
+      }
       if (saveResult(outcome) is! SaveEventView_HistoryDeleted) {
         throw saveIssue(outcome);
       }
@@ -162,7 +169,9 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         });
       }
     } on DraftSaveIssueView catch (error) {
-      if (mounted) {
+      if (mounted &&
+          widget.session == session &&
+          widget.request.entryId == entryId) {
         setState(() => _confirmDelete = null);
         if (!draftSaveIssueBlocksSave(issue: error)) {
           showToast(context, draftSaveIssueText(error), tone: KToastTone.error);
@@ -171,12 +180,18 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         }
       }
     } on Object {
-      if (mounted) {
+      if (mounted &&
+          widget.session == session &&
+          widget.request.entryId == entryId) {
         setState(() => _confirmDelete = null);
         showToast(context, '删除历史版本失败，请稍后重试', tone: KToastTone.error);
       }
     } finally {
-      if (mounted) setState(() => _deleting = false);
+      if (mounted &&
+          widget.session == session &&
+          widget.request.entryId == entryId) {
+        setState(() => _deleting = false);
+      }
     }
   }
 

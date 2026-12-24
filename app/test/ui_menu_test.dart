@@ -153,7 +153,7 @@ void main() {
     }
 
     expect(
-      await h(TargetPlatform.iOS),
+      await h(TargetPlatform.android),
       greaterThan(await h(TargetPlatform.macOS)),
     );
   });

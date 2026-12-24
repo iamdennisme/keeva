@@ -490,6 +490,7 @@ class RemoteSourcesController extends ChangeNotifier {
   Future<({bool deleted, RemoteErrorView? error})> deleteConnectionById(
     String id,
   ) async {
+    if (busy) return (deleted: false, error: null);
     try {
       final events = await _host.run(deleteConnection(connectionId: id));
       if (_disposed) return (deleted: false, error: null);

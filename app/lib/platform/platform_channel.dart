@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 
+export '../pages/shared/wipe_bytes.dart' show wipeBytes;
+
 /// 宿主上报的窗口顶部避让尺寸与系统控制区矩形（内容视图左上角原点逻辑坐标）。
 class WindowInsets {
   const WindowInsets({
@@ -65,16 +67,6 @@ class WindowInsets {
     isMaximized,
     Object.hashAll(controlRects),
   );
-}
-
-/// Cleans up writable buffers without copying read-only views.
-void wipeBytes(Uint8List? bytes) {
-  if (bytes == null || bytes.isEmpty) return;
-  try {
-    bytes.fillRange(0, bytes.length, 0);
-  } on UnsupportedError {
-    // The platform codec can return an unmodifiable typed-data view.
-  }
 }
 
 /// 系统拖入的文件只携带不透明句柄。

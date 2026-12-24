@@ -265,14 +265,14 @@ void main() {
     });
   }
 
-  Future<void> mountWithEntry(WidgetTester t) async {
+  Future<void> mountWithEntry(WidgetTester t, {EffectHost? host}) async {
     api.totpReply = (_) => TotpCodeView(
       digits: 6,
       period: 30,
       code: '123456',
       validUntilMs: DateTime.now().millisecondsSinceEpoch + 30000,
     );
-    await mountWorkspace(t, api);
+    await mountWorkspace(t, api, host: host);
     await tapWorkspace(t, 'entry-synthetic');
     expect(api.totpReads, isNotEmpty);
   }
@@ -316,7 +316,10 @@ void main() {
   });
 
   testWidgets('W-09b 网页绑定保存后同条目详情立即刷新', (t) async {
-    await mountWithEntry(t);
+    const platform = PlatformChannel();
+    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
+    await mountWithEntry(t, host: host);
     final before = api.totpReads.length;
     api.webTotpConfirm = (_) {
       api.webTotpBind = bind(
@@ -342,8 +345,15 @@ void main() {
       );
     };
     api.webTotpBind = bind();
-    // A focus change makes the shell read the pending bind.
-    await tapWorkspace(t, 'workspace-search');
+    // Domain change refreshes the shell's cached pending bind.
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [UiDomainView.autofill],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     await tapWorkspace(t, 'workspace-web-totp-target-synthetic');
     await tapWorkspace(t, 'workspace-web-totp-save');

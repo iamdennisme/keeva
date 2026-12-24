@@ -62,6 +62,7 @@ class WorkspaceControllerStore {
   bool selectionFavorite = false;
   bool? railOverride;
   SaveBlockKindView? saveBlock;
+  StructureUndoStateView? undoState;
   bool undoBusy = false;
   bool reloading = false;
   StructureUndoDirectionView? undoDirection;
@@ -80,6 +81,18 @@ class WorkspaceControllerStore {
       results?.inRecycle ?? scope.kind == ScopeKindView.recycle;
   bool isRailForWidth(double width) =>
       railOverride ?? width < KBreakpoint.large;
+
+  void refreshUndoState() {
+    if (!canWrite) {
+      undoState = null;
+      return;
+    }
+    try {
+      undoState = workspaceStructureUndoState(session: start!.session);
+    } on DraftSaveIssueView {
+      undoState = null;
+    }
+  }
 
   WorkspacePaneSnapshot toPaneSnapshot({
     required bool tagSheet,

@@ -262,9 +262,10 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
 
   void _review(LibrarySettingsEditView edit, {FocusNode? origin}) async {
     if (!_editable) return;
+    final session = widget.session;
     try {
       final preview = workspacePreviewLibrarySettings(
-        session: widget.session,
+        session: session,
         edit: edit,
       );
       _retryEdit = edit;
@@ -286,17 +287,18 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
         action: '删除旧版本',
         danger: true,
       );
-      if (!mounted) return;
+      if (!mounted || widget.session != session) return;
       if (confirmed && widget.writable && widget.saveBlock == null) {
         await _save(preview.reference, confirmed: true);
       } else {
         _cancelPreview();
       }
     } on DraftSaveIssueView catch (issue) {
+      if (!mounted || widget.session != session) return;
       setState(() => _issue = issue);
       widget.onRefresh();
     } on Object {
-      if (!mounted) return;
+      if (!mounted || widget.session != session) return;
       final hadPreview = _preview != null;
       setState(() {
         _preview = null;
@@ -346,6 +348,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
 
   Future<void> _save(BigInt reference, {required bool confirmed}) async {
     if (_saving || !widget.writable) return;
+    final session = widget.session;
     setState(() {
       _saving = true;
       _preview = null;
@@ -357,29 +360,30 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     try {
       final events = await host.run(
         workspaceSaveLibrarySettings(
-          session: widget.session,
+          session: session,
           reference: reference,
           confirmed: confirmed,
         ),
       );
+      if (!mounted || widget.session != session) return;
       if (saveResult(events) is! SaveEventView_LibrarySettingsSaved) {
         throw saveIssue(events);
       }
       _retryEdit = null;
-      if (mounted) showToast(context, '已保存密码库设置', tone: KToastTone.success);
+      showToast(context, '已保存密码库设置', tone: KToastTone.success);
     } on DraftSaveIssueView catch (issue) {
+      if (!mounted || widget.session != session) return;
       if (!draftSaveIssueRetryable(issue: issue) ||
           issue == DraftSaveIssueView.readbackUnavailable) {
         _retryEdit = null;
       }
-      if (mounted) setState(() => _issue = issue);
+      setState(() => _issue = issue);
     } on Object {
+      if (!mounted || widget.session != session) return;
       _retryEdit = null;
-      if (mounted) {
-        showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
-      }
+      showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
     } finally {
-      if (mounted) {
+      if (mounted && widget.session == session) {
         widget.onRefresh();
         setState(() => _saving = false);
         _busyChanged();
@@ -422,21 +426,25 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
   }
 
   Future<void> _reload() async {
-    if (_reloading || !await _confirmDiscardForReload() || !mounted) return;
+    final session = widget.session;
+    if (_reloading ||
+        !await _confirmDiscardForReload() ||
+        !mounted ||
+        widget.session != session) {
+      return;
+    }
     setState(() => _reloading = true);
     _busyChanged();
     try {
-      await widget.host.run(
-        workspaceReloadAfterSaveBlock(session: widget.session),
-      );
+      await widget.host.run(workspaceReloadAfterSaveBlock(session: session));
     } on DraftSaveIssueView catch (issue) {
-      if (mounted) setState(() => _issue = issue);
+      if (mounted && widget.session == session) setState(() => _issue = issue);
     } on Object {
-      if (mounted) {
+      if (mounted && widget.session == session) {
         showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
       }
     } finally {
-      if (mounted) {
+      if (mounted && widget.session == session) {
         widget.onRefresh();
         setState(() => _reloading = false);
         _busyChanged();

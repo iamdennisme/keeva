@@ -131,7 +131,7 @@ class _CreateHarness {
         ),
       ),
     );
-    presenter.schedule();
+    presenter.refresh(autofillWebPasskeyCreateView());
     if (saving) {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -142,7 +142,7 @@ class _CreateHarness {
 
   Future<void> refresh() async {
     await host.run(changed);
-    presenter.schedule();
+    presenter.refresh(autofillWebPasskeyCreateView());
     await tester.pumpAndSettle();
   }
 }

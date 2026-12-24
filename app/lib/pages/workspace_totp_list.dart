@@ -42,12 +42,14 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     with WidgetsBindingObserver {
   final Map<String, TotpCodeView> _codes = {};
   late final ValueNotifier<({int nowMs, int generation})> _tick;
+  int _lastNowMs = 0;
   int _generation = 0;
   Timer? _tickTimer;
   Timer? _copiedTimer;
   String? _copiedEntryId;
   int _copiedClearSeconds = 0;
   String? _readError;
+  bool _readErrorTerminal = false;
   int _copyToken = 0;
   bool _paused = false;
 
@@ -57,11 +59,8 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tick = ValueNotifier((
-      nowMs: _now().millisecondsSinceEpoch,
-      generation: 0,
-    ));
     _refreshCodes(notify: false);
+    _tick = ValueNotifier((nowMs: _lastNowMs, generation: _generation));
     _scheduleTick();
   }
 
@@ -109,6 +108,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (session == null || widget.entries.isEmpty) {
       _codes.clear();
       _readError = null;
+      _readErrorTerminal = false;
     } else {
       try {
         final ids = [for (final entry in widget.entries) entry.id];
@@ -119,17 +119,17 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
             for (final item in fetched) MapEntry(item.id, item.code),
           ]);
         _readError = null;
+        _readErrorTerminal = false;
       } on OpenErrorView catch (error) {
         _codes.clear();
         _readError = errorText(error);
+        _readErrorTerminal = error != OpenErrorView.busy;
       }
     }
     _generation++;
+    _lastNowMs = _now().millisecondsSinceEpoch;
     if (notify) {
-      _tick.value = (
-        nowMs: _now().millisecondsSinceEpoch,
-        generation: _generation,
-      );
+      _tick.value = (nowMs: _lastNowMs, generation: _generation);
     }
     return prevError != _readError;
   }
@@ -140,6 +140,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (!mounted ||
         _paused ||
         widget.entries.isEmpty ||
+        _readErrorTerminal ||
         (_codes.isEmpty && _readError == null)) {
       return;
     }
@@ -155,12 +156,13 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (!mounted || _paused) return;
     final nowMs = _now().millisecondsSinceEpoch;
     final needsRefresh =
-        _readError != null ||
+        (_readError != null && !_readErrorTerminal) ||
         _codes.values.any((code) => code.validUntilMs.toInt() <= nowMs);
     if (needsRefresh) {
       final errChanged = _refreshCodes();
       if (errChanged && mounted) setState(() {});
     } else {
+      _lastNowMs = nowMs;
       _tick.value = (nowMs: nowMs, generation: _generation);
     }
     _scheduleTick();
@@ -317,11 +319,10 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
             subtitle: subtitle,
             tick: _tick,
             readCode: () => _codes[entry.id],
-            nowMs: () => _now().millisecondsSinceEpoch,
+            nowMs: () => _lastNowMs,
             isCopied: isCopied,
             copiedLabel: copiedLabel,
             session: widget.model.session ?? '',
-            refreshToken: widget.model.refreshToken,
             onCopy: () => unawaited(_copy(entry.id)),
             onOpenDetail: () => widget.actions.onSelectEntry(entry),
           )
@@ -330,12 +331,11 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
             subtitle: subtitle,
             tick: _tick,
             readCode: () => _codes[entry.id],
-            nowMs: () => _now().millisecondsSinceEpoch,
+            nowMs: () => _lastNowMs,
             isSelected: isSelected,
             isCopied: isCopied,
             copiedLabel: copiedLabel,
             session: widget.model.session ?? '',
-            refreshToken: widget.model.refreshToken,
             onSelect: () => widget.actions.onSelectEntry(entry),
             onCopy: () => unawaited(_copy(entry.id)),
           );
@@ -388,7 +388,6 @@ class _TotpDesktopCard extends StatelessWidget {
     required this.isCopied,
     required this.copiedLabel,
     required this.session,
-    required this.refreshToken,
     required this.onSelect,
     required this.onCopy,
   });
@@ -402,7 +401,6 @@ class _TotpDesktopCard extends StatelessWidget {
   final bool isCopied;
   final String copiedLabel;
   final String session;
-  final Object? refreshToken;
   final VoidCallback onSelect;
   final VoidCallback onCopy;
 
@@ -666,7 +664,6 @@ class _TotpCompactCard extends StatelessWidget {
     required this.isCopied,
     required this.copiedLabel,
     required this.session,
-    required this.refreshToken,
     required this.onCopy,
     required this.onOpenDetail,
   });
@@ -679,7 +676,6 @@ class _TotpCompactCard extends StatelessWidget {
   final bool isCopied;
   final String copiedLabel;
   final String session;
-  final Object? refreshToken;
   final VoidCallback onCopy;
   final VoidCallback onOpenDetail;
 

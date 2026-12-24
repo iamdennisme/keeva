@@ -69,6 +69,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
   bool _savingPreference = false;
   bool _updatingQuickUnlock = false;
   bool _disposed = false;
+  int _diagGeneration = 0;
 
   AppSettingsSnapshot get snapshot => _snapshot;
   bool get isSavingPreference => _savingPreference;
@@ -76,9 +77,10 @@ class AppSettingsCoordinator extends ChangeNotifier {
   bool get isBusy => _savingPreference || _updatingQuickUnlock;
 
   Future<void> _refreshDiagnostics() async {
+    final generation = ++_diagGeneration;
     try {
       final next = await diagnosticStatus();
-      if (_disposed) return;
+      if (_disposed || generation != _diagGeneration) return;
       _diagnostics = next;
       _snapshot = AppSettingsSnapshot(
         projection: _snapshot.projection,

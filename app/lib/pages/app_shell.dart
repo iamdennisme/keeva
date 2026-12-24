@@ -8,6 +8,7 @@ import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/menu.dart' show MenuItemActionView;
+import '../src/rust/api/passkey.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/session_views.dart';
@@ -179,15 +180,15 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _autofillUpdates = widget.host.autofillChanges.listen((_) {
         if (!mounted) return;
         _pairing?.refresh(autofillView().pairing);
-        _bind?.schedule();
-        _passkey?.schedule();
+        _bind?.refresh(WebTotpBindPresenter.defaultRead());
+        _passkey?.refresh(autofillWebPasskeyCreateView());
       });
       FocusManager.instance.addListener(pairing.schedule);
       FocusManager.instance.addListener(bind.schedule);
       FocusManager.instance.addListener(passkey.schedule);
       pairing.refresh(autofillView().pairing);
-      bind.schedule();
-      passkey.schedule();
+      bind.refresh(WebTotpBindPresenter.defaultRead());
+      passkey.refresh(autofillWebPasskeyCreateView());
     } else if (!supported && _pairing != null) {
       _disposeBrowserAutofill();
     }

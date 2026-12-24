@@ -76,14 +76,14 @@ const kBundledFontFamily = KTypeTokens.family;
 
 /// Apple 平台用系统字体（返回 null），其他平台用随包 MiSans Latin 作为主字体。
 String? platformFontFamily(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.macOS || TargetPlatform.iOS => null,
+  TargetPlatform.macOS => null,
   _ => kBundledLatinFontFamily,
 };
 
 /// Apple 平台由系统自动完成字体回退（返回 null），非 Apple 平台先回退随包 MiSans 10k，再回退系统字体。
 List<String>? platformFontFallback(TargetPlatform platform) =>
     switch (platform) {
-      TargetPlatform.macOS || TargetPlatform.iOS => null,
+      TargetPlatform.macOS => null,
       TargetPlatform.windows => const [
         kBundledFontFamily,
         'Microsoft YaHei UI',
@@ -94,10 +94,15 @@ List<String>? platformFontFallback(TargetPlatform platform) =>
         'Noto Sans CJK SC',
         'sans-serif',
       ],
-      TargetPlatform.android || TargetPlatform.fuchsia => const [
+      TargetPlatform.android => const [
         kBundledFontFamily,
         'Noto Sans CJK SC',
         'Roboto',
+        'sans-serif',
+      ],
+      _ => const [
+        kBundledFontFamily,
+        'Noto Sans CJK SC',
         'sans-serif',
       ],
     };
@@ -250,12 +255,7 @@ ThemeData keevaTheme({
     scrim: c.scrim,
   );
 
-  final touch = switch (effectivePlatform) {
-    TargetPlatform.iOS ||
-    TargetPlatform.android ||
-    TargetPlatform.fuchsia => true,
-    _ => false,
-  };
+  final touch = effectivePlatform == TargetPlatform.android;
   final type = touch ? KTypeScale.touch : KTypeScale.pointer;
   final metrics = touch ? KControlMetrics.touch : KControlMetrics.pointer;
   TextStyle t(KTypeRole role, Color color) => TextStyle(

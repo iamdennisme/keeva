@@ -227,6 +227,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
       return;
     }
     _sourceFocus = _focus.image;
+    _lastSource = TotpSetupSourceView.dropImage;
     final flight = ++_flight;
     final revision = widget.revision;
     _startRead();

@@ -357,7 +357,7 @@ void main() {
     );
     api.totpBatchReply = (ids) {
       call += 1;
-      if (call == 1) throw OpenErrorView.staleSession;
+      if (call == 1) throw OpenErrorView.busy;
       if (call == 2) {
         return [EntryTotpCodeView(id: 'gh', code: fixedCode('gh'))];
       }

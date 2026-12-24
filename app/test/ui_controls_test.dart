@@ -351,7 +351,7 @@ void main() {
             onSelected: (value) => set(() => selected = value),
           ),
         ),
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         scale: 1.3,
       ),
     );
@@ -748,7 +748,7 @@ void main() {
     addTearDown(t.view.reset);
     final wide = await measure(TargetPlatform.macOS, 1400);
     final narrow = await measure(TargetPlatform.macOS, 420);
-    final touch = await measure(TargetPlatform.iOS, 1400);
+    final touch = await measure(TargetPlatform.android, 1400);
     expect(narrow, wide, reason: '窗口变窄不应切换到触屏尺寸');
     expect(touch.$1, greaterThan(wide.$1));
     expect(touch.$2, greaterThan(wide.$2));

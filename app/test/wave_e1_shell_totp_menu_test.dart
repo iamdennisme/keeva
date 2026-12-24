@@ -544,7 +544,7 @@ void main() {
             ),
           ),
         );
-        presenter.schedule();
+        presenter.refresh(view);
         await t.pumpAndSettle();
         expect(find.byType(WebTotpBindDialog), findsOneWidget);
 

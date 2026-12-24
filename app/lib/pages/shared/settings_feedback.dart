@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../src/rust/api/workspace_save.dart';
 import '../../theme/theme.dart';
 import '../../ui/ui.dart';
 
@@ -8,7 +9,7 @@ enum LibraryKeyFilePolicy { keep, remove, replace, generate }
 enum LibraryFeedbackTone { error, warning, info }
 
 typedef LibraryKeyFile = ({BigInt reference, String name});
-typedef CredentialSaveResult = ({String? issue, bool verify});
+typedef CredentialSaveResult = ({DraftSaveIssueView? issue, bool verify});
 
 Widget librarySaveFeedback(
   KUi ui,

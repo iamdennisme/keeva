@@ -632,8 +632,8 @@ void main() {
           MaterialApp(
             theme: keevaTheme(
               brightness: Brightness.light,
-              platform: TargetPlatform.iOS,
-            ).copyWith(platform: TargetPlatform.iOS),
+              platform: TargetPlatform.android,
+            ).copyWith(platform: TargetPlatform.android),
             home: Directionality(
               textDirection: direction,
               child: MediaQuery(
@@ -732,7 +732,7 @@ void main() {
       expect(macScaled, greaterThan(macNormal));
 
       final iosNormal = await actionsWidth(
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         scale: 1.0,
         direction: TextDirection.rtl,
       );
