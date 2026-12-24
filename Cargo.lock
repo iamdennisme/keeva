@@ -1544,6 +1544,7 @@ dependencies = [
  "jni",
  "keepass",
  "keeva_core",
+ "keeva_native_host",
  "keeva_platform",
  "libc",
  "log",
@@ -1555,6 +1556,17 @@ dependencies = [
  "sha2 0.11.1",
  "tempfile",
  "ureq",
+ "zeroize",
+]
+
+[[package]]
+name = "keeva_native_host"
+version = "0.1.0"
+dependencies = [
+ "keeva_platform",
+ "libc",
+ "serde_json",
+ "sha2 0.11.1",
  "zeroize",
 ]
 

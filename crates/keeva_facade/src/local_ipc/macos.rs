@@ -15,10 +15,12 @@ use std::thread::{self, JoinHandle};
 use keeva_platform::{FileError, LocalIpcEvent};
 use zeroize::Zeroizing;
 
-use super::framing::{read_frame, write_frame};
+#[cfg(test)]
+use super::framing::write_frame;
+use super::framing::{read_frame, write_frame_fd_deadline};
 use super::{
     EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, MAX_PENDING_EVENTS, PEER_HELPER_MACOS,
-    validate_endpoint,
+    SEND_TIMEOUT_MS, validate_endpoint,
 };
 
 const IPC_HOME_RELATIVE_DIRECTORY: &str = "/Library/Caches/tech.taicheng.keeva.ipc";
@@ -614,8 +616,10 @@ impl std::io::Read for FdRead {
     }
 }
 
+#[cfg(test)]
 struct FdWrite(c_int);
 
+#[cfg(test)]
 impl std::io::Write for FdWrite {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let n = unsafe { libc::write(self.0, buf.as_ptr().cast::<c_void>(), buf.len()) };
@@ -666,13 +670,17 @@ impl Connection {
         let _ = thread::Builder::new()
             .name(format!("keeva-ipc-wr-{}", writer_conn.id))
             .spawn(move || {
-                let mut writer = FdWrite(writer_conn.fd);
                 while let Ok(req) = rx.recv() {
                     if writer_conn.closed.load(Ordering::Acquire) {
                         let _ = req.done.send(Err(FileError::NotFound));
                         continue;
                     }
-                    let res = write_frame(&mut writer, &req.bytes);
+                    let res = write_frame_fd_deadline(
+                        writer_conn.fd,
+                        &req.bytes,
+                        SEND_TIMEOUT_MS,
+                        || writer_conn.closed.load(Ordering::Acquire),
+                    );
                     let failed = res.is_err();
                     let _ = req.done.send(res);
                     if failed {
@@ -750,7 +758,30 @@ struct Listener {
     lock_fd: c_int,
     stop: Arc<AtomicBool>,
     listen_fd: c_int,
+    wake_read_fd: c_int,
+    wake_write_fd: c_int,
     thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+fn create_wake_pipe() -> Result<(c_int, c_int), FileError> {
+    let mut fds = [-1 as c_int; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(map_errno(last_errno()));
+    }
+    for &fd in &fds {
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        if flags < 0
+            || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } != 0
+            || unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } != 0
+        {
+            unsafe {
+                libc::close(fds[0]);
+                libc::close(fds[1]);
+            }
+            return Err(map_errno(last_errno()));
+        }
+    }
+    Ok((fds[0], fds[1]))
 }
 
 impl Listener {
@@ -857,12 +888,26 @@ impl Listener {
             return Err(err);
         }
 
+        let (wake_read_fd, wake_write_fd) = match create_wake_pipe() {
+            Ok(fds) => fds,
+            Err(err) => {
+                unsafe {
+                    libc::unlink(path_c.as_ptr());
+                    libc::close(fd);
+                    libc::close(lock_fd);
+                }
+                return Err(err);
+            }
+        };
+
         Ok((
             Self {
                 path,
                 lock_fd,
                 stop: Arc::new(AtomicBool::new(false)),
                 listen_fd: fd,
+                wake_read_fd,
+                wake_write_fd,
                 thread: Mutex::new(None),
             },
             fd,
@@ -876,12 +921,18 @@ impl Listener {
         if let Ok(path_c) = CString::new(self.path.to_string_lossy().as_bytes()) {
             unsafe { libc::unlink(path_c.as_ptr()) };
         }
-        unsafe { libc::shutdown(self.listen_fd, libc::SHUT_RDWR) };
+        let byte: u8 = 1;
+        unsafe {
+            libc::write(self.wake_write_fd, (&byte as *const u8).cast::<c_void>(), 1);
+            libc::shutdown(self.listen_fd, libc::SHUT_RDWR);
+        }
         if let Some(handle) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = handle.join();
         }
         unsafe {
             libc::close(self.listen_fd);
+            libc::close(self.wake_read_fd);
+            libc::close(self.wake_write_fd);
             libc::close(self.lock_fd);
         }
     }
@@ -945,6 +996,7 @@ impl LocalIpcServer {
             return Err(FileError::AlreadyExists);
         }
         let (listener, listen_fd) = Listener::bind(path)?;
+        let wake_read_fd = listener.wake_read_fd;
         let listener = Arc::new(listener);
         let stop = Arc::clone(&listener.stop);
         let endpoint_owned = endpoint.to_owned();
@@ -959,6 +1011,7 @@ impl LocalIpcServer {
             .spawn(move || {
                 accept_loop(
                     listen_fd,
+                    wake_read_fd,
                     stop,
                     endpoint_owned,
                     generation,
@@ -1043,6 +1096,7 @@ impl LocalIpcServer {
 #[allow(clippy::too_many_arguments)]
 fn accept_loop(
     listen_fd: c_int,
+    wake_read_fd: c_int,
     stop: Arc<AtomicBool>,
     endpoint: String,
     generation: u64,
@@ -1052,19 +1106,30 @@ fn accept_loop(
     verify_peer: PeerVerifier,
 ) {
     while !stop.load(Ordering::Acquire) {
-        let mut pfd = libc::pollfd {
-            fd: listen_fd,
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        let rc = unsafe { libc::poll(&mut pfd, 1, 100) };
+        let mut pfds = [
+            libc::pollfd {
+                fd: listen_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_read_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // Event-driven wait: wakes immediately on incoming connection or stop self-pipe (no 100 ms poll).
+        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
         if rc < 0 {
             if last_errno() == libc::EINTR {
                 continue;
             }
             break;
         }
-        if rc == 0 || (pfd.revents & libc::POLLIN) == 0 {
+        if stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
+            break;
+        }
+        if (pfds[0].revents & libc::POLLIN) == 0 {
             continue;
         }
         let client_fd = unsafe { libc::accept(listen_fd, ptr::null_mut(), ptr::null_mut()) };
@@ -1528,5 +1593,25 @@ mod tests {
         assert_eq!(server_arc.close("missing"), Err(FileError::NotFound));
         assert_eq!(server_arc.stop("ipc.sock"), Err(FileError::NotFound));
         server_arc.shutdown();
+    }
+
+    #[test]
+    fn event_driven_accept_loop_stops_promptly_without_polling() {
+        let base = tempfile::tempdir().unwrap();
+        let ipc_dir = base.path().join("wake");
+        let dir_for_hook = ipc_dir.clone();
+        let server = LocalIpcServer::with_hooks(
+            Arc::new(|_| {}),
+            Arc::new(move |ep| socket_path_in(&dir_for_hook, ep)),
+            Arc::new(|_| Ok(())),
+        );
+        server.listen("wake-test").unwrap();
+        let start = std::time::Instant::now();
+        server.stop("wake-test").unwrap();
+        assert!(
+            start.elapsed() < Duration::from_millis(200),
+            "stop took {:?}",
+            start.elapsed()
+        );
     }
 }

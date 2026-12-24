@@ -81,6 +81,7 @@ endif()
 
 if(NOT DEFINED KEEVA_FACADE_SO OR "${KEEVA_FACADE_SO}" STREQUAL "")
   set(KEEVA_FACADE_SO "${KEEVA_ROOT}/target/${_KEEVA_RUST_TARGET}/release/libkeeva_facade.so")
+  set(KEEVA_NATIVE_HOST_LIB "${KEEVA_ROOT}/target/${_KEEVA_RUST_TARGET}/release/libkeeva_native_host.a")
   separate_arguments(_KEEVA_CARGO_ARGS NATIVE_COMMAND "$ENV{KEEVA_CARGO_ARGS}")
   if(NOT "${_KEEVA_DROPBOX_CLIENT_ID}" STREQUAL "")
     set(_KEEVA_CARGO_ENV_CMD ${CMAKE_COMMAND} -E env "KEEVA_DROPBOX_CLIENT_ID=${_KEEVA_DROPBOX_CLIENT_ID}")
@@ -88,11 +89,12 @@ if(NOT DEFINED KEEVA_FACADE_SO OR "${KEEVA_FACADE_SO}" STREQUAL "")
     set(_KEEVA_CARGO_ENV_CMD)
   endif()
   add_custom_target(keeva_facade_build
-    COMMAND ${_KEEVA_CARGO_ENV_CMD} cargo build ${_KEEVA_CARGO_ARGS} --locked -p keeva_facade
+    COMMAND ${_KEEVA_CARGO_ENV_CMD} cargo build ${_KEEVA_CARGO_ARGS} --locked -p keeva_facade -p keeva_native_host
       --target ${_KEEVA_RUST_TARGET} --release --target-dir "${KEEVA_ROOT}/target"
     WORKING_DIRECTORY "${KEEVA_ROOT}"
     VERBATIM)
   add_dependencies(flutter_assemble keeva_facade_build)
+  add_dependencies(KeevaNativeMessagingHost keeva_facade_build)
 endif()
 
 add_custom_target(keeva_facade_copy ALL

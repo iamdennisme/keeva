@@ -15,7 +15,6 @@
 #include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "single_instance.h"
@@ -1152,93 +1151,6 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   }
 }
 
-void TestLocalIpcTransportAndSyncFraming() {
-  using keeva::win::FrameReadStatus;
-  using keeva::win::LocalIpcPeerRole;
-  using keeva::win::ReadSyncFrame;
-  using keeva::win::ResolveNamedPipePath;
-  using keeva::win::ValidateLocalIpcEndpoint;
-  using keeva::win::VerifyPeerIdentityFields;
-  using keeva::win::WriteSyncFrame;
-
-  const auto bytes = [](std::string_view value) { return std::vector<uint8_t>(value.begin(), value.end()); };
-  for (const char* packet : {"{\"v\":1,\"kind\":\"launch\"}", " { \"kind\" : \"launch\", \"v\" : 1 } "}) {
-    CHECK(keeva::win::IsHostLaunchCommand(bytes(packet)));
-  }
-  for (const char* packet : {
-      "{\"v\":true,\"kind\":\"launch\"}", "{\"v\":\"1\",\"kind\":\"launch\"}",
-      "{\"v\":2,\"kind\":\"launch\"}", "{\"v\":1,\"kind\":\"handshake\"}",
-      "{\"v\":1,\"kind\":\"launch\",\"extra\":0}", "{\"v\":1,\"kind\":\"launch\"}garbage", "invalid"}) {
-    CHECK(!keeva::win::IsHostLaunchCommand(bytes(packet)));
-  }
-  CHECK(keeva::win::EncodeHostStatusFrame("appNotRunning") ==
-        bytes("{\"v\":1,\"kind\":\"hostStatus\",\"reason\":\"appNotRunning\"}"));
-  CHECK(keeva::win::EncodeHostStatusFrame("invalid").empty());
-  const std::wstring test_mutex = L"Local\\Keeva.Launch.Test." + std::to_wstring(::GetCurrentProcessId());
-  CHECK(!keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
-  {
-    keeva::win::SingleInstanceGuard running;
-    CHECK(running.Acquire(test_mutex.c_str()));
-    CHECK(keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
-  }
-  CHECK(!keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
-
-  CHECK(ValidateLocalIpcEndpoint("ipc.sock"));
-  CHECK(ValidateLocalIpcEndpoint("test-1"));
-  CHECK(!ValidateLocalIpcEndpoint(""));
-  CHECK(!ValidateLocalIpcEndpoint("."));
-  CHECK(!ValidateLocalIpcEndpoint(".."));
-  CHECK(!ValidateLocalIpcEndpoint("a/b"));
-  CHECK(!ValidateLocalIpcEndpoint("a\\b"));
-  CHECK(!ValidateLocalIpcEndpoint("bad\ncfg"));
-
-  auto resolved_a = ResolveNamedPipePath("ipc.sock");
-  auto resolved_b = ResolveNamedPipePath("ipc.sock");
-  CHECK(resolved_a.ok() && resolved_b.ok() && *resolved_a.value == *resolved_b.value);
-  CHECK(resolved_a.value->rfind(L"\\\\.\\pipe\\Keeva.", 0) == 0);
-
-  const std::wstring app_exe = L"C:\\Program Files\\Keeva\\Keeva.exe";
-  const std::wstring helper_exe = L"C:\\Program Files\\Keeva\\KeevaNativeMessagingHost.exe";
-  const std::wstring wrong_dir_helper = L"C:\\Temp\\KeevaNativeMessagingHost.exe";
-  CHECK(keeva::win::ResolveSiblingAppExecutablePath(helper_exe) == std::optional<std::wstring>(app_exe));
-  CHECK(!keeva::win::ResolveSiblingAppExecutablePath(app_exe).has_value());
-  CHECK(!keeva::win::ResolveSiblingAppExecutablePath(L"KeevaNativeMessagingHost.exe").has_value());
-  CHECK(!keeva::win::VerifySiblingAppExecutableForLaunch(helper_exe, L"C:\\synthetic-missing\\Keeva.exe"));
-  CHECK(VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, wrong_dir_helper, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, app_exe, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(VerifyPeerIdentityFields(
-      helper_exe, app_exe, LocalIpcPeerRole::kApp, std::nullopt, std::nullopt, false));
-
-  const std::string leaf1(40, 'a');
-  const std::string leaf2(40, 'b');
-  CHECK(VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf1, true));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf1, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf2, true));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, std::nullopt, true));
-
-  HANDLE read_pipe = nullptr;
-  HANDLE write_pipe = nullptr;
-  CHECK(::CreatePipe(&read_pipe, &write_pipe, nullptr, 0) != FALSE);
-  if (read_pipe != nullptr && write_pipe != nullptr) {
-    const std::vector<uint8_t> frame = Bytes("{\"ok\":true}");
-    CHECK(WriteSyncFrame(write_pipe, frame).ok());
-    std::vector<uint8_t> decoded;
-    CHECK(ReadSyncFrame(read_pipe, &decoded) == FrameReadStatus::kOk);
-    CHECK(decoded == frame);
-    ::CloseHandle(write_pipe);
-    CHECK(ReadSyncFrame(read_pipe, &decoded) == FrameReadStatus::kEof);
-    ::CloseHandle(read_pipe);
-  }
-}
-
 static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
 static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
 static_assert(KEEVA_CLOSE_KIND_WINDOW == 0 && KEEVA_CLOSE_KIND_TERMINATION == 1);
@@ -1340,7 +1252,7 @@ int main() {
   TestScreenCaptureEncoderAndDisplaySelection();
   TestWebAuthValidationAndLifecycle();
   TestSecureStoreDekRecordsAndPolicies(dir);
-  TestLocalIpcTransportAndSyncFraming();
+  // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestWindowBoundsHooksAndWorkAreaClamping();
   if (g_failures > 0) {
     std::fprintf(stderr, "Total failures: %d\n", g_failures);

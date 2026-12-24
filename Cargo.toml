@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "crates/keeva_core",
   "crates/keeva_facade",
+  "crates/keeva_native_host",
   "crates/keeva_platform",
 ]
 exclude = ["vendor/keepass", "tests/interop"]
@@ -17,6 +18,7 @@ repository = "https://github.com/iamdennisme/keeva"
 
 [workspace.dependencies]
 keeva_core = { path = "crates/keeva_core" }
+keeva_native_host = { path = "crates/keeva_native_host" }
 keeva_platform = { path = "crates/keeva_platform" }
 keepass = { version = "=0.18.9", default-features = false }
 zeroize = "1"

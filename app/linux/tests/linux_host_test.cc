@@ -22,7 +22,6 @@
 #include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "theme_policy.h"
@@ -336,37 +335,6 @@ void TestWebAuthAndTray() {
   (void)TrayIconController::IsAppIndicatorAvailable();
 }
 
-void TestLocalIpc() {
-  CHECK(ValidateLocalIpcEndpoint("ipc.sock"));
-  CHECK(!ValidateLocalIpcEndpoint("../escape"));
-  CHECK(!ValidateLocalIpcEndpoint("a/b"));
-
-  CHECK(IsHostLaunchCommand(
-      std::vector<uint8_t>{'{', '"', 'v', '"', ':', '1', ',', '"', 'k', 'i', 'n', 'd', '"', ':',
-                           '"', 'l', 'a', 'u', 'n', 'c', 'h', '"', '}'}));
-  CHECK(!IsHostLaunchCommand(std::vector<uint8_t>{'{', '}'}));
-  const auto status = EncodeHostStatusFrame("ready");
-  CHECK(std::string(status.begin(), status.end()) ==
-        "{\"v\":1,\"kind\":\"hostStatus\",\"reason\":\"ready\"}");
-
-  CHECK(VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/tmp/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost (deleted)",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1001));
-
-  TempDir tmp;
-  const auto sock_res = ResolveSocketPathInDir(tmp.path, "test.sock");
-  CHECK(sock_res.ok());
-}
-
 void TestChromeGeometryAndThemePolicy() {
   const auto normal = ComputeImmersiveInsets(1120.0, false);
   CHECK(normal.extends_into_titlebar);
@@ -471,7 +439,7 @@ int main() {
   TestSecureStore();
   TestClipboardAndScreenPng();
   TestWebAuthAndTray();
-  TestLocalIpc();
+  // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestChromeGeometryAndThemePolicy();
   TestWindowBoundsAndHostAbi();
   if (g_failures != 0) {

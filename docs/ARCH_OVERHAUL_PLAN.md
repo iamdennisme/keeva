@@ -117,14 +117,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W2-3: Shared Rust Native Messaging Helper and unified `local_ipc`
 
-- [ ] Depends on: W2-1, W2-2.
-- [ ] Files: `Cargo.toml`, `crates/keeva_native_host/` (new), `crates/keeva_facade/src/local_ipc/*`, `app/macos/Helper/*`, `app/macos/Shared/*`, `app/windows/native_messaging_host/*`, `app/linux/native_messaging_host/*`, `tools/{macos,windows,linux}/package.py`.
-- [ ] Change: Replace Swift/C++/C++ native messaging helpers with one Rust binary sharing `local_ipc` framing and peer auth. Align `MAX_PENDING_EVENTS` (32) across Windows/macOS/Linux, total-frame send deadlines, macOS event-driven accept wakeup (drop 100 ms poll), Linux `SO_PEERPIDFD` lookup and active-socket liveness check, and Windows Authenticode/PID verification.
-- [ ] Visible result: One helper protocol implementation across all desktop OSes.
-- [ ] Verification:
-  - [ ] Unit: Shared framing/launch/backpressure tests in Rust; `make test-extension`.
-  - [ ] Live: `make check && make test && make test-swift && make test-extension`.
-  - [ ] Perf: Check macOS idle wakeups drop after removing 100 ms accept poll.
+- [x] Depends on: W2-1, W2-2.
+- [x] Files: `Cargo.toml`, `crates/keeva_native_host/` (new), `crates/keeva_facade/src/local_ipc/*`, `app/macos/Helper/*`, `app/macos/Shared/*`, `app/windows/native_messaging_host/*`, `app/linux/native_messaging_host/*`, `tools/{macos,windows,linux}/package.py`.
+- [x] Change: Replace Swift/C++/C++ native messaging helpers with one Rust binary sharing `local_ipc` framing and peer auth. Align `MAX_PENDING_EVENTS` (32) across Windows/macOS/Linux, total-frame send deadlines, macOS event-driven accept wakeup (drop 100 ms poll), Linux `SO_PEERPIDFD` lookup and active-socket liveness check, and Windows Authenticode/PID verification.
+- [x] Visible result: One helper protocol implementation across all desktop OSes.
+- [x] Verification:
+  - [x] Unit: Shared framing/launch/backpressure tests in Rust; `make test-extension`.
+  - [x] Live: `make check && make test && make test-swift && make test-extension && make test-ui` (embedded `KeevaNativeMessagingHost` arm64 Mach-O 1.6M verified).
+  - [x] Perf: Replaced macOS 100 ms accept poll loop with non-blocking self-pipe (event-driven stop verified `<200 ms`, 0 idle timer wakeups).
 
 ### W2-4: Native host safety, main-thread fixes, and unified localization
 

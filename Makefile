@@ -145,7 +145,10 @@ frb:
 # 应用链接的 Rust 静态库。strip 关闭见 Cargo.toml（rust-lang/rust#157750）。
 build-rust:
 	$(_ensure_dropbox_client_id)
-	env -u CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET=$(MACOS_TARGET) cargo build $(CARGO_ARGS) --locked -p keeva_facade --release --target-dir target
+	env -u CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET=$(MACOS_TARGET) cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --release --target-dir target
+
+build-rust-native-host:
+	env -u CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET=$(MACOS_TARGET) cargo build $(CARGO_ARGS) --locked -p keeva_native_host --lib --release --target-dir target
 
 # 改了 Swift/Xcode 工程或要交付构建时运行。
 build-macos: sync-macos-signing
@@ -243,7 +246,7 @@ WINDOWS_TEST_BUILD_DIR ?= $(CURDIR)/app/windows/tests/build
 
 build-rust-windows:
 	$(_ensure_dropbox_client_id)
-	cargo build $(CARGO_ARGS) --locked -p keeva_facade --target $(WINDOWS_RUST_TARGET) --release --target-dir target
+	cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --target $(WINDOWS_RUST_TARGET) --release --target-dir target
 
 build-windows:
 	$(_ensure_dropbox_client_id)
@@ -306,7 +309,7 @@ LINUX_DEV_BUNDLE_DIR ?= $(CURDIR)/app/build/linux/$(LINUX_ARCH)/debug/bundle
 
 build-rust-linux:
 	$(_ensure_dropbox_client_id)
-	cargo build $(CARGO_ARGS) --locked -p keeva_facade --target $(LINUX_RUST_TARGET) --release --target-dir target
+	cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --target $(LINUX_RUST_TARGET) --release --target-dir target
 
 build-linux:
 	$(_ensure_dropbox_client_id)

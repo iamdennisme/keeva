@@ -9,17 +9,17 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use keeva_platform::{FileError, LocalIpcEvent};
-use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::framing::encode_frame;
 use super::{
-    EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, PEER_HELPER_DESKTOP, SEND_TIMEOUT_MS,
-    validate_endpoint,
+    EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, MAX_PENDING_EVENTS, PEER_HELPER_DESKTOP,
+    SEND_TIMEOUT_MS, validate_endpoint,
 };
 
 type Handle = *mut c_void;
@@ -371,19 +371,7 @@ fn current_user_sid_string() -> Result<String, FileError> {
 }
 
 fn resolve_pipe_name(endpoint: &str) -> Result<String, FileError> {
-    validate_endpoint(endpoint)?;
-    let sid = current_user_sid_string()?;
-    let mut hasher = Sha256::new();
-    hasher.update(sid.as_bytes());
-    hasher.update(b":");
-    hasher.update(endpoint.as_bytes());
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(32);
-    for b in &digest[..16] {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    Ok(format!(r"\\.\pipe\Keeva.{hex}"))
+    keeva_native_host::windows::resolve_pipe_name(endpoint)
 }
 
 fn create_pipe_instance(pipe_name: &str, first: bool) -> Result<HandleGuard, FileError> {
@@ -599,38 +587,7 @@ fn verify_peer(pipe: Handle) -> Result<(), FileError> {
     if unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) } == FALSE || pid == 0 {
         return Err(FileError::PermissionDenied);
     }
-    let raw_proc = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    let proc_h = HandleGuard::valid(raw_proc).ok_or(FileError::PermissionDenied)?;
-    let mut self_sid = process_user_sid(unsafe { GetCurrentProcess() })?;
-    let mut peer_sid = process_user_sid(proc_h.raw())?;
-    if unsafe {
-        EqualSid(
-            self_sid.as_mut_ptr().cast::<c_void>(),
-            peer_sid.as_mut_ptr().cast::<c_void>(),
-        )
-    } == FALSE
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    let self_exe = std::env::current_exe().map_err(|_| FileError::PermissionDenied)?;
-    let peer_exe = query_process_path(proc_h.raw()).ok_or(FileError::PermissionDenied)?;
-    let expected = self_exe
-        .parent()
-        .ok_or(FileError::PermissionDenied)?
-        .join(HELPER_BINARY_NAME);
-    if !peer_exe
-        .to_string_lossy()
-        .eq_ignore_ascii_case(&expected.to_string_lossy())
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    if let Some(self_sha1) = embedded_leaf_sha1(&self_exe) {
-        let peer_sha1 = embedded_leaf_sha1(&peer_exe).ok_or(FileError::PermissionDenied)?;
-        if self_sha1 != peer_sha1 || !verify_authenticode(&peer_exe) {
-            return Err(FileError::PermissionDenied);
-        }
-    }
-    Ok(())
+    keeva_native_host::windows::verify_peer_pid(pid, HELPER_BINARY_NAME)
 }
 
 fn wait_overlapped(
@@ -718,10 +675,19 @@ fn read_frame_ov(
 
 fn write_frame_ov(pipe: Handle, payload: &[u8], stop_event: Handle) -> Result<(), FileError> {
     let frame = encode_frame(payload)?;
+    let deadline = Instant::now() + Duration::from_millis(SEND_TIMEOUT_MS);
     let ev = HandleGuard::valid(unsafe { CreateEventW(ptr::null_mut(), 1, 0, ptr::null()) })
         .ok_or(FileError::Io)?;
     let mut offset = 0usize;
     while offset < frame.len() {
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(FileError::Io);
+        }
+        let remaining_ms = deadline
+            .duration_since(now)
+            .as_millis()
+            .clamp(1, Dword::MAX as u128) as Dword;
         let mut ov: Overlapped = unsafe { mem::zeroed() };
         ov.h_event = ev.raw();
         let mut written: Dword = 0;
@@ -737,7 +703,7 @@ fn write_frame_ov(pipe: Handle, payload: &[u8], stop_event: Handle) -> Result<()
         let transferred = if ok != FALSE {
             written
         } else if unsafe { GetLastError() } == ERROR_IO_PENDING {
-            wait_overlapped(pipe, &mut ov, SEND_TIMEOUT_MS as Dword, stop_event)?
+            wait_overlapped(pipe, &mut ov, remaining_ms, stop_event)?
         } else {
             return Err(FileError::Io);
         };
@@ -761,6 +727,8 @@ struct Connection {
     stop_event: HandleGuard,
     generation: u64,
     closed: AtomicBool,
+    events_lock: Mutex<usize>,
+    events_cv: Condvar,
     write_tx: Mutex<Option<mpsc::Sender<SendRequest>>>,
 }
 
@@ -782,6 +750,8 @@ impl Connection {
             stop_event,
             generation,
             closed: AtomicBool::new(false),
+            events_lock: Mutex::new(0),
+            events_cv: Condvar::new(),
             write_tx: Mutex::new(Some(tx)),
         });
         let w = Arc::clone(&conn);
@@ -812,6 +782,28 @@ impl Connection {
             }
             *self.write_tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
+        self.events_cv.notify_all();
+    }
+
+    fn acquire_event_slot(&self) -> bool {
+        let mut pending = self.events_lock.lock().unwrap_or_else(|e| e.into_inner());
+        while *pending >= MAX_PENDING_EVENTS && !self.closed.load(Ordering::Acquire) {
+            pending = self
+                .events_cv
+                .wait(pending)
+                .unwrap_or_else(|e| e.into_inner());
+        }
+        if self.closed.load(Ordering::Acquire) {
+            return false;
+        }
+        *pending += 1;
+        true
+    }
+
+    fn release_event_slot(&self) {
+        let mut pending = self.events_lock.lock().unwrap_or_else(|e| e.into_inner());
+        *pending = pending.saturating_sub(1);
+        self.events_cv.notify_all();
     }
 
     fn send(&self, bytes: Zeroizing<Vec<u8>>) -> Result<(), FileError> {
@@ -1056,13 +1048,14 @@ fn serve_connection(conn: Arc<Connection>, inner: Arc<Mutex<Inner>>, on_event: E
                 let g = inner.lock().unwrap_or_else(|e| e.into_inner());
                 !conn.closed.load(Ordering::Acquire) && g.generation == conn.generation
             };
-            if !active {
+            if !active || !conn.acquire_event_slot() {
                 break;
             }
             on_event(LocalIpcEvent::Message {
                 connection_id: conn.id.clone(),
                 bytes,
             });
+            conn.release_event_slot();
         }
     }
     conn.stop_io();
