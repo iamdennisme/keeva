@@ -65,7 +65,7 @@ fn exact_version_is_removed_and_a_stale_plan_cannot_remove_the_next_version() {
     );
     core.with(|state| {
         let vault = state.unlocked.as_mut().unwrap();
-        vault.database = updated;
+        vault.database = std::sync::Arc::new(updated);
         vault.snapshot += 1;
     });
     assert_eq!(

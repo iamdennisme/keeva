@@ -375,7 +375,7 @@ struct ExportEncodeJob {
     session: String,
     format: ExportFormat,
     grant: keeva_platform::SaveGrant,
-    db: Box<Database>,
+    db: std::sync::Arc<Database>,
     digest: Zeroizing<[u8; 32]>,
     key_file: Option<Zeroizing<String>>,
 }
@@ -1472,7 +1472,7 @@ impl Core {
                     return None;
                 }
                 let vault = state.unlocked.as_ref().expect("validated");
-                let db = Box::new(vault.database.clone());
+                let db = std::sync::Arc::clone(&vault.database);
                 let digest = vault.digest.clone();
                 let key_file = vault.key_file.clone();
                 let write_token = export

@@ -285,7 +285,7 @@ impl HostRuntime {
                 .core
                 .report_window_visibility(keeva_core::WindowVisibility::Hidden, true);
             self.submit_sync(reply);
-            self.refresh_background_status();
+            self.refresh_background_status_async();
         }
     }
 
@@ -346,7 +346,7 @@ impl HostRuntime {
             .effects
             .iter()
             .any(|e| matches!(e, Effect::RequestApplicationTermination));
-        self.drive_reply_sync(exec.reply);
+        self.submit_sync(exec.reply);
         match command {
             Some(MenuItemAction::OpenMain | MenuItemAction::Generator) if !has_activate => {
                 self.platform.activate_window();
@@ -355,7 +355,7 @@ impl HostRuntime {
                 self.platform.activate_window();
             }
             Some(MenuItemAction::Lock) => {
-                self.refresh_background_status();
+                self.refresh_background_status_async();
             }
             Some(MenuItemAction::Quit) if !has_terminate => {
                 self.platform.request_application_termination();
@@ -408,6 +408,23 @@ impl HostRuntime {
         }
         let snapshot = self.core.menu_snapshot(background_menu_context());
         self.drive_reply_sync(snapshot.reply);
+    }
+
+    pub(crate) fn refresh_background_status_async(&self) {
+        if self.stopped.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some(weak) = self.runtime_self.get()
+            && let Some(rt) = weak.upgrade()
+        {
+            let _ = thread::Builder::new()
+                .name("keeva-status".to_owned())
+                .spawn(move || {
+                    rt.refresh_background_status();
+                });
+        } else {
+            self.refresh_background_status();
+        }
     }
 
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
@@ -819,7 +836,7 @@ impl HostRuntime {
             return;
         }
         let reply = self.core.report(Outcome::Woke, now_ms);
-        self.drive_reply_sync(reply);
+        self.submit_sync(reply);
         if let Some(deadline) =
             self.close_driver
                 .check_timeout(&self.core, &*self.close_callbacks, now_ms, || {
@@ -1133,12 +1150,23 @@ mod tests {
             .reference
             .clone();
         rt.execute_status_action(&gen_ref);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().activated < 1 && std::time::Instant::now() < deadline {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(host.state.lock().unwrap().activated, 1);
 
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
         let b = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         assert_eq!(b.initial_intent, Some(UiLaunchIntent::OpenGenerator));
+        let status_before_detach = host.state.lock().unwrap().status_items.len();
         rt.detach_ui(MAIN_WINDOW_ID);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().status_items.len() <= status_before_detach
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
 
         let s_item = host
             .state

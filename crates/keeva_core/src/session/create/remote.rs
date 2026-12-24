@@ -388,36 +388,51 @@ impl Core {
             return reply;
         };
         let verified = work.verify();
-        self.with(|state| {
-            if let Some(create) = state.creation.take_if(|create| {
+        let taken = self.with(|state| {
+            let create = state.creation.take_if(|create| {
                 create.token == token
                     && create.epoch == state.epoch
                     && matches!(create.phase, Phase::VerifyVault { .. })
-            }) {
-                state.tokens.remove(token);
-                state.connections.remote.finish_create_connection();
-                let enabled = create.remote.as_ref().is_some_and(|remote| {
-                    remote.kind != ConnectionKind::Dropbox
-                        || state.connections.dropbox_app_key.is_some()
-                });
-                if enabled {
-                    let result = verified.and_then(|(minor, kdf)| {
-                        self.record_remote_created(
-                            state,
-                            &create.name,
-                            create.remote.as_ref().expect("remote creation destination"),
-                            &work,
-                            minor,
-                            kdf,
-                            now_ms,
-                            &mut reply,
-                        )
-                    });
-                    match result {
-                        Ok(()) => reply.events.push(Event::Created),
-                        Err(error) => reply
-                            .events
-                            .push(failure(error, work.key.as_ref().map(BoundKey::saved))),
+            })?;
+            state.tokens.remove(token);
+            state.connections.remote.finish_create_connection();
+            let enabled = create.remote.as_ref().is_some_and(|remote| {
+                remote.kind != ConnectionKind::Dropbox
+                    || state.connections.dropbox_app_key.is_some()
+            });
+            if enabled {
+                Some((
+                    state.epoch,
+                    create.name,
+                    create.remote.expect("remote creation destination"),
+                ))
+            } else {
+                None
+            }
+        });
+        let persisted = taken.map(|(observed_epoch, name, target)| {
+            let _persist_guard = self.disk_persist_guard();
+            let outcome = verified.and_then(|(minor, kdf)| {
+                self.persist_remote_created_off_lock(&name, &target, &work, minor, kdf, now_ms)
+            });
+            (observed_epoch, outcome)
+        });
+        self.with(|state| {
+            if let Some((observed_epoch, outcome)) = persisted {
+                match outcome {
+                    Ok((record, released)) => {
+                        if !state.access.stopped && state.epoch == observed_epoch {
+                            self.select(state, record, &mut reply);
+                            reply.events.push(Event::Created);
+                        }
+                        self.release_access_refs(state, released, &mut reply);
+                    }
+                    Err(error) => {
+                        if !state.access.stopped && state.epoch == observed_epoch {
+                            reply
+                                .events
+                                .push(failure(error, work.key.as_ref().map(BoundKey::saved)));
+                        }
                     }
                 }
             }
@@ -430,18 +445,15 @@ impl Core {
         reply
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn record_remote_created(
+    fn persist_remote_created_off_lock(
         &self,
-        state: &mut State,
         name: &str,
         target: &RemoteCreateDestination,
         work: &VerifyRemoteVault,
         minor: u16,
         kdf: kdbx::KdfKind,
         now_ms: u64,
-        reply: &mut Reply,
-    ) -> Result<(), OpenError> {
+    ) -> Result<(crate::recent::RecentVault, Vec<String>), OpenError> {
         let local = self.local_data.get().ok_or(OpenError::Io)?;
         let record = crate::recent::RecentVault {
             id: crate::recent::new_vault_id(),
@@ -480,8 +492,6 @@ impl Core {
                 return Err(OpenError::Io);
             }
         };
-        self.select(state, record, reply);
-        self.release_access_refs(state, released, reply);
-        Ok(())
+        Ok((record, released))
     }
 }

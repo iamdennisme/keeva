@@ -133,15 +133,16 @@ pub(super) fn parse(text: &str) -> Result<ParsedImport, TransferError> {
         tree.push(group_path, entry)?;
     }
 
-    if tree.root_entries.is_empty() && tree.groups.is_empty() {
+    if tree.is_empty() {
         return Err(TransferError::EmptySource);
     }
+    let (root_entries, groups) = tree.finish();
 
     Ok(ParsedImport {
         format: ImportFormat::BitwardenJson,
         hint: ImportSourceHint::Bitwarden,
-        root_entries: tree.root_entries,
-        groups: tree.groups,
+        root_entries,
+        groups,
         skipped_rows,
     })
 }

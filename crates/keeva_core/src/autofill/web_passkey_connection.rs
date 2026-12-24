@@ -519,10 +519,14 @@ impl Connection {
             let session = open.workspace.clone();
             let block = super::super::passkey::write_block_reason(state, open);
             let vault = vault_parts(&state.access, state.unlocked.as_ref(), state.epoch);
-            match flow
-                .sessions
-                .prepare_create(&context, vault, &session, block, now)
-            {
+            match flow.sessions.prepare_create_with_cache(
+                &context,
+                vault,
+                &session,
+                block,
+                now,
+                state.system_fill.cache_mut(),
+            ) {
                 Ok(preview) => {
                     flow.preview = Some(preview);
                     dispatch.activate_window = true;

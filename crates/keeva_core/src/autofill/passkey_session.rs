@@ -318,7 +318,6 @@ pub(crate) struct PasskeySessionState {
     next_serial: u64,
     assert_offers: HashMap<String, PasskeyAssertOffer>,
     create_sessions: HashMap<String, PasskeyCreateSession>,
-    lookup_cache: AutofillLookupCache,
 }
 
 impl Default for PasskeySessionState {
@@ -334,14 +333,12 @@ impl PasskeySessionState {
             next_serial: 0,
             assert_offers: HashMap::new(),
             create_sessions: HashMap::new(),
-            lookup_cache: AutofillLookupCache::default(),
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.assert_offers.clear();
         self.create_sessions.clear();
-        self.lookup_cache.clear();
     }
 
     fn purge_stale(&mut self, vault: Vault<'_>, now_ms: u64) {
@@ -440,7 +437,6 @@ impl PasskeySessionState {
             database,
         } = vault
         else {
-            self.lookup_cache.clear();
             return PasskeyAssertQueryResult::Locked {
                 has_target_vault: !matches!(vault, Vault::Unavailable),
             };
@@ -649,13 +645,14 @@ impl PasskeySessionState {
         }
     }
 
-    pub(crate) fn prepare_create(
+    pub(crate) fn prepare_create_with_cache(
         &mut self,
         request: &PasskeyRequestContext,
         vault: Vault<'_>,
         session_name: &str,
         block_reason: Option<PasskeyBlockReason>,
         now_ms: u64,
+        lookup_cache: &mut AutofillLookupCache,
     ) -> Result<PasskeyCreatePreview, PasskeySessionError> {
         self.purge_stale(vault, now_ms);
         let caller = resolve_caller_origin(
@@ -671,6 +668,7 @@ impl PasskeySessionState {
             database,
         } = vault
         else {
+            lookup_cache.clear();
             return Err(PasskeySessionError::Locked);
         };
         let excluded =
@@ -682,8 +680,7 @@ impl PasskeySessionState {
         };
 
         let web_target = Target::parse_single_origin(&format!("https://{}", parsed.rp_id));
-        let lookup = self
-            .lookup_cache
+        let lookup = lookup_cache
             .sync_vault(vault)
             .expect("open vault populates lookup cache");
         let mut candidates = Vec::new();

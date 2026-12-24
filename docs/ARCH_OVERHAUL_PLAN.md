@@ -141,14 +141,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W3-1: Off-lock I/O, snapshots, and core algorithmic fixes
 
-- [ ] Depends on: W2-4.
-- [ ] Files: `crates/keeva_core/src/session/{transfer,create/remote,connections,quick_unlock,draft*,save/*,workspace/*}.rs`, `crates/keeva_core/src/autofill/web_passkey_connection.rs`, `crates/keeva_core/src/transfer/mod.rs`, `crates/keeva_facade/src/runtime/{mod,wake}.rs`.
-- [ ] Change: Move `Database::clone()`, `fsync`, 32 MiB cache/attachment copies, and log scans out of `Core::state` mutex. Reuse `AutofillLookupCache` across web passkey flows. Replace `O(E*G)` sibling folder search in CSV/Bitwarden import with `HashMap` lookup. Keep `browse_index` incrementally updated on single-entry save. Move `handle_wake`, `execute_status_action`, and `detach_ui` blocking work off caller/timer threads.
-- [ ] Visible result: Concurrent reads and wake timers never wait behind disk I/O or full-vault clones.
-- [ ] Verification:
-  - [ ] Unit: Concurrent lock-contention tests, import benchmark test, incremental `browse_index` parity test.
-  - [ ] Live/gate: `make check && make test`.
-  - [ ] Perf (P3): Synthetic 5,000-entry + 25 MiB vault concurrent export/browse/TOTP benchmark logged in `target/arch-overhaul.tsv`.
+- [x] Depends on: W2-4.
+- [x] Files: `crates/keeva_core/src/session/{transfer,create/remote,connections,quick_unlock,diagnostics,passkey,state,workspace,workspace/index,save/readback/publish,access/files/unlock}.rs`, `crates/keeva_core/src/autofill/{passkey_session,web_passkey_connection,controller}.rs`, `crates/keeva_core/src/transfer/{mod,csv,bitwarden}.rs`, `crates/keeva_facade/src/runtime/mod.rs`.
+- [x] Change: Moved disk I/O (`has_logs_state`, `local.cache.put`/`remove`, `recent.store_entry`/`register`/`remove_by_connection`, `connections.remove`/`upsert`) off `Core::state` mutex under `disk_persist_guard()`. Switched `Unlocked::database` and `ExportEncodeJob::db` to `Arc<Database>` for O(1) zero-contention export snapshotting. Eliminated duplicate per-flow `AutofillLookupCache` in `PasskeySessionState` (shared `state.system_fill.cache_mut()`). Replaced `O(E*G)` sibling folder search in `GroupTreeBuilder::push` with `HashMap<String, usize>` preserving insertion order. Added incremental `BrowseIndex::apply_entry_save` on single-entry saves (with fallback on structural/group changes). Offloaded `detach_ui`, `execute_status_action`, and `handle_wake` blocking work off caller/timer threads.
+- [x] Visible result: Concurrent reads and wake timers never wait behind disk I/O or full-vault clones.
+- [x] Verification:
+  - [x] Unit: Concurrent export/browse/TOTP/autofill stress test, 20,000-entry / 2,000-group `GroupTreeBuilder` test (`0.01 s` release), incremental `BrowseIndex` full-parity test (`0.00 s` release), `passkey_prepare_create` shared cache assertion, async `execute_status_action`/`detach_ui` test.
+  - [x] Live/gate: `make check && make test` (all green).
+  - [x] Perf (P3): `--release` 5,000 entries + 25 MiB attachment: `Arc::clone` `167 ns` vs full `Database::clone` `7.58 ms` (~45,000x faster lock hold), off-lock 25.2 MiB export `615.90 ms`, concurrent 5k scan avg `0.00 ms`, logged in `target/arch-overhaul.tsv`.
 
 ### W3-2: Async FRB endpoints, domain-scoped projections, and Flutter state-machine sinking
 

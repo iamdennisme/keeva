@@ -402,13 +402,30 @@ impl Core {
             &save.original,
             version,
         );
-        live.database = model.database;
+        let old_snapshot = live.snapshot;
+        live.database = std::sync::Arc::new(model.database);
         live.remember_history_limits();
         live.draft_auth = model.draft_auth;
         live.digest = model.digest;
         live.key_file = model.key_file;
         live.snapshot = snapshot;
-        live.browse_index = None;
+        let single_entry_id = match &save.operation {
+            Operation::Draft { entry, .. } => Some(keepass::db::EntryId::from_uuid(*entry)),
+            Operation::WebTotpBind(op) => Some(op.entry_id()),
+            Operation::PasskeyCreate(op) => Some(op.entry_id()),
+            _ => None,
+        };
+        let updated_incrementally = if let Some(entry_id) = single_entry_id
+            && let Some(index) = live.browse_index.as_mut()
+            && index.snapshot() == old_snapshot
+        {
+            index.apply_entry_save(snapshot, &live.database, entry_id)
+        } else {
+            false
+        };
+        if !updated_incrementally {
+            live.browse_index = None;
+        }
         live.structure_command = None;
         live.settings_preview = None;
         live.totp_setup = None;

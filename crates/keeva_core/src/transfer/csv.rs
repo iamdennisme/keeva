@@ -103,15 +103,16 @@ pub(super) fn parse(text: &str, file_name: Option<&str>) -> Result<ParsedImport,
         tree.push(group_path.as_deref(), entry)?;
     }
 
-    if tree.root_entries.is_empty() && tree.groups.is_empty() {
+    if tree.is_empty() {
         return Err(TransferError::EmptySource);
     }
+    let (root_entries, groups) = tree.finish();
 
     Ok(ParsedImport {
         format: ImportFormat::Csv,
         hint,
-        root_entries: tree.root_entries,
-        groups: tree.groups,
+        root_entries,
+        groups,
         skipped_rows,
     })
 }

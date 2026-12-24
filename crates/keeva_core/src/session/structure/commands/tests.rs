@@ -322,7 +322,7 @@ fn structural_confirmation_rechecks_objects_even_when_the_count_matches() {
         .preview_structure(&session, Intent::Remove(ObjectRef::Group(&id)))
         .unwrap();
     core.with(|state| {
-        let db = &mut state.unlocked.as_mut().unwrap().database;
+        let db = std::sync::Arc::make_mut(&mut state.unlocked.as_mut().unwrap().database);
         db.delete_entry_permanently(entry);
         db.group_mut(group).unwrap().add_entry();
     });

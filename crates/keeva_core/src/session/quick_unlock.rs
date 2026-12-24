@@ -139,8 +139,8 @@ impl Core {
         result: Result<(), KeychainError>,
         system_error: Option<SystemErrorDetail>,
     ) -> Reply {
-        self.with(|s| {
-            let mut reply = Reply::default();
+        let mut reply = Reply::default();
+        let next = self.with(|s| {
             if let Some(account) = s.quick.retired_writes.remove(&token) {
                 s.tokens.remove(token);
                 s.record_late_receipt(token, DiagnosticOp::QuickUnlockEnroll, system_error);
@@ -150,11 +150,11 @@ impl Core {
                         account,
                     });
                 }
-                return reply;
+                return None;
             }
             if !matches!(&s.quick.pending, Some(PendingQuick::Enable { token: t, claimed: true, .. }) if *t == token)
             {
-                return reply;
+                return None;
             }
             s.tokens.remove(token);
             let Some(PendingQuick::Enable {
@@ -185,7 +185,7 @@ impl Core {
                     .push(Event::QuickUnlockEnableFailed(QuickUnlockError::Keychain(
                         e,
                     )));
-                return reply;
+                return None;
             }
             self.diagnostics.record(
                 DiagnosticEvent::new(
@@ -197,80 +197,100 @@ impl Core {
                 )
                 .vault(Some(id.clone())),
             );
-            let Some(recent) = self.recent() else {
-                return reply;
-            };
+            let recent = self.recent()?;
             let Some(vault) = s.access.target.as_ref().filter(|v| v.id == id).cloned() else {
                 reply.effects.push(Effect::KeychainDelete {
                     token: s.token(),
                     account: quick.account,
                 });
-                return reply;
+                return None;
             };
-            self.complete_quick_store(s, recent, &vault, op_id, quick, &mut reply);
-            reply
-        })
+            Some((s.epoch, recent, vault, op_id, quick))
+        });
+        let Some((observed_epoch, recent, vault, op_id, quick)) = next else {
+            return reply;
+        };
+        let (previous, register_ok) = {
+            let _persist_guard = self.disk_persist_guard();
+            let previous = recent.registration(&vault.id);
+            let register_ok = recent.register(&vault, Some(quick.clone())).is_ok();
+            (previous, register_ok)
+        };
+        self.with(|s| {
+            self.apply_quick_store_outcome(
+                s,
+                observed_epoch,
+                previous,
+                register_ok,
+                &vault,
+                op_id,
+                quick,
+                &mut reply,
+            );
+        });
+        reply
     }
 
-    fn complete_quick_store(
+    #[allow(clippy::too_many_arguments)]
+    fn apply_quick_store_outcome(
         &self,
         s: &mut State,
-        recent: &RecentVaults,
+        observed_epoch: u64,
+        previous: Option<QuickUnlock>,
+        register_ok: bool,
         vault: &RecentVault,
         op_id: u64,
         quick: QuickUnlock,
         reply: &mut Reply,
     ) {
-        let previous = recent.registration(&vault.id);
-        match recent.register(vault, Some(quick.clone())) {
-            Ok(()) => {
-                self.diagnostics.record(
-                    DiagnosticEvent::new(
-                        DiagnosticLevel::INFO,
-                        DiagnosticOp::QuickUnlockEnroll,
-                        DiagnosticStage::RustVerify,
-                        DiagnosticOutcome::Succeeded,
-                        op_id,
-                    )
-                    .vault(Some(vault.id.clone())),
-                );
-                if let Some(v) = s.access.target.as_mut().filter(|v| v.id == vault.id) {
-                    v.quick_unlock = Some(quick.clone());
-                    s.access.suspended.remove(&v.id);
-                    s.access.invalidated.remove(&v.id);
-                    s.quick.startup_unverified.remove(&v.id);
-                }
-                if let Some(old) = previous
-                    && old.account != quick.account
-                {
-                    reply.effects.push(Effect::KeychainDelete {
-                        token: s.token(),
-                        account: old.account,
-                    });
-                }
-                reply.events.push(Event::QuickUnlockEnabled);
+        if register_ok {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::INFO,
+                    DiagnosticOp::QuickUnlockEnroll,
+                    DiagnosticStage::RustVerify,
+                    DiagnosticOutcome::Succeeded,
+                    op_id,
+                )
+                .vault(Some(vault.id.clone())),
+            );
+            if s.epoch == observed_epoch
+                && let Some(v) = s.access.target.as_mut().filter(|v| v.id == vault.id)
+            {
+                v.quick_unlock = Some(quick.clone());
+                s.access.suspended.remove(&v.id);
+                s.access.invalidated.remove(&v.id);
+                s.quick.startup_unverified.remove(&v.id);
             }
-            Err(_) => {
-                self.diagnostics.record(
-                    DiagnosticEvent::new(
-                        DiagnosticLevel::ERROR,
-                        DiagnosticOp::QuickUnlockEnroll,
-                        DiagnosticStage::RustVerify,
-                        DiagnosticOutcome::Failed,
-                        op_id,
-                    )
-                    .vault(Some(vault.id.clone()))
-                    .reason(Some(DiagnosticReason::RecentSaveFailed)),
-                );
+            if let Some(old) = previous
+                && old.account != quick.account
+            {
                 reply.effects.push(Effect::KeychainDelete {
                     token: s.token(),
-                    account: quick.account,
+                    account: old.account,
                 });
-                reply.events.push(Event::RecentSaveFailed);
-                reply.events.push(Event::QuickUnlockEnableFailed(
-                    QuickUnlockError::NotAvailable,
-                ));
             }
+            reply.events.push(Event::QuickUnlockEnabled);
+        } else {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::ERROR,
+                    DiagnosticOp::QuickUnlockEnroll,
+                    DiagnosticStage::RustVerify,
+                    DiagnosticOutcome::Failed,
+                    op_id,
+                )
+                .vault(Some(vault.id.clone()))
+                .reason(Some(DiagnosticReason::RecentSaveFailed)),
+            );
+            reply.effects.push(Effect::KeychainDelete {
+                token: s.token(),
+                account: quick.account,
+            });
+            reply.events.push(Event::RecentSaveFailed);
+            reply.events.push(Event::QuickUnlockEnableFailed(
+                QuickUnlockError::NotAvailable,
+            ));
         }
     }
 

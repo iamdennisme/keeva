@@ -180,7 +180,7 @@ pub(in crate::session) struct Unlocked {
     /// Identifies this immutable read model. If writes are added, they must advance
     /// the token under the state lock before replacing the visible KDBX snapshot.
     pub(super) snapshot: Token,
-    pub(super) database: Database,
+    pub(super) database: std::sync::Arc<Database>,
     pub(super) last_activity_ms: u64,
     pub(super) lock_at_ms: u64,
     /// 主密码摘要，供开启快速解锁使用；锁定时随会话清零。

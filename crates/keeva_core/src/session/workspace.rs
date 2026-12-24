@@ -748,7 +748,7 @@ mod metadata_tests {
                 draft::Change::SetTags(vec![Zeroizing::new("urgent".into())]),
             )
             .unwrap();
-        assert_eq!(build_count(), 1);
+        assert_eq!(build_count(), 0);
         assert_eq!(
             second_tags
                 .form
@@ -810,7 +810,7 @@ mod metadata_tests {
                 draft::Change::SetTags(vec![Zeroizing::new("urgent".into())]),
             )
             .unwrap();
-        assert_eq!(build_count(), 2);
+        assert_eq!(build_count(), 1);
         assert_eq!(
             third_tags
                 .form
