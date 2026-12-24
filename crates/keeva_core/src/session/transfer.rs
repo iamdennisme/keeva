@@ -1843,7 +1843,7 @@ mod tests {
                 assert_eq!(preview.hint, ImportSourceHint::KeePassXc);
                 assert_eq!(preview.entry_count, 2);
                 assert_eq!(preview.group_count, 1);
-                assert_eq!(target_group_name, "导入 · 2026-12-10");
+                assert_eq!(target_group_name, "Import · 2026-12-10");
             }
             other => panic!("expected Ready, got {other:?}"),
         }
@@ -1875,7 +1875,7 @@ mod tests {
             saved.expect("expected ImportSaved event");
         assert_eq!(entries_count, 2);
         assert_eq!(groups_count, 1);
-        assert_eq!(target_group_name, "导入 · 2026-12-10");
+        assert_eq!(target_group_name, "Import · 2026-12-10");
         assert_eq!(
             core.workspace_transfer_status(&session)
                 .unwrap()

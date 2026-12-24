@@ -134,7 +134,7 @@ impl Fixture {
                     ..
                 } => {
                     // 访问策略由 Rust 指定，平台不自行选定（architecture.md 安全存储）。
-                    assert_eq!(policy, keeva_core::KeychainPolicy::BiometryCurrentSet);
+                    assert_eq!(policy, keeva_core::KeychainPolicy::BiometricProtected);
                     Some((bytes, token))
                 }
                 _ => None,

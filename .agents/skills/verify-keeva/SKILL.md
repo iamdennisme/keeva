@@ -35,7 +35,7 @@ Ready means `launch` exits `0` and prints JSON with `"ok": true`, recording:
 
 - Scratch (disposable, deleted by `cleanup`): `target/verify-keeva/runs/<run-id>/scratch/` containing `synthetic.kdbx`, `with-key.kdbx`, and `manifest.json`
 - Evidence (durable, survives `cleanup`): `target/verify-keeva/evidence/<run-id>/launch.json`
-- Source definition: [crates/keeva_platform/examples/synthetic_vault.rs](../../../crates/keeva_platform/examples/synthetic_vault.rs) (low-cost AES KDF fixture with `Synthetic mail`, `Synthetic VPN`, and nested `Work/运维/生产/华东/同步服务`)
+- Source definition: [crates/keeva_core/examples/synthetic_vault.rs](../../../crates/keeva_core/examples/synthetic_vault.rs) (low-cost AES KDF fixture with `Synthetic mail`, `Synthetic VPN`, and nested `Work/运维/生产/华东/同步服务`)
 
 If `--run-id` is omitted, `keeva_ctl.py` generates a UTC timestamp + random hex ID. Pass the returned `run_id` to `doctor`, `drive`, `shots`, `secondary`, and `cleanup`.
 

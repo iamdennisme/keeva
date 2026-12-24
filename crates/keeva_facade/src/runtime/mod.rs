@@ -699,10 +699,8 @@ impl HostRuntime {
                 bytes,
             } => {
                 let prompt = match policy {
-                    KeychainPolicy::BiometryCurrentSet | KeychainPolicy::WindowsHello => {
-                        Some(KeychainPromptKind::Enroll)
-                    }
-                    KeychainPolicy::WhenUnlockedThisDeviceOnly => None,
+                    KeychainPolicy::BiometricProtected => Some(KeychainPromptKind::Enroll),
+                    KeychainPolicy::DeviceUnlocked => None,
                 };
                 let outcome = platform_result_to_outcome(
                     self.platform.keychain_put(&account, &bytes, policy, prompt),

@@ -481,9 +481,17 @@ impl Platform for CPlatformAdapter {
         let (op_id, rx) = self.ops.allocate();
         let acc = cstr(account);
         let policy_code = match policy {
-            KeychainPolicy::BiometryCurrentSet => 0,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly => 1,
-            KeychainPolicy::WindowsHello => 2,
+            KeychainPolicy::BiometricProtected => {
+                #[cfg(target_os = "windows")]
+                {
+                    2
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    0
+                }
+            }
+            KeychainPolicy::DeviceUnlocked => 1,
         };
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))

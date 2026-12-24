@@ -1066,7 +1066,7 @@ fn connection_publishes_only_after_claimed_keychain_store_and_survives_restart()
         panic!("connection creation must store credentials first");
     };
     assert!(
-        *policy == KeychainPolicy::WhenUnlockedThisDeviceOnly,
+        *policy == KeychainPolicy::DeviceUnlocked,
         "remote credentials must use device-only unlocked policy"
     );
     assert!(
@@ -1288,7 +1288,7 @@ fn deleting_remote_registrations_releases_only_exclusive_keys_and_quick_accounts
             .keychain_put(
                 account,
                 b"synthetic-quick-fixture",
-                KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                KeychainPolicy::DeviceUnlocked,
                 None,
             )
             .unwrap();
@@ -3177,7 +3177,7 @@ fn dropbox_core_cycle1_authorization_is_bound_and_publishes_only_durable_credent
         else {
             panic!("token exchange must first persist device-only credentials");
         };
-        assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+        assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
         let secret: keeva_core::remote::DropboxSecret = serde_json::from_slice(bytes).unwrap();
         assert_eq!(secret.expires_at_ms, 14_400_200);
         let token = *token;
@@ -3464,7 +3464,7 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     assert!(matches!(
         &put,
         Effect::KeychainPut {
-            policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            policy: KeychainPolicy::DeviceUnlocked,
             ..
         }
     ));
@@ -3787,7 +3787,7 @@ fn dropbox_core_cycle2_files_refresh_and_conditional_save_preserve_source_contra
                 let Effect::KeychainPut { token, policy, .. } = &put else {
                     panic!("refresh must persist before retry");
                 };
-                assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+                assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
                 let token = *token;
                 assert!(fixture.core.claim_effect(token));
                 assert!(!fixture.core.claim_effect(token));
@@ -4131,7 +4131,7 @@ fn remote_connection_reauthorization_webdav_keeps_identity_and_never_deletes_exi
         };
         let token = *token;
         assert!(destination == &account);
-        assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+        assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
         assert!(reply.effects.is_empty());
         assert!(reply.events.is_empty());
         assert!(
@@ -4318,7 +4318,7 @@ fn remote_connection_reauthorization_dropbox_rejects_other_accounts_and_preserve
             };
             let token = *token;
             assert!(destination == &account);
-            assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+            assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
             assert!(fixture.core.claim_effect(token));
             if completion == "late-lock" {
                 fixture.run(fixture.core.lock());
@@ -5096,7 +5096,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         .keychain_put(
             &account,
             br#"{"access_token":"synthetic-keychain-token","refresh_token":"synthetic-refresh-token","expires_at_ms":14500000}"#,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            KeychainPolicy::DeviceUnlocked,
             None,
         )
         .unwrap();
@@ -5188,7 +5188,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         .keychain_put(
             &account,
             br#"{"access_token":"synthetic-fallback-keychain-token","refresh_token":"synthetic-refresh-token","expires_at_ms":14500000}"#,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            KeychainPolicy::DeviceUnlocked,
             None,
         )
         .unwrap();

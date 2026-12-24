@@ -245,7 +245,7 @@ impl Core {
                 token,
                 account,
                 bytes,
-                policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                policy: KeychainPolicy::DeviceUnlocked,
             }],
             ..Default::default()
         })

@@ -436,7 +436,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
         "--locked",
         "-q",
         "-p",
-        "keeva_platform",
+        "keeva_core",
         "--example",
         "synthetic_vault",
         "--",

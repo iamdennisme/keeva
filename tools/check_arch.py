@@ -73,8 +73,9 @@ CHANNEL_CALL = re.compile(
 )
 RUST_IGNORE = re.compile(r'#\s*\[\s*(?:ignore\b|cfg_attr\s*\([^\]]*\bignore\b)')
 DART_SKIP = re.compile(r'\bskip\s*:')
+# Wave 4 will clean CAPTURE_SHOTS early-returns in app/integration_test/showcase_capture_test.dart.
 DART_INTEGRATION_SKIP = re.compile(
-    r'\bskip\s*:(?!\s*!Platform\.is(?:Android|MacOS|IOS|Windows|Linux)\b)',
+    r'\bskip\s*:(?!\s*!Platform\.is(?:Android|MacOS|IOS|Windows|Linux)\s*[,)])',
 )
 SWIFT_SKIP = re.compile(r'\bXCTSkip(?:If|Unless)?\b')
 KOTLIN_SKIP = re.compile(r'@\s*(?:org\.junit\.(?:jupiter\.api\.)?)?(?:Ignore|Disabled)\b')
@@ -88,11 +89,13 @@ ARCH_PATHS = (
     'app/lib/platform/',
     'app/lib/theme/',
     'app/test/',
+    'app/test_shots/',
     'app/integration_test/',
     'crates/',
     'tests/interop/',
     'app/macos/',
     'app/android/app/src/main/kotlin/',
+    'app/android/app/src/main/java/',
     'app/android/app/src/test/',
     'app/windows/runner/',
     'app/windows/native_messaging_host/',
@@ -222,8 +225,9 @@ def test_skip_rule(rel_posix):
             '禁止使用 #[ignore] 或 #[cfg_attr(..., ignore)] 挂起 Rust 测试；请直接修复或删除失效测试（AGENTS.md）',
         )
     if suffix == '.dart' and (
-        posix.startswith(('app/test/', 'test/', 'app/integration_test/', 'integration_test/'))
+        posix.startswith(('app/test/', 'test/', 'app/test_shots/', 'test_shots/', 'app/integration_test/', 'integration_test/'))
         or '/test/' in posix
+        or '/test_shots/' in posix
         or '/integration_test/' in posix
     ):
         is_integration = posix.startswith(('app/integration_test/', 'integration_test/')) or '/integration_test/' in posix
@@ -365,22 +369,46 @@ def check_source(relative, raw):
         and not relative.startswith(('app/lib/pages/', 'app/lib/ui/', 'app/lib/src/rust/'))
         and not relative.endswith('.g.dart')
     ):
-        if 'package:http/' in raw:
+        allow_dart_io = relative == 'app/lib/main.dart'
+        allow_channels = relative in {
+            'app/lib/platform/platform_channel.dart',
+            'app/lib/platform/android_fill_bridge.dart',
+        }
+        if 'package:http/' in raw or (not allow_dart_io and 'dart:io' in raw) or 'dart:ffi' in raw:
             for match in IMPORT.finditer(mask(raw, strings=False)):
-                if match[1].startswith('package:http/'):
+                name = match[1]
+                if name.startswith('package:http/'):
                     report(match.start(), 'app/lib/ 不得使用 package:http/；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
-        if 'HttpClient' in raw:
-            for match in re.finditer(r'\bHttpClient\b', mask(raw)):
+                elif name == 'dart:io' and not allow_dart_io:
+                    report(match.start(), 'app/lib/ 中仅 app/lib/main.dart 允许导入 dart:io（用于加载动态库）；系统交互统一走 keeva_facade 或已登记端口')
+                elif name == 'dart:ffi':
+                    report(match.start(), 'app/lib/src/rust/ 外不得直接使用 dart:ffi；统一通过 FRB 门面接口调用 Rust')
+        if (
+            'HttpClient' in raw
+            or (not allow_channels and any(k in raw for k in ('MethodChannel', 'EventChannel', 'BasicMessageChannel')))
+        ):
+            masked_lib = mask(raw)
+            if not allow_channels:
+                for match in re.finditer(r'\b(?:MethodChannel|EventChannel|BasicMessageChannel)\b', masked_lib):
+                    report(match.start(), '原生通道（MethodChannel/EventChannel/BasicMessageChannel）仅允许在 app/lib/platform/platform_channel.dart 与 android_fill_bridge.dart 中声明')
+            for match in re.finditer(r'\bHttpClient\b', masked_lib):
                 report(match.start(), 'app/lib/ 不得直接使用 HttpClient；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
 
     rust_masked = None
     if relative.startswith('crates/keeva_core/src/') and relative.endswith('.rs'):
+        is_test_file = Path(relative).name == 'tests.rs' or '/tests/' in relative
         if any(k in raw for k in ('unsafe', 'target_os', 'target_arch')):
             rust_masked = mask(raw, rust=True)
             for match in re.finditer(r'\bunsafe\b', rust_masked):
                 report(match.start(), 'Rust Core 不得包含 unsafe；请改用安全抽象，FFI 边界仅限 keeva_facade')
             for match in re.finditer(r'#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*\btarget_(?:os|arch)\b', rust_masked):
                 report(match.start(), 'Rust Core 不得按平台或架构（target_os/target_arch）拆分业务；平台差异通过 keeva_platform 原子能力抽象')
+        if not is_test_file and any(k in raw for k in ('fs', 'unix', 'windows')):
+            prod_rust = _production_rust(raw)
+            for match in re.finditer(r'\bstd\s*::\s*fs\b|\buse\s+std\s*::\s*\{[^}]*\bfs\b', prod_rust):
+                report(match.start(), 'Rust Core 生产代码不得使用 std::fs；文件 I/O 统一通过 keeva_platform Effect 派发（纯路径拼接可保留 std::path）')
+            for match in re.finditer(r'#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*\b(?:unix|windows)\b', prod_rust):
+                report(match.start(), 'Rust Core 生产代码不得使用 #[cfg(unix/windows)] 或 #[cfg_attr(unix/windows, ...)]；平台差异通过 keeva_platform 原子能力抽象')
 
     if relative == 'crates/keeva_core/Cargo.toml':
         toml_code = _mask_toml_comments(raw)
@@ -400,17 +428,39 @@ def check_source(relative, raw):
         for match in _PLATFORM_FORBIDDEN_TOML.finditer(toml_code):
             report(match.start(), 'keeva_platform Cargo.toml 不得依赖 keeva_core、keeva_facade、flutter_rust_bridge、ureq 或 rustls；业务与网络传输统一放上层 crate')
 
-    if relative.startswith('app/macos/Runner/') and relative.endswith('.swift') and 'URLSession' in raw:
-        for match in re.finditer(r'\bURLSession\b', mask(raw)):
+    if (
+        relative.startswith(('app/macos/Runner/', 'app/macos/Helper/', 'app/macos/Shared/'))
+        and relative.endswith(('.swift', '.m', '.mm'))
+        and 'URLSession' in raw
+    ):
+        for match in re.finditer(r'\bURLSession\b', mask(raw, cpp=relative.endswith(('.m', '.mm')))):
             report(match.start(), 'macOS 原生层禁止使用 URLSession；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
 
     if (
-        relative.startswith('app/android/app/src/main/kotlin/')
-        and relative.endswith('.kt')
-        and any(k in raw for k in ('HttpURLConnection', 'OkHttpClient', 'okhttp3'))
+        relative.startswith(('app/android/app/src/main/kotlin/', 'app/android/app/src/main/java/'))
+        and relative.endswith(('.kt', '.java'))
+        and any(
+            k in raw
+            for k in (
+                'HttpURLConnection',
+                'OkHttpClient',
+                'okhttp3',
+                'openConnection',
+                'java.net.http',
+                'Ktor',
+                'Volley',
+                'io.ktor',
+                'android.volley',
+            )
+        )
     ):
-        for match in re.finditer(r'\b(?:okhttp3(?:\.OkHttpClient)?|HttpURLConnection|OkHttpClient)\b', mask(raw)):
-            report(match.start(), 'Android 原生层禁止使用 HttpURLConnection / OkHttpClient / okhttp3；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
+        for match in re.finditer(
+            r'\b(?:okhttp3(?:\.OkHttpClient)?|HttpURLConnection|OkHttpClient'
+            r'|openConnection|java\.net\.http|io\.ktor|Ktor'
+            r'|com\.android\.volley(?:\.toolbox\.Volley)?|android\.volley(?:\.toolbox\.Volley)?|Volley)\b',
+            mask(raw),
+        ):
+            report(match.start(), 'Android 原生层禁止使用 HttpURLConnection / OkHttpClient / okhttp3 / openConnection / java.net.http / Ktor / Volley；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
 
     if (
         relative.startswith(('app/windows/runner/', 'app/windows/native_messaging_host/', 'app/windows/tests/'))
@@ -441,14 +491,30 @@ def check_source(relative, raw):
     if (
         relative.startswith(('app/linux/runner/', 'app/linux/native_messaging_host/', 'app/linux/tests/'))
         and relative.endswith(('.h', '.hpp', '.hxx', '.cpp', '.cc', '.cxx', '.c'))
-        and any(k in raw for k in ('curl_easy_', 'curl_multi_', 'curl_global_', 'curl/curl.h', 'SoupSession', 'soup_session_', 'libsoup/'))
+        and any(
+            k in raw
+            for k in (
+                'curl_',
+                'curl/curl.h',
+                'SoupSession',
+                'soup_session',
+                'libsoup/',
+                'GSocketClient',
+                'g_socket_client_',
+                'GNetworkAddress',
+                'g_network_address_',
+            )
+        )
     ):
+        # Note: bare #include <gio/gio.h> is allowed for GFile/GSettings/GDBus; ban GIO HTTP/socket client APIs.
         for match in re.finditer(
-            r'\b(?:curl_easy_[A-Za-z0-9_]+|curl_multi_[A-Za-z0-9_]+|curl_global_[A-Za-z0-9_]+'
-            r'|SoupSession|soup_session_[A-Za-z0-9_]+)\b|curl/curl\.h|libsoup/',
+            r'\b(?:curl_[A-Za-z0-9_]+|SoupSession|soup_session[A-Za-z0-9_]*'
+            r'|GSocketClient|g_socket_client_[A-Za-z0-9_]+'
+            r'|GNetworkAddress|g_network_address_[A-Za-z0-9_]+)\b'
+            r'|curl/curl\.h|libsoup/',
             mask(raw, cpp=True),
         ):
-            report(match.start(), 'Linux 原生层禁止私接 libcurl / libsoup 网络请求；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
+            report(match.start(), 'Linux 原生层禁止私接 libcurl / libsoup / GIO Socket 网络请求；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
 
     if (
         relative.startswith('extensions/chrome/')
@@ -485,8 +551,9 @@ def check_source(relative, raw):
     # 6. Flutter widget test ensureSemantics() handles must dispose inside test body (try/finally),
     # because addTearDown runs after Flutter's _verifySemanticsHandlesWereDisposed assertion.
     if relative.endswith('.dart') and (
-        relative.startswith(('app/test/', 'test/', 'app/integration_test/', 'integration_test/'))
+        relative.startswith(('app/test/', 'test/', 'app/test_shots/', 'test_shots/', 'app/integration_test/', 'integration_test/'))
         or '/test/' in relative
+        or '/test_shots/' in relative
         or '/integration_test/' in relative
     ) and 'ensureSemantics' in raw and 'addTearDown' in raw:
         masked_dart = mask(raw)
@@ -511,8 +578,13 @@ def check_source(relative, raw):
     return problems
 
 
+def _camel_to_snake(name):
+    step = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)
+    return re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', step).lower()
+
+
 def check_inventory(root=ROOT):
-    """Exact registration check against CAPABILITIES + explicit UI/fill channel whitelists."""
+    """Exact registration check against CAPABILITIES + KeevaPlatformVTable + channel whitelists."""
     lib_path = root / 'crates/keeva_platform/src/lib.rs'
     dart_path = root / 'app/lib/platform/platform_channel.dart'
     if not lib_path.is_file():
@@ -524,7 +596,32 @@ def check_inventory(root=ROOT):
         return ['crates/keeva_platform/src/lib.rs:1: 找不到 CAPABILITIES 清单；请在 crates/keeva_platform/src/lib.rs 声明 pub const CAPABILITIES']
     problems = []
     capabilities = re.findall(r'"([^"\n]+)"', declaration[1])
-    _ = capabilities
+    header_path = root / 'crates/keeva_facade/include/keeva_host.h'
+    if header_path.is_file():
+        header_code = mask(header_path.read_text(encoding='utf-8'), cpp=True)
+        vtable_match = re.search(
+            r'\btypedef\s+struct\s+KeevaPlatformVTable\s*\{(.*?)\}\s*KeevaPlatformVTable\s*;',
+            header_code,
+            re.S,
+        )
+        if vtable_match is None:
+            problems.append(
+                'crates/keeva_facade/include/keeva_host.h:1: 找不到 KeevaPlatformVTable 定义；须与 CAPABILITIES 同步维护回调表',
+            )
+        else:
+            vtable_callbacks = set(re.findall(r'\(\s*\*\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*\(', vtable_match[1]))
+            for capability in capabilities:
+                callback = _camel_to_snake(capability)
+                if callback not in vtable_callbacks:
+                    cap_pos = declaration.start(1) + declaration[1].find(f'"{capability}"')
+                    line = source.count('\n', 0, cap_pos) + 1
+                    problems.append(
+                        f'crates/keeva_platform/src/lib.rs:{line}: 能力 {capability} 缺少对应的 KeevaPlatformVTable 回调 {callback}（crates/keeva_facade/include/keeva_host.h）',
+                    )
+    elif capabilities:
+        problems.append(
+            'crates/keeva_facade/include/keeva_host.h:1: 找不到 keeva_host.h；无法校验 CAPABILITIES 与 KeevaPlatformVTable 一致性',
+        )
     for match in CHANNEL_CALL.finditer(mask(dart, strings=False)):
         if match[1] not in UI_CHANNEL_METHODS:
             line = dart.count('\n', 0, match.start()) + 1
@@ -748,11 +845,13 @@ def code_targets(root=ROOT):
     rglob_specs = (
         ('app/lib', ('*.dart',)),
         ('app/test', ('*.dart',)),
+        ('app/test_shots', ('*.dart',)),
         ('app/integration_test', ('*.dart',)),
         ('crates', ('*.rs',)),
         ('tests/interop', ('*.rs',)),
-        ('app/macos', ('*.swift',)),
+        ('app/macos', ('*.swift', '*.m', '*.mm')),
         ('app/android/app/src/main/kotlin', ('*.kt',)),
+        ('app/android/app/src/main/java', ('*.java', '*.kt')),
         ('app/android/app/src/test', ('*.kt',)),
         ('app/windows/runner', ('*.h', '*.hpp', '*.hxx', '*.cpp', '*.cc', '*.cxx')),
         ('app/windows/native_messaging_host', ('*.h', '*.hpp', '*.hxx', '*.cpp', '*.cc', '*.cxx')),
@@ -785,7 +884,7 @@ def code_targets(root=ROOT):
 
 
 _CHECK_SOURCE_SUFFIXES = (
-    '.dart', '.rs', '.swift', '.kt', '.h', '.hpp', '.hxx',
+    '.dart', '.rs', '.swift', '.m', '.mm', '.kt', '.java', '.h', '.hpp', '.hxx',
     '.cpp', '.cc', '.cxx', '.c', '.js', '.mjs', 'Cargo.toml',
 )
 

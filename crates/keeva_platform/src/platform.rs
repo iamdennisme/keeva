@@ -194,10 +194,8 @@ fn execute_keychain_and_runtime_effect(platform: &dyn Platform, effect: Effect) 
             bytes,
         } => {
             let prompt = match policy {
-                KeychainPolicy::BiometryCurrentSet | KeychainPolicy::WindowsHello => {
-                    Some(KeychainPromptKind::Enroll)
-                }
-                KeychainPolicy::WhenUnlockedThisDeviceOnly => None,
+                KeychainPolicy::BiometricProtected => Some(KeychainPromptKind::Enroll),
+                KeychainPolicy::DeviceUnlocked => None,
             };
             result_dispatch(
                 platform.keychain_put(&account, &bytes, policy, prompt),

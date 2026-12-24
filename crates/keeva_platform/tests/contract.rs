@@ -207,7 +207,7 @@ fn capability_inventory_matches_effects() {
         KeychainPut {
             token,
             account: account.clone(),
-            policy: KeychainPolicy::BiometryCurrentSet,
+            policy: KeychainPolicy::BiometricProtected,
             bytes: Zeroizing::default(),
         },
         KeychainGet {
@@ -581,7 +581,7 @@ fn run_platform_contract(platform: &dyn Platform) {
         .keychain_put(
             "fixture",
             b"test",
-            KeychainPolicy::BiometryCurrentSet,
+            KeychainPolicy::BiometricProtected,
             Some(KeychainPromptKind::Enroll),
         )
         .unwrap();
@@ -1022,12 +1022,11 @@ fn runtime_owned_local_ipc_effects_return_unsupported_from_platform_dispatch() {
 #[test]
 fn biometric_change_invalidates_material_and_allows_reenrollment() {
     let platform = FakePlatform::default();
-    let policy = KeychainPolicy::BiometryCurrentSet;
-    let device = KeychainPolicy::WhenUnlockedThisDeviceOnly;
-    let hello = KeychainPolicy::WindowsHello;
-    assert_eq!(device.as_str(), "whenUnlockedThisDeviceOnly");
-    assert_eq!(hello.as_str(), "windowsHello");
-    assert_ne!(hello, policy);
+    let policy = KeychainPolicy::BiometricProtected;
+    let device = KeychainPolicy::DeviceUnlocked;
+    assert_eq!(policy.as_str(), "biometricProtected");
+    assert_eq!(device.as_str(), "deviceUnlocked");
+    assert_ne!(device, policy);
     platform
         .keychain_put("device", b"one", device, None)
         .unwrap();
@@ -1152,7 +1151,7 @@ fn debug_output_omits_secret_buffers() {
     let put = Effect::KeychainPut {
         token: 0,
         account: "fixture".into(),
-        policy: KeychainPolicy::BiometryCurrentSet,
+        policy: KeychainPolicy::BiometricProtected,
         bytes: bytes.clone(),
     };
     let receipt = Outcome::KeychainRead {
@@ -1321,6 +1320,75 @@ fn system_error_whitelist_accepts_known_domains_and_discards_unknown() {
     let unknown_keychain =
         KeychainFailure::with_whitelisted(KeychainError::Failed, "UnknownDomain", -42);
     assert_eq!(unknown_keychain.system, None);
+}
+
+#[test]
+fn android_platform_jni_methods_match_kotlin_host() {
+    let rust = include_str!("../../keeva_facade/src/android_platform_jni.rs");
+    let kotlin = include_str!(
+        "../../../app/android/app/src/main/kotlin/tech/taicheng/keeva/AndroidPlatformHost.kt"
+    );
+
+    let extract_rust_calls = |markers: &[&str]| -> BTreeSet<String> {
+        let mut methods = BTreeSet::new();
+        for marker in markers {
+            for (idx, _) in rust.match_indices(marker) {
+                let rest = &rust[idx + marker.len()..];
+                if let Some((name, _)) = rest.split_once('"')
+                    && !name.is_empty()
+                {
+                    methods.insert(name.to_owned());
+                }
+            }
+        }
+        methods
+    };
+
+    let rust_op_methods = extract_rust_calls(&[
+        "self.call_op_json(\"",
+        "self.call_op_bytes(\"",
+        "self.call_op_no_arg(\"",
+    ]);
+    let rust_immediate_methods = extract_rust_calls(&["self.call_immediate(\""]);
+
+    let (_, after_dispatch_op) = kotlin
+        .split_once("fun dispatchOp(")
+        .expect("AndroidPlatformHost.kt missing dispatchOp");
+    let (dispatch_op_block, after_dispatch_imm) = after_dispatch_op
+        .split_once("fun dispatchImmediate(")
+        .expect("AndroidPlatformHost.kt missing dispatchImmediate");
+    let (_, op_when) = dispatch_op_block
+        .split_once("when (method) {")
+        .expect("dispatchOp missing when (method)");
+    let (op_when_body, _) = op_when
+        .split_once("else ->")
+        .expect("dispatchOp when (method) missing else branch");
+
+    let (dispatch_imm_block, _) = after_dispatch_imm
+        .split_once("private fun dispatchPickOpenFile(")
+        .expect("AndroidPlatformHost.kt missing dispatchPickOpenFile");
+    let (_, imm_when) = dispatch_imm_block
+        .split_once("when (method) {")
+        .expect("dispatchImmediate missing when (method)");
+    let (imm_when_body, _) = imm_when
+        .split_once("} catch")
+        .expect("dispatchImmediate missing catch block");
+
+    let kotlin_op_methods =
+        extract_kotlin_when_methods(&[("AndroidPlatformHost.kt", op_when_body)]);
+    let kotlin_immediate_methods =
+        extract_kotlin_when_methods(&[("AndroidPlatformHost.kt", imm_when_body)]);
+
+    assert!(
+        !rust_op_methods.is_empty(),
+        "expected at least one JNI dispatchOp method"
+    );
+    assert!(
+        !rust_immediate_methods.is_empty(),
+        "expected at least one JNI dispatchImmediate method"
+    );
+    assert_eq!(rust_op_methods, kotlin_op_methods);
+    assert_eq!(rust_immediate_methods, kotlin_immediate_methods);
 }
 
 #[test]

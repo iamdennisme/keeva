@@ -60,36 +60,36 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W1-1: `AppStorage` in `keeva_platform` and `keeva_facade`; pure `keeva_core`
 
-- [ ] Depends on: Phase 0 baseline green.
-- [ ] Files: `crates/keeva_platform/src/*`, `crates/keeva_facade/src/app_storage.rs` (new), `crates/keeva_facade/src/runtime/*`, `crates/keeva_core/src/storage.rs` (delete), `crates/keeva_core/src/{connections,recent,settings,diagnostics/*,remote/cache/*,autofill/registration,session/workspace}.rs`, `crates/keeva_core/tests/*`.
-- [ ] Change: Define stateless `AppStorage` trait in `keeva_platform`, implement filesystem backend once in `keeva_facade` (Unix `0o600`/`0o700` + parent dir sync; Windows ACL/reparse-point checks + dir flush), add in-memory `AppStorage` for tests, remove all `std::fs` and `#[cfg(unix/windows)]` from `crates/keeva_core/src`.
-- [ ] Visible result: `keeva_core` compiles and passes all tests with zero filesystem access and zero OS `cfg` branches.
-- [ ] Verification:
-  - [ ] Unit: In-memory and real-fs `AppStorage` contract tests (atomic replace, symlink/reparse rejection, parent-dir sync error propagation).
-  - [ ] Live/gate: `make check && make test`.
-  - [ ] Perf: n/a (pure boundary move).
+- [x] Depends on: Phase 0 baseline green.
+- [x] Files: `crates/keeva_platform/src/*`, `crates/keeva_facade/src/app_storage.rs` (new), `crates/keeva_facade/src/runtime/*`, `crates/keeva_core/src/storage.rs` (delete), `crates/keeva_core/src/{connections,recent,settings,diagnostics/*,remote/cache/*,autofill/registration,session/workspace}.rs`, `crates/keeva_core/tests/*`.
+- [x] Change: Define stateless `AppStorage` trait in `keeva_platform`, implement filesystem backend once in `keeva_facade` (Unix `0o600`/`0o700` + parent dir sync; Windows ACL/reparse-point checks + dir flush), add in-memory `AppStorage` for tests, remove all `std::fs` and `#[cfg(unix/windows)]` from `crates/keeva_core/src`.
+- [x] Visible result: `keeva_core` compiles and passes all tests with zero filesystem access and zero OS `cfg` branches.
+- [x] Verification:
+  - [x] Unit: In-memory and real-fs `AppStorage` contract tests (atomic replace, symlink/reparse rejection, parent-dir sync error propagation).
+  - [x] Live/gate: `make check && make test`.
+  - [x] Perf: n/a (pure boundary move).
 
 ### W1-2: Slim `vendor/keepass/keeva.patch` against `0.18.9`
 
-- [ ] Depends on: W1-1.
-- [ ] Files: `vendor/keepass/**`, `vendor/keepass/keeva.patch`, `crates/keeva_core/src/kdbx/*`, `crates/keeva_core/src/session/save/*`, `crates/keeva_core/src/session/draft/*`, `crates/keeva_core/src/session/structure/*`.
-- [ ] Change: Move `current_entry_payload_digest` and `current_group_payload_digest` to `keeva_core` (exposing minimal getter for `custom_icon_fallback`). Replace `resource_charge.rs` and `allocation_charge.rs` (660 lines) with protocol-level byte/count caps in `keeva_core`. Restore multi-threaded Argon2id over `OsMappedBlocks` (adding `MADV_DONTDUMP` on Linux/Android). Zeroize XML parse buffers on error returns. Guard legacy KDB/KDBX3 32-bit lengths. Fix `prune_entries_history_oldest` from `O(E*(A+I))` to linear reference rebuild. Regenerate `vendor/keepass/keeva.patch`.
-- [ ] Visible result: `keeva.patch` shrinks cleanly, `git apply --reverse --check` succeeds, and `p=4` Argon2id uses parallel lanes while still returning OS pages immediately on drop.
-- [ ] Verification:
-  - [ ] Unit: Parallel vs sequential Argon2id bit-exact test vector match, XML error-path test, 2,000-entry history prune test, read-back verification tests.
-  - [ ] Live/gate: `make check && make test`.
-  - [ ] Perf (P1, P2): Record `--release` baseline vs post-change 64 MiB `p=4` Argon2id timing and 2,000-entry history prune timing in `target/arch-overhaul.tsv`.
+- [x] Depends on: W1-1.
+- [x] Files: `vendor/keepass/**`, `vendor/keepass/keeva.patch`, `crates/keeva_core/src/kdbx/*`, `crates/keeva_core/src/session/save/*`, `crates/keeva_core/src/session/draft/*`, `crates/keeva_core/src/session/structure/*`.
+- [x] Change: Move `current_entry_payload_digest` and `current_group_payload_digest` to `keeva_core` (exposing minimal getter for `custom_icon_fallback`). Replace `resource_charge.rs` and `allocation_charge.rs` (660 lines) with protocol-level byte/count caps in `keeva_core`. Restore multi-threaded Argon2id over `OsMappedBlocks` (adding `MADV_DONTDUMP` on Linux/Android). Zeroize XML parse buffers on error returns. Guard legacy KDB/KDBX3 32-bit lengths. Fix `prune_entries_history_oldest` from `O(E*(A+I))` to linear reference rebuild. Regenerate `vendor/keepass/keeva.patch`.
+- [x] Visible result: `keeva.patch` shrinks cleanly, `git apply --reverse --check` succeeds, and `p=4` Argon2id uses parallel lanes while still returning OS pages immediately on drop.
+- [x] Verification:
+  - [x] Unit: Parallel vs sequential Argon2id bit-exact test vector match, XML error-path test, 2,000-entry history prune test, read-back verification tests.
+  - [x] Live/gate: `make check && make test`.
+  - [x] Perf (P1, P2): Record `--release` baseline vs post-change 64 MiB `p=4` Argon2id timing and 2,000-entry history prune timing in `target/arch-overhaul.tsv`.
 
 ### W1-3: Canonical KDBX keys, `BiometricPolicy`, and closed static gates
 
-- [ ] Depends on: W1-2.
-- [ ] Files: `crates/keeva_core/src/{template,transfer/*,session/structure,session/quick_unlock}.rs`, `crates/keeva_platform/src/types.rs`, `crates/keeva_platform/Cargo.toml`, `crates/keeva_platform/tests/contract.rs`, `tools/check_arch.py`, `tools/check_ui.py`, `tools/tests/test_check_*.py`, `.agents/hooks/post_tool_use.py`, `Makefile`.
-- [ ] Change: Replace Chinese persistent KDBX template/import/recycle-bin keys with language-neutral canonical keys (keep standard custom-field round-tripping). Replace OS-named `KeychainPolicy::{BiometryCurrentSet, WindowsHello}` branching in Core with platform-neutral `BiometricPolicy`. Move `synthetic_vault` example out of `keeva_platform` so `keeva_platform` drops its `keepass` dev-dependency. Close `check_arch.py` blind spots (`app/lib/host`, `main.dart`, `platform/`, `CAPABILITIES` check, `keeva_core` zero `std::fs` and `cfg(unix/windows)`, native HTTP paths, runtime skip checks) and `check_ui.py` dark-mode contrast + `app/lib/host` scope. Add Android JNI contract parity test in `contract.rs`. Remove dead `SettingsWindowTokens.g.swift` from `post_tool_use.py`.
-- [ ] Visible result: Static gates fail on any boundary leak across Rust, Dart, Swift, Kotlin, and C++.
-- [ ] Verification:
-  - [ ] Unit: `tools/tests/test_check_*.py` regression tests proving each new rule catches a planted violation; `contract.rs` Android JNI parity test.
-  - [ ] Live/gate: `make check && make test && make test-swift && make test-android`.
-  - [ ] Perf: n/a.
+- [x] Depends on: W1-2.
+- [x] Files: `crates/keeva_core/src/{template,transfer/*,session/structure,session/quick_unlock}.rs`, `crates/keeva_platform/src/types.rs`, `crates/keeva_platform/Cargo.toml`, `crates/keeva_platform/tests/contract.rs`, `tools/check_arch.py`, `tools/check_ui.py`, `tools/tests/test_check_*.py`, `.agents/hooks/post_tool_use.py`, `Makefile`.
+- [x] Change: Replace Chinese persistent KDBX template/import/recycle-bin keys with language-neutral canonical keys (keep standard custom-field round-tripping). Replace OS-named `KeychainPolicy::{BiometryCurrentSet, WindowsHello}` branching in Core with platform-neutral `BiometricPolicy`. Move `synthetic_vault` example out of `keeva_platform` so `keeva_platform` drops its `keepass` dev-dependency. Close `check_arch.py` blind spots (`app/lib/host`, `main.dart`, `platform/`, `CAPABILITIES` check, `keeva_core` zero `std::fs` and `cfg(unix/windows)`, native HTTP paths, runtime skip checks) and `check_ui.py` dark-mode contrast + `app/lib/host` scope. Add Android JNI contract parity test in `contract.rs`. Remove dead `SettingsWindowTokens.g.swift` from `post_tool_use.py`.
+- [x] Visible result: Static gates fail on any boundary leak across Rust, Dart, Swift, Kotlin, and C++.
+- [x] Verification:
+  - [x] Unit: `tools/tests/test_check_*.py` regression tests proving each new rule catches a planted violation; `contract.rs` Android JNI parity test.
+  - [x] Live/gate: `make check && make test && make test-swift && make test-android`.
+  - [x] Perf: n/a.
 
 ## Wave 2: Desktop single-engine Settings, SecureStore, Rust Helper, and native host fixes
 

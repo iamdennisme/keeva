@@ -2241,7 +2241,7 @@ fn startup_sweep_suspends_missing_quick_unlock_until_password_unlock_reenrolls()
         .find_map(|effect| match effect {
             Effect::KeychainPut {
                 token,
-                policy: KeychainPolicy::BiometryCurrentSet,
+                policy: KeychainPolicy::BiometricProtected,
                 ..
             } => Some(token),
             _ => None,

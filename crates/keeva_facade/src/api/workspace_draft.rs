@@ -662,7 +662,7 @@ mod totp_view_tests {
                 &initial.revision,
                 1,
                 Change::RemoveField {
-                    field: "持卡人".into(),
+                    field: "Cardholder".into(),
                 },
             )
             .unwrap();
@@ -681,7 +681,7 @@ mod totp_view_tests {
         assert_eq!(view.tone_slot, expected_tone);
         assert!(!view.ordered_fields.is_empty());
         assert!(view.ordered_fields.iter().any(|item| {
-            item.name == "持卡人"
+            item.name == "Cardholder"
                 && item.is_removed
                 && item.value.is_none()
                 && item.removed_index.is_some()
@@ -698,7 +698,7 @@ mod totp_view_tests {
                 && !item.is_secret
         }));
         assert!(view.fields.iter().any(|f| {
-            f.name == "卡号"
+            f.name == "CardNumber"
                 && f.is_secret
                 && f.template_field_kind == Some(TemplateFieldKindView::CardNumber)
         }));

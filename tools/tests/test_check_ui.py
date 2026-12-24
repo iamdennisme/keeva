@@ -315,8 +315,14 @@ class CheckUiTest(unittest.TestCase):
                 'colors': {
                     'light': {'surface': '#ffffff', 'container': '#f3f4f6', 'container-high': '#e8eaf0', 'outline-strong': '#858585', 'error': '#b02a3c'},
                     'highContrastLight': {'surface': '#ffffff', 'container': '#f3f4f6'},
+                    'dark': {'surface': '#141c2c', 'container': '#0d1320', 'container-high': '#1f2b42', 'outline-strong': '#303b52', 'error': '#66202a'},
+                    'highContrastDark': {'surface': '#141c2c', 'container': '#0d1320', 'outline-strong': '#303b52', 'error': '#7a3340'},
                 },
-                'styles': {},
+                'styles': {
+                    'demo': {
+                        'dark': {'container-high': '#2a2440', 'outline-strong': '#3a3450'},
+                    },
+                },
             }
             tp = _write(tmp, 'design/tokens.json', json.dumps(bad_tokens))
             probs = check_ui.check_tokens_file(tp, root=tmp)
@@ -324,11 +330,20 @@ class CheckUiTest(unittest.TestCase):
             self.assertTrue(any('标准开关不同心' in p for p in probs), probs)
             self.assertTrue(any('curves.press' in p for p in probs), probs)
             self.assertTrue(any('highContrastLight.error' in p for p in probs), probs)
+            self.assertTrue(any('dark.outline-strong/dark.container-high' in p for p in probs), probs)
+            self.assertTrue(any('demoDark.outline-strong/demoDark.container-high' in p for p in probs), probs)
+            self.assertTrue(any('highContrastDark.outline-strong/highContrastDark.container-high' in p for p in probs), probs)
+            self.assertTrue(any('highContrastDark.error/surface' in p for p in probs), probs)
+            self.assertTrue(any('highContrastDark.error/container' in p for p in probs), probs)
 
             bad_glyphs = {'packs': {'p': {'key': [0, 0, 24, 24, '<path d="M0 0"/>'], 'key-file': [0, 0, 24, 24, '<path d="M0 0"/>']}}}
             gp = _write(tmp, 'design/glyphs.json', json.dumps(bad_glyphs))
             gprobs = check_ui.check_glyphs_file(gp, root=tmp)
             self.assertEqual(len(gprobs), 1, gprobs)
+
+    def test_default_targets_includes_app_lib_host(self):
+        rels = {p.relative_to(ROOT).as_posix() for p in check_ui.default_targets()}
+        self.assertTrue(any(r.startswith('app/lib/host/') and r.endswith('.dart') for r in rels), rels)
 
     def test_real_repository_passes_full_ui_scan(self):
         out = io.StringIO()

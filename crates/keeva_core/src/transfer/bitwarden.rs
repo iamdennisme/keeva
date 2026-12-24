@@ -218,7 +218,7 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                     card.code.as_ref(),
                     true,
                 );
-                push_opt_plain(&mut entry.fields, "品牌", card.brand.as_deref());
+                push_opt_plain(&mut entry.fields, "Brand", card.brand.as_deref());
             }
         }
         Some(4) => {
@@ -242,9 +242,9 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                         protected: false,
                     });
                 }
-                push_opt_plain(&mut entry.fields, "邮箱", identity.email.as_deref());
-                push_opt_plain(&mut entry.fields, "电话", identity.phone.as_deref());
-                push_opt_plain(&mut entry.fields, "公司", identity.company.as_deref());
+                push_opt_plain(&mut entry.fields, "Email", identity.email.as_deref());
+                push_opt_plain(&mut entry.fields, "Phone", identity.phone.as_deref());
+                push_opt_plain(&mut entry.fields, "Company", identity.company.as_deref());
                 push_opt_secret(
                     &mut entry.fields,
                     TemplateFieldKind::IdNumber.storage_key(),
@@ -253,13 +253,13 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                 );
                 push_opt_secret(
                     &mut entry.fields,
-                    "护照号码",
+                    "PassportNumber",
                     identity.passport_number.as_ref(),
                     true,
                 );
                 push_opt_secret(
                     &mut entry.fields,
-                    "驾驶证号",
+                    "LicenseNumber",
                     identity.license_number.as_ref(),
                     true,
                 );
@@ -273,15 +273,19 @@ fn convert_item(item: &BwItem) -> Option<ImportedEntry> {
                 );
                 if !address.is_empty() {
                     entry.fields.push(ImportedField {
-                        name: "地址".to_owned(),
+                        name: "Address".to_owned(),
                         value: Zeroizing::new(address),
                         protected: false,
                     });
                 }
-                push_opt_plain(&mut entry.fields, "城市", identity.city.as_deref());
-                push_opt_plain(&mut entry.fields, "省/州", identity.state.as_deref());
-                push_opt_plain(&mut entry.fields, "邮编", identity.postal_code.as_deref());
-                push_opt_plain(&mut entry.fields, "国家", identity.country.as_deref());
+                push_opt_plain(&mut entry.fields, "City", identity.city.as_deref());
+                push_opt_plain(&mut entry.fields, "State", identity.state.as_deref());
+                push_opt_plain(
+                    &mut entry.fields,
+                    "PostalCode",
+                    identity.postal_code.as_deref(),
+                );
+                push_opt_plain(&mut entry.fields, "Country", identity.country.as_deref());
             }
         }
         _ => return None,
@@ -512,6 +516,60 @@ mod tests {
         assert_eq!(id_num.value.as_str(), "123-45-6789");
         assert!(id_num.protected);
 
+        assert!(ident.fields.iter().any(|f| f.name == "Email"
+            && f.value.as_str() == "alice@example.invalid"
+            && !f.protected));
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "Phone" && f.value.as_str() == "+1-555-0100" && !f.protected)
+        );
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "Company" && f.value.as_str() == "Example Corp" && !f.protected)
+        );
+        assert!(
+            ident.fields.iter().any(|f| f.name == "PassportNumber"
+                && f.value.as_str() == "P998877"
+                && f.protected)
+        );
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "LicenseNumber" && f.value.as_str() == "DL1122" && f.protected)
+        );
+        assert!(ident.fields.iter().any(|f| f.name == "Address"
+            && f.value.as_str() == "100 Main St, Suite 2"
+            && !f.protected));
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "City" && f.value.as_str() == "Metropolis" && !f.protected)
+        );
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "State" && f.value.as_str() == "CA" && !f.protected)
+        );
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "PostalCode" && f.value.as_str() == "94000" && !f.protected)
+        );
+        assert!(
+            ident
+                .fields
+                .iter()
+                .any(|f| f.name == "Country" && f.value.as_str() == "US" && !f.protected)
+        );
+
         let work = &parsed.groups[0];
         assert_eq!(work.name, "Work");
         assert_eq!(work.entries.len(), 1);
@@ -548,7 +606,7 @@ mod tests {
         assert!(
             card.fields
                 .iter()
-                .any(|f| f.value.as_str() == "Visa" && !f.protected)
+                .any(|f| f.name == "Brand" && f.value.as_str() == "Visa" && !f.protected)
         );
 
         let cloud = &work.groups[0];

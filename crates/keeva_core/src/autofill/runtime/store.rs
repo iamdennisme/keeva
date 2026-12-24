@@ -57,7 +57,7 @@ impl Runtime {
         r.effects.push(Effect::KeychainPut {
             token,
             account: IDENTITY_ACCOUNT.into(),
-            policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            policy: KeychainPolicy::DeviceUnlocked,
             bytes: next.encode(),
         });
         self.store = Some(Operation::Write {

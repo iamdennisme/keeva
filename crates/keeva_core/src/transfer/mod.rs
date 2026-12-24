@@ -247,7 +247,7 @@ pub fn format_utc_date(wall_ms: u64) -> String {
 }
 
 pub fn unique_import_group_name(db: &Database, wall_ms: u64) -> String {
-    let base = format!("导入 · {}", format_utc_date(wall_ms));
+    let base = format!("Import · {}", format_utc_date(wall_ms));
     let taken = |candidate: &str| db.root().groups().any(|group| group.name == candidate);
     if !taken(&base) {
         return base;
@@ -356,34 +356,40 @@ mod tests {
     fn unique_import_group_name_disambiguates_direct_root_children_only() {
         let mut db = Database::new();
         let wall_ms = 20_797 * 86_400_000; // 2026-12-10
-        assert_eq!(unique_import_group_name(&db, wall_ms), "导入 · 2026-12-10");
+        assert_eq!(
+            unique_import_group_name(&db, wall_ms),
+            "Import · 2026-12-10"
+        );
 
         {
             let mut root = db.root_mut();
             let mut parent = root.add_group();
             parent.name = "Other".to_owned();
             let mut nested = parent.add_group();
-            nested.name = "导入 · 2026-12-10".to_owned();
+            nested.name = "Import · 2026-12-10".to_owned();
         }
-        assert_eq!(unique_import_group_name(&db, wall_ms), "导入 · 2026-12-10");
+        assert_eq!(
+            unique_import_group_name(&db, wall_ms),
+            "Import · 2026-12-10"
+        );
 
         {
             let mut root = db.root_mut();
             let mut g1 = root.add_group();
-            g1.name = "导入 · 2026-12-10".to_owned();
+            g1.name = "Import · 2026-12-10".to_owned();
         }
         assert_eq!(
             unique_import_group_name(&db, wall_ms),
-            "导入 · 2026-12-10 (2)"
+            "Import · 2026-12-10 (2)"
         );
         {
             let mut root = db.root_mut();
             let mut g2 = root.add_group();
-            g2.name = "导入 · 2026-12-10 (2)".to_owned();
+            g2.name = "Import · 2026-12-10 (2)".to_owned();
         }
         assert_eq!(
             unique_import_group_name(&db, wall_ms),
-            "导入 · 2026-12-10 (3)"
+            "Import · 2026-12-10 (3)"
         );
     }
 

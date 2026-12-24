@@ -1,5 +1,5 @@
 //! 生成集成测试用的合成库（低成本 KDF，仅测试 fixture）。
-//! 用法：cargo run -p keeva_platform --example synthetic_vault -- <输出路径>
+//! 用法：cargo run -p keeva_core --example synthetic_vault -- <输出路径>
 
 use keepass::db::{Value, fields};
 use keepass::{

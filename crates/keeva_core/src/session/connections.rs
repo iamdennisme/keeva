@@ -96,7 +96,7 @@ impl Core {
                     token,
                     account,
                     bytes,
-                    policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                    policy: KeychainPolicy::DeviceUnlocked,
                 }],
                 events: Vec::new(),
             })
@@ -159,7 +159,7 @@ impl Core {
                     token,
                     account,
                     bytes,
-                    policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                    policy: KeychainPolicy::DeviceUnlocked,
                 }],
                 events: vec![],
             })

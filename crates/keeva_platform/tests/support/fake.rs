@@ -642,10 +642,10 @@ impl Platform for FakePlatform {
         let result = (|| {
             s.take_injected_keychain_failure()?;
             match policy {
-                KeychainPolicy::BiometryCurrentSet | KeychainPolicy::WindowsHello => {
+                KeychainPolicy::BiometricProtected => {
                     s.biometric_accounts.insert(account.to_owned());
                 }
-                KeychainPolicy::WhenUnlockedThisDeviceOnly => {
+                KeychainPolicy::DeviceUnlocked => {
                     s.biometric_accounts.remove(account);
                 }
             }

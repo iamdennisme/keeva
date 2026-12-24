@@ -339,7 +339,7 @@ fn ensure_bin(db: &mut Database) -> Result<GroupId, Error> {
     let id = {
         let mut root = db.root_mut();
         let mut bin = root.add_group();
-        bin.name = "回收站".into();
+        bin.name = "Recycle Bin".into();
         bin.id()
     };
     db.meta.recyclebin_uuid = Some(id.uuid());
