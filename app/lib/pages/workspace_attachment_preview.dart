@@ -4,13 +4,13 @@ import 'dart:ui' as engine;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../platform/platform_channel.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_media.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
+import 'shared/wipe_bytes.dart';
 import 'workspace_media_requests.dart';
 
 class WorkspaceAttachmentPreview extends StatefulWidget {

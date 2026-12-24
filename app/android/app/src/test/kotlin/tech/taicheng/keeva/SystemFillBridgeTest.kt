@@ -3,6 +3,8 @@ package tech.taicheng.keeva
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,7 +55,10 @@ class SystemFillBridgeTest {
     @Test
     fun getStatusAndOpenSettingsDispatchCleanlyWithoutUnusedSupportedFields() {
         val settings = FakeSettingsPort()
-        val handler = SystemFillBridgeHandler(settingsPort = settings)
+        val handler = SystemFillBridgeHandler(
+            settingsPort = settings,
+            statusExecutor = Executor { it.run() },
+        )
 
         val status = handler.dispatch("getSystemFillStatus", null) as DispatchResult.Success
         val map = status.value as Map<*, *>
@@ -884,7 +890,10 @@ class SystemFillBridgeTest {
                 return true
             }
         }
-        val handler = SystemFillBridgeHandler(settingsPort = settingsPort)
+        val handler = SystemFillBridgeHandler(
+            settingsPort = settingsPort,
+            statusExecutor = Executor { it.run() },
+        )
         val statusMap = (handler.dispatch("getSystemFillStatus", null) as DispatchResult.Success).value as Map<*, *>
         assertEquals("disabled", statusMap["chromeThirdPartyAutofill"])
         assertEquals("com.android.chrome", statusMap["chromePackage"])
@@ -896,5 +905,71 @@ class SystemFillBridgeTest {
         assertEquals(DispatchResult.Success(true), openChrome)
         assertEquals("chrome", lastTarget)
         assertEquals("com.android.chrome", lastPkg)
+    }
+
+    @Test
+    fun getSystemFillStatusRunsQueryOffMainThreadAndPostsResultToMainPoster() {
+        val callerThread = Thread.currentThread().name
+        val mainPosterExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-fill-status-main")
+        }
+        val queryThread = AtomicReference<String?>()
+        val resultThread = AtomicReference<String?>()
+        val receivedValue = AtomicReference<Any?>()
+        val done = CountDownLatch(1)
+
+        val settingsPort = object : SystemFillSettingsPort {
+            override fun status(): SystemFillStatusSnapshot {
+                val (chromeState, chromePkg) = AndroidSystemFillSettingsPort.detectChromeThirdPartyState { pkg ->
+                    queryThread.set(Thread.currentThread().name)
+                    if (pkg == "com.android.chrome") 0 else null
+                }
+                return SystemFillStatusSnapshot(
+                    autofillEnabled = true,
+                    chromeThirdPartyAutofill = chromeState,
+                    chromePackage = chromePkg,
+                )
+            }
+
+            override fun openSystemSettings(): Boolean = true
+        }
+
+        val handler = SystemFillBridgeHandler(
+            settingsPort = settingsPort,
+            mainPoster = { runnable -> mainPosterExecutor.execute(runnable) },
+        )
+        try {
+            handler.onMethodCall(
+                MethodCall("getSystemFillStatus", null),
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        resultThread.set(Thread.currentThread().name)
+                        receivedValue.set(result)
+                        done.countDown()
+                    }
+
+                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                        done.countDown()
+                        error("Unexpected error: $errorCode")
+                    }
+
+                    override fun notImplemented() {
+                        done.countDown()
+                        error("Unexpected notImplemented")
+                    }
+                },
+            )
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            assertNotEquals(callerThread, queryThread.get())
+            assertNotEquals("test-fill-status-main", queryThread.get())
+            assertEquals("keeva-system-fill-status", queryThread.get())
+            assertEquals("test-fill-status-main", resultThread.get())
+            val map = receivedValue.get() as Map<*, *>
+            assertEquals(true, map["autofillEnabled"])
+            assertEquals("disabled", map["chromeThirdPartyAutofill"])
+            assertEquals("com.android.chrome", map["chromePackage"])
+        } finally {
+            mainPosterExecutor.shutdownNow()
+        }
     }
 }

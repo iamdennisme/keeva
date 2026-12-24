@@ -78,8 +78,7 @@
 		F9E07A114D6742EBBC9E2761 /* SettingsWindowGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8048354DB28F4331A88D38AF /* SettingsWindowGeometry.swift */; };
 		AFE096A8C40A6634F1260A86 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F02305428C799134C7EC00D1 /* Cocoa.framework */; };
 		C5C7869D386928C2862DA652 /* ScopedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F86814F07F40BCBDFE9BB588 /* ScopedFiles.swift */; };
-		3AC2159CF32E434E9E867BD2 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330907B6AC354684A40080D6 /* main.swift */; };
-		2740DC5B9E71414CA5497E65 /* LocalIPCTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D5C9FE34E5341AFAB34C269 /* LocalIPCTransport.swift */; };
+		3AC2159CF32E434E9E867BD2 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 330907B6AC354684A40080D6 /* main.m */; };
 		CB7FAC32797E4A40BD5452B0 /* KeevaNativeMessagingHost in Embed Helper */ = {isa = PBXBuildFile; fileRef = A64C4742EE5D42B09AA94F77 /* KeevaNativeMessagingHost */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -163,6 +162,7 @@
 		0ACA437BBD834319A1FE29B4 /* SecureKeyboardGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureKeyboardGuard.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/MainMenu.strings"; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
@@ -181,8 +181,7 @@
 		F02305428C799134C7EC00D1 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		F86814F07F40BCBDFE9BB588 /* ScopedFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScopedFiles.swift; sourceTree = "<group>"; };
 		A64C4742EE5D42B09AA94F77 /* KeevaNativeMessagingHost */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = KeevaNativeMessagingHost; sourceTree = BUILT_PRODUCTS_DIR; };
-		0D5C9FE34E5341AFAB34C269 /* LocalIPCTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalIPCTransport.swift; sourceTree = "<group>"; };
-		330907B6AC354684A40080D6 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		330907B6AC354684A40080D6 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		7F9CCF4F0A9E4BCAB6C77350 /* Helper.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Helper.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -247,7 +246,6 @@
 			isa = PBXGroup;
 			children = (
 				971D2062CD964D61AC1D4F99 /* Helper */,
-				DAF2610CC0A24F1493883896 /* Shared */,
 				33FAB671232836740065AC1E /* Runner */,
 				33CEB47122A05771004F2AC0 /* Flutter */,
 				331C80D6294CF71000263BE5 /* RunnerTests */,
@@ -353,18 +351,10 @@
 		971D2062CD964D61AC1D4F99 /* Helper */ = {
 			isa = PBXGroup;
 			children = (
-				330907B6AC354684A40080D6 /* main.swift */,
+				330907B6AC354684A40080D6 /* main.m */,
 				7F9CCF4F0A9E4BCAB6C77350 /* Helper.entitlements */,
 			);
 			path = Helper;
-			sourceTree = "<group>";
-		};
-		DAF2610CC0A24F1493883896 /* Shared */ = {
-			isa = PBXGroup;
-			children = (
-				0D5C9FE34E5341AFAB34C269 /* LocalIPCTransport.swift */,
-			);
-			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -434,6 +424,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 61D2CF2073DC4B3BB22BC3DE /* Build configuration list for PBXNativeTarget "KeevaNativeMessagingHost" */;
 			buildPhases = (
+				D19E01069C8847E29FC806D2 /* Build Keeva Native Host */,
 				0A2E3C530EF54F61A416BF2D /* Sources */,
 			);
 			buildRules = (
@@ -476,9 +467,10 @@
 			};
 			buildConfigurationList = 33CC10E82044A3C60003C045 /* Build configuration list for PBXProject "Runner" */;
 			compatibilityVersion = "Xcode 9.3";
-			developmentRegion = "zh-Hans";
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				en,
 				"zh-Hans",
 				Base,
 			);
@@ -526,6 +518,21 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		D19E01069C8847E29FC806D2 /* Build Keeva Native Host */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			name = "Build Keeva Native Host";
+			outputPaths = (
+				"$(SRCROOT)/../../target/release/libkeeva_native_host.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "export PATH=\"$PATH:${CARGO_HOME:-$HOME/.cargo}/bin\"\nexec make -C \"$SRCROOT/../..\" build-rust-native-host\n";
+			showEnvVarsInLog = 0;
+		};
 		D19E01069C8847E29FC806D1 /* Build Keeva Rust */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -653,8 +660,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3AC2159CF32E434E9E867BD2 /* main.swift in Sources */,
-				2740DC5B9E71414CA5497E65 /* LocalIPCTransport.swift in Sources */,
+				3AC2159CF32E434E9E867BD2 /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -684,6 +690,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				33CC10F52044A3C60003C045 /* Base */,
+				A1B2C3D4E5F60718293A4B5C /* zh-Hans */,
 			);
 			name = MainMenu.xib;
 			path = Runner;
@@ -1042,7 +1049,15 @@
 				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				OTHER_LDFLAGS = "";
+				OTHER_LDFLAGS = (
+					"$(SRCROOT)/../../target/release/libkeeva_native_host.a",
+					"-framework",
+					AppKit,
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = tech.taicheng.keeva.bridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1058,7 +1073,15 @@
 				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				OTHER_LDFLAGS = "";
+				OTHER_LDFLAGS = (
+					"$(SRCROOT)/../../target/release/libkeeva_native_host.a",
+					"-framework",
+					AppKit,
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = tech.taicheng.keeva.bridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1073,7 +1096,15 @@
 				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				OTHER_LDFLAGS = "";
+				OTHER_LDFLAGS = (
+					"$(SRCROOT)/../../target/release/libkeeva_native_host.a",
+					"-framework",
+					AppKit,
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = tech.taicheng.keeva.bridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

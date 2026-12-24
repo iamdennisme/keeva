@@ -145,6 +145,7 @@ pub(crate) fn write_hmac_block_stream_to(
     emit(&[], terminal_index, key, writer)
 }
 
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(all(test, feature = "save_kdbx4"))]
 mod keeva_tests {
     use super::*;

@@ -1,17 +1,12 @@
 (() => {
   'use strict';
-  const { inspectForm, planFor } = KeevaForms;
+  const { editable, extractFieldInput, materializeForm, planFor } = KeevaForms;
   const OWNER_SEL = 'input,form,[role="form"],dialog,fieldset,section,main';
   const CONTEXT_SEL = 'button,legend,h1,h2,[role="heading"]';
   const RELEVANT_SEL = `${OWNER_SEL},${CONTEXT_SEL}`;
   const FIELD_ATTRS = new Set(['type', 'autocomplete', 'name', 'id', 'placeholder', 'aria-label', 'inputmode', 'pattern', 'maxlength', 'action', 'form', 'disabled', 'readonly']);
-  const VIS_ATTRS = new Set(['hidden', 'inert', 'aria-hidden', 'style', 'class']);
+  const VIS_ATTRS = new Set(['hidden', 'inert', 'aria-hidden']);
   const RELEVANT_ATTRS = [...FIELD_ATTRS, ...VIS_ATTRS];
-  const LOGIN_LABEL = /sign[\s_-]*in|log[\s_-]*in|登录|登入/i;
-  const SECONDARY_AUTH_LINK =
-    /sign[\s_-]*up|register|create[\s_-]*(an?[\s_-]*)?account|forgot[\s_-]*(?:your[\s_-]*)?password|立即注册|免费注册|注册账号|注册|忘记密码|找回密码/i;
-  const HARD_NON_LOGIN_PATH =
-    /sign[\s_-]*up|register|registration|create[\s_-]*(an?[\s_-]*)?account|(?:change|reset|forgot|recover|update)[\s_-]*(?:your[\s_-]*)?password|subscribe|newsletter|checkout|shipping|contact[\s_-]*us/i;
   const MAX_SHADOW_DEPTH = 6;
   const isOpaqueOrigin = () => globalThis.location?.origin === 'null' || globalThis.origin === 'null';
 
@@ -60,9 +55,9 @@
     return active || null;
   }
 
-  function contextText(owner) {
+  function extractGroupContext(owner) {
     const path = location.pathname || '';
-    if (!owner) return path;
+    if (!owner) return { path, controlLabels: [], ownerMeta: [] };
     const controls = owner.querySelectorAll?.(
       'button[type="submit"],button:not([type]),input[type="submit"],legend,h1,h2,[role="heading"]',
     ) || [];
@@ -71,18 +66,12 @@
     ).filter(Boolean);
     const ownerMeta = [owner.id, owner.name, owner.action, owner.getAttribute?.('aria-label')]
       .filter(Boolean)
-      .map(String);
-    const hasExplicitLoginControl =
-      !HARD_NON_LOGIN_PATH.test(path) &&
-      (controlLabels.some((label) => LOGIN_LABEL.test(label) && !SECONDARY_AUTH_LINK.test(label)) ||
-        ownerMeta.some((label) => LOGIN_LABEL.test(label)));
-    const filteredLabels = hasExplicitLoginControl
-      ? controlLabels.filter((label) => !(SECONDARY_AUTH_LINK.test(label) && !LOGIN_LABEL.test(label)))
-      : controlLabels;
-    return [path, ...filteredLabels, ...ownerMeta].join(' ');
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+    return { path, controlLabels, ownerMeta };
   }
 
-  function collectFormGroups(host) {
+  function collectRawFormGroups(host) {
     const groups = new Map();
     for (const field of queryInputsDeep(host)) {
       const owner = field.form || field.closest?.('[role="form"],dialog,fieldset,section,main') || null;
@@ -90,13 +79,147 @@
       groups.get(owner).push(field);
     }
     return [...groups].map(([owner, fields]) => {
-      const description = contextText(owner);
-      return { fields, description, form: inspectForm(fields, description) };
+      const visibleFields = fields.filter(editable);
+      return {
+        owner,
+        fields,
+        visibleFields,
+        rawFields: visibleFields.map(extractFieldInput),
+        context: extractGroupContext(owner),
+      };
     });
   }
 
-  function forms(host) {
-    return collectFormGroups(host).map((group) => group.form);
+  function sameFieldList(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function createFormClassifier(send) {
+    let cache = null;
+    let dirty = true;
+    let generation = 0;
+
+    async function classify(host, fallbackField = null, { allowCached = false } = {}) {
+      const validFallback = fallbackField && editable(fallbackField) ? fallbackField : null;
+      if (allowCached && !dirty && cache && cache.fallbackEl === validFallback) {
+        return {
+          groups: cache.groups,
+          fallbackRole: cache.fallbackRole,
+          fallbackField: validFallback,
+          inputCount: cache.inputCount,
+        };
+      }
+
+      const gen = generation;
+      const rawGroups = collectRawFormGroups(host);
+      let inputCount = 0;
+      for (const group of rawGroups) inputCount += group.fields.length;
+      const fallbackRaw = validFallback ? extractFieldInput(validFallback) : null;
+      if (rawGroups.length === 0 && !fallbackRaw) {
+        const emptyResult = { groups: [], fallbackRole: null, fallbackField: null, inputCount: 0 };
+        if (gen === generation) {
+          cache = { key: '', groups: [], fallbackEl: null, fallbackRole: null, inputCount: 0 };
+          dirty = false;
+        }
+        return emptyResult;
+      }
+
+      const payloadGroups = rawGroups.map((group) => ({
+        context: group.context,
+        fields: group.rawFields,
+      }));
+      const cacheKey = JSON.stringify({ groups: payloadGroups, fallback: fallbackRaw });
+
+      if (
+        cache &&
+        cache.key === cacheKey &&
+        cache.fallbackEl === validFallback &&
+        cache.groups.length === rawGroups.length &&
+        cache.groups.every((cached, idx) => sameFieldList(cached.visibleFields, rawGroups[idx].visibleFields))
+      ) {
+        if (gen === generation) dirty = false;
+        return {
+          groups: cache.groups,
+          fallbackRole: cache.fallbackRole,
+          fallbackField: validFallback,
+          inputCount: cache.inputCount,
+        };
+      }
+
+      const reply = await send({
+        action: 'classifyForms',
+        groups: payloadGroups,
+        fallbackField: fallbackRaw,
+      });
+      const isTransientFailure =
+        !reply ||
+        reply.status === 'offline' ||
+        reply.status === 'cancelled' ||
+        !Array.isArray(reply.groups);
+      if (isTransientFailure) {
+        const emptyGroups = rawGroups.map((group) => ({
+          fields: group.fields,
+          visibleFields: group.visibleFields,
+          form: materializeForm(group.visibleFields, null),
+          explicitTotp: [],
+        }));
+        return {
+          groups: emptyGroups,
+          fallbackRole: null,
+          fallbackField: validFallback,
+          inputCount,
+          failed: true,
+        };
+      }
+
+      const resultGroups = reply.groups;
+      const classifiedGroups = rawGroups.map((group, idx) => {
+        const result = resultGroups[idx];
+        const explicitTotp = Array.isArray(result?.explicitTotp)
+          ? result.explicitTotp.map((i) => group.visibleFields[i]).filter(Boolean)
+          : [];
+        return {
+          fields: group.fields,
+          visibleFields: group.visibleFields,
+          form: materializeForm(group.visibleFields, result),
+          explicitTotp,
+        };
+      });
+      const fallbackRole = typeof reply.fallback === 'string' ? reply.fallback : null;
+      if (gen === generation) {
+        cache = {
+          key: cacheKey,
+          groups: classifiedGroups,
+          fallbackEl: validFallback,
+          fallbackRole,
+          inputCount,
+        };
+        dirty = false;
+      }
+      return { groups: classifiedGroups, fallbackRole, fallbackField: validFallback, inputCount };
+    }
+
+    function cached() {
+      if (dirty || !cache) return null;
+      return {
+        groups: cache.groups,
+        fallbackRole: cache.fallbackRole,
+        fallbackField: cache.fallbackEl,
+        inputCount: cache.inputCount,
+      };
+    }
+
+    function invalidate() {
+      generation++;
+      dirty = true;
+      cache = null;
+    }
+
+    return { classify, cached, invalidate };
   }
 
   function plan(collection, field) {
@@ -107,13 +230,12 @@
     return null;
   }
 
-  function webTotpFields(groups = collectFormGroups()) {
-    if (document.hidden || isOpaqueOrigin()) return [];
+  function webTotpFields(classifiedGroups) {
+    if (document.hidden || isOpaqueOrigin() || !Array.isArray(classifiedGroups)) return [];
     const matches = [];
-    for (const group of groups) {
-      for (const field of group.fields) {
-        const tokens = (field.autocomplete || '').toLowerCase().split(/\s+/);
-        if (!field.isConnected || !tokens.includes('one-time-code') || inspectForm([field], group.description).totp !== field) continue;
+    for (const group of classifiedGroups) {
+      for (const field of group.explicitTotp || []) {
+        if (!field.isConnected) continue;
         const rect = field.getBoundingClientRect();
         if (rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth) {
           matches.push(field);
@@ -123,14 +245,23 @@
     return matches;
   }
 
+  function isInputSubtreeNode(node, host) {
+    if (!node || node === host || (node.nodeType !== undefined && node.nodeType !== 1)) return false;
+    return Boolean(node.tagName === 'INPUT' || node.querySelector?.('input') || node.shadowRoot);
+  }
+
   function isRelevantNode(node, host) {
     if (!node || node === host || (node.nodeType !== undefined && node.nodeType !== 1)) return false;
     return Boolean(node.tagName === 'INPUT' || node.matches?.(RELEVANT_SEL) || node.querySelector?.(RELEVANT_SEL) || node.shadowRoot);
   }
 
-  function isRelevantMutation(record, { host, anchor, selectionField }) {
+  function isRelevantMutation(record, { host, anchor, selectionField, hasInputs = true }) {
     const target = record.target;
     if (!target || target === host) return false;
+    if (!hasInputs && !anchor && !selectionField) {
+      if (record.type !== 'childList') return false;
+      return [...(record.addedNodes || [])].some((node) => isInputSubtreeNode(node, host));
+    }
     if (record.type === 'attributes') {
       if (FIELD_ATTRS.has(record.attributeName)) {
         return Boolean(target.tagName === 'INPUT' || target.tagName === 'FORM' || target.matches?.(RELEVANT_SEL));
@@ -156,8 +287,8 @@
     isOpaqueOrigin,
     queryInputsDeep,
     activeElementDeep,
-    collectFormGroups,
-    forms,
+    collectRawFormGroups,
+    createFormClassifier,
     plan,
     webTotpFields,
     isRelevantMutation,

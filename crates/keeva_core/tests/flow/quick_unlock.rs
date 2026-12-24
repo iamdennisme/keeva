@@ -11,7 +11,7 @@ fn add_orphan(f: &mut Fixture) {
         .keychain_put(
             "orphan",
             &[],
-            keeva_core::KeychainPolicy::BiometryCurrentSet,
+            keeva_core::KeychainPolicy::BiometricProtected,
             None,
         )
         .unwrap();
@@ -29,7 +29,7 @@ fn failed_delete(effect: &Effect) -> Option<Outcome> {
 
 fn restart_with_fault(f: &mut Fixture, fault: impl FnMut(&Effect) -> Option<Outcome>) {
     f.core = keeva_core::Core::new();
-    let reply = f.core.start(f.dir.path().into());
+    let reply = f.core.start(crate::support::dir_storage(f.dir.path()));
     support::drive_with(&f.core, &mut f.platform, reply, 0, fault);
 }
 
@@ -254,7 +254,7 @@ fn forgetting_a_recent_vault_keeps_its_registered_reference() {
 }
 
 #[test]
-fn windows_hello_quick_unlock_enrolls_with_distinct_windows_hello_policy() {
+fn windows_hello_quick_unlock_enrolls_with_biometric_protected_policy() {
     use keeva_core::{BiometricMethod, KeychainPolicy, SystemEvent};
 
     let mut fixture = Fixture::new();
@@ -280,7 +280,7 @@ fn windows_hello_quick_unlock_enrolls_with_distinct_windows_hello_policy() {
     let [Effect::KeychainPut { policy, .. }] = enroll.effects.as_slice() else {
         panic!("enrolling quick unlock must emit KeychainPut");
     };
-    assert_eq!(*policy, KeychainPolicy::WindowsHello);
+    assert_eq!(*policy, KeychainPolicy::BiometricProtected);
     fixture.run(enroll);
     assert!(configured(&fixture, &id));
 

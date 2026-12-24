@@ -172,27 +172,125 @@ protocol WindowPresentationConfigurable: AnyObject {
   func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool
 }
 
+struct MainWindowBounds: Equatable {
+  let x: Int32
+  let y: Int32
+  let width: Int32
+  let height: Int32
+  let maximized: Bool
+
+  var rect: NSRect {
+    NSRect(
+      x: CGFloat(x),
+      y: CGFloat(y),
+      width: CGFloat(width),
+      height: CGFloat(height)
+    )
+  }
+
+  static func from(frame: NSRect, maximized: Bool) -> MainWindowBounds? {
+    guard frame.origin.x.isFinite,
+          frame.origin.y.isFinite,
+          frame.size.width.isFinite,
+          frame.size.height.isFinite,
+          frame.size.width > 0,
+          frame.size.height > 0
+    else { return nil }
+    let minI32 = CGFloat(Int32.min)
+    let maxI32 = CGFloat(Int32.max)
+    let rx = frame.origin.x.rounded()
+    let ry = frame.origin.y.rounded()
+    let rw = frame.size.width.rounded()
+    let rh = frame.size.height.rounded()
+    guard rx >= minI32, rx <= maxI32,
+          ry >= minI32, ry <= maxI32,
+          rw > 0, rw <= maxI32,
+          rh > 0, rh <= maxI32
+    else { return nil }
+    return MainWindowBounds(
+      x: Int32(rx),
+      y: Int32(ry),
+      width: Int32(rw),
+      height: Int32(rh),
+      maximized: maximized
+    )
+  }
+
+  static func clampedFrame(
+    _ bounds: MainWindowBounds,
+    visibleFrames: [NSRect],
+    primaryVisibleFrame: NSRect?
+  ) -> NSRect? {
+    guard bounds.width > 0, bounds.height > 0 else { return nil }
+    let desired = bounds.rect
+    guard desired.origin.x.isFinite,
+          desired.origin.y.isFinite,
+          desired.size.width.isFinite,
+          desired.size.height.isFinite
+    else { return nil }
+
+    let validScreens = visibleFrames.filter { $0.width > 0 && $0.height > 0 }
+    var bestScreen: NSRect?
+    var bestArea: CGFloat = 0
+    for screen in validScreens {
+      let overlap = desired.intersection(screen)
+      if !overlap.isNull && !overlap.isEmpty {
+        let area = overlap.width * overlap.height
+        if area > bestArea {
+          bestArea = area
+          bestScreen = screen
+        }
+      }
+    }
+    let fallbackScreen = primaryVisibleFrame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+      ?? validScreens.first
+    guard let target = bestScreen ?? fallbackScreen else {
+      return desired
+    }
+
+    let size = NSSize(
+      width: min(desired.width, target.width),
+      height: min(desired.height, target.height)
+    )
+    let origin = NSPoint(
+      x: min(max(desired.minX, target.minX), target.maxX - size.width),
+      y: min(max(desired.maxY - size.height, target.minY), target.maxY - size.height)
+    )
+    return NSRect(origin: origin, size: size)
+  }
+}
+
 final class WindowPresentationController: NSObject {
   private weak var window: NSWindow?
   private var setControllerBackground: ((NSColor) -> Void)?
   private var state = WindowGeometry.PresentationState(hasRestoredFrame: false)
   private var observers: [NSObjectProtocol] = []
+  private var lastNormalFrame: NSRect?
 
   deinit {
     removeObservers()
   }
 
+  @discardableResult
   func configure(
     window: NSWindow,
-    autosaveName: NSWindow.FrameAutosaveName,
-    forceAutosave: Bool,
+    restoredBounds: MainWindowBounds?,
+    visibleFrames: [NSRect],
+    primaryVisibleFrame: NSRect?,
     initialPresentation: WindowPresentation? = nil,
     fallbackContentSize: NSSize? = nil,
     setControllerBackground: @escaping (NSColor) -> Void
-  ) {
+  ) -> Bool {
     self.window = window
     self.setControllerBackground = setControllerBackground
-    let restored = window.setFrameUsingName(autosaveName, force: forceAutosave)
+    let clamped = restoredBounds.flatMap {
+      MainWindowBounds.clampedFrame($0, visibleFrames: visibleFrames, primaryVisibleFrame: primaryVisibleFrame)
+    }
+    let restored = clamped != nil
+    if let clamped {
+      window.setFrame(clamped, display: false)
+      lastNormalFrame = clamped
+    }
     state = WindowGeometry.PresentationState(
       hasRestoredFrame: restored,
       hasAppliedInitialPresentation: initialPresentation?.initialSize != nil,
@@ -203,10 +301,34 @@ final class WindowPresentationController: NSObject {
         window.setContentSize(fallbackContentSize)
       }
       window.center()
+      lastNormalFrame = window.frame
     }
-    window.setFrameAutosaveName(autosaveName)
     fitToScreen(keepVisible: true)
+    if !window.isZoomed {
+      lastNormalFrame = window.frame
+    }
     installObservers(for: window)
+    return restored
+  }
+
+  func recordFrameIfNormal() {
+    guard let window, !window.isZoomed, !window.isMiniaturized else { return }
+    lastNormalFrame = window.frame
+  }
+
+  func captureBounds() -> MainWindowBounds? {
+    guard let window else { return nil }
+    let maximized = window.isZoomed
+    let frameToSave: NSRect
+    if maximized, let saved = lastNormalFrame {
+      frameToSave = saved
+    } else {
+      frameToSave = window.frame
+      if !window.isMiniaturized {
+        lastNormalFrame = frameToSave
+      }
+    }
+    return MainWindowBounds.from(frame: frameToSave, maximized: maximized)
   }
 
   func apply(_ presentation: WindowPresentation) -> Bool {

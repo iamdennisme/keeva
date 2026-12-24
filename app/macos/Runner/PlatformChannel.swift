@@ -135,32 +135,9 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     return configurable.applyWindowPresentation(presentation)
   }
 
-  func openSecondaryWindow(
-    main: String,
-    id: String,
-    title: String,
-    argument: String?,
-    presentation: WindowPresentation,
-    reply: @escaping PlatformReply
-  ) {
-    ChildWindows.open(
-      main: main,
-      id: id,
-      title: title,
-      argument: argument,
-      presentation: presentation
-    ) { outcome in
-      if let error = outcome as? FlutterError {
-        reply(.failure(PlatformChannelError(code: error.code)))
-      } else {
-        reply(.success(nil))
-      }
-    }
-  }
-
-  func closeSecondaryWindow() -> Bool {
-    guard let child = window as? SettingsWindow else { return false }
-    DispatchQueue.main.async { child.performClose(nil) }
+  func closeWindow() -> Bool {
+    guard let window else { return false }
+    DispatchQueue.main.async { window.performClose(nil) }
     return true
   }
 

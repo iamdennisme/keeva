@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +26,8 @@ void main() {
         ('phone', Size(390, 844)),
       ]) {
         api.resetCredentials();
+        api.validationIssueOverride =
+            DraftSaveIssueView.credentialConfirmationMismatch;
         final boundary = await mountSettingsShot(
           t,
           api,

@@ -15,6 +15,8 @@ import 'package:flutter/services.dart'
         SystemUiOverlayStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/host/window_presentation.dart'
+    show WindowInsetsTracker, buildAppWindowChrome;
 import 'package:keeva/main.dart' show KeevaApp;
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
@@ -30,6 +32,54 @@ import 'package:material_ui/material_ui.dart';
 import 'support/draft_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+
+class _SettingsChromeApp extends StatefulWidget {
+  const _SettingsChromeApp({
+    required this.host,
+    required this.platform,
+    required this.theme,
+  });
+
+  final EffectHost host;
+  final PlatformChannel platform;
+  final ThemeData theme;
+
+  @override
+  State<_SettingsChromeApp> createState() => _SettingsChromeAppState();
+}
+
+class _SettingsChromeAppState extends State<_SettingsChromeApp> {
+  late final _insets = WindowInsetsTracker((_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_insets.sync(widget.platform));
+  }
+
+  @override
+  void dispose() {
+    _insets.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: widget.theme,
+      builder: (_, child) => buildAppWindowChrome(
+        host: widget.host,
+        platform: widget.platform,
+        insets: _insets.current,
+        child: child!,
+      ),
+      home: AppSettingsPage(host: widget.host, platform: widget.platform),
+    );
+  }
+}
 
 void main() {
   final api = WorkspaceDraftFixture();
@@ -208,7 +258,11 @@ void main() {
       MediaQuery(
         data: MediaQueryData.fromView(t.view)
             .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: KeevaApp.settings(host: host, platform: channel),
+        child: _SettingsChromeApp(
+          host: host,
+          platform: channel,
+          theme: keevaTheme(brightness: Brightness.light),
+        ),
       ),
     );
     await t.pumpAndSettle();
@@ -233,7 +287,7 @@ void main() {
           await mountShell(
             t,
             size: size,
-            platform: mobile ? TargetPlatform.iOS : TargetPlatform.macOS,
+            platform: mobile ? TargetPlatform.android : TargetPlatform.macOS,
             phase: AccessPhase.unlocked,
             direction: direction,
             padding: padding,
@@ -462,6 +516,20 @@ void main() {
         '库凭据标题',
       );
     });
+
+    testWidgets('Linux 桌面最小窗口与 1.3 倍字号下背景全铺且不溢出', (t) async {
+      const size = Size(KWindow.minWidth, KWindow.minHeight);
+      await mountShell(
+        t,
+        size: size,
+        platform: TargetPlatform.linux,
+        phase: AccessPhase.unlocked,
+        textScale: 1.3,
+      );
+      expect(t.takeException(), isNull);
+      expectEdgeToEdge(t, find.byType(KAmbientCanvas), size, 'Linux 工作区背景');
+      expect(workspaceKey('workspace-new-entry').hitTestable(), findsOneWidget);
+    });
   });
 
   group('移动端状态栏与底部手势安全区及状态栏亮度', () {
@@ -473,7 +541,7 @@ void main() {
         await mountShell(
           t,
           size: mobileSize,
-          platform: TargetPlatform.iOS,
+          platform: TargetPlatform.android,
           phase: AccessPhase.locked,
           textScale: 1.3,
           brightness: brightness,
@@ -536,7 +604,7 @@ void main() {
       await mountShell(
         t,
         size: mobileSize,
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         phase: AccessPhase.unlocked,
         textScale: 1.3,
         padding: mobilePadding,
@@ -662,7 +730,7 @@ void main() {
       await mountShell(
         t,
         size: mobileSize,
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         phase: AccessPhase.locked,
         padding: mobilePadding,
       );
@@ -839,7 +907,13 @@ void main() {
       const channel = PlatformChannel();
       final host = EffectHost(channel, observeSystemEvents: false);
       addTearDown(host.dispose);
-      await t.pumpWidget(KeevaApp.settings(host: host, platform: channel));
+      await t.pumpWidget(
+        _SettingsChromeApp(
+          host: host,
+          platform: channel,
+          theme: keevaTheme(brightness: Brightness.light),
+        ),
+      );
       await t.pumpAndSettle();
 
       calls.clear();

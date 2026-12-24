@@ -154,10 +154,6 @@ fn status_and_window_effects_update_host_state() {
     assert!(!host.termination_requested());
     execute_effect(&host, Effect::SetStatusItem { item: None });
     assert!(host.status_item().is_none());
-    host.open_settings_window(Some("autofill"));
-    assert_eq!(host.settings_opened(), vec![Some("autofill".into())]);
-    host.close_secondary_windows();
-    assert_eq!(host.secondary_closed(), 1);
 }
 
 #[test]
@@ -207,7 +203,7 @@ fn capability_inventory_matches_effects() {
         KeychainPut {
             token,
             account: account.clone(),
-            policy: KeychainPolicy::BiometryCurrentSet,
+            policy: KeychainPolicy::BiometricProtected,
             bytes: Zeroizing::default(),
         },
         KeychainGet {
@@ -278,11 +274,7 @@ fn capability_inventory_matches_effects() {
         .map(|e| e.capability_name().unwrap())
         .collect();
     assert_eq!(dispatched.len(), native_effects.len());
-    let non_effect_caps = [
-        "applicationSupportDirectory",
-        "openSettingsWindow",
-        "closeSecondaryWindows",
-    ];
+    let non_effect_caps = ["applicationSupportDirectory"];
     assert_eq!(
         dispatched,
         declared
@@ -459,7 +451,6 @@ fn ui_channel_methods_match_across_desktop_hosts_and_dart() {
     assert!(linux_cc.contains("\"keeva/ui\""));
 
     let expected: BTreeSet<String> = [
-        "openWindow",
         "closeWindow",
         "activateWindow",
         "windowInsets",
@@ -581,7 +572,7 @@ fn run_platform_contract(platform: &dyn Platform) {
         .keychain_put(
             "fixture",
             b"test",
-            KeychainPolicy::BiometryCurrentSet,
+            KeychainPolicy::BiometricProtected,
             Some(KeychainPromptKind::Enroll),
         )
         .unwrap();
@@ -1022,12 +1013,11 @@ fn runtime_owned_local_ipc_effects_return_unsupported_from_platform_dispatch() {
 #[test]
 fn biometric_change_invalidates_material_and_allows_reenrollment() {
     let platform = FakePlatform::default();
-    let policy = KeychainPolicy::BiometryCurrentSet;
-    let device = KeychainPolicy::WhenUnlockedThisDeviceOnly;
-    let hello = KeychainPolicy::WindowsHello;
-    assert_eq!(device.as_str(), "whenUnlockedThisDeviceOnly");
-    assert_eq!(hello.as_str(), "windowsHello");
-    assert_ne!(hello, policy);
+    let policy = KeychainPolicy::BiometricProtected;
+    let device = KeychainPolicy::DeviceUnlocked;
+    assert_eq!(policy.as_str(), "biometricProtected");
+    assert_eq!(device.as_str(), "deviceUnlocked");
+    assert_ne!(device, policy);
     platform
         .keychain_put("device", b"one", device, None)
         .unwrap();
@@ -1152,7 +1142,7 @@ fn debug_output_omits_secret_buffers() {
     let put = Effect::KeychainPut {
         token: 0,
         account: "fixture".into(),
-        policy: KeychainPolicy::BiometryCurrentSet,
+        policy: KeychainPolicy::BiometricProtected,
         bytes: bytes.clone(),
     };
     let receipt = Outcome::KeychainRead {
@@ -1324,11 +1314,145 @@ fn system_error_whitelist_accepts_known_domains_and_discards_unknown() {
 }
 
 #[test]
-fn close_scope_distinguishes_window_process_and_secondary_window() {
+fn android_platform_jni_methods_match_kotlin_host() {
+    let rust = include_str!("../../keeva_facade/src/android_platform_jni.rs");
+    let kotlin = include_str!(
+        "../../../app/android/app/src/main/kotlin/tech/taicheng/keeva/AndroidPlatformHost.kt"
+    );
+
+    let extract_rust_calls = |markers: &[&str]| -> BTreeSet<String> {
+        let mut methods = BTreeSet::new();
+        for marker in markers {
+            for (idx, _) in rust.match_indices(marker) {
+                let rest = &rust[idx + marker.len()..];
+                if let Some((name, _)) = rest.split_once('"')
+                    && !name.is_empty()
+                {
+                    methods.insert(name.to_owned());
+                }
+            }
+        }
+        methods
+    };
+
+    let rust_op_methods = extract_rust_calls(&[
+        "self.call_op_json(\"",
+        "self.call_op_bytes(\"",
+        "self.call_op_no_arg(\"",
+    ]);
+    let rust_immediate_methods = extract_rust_calls(&["self.call_immediate(\""]);
+
+    let (_, after_dispatch_op) = kotlin
+        .split_once("fun dispatchOp(")
+        .expect("AndroidPlatformHost.kt missing dispatchOp");
+    let (dispatch_op_block, after_dispatch_imm) = after_dispatch_op
+        .split_once("fun dispatchImmediate(")
+        .expect("AndroidPlatformHost.kt missing dispatchImmediate");
+    let (_, op_when) = dispatch_op_block
+        .split_once("when (method) {")
+        .expect("dispatchOp missing when (method)");
+    let (op_when_body, _) = op_when
+        .split_once("else ->")
+        .expect("dispatchOp when (method) missing else branch");
+
+    let (dispatch_imm_block, _) = after_dispatch_imm
+        .split_once("private fun dispatchPickOpenFile(")
+        .expect("AndroidPlatformHost.kt missing dispatchPickOpenFile");
+    let (_, imm_when) = dispatch_imm_block
+        .split_once("when (method) {")
+        .expect("dispatchImmediate missing when (method)");
+    let (imm_when_body, _) = imm_when
+        .split_once("} catch")
+        .expect("dispatchImmediate missing catch block");
+
+    let kotlin_op_methods =
+        extract_kotlin_when_methods(&[("AndroidPlatformHost.kt", op_when_body)]);
+    let kotlin_immediate_methods =
+        extract_kotlin_when_methods(&[("AndroidPlatformHost.kt", imm_when_body)]);
+
+    assert!(
+        !rust_op_methods.is_empty(),
+        "expected at least one JNI dispatchOp method"
+    );
+    assert!(
+        !rust_immediate_methods.is_empty(),
+        "expected at least one JNI dispatchImmediate method"
+    );
+    assert_eq!(rust_op_methods, kotlin_op_methods);
+    assert_eq!(rust_immediate_methods, kotlin_immediate_methods);
+}
+
+#[test]
+fn android_jni_native_symbols_match_rust_exports() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let kotlin_dir = manifest_dir.join("../../app/android/app/src/main/kotlin/tech/taicheng/keeva");
+    let facade_src_dir = manifest_dir.join("../keeva_facade/src");
+
+    let mut kotlin_exports = BTreeSet::new();
+    for kt_file in walk_rs_kotlin_files(&kotlin_dir) {
+        let Some(class_name) = kt_file.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&kt_file).unwrap();
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            if let Some(rest) = trimmed.strip_prefix("external fun ")
+                && let Some((name, _)) = rest.split_once('(')
+            {
+                let name = name.trim();
+                if name.starts_with("native") {
+                    kotlin_exports.insert(format!("Java_tech_taicheng_keeva_{class_name}_{name}"));
+                }
+            }
+        }
+    }
+
+    let mut rust_exports = BTreeSet::new();
+    let mut stack = vec![facade_src_dir];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for line in text.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("//") {
+                        continue;
+                    }
+                    if let Some((_, after)) = trimmed.split_once("fn Java_tech_taicheng_keeva_") {
+                        let sym_tail: String = after
+                            .chars()
+                            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                            .collect();
+                        if !sym_tail.is_empty() {
+                            rust_exports.insert(format!("Java_tech_taicheng_keeva_{sym_tail}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        !kotlin_exports.is_empty(),
+        "expected Android external fun native* declarations"
+    );
+    assert_eq!(kotlin_exports, rust_exports);
+}
+
+#[test]
+fn close_scope_distinguishes_window_and_process() {
     let scopes = [
         (CloseScope::Window, "Window"),
         (CloseScope::Process, "Process"),
-        (CloseScope::SecondaryWindow, "SecondaryWindow"),
     ];
     let distinct: BTreeSet<_> = scopes.iter().map(|(_, name)| *name).collect();
     assert_eq!(distinct.len(), scopes.len());

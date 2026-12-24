@@ -132,7 +132,7 @@ fn receive_web_split_preserves_state_transitions_typed_upload_errors_and_clock()
     let clock = Arc::new(FakeClock::new(1_000));
     let core = Core::with_config_and_clock(crate::CoreConfig::default(), clock.clone());
     let dir = tempfile::tempdir().unwrap();
-    core.start(dir.path().into());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let (mut conn, identity, mut client) = pair(&core, clock.clone());
 
     let begin_unavailable = send(
@@ -333,7 +333,7 @@ fn web_totp_bind_view_and_can_save_project_exact_core_save_validation() {
     let clock = Arc::new(FakeClock::new(1_000));
     let core = Core::with_config_and_clock(crate::CoreConfig::default(), clock.clone());
     let dir = tempfile::tempdir().unwrap();
-    core.start(dir.path().into());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     crate::session::tests::unlock_fixture(
         &core,
         dir.path(),

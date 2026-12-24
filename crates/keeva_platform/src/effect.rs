@@ -163,7 +163,7 @@ impl Effect {
             Self::PickOpenFile { .. }
             | Self::PickSaveFile { .. }
             | Self::KeychainPut {
-                policy: KeychainPolicy::BiometryCurrentSet | KeychainPolicy::WindowsHello,
+                policy: KeychainPolicy::BiometricProtected,
                 ..
             }
             | Self::KeychainGet {
@@ -181,7 +181,7 @@ impl Effect {
             | Self::WriteNewFile { .. }
             | Self::DiscardSaveGrant { .. }
             | Self::KeychainPut {
-                policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                policy: KeychainPolicy::DeviceUnlocked,
                 ..
             }
             | Self::KeychainDelete { .. }

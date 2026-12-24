@@ -136,6 +136,7 @@ impl std::fmt::Write for LimitedBuffer {
     }
 }
 
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(all(test, feature = "save_kdbx4"))]
 mod keeva_tests {
     use super::*;

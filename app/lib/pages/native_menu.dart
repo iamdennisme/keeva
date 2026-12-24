@@ -166,23 +166,38 @@ class NativeMenuHostState extends State<NativeMenuHost> {
   bool? _isCurrentRoute;
   DateTime? _lastMenuFailureToast;
   int _publishGeneration = 0;
-  bool get _desktop => usesDesktopWindows(defaultTargetPlatform);
-  bool get _hasMenuBar => hasSystemMenuBar(defaultTargetPlatform);
+  TargetPlatform _platform = defaultTargetPlatform;
+  bool _focusListening = false;
+  bool get _desktop => usesDesktopWindows(_platform);
+  bool get _hasMenuBar => hasSystemMenuBar(_platform);
 
-  @override
-  void initState() {
-    super.initState();
-    if (!_desktop) return;
-    _commands = widget.platform.menuSelections().listen(_onCommand);
-    FocusManager.instance.addListener(queueRefresh);
+  void _syncBindings() {
+    if (_desktop) {
+      _commands ??= widget.platform.menuSelections().listen(_onCommand);
+    } else {
+      _commands?.cancel();
+      _commands = null;
+    }
+    if (_hasMenuBar && !_focusListening) {
+      FocusManager.instance.addListener(queueRefresh);
+      _focusListening = true;
+    } else if (!_hasMenuBar && _focusListening) {
+      FocusManager.instance.removeListener(queueRefresh);
+      _focusListening = false;
+      _controller?.removeListener(_textChanged);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_desktop) return;
+    final nextPlatform = Theme.of(context).platform;
+    final platformChanged = _platform != nextPlatform;
+    _platform = nextPlatform;
+    _syncBindings();
+    if (!_hasMenuBar) return;
     final isCurrent = ModalRoute.isCurrentOf(context) == true;
-    if (_isCurrentRoute != isCurrent) {
+    if (platformChanged || _isCurrentRoute != isCurrent) {
       _isCurrentRoute = isCurrent;
       queueRefresh();
     }
@@ -191,12 +206,13 @@ class NativeMenuHostState extends State<NativeMenuHost> {
   @override
   void didUpdateWidget(NativeMenuHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_desktop) return;
     if (oldWidget.platform != widget.platform) {
       _commands?.cancel();
-      _commands = widget.platform.menuSelections().listen(_onCommand);
+      _commands = _desktop
+          ? widget.platform.menuSelections().listen(_onCommand)
+          : null;
     }
-    queueRefresh();
+    if (_hasMenuBar) queueRefresh();
   }
 
   void _readFocus() {
@@ -209,7 +225,7 @@ class NativeMenuHostState extends State<NativeMenuHost> {
       _controller?.removeListener(_textChanged);
       _field = field;
       _controller = field?.widget.controller;
-      _controller?.addListener(_textChanged);
+      if (_hasMenuBar) _controller?.addListener(_textChanged);
       _focusSerial++;
       _textKey = null;
     }
@@ -263,14 +279,17 @@ class NativeMenuHostState extends State<NativeMenuHost> {
       busy: view.busy,
       inRecycle: view.inRecycle,
       unsubmitted: view.unsubmitted,
-      modal: view.modal || ModalRoute.of(context)?.isCurrent == false,
+      modal:
+          view.modal ||
+          (view.window != 'settings' &&
+              ModalRoute.of(context)?.isCurrent == false),
       focus: field == null ? null : 'field-$_focusSerial',
       textActions: actions,
     );
   }
 
   void queueRefresh() {
-    if (!mounted || _queued || !_desktop) return;
+    if (!mounted || _queued || !_hasMenuBar) return;
     _queued = true;
     // Hidden desktop windows receive menu commands without rendering frames.
     scheduleMicrotask(() {
@@ -293,7 +312,7 @@ class NativeMenuHostState extends State<NativeMenuHost> {
   }
 
   Future<void> _publish() async {
-    if (!mounted || !_desktop) return;
+    if (!mounted || !_hasMenuBar) return;
     final generation = ++_publishGeneration;
     final snapshot = menuSnapshot(context: _context());
     final enabled = {for (final item in snapshot.items) item.id: item.enabled};
@@ -449,7 +468,7 @@ class NativeMenuHostState extends State<NativeMenuHost> {
   @override
   void dispose() {
     _commands?.cancel();
-    FocusManager.instance.removeListener(queueRefresh);
+    if (_focusListening) FocusManager.instance.removeListener(queueRefresh);
     _controller?.removeListener(_textChanged);
     super.dispose();
   }
@@ -457,27 +476,28 @@ class NativeMenuHostState extends State<NativeMenuHost> {
   @override
   Widget build(BuildContext context) {
     if (!_desktop) return widget.child;
+    final body = _hasMenuBar
+        ? widget.child
+        : CallbackShortcuts(
+            bindings: {
+              for (final shortcut in _desktopShortcuts.entries)
+                shortcut.key: () => unawaited(_triggerShortcut(shortcut.value)),
+            },
+            child: Shortcuts(
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.keyY, control: true):
+                    RedoTextIntent(SelectionChangedCause.keyboard),
+              },
+              child: widget.child,
+            ),
+          );
+    if (!_hasMenuBar) return body;
     return NotificationListener<KTextHistoryChanged>(
       onNotification: (_) {
         queueRefresh();
         return false;
       },
-      child: _hasMenuBar
-          ? widget.child
-          : CallbackShortcuts(
-              bindings: {
-                for (final shortcut in _desktopShortcuts.entries)
-                  shortcut.key: () =>
-                      unawaited(_triggerShortcut(shortcut.value)),
-              },
-              child: Shortcuts(
-                shortcuts: const {
-                  SingleActivator(LogicalKeyboardKey.keyY, control: true):
-                      RedoTextIntent(SelectionChangedCause.keyboard),
-                },
-                child: widget.child,
-              ),
-            ),
+      child: body,
     );
   }
 }

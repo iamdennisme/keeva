@@ -1034,6 +1034,55 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
     assert_eq!(inferred.username_node, Some(1));
     assert_eq!(inferred.password_node, Some(2));
     assert_eq!(inferred.field_set, SystemFillFieldSet::UsernamePassword);
+
+    let contextual_otp_and_disallowed_before_password = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_label: Some("验证码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_name: Some("code".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_name: Some("username".into()),
+                ..Default::default()
+            },
+            html_autocomplete: Some("cc-number".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            is_focused: true,
+            ..Default::default()
+        },
+    ];
+    let skipped = classify_assist_form(
+        "com.android.chrome",
+        &contextual_otp_and_disallowed_before_password,
+    )
+    .unwrap();
+    assert_eq!(skipped.username_node, None);
+    assert_eq!(skipped.password_node, Some(3));
+    assert_eq!(skipped.field_set, SystemFillFieldSet::Password);
 }
 
 #[test]

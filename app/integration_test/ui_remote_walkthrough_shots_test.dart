@@ -42,13 +42,24 @@ void main() {
   }
 
   testWidgets('远端来源报错真实宿主集成截图（仅合成 fixture）', (t) async {
-    if (!captureShotsEnabled) return;
+    expect(
+      captureShotsEnabled,
+      isTrue,
+      reason: 'Run screenshot capture explicitly with --dart-define=CAPTURE_SHOTS=true.',
+    );
 
     final api = RemoteFixture();
     api.resetRemote();
     api.addReply = () => remoteEvents([
       const EventView.connectionFailed(error: RemoteErrorView.authExpired),
     ]);
+    api.resolveSubmitQueue.add(
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
+          error: RemoteErrorView.authExpired,
+        ),
+      ),
+    );
     RustLib.initMock(api: api);
     const platform = RemoteTestPlatform();
     final host = EffectHost(platform, clock: () => BigInt.from(424242));

@@ -76,7 +76,10 @@ pub(super) fn parse(text: &str, file_name: Option<&str>) -> Result<ParsedImport,
                 ColumnRole::Totp => {
                     let trimmed = raw.trim();
                     if !trimmed.is_empty() {
-                        entry.totp = Some(Zeroizing::new(trimmed.to_owned()));
+                        entry.totp = Some(
+                            crate::totp::prepare_configuration(trimmed)
+                                .unwrap_or_else(|| Zeroizing::new(trimmed.to_owned())),
+                        );
                     }
                 }
                 ColumnRole::Group => {
@@ -103,15 +106,16 @@ pub(super) fn parse(text: &str, file_name: Option<&str>) -> Result<ParsedImport,
         tree.push(group_path.as_deref(), entry)?;
     }
 
-    if tree.root_entries.is_empty() && tree.groups.is_empty() {
+    if tree.is_empty() {
         return Err(TransferError::EmptySource);
     }
+    let (root_entries, groups) = tree.finish();
 
     Ok(ParsedImport {
         format: ImportFormat::Csv,
         hint,
-        root_entries: tree.root_entries,
-        groups: tree.groups,
+        root_entries,
+        groups,
         skipped_rows,
     })
 }
@@ -548,8 +552,9 @@ mod tests {
         assert_eq!(bank.notes.as_str(), "note");
         assert_eq!(
             bank.totp.as_ref().map(|z| z.as_str()),
-            Some("JBSWY3DPEHPK3PXP")
+            Some("otpauth://totp/Keeva?secret=JBSWY3DPEHPK3PXP")
         );
+        assert!(crate::totp::code_at(bank.totp.as_ref().unwrap().as_str(), 59_000).is_some());
         assert_eq!(bank.fields.len(), 2);
         assert_eq!(bank.fields[0].name, "PIN");
         assert_eq!(bank.fields[0].value.as_str(), "1234");

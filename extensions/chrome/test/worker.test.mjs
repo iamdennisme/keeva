@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRouter } from '../router.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+const protocolConfig = await initTestProtocol();
 
 test('toolbar actions stay attached to the document selected when the popup opened', async () => {
   let currentTab = 8;
@@ -109,7 +112,7 @@ test('toolbar opening can authorize without a target page and cancellation uses 
   assert.equal((await router.message(message, { ...popup, tab: { id: 1 } })).status, 'cancelled');
   assert.deepEqual(calls, []);
   const view = await router.message(message, popup);
-  assert.deepEqual(view, { ...waiting, appearance: {} });
+  assert.deepEqual(view, { ...waiting, appearance: {}, webTotpErrors: protocolConfig.WEB_TOTP_ERRORS });
   assert.equal((await router.message({ ...message, op: 'retry' }, popup)).status, 'unpaired');
   assert.deepEqual(await router.message({ ...message, op: 'retry', pair: true }, popup), view);
   assert.deepEqual(await router.message({ ...message, op: 'retry', pair: true, resetHost: true }, popup), view);
@@ -216,6 +219,10 @@ test('capture permission is activeTab, host_permissions and web_accessible_resou
   assert.equal(manifest.permissions.includes('webAuthenticationProxy'), false);
   assert.equal(manifest.permissions.includes('scripting'), false);
   assert.ok(manifest.commands['scan-totp-qr']);
+  assert.deepEqual(manifest.commands['open-accounts'].suggested_key, {
+    default: 'Alt+Shift+K',
+    mac: 'Command+Shift+K',
+  });
 });
 
 test('popup and scanning distinguish ordinary pages from protected browser pages', async () => {
@@ -479,7 +486,11 @@ test('popup open restores active web TOTP view and appearance without normal for
   const router = createRouter(browser, broker, {}, async () => appearance);
   const popup = { id: runtime.id, url: runtime.getURL('popup.html') };
   const view = await router.message({ action: 'popup', op: 'open', contextKey: 'reopened-popup' }, popup);
-  assert.deepEqual(view, { status: 'webTotpPending', appearance });
+  assert.deepEqual(view, {
+    status: 'webTotpPending',
+    appearance,
+    webTotpErrors: protocolConfig.WEB_TOTP_ERRORS,
+  });
   assert.deepEqual(restoredKeys, ['reopened-popup']);
   assert.equal(queriedTabs, 0);
   assert.equal(listedFrames, 0);
@@ -537,6 +548,7 @@ test('pending shortcut feedback preserves save uncertainty and read-only causes'
 
 test('shortcut and popup preserve the same error-code meaning', async t => {
   await import('../ui_views.js');
+  KeevaUIViews.configure(protocolConfig.WEB_TOTP_ERRORS);
   const fixture = await shortcutWorker(t, () => ({ status: 'webTotpPending' }));
   for (const code of ['readbackUncertain', 'readOnly', 'draftActive', 'saveBlocked', 'saveFailed', 'busy',
     'cancelled', 'denied', 'unsupported', 'timeout', 'unavailable', 'noQrFound', 'notOtpAuth',
@@ -778,6 +790,36 @@ test('router probeQr validates tab sender, bounds and forwards luma bytes to pro
   assert.equal(probed[0].height, 16);
   assert.equal(probed[0].copy[0], 42);
   assert.equal(probed[0].luma.every(b => b === 0), true);
+});
+
+test('router classifyForms serves tab senders via real WASM and rejects popup/oversized payloads', async () => {
+  const runtime = { id: 'extension', getURL: name => `chrome-extension://extension/${name}` };
+  const router = createRouter({ runtime }, {}, {}, async () => ({}));
+  const tabSender = { id: runtime.id, tab: { id: 7 } };
+  const popupSender = { id: runtime.id, url: runtime.getURL('popup.html') };
+  const payload = {
+    action: 'classifyForms',
+    groups: [
+      {
+        context: { path: '/login', controlLabels: ['Sign in'], ownerMeta: [] },
+        fields: [
+          { type: 'text', autocomplete: 'username', hints: 'user', inputMode: '', pattern: '', maxLength: -1 },
+          { type: 'password', autocomplete: 'current-password', hints: 'password', inputMode: '', pattern: '', maxLength: -1 },
+        ],
+      },
+    ],
+    fallbackField: { type: 'text', autocomplete: 'off', hints: 'app_otp XXXXXX', inputMode: 'numeric', pattern: '', maxLength: -1 },
+  };
+  assert.deepEqual(await router.message(payload, popupSender), { status: 'cancelled' });
+  const result = await router.message(payload, tabSender);
+  assert.deepEqual(result, {
+    groups: [{ username: 0, password: 1, totp: null, totpCells: null, explicitTotp: [] }],
+    fallback: 'totp',
+  });
+  const appearance = await router.message({ action: 'appearance' }, tabSender);
+  assert.equal(Object.keys(appearance.webTotpErrors).length, 20);
+  const oversized = await router.message({ action: 'classifyForms', groups: Array(65).fill({}) }, tabSender);
+  assert.deepEqual(oversized, { groups: [], fallback: null });
 });
 
 test('router webTotpElement dispatches tab-only begin, unlock and cancel without exposing popup capture', async () => {

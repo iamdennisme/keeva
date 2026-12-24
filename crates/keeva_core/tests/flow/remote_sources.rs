@@ -23,7 +23,7 @@ fn verified_remote_cache_unlocks_without_a_remote_read_or_write_permission() {
         vec![remote_record(vault_id, "synthetic-connection")],
         vec![],
     );
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     cache
         .put(
             &CacheMetadata {
@@ -88,7 +88,7 @@ fn offline_recovery_action_requires_a_verified_cache_for_the_remote_target() {
             record["unavailable_reason"] = serde_json::json!(reason);
             write_access(&fixture, vec![record], vec![]);
             if has_cache {
-                let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+                let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
                 cache
                     .put(
                         &CacheMetadata {
@@ -160,7 +160,7 @@ fn offline_unlock_uses_the_callers_clock_for_idle_locking() {
         vec![remote_record(vault_id, "synthetic-connection")],
         vec![],
     );
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -218,7 +218,7 @@ fn forgetting_a_remote_recent_removes_only_its_ciphertext_cache() {
         connection_id: "synthetic-connection".into(),
         remote_path: "/synthetic.kdbx".into(),
     };
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     for id in [forgotten_id, retained_id] {
         cache
             .put(
@@ -238,7 +238,7 @@ fn forgetting_a_remote_recent_removes_only_its_ciphertext_cache() {
             .core
             .submit_access_at(AccessIntent::ForgetRecent(forgotten_id.into()), 0),
     );
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         cache.read_verified(forgotten_id, &source).is_none(),
         "forgetting a remote recent must retire its device-local ciphertext"
@@ -269,7 +269,7 @@ fn offline_cache_rejects_vault_mutations_and_old_write_claims() {
         vec![remote_record(vault_id, "synthetic-connection")],
         vec![],
     );
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -591,7 +591,7 @@ fn composite_cache_source_fixture(dropbox: bool) -> (Fixture, &'static str) {
         vec![record, local_catalog["vaults"][0].clone()],
         vec![],
     );
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -673,7 +673,7 @@ fn deleting_a_connection_removes_only_its_ciphertext_caches() {
         connection_id: second.clone(),
         remote_path: "/synthetic.kdbx".into(),
     };
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     for (id, source) in [
         ("synthetic-first-cache", &first_source),
         ("synthetic-second-cache", &second_source),
@@ -692,7 +692,7 @@ fn deleting_a_connection_removes_only_its_ciphertext_caches() {
     }
     fixture.restart();
     fixture.run(fixture.core.delete_connection(&first).unwrap());
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         cache
             .read_verified("synthetic-first-cache", &first_source)
@@ -790,7 +790,7 @@ fn failed_ciphertext_file_cleanup_reports_storage_without_dropping_connection_ef
         connection_id: connection.clone(),
         remote_path: "/synthetic.kdbx".into(),
     };
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: "synthetic-failing-cleanup".into(),
@@ -843,7 +843,7 @@ fn failed_forget_cache_commit_reports_storage_and_keeps_the_recent_commit() {
         vec![remote_record(vault_id, "synthetic-connection")],
         vec![],
     );
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -893,7 +893,7 @@ fn offline_key_choice_preserves_remote_failure_when_pausing_quick_unlock() {
     record["quick_unlock"] = serde_json::json!({ "requires_password": false,
         "account": "synthetic-offline-quick", "version": 1 });
     write_access(&fixture, vec![record], vec![]);
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -982,7 +982,7 @@ fn locking_a_cache_workspace_requires_a_new_explicit_cache_selection() {
         vec![remote_record(vault_id, "synthetic-connection")],
         vec![],
     );
-    RemoteCacheStore::load(fixture.dir.path().to_owned())
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .put(
             &CacheMetadata {
                 vault_id: vault_id.into(),
@@ -1066,7 +1066,7 @@ fn connection_publishes_only_after_claimed_keychain_store_and_survives_restart()
         panic!("connection creation must store credentials first");
     };
     assert!(
-        *policy == KeychainPolicy::WhenUnlockedThisDeviceOnly,
+        *policy == KeychainPolicy::DeviceUnlocked,
         "remote credentials must use device-only unlocked policy"
     );
     assert!(
@@ -1288,7 +1288,7 @@ fn deleting_remote_registrations_releases_only_exclusive_keys_and_quick_accounts
             .keychain_put(
                 account,
                 b"synthetic-quick-fixture",
-                KeychainPolicy::WhenUnlockedThisDeviceOnly,
+                KeychainPolicy::DeviceUnlocked,
                 None,
             )
             .unwrap();
@@ -1370,7 +1370,9 @@ fn connection_catalog_damage_refuses_writes_and_keychain_sweep() {
     )
     .unwrap();
     fixture.core = Core::new();
-    let reply = fixture.core.start(fixture.dir.path().to_owned());
+    let reply = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         reply
             .events
@@ -1416,7 +1418,9 @@ fn recent_catalog_damage_refuses_deletion_and_keychain_sweep() {
     )
     .unwrap();
     fixture.core = Core::new();
-    let reply = fixture.core.start(fixture.dir.path().to_owned());
+    let reply = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         !reply
             .effects
@@ -1630,7 +1634,9 @@ fn delayed_startup_sweep_retains_pending_and_retired_connection_stores() {
     for revoked in [false, true] {
         let mut fixture = Fixture::new();
         fixture.core = Core::new();
-        let mut startup = fixture.core.start(fixture.dir.path().to_owned());
+        let mut startup = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let sweep_token = startup
             .effects
             .iter()
@@ -1871,7 +1877,7 @@ fn webdav_core_online_password_unlock_caches_only_authenticated_ciphertext() {
         .expect("checked remote open must start");
     http.drive(&fixture.core, &mut fixture.platform, reply, 77);
     let id = fixture.core.access_view().target.unwrap().id;
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         cache.read_verified(&id, &selection.source).is_none(),
         "header inspection must not authenticate cache bytes"
@@ -1896,7 +1902,7 @@ fn webdav_core_online_password_unlock_caches_only_authenticated_ciphertext() {
             .is_none(),
         "strong ETag enables authenticated safe save"
     );
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     let cached = cache
         .read_verified(&id, &selection.source)
         .expect("authenticated online unlock must cache ciphertext");
@@ -1972,7 +1978,9 @@ fn webdav_unquoted_strong_etag_supports_conditional_get_and_safe_save() {
     fixture.run(fixture.core.shutdown());
     fixture.core = Core::with_config(fixture.config.clone());
     http.push(Ok(http_response(304, Some(v1), b"")));
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, started, 110);
     let req = http.last_request().unwrap();
     assert_eq!(req.method, HttpMethod::Get);
@@ -2139,7 +2147,9 @@ fn webdav_conditional_get_304_reuses_verified_cache_and_falls_back_on_corruption
     fixture.run(fixture.core.shutdown());
     fixture.core = Core::with_config(fixture.config.clone());
     http.push(Ok(not_modified()));
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, started, 300);
     let request = http.last_request().unwrap();
     assert_eq!(request.method, HttpMethod::Get);
@@ -2183,14 +2193,16 @@ fn webdav_conditional_get_304_reuses_verified_cache_and_falls_back_on_corruption
 
     fixture.run(fixture.core.shutdown());
     corrupt_cached_ciphertext_same_length(&fixture);
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(cache.cached_version_meta(&id, &source).is_some());
     assert!(cache.read_verified(&id, &source).is_none());
     fixture.core = Core::with_config(fixture.config.clone());
     let before = http.requests().len();
     http.push(Ok(not_modified()));
     http.push(Ok(http_response(200, Some("\"v1\""), &original)));
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, started, 310);
     let requests = http.requests();
     let reads = &requests[before..];
@@ -2219,7 +2231,7 @@ fn webdav_conditional_get_304_reuses_verified_cache_and_falls_back_on_corruption
             .write_restriction
             .is_none()
     );
-    let cached = RemoteCacheStore::load(fixture.dir.path().to_owned())
+    let cached = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .read_verified(&id, &source)
         .expect("fallback unlock must replace the corrupt cache with verified ciphertext");
     assert_eq!(cached.bytes.as_slice(), original.as_slice());
@@ -2329,7 +2341,7 @@ fn webdav_core_cycle2_conditional_save_conflict_and_uncertain_readback_keep_cont
             );
             let target = fixture.core.access_view().target.unwrap();
             let source = remote_selection(&fixture.core.list_connections()[0].id).source;
-            let cached = RemoteCacheStore::load(fixture.dir.path().to_owned())
+            let cached = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
                 .read_verified(&target.id, &source)
                 .unwrap();
             assert_eq!(cached.remote_version.unwrap().0, "\"v2\"");
@@ -2854,7 +2866,7 @@ fn webdav_core_contract_remote_save_receipts_revoke_at_each_write_stage() {
                     );
                 }
             }
-            let cache = RemoteCacheStore::load(fixture.dir.path().to_owned())
+            let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
                 .read_verified(&target_id, &source)
                 .unwrap();
             assert_eq!(
@@ -2875,7 +2887,9 @@ fn webdav_core_contract_restart_reopens_online_through_device_credential_and_get
     fixture.run(fixture.core.shutdown());
     fixture.core = Core::new();
     http.push(Ok(http_response(200, Some("\"v2\""), &original)));
-    let reply = fixture.core.start(fixture.dir.path().to_owned());
+    let reply = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     assert!(
         reply.effects.iter().any(|effect| matches!(
             effect,
@@ -2942,7 +2956,9 @@ fn restart_auth_expired_target(
             br#"{"error":"invalid_grant"}"#,
         )));
     }
-    let start = fixture.core.start(fixture.dir.path().into());
+    let start = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, start, 100);
     let view = fixture.core.access_view();
     assert_eq!(view.phase, keeva_core::AccessPhase::Locked);
@@ -3161,7 +3177,7 @@ fn dropbox_core_cycle1_authorization_is_bound_and_publishes_only_durable_credent
         else {
             panic!("token exchange must first persist device-only credentials");
         };
-        assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+        assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
         let secret: keeva_core::remote::DropboxSecret = serde_json::from_slice(bytes).unwrap();
         assert_eq!(secret.expires_at_ms, 14_400_200);
         let token = *token;
@@ -3377,7 +3393,9 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     fixture.run(fixture.core.shutdown());
     fixture.core = Core::with_config(fixture.config.clone());
     http.push(Ok(dropbox_metadata("synthetic-rev1")));
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, started, 110);
     let request = http.last_request().unwrap();
     assert_eq!(
@@ -3406,7 +3424,9 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     // A metadata 401 retries that operation only after durable credential storage.
     fixture.run(fixture.core.shutdown());
     fixture.core = Core::with_config(fixture.config.clone());
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     let metadata = next_http(&mut fixture, started);
     let metadata_token = metadata.token;
     assert!(!metadata.mutating);
@@ -3444,7 +3464,7 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     assert!(matches!(
         &put,
         Effect::KeychainPut {
-            policy: KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            policy: KeychainPolicy::DeviceUnlocked,
             ..
         }
     ));
@@ -3481,14 +3501,16 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     fixture.run(fixture.core.shutdown());
     corrupt_cached_ciphertext_same_length(&fixture);
     let source = dropbox_selection(&connection).source;
-    let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(cache.cached_version_meta(&id, &source).is_some());
     assert!(cache.read_verified(&id, &source).is_none());
     fixture.core = Core::with_config(fixture.config.clone());
     let before = http.requests().len();
     http.push(Ok(dropbox_metadata("synthetic-rev2")));
     http.push(Ok(dropbox_download("synthetic-rev2", &updated)));
-    let started = fixture.core.start(fixture.dir.path().to_owned());
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     http.drive(&fixture.core, &mut fixture.platform, started, 130);
     let requests = http.requests();
     let reads = &requests[before..];
@@ -3510,7 +3532,7 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
         remote_entry_title(&fixture.core, &start.session).as_deref(),
         Some("Synthetic large v2")
     );
-    let cached = RemoteCacheStore::load(fixture.dir.path().to_owned())
+    let cached = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
         .read_verified(&id, &source)
         .unwrap();
     assert_eq!(cached.bytes.as_slice(), updated.as_slice());
@@ -3520,7 +3542,9 @@ fn dropbox_large_cached_vault_uses_metadata_check_and_skips_unchanged_download()
     small.run(small.core.shutdown());
     small.core = Core::with_config(small.config.clone());
     small_http.push(Ok(dropbox_download("synthetic-rev1", &bytes)));
-    let started = small.core.start(small.dir.path().to_owned());
+    let started = small
+        .core
+        .start(crate::support::dir_storage(small.dir.path()));
     small_http.drive(&small.core, &mut small.platform, started, 140);
     assert_eq!(
         metadata_count(&small_http),
@@ -3763,7 +3787,7 @@ fn dropbox_core_cycle2_files_refresh_and_conditional_save_preserve_source_contra
                 let Effect::KeychainPut { token, policy, .. } = &put else {
                     panic!("refresh must persist before retry");
                 };
-                assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+                assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
                 let token = *token;
                 assert!(fixture.core.claim_effect(token));
                 assert!(!fixture.core.claim_effect(token));
@@ -3846,7 +3870,7 @@ fn dropbox_core_cycle2_files_refresh_and_conditional_save_preserve_source_contra
         if should_save {
             let target = fixture.core.access_view().target.unwrap();
             let connection = fixture.core.list_connections()[0].id.clone();
-            let cached = RemoteCacheStore::load(fixture.dir.path().into())
+            let cached = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
                 .read_verified(&target.id, &dropbox_selection(&connection).source)
                 .unwrap();
             assert!(cached.bytes.as_slice() == candidate.as_slice());
@@ -4107,7 +4131,7 @@ fn remote_connection_reauthorization_webdav_keeps_identity_and_never_deletes_exi
         };
         let token = *token;
         assert!(destination == &account);
-        assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+        assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
         assert!(reply.effects.is_empty());
         assert!(reply.events.is_empty());
         assert!(
@@ -4294,7 +4318,7 @@ fn remote_connection_reauthorization_dropbox_rejects_other_accounts_and_preserve
             };
             let token = *token;
             assert!(destination == &account);
-            assert_eq!(*policy, KeychainPolicy::WhenUnlockedThisDeviceOnly);
+            assert_eq!(*policy, KeychainPolicy::DeviceUnlocked);
             assert!(fixture.core.claim_effect(token));
             if completion == "late-lock" {
                 fixture.run(fixture.core.lock());
@@ -4555,7 +4579,9 @@ fn remote_connection_reauthorization_access_intent_does_not_open_a_local_file_fo
     record["unavailable_reason"] = serde_json::json!("permission_denied");
     write_access(&fixture, vec![record], vec![]);
     fixture.core = Core::new();
-    let start = fixture.core.start(fixture.dir.path().into());
+    let start = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
     super::support::drive_with(&fixture.core, &mut fixture.platform, start, 114, |effect| {
         match effect {
             Effect::ReadFile { token, .. } => Some(Outcome::FileRead {
@@ -5070,7 +5096,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         .keychain_put(
             &account,
             br#"{"access_token":"synthetic-keychain-token","refresh_token":"synthetic-refresh-token","expires_at_ms":14500000}"#,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            KeychainPolicy::DeviceUnlocked,
             None,
         )
         .unwrap();
@@ -5162,7 +5188,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         .keychain_put(
             &account,
             br#"{"access_token":"synthetic-fallback-keychain-token","refresh_token":"synthetic-refresh-token","expires_at_ms":14500000}"#,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly,
+            KeychainPolicy::DeviceUnlocked,
             None,
         )
         .unwrap();
@@ -5484,7 +5510,9 @@ fn slice12c_open_entry_restart_and_retry_unlock_with_single_download() {
             &remote_version_label(dropbox, "v3"),
             &v3,
         )));
-        let started = fixture.core.start(fixture.dir.path().to_owned());
+        let started = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         http.drive(&fixture.core, &mut fixture.platform, started, 120);
         assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
         let unlock = fixture.core.submit_access_at(
@@ -5507,7 +5535,9 @@ fn slice12c_open_entry_restart_and_retry_unlock_with_single_download() {
         fixture.run(fixture.core.shutdown());
         fixture.core = Core::with_config(fixture.config.clone());
         http.push_before_send(HttpError::Network);
-        let started = fixture.core.start(fixture.dir.path().to_owned());
+        let started = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         http.drive(&fixture.core, &mut fixture.platform, started, 130);
         assert_eq!(
             fixture
@@ -5604,7 +5634,9 @@ fn slice12c_keyfile_and_quick_unlock_reuse_same_epoch_inspect_with_single_downlo
             &remote_version_label(dropbox, "key-v2"),
             &key_vault,
         )));
-        let started = fixture.core.start(fixture.dir.path().to_owned());
+        let started = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         http.drive(&fixture.core, &mut fixture.platform, started, 202);
         let unlock = fixture.core.submit_access_at(
             AccessIntent::UnlockWithPassword {
@@ -6079,7 +6111,9 @@ fn slice12c_inspect_invalidation_on_lock_switch_offline_reload_disable_and_shutd
             &remote_version_label(dropbox, "v2"),
             &v2,
         )));
-        let started = fixture.core.start(fixture.dir.path().to_owned());
+        let started = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         http.drive(&fixture.core, &mut fixture.platform, started, 441);
         let unlock = fixture.core.submit_access_at(
             AccessIntent::UnlockWithPassword {
@@ -6111,7 +6145,9 @@ fn slice12c_inspect_invalidation_on_lock_switch_offline_reload_disable_and_shutd
         fixture.run(fixture.core.shutdown());
         fixture.core = Core::with_config(fixture.config.clone());
         http.push_before_send(HttpError::Network);
-        let started = fixture.core.start(fixture.dir.path().to_owned());
+        let started = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         http.drive(&fixture.core, &mut fixture.platform, started, 451);
         let retry = fixture
             .core
@@ -6854,7 +6890,9 @@ fn healthy_remote_startup_restore_is_non_blocking_and_coalesces_unlocks() {
     // 1. Password unlock while background restore is in flight coalesces onto the single GET.
     {
         let (mut fixture, http, _, vault_id, bytes) = restart_with_webdav_vault(false);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
         assert!(
             fixture
@@ -6893,7 +6931,9 @@ fn healthy_remote_startup_restore_is_non_blocking_and_coalesces_unlocks() {
     // 2. Quick unlock while background restore is in flight coalesces onto the single GET.
     {
         let (mut fixture, http, _, vault_id, bytes) = restart_with_webdav_vault(true);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let pending_http = drain_effects_collecting_http(&mut fixture, start, 300);
         assert_eq!(pending_http.len(), 1);
         assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
@@ -6929,7 +6969,9 @@ fn healthy_remote_startup_restore_is_non_blocking_and_coalesces_unlocks() {
     {
         let (mut fixture, http, _, vault_id, bytes) = restart_with_webdav_vault(false);
         http.push(Ok(http_response(200, Some("\"v1\""), &bytes)));
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
         let _ = http.drive(&fixture.core, &mut fixture.platform, start, 400);
         let (events, _) = fixture.unlock(&vault_id, super::support::PASSWORD);
@@ -6940,7 +6982,7 @@ fn healthy_remote_startup_restore_is_non_blocking_and_coalesces_unlocks() {
     // 4. Failing background restore updates unavailable_reason and offers offline cache recovery.
     {
         let (mut fixture, http, connection, vault_id, bytes) = restart_with_webdav_vault(false);
-        let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+        let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
         let remote_source = VaultSource::WebDav {
             connection_id: connection,
             remote_path: "/dav/synthetic.kdbx".into(),
@@ -6960,7 +7002,9 @@ fn healthy_remote_startup_restore_is_non_blocking_and_coalesces_unlocks() {
             kind: keeva_core::http::HttpError::Network,
             detail: None,
         }));
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
         assert_eq!(
             fixture
@@ -7131,7 +7175,7 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
         catalog["vaults"][0]["unavailable_reason"] = serde_json::json!(reason);
         std::fs::write(&path, serde_json::to_vec(&catalog).unwrap()).unwrap();
         if with_cache {
-            let cache = RemoteCacheStore::load(fixture.dir.path().to_owned());
+            let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
             cache
                 .put(
                     &CacheMetadata {
@@ -7161,7 +7205,9 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
     {
         let (mut fixture, http, _connection, vault_id, _bytes) =
             restart_unavailable_webdav("network_unavailable", true);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let view = fixture.core.access_view();
         assert_eq!(view.phase, AccessPhase::Locked);
         assert_eq!(
@@ -7198,7 +7244,9 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
     {
         let (mut fixture, http, connection, _vault_id, _bytes) =
             restart_unavailable_webdav("network_unavailable", false);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let pending_http = drain_effects_collecting_http(&mut fixture, start, 300);
         assert_eq!(pending_http.len(), 1);
 
@@ -7227,7 +7275,9 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
     {
         let (mut fixture, http, connection, _vault_id, _bytes) =
             restart_unavailable_webdav("auth_expired", false);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let pending_http = drain_effects_collecting_http(&mut fixture, start, 400);
         assert_eq!(pending_http.len(), 1);
 
@@ -7259,7 +7309,9 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
     {
         let (mut fixture, http, _connection, vault_id, _bytes) =
             restart_unavailable_webdav("network_unavailable", true);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let pending_http = drain_effects_collecting_http(&mut fixture, start, 500);
         assert_eq!(pending_http.len(), 1);
 
@@ -7296,7 +7348,9 @@ fn unavailable_remote_startup_restore_is_non_blocking_and_allows_recovery_action
     {
         let (mut fixture, http, _connection, vault_id, bytes) =
             restart_unavailable_webdav("network_unavailable", false);
-        let start = fixture.core.start(fixture.dir.path().into());
+        let start = fixture
+            .core
+            .start(crate::support::dir_storage(fixture.dir.path()));
         let pending_http = drain_effects_collecting_http(&mut fixture, start, 600);
         assert_eq!(pending_http.len(), 1);
 

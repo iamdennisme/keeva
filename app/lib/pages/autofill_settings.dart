@@ -1,12 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/autofill.dart';
-import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -32,36 +31,64 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   final _enabledFocus = FocusNode();
   final _confirmation = KConfirmationController();
   bool _running = false;
-  late AutofillView _view;
-  late final StreamSubscription<void> _changes;
-  late final StreamSubscription<EventView> _events;
+  bool _reportedBusy = false;
+  bool? _isAndroid;
+  AutofillView? _view;
+  StreamSubscription<void>? _changes;
 
   @override
-  void initState() {
-    super.initState();
-    _view = autofillView();
-    _changes = widget.host.changes.listen((_) => _refresh());
-    _events = widget.host.events.listen((_) => _refresh());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
+    if (_isAndroid == isAndroid) return;
+    _isAndroid = isAndroid;
+    if (isAndroid) {
+      unawaited(_changes?.cancel());
+      _changes = null;
+      _view = null;
+    } else {
+      _view = autofillView();
+      _changes ??= widget.host.autofillChanges.listen((_) => _refresh());
+    }
   }
 
   void _refresh() {
-    if (mounted) setState(() => _view = autofillView());
+    if (mounted && _isAndroid != true) setState(() => _view = autofillView());
+  }
+
+  void _syncBusy(bool busy) {
+    if (busy == _reportedBusy) return;
+    _reportedBusy = busy;
+    final onBusyChanged = widget.onBusyChanged;
+    if (mounted) {
+      onBusyChanged(busy);
+    } else if (!busy) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        onBusyChanged(false);
+      });
+    }
   }
 
   @override
   void dispose() {
-    unawaited(_changes.cancel());
-    unawaited(_events.cancel());
+    if (_reportedBusy) {
+      _reportedBusy = false;
+      final onBusyChanged = widget.onBusyChanged;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        onBusyChanged(false);
+      });
+    }
+    unawaited(_changes?.cancel());
     _enabledFocus.dispose();
     _confirmation.dispose();
     super.dispose();
   }
 
   Future<void> _run(Future<CommandResultView> Function() action) async {
-    if (_running || _view.busy) return;
-    final onBusyChanged = widget.onBusyChanged;
+    final view = _view;
+    if (_running || view == null || view.busy) return;
     setState(() => _running = true);
-    onBusyChanged(true);
+    _syncBusy(true);
     try {
       final reply = await action();
       if (!mounted) return;
@@ -71,13 +98,13 @@ class _AutofillSettingsState extends State<AutofillSettings> {
         KStatusToast.show(context, '更新自动填充设置失败', tone: KToastTone.error);
       }
     } finally {
-      onBusyChanged(false);
+      _running = false;
       if (mounted) {
         setState(() {
-          _running = false;
-          _view = autofillView();
+          if (_isAndroid != true) _view = autofillView();
         });
       }
+      _syncBusy(false);
     }
   }
 
@@ -98,11 +125,11 @@ class _AutofillSettingsState extends State<AutofillSettings> {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (Theme.of(context).platform == TargetPlatform.android) {
       return _AndroidAutofillSettings(bridge: widget.androidBridge);
     }
     final ui = KUi.of(context);
-    final view = _view;
+    final view = _view!;
     final busy = _running || view.busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

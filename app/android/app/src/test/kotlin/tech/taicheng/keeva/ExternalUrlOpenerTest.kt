@@ -17,18 +17,29 @@ class ExternalUrlOpenerTest {
             "https://sub.example.invalid:8443/path?a=1&b=2#section",
             "HTTP://EXAMPLE.INVALID/upper",
             "http://[::1]:8080/local",
+            "https://example.invalid:/empty-port",
+            "https://example.invalid:1/",
+            "https://example.invalid:65535/",
         )
         for (url in allowed) {
             assertTrue("Expected allowed: $url", isAllowedExternalUrl(url))
         }
+        val exactLimitPrefix = "https://example.invalid/"
+        val exactLimit = exactLimitPrefix + "a".repeat(16 * 1024 - exactLimitPrefix.length)
+        assertEquals(16 * 1024, exactLimit.toByteArray(Charsets.UTF_8).size)
+        assertTrue("Expected exact 16 KiB allowed", isAllowedExternalUrl(exactLimit))
     }
 
     @Test
     fun rejectsUnsafeSchemesBlankAndControlCharacters() {
+        val oversizedPrefix = "https://example.invalid/"
+        val oversizedAscii = oversizedPrefix + "a".repeat(16 * 1024 - oversizedPrefix.length + 1)
+        val oversizedUtf8 = oversizedPrefix + "é".repeat(8 * 1024)
         val rejected = listOf(
             "",
             "   ",
             "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
             "file:///etc/passwd",
             "content://com.example.provider/item/1",
             "intent://scan/#Intent;scheme=zxing;end",
@@ -40,6 +51,19 @@ class ExternalUrlOpenerTest {
             "https://example.invalid/has space",
             "https://example.invalid/\u0000",
             "https:opaque",
+            "https://user:pass@example.invalid/",
+            "https://@example.invalid/",
+            "https://example.invalid\\@evil.invalid/",
+            "https://example.invalid\\path",
+            "https://example.invalid:0/",
+            "https://example.invalid:65536/",
+            "https://example.invalid:99999/",
+            "https://example.invalid:abc/",
+            "https://[::1]:0/",
+            "https://[::1]:65536/",
+            "https://:443/",
+            oversizedAscii,
+            oversizedUtf8,
         )
         for (url in rejected) {
             assertFalse("Expected rejected: $url", isAllowedExternalUrl(url))

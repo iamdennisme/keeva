@@ -162,14 +162,17 @@ function createQrDomContext({ barcodeDetector, svgDrawThrows = false, taintGetIm
   };
 }
 
-test('collectQrCandidates filters geometry, aspect ratio, hidden, offscreen and incomplete images', () => {
+test('collectQrCandidates filters geometry, aspect ratio, hidden, offscreen and prioritizes canvas/svg/data over external img', () => {
   const f = createQrDomContext();
   const host = new f.MockNode('div');
   const insideHost = new f.MockImage();
   host.contains = (el) => el === insideHost;
 
-  const validImg = new f.MockImage();
-  validImg.src = 'data:image/png;base64,AA==';
+  const externalImg = new f.MockImage();
+  externalImg.src = 'https://cdn.example.test/photo.png';
+
+  const dataImg = new f.MockImage();
+  dataImg.src = 'data:image/png;base64,AA==';
 
   const tooSmall = new f.MockImage();
   tooSmall.rect = { left: 10, top: 10, right: 81, bottom: 81, width: 71, height: 71 };
@@ -198,21 +201,18 @@ test('collectQrCandidates filters geometry, aspect ratio, hidden, offscreen and 
   const validSvg = new f.MockNode('svg');
   validSvg.childElementCount = 12;
 
-  f.elements.push(insideHost, tooSmall, tooBig, banner, offscreen, hidden, loading, tinyNatural, emptySvg, validImg, validCanvas, validSvg);
-  assert.deepEqual([...f.qrDom.collectQrCandidates(host)], [validImg, validCanvas, validSvg]);
+  f.elements.push(
+    insideHost, externalImg, tooSmall, tooBig, banner, offscreen,
+    hidden, loading, tinyNatural, emptySvg, dataImg, validCanvas, validSvg,
+  );
+  assert.deepEqual([...f.qrDom.collectQrCandidates(host)], [dataImg, validCanvas, validSvg, externalImg]);
 });
 
-test('scanner uses BarcodeDetector fast path, caches non-TOTP/tainted elements, and cleans up canvases', async () => {
-  const detectCalls = [];
+test('scanner ignores global BarcodeDetector and routes all probes through zeroized probeRemote', async () => {
+  let detectorCalls = 0;
   class FakeBarcodeDetector {
-    static async getSupportedFormats() { return ['qr_code']; }
-    async detect(canvas) {
-      detectCalls.push(canvas);
-      if (canvas.pixelValue === 11) return [{ rawValue: 'https://example.test/login' }];
-      if (canvas.pixelValue === 22) return [{ rawValue: 'otpauth://hotp/A:b?secret=AAAA&counter=1' }];
-      if (canvas.pixelValue === 33) return [{ rawValue: 'otpauth://totp/A:b?secret=AAAA' }];
-      return [];
-    }
+    static async getSupportedFormats() { detectorCalls++; return ['qr_code']; }
+    async detect() { detectorCalls++; return [{ rawValue: 'otpauth://totp/A:b?secret=AAAA' }]; }
   }
 
   const f = createQrDomContext({ barcodeDetector: FakeBarcodeDetector });
@@ -222,32 +222,34 @@ test('scanner uses BarcodeDetector fast path, caches non-TOTP/tainted elements, 
   const urlImg = new f.MockImage();
   urlImg._pixelValue = 11;
   urlImg.src = 'data:image/png;base64,url';
-  const hotpImg = new f.MockImage();
-  hotpImg._pixelValue = 22;
-  hotpImg.src = 'data:image/png;base64,hotp';
   const totpImg = new f.MockImage();
   totpImg._pixelValue = 33;
   totpImg.src = 'data:image/png;base64,totp';
 
-  let remoteCalls = 0;
+  const probed = [];
   const scanner = f.qrDom.createQrScanner({
-    probeRemote: async () => { remoteCalls++; return { isTotp: false }; },
+    probeRemote: async ({ luma, width, height }) => {
+      probed.push({ firstByte: luma[0], luma, width, height });
+      return { isTotp: luma[0] === 33 };
+    },
   });
 
-  f.elements.push(taintedImg, urlImg, hotpImg);
+  f.elements.push(taintedImg, urlImg);
   const first = await scanner.scan(null, new WeakMap());
   assert.equal(first.target, null);
-  assert.equal(detectCalls.length, 2);
-  assert.equal(remoteCalls, 0);
+  assert.equal(detectorCalls, 0, 'plaintext BarcodeDetector path must never run');
+  assert.equal(probed.length, 1);
+  assert.equal(probed[0].firstByte, 11);
+  assert.equal(probed[0].luma.every((b) => b === 0), true, 'luma must be zeroed after probe');
 
   const second = await scanner.scan(null, new WeakMap());
   assert.equal(second.target, null);
-  assert.equal(detectCalls.length, 2);
+  assert.equal(probed.length, 1, 'cached non-TOTP and tainted images must not re-probe');
 
   f.elements.push(totpImg);
   const third = await scanner.scan(null, new WeakMap());
   assert.equal(third.target, totpImg);
-  assert.equal(detectCalls.length, 3);
+  assert.equal(probed.length, 2);
 
   const saved = new WeakMap([[totpImg, third.sig]]);
   const fourth = await scanner.scan(null, saved);
@@ -257,12 +259,45 @@ test('scanner uses BarcodeDetector fast path, caches non-TOTP/tainted elements, 
     assert.equal(tempCanvas.width, 0);
     assert.equal(tempCanvas.height, 0);
     assert.equal(tempCanvas.contextCalls.every((c) => c.type === '2d' && c.options?.willReadFrequently === true), true);
-    assert.equal(tempCanvas.imageDataReads.every((r) => r.w === 1 && r.h === 1), true, 'BarcodeDetector fast path must skip full extractLuma on non-canvas elements');
   }
 });
 
-test('scanner falls back to probeRemote when BarcodeDetector is absent and handles dynamic canvas retries', async () => {
-  const f = createQrDomContext({ barcodeDetector: undefined });
+test('scanner caps probes per pass at 6 and <=512KB estimated base64 IPC with followup scheduling', async () => {
+  const f = createQrDomContext();
+  for (let i = 0; i < 12; i++) {
+    const img = new f.MockImage();
+    img.naturalWidth = 256;
+    img.naturalHeight = 256;
+    img.src = `https://cdn.example.test/img-${i}.png`;
+    f.elements.push(img);
+  }
+
+  let passBytes = 0;
+  let passProbes = 0;
+  const scanner = f.qrDom.createQrScanner({
+    probeRemote: async ({ luma }) => {
+      passProbes++;
+      passBytes += Math.ceil(luma.length * 4 / 3);
+      return { isTotp: false };
+    },
+  });
+
+  const pass1 = await scanner.scan(null, new WeakMap());
+  assert.equal(pass1.target, null);
+  assert.equal(pass1.needsFollowup, true);
+  assert.ok(passProbes <= 6, `expected <= 6 probes per pass, got ${passProbes}`);
+  assert.ok(passBytes <= 512 * 1024, `expected <= 512KB per pass, got ${passBytes}`);
+
+  passBytes = 0;
+  passProbes = 0;
+  const pass2 = await scanner.scan(null, new WeakMap());
+  assert.equal(pass2.target, null);
+  assert.ok(passProbes > 0 && passProbes <= 6);
+  assert.ok(passBytes <= 512 * 1024);
+});
+
+test('scanner handles dynamic canvas retries and zeroes luma', async () => {
+  const f = createQrDomContext();
   const canvas = new f.MockCanvas();
   canvas.pixelValue = 10;
   f.elements.push(canvas);
@@ -308,7 +343,7 @@ test('rasterizeToPng serializes SVG safely with object URL cleanup and returns n
   assert.equal(await f.qrDom.rasterizeToPng(tainted), null);
 });
 
-test('isRelevantQrMutation ignores unrelated span edits and accepts QR element or target mutations', () => {
+test('isRelevantQrMutation ignores style/class and unrelated spans while keeping QR element mutations', () => {
   const f = createQrDomContext();
   const host = new f.MockNode('div');
   const unrelated = new f.MockNode('span');
@@ -323,7 +358,14 @@ test('isRelevantQrMutation ignores unrelated span edits and accepts QR element o
   );
   assert.equal(
     f.qrDom.isRelevantQrMutation(
-      { type: 'attributes', target: unrelated, attributeName: 'style' },
+      { type: 'attributes', target: qrImg, attributeName: 'style' },
+      { host, qrTarget: qrImg },
+    ),
+    false,
+  );
+  assert.equal(
+    f.qrDom.isRelevantQrMutation(
+      { type: 'attributes', target: qrImg, attributeName: 'class' },
       { host, qrTarget: qrImg },
     ),
     false,
@@ -331,6 +373,13 @@ test('isRelevantQrMutation ignores unrelated span edits and accepts QR element o
   assert.equal(
     f.qrDom.isRelevantQrMutation(
       { type: 'attributes', target: qrImg, attributeName: 'src' },
+      { host, qrTarget: qrImg },
+    ),
+    true,
+  );
+  assert.equal(
+    f.qrDom.isRelevantQrMutation(
+      { type: 'attributes', target: qrImg, attributeName: 'hidden' },
       { host, qrTarget: qrImg },
     ),
     true,

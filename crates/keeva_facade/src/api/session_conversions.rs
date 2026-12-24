@@ -5,17 +5,6 @@ use keeva_core::{
     ReadError, close,
 };
 
-impl From<KeychainErrorView> for KeychainError {
-    fn from(e: KeychainErrorView) -> Self {
-        match e {
-            KeychainErrorView::Cancelled => Self::Cancelled,
-            KeychainErrorView::NotFound => Self::NotFound,
-            KeychainErrorView::Unavailable => Self::Unavailable,
-            KeychainErrorView::Failed => Self::Failed,
-        }
-    }
-}
-
 impl From<QuickUnlockError> for QuickUnlockErrorView {
     fn from(e: QuickUnlockError) -> Self {
         match e {
@@ -36,7 +25,6 @@ impl From<CloseScopeView> for CloseScope {
         match value {
             CloseScopeView::Window => Self::Window,
             CloseScopeView::Process => Self::Process,
-            CloseScopeView::SecondaryWindow => Self::SecondaryWindow,
         }
     }
 }
@@ -46,7 +34,6 @@ impl From<CloseScope> for CloseScopeView {
         match value {
             CloseScope::Window => Self::Window,
             CloseScope::Process => Self::Process,
-            CloseScope::SecondaryWindow => Self::SecondaryWindow,
         }
     }
 }

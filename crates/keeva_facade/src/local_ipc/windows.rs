@@ -5,27 +5,27 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::mem;
-use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
+use keeva_native_host::windows::{
+    current_user_sid_string, resolve_pipe_name, verify_peer_pid, wide_null,
+};
 use keeva_platform::{FileError, LocalIpcEvent};
-use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::framing::encode_frame;
 use super::{
-    EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, PEER_HELPER_DESKTOP, SEND_TIMEOUT_MS,
-    validate_endpoint,
+    EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, MAX_PENDING_EVENTS, PEER_HELPER_DESKTOP,
+    SEND_TIMEOUT_MS, validate_endpoint,
 };
 
 type Handle = *mut c_void;
 type Bool = i32;
 type Dword = u32;
-type Long = i32;
 
 const INVALID_HANDLE_VALUE: Handle = (-1isize) as Handle;
 const FALSE: Bool = 0;
@@ -39,9 +39,6 @@ const PIPE_REJECT_REMOTE_CLIENTS: Dword = 0x0000_0008;
 const PIPE_UNLIMITED_INSTANCES: Dword = 255;
 const PIPE_BUFFER_BYTES: Dword = 64 * 1024;
 const SDDL_REVISION_1: Dword = 1;
-const TOKEN_QUERY: Dword = 0x0008;
-const TOKEN_USER_CLASS: Dword = 1;
-const PROCESS_QUERY_LIMITED_INFORMATION: Dword = 0x1000;
 const ERROR_PIPE_CONNECTED: Dword = 535;
 const ERROR_IO_PENDING: Dword = 997;
 const ERROR_ACCESS_DENIED: Dword = 5;
@@ -50,22 +47,8 @@ const ERROR_PIPE_BUSY: Dword = 231;
 const ERROR_FILE_NOT_FOUND: Dword = 2;
 const ERROR_PATH_NOT_FOUND: Dword = 3;
 const ERROR_OPERATION_ABORTED: Dword = 995;
-const ERROR_INSUFFICIENT_BUFFER: Dword = 122;
 const WAIT_OBJECT_0: Dword = 0;
 const INFINITE: Dword = 0xFFFF_FFFF;
-const CERT_QUERY_OBJECT_FILE: Dword = 1;
-const CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED: Dword = 1024;
-const CERT_QUERY_FORMAT_FLAG_BINARY: Dword = 2;
-const CMSG_SIGNER_INFO_PARAM: Dword = 6;
-const CERT_FIND_SUBJECT_CERT: Dword = 0x000B_0000;
-const X509_ASN_ENCODING: Dword = 1;
-const PKCS_7_ASN_ENCODING: Dword = 0x0001_0000;
-const CERT_SHA1_HASH_PROP_ID: Dword = 3;
-const WTD_UI_NONE: Dword = 2;
-const WTD_REVOKE_NONE: Dword = 0;
-const WTD_CHOICE_FILE: Dword = 1;
-const WTD_STATEACTION_VERIFY: Dword = 1;
-const WTD_STATEACTION_CLOSE: Dword = 2;
 const HELPER_BINARY_NAME: &str = "KeevaNativeMessagingHost.exe";
 
 #[repr(C)]
@@ -83,57 +66,6 @@ struct Overlapped {
     offset_high: Dword,
     h_event: Handle,
 }
-
-#[repr(C)]
-struct SidAndAttributes {
-    sid: *mut c_void,
-    attributes: Dword,
-}
-
-#[repr(C)]
-struct TokenUser {
-    user: SidAndAttributes,
-}
-
-#[repr(C)]
-struct Guid {
-    data1: u32,
-    data2: u16,
-    data3: u16,
-    data4: [u8; 8],
-}
-
-#[repr(C)]
-struct WintrustFileInfo {
-    cb_struct: Dword,
-    pcwsz_file_path: *const u16,
-    h_file: Handle,
-    pg_known_subject: *mut Guid,
-}
-
-#[repr(C)]
-struct WintrustData {
-    cb_struct: Dword,
-    p_policy_callback_data: *mut c_void,
-    p_sip_client_data: *mut c_void,
-    dw_ui_choice: Dword,
-    fdw_revocation_checks: Dword,
-    dw_union_choice: Dword,
-    p_file: *mut WintrustFileInfo,
-    dw_state_action: Dword,
-    h_wvt_state_data: Handle,
-    pwsz_url_reference: *mut u16,
-    dw_prov_flags: Dword,
-    dw_ui_context: Dword,
-    p_signature_settings: *mut c_void,
-}
-
-const WINTRUST_ACTION_GENERIC_VERIFY_V2: Guid = Guid {
-    data1: 0x00AA_C56B,
-    data2: 0xCD44,
-    data3: 0x11D0,
-    data4: [0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE],
-};
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -178,7 +110,6 @@ unsafe extern "system" {
         wait: Bool,
     ) -> Bool;
     fn CancelIoEx(pipe: Handle, ov: *mut Overlapped) -> Bool;
-    fn WaitForSingleObject(h: Handle, ms: Dword) -> Dword;
     fn WaitForMultipleObjects(
         count: Dword,
         handles: *const Handle,
@@ -187,14 +118,6 @@ unsafe extern "system" {
     ) -> Dword;
     fn GetLastError() -> Dword;
     fn LocalFree(ptr: *mut c_void) -> *mut c_void;
-    fn GetCurrentProcess() -> Handle;
-    fn OpenProcess(access: Dword, inherit: Bool, pid: Dword) -> Handle;
-    fn QueryFullProcessImageNameW(
-        proc_h: Handle,
-        flags: Dword,
-        buf: *mut u16,
-        size: *mut Dword,
-    ) -> Bool;
     fn GetNamedPipeClientProcessId(pipe: Handle, pid: *mut Dword) -> Bool;
 }
 
@@ -206,64 +129,6 @@ unsafe extern "system" {
         sd: *mut *mut c_void,
         size: *mut Dword,
     ) -> Bool;
-    fn ConvertSidToStringSidW(sid: *mut c_void, out: *mut *mut u16) -> Bool;
-    fn OpenProcessToken(proc_h: Handle, access: Dword, token: *mut Handle) -> Bool;
-    fn GetTokenInformation(
-        token: Handle,
-        class: Dword,
-        info: *mut c_void,
-        len: Dword,
-        ret_len: *mut Dword,
-    ) -> Bool;
-    fn IsValidSid(sid: *mut c_void) -> Bool;
-    fn GetLengthSid(sid: *mut c_void) -> Dword;
-    fn EqualSid(sid1: *mut c_void, sid2: *mut c_void) -> Bool;
-}
-
-#[link(name = "crypt32")]
-unsafe extern "system" {
-    fn CryptQueryObject(
-        obj_type: Dword,
-        obj: *const c_void,
-        content_flags: Dword,
-        format_flags: Dword,
-        flags: Dword,
-        enc: *mut Dword,
-        ctype: *mut Dword,
-        ftype: *mut Dword,
-        store: *mut *mut c_void,
-        msg: *mut *mut c_void,
-        ctx: *mut *const c_void,
-    ) -> Bool;
-    fn CryptMsgGetParam(
-        msg: *mut c_void,
-        param: Dword,
-        idx: Dword,
-        data: *mut c_void,
-        size: *mut Dword,
-    ) -> Bool;
-    fn CryptMsgClose(msg: *mut c_void) -> Bool;
-    fn CertCloseStore(store: *mut c_void, flags: Dword) -> Bool;
-    fn CertFreeCertificateContext(ctx: *const c_void) -> Bool;
-    fn CertGetCertificateContextProperty(
-        ctx: *const c_void,
-        prop: Dword,
-        data: *mut c_void,
-        size: *mut Dword,
-    ) -> Bool;
-    fn CertFindCertificateInStore(
-        store: *mut c_void,
-        enc: Dword,
-        flags: Dword,
-        find_type: Dword,
-        find_para: *const c_void,
-        prev: *const c_void,
-    ) -> *const c_void;
-}
-
-#[link(name = "wintrust")]
-unsafe extern "system" {
-    fn WinVerifyTrust(hwnd: Handle, action: *mut Guid, data: *mut WintrustData) -> Long;
 }
 
 struct HandleGuard(Handle);
@@ -302,13 +167,6 @@ impl SendHandle {
     }
 }
 
-fn wide_null(s: &str) -> Vec<u16> {
-    std::ffi::OsStr::new(s)
-        .encode_wide()
-        .chain(Some(0))
-        .collect()
-}
-
 fn map_win32_error(err: Dword) -> FileError {
     match err {
         ERROR_ACCESS_DENIED => FileError::PermissionDenied,
@@ -316,74 +174,6 @@ fn map_win32_error(err: Dword) -> FileError {
         ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => FileError::NotFound,
         _ => FileError::Io,
     }
-}
-
-fn process_user_sid(proc_h: Handle) -> Result<Vec<u8>, FileError> {
-    let mut raw_tok: Handle = ptr::null_mut();
-    if unsafe { OpenProcessToken(proc_h, TOKEN_QUERY, &mut raw_tok) } == FALSE {
-        return Err(FileError::PermissionDenied);
-    }
-    let tok = HandleGuard::valid(raw_tok).ok_or(FileError::PermissionDenied)?;
-    let mut needed: Dword = 0;
-    unsafe { GetTokenInformation(tok.raw(), TOKEN_USER_CLASS, ptr::null_mut(), 0, &mut needed) };
-    if needed == 0 {
-        return Err(FileError::PermissionDenied);
-    }
-    let mut info = vec![0u8; needed as usize];
-    if unsafe {
-        GetTokenInformation(
-            tok.raw(),
-            TOKEN_USER_CLASS,
-            info.as_mut_ptr().cast::<c_void>(),
-            needed,
-            &mut needed,
-        )
-    } == FALSE
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    let user = unsafe { &*info.as_ptr().cast::<TokenUser>() };
-    if user.user.sid.is_null() || unsafe { IsValidSid(user.user.sid) } == FALSE {
-        return Err(FileError::PermissionDenied);
-    }
-    let sid_len = unsafe { GetLengthSid(user.user.sid) } as usize;
-    let mut out = vec![0u8; sid_len];
-    unsafe { ptr::copy_nonoverlapping(user.user.sid.cast::<u8>(), out.as_mut_ptr(), sid_len) };
-    Ok(out)
-}
-
-fn current_user_sid_string() -> Result<String, FileError> {
-    let mut sid = process_user_sid(unsafe { GetCurrentProcess() })?;
-    let mut wide_ptr: *mut u16 = ptr::null_mut();
-    if unsafe { ConvertSidToStringSidW(sid.as_mut_ptr().cast::<c_void>(), &mut wide_ptr) } == FALSE
-        || wide_ptr.is_null()
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    let mut len = 0usize;
-    while unsafe { *wide_ptr.add(len) } != 0 {
-        len += 1;
-    }
-    let slice = unsafe { std::slice::from_raw_parts(wide_ptr, len) };
-    let text = String::from_utf16_lossy(slice);
-    unsafe { LocalFree(wide_ptr.cast::<c_void>()) };
-    Ok(text)
-}
-
-fn resolve_pipe_name(endpoint: &str) -> Result<String, FileError> {
-    validate_endpoint(endpoint)?;
-    let sid = current_user_sid_string()?;
-    let mut hasher = Sha256::new();
-    hasher.update(sid.as_bytes());
-    hasher.update(b":");
-    hasher.update(endpoint.as_bytes());
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(32);
-    for b in &digest[..16] {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    Ok(format!(r"\\.\pipe\Keeva.{hex}"))
 }
 
 fn create_pipe_instance(pipe_name: &str, first: bool) -> Result<HandleGuard, FileError> {
@@ -430,207 +220,12 @@ fn create_pipe_instance(pipe_name: &str, first: bool) -> Result<HandleGuard, Fil
     HandleGuard::valid(raw).ok_or_else(|| map_win32_error(unsafe { GetLastError() }))
 }
 
-fn query_process_path(proc_h: Handle) -> Option<PathBuf> {
-    let mut buf = vec![0u16; 260];
-    loop {
-        let mut size = buf.len() as Dword;
-        if unsafe { QueryFullProcessImageNameW(proc_h, 0, buf.as_mut_ptr(), &mut size) } != FALSE {
-            buf.truncate(size as usize);
-            return Some(PathBuf::from(String::from_utf16_lossy(&buf)));
-        }
-        if unsafe { GetLastError() } != ERROR_INSUFFICIENT_BUFFER || buf.len() >= 32768 {
-            return None;
-        }
-        buf.resize(buf.len() * 2, 0);
-    }
-}
-
-fn verify_authenticode(path: &Path) -> bool {
-    let path_w = wide_null(&path.to_string_lossy());
-    let mut fi = WintrustFileInfo {
-        cb_struct: mem::size_of::<WintrustFileInfo>() as Dword,
-        pcwsz_file_path: path_w.as_ptr(),
-        h_file: ptr::null_mut(),
-        pg_known_subject: ptr::null_mut(),
-    };
-    let mut data = WintrustData {
-        cb_struct: mem::size_of::<WintrustData>() as Dword,
-        p_policy_callback_data: ptr::null_mut(),
-        p_sip_client_data: ptr::null_mut(),
-        dw_ui_choice: WTD_UI_NONE,
-        fdw_revocation_checks: WTD_REVOKE_NONE,
-        dw_union_choice: WTD_CHOICE_FILE,
-        p_file: &mut fi,
-        dw_state_action: WTD_STATEACTION_VERIFY,
-        h_wvt_state_data: ptr::null_mut(),
-        pwsz_url_reference: ptr::null_mut(),
-        dw_prov_flags: 0,
-        dw_ui_context: 0,
-        p_signature_settings: ptr::null_mut(),
-    };
-    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    let status = unsafe { WinVerifyTrust(ptr::null_mut(), &mut action, &mut data) };
-    data.dw_state_action = WTD_STATEACTION_CLOSE;
-    unsafe { WinVerifyTrust(ptr::null_mut(), &mut action, &mut data) };
-    status == 0
-}
-
-fn embedded_leaf_sha1(path: &Path) -> Option<[u8; 20]> {
-    // CRYPT_INTEGER_BLOB / CERT_NAME_BLOB / CMSG_SIGNER_INFO layout prefix (version + issuer + serial).
-    #[repr(C)]
-    struct Blob {
-        cb_data: Dword,
-        pb_data: *mut u8,
-    }
-    #[repr(C)]
-    struct SignerPrefix {
-        dw_version: Dword,
-        issuer: Blob,
-        serial_number: Blob,
-    }
-    #[repr(C)]
-    struct CertInfoLookup {
-        dw_version: Dword,
-        serial_number: Blob,
-        sig_alg: [usize; 2],
-        issuer: Blob,
-        _pad: [u8; 256],
-    }
-
-    let path_w = wide_null(&path.to_string_lossy());
-    let (mut enc, mut ctype, mut ftype) = (0, 0, 0);
-    let mut store: *mut c_void = ptr::null_mut();
-    let mut msg: *mut c_void = ptr::null_mut();
-    if unsafe {
-        CryptQueryObject(
-            CERT_QUERY_OBJECT_FILE,
-            path_w.as_ptr().cast::<c_void>(),
-            CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
-            CERT_QUERY_FORMAT_FLAG_BINARY,
-            0,
-            &mut enc,
-            &mut ctype,
-            &mut ftype,
-            &mut store,
-            &mut msg,
-            ptr::null_mut(),
-        )
-    } == FALSE
-        || store.is_null()
-        || msg.is_null()
-    {
-        if !store.is_null() {
-            unsafe { CertCloseStore(store, 0) };
-        }
-        if !msg.is_null() {
-            unsafe { CryptMsgClose(msg) };
-        }
-        return None;
-    }
-
-    let result = (|| {
-        let mut sz: Dword = 0;
-        if unsafe { CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, ptr::null_mut(), &mut sz) }
-            == FALSE
-            || sz < mem::size_of::<SignerPrefix>() as Dword
-        {
-            return None;
-        }
-        let mut buf = vec![0u8; sz as usize];
-        if unsafe {
-            CryptMsgGetParam(
-                msg,
-                CMSG_SIGNER_INFO_PARAM,
-                0,
-                buf.as_mut_ptr().cast::<c_void>(),
-                &mut sz,
-            )
-        } == FALSE
-        {
-            return None;
-        }
-        let signer = unsafe { &*buf.as_ptr().cast::<SignerPrefix>() };
-        let mut lookup: CertInfoLookup = unsafe { mem::zeroed() };
-        lookup.issuer = Blob {
-            cb_data: signer.issuer.cb_data,
-            pb_data: signer.issuer.pb_data,
-        };
-        lookup.serial_number = Blob {
-            cb_data: signer.serial_number.cb_data,
-            pb_data: signer.serial_number.pb_data,
-        };
-        let cert = unsafe {
-            CertFindCertificateInStore(
-                store,
-                X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
-                0,
-                CERT_FIND_SUBJECT_CERT,
-                (&lookup as *const CertInfoLookup).cast::<c_void>(),
-                ptr::null(),
-            )
-        };
-        if cert.is_null() {
-            return None;
-        }
-        let mut sha1 = [0u8; 20];
-        let mut sha1_sz = sha1.len() as Dword;
-        let ok = unsafe {
-            CertGetCertificateContextProperty(
-                cert,
-                CERT_SHA1_HASH_PROP_ID,
-                sha1.as_mut_ptr().cast::<c_void>(),
-                &mut sha1_sz,
-            )
-        } != FALSE
-            && sha1_sz == 20;
-        unsafe { CertFreeCertificateContext(cert) };
-        ok.then_some(sha1)
-    })();
-
-    unsafe {
-        CryptMsgClose(msg);
-        CertCloseStore(store, 0);
-    }
-    result
-}
-
 fn verify_peer(pipe: Handle) -> Result<(), FileError> {
     let mut pid: Dword = 0;
     if unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) } == FALSE || pid == 0 {
         return Err(FileError::PermissionDenied);
     }
-    let raw_proc = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    let proc_h = HandleGuard::valid(raw_proc).ok_or(FileError::PermissionDenied)?;
-    let mut self_sid = process_user_sid(unsafe { GetCurrentProcess() })?;
-    let mut peer_sid = process_user_sid(proc_h.raw())?;
-    if unsafe {
-        EqualSid(
-            self_sid.as_mut_ptr().cast::<c_void>(),
-            peer_sid.as_mut_ptr().cast::<c_void>(),
-        )
-    } == FALSE
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    let self_exe = std::env::current_exe().map_err(|_| FileError::PermissionDenied)?;
-    let peer_exe = query_process_path(proc_h.raw()).ok_or(FileError::PermissionDenied)?;
-    let expected = self_exe
-        .parent()
-        .ok_or(FileError::PermissionDenied)?
-        .join(HELPER_BINARY_NAME);
-    if !peer_exe
-        .to_string_lossy()
-        .eq_ignore_ascii_case(&expected.to_string_lossy())
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    if let Some(self_sha1) = embedded_leaf_sha1(&self_exe) {
-        let peer_sha1 = embedded_leaf_sha1(&peer_exe).ok_or(FileError::PermissionDenied)?;
-        if self_sha1 != peer_sha1 || !verify_authenticode(&peer_exe) {
-            return Err(FileError::PermissionDenied);
-        }
-    }
-    Ok(())
+    verify_peer_pid(pid, HELPER_BINARY_NAME)
 }
 
 fn wait_overlapped(
@@ -718,10 +313,19 @@ fn read_frame_ov(
 
 fn write_frame_ov(pipe: Handle, payload: &[u8], stop_event: Handle) -> Result<(), FileError> {
     let frame = encode_frame(payload)?;
+    let deadline = Instant::now() + Duration::from_millis(SEND_TIMEOUT_MS);
     let ev = HandleGuard::valid(unsafe { CreateEventW(ptr::null_mut(), 1, 0, ptr::null()) })
         .ok_or(FileError::Io)?;
     let mut offset = 0usize;
     while offset < frame.len() {
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(FileError::Io);
+        }
+        let remaining_ms = deadline
+            .duration_since(now)
+            .as_millis()
+            .clamp(1, Dword::MAX as u128) as Dword;
         let mut ov: Overlapped = unsafe { mem::zeroed() };
         ov.h_event = ev.raw();
         let mut written: Dword = 0;
@@ -737,7 +341,7 @@ fn write_frame_ov(pipe: Handle, payload: &[u8], stop_event: Handle) -> Result<()
         let transferred = if ok != FALSE {
             written
         } else if unsafe { GetLastError() } == ERROR_IO_PENDING {
-            wait_overlapped(pipe, &mut ov, SEND_TIMEOUT_MS as Dword, stop_event)?
+            wait_overlapped(pipe, &mut ov, remaining_ms, stop_event)?
         } else {
             return Err(FileError::Io);
         };
@@ -761,6 +365,8 @@ struct Connection {
     stop_event: HandleGuard,
     generation: u64,
     closed: AtomicBool,
+    events_lock: Mutex<usize>,
+    events_cv: Condvar,
     write_tx: Mutex<Option<mpsc::Sender<SendRequest>>>,
 }
 
@@ -782,6 +388,8 @@ impl Connection {
             stop_event,
             generation,
             closed: AtomicBool::new(false),
+            events_lock: Mutex::new(0),
+            events_cv: Condvar::new(),
             write_tx: Mutex::new(Some(tx)),
         });
         let w = Arc::clone(&conn);
@@ -812,6 +420,28 @@ impl Connection {
             }
             *self.write_tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
+        self.events_cv.notify_all();
+    }
+
+    fn acquire_event_slot(&self) -> bool {
+        let mut pending = self.events_lock.lock().unwrap_or_else(|e| e.into_inner());
+        while *pending >= MAX_PENDING_EVENTS && !self.closed.load(Ordering::Acquire) {
+            pending = self
+                .events_cv
+                .wait(pending)
+                .unwrap_or_else(|e| e.into_inner());
+        }
+        if self.closed.load(Ordering::Acquire) {
+            return false;
+        }
+        *pending += 1;
+        true
+    }
+
+    fn release_event_slot(&self) {
+        let mut pending = self.events_lock.lock().unwrap_or_else(|e| e.into_inner());
+        *pending = pending.saturating_sub(1);
+        self.events_cv.notify_all();
     }
 
     fn send(&self, bytes: Zeroizing<Vec<u8>>) -> Result<(), FileError> {
@@ -1056,13 +686,14 @@ fn serve_connection(conn: Arc<Connection>, inner: Arc<Mutex<Inner>>, on_event: E
                 let g = inner.lock().unwrap_or_else(|e| e.into_inner());
                 !conn.closed.load(Ordering::Acquire) && g.generation == conn.generation
             };
-            if !active {
+            if !active || !conn.acquire_event_slot() {
                 break;
             }
             on_event(LocalIpcEvent::Message {
                 connection_id: conn.id.clone(),
                 bytes,
             });
+            conn.release_event_slot();
         }
     }
     conn.stop_io();

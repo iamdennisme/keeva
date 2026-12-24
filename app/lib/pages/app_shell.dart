@@ -1,9 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
-import 'package:flutter/services.dart'
-    show MissingPluginException, PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
@@ -11,6 +8,7 @@ import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/menu.dart' show MenuItemActionView;
+import '../src/rust/api/passkey.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/session_views.dart';
@@ -52,52 +50,38 @@ class AppShell extends StatefulWidget {
 
 class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final AppShellCoordinator _coordinator;
-  late final StreamSubscription<void> _updates;
+  late final StreamSubscription<void> _accessUpdates;
+  StreamSubscription<void>? _autofillUpdates;
   late final StreamSubscription<EventView> _events;
   late final StreamSubscription<UiLaunchIntentView> _intents;
   GlobalKey<WorkspaceState> _workspaceKey = GlobalKey<WorkspaceState>();
   (String?, Key)? _workspaceIdentity;
   final _nativeMenu = GlobalKey<NativeMenuHostState>();
   final _touchGeneratorFocus = FocusNode();
-  late final PairingConfirmationPresenter _pairing;
-  late final WebTotpBindPresenter _bind;
-  late final WebPasskeyCreatePresenter _passkey;
+  PairingConfirmationPresenter? _pairing;
+  WebTotpBindPresenter? _bind;
+  WebPasskeyCreatePresenter? _passkey;
+  TargetPlatform? _browserAutofillPlatform;
   MaterialPageRoute<void>? _settingsRoute;
   GlobalKey<AppSettingsPageState>? _settingsPageKey;
   bool? _isCurrentRoute;
   bool _introPlayed = false;
   bool _reportedLifecycleVisibility = false;
 
+  @visibleForTesting
+  bool get hasBrowserPresenters =>
+      _pairing != null || _bind != null || _passkey != null;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _coordinator = AppShellCoordinator()..addListener(_onCoordinatorChanged);
-    _pairing = PairingConfirmationPresenter(
-      host: widget.host,
-      contextGetter: () => mounted ? context : null,
-      canPresent: () => canRequestClose,
-      readPending: () => autofillView().pairing,
-    );
-    _bind = WebTotpBindPresenter(
-      host: widget.host,
-      contextGetter: () => mounted ? context : null,
-      canPresent: () => canRequestClose,
-    );
-    _passkey = WebPasskeyCreatePresenter(
-      host: widget.host,
-      contextGetter: () => mounted ? context : null,
-      canPresent: () => canRequestClose,
-    );
-    _updates = widget.host.changes.listen((_) {
+    _accessUpdates = widget.host.accessChanges.listen((_) {
       if (!mounted) return;
       final lockedFromUnlocked = _coordinator.refreshAccess();
-      if (supportsBrowserAutofill(defaultTargetPlatform)) {
-        _pairing.refresh(autofillView().pairing);
-      }
-      _bind.schedule();
-      _passkey.schedule();
       if (lockedFromUnlocked) {
+        _introPlayed = true;
         _dismissLockedUi();
         _paintWhileHidden();
       }
@@ -105,17 +89,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
     _events = widget.host.events.listen(_onEvent);
     _intents = widget.host.intents.listen(_onLaunchIntent);
-    if (supportsBrowserAutofill(defaultTargetPlatform)) {
-      FocusManager.instance.addListener(_pairing.schedule);
-    }
-    FocusManager.instance.addListener(_bind.schedule);
-    FocusManager.instance.addListener(_passkey.schedule);
     _coordinator.refreshAccess();
-    if (supportsBrowserAutofill(defaultTargetPlatform)) {
-      _pairing.refresh(autofillView().pairing);
-    }
-    _bind.schedule();
-    _passkey.schedule();
     final initialIntent = widget.host.takeInitialIntent();
     final pendingNotices = widget.host.takePendingNotices();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -142,6 +116,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     switch (intent) {
       case UiLaunchIntentView.openGenerator:
         _coordinator.openGenerator();
+      case UiLaunchIntentView.openSettings:
+        unawaited(_settings());
       case UiLaunchIntentView.openMain:
         break;
     }
@@ -175,6 +151,73 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
+  void _syncBrowserAutofill(TargetPlatform platform) {
+    final supported = supportsBrowserAutofill(platform);
+    final wasSupported =
+        _browserAutofillPlatform != null &&
+        supportsBrowserAutofill(_browserAutofillPlatform!);
+    _browserAutofillPlatform = platform;
+    if (supported && !wasSupported) {
+      final pairing = PairingConfirmationPresenter(
+        host: widget.host,
+        contextGetter: () => mounted ? context : null,
+        canPresent: () => canRequestClose,
+        readPending: () => autofillView().pairing,
+      );
+      final bind = WebTotpBindPresenter(
+        host: widget.host,
+        contextGetter: () => mounted ? context : null,
+        canPresent: () => canRequestClose,
+      );
+      final passkey = WebPasskeyCreatePresenter(
+        host: widget.host,
+        contextGetter: () => mounted ? context : null,
+        canPresent: () => canRequestClose,
+      );
+      _pairing = pairing;
+      _bind = bind;
+      _passkey = passkey;
+      _autofillUpdates = widget.host.autofillChanges.listen((_) {
+        if (!mounted) return;
+        _pairing?.refresh(autofillView().pairing);
+        _bind?.refresh(WebTotpBindPresenter.defaultRead());
+        _passkey?.refresh(autofillWebPasskeyCreateView());
+      });
+      FocusManager.instance.addListener(pairing.schedule);
+      FocusManager.instance.addListener(bind.schedule);
+      FocusManager.instance.addListener(passkey.schedule);
+      pairing.refresh(autofillView().pairing);
+      bind.refresh(WebTotpBindPresenter.defaultRead());
+      passkey.refresh(autofillWebPasskeyCreateView());
+    } else if (!supported && _pairing != null) {
+      _disposeBrowserAutofill();
+    }
+  }
+
+  void _disposeBrowserAutofill() {
+    final pairing = _pairing;
+    final bind = _bind;
+    final passkey = _passkey;
+    final autofillUpdates = _autofillUpdates;
+    _pairing = null;
+    _bind = null;
+    _passkey = null;
+    _autofillUpdates = null;
+    if (pairing != null) {
+      FocusManager.instance.removeListener(pairing.schedule);
+      pairing.dispose();
+    }
+    if (bind != null) {
+      FocusManager.instance.removeListener(bind.schedule);
+      bind.dispose();
+    }
+    if (passkey != null) {
+      FocusManager.instance.removeListener(passkey.schedule);
+      passkey.dispose();
+    }
+    unawaited(autofillUpdates?.cancel());
+  }
+
   bool _isUnlockPageUnobstructed() {
     if (!mounted ||
         _coordinator.isUnlocked ||
@@ -185,7 +228,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return false;
     }
     if (ModalRoute.of(context)?.isCurrent != true) return false;
-    if (supportsBrowserAutofill(defaultTargetPlatform) &&
+    if (supportsBrowserAutofill(Theme.of(context).platform) &&
         autofillView().pairing != null) {
       return false;
     }
@@ -201,15 +244,16 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncBrowserAutofill(Theme.of(context).platform);
     final isCurrent = ModalRoute.isCurrentOf(context) == true;
     if (_isCurrentRoute != isCurrent) {
       final wasCurrent = _isCurrentRoute;
       _isCurrentRoute = isCurrent;
       if (wasCurrent != null) {
         if (isCurrent) {
-          _pairing.schedule();
-          _bind.schedule();
-          _passkey.schedule();
+          _pairing?.schedule();
+          _bind?.schedule();
+          _passkey?.schedule();
         }
         _nativeMenu.currentState?.queueRefresh();
       }
@@ -229,12 +273,29 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool get _composing =>
       _coordinator.isComposing(_activeWorkspace, focusedEditField);
 
-  NativeMenuContext _menuContext() =>
-      _coordinator.buildMenuContext(_activeWorkspace, isComposing: _composing);
+  NativeMenuContext _menuContext() {
+    final settings = _currentSettingsPage;
+    if (settings != null && settings.mounted) {
+      return NativeMenuContext(
+        window: 'settings',
+        modal: settings.isModal,
+        busy:
+            settings.isBusy ||
+            _activeWorkspace?.isMenuBusy == true ||
+            _coordinator.creatingBusy,
+        unsubmitted: hasUnsubmittedInput,
+        session: _activeWorkspace?.activeSession,
+      );
+    }
+    return _coordinator.buildMenuContext(
+      _activeWorkspace,
+      isComposing: _composing,
+    );
+  }
 
   bool get canRequestClose {
     final settings = _currentSettingsPage;
-    if (settings != null) {
+    if (settings != null && settings.mounted) {
       return mounted &&
           settings.canRequestClose &&
           _activeWorkspace?.isMenuBusy != true &&
@@ -253,9 +314,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _queueMenuItems() {
     _nativeMenu.currentState?.queueRefresh();
-    _pairing.schedule();
-    _bind.schedule();
-    _passkey.schedule();
+    _pairing?.schedule();
+    _bind?.schedule();
+    _passkey?.schedule();
   }
 
   Future<void> _onMenuCommand(MenuItemActionView command) async {
@@ -273,7 +334,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       case MenuItemActionView.importVault || MenuItemActionView.exportVault:
         await _settings('vault-transfer');
       case MenuItemActionView.closeWindow:
-        await widget.platform.closeWindow();
+        if (_currentSettingsPage case final settings?) {
+          await settings.leaveRoute();
+        } else {
+          await widget.platform.closeWindow();
+        }
       case MenuItemActionView.newVault:
         _coordinator.openCreate();
       case MenuItemActionView.openVault:
@@ -390,33 +455,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _settings([String? argument]) async {
-    final targetPlatform = Theme.of(context).platform;
-    if (usesSeparateSettingsWindow(targetPlatform)) {
-      final ui = KUi.of(context);
-      try {
-        await widget.platform.openWindow(
-          'settingsMain',
-          'settings',
-          title: '设置',
-          argument: argument,
-          initialWidth: KWindow.settingsWidth,
-          initialHeight: KWindow.settingsHeight,
-          minWidth: KWindow.settingsMinWidth,
-          minHeight: KWindow.settingsMinHeight,
-          backgroundArgb: ui.colors.surface.toARGB32(),
-        );
-      } on MissingPluginException {
-        if (mounted) {
-          KStatusToast.show(context, '当前系统暂不支持设置窗口', tone: KToastTone.error);
-        }
-      } on PlatformException {
-        if (mounted) {
-          KStatusToast.show(context, '无法打开设置窗口', tone: KToastTone.error);
-        }
-      }
+    if (_settingsRoute != null) {
+      _settingsPageKey?.currentState?.openArgument(argument);
       return;
     }
-    if (_settingsRoute != null || ModalRoute.of(context)?.isCurrent != true) {
+    if (ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     final pageKey = GlobalKey<AppSettingsPageState>();
@@ -478,14 +521,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         removeRouteSafely(settingsRoute);
       });
     }
-    FocusManager.instance.removeListener(_pairing.schedule);
-    FocusManager.instance.removeListener(_bind.schedule);
-    FocusManager.instance.removeListener(_passkey.schedule);
-    _pairing.dispose();
-    _bind.dispose();
-    _passkey.dispose();
+    _disposeBrowserAutofill();
     _touchGeneratorFocus.dispose();
-    _updates.cancel();
+    _accessUpdates.cancel();
     _events.cancel();
     _intents.cancel();
     _coordinator.removeListener(_onCoordinatorChanged);
@@ -495,6 +533,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Widget _buildBodyPage(KUi ui, AccessView view) {
     if (_coordinator.isUnlocked) {
+      _introPlayed = true;
       final identity = (view.target?.id, _coordinator.unlockFormKey);
       if (identity != _workspaceIdentity) {
         _workspaceIdentity = identity;
@@ -521,9 +560,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onSubmit: _runCreate,
         onCancel: _coordinator.cancelCreate,
       );
-    }
-    if (!_introPlayed && _coordinator.isUnlocked) {
-      _introPlayed = true;
     }
     return UnlockPage(
       key: _coordinator.unlockFormKey,

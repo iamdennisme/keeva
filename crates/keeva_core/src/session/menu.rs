@@ -518,7 +518,7 @@ impl Core {
                     reply: Reply::default(),
                 };
             }
-            let publishes_status = matches!(key.as_str(), "main" | "background");
+            let publishes_status = matches!(key.as_str(), "main" | "settings" | "background");
             let projection = Projection::new(s, &context);
             let refs = s.menus.entry(key).or_insert_with(|| Binding {
                 context: context.clone(),

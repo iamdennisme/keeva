@@ -198,6 +198,59 @@ class CheckArchTest(unittest.TestCase):
         )
         self.assertEqual(len(check_arch.check_source('crates/keeva_core/src/lib.rs', bad_core)), 3)
 
+        bad_core_extra_cfg = (
+            '#[cfg(target_family = "unix")]\nfn a() {}\n'
+            '#[cfg(target_env = "gnu")]\nfn b() {}\n'
+            '#[cfg(target_pointer_width = "64")]\nfn c() {}\n'
+            '#[cfg(target_vendor = "apple")]\nfn d() {}\n'
+            '#[cfg(target_endian = "little")]\nfn e() {}\n'
+        )
+        self.assertEqual(len(check_arch.check_source('crates/keeva_core/src/lib.rs', bad_core_extra_cfg)), 5)
+
+        bad_prod_io_and_os = (
+            'use std::fs;\n'
+            'use std::{path::Path, fs::File};\n'
+            'pub fn r() { let _ = std::fs::read("x"); }\n'
+            'pub fn s1() { let _ = std::os::unix::ffi::OsStrExt; }\n'
+            'pub fn s2() { let _ = std::env::var("X"); }\n'
+            'pub fn s3() { let _ = std::process::Command::new("x"); }\n'
+            'pub fn s4() { let _ = std::net::TcpStream::connect("127.0.0.1:1"); }\n'
+            '#[cfg(unix)]\nfn u() {}\n'
+            '#[cfg(windows)]\nfn w() {}\n'
+            '#[cfg_attr(unix, allow(dead_code))]\nfn ua() {}\n'
+            '#[cfg_attr(windows, allow(dead_code))]\nfn wa() {}\n'
+            'pub fn join_ok(p: &std::path::Path) -> std::path::PathBuf { p.join("a") }\n'
+        )
+        prod_problems = check_arch.check_source('crates/keeva_core/src/session/helper.rs', bad_prod_io_and_os)
+        self.assertEqual(len(prod_problems), 11, prod_problems)
+        self.assertTrue(any('std::fs' in p for p in prod_problems), prod_problems)
+        self.assertTrue(any('std::os / std::env / std::process / std::net' in p for p in prod_problems), prod_problems)
+        self.assertTrue(any('unix/windows' in p for p in prod_problems), prod_problems)
+
+        # Narrow allowlist for std::process::id() only in remote/cache.rs; Command still fails.
+        self.assertEqual(
+            check_arch.check_source('crates/keeva_core/src/remote/cache.rs', 'pub fn f() { let _ = std::process::id(); }\n'),
+            [],
+        )
+        self.assertEqual(
+            len(check_arch.check_source('crates/keeva_core/src/remote/cache.rs', 'pub fn f() { let _ = std::process::Command::new("x"); }\n')),
+            1,
+        )
+        self.assertEqual(
+            len(check_arch.check_source('crates/keeva_core/src/other.rs', 'pub fn f() { let _ = std::process::id(); }\n')),
+            1,
+        )
+
+        # Allowed in #[cfg(test)] blocks, tests.rs, /tests/ paths, and std::path helpers.
+        test_guarded = '#[cfg(test)]\nmod tests {\n' + bad_prod_io_and_os + '}\n'
+        self.assertEqual(check_arch.check_source('crates/keeva_core/src/session/helper.rs', test_guarded), [])
+        self.assertEqual(check_arch.check_source('crates/keeva_core/src/session/tests.rs', bad_prod_io_and_os), [])
+        self.assertEqual(check_arch.check_source('crates/keeva_core/src/session/tests/mod.rs', bad_prod_io_and_os), [])
+        self.assertEqual(
+            check_arch.check_source('crates/keeva_core/src/paths.rs', 'use std::path::{Path, PathBuf};\n'),
+            [],
+        )
+
         bad_core_toml = (
             '[dependencies]\n'
             'keeva_facade = { path = "../keeva_facade" }\n'
@@ -225,22 +278,80 @@ class CheckArchTest(unittest.TestCase):
             'ureq.workspace = true\n'
             '[dependencies.rustls]\n'
             'workspace = true\n'
+            'keepass = { path = "../../vendor/keepass" }\n'
         )
-        self.assertEqual(len(check_arch.check_source('crates/keeva_platform/Cargo.toml', bad_plat_toml)), 3)
+        self.assertEqual(len(check_arch.check_source('crates/keeva_platform/Cargo.toml', bad_plat_toml)), 4)
+
+    def test_app_lib_dart_io_ffi_and_channel_boundaries(self):
+        self.assertEqual(
+            check_arch.check_source('app/lib/main.dart', "import 'dart:io' show Platform;\n"),
+            [],
+        )
+        main_bad = (
+            "import 'dart:ffi' as ffi;\n"
+            "final ch = MethodChannel('keeva/bad');\n"
+            "final ev = EventChannel('keeva/ev');\n"
+            "final bm = BasicMessageChannel('keeva/bm', StringCodec());\n"
+        )
+        self.assertEqual(len(check_arch.check_source('app/lib/main.dart', main_bad)), 4)
+
+        all_bad = "import 'dart:io';\n" + main_bad
+        for rel in (
+            'app/lib/host/effect_host.dart',
+            'app/lib/theme/app_theme.dart',
+            'app/lib/platform/other_bridge.dart',
+        ):
+            with self.subTest(rel=rel):
+                problems = check_arch.check_source(rel, all_bad)
+                self.assertEqual(len(problems), 5, problems)
+
+        for allowed in (
+            'app/lib/platform/platform_channel.dart',
+            'app/lib/platform/android_fill_bridge.dart',
+        ):
+            with self.subTest(allowed=allowed):
+                channel_ok = (
+                    "final ch = MethodChannel('keeva/ui');\n"
+                    "final ev = EventChannel('keeva/ui/events');\n"
+                    "final bm = BasicMessageChannel('keeva/msg', StringCodec());\n"
+                )
+                self.assertEqual(check_arch.check_source(allowed, channel_ok), [])
+                io_ffi_bad = "import 'dart:io';\nimport 'dart:ffi';\n"
+                self.assertEqual(len(check_arch.check_source(allowed, io_ffi_bad)), 2)
+
+        self.assertEqual(check_arch.check_source('app/lib/src/rust/frb_generated.io.dart', all_bad), [])
 
     def test_native_http_clients_and_chrome_console_forbidden(self):
         swift_bad = 'let s = URLSession.shared\n// URLSession in comment\n'
-        swift_problems = check_arch.check_source('app/macos/Runner/Net.swift', swift_bad)
-        self.assertEqual(len(swift_problems), 1)
-        self.assertIn('keeva_facade', swift_problems[0])
+        for mac_path in (
+            'app/macos/Runner/Net.swift',
+            'app/macos/Helper/Net.swift',
+            'app/macos/Runner/Net.m',
+            'app/macos/Runner/Net.mm',
+        ):
+            with self.subTest(mac_path=mac_path):
+                swift_problems = check_arch.check_source(mac_path, swift_bad)
+                self.assertEqual(len(swift_problems), 1, swift_problems)
+                self.assertIn('keeva_facade', swift_problems[0])
+        self.assertEqual(check_arch.check_source('app/macos/Shared/Net.swift', swift_bad), [])
 
         kt_bad = (
             'import okhttp3.OkHttpClient\n'
             'import java.net.HttpURLConnection\n'
+            'import java.net.http.HttpClient\n'
+            'import io.ktor.client.HttpClient\n'
+            'import com.android.volley.toolbox.Volley\n'
             'val c = OkHttpClient()\n'
+            'val conn = url.openConnection()\n'
         )
-        kt_problems = check_arch.check_source('app/android/app/src/main/kotlin/tech/taicheng/keeva/Net.kt', kt_bad)
-        self.assertEqual(len(kt_problems), 3)
+        for android_path in (
+            'app/android/app/src/main/kotlin/tech/taicheng/keeva/Net.kt',
+            'app/android/app/src/main/java/tech/taicheng/keeva/Net.java',
+        ):
+            with self.subTest(android_path=android_path):
+                android_problems = check_arch.check_source(android_path, kt_bad)
+                self.assertEqual(len(android_problems), 7, android_problems)
+        self.assertIn('app/android/app/src/main/java/', check_arch.ARCH_PATHS)
 
         js_bad = 'console.log("secret");\nconsole.error(err);\n// console.warn("ok")\n'
         self.assertEqual(len(check_arch.check_source('extensions/chrome/background.js', js_bad)), 2)
@@ -279,7 +390,25 @@ class CheckArchTest(unittest.TestCase):
 
         dart_bad = "test('x', () {}, skip: true);\n"
         self.assertEqual(len(check_arch.check_source('app/test/foo_test.dart', dart_bad)), 1)
+        self.assertEqual(len(check_arch.check_source('app/test_shots/foo_shots_test.dart', dart_bad)), 1)
+        self.assertEqual(check_arch.count_test_skips('app/test_shots/foo_shots_test.dart', dart_bad), 1)
+        self.assertIn('app/test_shots/', check_arch.ARCH_PATHS)
+        self.assertTrue(any('app/test_shots/' in p.relative_to(ROOT).as_posix() for p in check_arch.code_targets(ROOT)))
         self.assertEqual(len(check_arch.check_source('app/integration_test/foo_test.dart', dart_bad)), 1)
+        self.assertEqual(
+            len(check_arch.check_source(
+                'app/integration_test/android_host_test.dart',
+                "testWidgets('x', (t) async {}, skip: !Platform.isAndroid || true);\n",
+            )),
+            1,
+        )
+        self.assertEqual(
+            len(check_arch.check_source(
+                'app/integration_test/android_host_test.dart',
+                "testWidgets('x', (t) async {}, skip: !Platform.isIOS);\n",
+            )),
+            1,
+        )
         self.assertEqual(
             check_arch.check_source(
                 'app/integration_test/android_host_test.dart',
@@ -313,6 +442,16 @@ class CheckArchTest(unittest.TestCase):
                 'crates/keeva_platform/src/lib.rs',
                 'pub const CAPABILITIES: &[&str] = &["readFile", "openURL"];\nconst UNRELATED: &str = "leakedLiteral";\n',
             )
+            _write(
+                tmp,
+                'crates/keeva_facade/include/keeva_host.h',
+                (
+                    'typedef struct KeevaPlatformVTable {\n'
+                    '  void (*read_file)(void *user_data, uint64_t op_id);\n'
+                    '  void (*open_url)(void *user_data, uint64_t op_id);\n'
+                    '} KeevaPlatformVTable;\n'
+                ),
+            )
             _write(tmp, 'crates/keeva_platform/tests/contract.rs', 'const EXTRA: &str = "extraCap";\n')
             _write(tmp, 'docs/architecture.md', 'Capabilities: readFile, openURL\n')
             _write(
@@ -320,7 +459,7 @@ class CheckArchTest(unittest.TestCase):
                 'app/lib/platform/platform_channel.dart',
                 (
                     "// _methods.invokeMethod('ignoredMethod');\n"
-                    "await _methods.invokeMethod<void>('openWindow');\n"
+                    "await _methods.invokeMethod<void>('closeWindow');\n"
                     "await _methods.invokeMapMethod<String, Object?>('windowInsets');\n"
                 ),
             )
@@ -351,6 +490,39 @@ class CheckArchTest(unittest.TestCase):
             self.assertIn('extraCap', inv_problems[1])
             self.assertIn('leakedLiteral', inv_problems[2])
             self.assertIn('rogueFillMethod', inv_problems[3])
+
+            # Missing vtable callback (including acronym openURL -> open_url) fails inventory.
+            _write(
+                tmp,
+                'app/lib/platform/platform_channel.dart',
+                "await _methods.invokeMethod<void>('closeWindow');\n",
+            )
+            _write(
+                tmp,
+                'app/lib/platform/android_fill_bridge.dart',
+                "await _channel.invokeMethod<bool>('openSystemFillSettings');\n",
+            )
+            _write(
+                tmp,
+                'crates/keeva_facade/include/keeva_host.h',
+                'typedef struct KeevaPlatformVTable {\n  void (*read_file)(void *user_data);\n} KeevaPlatformVTable;\n',
+            )
+            missing_cb = check_arch.check_inventory(tmp)
+            self.assertEqual(len(missing_cb), 1, missing_cb)
+            self.assertIn('openURL', missing_cb[0])
+            self.assertIn('open_url', missing_cb[0])
+
+            # Missing struct definition in keeva_host.h fails inventory.
+            _write(tmp, 'crates/keeva_facade/include/keeva_host.h', '// empty header\n')
+            missing_struct = check_arch.check_inventory(tmp)
+            self.assertEqual(len(missing_struct), 1, missing_struct)
+            self.assertIn('KeevaPlatformVTable', missing_struct[0])
+
+            # Missing keeva_host.h with non-empty CAPABILITIES fails inventory.
+            (tmp / 'crates/keeva_facade/include/keeva_host.h').unlink()
+            missing_header = check_arch.check_inventory(tmp)
+            self.assertEqual(len(missing_header), 1, missing_header)
+            self.assertIn('keeva_host.h', missing_header[0])
 
         self.assertEqual(check_arch.check_inventory(ROOT), [])
 
@@ -446,12 +618,17 @@ class CheckArchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td).resolve()
             _write(tmp, 'crates/keeva_platform/src/lib.rs', 'pub const CAPABILITIES: &[&str] = &["readFile"];\n')
-            _write(tmp, 'app/lib/platform/platform_channel.dart', "await channel.invokeMethod<void>('openWindow');\n")
+            _write(
+                tmp,
+                'crates/keeva_facade/include/keeva_host.h',
+                'typedef struct KeevaPlatformVTable {\n  void (*read_file)(void *user_data);\n} KeevaPlatformVTable;\n',
+            )
+            _write(tmp, 'app/lib/platform/platform_channel.dart', "await channel.invokeMethod<void>('closeWindow');\n")
             self.assertEqual(check_arch.check_inventory(tmp), [])
             self.assertEqual(check_arch.check_docs(tmp), [])
 
     def test_production_crates_cannot_add_feature_sections(self):
-        for crate in ('keeva_core', 'keeva_platform', 'keeva_facade'):
+        for crate in ('keeva_core', 'keeva_platform', 'keeva_facade', 'keeva_native_host'):
             with self.subTest(crate=crate):
                 problems = check_arch.check_source(f'crates/{crate}/Cargo.toml', '[features]\ntest-mode = []\n')
                 self.assertEqual(len(problems), 1, problems)
@@ -543,8 +720,10 @@ class CheckArchTest(unittest.TestCase):
             '}\n'
         )
         bad_problems = check_arch.check_source('app/test/bad_semantics_test.dart', bad_code)
+        shot_bad_problems = check_arch.check_source('app/test_shots/bad_semantics_shots_test.dart', bad_code)
         good_problems = check_arch.check_source('app/test/good_semantics_test.dart', good_code)
         self.assertEqual(len(bad_problems), 2)
+        self.assertEqual(len(shot_bad_problems), 2)
         self.assertTrue(any('semantics' in p and 'finally' in p for p in bad_problems))
         self.assertTrue(any('handle' in p and 'finally' in p for p in bad_problems))
         self.assertEqual(good_problems, [])
@@ -586,6 +765,208 @@ class CheckArchTest(unittest.TestCase):
             self.assertIn('不同步', bad_out.getvalue())
 
         self.assertEqual(check_arch.check_vendor_patch(ROOT), [])
+
+    def test_f11_legacy_markers_and_dual_window_symbols_rejected(self):
+        markers = (
+            'const M = "KMS1";\n'
+            'const N = "KLS1";\n'
+            'const P = "KLENV001";\n'
+            'const Q = "KLSS";\n'
+            'struct SecureStoreEnvelope {}\n'
+        )
+        for rel in (
+            'crates/keeva_facade/src/store.rs',
+            'app/lib/host/store.dart',
+            'app/macos/Runner/SecureStore.swift',
+            'app/windows/runner/store.cpp',
+            'app/linux/runner/store.cc',
+            'app/android/app/src/main/kotlin/tech/taicheng/keeva/Store.kt',
+        ):
+            with self.subTest(rel=rel):
+                probs = check_arch.check_source(rel, markers)
+                self.assertEqual(len(probs), 5, probs)
+                self.assertTrue(all('SecureStore' in p for p in probs), probs)
+
+        # Allowed in comments and test files / #[cfg(test)].
+        self.assertEqual(
+            check_arch.check_source('crates/keeva_facade/src/store.rs', '// KMS1 KLS1 KLENV001 KLSS SecureStoreEnvelope\n'),
+            [],
+        )
+        self.assertEqual(
+            check_arch.check_source('crates/keeva_facade/src/store.rs', '#[cfg(test)]\nmod t { const M: &str = "KMS1"; }\n'),
+            [],
+        )
+        self.assertEqual(check_arch.check_source('app/macos/RunnerTests/SecureStoreTests.swift', markers), [])
+
+        dual_window = (
+            'class SecondaryFlutterWindow {}\n'
+            'var h = HeldSecondaryWindows();\n'
+            'void settingsMain() {}\n'
+            'openSettingsWindow();\n'
+            'closeSecondaryWindows();\n'
+            'let s = CloseScope::SecondaryWindow;\n'
+            'let args = windowArguments;\n'
+        )
+        dual_probs = check_arch.check_source('app/macos/Runner/AppDelegate.swift', dual_window)
+        self.assertEqual(len(dual_probs), 7, dual_probs)
+        self.assertEqual(
+            check_arch.check_source('app/macos/RunnerTests/PlatformChannelHandlersTests.swift', 'let x = "closeSecondaryWindows"\n'),
+            [],
+        )
+
+    def test_f11_chrome_barcode_observer_and_classifier_gates(self):
+        bad_chrome = (
+            'const d = new BarcodeDetector();\n'
+            "new MutationObserver(() => {}).observe(doc, { attributeFilter: ['style', \"class\", 'id'] });\n"
+            'const re = /passwd|one-time-code/i;\n'
+            "const LOGIN_KEYWORDS = ['pass', 'user'];\n"
+        )
+        probs = check_arch.check_source('extensions/chrome/content.js', bad_chrome)
+        self.assertEqual(len(probs), 5, probs)
+        self.assertTrue(any('BarcodeDetector' in p for p in probs), probs)
+        self.assertTrue(any('style 或 class' in p for p in probs), probs)
+        self.assertTrue(any('分类正则' in p for p in probs), probs)
+        self.assertEqual(check_arch.check_source('extensions/chrome/test/content.test.mjs', bad_chrome), [])
+
+    def test_f11_ios_platform_ban_and_page_and_test_allowlists(self):
+        for rel in (
+            'app/lib/pages/foo.dart',
+            'app/test/foo_test.dart',
+            'app/test_shots/foo_shots_test.dart',
+            'app/integration_test/foo_test.dart',
+        ):
+            with self.subTest(rel=rel):
+                probs = check_arch.check_source(rel, 'final x = TargetPlatform.iOS;\n')
+                self.assertEqual(len(probs), 1, probs)
+                self.assertIn('TargetPlatform.iOS', probs[0])
+
+        self.assertNotIn('workspace_attachment_preview.dart', check_arch.PAGE_PORTS)
+        self.assertEqual(
+            len(check_arch.check_source('app/lib/pages/workspace_attachment_preview.dart', "import '../platform/platform_channel.dart';\n")),
+            1,
+        )
+        self.assertEqual(
+            len(check_arch.check_source('app/lib/pages/random_page.dart', 'final sub = host.events.listen((_) {});\n')),
+            1,
+        )
+        self.assertEqual(
+            check_arch.check_source('app/lib/pages/app_shell.dart', 'final sub = host.events.listen((_) {});\n'),
+            [],
+        )
+        self.assertEqual(
+            len(check_arch.check_source('app/test/new_fake_test.dart', 'class _Mock implements RustLibApi {}\n')),
+            1,
+        )
+        self.assertEqual(
+            check_arch.check_source('app/test/app_settings_test.dart', 'class _FakeApi implements RustLibApi {}\n'),
+            [],
+        )
+
+    def test_f11_python_skip_gate(self):
+        bad_py = (
+            '@unittest.skip("later")\n'
+            'def test_a(self): pass\n'
+            '@unittest.skipIf(True, "no")\n'
+            'def test_b(self): pass\n'
+            'def test_c(self):\n'
+            '    self.skipTest("nope")\n'
+        )
+        probs = check_arch.check_source('tools/tests/test_check_fake.py', bad_py)
+        self.assertEqual(len(probs), 3, probs)
+        self.assertEqual(check_arch.check_source('tools/tests/test_check_fake.py', '# self.skipTest("comment")\n'), [])
+        self.assertEqual(
+            check_arch.check_source(
+                'tools/tests/test_check_macos_installer.py',
+                "@unittest.skipUnless(sys.platform == 'darwin', 'macOS installer tests require macOS')\nclass T: pass\n",
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(check_arch.check_source(
+                'tools/tests/test_check_macos_installer.py',
+                '@unittest.skip("planted")\ndef test_x(self): pass\n',
+            )),
+            1,
+        )
+
+    def test_f11_frb_zero_caller_and_sync_allowlist_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            _write(
+                tmp,
+                'crates/keeva_facade/src/api/demo.rs',
+                (
+                    '#[flutter_rust_bridge::frb(sync)]\n'
+                    'pub fn access_view() {}\n'
+                    '#[frb(sync)]\n'
+                    'pub fn sneaky_new_sync() {}\n'
+                    '#[frb]\n'
+                    'pub fn dead_export() {}\n'
+                ),
+            )
+            _write(tmp, 'app/lib/main.dart', 'void run() { accessView(); sneakyNewSync(); }\n')
+            probs = check_arch.check_frb_api(tmp)
+            self.assertEqual(len(probs), 2, probs)
+            self.assertTrue(any('sneaky_new_sync' in p and 'FRB_SYNC_ALLOWLIST' in p for p in probs), probs)
+            self.assertTrue(any('dead_export' in p and 'deadExport' in p for p in probs), probs)
+
+        self.assertEqual(check_arch.check_frb_api(ROOT), [])
+
+    def test_f11_c_abi_bidirectional_parity_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            _write(
+                tmp,
+                'crates/keeva_facade/include/keeva_host.h',
+                (
+                    '#define KEEVA_OP_OK 0\n'
+                    '#define KEEVA_OP_ERR_NOT_FOUND 1\n'
+                    'typedef struct KeevaPlatformVTable {\n'
+                    '  uint32_t abi_version;\n'
+                    '  void *user_data;\n'
+                    '  void (*read_file)(void *user_data);\n'
+                    '} KeevaPlatformVTable;\n'
+                    'void keeva_host_init(void);\n'
+                    'void keeva_host_only_hdr(void);\n'
+                ),
+            )
+            _write(
+                tmp,
+                'crates/keeva_facade/src/c_api.rs',
+                (
+                    'const OP_OK: u32 = 0;\n'
+                    'const OP_ERR_NOT_FOUND: u32 = 99;\n'
+                    'pub struct KeevaPlatformVTable {\n'
+                    '    pub abi_version: u32,\n'
+                    '    pub user_data: *mut c_void,\n'
+                    '    pub extra_field: Option<extern "C" fn()>,\n'
+                    '}\n'
+                    'pub extern "C" fn keeva_host_init() {}\n'
+                    'pub extern "C" fn keeva_host_only_rust() {}\n'
+                ),
+            )
+            probs = check_arch.check_c_abi_parity(tmp)
+            self.assertTrue(any('KeevaPlatformVTable' in p and 'read_file' in p and 'extra_field' in p for p in probs), probs)
+            self.assertTrue(any('keeva_host_only_hdr' in p for p in probs), probs)
+            self.assertTrue(any('keeva_host_only_rust' in p for p in probs), probs)
+            self.assertTrue(any('KEEVA_OP_ERR_NOT_FOUND' in p and '99' in p for p in probs), probs)
+
+        self.assertEqual(check_arch.check_c_abi_parity(ROOT), [])
+
+    def test_f11_orphan_rust_files_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            _write(tmp, 'crates/demo/src/lib.rs', 'mod wired;\n#[path = "nested/custom.rs"]\nmod custom;\n')
+            _write(tmp, 'crates/demo/src/wired.rs', 'mod sub;\n')
+            _write(tmp, 'crates/demo/src/wired/sub.rs', '')
+            _write(tmp, 'crates/demo/src/nested/custom.rs', '')
+            _write(tmp, 'crates/demo/src/bin/tool.rs', 'fn main() {}\n')
+            _write(tmp, 'crates/demo/src/orphan.rs', 'pub fn unused() {}\n')
+            probs = check_arch.check_orphan_rust_files(tmp)
+            self.assertEqual(len(probs), 1, probs)
+            self.assertIn('crates/demo/src/orphan.rs', probs[0])
+
+        self.assertEqual(check_arch.check_orphan_rust_files(ROOT), [])
 
 
 class HooksConfigAndSessionStartTest(unittest.TestCase):
@@ -966,6 +1347,7 @@ class PostToolUseHookTest(unittest.TestCase):
     def test_timeout_and_routing_for_tokens_docs_and_self_tests(self):
         self.assertEqual(post_tool_use.CHECK_TIMEOUT, 5)
         self.assertEqual(post_tool_use.SELF_TEST_TIMEOUT, 20)
+        self.assertNotIn('app/macos/Runner/SettingsWindowTokens.g.swift', post_tool_use.TOKEN_FILES)
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td).resolve()
             token_out = _write(tmp, 'extensions/chrome/ui_assets.g.js', '')
@@ -1123,13 +1505,14 @@ class LinuxArchRulesTest(unittest.TestCase):
     def test_rejects_direct_network_calls_in_linux_native_code(self):
         raw = (
             '#include <curl/curl.h>\n'
-            'void f() { curl_easy_init(); SoupSession* s = soup_session_new(); }\n'
+            'void f() { curl_easy_init(); curl_slist_append(nullptr, "x"); SoupSession* s = soup_session_new(); }\n'
+            'void g() { GSocketClient* c = g_socket_client_new(); auto* a = g_network_address_new("a", 80); }\n'
         )
         problems = check_arch.check_source('app/linux/runner/sample.cc', raw)
-        self.assertGreaterEqual(len(problems), 3, problems)
+        self.assertGreaterEqual(len(problems), 6, problems)
         self.assertTrue(all('keeva_facade' in p for p in problems), problems)
 
-        clean = '// curl_easy_init()\nconst char* s = "libsoup/";\n'
+        clean = '#include <gio/gio.h>\n// curl_easy_init()\nconst char* s = "libsoup/";\n'
         self.assertEqual(check_arch.check_source('app/linux/runner/sample.cc', clean), [])
 
     def test_rejects_gtest_skip_in_linux_tests(self):

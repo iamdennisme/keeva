@@ -162,6 +162,21 @@ enum Phase {
 }
 
 impl PendingTotpSetup {
+    #[cfg(test)]
+    pub(super) fn for_test_reading(state: &mut State, token: Token, reference: String) -> Self {
+        Self {
+            id: state.token(),
+            token,
+            epoch: state.epoch,
+            snapshot: state.unlocked.as_ref().unwrap().snapshot,
+            target: SetupTarget::NewEntry {
+                session: state.unlocked.as_ref().unwrap().workspace.clone(),
+            },
+            source: TotpSetupSource::PickImage,
+            phase: Phase::ReadingFile { reference },
+        }
+    }
+
     pub(super) fn has_reading_reference(&self) -> bool {
         matches!(self.phase, Phase::ReadingFile { .. })
     }
@@ -478,14 +493,21 @@ impl Core {
             form.set_value(keepass::db::fields::TITLE, Zeroizing::new(title))?;
             form.set_value(keepass::db::fields::USERNAME, Zeroizing::new(username))?;
             form.set_totp_uri(uri, &mut totp_edit)?;
-            let initial_form = blank.fingerprint(
+            let blank_pair_bytes = super::pair_len(
+                &blank,
                 &super::TotpEdit::Unchanged,
                 &super::PasskeyEdit::Unchanged,
             )?;
+            let initial = super::Snapshot {
+                form: super::Shared::new(blank),
+                totp: super::Shared::new(super::TotpEdit::Unchanged),
+                passkey: super::Shared::new(super::PasskeyEdit::Unchanged),
+                pair_bytes: blank_pair_bytes,
+            };
             let pair_bytes =
                 super::pair_len(&form, &totp_edit, &super::PasskeyEdit::Unchanged)?;
             let mut payload = super::Payload {
-                initial_form,
+                initial,
                 form,
                 totp: totp_edit,
                 passkey: super::PasskeyEdit::Unchanged,

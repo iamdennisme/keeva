@@ -16,6 +16,7 @@ import 'workspace_save.dart';
 import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
 
+// These functions are ignored because they are not marked as `pub`: `sync_appearance_side_effects`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// 评估新主密码强度（新建库强度条）。不保存密码。
@@ -58,10 +59,6 @@ Future<bool> setLockOnScreenSleep({required bool enabled}) =>
 
 Future<bool> setClipboardTimeout({required ClipboardTimeoutView timeout}) =>
     RustLib.instance.api.crateApiVaultSetClipboardTimeout(timeout: timeout);
-
-/// 重新安排超时设置变更后的唤醒期限。
-CommandResultView rescheduleSettingsTimers() =>
-    RustLib.instance.api.crateApiVaultRescheduleSettingsTimers();
 
 enum AppearanceModeView { system, light, dark }
 

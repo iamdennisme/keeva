@@ -245,6 +245,7 @@ void main() {
             passkeyConfirmCreateFn: (_, _) => CommandResultView(
               stateSeq: BigInt.zero,
               changed: false,
+              domains: const [],
               events: [
                 EventView.save(
                   event: SaveEventView.failed(
@@ -295,6 +296,7 @@ void main() {
             passkeyConfirmCreateFn: (_, _) => CommandResultView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: UiDomainView.values,
               events: [
                 EventView.save(
                   event: SaveEventView.passkeyCreated(
@@ -317,6 +319,80 @@ void main() {
 
       expect(bridge.completeCreateCalls, ['sess-1']);
       expect(find.byKey(const Key('passkey-create-error')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AutofillFlowPage passkey_assert requires confirmation when candidate requests it and completes after accept',
+    (tester) async {
+      final host = EffectHost(
+        const _NoopPlatform(),
+        observeSystemEvents: false,
+      );
+      addTearDown(host.dispose);
+      final bridge = _RecordingBridge();
+
+      await tester.pumpWidget(
+        _wrap(
+          AutofillFlowPage(
+            host: host,
+            bridge: bridge,
+            request: const PendingSystemFillRequest(
+              mode: 'passkey_assert',
+              appId: 'com.synthetic.app',
+              rawCallingOrigin: 'android:apk-key-hash:synthetic',
+              requestJson: '{}',
+            ),
+            clock: () => BigInt.from(1000),
+            passkeyQueryAssertFn: (_, _) =>
+                const PasskeyAssertQueryResultView.candidates(
+                  rpId: 'example.invalid',
+                  originLabel: 'android:apk-key-hash:synthetic',
+                  appId: 'com.synthetic.app',
+                  originVerifiedByBrowser: false,
+                  items: [
+                    PasskeyAssertCandidateView(
+                      token: 'tok-confirm',
+                      entryTitle: 'Example Login',
+                      rpId: 'example.invalid',
+                      username: 'alice@example.invalid',
+                      credentialId: 'cred-1',
+                      requiresConfirmation: true,
+                    ),
+                    PasskeyAssertCandidateView(
+                      token: 'tok-direct',
+                      entryTitle: 'Direct Login',
+                      rpId: 'example.invalid',
+                      username: 'bob@example.invalid',
+                      credentialId: 'cred-2',
+                      requiresConfirmation: false,
+                    ),
+                  ],
+                ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('passkey-assert-tok-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(bridge.completeAssertCalls, isEmpty);
+      expect(find.text('确认使用通行密钥？'), findsOneWidget);
+
+      await tester.tap(find.text('确认登录'));
+      await tester.pumpAndSettle();
+      expect(bridge.completeAssertCalls, [
+        (token: 'tok-confirm', confirmed: true),
+      ]);
+
+      await tester.tap(find.byKey(const ValueKey('passkey-assert-tok-direct')));
+      await tester.pumpAndSettle();
+      expect(bridge.completeAssertCalls, [
+        (token: 'tok-confirm', confirmed: true),
+        (token: 'tok-direct', confirmed: false),
+      ]);
     },
   );
 }

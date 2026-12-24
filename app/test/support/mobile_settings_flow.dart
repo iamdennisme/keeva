@@ -46,7 +46,7 @@ Future<void> checkMobileSettingsReturn(
       key: boundary,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: theme.copyWith(platform: TargetPlatform.iOS),
+        theme: theme.copyWith(platform: TargetPlatform.android),
         home: AppShell(host: host, platform: platform),
       ),
     ),

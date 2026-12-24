@@ -224,7 +224,9 @@ pub fn workspace_draft_groups(session: String) -> Result<Vec<DraftGroupView>, Op
 }
 
 pub fn workspace_remember(session: String, scope: BrowseScopeView) -> Result<(), OpenErrorView> {
-    Ok(core().workspace_remember(&session, scope.try_into()?)?)
+    core().workspace_remember(&session, scope.try_into()?)?;
+    super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Workspace);
+    Ok(())
 }
 
 pub fn workspace_favorite(
@@ -232,7 +234,9 @@ pub fn workspace_favorite(
     id: String,
     favorite: bool,
 ) -> Result<(), OpenErrorView> {
-    Ok(core().workspace_favorite(&session, &id, favorite)?)
+    core().workspace_favorite(&session, &id, favorite)?;
+    super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Workspace);
+    Ok(())
 }
 #[flutter_rust_bridge::frb(sync)]
 pub fn workspace_entry(session: String, id: String) -> Result<EntryDetailView, OpenErrorView> {

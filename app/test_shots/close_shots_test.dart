@@ -36,6 +36,7 @@ void main() {
   CommandResultView failedWith(DraftSaveIssueView issue) => CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [EventView.save(event: SaveEventView.failed(issue: issue))],
   );
 
@@ -81,6 +82,7 @@ void main() {
         api.saveReply = (_) async => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: UiDomainView.values,
           events: const [
             EventView.save(
               event: SaveEventView.failed(

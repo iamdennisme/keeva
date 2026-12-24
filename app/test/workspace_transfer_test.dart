@@ -10,7 +10,6 @@ import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/pages/workspace_library_transfer.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -23,7 +22,6 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart' show unchanged;
 import 'support/transfer_fixture.dart';
 
 void main() {
@@ -245,6 +243,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: const [EventView.importChanged()],
           );
         };
@@ -296,6 +295,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -309,7 +309,7 @@ void main() {
         var refreshed = 0;
         var changedNotifications = 0;
         final host = await mountTransfer(tester, onRefresh: () => refreshed++);
-        host.changes.listen((_) => changedNotifications++);
+        host.workspaceChanges.listen((_) => changedNotifications++);
 
         await tester.tap(keyed('transfer-import-pick'));
         await tester.pumpAndSettle();
@@ -345,6 +345,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
+            domains: const [UiDomainView.workspace],
             events: [
               EventView.save(
                 event: SaveEventView.importSaved(
@@ -412,6 +413,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -427,6 +429,7 @@ void main() {
             return CommandResultView(
               stateSeq: BigInt.zero,
               changed: false,
+              domains: const [],
               events: [EventView.importChanged()],
             );
           }
@@ -445,6 +448,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -515,6 +519,7 @@ void main() {
         api.onExportVault = (_, _, _) => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [
             EventView.vaultExportFailed(
               error: TransferFailureView.file(FileErrorView.outcomeUncertain),
@@ -611,6 +616,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.vaultExported(format: ExportFormatView.csv)],
           );
         };
@@ -742,6 +748,7 @@ void main() {
         api.onCommitImport = (_) => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [
             EventView.save(
               event: SaveEventView.failed(
@@ -819,8 +826,7 @@ void main() {
       bool unlocked = true,
       bool readOnly = false,
       String? initialArgument,
-      Stream<String>? windowArguments,
-      bool standaloneWindow = false,
+      GlobalKey<AppSettingsPageState>? pageKey,
     }) async {
       tester.view
         ..devicePixelRatio = 1
@@ -879,11 +885,10 @@ void main() {
             child: KFocusVisibility(child: child!),
           ),
           home: AppSettingsPage(
+            key: pageKey,
             host: host,
             platform: platform,
-            standaloneWindow: standaloneWindow,
             initialArgument: initialArgument,
-            windowArguments: windowArguments,
           ),
         ),
       );
@@ -956,7 +961,7 @@ void main() {
     );
 
     testWidgets(
-      'initialArgument and windowArguments vault-transfer open 导入与导出 category',
+      'initialArgument and openArgument vault-transfer open 导入与导出 category',
       (tester) async {
         await mountSettingsPage(
           tester,
@@ -966,15 +971,10 @@ void main() {
         expect(keyed('settings-detail-transfer'), findsOneWidget);
         expect(keyed('transfer-import-pick'), findsOneWidget);
 
-        final args = StreamController<String>();
-        addTearDown(args.close);
-        await mountSettingsPage(
-          tester,
-          windowArguments: args.stream,
-          unlocked: true,
-        );
+        final pageKey = GlobalKey<AppSettingsPageState>();
+        await mountSettingsPage(tester, pageKey: pageKey, unlocked: true);
         expect(keyed('settings-detail-appearance'), findsOneWidget);
-        args.add('vault-transfer');
+        pageKey.currentState!.openArgument('vault-transfer');
         await tester.pumpAndSettle();
         expect(keyed('settings-detail-transfer'), findsOneWidget);
         expect(keyed('transfer-import-pick'), findsOneWidget);
@@ -989,6 +989,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: const [EventView.importChanged()],
           );
         };
@@ -1011,43 +1012,30 @@ void main() {
         await tester
             .widget<AppSettingsPage>(find.byType(AppSettingsPage))
             .host
-            .notifyChanged();
+            .run(
+              CommandResultView(
+                stateSeq: BigInt.zero,
+                changed: true,
+                domains: UiDomainView.values,
+                events: const [],
+              ),
+            );
         await tester.pumpAndSettle();
         expect(state.canRequestClose, isTrue);
       },
     );
 
     testWidgets(
-      'settings menu actions importVault and exportVault open 导入与导出 category',
+      'openArgument switches to 导入与导出 category without duplicating route',
       (tester) async {
-        api.menuResults['import-ref'] = () =>
-            MenuResultView(action: 'importVault', result: unchanged);
-        api.menuResults['export-ref'] = () =>
-            MenuResultView(action: 'exportVault', result: unchanged);
-        final mounted = await mountSettingsPage(
-          tester,
-          standaloneWindow: true,
-          unlocked: true,
-        );
+        final pageKey = GlobalKey<AppSettingsPageState>();
+        await mountSettingsPage(tester, pageKey: pageKey, unlocked: true);
         expect(keyed('settings-detail-appearance'), findsOneWidget);
 
-        mounted.events!.success({
-          'event': 'menuSelected',
-          'item': 'import-ref',
-        });
+        pageKey.currentState!.openArgument('vault-transfer');
         await tester.pumpAndSettle();
         expect(keyed('settings-detail-transfer'), findsOneWidget);
-
-        await tester.tap(keyed('settings-category-appearance'));
-        await tester.pumpAndSettle();
-        expect(keyed('settings-detail-appearance'), findsOneWidget);
-
-        mounted.events!.success({
-          'event': 'menuSelected',
-          'item': 'export-ref',
-        });
-        await tester.pumpAndSettle();
-        expect(keyed('settings-detail-transfer'), findsOneWidget);
+        expect(keyed('transfer-import-pick'), findsOneWidget);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );

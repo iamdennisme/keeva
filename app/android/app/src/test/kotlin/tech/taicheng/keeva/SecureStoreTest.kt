@@ -70,11 +70,11 @@ class SecureStoreTest {
 
     @Test
     fun putWithBiometryCurrentSetPromptsWithCryptoObjectAndZeroizesInput() {
-        val secret = "synthetic-secret-bytes".encodeToByteArray()
+        val secret = dek("synthetic-secret-bytes")
         val originalCopy = secret.copyOf()
 
         var putResult: Result<Unit>? = null
-        store.put("acct-1", secret, "biometryCurrentSet", "Enroll Fingerprint") { putResult = it }
+        store.put("acct-1", secret, "biometricProtected", "Enroll Fingerprint") { putResult = it }
 
         assertTrue(putResult!!.isSuccess)
         assertEquals(1, biometric.authCallCount)
@@ -96,9 +96,9 @@ class SecureStoreTest {
     @Test
     fun putWithBiometryCurrentSetAndBlankPromptFailsUnavailableWithoutWritingAndZeroizesInput() {
         for (blankPrompt in listOf("", "  \t\n  ")) {
-            val secret = "blank-prompt-secret".encodeToByteArray()
+            val secret = dek("blank-prompt-secret")
             var putResult: Result<Unit>? = null
-            store.put("acct-blank", secret, "biometryCurrentSet", blankPrompt) { putResult = it }
+            store.put("acct-blank", secret, "biometricProtected", blankPrompt) { putResult = it }
 
             val err = requireNotNull(putResult).exceptionOrNull() as SecureStoreException
             assertEquals("unavailable", err.code)
@@ -110,12 +110,12 @@ class SecureStoreTest {
         store.list { listResult = it }
         assertEquals(emptyList<String>(), requireNotNull(listResult).getOrThrow())
 
-        val existing = "existing-bio-secret".encodeToByteArray()
-        store.put("acct-blank-keep", existing.copyOf(), "biometryCurrentSet", "Enroll") {}
+        val existing = dek("existing-bio-secret")
+        store.put("acct-blank-keep", existing.copyOf(), "biometricProtected", "Enroll") {}
         val authCallsAfterSeed = biometric.authCallCount
-        val replacement = "should-not-overwrite".encodeToByteArray()
+        val replacement = dek("should-not-overwrite")
         var rejectResult: Result<Unit>? = null
-        store.put("acct-blank-keep", replacement, "biometryCurrentSet", "   ") { rejectResult = it }
+        store.put("acct-blank-keep", replacement, "biometricProtected", "   ") { rejectResult = it }
         assertEquals("unavailable", (requireNotNull(rejectResult).exceptionOrNull() as SecureStoreException).code)
         assertEquals(authCallsAfterSeed, biometric.authCallCount)
         assertTrue(replacement.all { it == 0.toByte() })
@@ -132,9 +132,9 @@ class SecureStoreTest {
             workerExecutor = Executor { it.run() },
             mainDispatcher = { it() },
         )
-        val negBytes = "blank-neg-secret".encodeToByteArray()
+        val negBytes = dek("blank-neg-secret")
         var negResult: Result<Unit>? = null
-        blankNegativeStore.put("acct-blank-neg", negBytes, "biometryCurrentSet", "Enroll") { negResult = it }
+        blankNegativeStore.put("acct-blank-neg", negBytes, "biometricProtected", "Enroll") { negResult = it }
         assertEquals("failed", (requireNotNull(negResult).exceptionOrNull() as SecureStoreException).code)
         assertTrue(negBytes.all { it == 0.toByte() })
     }
@@ -143,9 +143,9 @@ class SecureStoreTest {
     fun putWithBiometryCurrentSetUserCancelOrFailureDoesNotWriteOrOverwriteAndZeroizesInput() {
         val cancelSysErr = AndroidBiometricAuthenticator.biometricSystemError(BiometricPrompt.ERROR_USER_CANCELED)
         biometric.enqueueFailure("cancelled", cancelSysErr)
-        val freshSecret = "fresh-cancel-secret".encodeToByteArray()
+        val freshSecret = dek("fresh-cancel-secret")
         var freshPut: Result<Unit>? = null
-        store.put("acct-cancel-fresh", freshSecret, "biometryCurrentSet", "Enroll") { freshPut = it }
+        store.put("acct-cancel-fresh", freshSecret, "biometricProtected", "Enroll") { freshPut = it }
         val freshErr = requireNotNull(freshPut).exceptionOrNull() as SecureStoreException
         assertEquals("cancelled", freshErr.code)
         assertEquals(cancelSysErr, freshErr.systemError)
@@ -158,13 +158,13 @@ class SecureStoreTest {
         store.get("acct-cancel-fresh", "Verify") { missingGet = it }
         assertEquals("notFound", (requireNotNull(missingGet).exceptionOrNull() as SecureStoreException).code)
 
-        val initialBio = "initial-bio".encodeToByteArray()
-        store.put("acct-cancel-bio", initialBio.copyOf(), "biometryCurrentSet", "Enroll") {}
+        val initialBio = dek("initial-bio")
+        store.put("acct-cancel-bio", initialBio.copyOf(), "biometricProtected", "Enroll") {}
         for (code in listOf("cancelled", "unavailable", "failed")) {
             biometric.enqueueFailure(code)
-            val attempt = "overwrite-$code".encodeToByteArray()
+            val attempt = dek("overwrite-$code")
             var overwriteRes: Result<Unit>? = null
-            store.put("acct-cancel-bio", attempt, "biometryCurrentSet", "Re-enroll") { overwriteRes = it }
+            store.put("acct-cancel-bio", attempt, "biometricProtected", "Re-enroll") { overwriteRes = it }
             assertEquals(code, (requireNotNull(overwriteRes).exceptionOrNull() as SecureStoreException).code)
             assertTrue(attempt.all { it == 0.toByte() })
         }
@@ -172,13 +172,13 @@ class SecureStoreTest {
         store.get("acct-cancel-bio", "Verify") { readBio = it }
         assertArrayEquals(initialBio, requireNotNull(readBio).getOrThrow())
 
-        val initialDev = "initial-dev".encodeToByteArray()
-        store.put("acct-cancel-dev", initialDev.copyOf(), "whenUnlockedThisDeviceOnly", "") {}
+        val initialDev = dek("initial-dev")
+        store.put("acct-cancel-dev", initialDev.copyOf(), "deviceUnlocked", "") {}
         val deletedCountBeforeUpgrade = keyBackend.deletedAliases.size
         biometric.enqueueFailure("cancelled", cancelSysErr)
-        val upgradeBytes = "upgrade-secret".encodeToByteArray()
+        val upgradeBytes = dek("upgrade-secret")
         var upgradeRes: Result<Unit>? = null
-        store.put("acct-cancel-dev", upgradeBytes, "biometryCurrentSet", "Upgrade") { upgradeRes = it }
+        store.put("acct-cancel-dev", upgradeBytes, "biometricProtected", "Upgrade") { upgradeRes = it }
         assertEquals("cancelled", (requireNotNull(upgradeRes).exceptionOrNull() as SecureStoreException).code)
         assertTrue(upgradeBytes.all { it == 0.toByte() })
         assertEquals(deletedCountBeforeUpgrade, keyBackend.deletedAliases.size)
@@ -190,7 +190,7 @@ class SecureStoreTest {
 
     @Test
     fun getWithBiometryCurrentSetAndEmptyPromptFailsUnavailableWithoutPrompting() {
-        store.put("acct-empty-prompt", "payload".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-empty-prompt", dek("payload"), "biometricProtected", "Enroll") {}
         val authCallsBeforeGet = biometric.authCallCount
         val decryptInitCallsBeforeGet = keyBackend.rsaDecryptInitCalls
 
@@ -207,8 +207,8 @@ class SecureStoreTest {
 
     @Test
     fun getWithBiometryCurrentSetPromptsAndDecryptsViaFakeCryptoObject() {
-        val expected = "synthetic-biometric-data".encodeToByteArray()
-        store.put("acct-bio", expected.copyOf(), "biometryCurrentSet", "Enroll") {}
+        val expected = dek("synthetic-biometric-data")
+        store.put("acct-bio", expected.copyOf(), "biometricProtected", "Enroll") {}
 
         var result: Result<ByteArray>? = null
         store.get("acct-bio", "Verify identity") { result = it }
@@ -223,7 +223,7 @@ class SecureStoreTest {
 
     @Test
     fun getWithBiometryCurrentSetMapsBiometricFailures() {
-        store.put("acct-fail", "payload".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-fail", dek("payload"), "biometricProtected", "Enroll") {}
 
         for (code in listOf("cancelled", "unavailable", "failed")) {
             biometric.nextFailureCode = code
@@ -238,7 +238,7 @@ class SecureStoreTest {
 
     @Test
     fun invalidatedRsaKeyDeletesAliasAndEnvelopeAndReturnsNotFound() {
-        store.put("acct-inv", "old-data".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-inv", dek("old-data"), "biometricProtected", "Enroll") {}
         keyBackend.invalidateAllRsaKeys()
         val authCallsBeforeGet = biometric.authCallCount
 
@@ -255,9 +255,9 @@ class SecureStoreTest {
         store.list { listResult = it }
         assertEquals(emptyList<String>(), listResult!!.getOrThrow())
 
-        val replacement = "new-data".encodeToByteArray()
+        val replacement = dek("new-data")
         var putResult: Result<Unit>? = null
-        store.put("acct-inv", replacement.copyOf(), "biometryCurrentSet", "Re-enroll") { putResult = it }
+        store.put("acct-inv", replacement.copyOf(), "biometricProtected", "Re-enroll") { putResult = it }
         assertTrue(putResult!!.isSuccess)
         assertEquals(authCallsBeforeGet + 1, biometric.authCallCount)
 
@@ -279,11 +279,11 @@ class SecureStoreTest {
 
     @Test
     fun deviceBoundPolicyWorksWithoutPrompt() {
-        val first = "device-one".encodeToByteArray()
-        val second = "device-two".encodeToByteArray()
+        val first = dek("device-one")
+        val second = dek("device-two")
 
-        store.put("acct-dev", first.copyOf(), "whenUnlockedThisDeviceOnly", "") {}
-        store.put("acct-dev", second.copyOf(), "whenUnlockedThisDeviceOnly", "") {}
+        store.put("acct-dev", first.copyOf(), "deviceUnlocked", "") {}
+        store.put("acct-dev", second.copyOf(), "deviceUnlocked", "") {}
 
         var result: Result<ByteArray>? = null
         store.get("acct-dev", "") { result = it }
@@ -301,9 +301,9 @@ class SecureStoreTest {
 
     @Test
     fun listReturnsAccountsWithoutPromptingOrTouchingKeystoreAndIgnoresTempFiles() {
-        store.put("../tricky/a", "one".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
-        store.put("beta", "two".encodeToByteArray(), "whenUnlockedThisDeviceOnly", "") {}
-        File(File(tempRoot, "secure_store"), "leftover.dat.tmp").writeText("ignore")
+        store.put("../tricky/a", dek("one"), "biometricProtected", "Enroll") {}
+        store.put("beta", dek("two"), "deviceUnlocked", "") {}
+        File(File(tempRoot, "secure_store"), "leftover.dek.tmp").writeText("ignore")
 
         val authCallsBefore = biometric.authCallCount
         val decryptCallsBefore = keyBackend.rsaDecryptInitCalls + keyBackend.symmetricDecryptCalls
@@ -317,7 +317,7 @@ class SecureStoreTest {
 
     @Test
     fun deleteRemovesItemAndSucceedsWhenMissing() {
-        store.put("acct-del", "data".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-del", dek("data"), "biometricProtected", "Enroll") {}
 
         var deleteResult: Result<Unit>? = null
         store.delete("acct-del") { deleteResult = it }
@@ -335,7 +335,7 @@ class SecureStoreTest {
     @Test
     fun unknownPolicyFailsUnavailableAndDispatchesCallbacksOnMainDispatcher() {
         var putResult: Result<Unit>? = null
-        store.put("acct-bad", "data".encodeToByteArray(), "unknownPolicy") { putResult = it }
+        store.put("acct-bad", dek("data"), "unknownPolicy") { putResult = it }
 
         val outcome = putResult!!
         assertTrue(outcome.isFailure)
@@ -392,7 +392,7 @@ class SecureStoreTest {
 
     @Test
     fun biometricAndKeystoreErrorsAttachWhitelistedSystemDetailsAndPreservePosixPriority() {
-        store.put("acct-bio-err", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-bio-err", dek("secret"), "biometricProtected", "Enroll") {}
         biometric.nextFailureCode = "cancelled"
         biometric.nextFailureSystemError = AndroidBiometricAuthenticator.biometricSystemError(
             BiometricPrompt.ERROR_USER_CANCELED,
@@ -414,7 +414,7 @@ class SecureStoreTest {
         for ((failure, expectedCode) in putExceptions) {
             keyBackend.nextRsaGenerateException = failure
             var putResult: Result<Unit>? = null
-            store.put("acct-ks-put", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") { putResult = it }
+            store.put("acct-ks-put", dek("secret"), "biometricProtected", "Enroll") { putResult = it }
             val error = putResult!!.exceptionOrNull() as SecureStoreException
             assertEquals("unavailable", error.code)
             assertEquals(mapOf("domain" to "android_keystore", "code" to expectedCode), error.systemError)
@@ -423,7 +423,7 @@ class SecureStoreTest {
 
         keyBackend.nextSymmetricEncryptException = UserNotAuthenticatedException()
         var devPutResult: Result<Unit>? = null
-        store.put("acct-dev-auth", "secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly", "") {
+        store.put("acct-dev-auth", dek("secret"), "deviceUnlocked", "") {
             devPutResult = it
         }
         val devPutErr = devPutResult!!.exceptionOrNull() as SecureStoreException
@@ -431,7 +431,7 @@ class SecureStoreTest {
         assertEquals(mapOf("domain" to "android_keystore", "code" to 5), devPutErr.systemError)
         keyBackend.nextSymmetricEncryptException = null
 
-        store.put("acct-inv", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-inv", dek("secret"), "biometricProtected", "Enroll") {}
         keyBackend.invalidateAllRsaKeys()
         var invResult: Result<ByteArray>? = null
         store.get("acct-inv", "Prompt") { invResult = it }
@@ -439,7 +439,7 @@ class SecureStoreTest {
         assertEquals("notFound", invErr.code)
         assertEquals(mapOf("domain" to "android_keystore", "code" to 4), invErr.systemError)
 
-        store.put("acct-miss", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-miss", dek("secret"), "biometricProtected", "Enroll") {}
         keyBackend.deleteKey("keeva.v1.bio." + sha256Hex("acct-miss"))
         var missResult: Result<ByteArray>? = null
         store.get("acct-miss", "Prompt") { missResult = it }
@@ -447,7 +447,7 @@ class SecureStoreTest {
         assertEquals("notFound", missErr.code)
         assertEquals(mapOf("domain" to "android_keystore", "code" to 6), missErr.systemError)
 
-        store.put("acct-dev-get", "secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly", "") {}
+        store.put("acct-dev-get", dek("secret"), "deviceUnlocked", "") {}
         keyBackend.requireDeviceAuthForSymmetric = true
         var devGetResult: Result<ByteArray>? = null
         store.get("acct-dev-get", "") { devGetResult = it }
@@ -474,8 +474,8 @@ class SecureStoreTest {
 
     @Test
     fun atomicMoveUnsupportedFailsWithoutNonAtomicFallbackAndCleansTempFile() {
-        val initial = "initial-secret".encodeToByteArray()
-        store.put("acct-atomic", initial.copyOf(), "whenUnlockedThisDeviceOnly") {}
+        val initial = dek("initial-secret")
+        store.put("acct-atomic", initial.copyOf(), "deviceUnlocked") {}
 
         val failingStore = AndroidSecureStore(
             storageRootProvider = { tempRoot },
@@ -490,7 +490,7 @@ class SecureStoreTest {
         )
 
         var putResult: Result<Unit>? = null
-        failingStore.put("acct-atomic", "updated-secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {
+        failingStore.put("acct-atomic", dek("updated-secret"), "deviceUnlocked") {
             putResult = it
         }
         val failure = requireNotNull(putResult)
@@ -506,9 +506,9 @@ class SecureStoreTest {
 
     @Test
     fun failedBiometricOverwritePreservesExistingKeyAndReadableEnvelope() {
-        val initial = "initial-biometric-secret".encodeToByteArray()
+        val initial = dek("initial-biometric-secret")
         var firstPut: Result<Unit>? = null
-        store.put("acct-bio-atomic", initial.copyOf(), "biometryCurrentSet", "Enroll") { firstPut = it }
+        store.put("acct-bio-atomic", initial.copyOf(), "biometricProtected", "Enroll") { firstPut = it }
         assertTrue(requireNotNull(firstPut).isSuccess)
 
         val failingStore = AndroidSecureStore(
@@ -524,7 +524,7 @@ class SecureStoreTest {
         )
 
         var secondPut: Result<Unit>? = null
-        failingStore.put("acct-bio-atomic", "replacement-secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+        failingStore.put("acct-bio-atomic", dek("replacement-secret"), "biometricProtected", "Enroll") {
             secondPut = it
         }
         val failure = requireNotNull(secondPut)
@@ -540,13 +540,13 @@ class SecureStoreTest {
 
     @Test
     fun repeatedBiometricPutReusesExistingValidKeyAndRebuildsInvalidatedKeyWithAuth() {
-        val first = "bio-v1".encodeToByteArray()
-        val second = "bio-v2".encodeToByteArray()
-        store.put("acct-bio-reuse", first.copyOf(), "biometryCurrentSet", "Enroll") {}
+        val first = dek("bio-v1")
+        val second = dek("bio-v2")
+        store.put("acct-bio-reuse", first.copyOf(), "biometricProtected", "Enroll") {}
         val alias = "keeva.v1.bio." + sha256Hex("acct-bio-reuse")
         val initialPubKey = keyBackend.getOrCreateRsaPublicKey(alias)
 
-        store.put("acct-bio-reuse", second.copyOf(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-bio-reuse", second.copyOf(), "biometricProtected", "Enroll") {}
         assertEquals(initialPubKey, keyBackend.getOrCreateRsaPublicKey(alias))
 
         var readSecond: Result<ByteArray>? = null
@@ -555,9 +555,9 @@ class SecureStoreTest {
 
         keyBackend.invalidateAllRsaKeys()
         biometric.enqueueFailure("cancelled")
-        val failedV3 = "bio-v3-cancelled".encodeToByteArray()
+        val failedV3 = dek("bio-v3-cancelled")
         var cancelledPut: Result<Unit>? = null
-        store.put("acct-bio-reuse", failedV3, "biometryCurrentSet", "Re-enroll") {
+        store.put("acct-bio-reuse", failedV3, "biometricProtected", "Re-enroll") {
             cancelledPut = it
         }
         assertEquals("cancelled", (requireNotNull(cancelledPut).exceptionOrNull() as SecureStoreException).code)
@@ -567,9 +567,9 @@ class SecureStoreTest {
         store.get("acct-bio-reuse", "Prompt") { oldEnvelopeRead = it }
         assertEquals("failed", (requireNotNull(oldEnvelopeRead).exceptionOrNull() as SecureStoreException).code)
 
-        val replacement = "bio-v4".encodeToByteArray()
+        val replacement = dek("bio-v4")
         var reEnrollPut: Result<Unit>? = null
-        store.put("acct-bio-reuse", replacement.copyOf(), "biometryCurrentSet", "Re-enroll") { reEnrollPut = it }
+        store.put("acct-bio-reuse", replacement.copyOf(), "biometricProtected", "Re-enroll") { reEnrollPut = it }
         assertTrue(requireNotNull(reEnrollPut).isSuccess)
 
         var readReplacement: Result<ByteArray>? = null
@@ -706,9 +706,9 @@ class SecureStoreTest {
             workerExecutor = Executor { runnable -> runnable.run() },
             mainDispatcher = { block -> block() },
         )
-        val initialSecret = "formal-secret-v1".encodeToByteArray()
+        val initialSecret = dek("formal-secret-v1")
         var okPut: Result<Unit>? = null
-        formalStore.put("acct-formal", initialSecret.copyOf(), "biometryCurrentSet", "Enroll") { okPut = it }
+        formalStore.put("acct-formal", initialSecret.copyOf(), "biometricProtected", "Enroll") { okPut = it }
         assertTrue(requireNotNull(okPut).isSuccess)
 
         val expectedCases: List<Pair<() -> Unit, Int>> = listOf(
@@ -721,7 +721,7 @@ class SecureStoreTest {
             inject()
             var failPut: Result<Unit>? = null
             try {
-                formalStore.put("acct-formal", "formal-secret-v2".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+                formalStore.put("acct-formal", dek("formal-secret-v2"), "biometricProtected", "Enroll") {
                     failPut = it
                 }
             } finally {
@@ -741,7 +741,7 @@ class SecureStoreTest {
         cipherInitError = KeyPermanentlyInvalidatedException()
         var invPut: Result<Unit>? = null
         try {
-            formalStore.put("acct-formal", "formal-secret-v3".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+            formalStore.put("acct-formal", dek("formal-secret-v3"), "biometricProtected", "Enroll") {
                 invPut = it
             }
         } finally {
@@ -762,14 +762,37 @@ class SecureStoreTest {
     }
 
     @Test
-    fun listAndBiometricCapabilityAndKeystoreErrorsDoNotSwallowFailures() {
+    fun putRejectsNon32ByteDekAndZeroizesInput() {
+        val shortDek = ByteArray(16) { (it + 1).toByte() }
+        var shortResult: Result<Unit>? = null
+        store.put("acct-short", shortDek, "deviceUnlocked") { shortResult = it }
+        assertEquals("invalidArgument", (requireNotNull(shortResult).exceptionOrNull() as SecureStoreException).code)
+        assertTrue(shortDek.all { it == 0.toByte() })
+
+        val longDek = ByteArray(48) { (it + 1).toByte() }
+        var longResult: Result<Unit>? = null
+        store.put("acct-long", longDek, "biometricProtected", "Enroll") { longResult = it }
+        assertEquals("invalidArgument", (requireNotNull(longResult).exceptionOrNull() as SecureStoreException).code)
+        assertTrue(longDek.all { it == 0.toByte() })
+        assertEquals(0, biometric.authCallCount)
+    }
+
+    @Test
+    fun listSkipsCorruptDekAndBiometricCapabilityReturnsEmptyWhenUnavailableAndKeystoreErrorsSurface() {
+        store.put("acct-good", dek("good"), "deviceUnlocked") {}
         val storeDir = File(tempRoot, "secure_store").apply { mkdirs() }
-        File(storeDir, "corrupt.dat").writeBytes(byteArrayOf(0x00, 0x01, 0x02))
+        File(storeDir, "corrupt.dek").writeBytes(byteArrayOf(0x00, 0x01, 0x02))
         var listResult: Result<List<String>>? = null
         store.list { listResult = it }
         val listOutcome = requireNotNull(listResult)
-        assertTrue(listOutcome.isFailure)
-        assertEquals("failed", (listOutcome.exceptionOrNull() as SecureStoreException).code)
+        assertTrue(listOutcome.isSuccess)
+        assertEquals(listOf("acct-good"), listOutcome.getOrThrow())
+
+        biometric.capabilityResult = ""
+        var emptyCapResult: Result<String>? = null
+        store.biometricCapability { emptyCapResult = it }
+        assertEquals("", requireNotNull(emptyCapResult).getOrThrow())
+        biometric.capabilityResult = "fingerprint"
 
         biometric.nextCapabilityException = SecurityException("denied")
         var capResult: Result<String>? = null
@@ -779,7 +802,7 @@ class SecureStoreTest {
         assertEquals("failed", (capOutcome.exceptionOrNull() as SecureStoreException).code)
         biometric.nextCapabilityException = null
 
-        store.put("acct-bio-ks", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-bio-ks", dek("secret"), "biometricProtected", "Enroll") {}
         keyBackend.nextRsaDecryptException = KeyStoreException("keystore-unavailable")
         var bioErrResult: Result<ByteArray>? = null
         store.get("acct-bio-ks", "Prompt") { bioErrResult = it }
@@ -820,7 +843,7 @@ class SecureStoreTest {
         try {
             val seedLatch = CountDownLatch(1)
             pendingBio.enqueueSuccess()
-            storeWithRealExecutor.put("acct-close-race", "synthetic-data".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+            storeWithRealExecutor.put("acct-close-race", dek("synthetic-data"), "biometricProtected", "Enroll") {
                 seedLatch.countDown()
             }
             assertTrue(seedLatch.await(5, TimeUnit.SECONDS))
@@ -863,7 +886,7 @@ class SecureStoreTest {
         )
         try {
             deferredBio.enqueueSuccess()
-            storeWithQueuedMain.put("acct-main-cancel", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+            storeWithQueuedMain.put("acct-main-cancel", dek("secret"), "biometricProtected", "Enroll") {}
             while (queuedMain.isNotEmpty()) queuedMain.removeFirst().run()
 
             val getResults = mutableListOf<Result<ByteArray>>()
@@ -924,7 +947,7 @@ class SecureStoreTest {
         )
         try {
             val seedLatch = CountDownLatch(1)
-            barrierStore.put("acct-wipe-discard", "synthetic-wipe-secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {
+            barrierStore.put("acct-wipe-discard", dek("synthetic-wipe-secret"), "deviceUnlocked") {
                 seedLatch.countDown()
             }
             assertTrue(seedLatch.await(5, TimeUnit.SECONDS))
@@ -973,7 +996,7 @@ class SecureStoreTest {
             workerExecutor = Executor { it.run() },
             mainDispatcher = { block -> queuedMain.addLast(Runnable(block)) },
         )
-        queuedMainStore.put("acct-queued-close", "synthetic-queued-secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {}
+        queuedMainStore.put("acct-queued-close", dek("synthetic-queued-secret"), "deviceUnlocked") {}
         assertEquals(1, queuedMain.size)
         queuedMain.removeFirst().run()
 
@@ -1009,14 +1032,14 @@ class SecureStoreTest {
         storeWithRealExecutor.close()
         storeWithRealExecutor.close()
 
-        val secret = "after-close-secret".encodeToByteArray()
+        val secret = dek("after-close-secret")
         val putResults = mutableListOf<Result<Unit>>()
         val getResults = mutableListOf<Result<ByteArray>>()
         val deleteResults = mutableListOf<Result<Unit>>()
         val listResults = mutableListOf<Result<List<String>>>()
         val capResults = mutableListOf<Result<String>>()
 
-        storeWithRealExecutor.put("acct-closed", secret, "biometryCurrentSet", "Enroll") { putResults += it }
+        storeWithRealExecutor.put("acct-closed", secret, "biometricProtected", "Enroll") { putResults += it }
         storeWithRealExecutor.get("acct-closed", "Prompt") { getResults += it }
         storeWithRealExecutor.delete("acct-closed") { deleteResults += it }
         storeWithRealExecutor.list { listResults += it }
@@ -1042,14 +1065,14 @@ class SecureStoreTest {
             mainDispatcher = { block -> block() },
         )
 
-        val secret = "rejected-secret".encodeToByteArray()
+        val secret = dek("rejected-secret")
         val putResults = mutableListOf<Result<Unit>>()
         val getResults = mutableListOf<Result<ByteArray>>()
         val deleteResults = mutableListOf<Result<Unit>>()
         val listResults = mutableListOf<Result<List<String>>>()
         val capResults = mutableListOf<Result<String>>()
 
-        storeRejecting.put("acct-rej", secret, "whenUnlockedThisDeviceOnly") { putResults += it }
+        storeRejecting.put("acct-rej", secret, "deviceUnlocked") { putResults += it }
         storeRejecting.get("acct-rej", "") { getResults += it }
         storeRejecting.delete("acct-rej") { deleteResults += it }
         storeRejecting.list { listResults += it }
@@ -1062,7 +1085,7 @@ class SecureStoreTest {
         assertEquals("failed", (listResults.single().exceptionOrNull() as SecureStoreException).code)
         assertEquals("failed", (capResults.single().exceptionOrNull() as SecureStoreException).code)
 
-        store.put("acct-post-auth-rej", "secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {}
+        store.put("acct-post-auth-rej", dek("secret"), "biometricProtected", "Enroll") {}
         var submitCount = 0
         val pendingBio = FakeBiometricAuthenticator(deferCallback = true)
         val failOnSecondSubmitStore = AndroidSecureStore(
@@ -1087,136 +1110,103 @@ class SecureStoreTest {
     }
 
     @Test
-    fun writesKlssV2WithCanonicalAadAndReadsLegacyV1Envelopes() {
-        val v1BioAccount = "acct-v1-bio"
-        val v1BioSecret = "synthetic-v1-bio".encodeToByteArray()
-        val bioAlias = "keeva.v1.bio." + sha256Hex(v1BioAccount)
-        val pubKey = keyBackend.getOrCreateRsaPublicKey(bioAlias)
-        val dek = ByteArray(32) { (it + 1).toByte() }
-        val bioIv = ByteArray(12) { (it + 10).toByte() }
-        val bioCipher = Cipher.getInstance(AndroidKeyStoreBackend.AES_GCM_TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(dek, "AES"), GCMParameterSpec(128, bioIv))
-        }.doFinal(v1BioSecret)
-        val wrappedDek = Cipher.getInstance(AndroidKeyStoreBackend.RSA_OAEP_TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, pubKey, AndroidKeyStoreBackend.rsaOaepSpec())
-        }.doFinal(dek)
+    fun writesThinDekRecordWithCanonicalAadAndRejectsTamperedFields() {
         val storeDir = File(tempRoot, "secure_store").apply { mkdirs() }
-        File(storeDir, sha256Hex(v1BioAccount) + ".dat").writeBytes(
-            encodeTestEnvelope(1, v1BioAccount, "biometryCurrentSet", bioIv, wrappedDek, bioCipher),
-        )
 
-        val v1DevAccount = "acct-v1-dev"
-        val v1DevSecret = "synthetic-v1-dev".encodeToByteArray()
-        val devAlias = "keeva.v1.dev." + sha256Hex(v1DevAccount)
-        val devEncrypted = keyBackend.encryptWithSymmetricKey(devAlias, v1DevSecret)
-        File(storeDir, sha256Hex(v1DevAccount) + ".dat").writeBytes(
-            encodeTestEnvelope(
-                1,
-                v1DevAccount,
-                "whenUnlockedThisDeviceOnly",
-                devEncrypted.iv,
-                ByteArray(0),
-                devEncrypted.ciphertext,
-            ),
-        )
+        val bioAccount = "acct-dek-bio"
+        val bioDek = dek("synthetic-dek-bio")
+        store.put(bioAccount, bioDek.copyOf(), "biometricProtected", "Enroll") {}
+        val bioFile = File(storeDir, sha256Hex(bioAccount) + ".dek")
+        assertTrue(bioFile.isFile)
+        val bioRaw = bioFile.readBytes()
+        assertEquals(AndroidSecureStore.POLICY_BYTE_BIOMETRIC_PROTECTED, bioRaw[0])
+        assertFalse(bioRaw.size >= 4 && bioRaw[0] == 0x4B.toByte() && bioRaw[1] == 0x4C.toByte() && bioRaw[2] == 0x53.toByte() && bioRaw[3] == 0x53.toByte())
 
-        var v1BioRead: Result<ByteArray>? = null
-        store.get(v1BioAccount, "Prompt") { v1BioRead = it }
-        assertArrayEquals(v1BioSecret, requireNotNull(v1BioRead).getOrThrow())
+        val devAccount = "acct-dek-dev"
+        val devDek = dek("synthetic-dek-dev")
+        store.put(devAccount, devDek.copyOf(), "deviceUnlocked") {}
+        val devFile = File(storeDir, sha256Hex(devAccount) + ".dek")
+        assertTrue(devFile.isFile)
+        val devRaw = devFile.readBytes()
+        assertEquals(AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED, devRaw[0])
 
-        var v1DevRead: Result<ByteArray>? = null
-        store.get(v1DevAccount, "") { v1DevRead = it }
-        assertArrayEquals(v1DevSecret, requireNotNull(v1DevRead).getOrThrow())
+        val tamperedPolicyByte = devRaw.copyOf().apply { this[0] = 0x7F }
+        devFile.writeBytes(tamperedPolicyByte)
+        var badPolicyRead: Result<ByteArray>? = null
+        store.get(devAccount, "") { badPolicyRead = it }
+        assertEquals("failed", (requireNotNull(badPolicyRead).exceptionOrNull() as SecureStoreException).code)
+        devFile.writeBytes(devRaw)
 
-        val v2BioAccount = "acct-v2-bio"
-        val v2BioSecret = "synthetic-v2-bio".encodeToByteArray()
-        store.put(v2BioAccount, v2BioSecret.copyOf(), "biometryCurrentSet", "Enroll") {}
-        val v2BioFile = File(storeDir, sha256Hex(v2BioAccount) + ".dat")
-        val v2BioRaw = v2BioFile.readBytes()
-        assertEquals(0x4B.toByte(), v2BioRaw[0])
-        assertEquals(0x4C.toByte(), v2BioRaw[1])
-        assertEquals(0x53.toByte(), v2BioRaw[2])
-        assertEquals(0x53.toByte(), v2BioRaw[3])
-        assertEquals(2.toByte(), v2BioRaw[4])
-
-        val downgradedBio = v2BioRaw.copyOf().apply { this[4] = 1 }
-        v2BioFile.writeBytes(downgradedBio)
-        var downgradedBioRead: Result<ByteArray>? = null
-        store.get(v2BioAccount, "Prompt") { downgradedBioRead = it }
-        assertEquals("failed", (requireNotNull(downgradedBioRead).exceptionOrNull() as SecureStoreException).code)
-        v2BioFile.writeBytes(v2BioRaw)
-
-        val v2DevAccount = "acct-v2-dev"
-        val v2DevSecret = "synthetic-v2-dev".encodeToByteArray()
-        store.put(v2DevAccount, v2DevSecret.copyOf(), "whenUnlockedThisDeviceOnly") {}
-        val v2DevFile = File(storeDir, sha256Hex(v2DevAccount) + ".dat")
-        val v2DevRaw = v2DevFile.readBytes()
-        assertEquals(2.toByte(), v2DevRaw[4])
-
-        val downgradedDev = v2DevRaw.copyOf().apply { this[4] = 1 }
-        v2DevFile.writeBytes(downgradedDev)
-        var downgradedDevRead: Result<ByteArray>? = null
-        store.get(v2DevAccount, "") { downgradedDevRead = it }
-        assertEquals("failed", (requireNotNull(downgradedDevRead).exceptionOrNull() as SecureStoreException).code)
-
-        val tamperedDevAccount = v2DevRaw.copyOf().apply { this[9 + 4] = 'X'.code.toByte() }
-        v2DevFile.writeBytes(tamperedDevAccount)
+        val tamperedDevAccount = devRaw.copyOf().apply { this[5] = 'X'.code.toByte() }
+        devFile.writeBytes(tamperedDevAccount)
         var tamperedDevRead: Result<ByteArray>? = null
-        store.get(v2DevAccount, "") { tamperedDevRead = it }
+        store.get(devAccount, "") { tamperedDevRead = it }
         assertEquals("notFound", (requireNotNull(tamperedDevRead).exceptionOrNull() as SecureStoreException).code)
-        v2DevFile.writeBytes(v2DevRaw)
+        devFile.writeBytes(devRaw)
 
-        val bioParts = decodeTestEnvelopeParts(v2BioRaw)
-        v2BioFile.writeBytes(
-            encodeTestEnvelope(2, v2BioAccount, "biometryCurrentXet", bioParts.iv, bioParts.wrappedKey, bioParts.ciphertext),
-        )
-        var tamperedBioPolicyRead: Result<ByteArray>? = null
-        store.get(v2BioAccount, "Prompt") { tamperedBioPolicyRead = it }
-        assertEquals("unavailable", (requireNotNull(tamperedBioPolicyRead).exceptionOrNull() as SecureStoreException).code)
-        v2BioFile.writeBytes(v2BioRaw)
-
-        val expectedAad = encodeTestAad(2, v2DevAccount, "whenUnlockedThisDeviceOnly")
-        val devParts = decodeTestEnvelopeParts(v2DevRaw)
+        val expectedAad = encodeTestAad(AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED, devAccount)
+        val devParts = decodeTestRecordParts(devRaw)
         assertArrayEquals(
-            v2DevSecret,
-            keyBackend.decryptWithSymmetricKey("keeva.v1.dev." + sha256Hex(v2DevAccount), devParts.iv, devParts.ciphertext, expectedAad),
+            devDek,
+            keyBackend.decryptWithSymmetricKey("keeva.v1.dev." + sha256Hex(devAccount), devParts.iv, devParts.wrappedKey, expectedAad),
         )
         try {
             keyBackend.decryptWithSymmetricKey(
-                "keeva.v1.dev." + sha256Hex(v2DevAccount),
+                "keeva.v1.dev." + sha256Hex(devAccount),
                 devParts.iv,
-                devParts.ciphertext,
-                encodeTestAad(2, v2DevAccount, "biometryCurrentSet"),
+                devParts.wrappedKey,
+                encodeTestAad(AndroidSecureStore.POLICY_BYTE_BIOMETRIC_PROTECTED, devAccount),
             )
             throw AssertionError("expected AEADBadTagException on mismatched policy AAD")
         } catch (_: javax.crypto.AEADBadTagException) {
         }
         try {
             keyBackend.decryptWithSymmetricKey(
-                "keeva.v1.dev." + sha256Hex(v2DevAccount),
+                "keeva.v1.dev." + sha256Hex(devAccount),
                 devParts.iv,
-                devParts.ciphertext,
-                encodeTestAad(2, "acct-v2-dev-other", "whenUnlockedThisDeviceOnly"),
+                devParts.wrappedKey,
+                encodeTestAad(AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED, "acct-dek-dev-other"),
             )
             throw AssertionError("expected AEADBadTagException on mismatched account AAD")
         } catch (_: javax.crypto.AEADBadTagException) {
         }
 
-        v2DevFile.writeBytes(
-            encodeTestEnvelope(2, "acct-v2-dev-other", "whenUnlockedThisDeviceOnly", devParts.iv, ByteArray(0), devParts.ciphertext),
+        devFile.writeBytes(
+            encodeTestRecord(
+                AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED,
+                "acct-dek-dev-other",
+                devParts.iv,
+                devParts.wrappedKey,
+            ),
         )
         var swappedAccountRead: Result<ByteArray>? = null
-        store.get(v2DevAccount, "") { swappedAccountRead = it }
+        store.get(devAccount, "") { swappedAccountRead = it }
         assertEquals("notFound", (requireNotNull(swappedAccountRead).exceptionOrNull() as SecureStoreException).code)
-        v2DevFile.writeBytes(v2DevRaw)
+        devFile.writeBytes(devRaw)
 
-        var v2BioOk: Result<ByteArray>? = null
-        store.get(v2BioAccount, "Prompt") { v2BioOk = it }
-        assertArrayEquals(v2BioSecret, requireNotNull(v2BioOk).getOrThrow())
+        val bioParts = decodeTestRecordParts(bioRaw)
+        assertEquals(0, bioParts.iv.size)
+        assertTrue(bioParts.wrappedKey.isNotEmpty())
+        bioFile.writeBytes(
+            encodeTestRecord(
+                AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED,
+                bioAccount,
+                bioParts.iv,
+                bioParts.wrappedKey,
+            ),
+        )
+        var crossPolicyRead: Result<ByteArray>? = null
+        store.get(bioAccount, "Prompt") { crossPolicyRead = it }
+        assertEquals("notFound", (requireNotNull(crossPolicyRead).exceptionOrNull() as SecureStoreException).code)
+        bioFile.writeBytes(bioRaw)
 
-        var v2DevOk: Result<ByteArray>? = null
-        store.get(v2DevAccount, "") { v2DevOk = it }
-        assertArrayEquals(v2DevSecret, requireNotNull(v2DevOk).getOrThrow())
+        var bioOk: Result<ByteArray>? = null
+        store.get(bioAccount, "Prompt") { bioOk = it }
+        assertArrayEquals(bioDek, requireNotNull(bioOk).getOrThrow())
+
+        var devOk: Result<ByteArray>? = null
+        store.get(devAccount, "") { devOk = it }
+        assertArrayEquals(devDek, requireNotNull(devOk).getOrThrow())
     }
 
     @Test
@@ -1280,10 +1270,10 @@ class SecureStoreTest {
             mainDispatcher = { it() },
         )
 
-        val bioSecret = "bio-unrec-secret".encodeToByteArray()
-        val devSecret = "dev-unrec-secret".encodeToByteArray()
-        formalStore.put("acct-unrec-bio", bioSecret.copyOf(), "biometryCurrentSet", "Enroll") {}
-        formalStore.put("acct-unrec-dev", devSecret.copyOf(), "whenUnlockedThisDeviceOnly", "") {}
+        val bioSecret = dek("bio-unrec-secret")
+        val devSecret = dek("dev-unrec-secret")
+        formalStore.put("acct-unrec-bio", bioSecret.copyOf(), "biometricProtected", "Enroll") {}
+        formalStore.put("acct-unrec-dev", devSecret.copyOf(), "deviceUnlocked", "") {}
         val authCallsBeforeErrors = biometric.authCallCount
 
         for (failure in listOf(
@@ -1305,7 +1295,7 @@ class SecureStoreTest {
                 assertEquals(mapOf("domain" to "android_keystore", "code" to 7), devErr.systemError)
 
                 var devPutRes: Result<Unit>? = null
-                formalStore.put("acct-unrec-dev", "new".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {
+                formalStore.put("acct-unrec-dev", dek("new"), "deviceUnlocked") {
                     devPutRes = it
                 }
                 val devPutErr = requireNotNull(devPutRes).exceptionOrNull() as SecureStoreException
@@ -1329,46 +1319,49 @@ class SecureStoreTest {
     }
 
     @Test
-    fun listFailsWholeOnCorruptDatFilesAndReadsAccountHeaderBoundedWithoutFullCiphertext() {
-        store.put("acct-valid-1", "secret-1".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {}
+    fun listSkipsCorruptDekFilesAndReadsAccountHeaderBoundedWithoutPayload() {
+        store.put("acct-valid-1", dek("secret-1"), "deviceUnlocked") {}
         val storeDir = File(tempRoot, "secure_store")
 
         val invalidUtf8Header = byteArrayOf(
-            0x4B, 0x4C, 0x53, 0x53, // KLSS
-            2, // v2
+            AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED,
             0, 0, 0, 2, // len = 2
             0xFF.toByte(), 0xFE.toByte(),
         )
-        val corruptUtf8File = File(storeDir, "corrupt-utf8.dat").apply { writeBytes(invalidUtf8Header) }
+        val corruptUtf8File = File(storeDir, "corrupt-utf8.dek").apply { writeBytes(invalidUtf8Header) }
         var utf8List: Result<List<String>>? = null
         store.list { utf8List = it }
         val utf8Outcome = requireNotNull(utf8List)
-        assertTrue(utf8Outcome.isFailure)
-        assertEquals("failed", (utf8Outcome.exceptionOrNull() as SecureStoreException).code)
+        assertTrue(utf8Outcome.isSuccess)
+        assertEquals(listOf("acct-valid-1"), utf8Outcome.getOrThrow())
         corruptUtf8File.delete()
 
         val emptyAccountHeader = byteArrayOf(
-            0x4B, 0x4C, 0x53, 0x53,
-            2,
+            AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED,
             0, 0, 0, 0,
         )
-        val emptyAcctFile = File(storeDir, "empty-acct.dat").apply { writeBytes(emptyAccountHeader) }
+        val emptyAcctFile = File(storeDir, "empty-acct.dek").apply { writeBytes(emptyAccountHeader) }
         var emptyAcctList: Result<List<String>>? = null
         store.list { emptyAcctList = it }
         val emptyAcctOutcome = requireNotNull(emptyAcctList)
-        assertTrue(emptyAcctOutcome.isFailure)
-        assertEquals("failed", (emptyAcctOutcome.exceptionOrNull() as SecureStoreException).code)
+        assertTrue(emptyAcctOutcome.isSuccess)
+        assertEquals(listOf("acct-valid-1"), emptyAcctOutcome.getOrThrow())
         emptyAcctFile.delete()
 
-        val fullV2 = encodeTestEnvelope(
-            version = 2,
+        val badPolicyHeader = byteArrayOf(0x09, 0, 0, 0, 1, 'a'.code.toByte())
+        val badPolicyFile = File(storeDir, "bad-policy.dek").apply { writeBytes(badPolicyHeader) }
+        var badPolicyList: Result<List<String>>? = null
+        store.list { badPolicyList = it }
+        assertEquals(listOf("acct-valid-1"), requireNotNull(badPolicyList).getOrThrow())
+        badPolicyFile.delete()
+
+        val fullRecord = encodeTestRecord(
+            policyByte = AndroidSecureStore.POLICY_BYTE_DEVICE_UNLOCKED,
             account = "acct-bounded",
-            policy = "whenUnlockedThisDeviceOnly",
             iv = ByteArray(12),
-            wrappedKey = ByteArray(0),
-            ciphertext = ByteArray(64 * 1024) { 0x5A },
+            wrappedKey = ByteArray(48) { 0x5A },
         )
-        val expectedHeaderBytes = 4 + 1 + 4 + "acct-bounded".toByteArray(Charsets.UTF_8).size
+        val expectedHeaderBytes = 1 + 4 + "acct-bounded".toByteArray(Charsets.UTF_8).size
         var bytesRead = 0
         val guardedStream = object : java.io.InputStream() {
             private var pos = 0
@@ -1377,7 +1370,7 @@ class SecureStoreTest {
                     throw AssertionError("readAccountHeader must not read past account header (pos=$pos)")
                 }
                 bytesRead += 1
-                return fullV2[pos++].toInt() and 0xFF
+                return fullRecord[pos++].toInt() and 0xFF
             }
 
             override fun read(b: ByteArray, off: Int, len: Int): Int {
@@ -1385,7 +1378,7 @@ class SecureStoreTest {
                     throw AssertionError("readAccountHeader must not read past account header (pos=$pos)")
                 }
                 val allowed = minOf(len, expectedHeaderBytes - pos)
-                System.arraycopy(fullV2, pos, b, off, allowed)
+                System.arraycopy(fullRecord, pos, b, off, allowed)
                 pos += allowed
                 bytesRead += allowed
                 return allowed
@@ -1397,8 +1390,8 @@ class SecureStoreTest {
 
     @Test
     fun trimsPromptRejectsBlankPromptUnavailableAndMapsEmptyAccountToInvalidArgument() {
-        val secret = "prompt-trim-secret".encodeToByteArray()
-        store.put("acct-prompt", secret.copyOf(), "biometryCurrentSet", "  Enroll Trim \n") {}
+        val secret = dek("prompt-trim-secret")
+        store.put("acct-prompt", secret.copyOf(), "biometricProtected", "  Enroll Trim \n") {}
         assertEquals("Enroll Trim", biometric.lastPrompt)
         val authCallsBeforeGet = biometric.authCallCount
         val decryptInitCallsBeforeGet = keyBackend.rsaDecryptInitCalls
@@ -1414,9 +1407,9 @@ class SecureStoreTest {
         assertArrayEquals(secret, requireNotNull(paddedGet).getOrThrow())
         assertEquals("Verify Identity", biometric.lastPrompt)
 
-        val wipedBytes = "wipe-me".encodeToByteArray()
+        val wipedBytes = dek("wipe-me")
         var emptyPut: Result<Unit>? = null
-        store.put("", wipedBytes, "whenUnlockedThisDeviceOnly") { emptyPut = it }
+        store.put("", wipedBytes, "deviceUnlocked") { emptyPut = it }
         assertEquals("invalidArgument", (requireNotNull(emptyPut).exceptionOrNull() as SecureStoreException).code)
         assertTrue(wipedBytes.all { it == 0.toByte() })
 
@@ -1431,9 +1424,9 @@ class SecureStoreTest {
 
     @Test
     fun nonInteractiveGetFailsUnavailableForBiometricEnvelopeWithoutPrompting() {
-        val secret = "synthetic-bio-secret".encodeToByteArray()
+        val secret = dek("synthetic-bio-secret")
         var putResult: Result<Unit>? = null
-        store.put("acct-bio-noninteractive", secret, AndroidSecureStore.POLICY_BIOMETRY_CURRENT_SET, "Verify") {
+        store.put("acct-bio-noninteractive", secret, AndroidSecureStore.POLICY_BIOMETRIC_PROTECTED, "Verify") {
             putResult = it
         }
         assertTrue(requireNotNull(putResult).isSuccess)
@@ -1475,7 +1468,7 @@ class SecureStoreTest {
                 val concurrency = activeWritesForSameAlias.incrementAndGet()
                 maxConcurrentSameAlias.updateAndGet { maxOf(it, concurrency) }
                 try {
-                    val label = plaintext.decodeToString()
+                    val label = if (plaintext.contentEquals(dek("first-write"))) "first-write" else "second-write"
                     writeOrder += label
                     if (label == "first-write") {
                         Thread.sleep(80)
@@ -1498,13 +1491,13 @@ class SecureStoreTest {
         )
         try {
             val seedLatch = CountDownLatch(1)
-            concurrentStore.put("acct-existing", "seed".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+            concurrentStore.put("acct-existing", dek("seed"), "biometricProtected", "Enroll") {
                 seedLatch.countDown()
             }
             assertTrue(seedLatch.await(5, TimeUnit.SECONDS))
 
             val slowPutLatch = CountDownLatch(1)
-            concurrentStore.put("acct-slow-gen", "slow".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+            concurrentStore.put("acct-slow-gen", dek("slow"), "biometricProtected", "Enroll") {
                 slowPutLatch.countDown()
             }
             assertTrue(slowKeygenEntered.await(5, TimeUnit.SECONDS))
@@ -1531,10 +1524,10 @@ class SecureStoreTest {
 
             val w1 = CountDownLatch(1)
             val w2 = CountDownLatch(1)
-            concurrentStore.put("acct-ordered", "first-write".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {
+            concurrentStore.put("acct-ordered", dek("first-write"), "deviceUnlocked") {
                 w1.countDown()
             }
-            concurrentStore.put("acct-ordered", "second-write".encodeToByteArray(), "whenUnlockedThisDeviceOnly") {
+            concurrentStore.put("acct-ordered", dek("second-write"), "deviceUnlocked") {
                 w2.countDown()
             }
             assertTrue(w1.await(5, TimeUnit.SECONDS))
@@ -1549,7 +1542,7 @@ class SecureStoreTest {
                 readLatch.countDown()
             }
             assertTrue(readLatch.await(5, TimeUnit.SECONDS))
-            assertEquals("second-write", requireNotNull(finalRead).getOrThrow().decodeToString())
+            assertArrayEquals(dek("second-write"), requireNotNull(finalRead).getOrThrow())
         } finally {
             releaseSlowKeygen.countDown()
             concurrentStore.close()
@@ -1560,8 +1553,8 @@ class SecureStoreTest {
 
     @Test
     fun putWithBiometryCurrentSetCloseDuringAuthCancelsHandleWipesImmediatelyAndIgnoresLateSuccess() {
-        val initialBio = "prior-bio-secret".encodeToByteArray()
-        store.put("acct-close-put", initialBio.copyOf(), "biometryCurrentSet", "Enroll") {}
+        val initialBio = dek("prior-bio-secret")
+        store.put("acct-close-put", initialBio.copyOf(), "biometricProtected", "Enroll") {}
 
         val realExecutor = Executors.newSingleThreadExecutor()
         val pendingBio = FakeBiometricAuthenticator(deferCallback = true)
@@ -1587,10 +1580,10 @@ class SecureStoreTest {
             mainDispatcher = { block -> block() },
         )
         try {
-            val replacement = "replacement-before-close".encodeToByteArray()
+            val replacement = dek("replacement-before-close")
             val replacementCopy = replacement.copyOf()
             val results = mutableListOf<Result<Unit>>()
-            storeWithRealExecutor.put("acct-close-put", replacement, "biometryCurrentSet", "Re-enroll") {
+            storeWithRealExecutor.put("acct-close-put", replacement, "biometricProtected", "Re-enroll") {
                 results += it
             }
             assertTrue(authStarted.await(5, TimeUnit.SECONDS))
@@ -1628,9 +1621,9 @@ class SecureStoreTest {
             mainDispatcher = { block -> queuedMain.addLast(Runnable(block)) },
         )
         try {
-            val freshBytes = "fresh-queued-close".encodeToByteArray()
+            val freshBytes = dek("fresh-queued-close")
             val putResults = mutableListOf<Result<Unit>>()
-            queuedStore.put("acct-close-fresh", freshBytes, "biometryCurrentSet", "Enroll") { putResults += it }
+            queuedStore.put("acct-close-fresh", freshBytes, "biometricProtected", "Enroll") { putResults += it }
             assertEquals(1, queuedMain.size)
             queuedMain.removeFirst().run()
             assertEquals(1, deferredBio.authCallCount)
@@ -1672,9 +1665,9 @@ class SecureStoreTest {
             workerExecutor = Executor { it.run() },
             mainDispatcher = { block -> preLaunchQueue.addLast(Runnable(block)) },
         )
-        val preLaunchBytes = "pre-launch-close".encodeToByteArray()
+        val preLaunchBytes = dek("pre-launch-close")
         val preLaunchResults = mutableListOf<Result<Unit>>()
-        preLaunchStore.put("acct-pre-launch", preLaunchBytes, "biometryCurrentSet", "Enroll") {
+        preLaunchStore.put("acct-pre-launch", preLaunchBytes, "biometricProtected", "Enroll") {
             preLaunchResults += it
         }
         preLaunchStore.close()
@@ -1702,9 +1695,9 @@ class SecureStoreTest {
             },
             mainDispatcher = { block -> block() },
         )
-        val secret = "post-auth-rej-put".encodeToByteArray()
+        val secret = dek("post-auth-rej-put")
         val results = mutableListOf<Result<Unit>>()
-        rejectingPostAuthStore.put("acct-put-post-rej", secret, "biometryCurrentSet", "Enroll") { results += it }
+        rejectingPostAuthStore.put("acct-put-post-rej", secret, "biometricProtected", "Enroll") { results += it }
         assertTrue(results.isEmpty())
         pendingBio.deliverDeferredSuccess()
 
@@ -1719,8 +1712,8 @@ class SecureStoreTest {
 
     @Test
     fun putWithBiometryCurrentSetPolicyTransitionDeletesDeviceAliasOnlyAfterPublication() {
-        val devSecret = "device-bound-initial".encodeToByteArray()
-        store.put("acct-trans", devSecret.copyOf(), "whenUnlockedThisDeviceOnly", "") {}
+        val devSecret = dek("device-bound-initial")
+        store.put("acct-trans", devSecret.copyOf(), "deviceUnlocked", "") {}
         val devAlias = "keeva.v1.dev." + sha256Hex("acct-trans")
 
         val failingStore = AndroidSecureStore(
@@ -1735,7 +1728,7 @@ class SecureStoreTest {
             },
         )
         var failedPut: Result<Unit>? = null
-        failingStore.put("acct-trans", "bio-fail-pub".encodeToByteArray(), "biometryCurrentSet", "Upgrade") {
+        failingStore.put("acct-trans", dek("bio-fail-pub"), "biometricProtected", "Upgrade") {
             failedPut = it
         }
         assertEquals("failed", (requireNotNull(failedPut).exceptionOrNull() as SecureStoreException).code)
@@ -1745,9 +1738,9 @@ class SecureStoreTest {
         store.get("acct-trans", "") { devRead = it }
         assertArrayEquals(devSecret, requireNotNull(devRead).getOrThrow())
 
-        val bioSecret = "bio-upgraded".encodeToByteArray()
+        val bioSecret = dek("bio-upgraded")
         var okPut: Result<Unit>? = null
-        store.put("acct-trans", bioSecret.copyOf(), "biometryCurrentSet", "Upgrade") { okPut = it }
+        store.put("acct-trans", bioSecret.copyOf(), "biometricProtected", "Upgrade") { okPut = it }
         assertTrue(requireNotNull(okPut).isSuccess)
         assertTrue(keyBackend.deletedAliases.contains(devAlias))
 
@@ -1804,7 +1797,7 @@ class SecureStoreTest {
             atomicMover = { src, dst ->
                 if (dst.fileName.toString().startsWith(sha256Hex("acct-ui-lock"))) {
                     val existing = if (java.nio.file.Files.exists(dst)) {
-                        KlssEnvelopeCodec.decode(dst.toFile()).policy
+                        AndroidSecureStore.decodeDekRecord(dst.toFile()).policy
                     } else {
                         "none"
                     }
@@ -1815,13 +1808,13 @@ class SecureStoreTest {
         )
         try {
             val bioDone = CountDownLatch(1)
-            concurrentStore.put("acct-ui-lock", "bio-secret".encodeToByteArray(), "biometryCurrentSet", "Enroll") {
+            concurrentStore.put("acct-ui-lock", dek("bio-secret"), "biometricProtected", "Enroll") {
                 bioDone.countDown()
             }
             assertTrue(authStarted.await(5, TimeUnit.SECONDS))
 
             val devDone = CountDownLatch(1)
-            concurrentStore.put("acct-ui-lock", "dev-secret".encodeToByteArray(), "whenUnlockedThisDeviceOnly", "") {
+            concurrentStore.put("acct-ui-lock", dek("dev-secret"), "deviceUnlocked", "") {
                 devDone.countDown()
             }
             assertTrue("Alias lock must not be held across UI wait", devWriteEntered.await(2, TimeUnit.SECONDS))
@@ -1833,62 +1826,56 @@ class SecureStoreTest {
             releaseDevWrite.countDown()
             assertTrue(devDone.await(5, TimeUnit.SECONDS))
             assertTrue(bioDone.await(5, TimeUnit.SECONDS))
-            assertEquals(listOf("dev-start", "dev-end", "move-from-none", "move-from-whenUnlockedThisDeviceOnly"), writeEvents)
+            assertEquals(listOf("dev-start", "dev-end", "move-from-none", "move-from-deviceUnlocked"), writeEvents)
         } finally {
             releaseDevWrite.countDown()
             concurrentStore.close()
         }
     }
 
-    private fun encodeTestAad(version: Int, account: String, policy: String): ByteArray {
+    private fun dek(label: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest(label.toByteArray(Charsets.UTF_8))
+
+    private fun encodeTestAad(policyByte: Byte, account: String): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         java.io.DataOutputStream(out).use { dos ->
-            dos.write(byteArrayOf(0x4B, 0x4C, 0x53, 0x53))
-            dos.writeByte(version)
-            for (chunk in listOf(account.toByteArray(Charsets.UTF_8), policy.toByteArray(Charsets.UTF_8))) {
-                dos.writeInt(chunk.size)
-                dos.write(chunk)
-            }
+            dos.writeByte(policyByte.toInt())
+            val accountBytes = account.toByteArray(Charsets.UTF_8)
+            dos.writeInt(accountBytes.size)
+            dos.write(accountBytes)
         }
         return out.toByteArray()
     }
 
-    private data class TestEnvelopeParts(
+    private data class TestRecordParts(
         val iv: ByteArray,
         val wrappedKey: ByteArray,
-        val ciphertext: ByteArray,
     )
 
-    private fun decodeTestEnvelopeParts(raw: ByteArray): TestEnvelopeParts {
+    private fun decodeTestRecordParts(raw: ByteArray): TestRecordParts {
         val dis = java.io.DataInputStream(java.io.ByteArrayInputStream(raw))
-        dis.skipBytes(5)
+        dis.readUnsignedByte()
         fun readChunk(): ByteArray {
             val len = dis.readInt()
             return ByteArray(len).also { dis.readFully(it) }
         }
         readChunk()
-        readChunk()
-        return TestEnvelopeParts(iv = readChunk(), wrappedKey = readChunk(), ciphertext = readChunk())
+        return TestRecordParts(iv = readChunk(), wrappedKey = readChunk())
     }
 
-    private fun encodeTestEnvelope(
-        version: Int,
+    private fun encodeTestRecord(
+        policyByte: Byte,
         account: String,
-        policy: String,
         iv: ByteArray,
         wrappedKey: ByteArray,
-        ciphertext: ByteArray,
     ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         java.io.DataOutputStream(out).use { dos ->
-            dos.write(byteArrayOf(0x4B, 0x4C, 0x53, 0x53))
-            dos.writeByte(version)
+            dos.writeByte(policyByte.toInt())
             for (chunk in listOf(
                 account.toByteArray(Charsets.UTF_8),
-                policy.toByteArray(Charsets.UTF_8),
                 iv,
                 wrappedKey,
-                ciphertext,
             )) {
                 dos.writeInt(chunk.size)
                 dos.write(chunk)
@@ -2087,6 +2074,50 @@ class SecureStoreTest {
         fun deliverDeferredFailure(code: String) {
             val cb = pendingCallback ?: return
             cb(BiometricAuthResult.Failed(code))
+        }
+    }
+
+    @Test
+    fun deliverOnMainFalseCompletesDirectlyOnWorkerThreadWithoutMainDispatcher() {
+        val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "test-store-worker") }
+        val mainCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val callbackThread = java.util.concurrent.atomic.AtomicReference<String?>()
+        val directStore = AndroidSecureStore(
+            storageRootProvider = { tempRoot },
+            keyBackend = keyBackend,
+            biometricAuthenticator = biometric,
+            negativeButtonText = "Synthetic Cancel",
+            workerExecutor = worker,
+            mainDispatcher = { block ->
+                mainCalls.incrementAndGet()
+                block()
+            },
+            deliverOnMain = false,
+        )
+        try {
+            val putDone = CountDownLatch(1)
+            val expected = dek("worker-delivery")
+            directStore.put("acct-worker", expected.copyOf(), "deviceUnlocked") {
+                callbackThread.set(Thread.currentThread().name)
+                putDone.countDown()
+            }
+            assertTrue(putDone.await(5, TimeUnit.SECONDS))
+            assertEquals("test-store-worker", callbackThread.get())
+            assertEquals(0, mainCalls.get())
+
+            val getDone = CountDownLatch(1)
+            var got: ByteArray? = null
+            directStore.get("acct-worker", "") { result ->
+                callbackThread.set(Thread.currentThread().name)
+                got = result.getOrNull()
+                getDone.countDown()
+            }
+            assertTrue(getDone.await(5, TimeUnit.SECONDS))
+            assertEquals("test-store-worker", callbackThread.get())
+            assertArrayEquals(expected, got)
+            assertEquals(0, mainCalls.get())
+        } finally {
+            worker.shutdownNow()
         }
     }
 }

@@ -707,29 +707,93 @@ FileResult<bool> RevealReferenceInExplorer(std::string_view reference) {
   return FileResult<bool>::Ok(true);
 }
 
-bool OpenHttpOrHttpsUrl(std::string_view url) {
-  if (url.empty()) {
+namespace {
+
+constexpr size_t kMaxExternalUrlBytes = 16 * 1024;
+
+char ToLowerAscii(char ch) {
+  return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
+}
+
+bool IsValidPort(std::string_view port) {
+  if (port.empty()) {
+    return true;
+  }
+  uint32_t value = 0;
+  for (const char ch : port) {
+    if (ch < '0' || ch > '9') {
+      return false;
+    }
+    value = value * 10 + static_cast<uint32_t>(ch - '0');
+    if (value > 65535) {
+      return false;
+    }
+  }
+  return value >= 1;
+}
+
+}  // namespace
+
+bool IsSafeExternalUrl(std::string_view url) {
+  if (url.empty() || url.size() > kMaxExternalUrlBytes) {
     return false;
   }
   for (const unsigned char ch : url) {
-    if (ch < 0x20 || ch == 0x7F) {
+    if (ch <= 0x20 || ch == 0x7F || ch == '\\') {
       return false;
     }
   }
-  auto starts_with_ci = [url](std::string_view prefix) {
-    if (url.size() <= prefix.size()) {
+  const size_t sep = url.find("://");
+  if (sep == std::string_view::npos) {
+    return false;
+  }
+  const std::string_view scheme = url.substr(0, sep);
+  auto equals_ci = [](std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) {
       return false;
     }
-    for (size_t i = 0; i < prefix.size(); ++i) {
-      const char a = static_cast<char>(
-          (url[i] >= 'A' && url[i] <= 'Z') ? (url[i] - 'A' + 'a') : url[i]);
-      if (a != prefix[i]) {
+    for (size_t i = 0; i < a.size(); ++i) {
+      if (ToLowerAscii(a[i]) != b[i]) {
         return false;
       }
     }
     return true;
   };
-  if (!starts_with_ci("http://") && !starts_with_ci("https://")) {
+  if (!equals_ci(scheme, "http") && !equals_ci(scheme, "https")) {
+    return false;
+  }
+  const std::string_view rest = url.substr(sep + 3);
+  const size_t authority_end = rest.find_first_of("/?#");
+  const std::string_view authority =
+      authority_end == std::string_view::npos ? rest : rest.substr(0, authority_end);
+  if (authority.empty() || authority.find('@') != std::string_view::npos) {
+    return false;
+  }
+  if (authority.front() == '[') {
+    const size_t close = authority.find(']');
+    if (close == std::string_view::npos || close <= 1) {
+      return false;
+    }
+    const std::string_view tail = authority.substr(close + 1);
+    if (!tail.empty() && (tail.front() != ':' || !IsValidPort(tail.substr(1)))) {
+      return false;
+    }
+    return true;
+  }
+  const size_t colon = authority.find(':');
+  const std::string_view host =
+      colon == std::string_view::npos ? authority : authority.substr(0, colon);
+  if (host.empty()) {
+    return false;
+  }
+  if (colon != std::string_view::npos && !IsValidPort(authority.substr(colon + 1))) {
+    return false;
+  }
+  return true;
+}
+
+bool OpenHttpOrHttpsUrl(std::string_view url) {
+  if (!IsSafeExternalUrl(url)) {
     return false;
   }
   auto wide = Utf16FromUtf8(url);

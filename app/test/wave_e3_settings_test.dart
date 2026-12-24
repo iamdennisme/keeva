@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/main.dart' show bindSettingsWindow;
+import 'package:keeva/main.dart' show bindMainWindow;
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_appearance.dart';
 import 'package:keeva/pages/app_settings_choice_grid.dart';
@@ -29,12 +29,15 @@ import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
+import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
+import 'package:keeva/src/rust/api/workspace_structure.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/glyphs.dart';
@@ -57,6 +60,15 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   BiometricMethod? biometric;
   String session = 'session-1';
   Future<CommandResultView> Function(String id, bool enabled)? onSetQuickUnlock;
+
+  @override
+  List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
+
+  @override
+  WebTotpBindView? crateApiAutofillAutofillWebTotpBindView() => null;
+
+  @override
+  WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
   LibrarySettingsView library = const LibrarySettingsView(
     name: '个人密码库',
     historyEnabled: true,
@@ -91,7 +103,8 @@ class _SettingsPageApi extends Fake implements RustLibApi {
       _projection(canToggleQuickUnlock: canToggleQuickUnlock);
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() => status;
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
+      status;
 
   @override
   AutofillView crateApiAutofillAutofillView() => const AutofillView(
@@ -131,11 +144,16 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) =>
       onSetQuickUnlock?.call(id, enabled) ??
       Future.value(
-        CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: false,
+          domains: const [],
+          events: [],
+        ),
       );
 
   @override
@@ -161,6 +179,41 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   LibrarySettingsView crateApiWorkspaceSaveWorkspaceLibrarySettings({
     required String session,
   }) => library;
+
+  @override
+  DraftView? crateApiWorkspaceDraftWorkspaceResumeDraft({
+    required String session,
+  }) => null;
+
+  @override
+  StructureUndoStateView crateApiWorkspaceStructureWorkspaceStructureUndoState({
+    required String session,
+  }) => StructureUndoStateView(
+    reference: BigInt.zero,
+    canUndo: false,
+    canRedo: false,
+  );
+
+  @override
+  BrowsePageView crateApiWorkspaceWorkspaceBrowse({
+    required String session,
+    required BrowseScopeView scope,
+    required String query,
+    required BrowseOrderView order,
+    required bool descending,
+    String? selectedId,
+  }) => const BrowsePageView(
+    totpEntries: 0,
+    groups: [],
+    entries: [],
+    total: 0,
+    selectedMatches: false,
+    inRecycle: false,
+    totalEntries: 0,
+    favoriteEntries: 0,
+    showSections: true,
+    removeMenu: RemoveMenuKindView.moveToRecycle,
+  );
 
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => null;
@@ -221,6 +274,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: UiDomainView.values,
       events: [
         EventView.save(
           event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -229,24 +283,20 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     );
   }
 
+  DraftSaveIssueView? nextValidationIssue;
+  CredentialValidationErrorView? nextValidationError;
+
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {
-    if (change.newPassword != change.confirmation) {
-      throw DraftSaveIssueView.credentialConfirmationMismatch;
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw DraftSaveIssueView.emptyCredential;
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw DraftSaveIssueView.credentialKeyFileFailed;
-    }
-    if (change.currentPassword.isEmpty) {
-      throw DraftSaveIssueView.currentCredentialRequired;
+    if (nextValidationError case final error?) throw error;
+    if (nextValidationIssue case final issue?) {
+      throw CredentialValidationErrorView(
+        issue: issue,
+        field: CredentialErrorFieldView.general,
+      );
     }
   }
 
@@ -254,8 +304,12 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   Future<CommandResultView>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
-  }) async =>
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+  }) async => CommandResultView(
+    stateSeq: BigInt.zero,
+    changed: false,
+    domains: const [],
+    events: [],
+  );
 
   @override
   CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
@@ -263,12 +317,22 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required BigInt reference,
   }) {
     clearedKeyFiles.add((session, reference));
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: UiDomainView.values,
+      events: [],
+    );
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) =>
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) =>
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   bool crateApiCloseCloseRequestActive({required String requestId}) => true;
@@ -281,6 +345,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -293,6 +358,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -320,6 +386,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
           result: CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [],
           ),
         )
@@ -1087,31 +1154,11 @@ void main() {
           expect(find.byKey(const Key('settings-back')), findsOneWidget);
           expect(find.byKey(const Key('settings-return')), findsNothing);
 
-          // Return to categories while _librarySection is still null, then system back must invoke Rust requestClose (not bypass PopScope).
+          // Return to categories while _librarySection is still null and clean;
+          // system back goes through _leaveRoute and pops cleanly.
           await t.tap(find.byKey(const Key('settings-back')));
           await t.pumpAndSettle();
           await t.binding.handlePopRoute();
-          await t.pumpAndSettle();
-
-          expect(pageApi.closeRequests, hasLength(1));
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-
-          // Dismiss confirmation via system back, then double-tap settings-return to verify _leaveRoute reentrancy guard.
-          await t.binding.handlePopRoute();
-          await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsNothing);
-
-          await t.tap(find.byKey(const Key('settings-return')));
-          await t.pump();
-          await t.tap(
-            find.byKey(const Key('settings-return')),
-            warnIfMissed: false,
-          );
-          await t.pumpAndSettle();
-          expect(pageApi.closeRequests, hasLength(2));
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-
-          await t.tap(find.text('放弃并关闭'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsNothing);
         },
@@ -1169,13 +1216,18 @@ void main() {
 
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-          expect(pageApi.closeRequests.last.$3, isTrue);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsOneWidget,
+          );
 
           // Dismiss confirmation (stay in settings) -> restores ordinary blur commit.
           await t.binding.handlePopRoute();
           await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsNothing);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsNothing,
+          );
 
           await t.tap(find.byKey(const Key('library-settings-name')));
           await t.pump();
@@ -1619,7 +1671,7 @@ void main() {
       );
 
       testWidgets(
-        'QA-standalone-close: bindSettingsWindow native requestClose(window) with dirty focused library field opens confirmation without preview/save and continueEditing preserves input & restores ordinary blur commit',
+        'QA-in-window-close: bindMainWindow native requestClose(window) with dirty focused library field opens confirmation without preview/save and continueEditing preserves input & restores ordinary blur commit',
         (t) async {
           mockPlatform(t);
           pageApi.resetUnlocked();
@@ -1633,10 +1685,21 @@ void main() {
 
           final messenger = t.binding.defaultBinaryMessenger;
           const platform = PlatformChannel();
-          final host = EffectHost(platform, observeSystemEvents: false);
+          final host = EffectHost(
+            platform,
+            observeSystemEvents: false,
+            attachUiFn: (_) => const Stream.empty(),
+            detachUiFn: (_) {},
+            takeUiBootstrapFn: (_) => UiBootstrapView(
+              stateSeq: BigInt.zero,
+              initialIntent: UiLaunchIntentView.openSettings,
+              pendingNotices: const [],
+              isReattach: false,
+            ),
+          );
           addTearDown(host.dispose);
 
-          await t.pumpWidget(bindSettingsWindow(host, platform));
+          await t.pumpWidget(bindMainWindow(host, platform));
           await t.pumpAndSettle();
 
           await t.tap(find.byKey(const Key('settings-category-general')));
@@ -1644,7 +1707,7 @@ void main() {
           await t.tap(find.byKey(const Key('library-settings-name')));
           await t.enterText(
             find.byKey(const Key('library-settings-name')),
-            '独立窗口未提交库名',
+            '主窗口未提交库名',
           );
           await t.pump();
           expect(pageApi.previewCalls, 0);
@@ -1673,7 +1736,7 @@ void main() {
           expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
-          expect(pageApi.closeRequests.last.$2, CloseScopeView.secondaryWindow);
+          expect(pageApi.closeRequests.last.$2, CloseScopeView.window);
           expect(pageApi.closeRequests.last.$3, isTrue);
 
           await t.tap(find.text('继续编辑'));
@@ -1689,7 +1752,7 @@ void main() {
               )
               .controller
               .text;
-          expect(nameText, '独立窗口未提交库名');
+          expect(nameText, '主窗口未提交库名');
           expect(pageApi.previewCalls, 0);
           expect(pageApi.saveCalls, 0);
 
@@ -1743,6 +1806,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.cancelled,
@@ -1756,6 +1820,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.busy,
@@ -1769,6 +1834,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.invalidated,

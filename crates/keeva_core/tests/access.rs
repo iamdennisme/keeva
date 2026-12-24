@@ -1,3 +1,7 @@
+#[path = "support/dir_storage.rs"]
+mod dir_storage;
+
+use dir_storage::dir_storage;
 use keeva_core::{AccessIntent, AccessPhase, Core, Effect};
 
 #[test]
@@ -9,7 +13,7 @@ fn legacy_local_history_restores_and_unlocks_through_the_typed_source() {
     let legacy = br#"{"registrations_complete":true,"vaults":[{"id":"synthetic-vault","reference":"synthetic-grant","display_name":null,"file_name":"synthetic.kdbx","directory":"/synthetic","kdbx_minor":1}],"registrations":[]}"#;
     fs::write(state.join("access-v2.json"), legacy).unwrap();
     let core = Core::new();
-    let restore = core.start(state);
+    let restore = core.start(dir_storage(state));
     assert!(restore.effects.iter().any(|effect| matches!(effect, Effect::ReadFile { reference, .. } if reference == "synthetic-grant")));
     let target = core.access_view().target.unwrap();
     assert!(target.source_kind == keeva_core::VaultSourceKind::Local);
@@ -67,7 +71,7 @@ impl Fixture {
     }
     fn start(&self) -> Core {
         let c = Core::new();
-        answer_capability(&c, &c.start(self.dir.join("state")));
+        answer_capability(&c, &c.start(dir_storage(self.dir.join("state"))));
         c
     }
     fn selected(&self, c: &Core, reply: Reply, reference: &str) -> Reply {
@@ -130,7 +134,7 @@ impl Fixture {
                     ..
                 } => {
                     // 访问策略由 Rust 指定，平台不自行选定（architecture.md 安全存储）。
-                    assert_eq!(policy, keeva_core::KeychainPolicy::BiometryCurrentSet);
+                    assert_eq!(policy, keeva_core::KeychainPolicy::BiometricProtected);
                     Some((bytes, token))
                 }
                 _ => None,
@@ -312,7 +316,7 @@ fn quick_failure_is_per_vault_durable_and_repaired_only_after_valid_material_is_
         AccessIssueKind::RequiresPassword
     );
     let restarted = Core::new();
-    let r = restarted.start(f.dir.join("state"));
+    let r = restarted.start(dir_storage(f.dir.join("state")));
     answer_capability(&restarted, &r);
     f.read(&restarted, r, "a", "same");
     let paused = |c: &Core| {
@@ -413,7 +417,7 @@ fn losing_the_directory_during_reauthorization_retains_the_old_target_and_grant(
     fs::remove_file(f.dir.join("state")).unwrap();
     fs::rename(f.dir.join("saved"), f.dir.join("state")).unwrap();
     let restarted = Core::new();
-    let restore = restarted.start(f.dir.join("state"));
+    let restore = restarted.start(dir_storage(f.dir.join("state")));
     assert!(
         restore
             .effects
@@ -544,7 +548,7 @@ fn compound_credentials_remember_only_the_last_successful_key_file() {
     f.read(&c, pending, "key", "key");
     assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
     let c = Core::new();
-    let restore = c.start(f.dir.join("state"));
+    let restore = c.start(dir_storage(f.dir.join("state")));
     f.read(&c, restore, "a", "a");
     assert_eq!(
         c.access_view().target.unwrap().key_file_name.as_deref(),
@@ -579,7 +583,7 @@ fn compound_credentials_remember_only_the_last_successful_key_file() {
         reference: "key".into()
     }));
     let c = Core::new();
-    let restore = c.start(f.dir.join("state"));
+    let restore = c.start(dir_storage(f.dir.join("state")));
     f.read(&c, restore, "a", "a");
     assert!(c.access_view().target.unwrap().key_file_name.is_none());
 }
@@ -630,14 +634,14 @@ fn corrupt_registry_or_failed_enumeration_never_deletes_secure_storage() {
     fs::create_dir_all(&state).unwrap();
     fs::write(state.join("access-v2.json"), b"broken fixture").unwrap();
     let c = Core::new();
-    let reply = c.start(state.clone());
+    let reply = c.start(dir_storage(state.clone()));
     assert!(!reply.effects.iter().any(|e| matches!(
         e,
         Effect::KeychainList { .. } | Effect::KeychainDelete { .. }
     )));
     fs::remove_file(state.join("access-v2.json")).unwrap();
     let c = Core::new();
-    let reply = c.start(state);
+    let reply = c.start(dir_storage(state));
     let token = reply
         .effects
         .into_iter()
@@ -754,7 +758,7 @@ fn shutdown_during_picker_releases_the_returned_candidate_and_never_restarts() {
         [Effect::ReleaseReference { .. }]
     ));
     assert!(c.access_view().target.is_none());
-    assert!(c.start(f.dir.join("state")).effects.is_empty());
+    assert!(c.start(dir_storage(f.dir.join("state"))).effects.is_empty());
     assert!(
         c.submit_access_at(AccessIntent::OpenFile, 0)
             .effects
@@ -789,7 +793,7 @@ fn startup_refuses_replaced_file_and_retry_remains_bound_to_the_original_grant()
     let c = f.start();
     let id = f.open(&c, "v", "original", "inode-a");
     let restarted = Core::new();
-    let restoring = restarted.start(f.dir.join("state"));
+    let restoring = restarted.start(dir_storage(f.dir.join("state")));
     f.read(&restarted, restoring, "v", "inode-b");
     let target = restarted.access_view().target.unwrap();
     assert_eq!(target.id, id);
@@ -950,7 +954,7 @@ fn history_written_after_registry_damage_cannot_authorize_cleanup_after_restart(
     let c = f.start();
     f.open(&c, "v", "v", "v");
     let restarted = Core::new();
-    let r = restarted.start(dir);
+    let r = restarted.start(dir_storage(dir));
     assert!(
         !r.effects
             .iter()
@@ -1116,7 +1120,7 @@ fn protected_storage_update_failure_preserves_the_unlocked_session_and_durable_p
     );
 
     let restarted = Core::new();
-    let restore = restarted.start(f.dir.join("state"));
+    let restore = restarted.start(dir_storage(f.dir.join("state")));
     answer_capability(&restarted, &restore);
     f.read(&restarted, restore, "v", "v");
     assert!(
@@ -1297,7 +1301,7 @@ fn open_unlock_reauthorize_and_keyfile_succeed_when_os_omits_display_name() {
 
     // Reload from disk and verify missing names persist cleanly as None.
     let reloaded = Core::new();
-    let restore = reloaded.start(f.dir.join("state"));
+    let restore = reloaded.start(dir_storage(f.dir.join("state")));
     f.read(&reloaded, restore, "missing-name", "id-missing");
     let restored = reloaded.access_view().target.unwrap();
     assert_eq!(restored.file_name, None);
@@ -1397,7 +1401,7 @@ fn unlock_syncs_database_name_to_recent_and_clears_when_blank() {
 
     // Reload from disk and confirm the synced database name persists outside the workspace.
     let reloaded = Core::new();
-    let restore = reloaded.start(f.dir.join("state"));
+    let restore = reloaded.start(dir_storage(f.dir.join("state")));
     f.read(&reloaded, restore, "named.kdbx", "id-named");
     let restored_view = reloaded.access_view();
     assert_eq!(restored_view.phase, AccessPhase::Locked);

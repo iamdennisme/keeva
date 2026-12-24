@@ -1,8 +1,12 @@
 import { requestId, resolveSenderContext, sameContext } from './broker_context.mjs';
-import { REQUEST_LIFETIME_MS } from './protocol.mjs';
+import {
+  ensureProtocolConfig,
+  protocolConfig,
+  resolvePasskeyErrorDisposition,
+} from './protocol.mjs';
 
-const RETRY = new Set(['overwriteConfirmationRequired', 'invalidRequest', 'busy']);
-const validMessage = message => {
+const utf8 = new TextEncoder();
+const validMessage = (message, maxRequestBytes) => {
   if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
   const fields = message.op === 'begin' ? ['op', 'kind', 'requestJson']
     : message.op === 'sign' ? ['op', 'entryToken']
@@ -10,7 +14,9 @@ const validMessage = message => {
   return fields.length > 0 && Object.keys(message).length === fields.length &&
     fields.every(key => Object.hasOwn(message, key)) &&
     (message.op !== 'begin' || (['assert', 'create'].includes(message.kind) &&
-      typeof message.requestJson === 'string' && message.requestJson.length > 0)) &&
+      typeof message.requestJson === 'string' &&
+      message.requestJson.length > 0 &&
+      utf8.encode(message.requestJson).length <= maxRequestBytes)) &&
     (message.op !== 'sign' || typeof message.entryToken === 'string');
 };
 const topContext = context => context?.frameId === 0 &&
@@ -56,7 +62,7 @@ export class PasskeyBroker {
   cancel(port, code = 'cancelled', notify = true) {
     const flow = this.flows.get(port);
     if (flow) this.drop(flow, true);
-    if (notify) this.emit(port, { status: 'error', code });
+    if (notify) this.emit(port, { status: 'error', code, ...resolvePasskeyErrorDisposition(code) });
   }
 
   invalidate(preserveRequestId) {
@@ -85,10 +91,14 @@ export class PasskeyBroker {
   }
 
   async handle(port, message) {
-    if (!validMessage(message)) { this.cancel(port, 'invalidRequest'); return; }
+    const { REQUEST_LIFETIME_MS, PASSKEY_POLICY } = await ensureProtocolConfig();
+    if (!validMessage(message, PASSKEY_POLICY.maxRequestBytes)) { this.cancel(port, 'invalidRequest'); return; }
     if (message.op === 'cancel') { this.cancel(port); return; }
     if (message.op === 'begin') {
-      if (this.flows.has(port) || this.flows.size >= 8) { this.emit(port, { status: 'error', code: 'busy' }); return; }
+      if (this.flows.has(port) || this.flows.size >= 8) {
+        this.emit(port, { status: 'error', code: 'busy', ...resolvePasskeyErrorDisposition('busy') });
+        return;
+      }
       const flow = { port, sender: port.sender, id: this.makeRequestId(), create: message.kind === 'create',
         stage: 'begin', busy: true, tokens: new Set(), controller: new AbortController() };
       this.flows.set(port, flow);
@@ -106,7 +116,10 @@ export class PasskeyBroker {
     }
     const flow = this.flows.get(port);
     if (!flow || flow.busy || (message.op === 'sign' && (flow.stage !== 'candidates' || !flow.tokens.has(message.entryToken))) ||
-        (message.op === 'unlock' && flow.stage !== 'locked')) { this.emit(port, { status: 'error', code: 'invalidToken' }); return; }
+        (message.op === 'unlock' && flow.stage !== 'locked')) {
+      this.emit(port, { status: 'error', code: 'invalidToken', ...resolvePasskeyErrorDisposition('invalidToken') });
+      return;
+    }
     flow.busy = true;
     if (!(await this.current(flow))) return;
     const payload = { requestId: flow.id, context: flow.context };
@@ -137,7 +150,7 @@ export class PasskeyBroker {
       this.emit(flow.port, { status: reply.type, responseJson: reply.responseJson });
       this.drop(flow, false);
     } else if (reply.type === 'error') {
-      this.emit(flow.port, { status: 'error', code: reply.code });
+      this.emit(flow.port, { status: 'error', code: reply.code, ...resolvePasskeyErrorDisposition(reply.code) });
       this.drop(flow, false);
     } else this.cancel(flow.port, 'unavailable');
   }
@@ -146,7 +159,11 @@ export class PasskeyBroker {
     while (this.flows.get(flow.port) === flow) {
       const reply = await this.channel.awaitPasskey(flow.id);
       if (!(await this.current(flow))) return;
-      if (reply.type === 'error' && reply.requestId === flow.id && RETRY.has(reply.code)) {
+      if (
+        reply.type === 'error' &&
+        reply.requestId === flow.id &&
+        protocolConfig().PASSKEY_POLICY.retryableCreateErrors.includes(reply.code)
+      ) {
         this.emit(flow.port, { status: 'passkeyCreatePending', code: reply.code });
         continue;
       }

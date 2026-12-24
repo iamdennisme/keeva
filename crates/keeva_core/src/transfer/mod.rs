@@ -247,7 +247,7 @@ pub fn format_utc_date(wall_ms: u64) -> String {
 }
 
 pub fn unique_import_group_name(db: &Database, wall_ms: u64) -> String {
-    let base = format!("导入 · {}", format_utc_date(wall_ms));
+    let base = format!("Import · {}", format_utc_date(wall_ms));
     let taken = |candidate: &str| db.root().groups().any(|group| group.name == candidate);
     if !taken(&base) {
         return base;
@@ -269,9 +269,18 @@ pub fn constant_time_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     std::hint::black_box(diff) == 0
 }
 
+struct BuilderGroup {
+    name: String,
+    entries: Vec<ImportedEntry>,
+    children: Vec<usize>,
+    child_by_name: std::collections::HashMap<String, usize>,
+}
+
 pub(super) struct GroupTreeBuilder {
     pub(super) root_entries: Vec<ImportedEntry>,
-    pub(super) groups: Vec<ImportedGroup>,
+    nodes: Vec<BuilderGroup>,
+    root_children: Vec<usize>,
+    root_by_name: std::collections::HashMap<String, usize>,
     total_entries: usize,
     total_groups: usize,
 }
@@ -280,10 +289,39 @@ impl GroupTreeBuilder {
     pub(super) fn new() -> Self {
         Self {
             root_entries: Vec::new(),
-            groups: Vec::new(),
+            nodes: Vec::new(),
+            root_children: Vec::new(),
+            root_by_name: std::collections::HashMap::new(),
             total_entries: 0,
             total_groups: 0,
         }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.root_entries.is_empty() && self.root_children.is_empty()
+    }
+
+    pub(super) fn finish(self) -> (Vec<ImportedEntry>, Vec<ImportedGroup>) {
+        let mut nodes: Vec<Option<BuilderGroup>> = self.nodes.into_iter().map(Some).collect();
+        fn materialize(nodes: &mut [Option<BuilderGroup>], idx: usize) -> ImportedGroup {
+            let node = nodes[idx].take().expect("group visited once");
+            let groups = node
+                .children
+                .into_iter()
+                .map(|child_idx| materialize(nodes, child_idx))
+                .collect();
+            ImportedGroup {
+                name: node.name,
+                entries: node.entries,
+                groups,
+            }
+        }
+        let groups = self
+            .root_children
+            .into_iter()
+            .map(|idx| materialize(&mut nodes, idx))
+            .collect();
+        (self.root_entries, groups)
     }
 
     pub(super) fn push(
@@ -308,29 +346,47 @@ impl GroupTreeBuilder {
             self.total_entries += 1;
             return Ok(());
         }
-        let mut current = &mut self.groups;
+        let mut parent_idx: Option<usize> = None;
         let last_index = segments.len() - 1;
         for (idx, segment) in segments.into_iter().enumerate() {
-            let pos = if let Some(pos) = current.iter().position(|group| group.name == segment) {
-                pos
+            let existing = match parent_idx {
+                None => self.root_by_name.get(segment).copied(),
+                Some(p) => self.nodes[p].child_by_name.get(segment).copied(),
+            };
+            let node_idx = if let Some(found) = existing {
+                found
             } else {
                 if self.total_groups >= MAX_IMPORT_GROUPS {
                     return Err(TransferError::TooManyItems);
                 }
                 self.total_groups += 1;
-                current.push(ImportedGroup {
+                let new_idx = self.nodes.len();
+                self.nodes.push(BuilderGroup {
                     name: segment.to_owned(),
                     entries: Vec::new(),
-                    groups: Vec::new(),
+                    children: Vec::new(),
+                    child_by_name: std::collections::HashMap::new(),
                 });
-                current.len() - 1
+                match parent_idx {
+                    None => {
+                        self.root_children.push(new_idx);
+                        self.root_by_name.insert(segment.to_owned(), new_idx);
+                    }
+                    Some(p) => {
+                        self.nodes[p].children.push(new_idx);
+                        self.nodes[p]
+                            .child_by_name
+                            .insert(segment.to_owned(), new_idx);
+                    }
+                }
+                new_idx
             };
             if idx == last_index {
-                current[pos].entries.push(entry);
+                self.nodes[node_idx].entries.push(entry);
                 self.total_entries += 1;
                 return Ok(());
             }
-            current = &mut current[pos].groups;
+            parent_idx = Some(node_idx);
         }
         Ok(())
     }
@@ -356,34 +412,40 @@ mod tests {
     fn unique_import_group_name_disambiguates_direct_root_children_only() {
         let mut db = Database::new();
         let wall_ms = 20_797 * 86_400_000; // 2026-12-10
-        assert_eq!(unique_import_group_name(&db, wall_ms), "导入 · 2026-12-10");
+        assert_eq!(
+            unique_import_group_name(&db, wall_ms),
+            "Import · 2026-12-10"
+        );
 
         {
             let mut root = db.root_mut();
             let mut parent = root.add_group();
             parent.name = "Other".to_owned();
             let mut nested = parent.add_group();
-            nested.name = "导入 · 2026-12-10".to_owned();
+            nested.name = "Import · 2026-12-10".to_owned();
         }
-        assert_eq!(unique_import_group_name(&db, wall_ms), "导入 · 2026-12-10");
+        assert_eq!(
+            unique_import_group_name(&db, wall_ms),
+            "Import · 2026-12-10"
+        );
 
         {
             let mut root = db.root_mut();
             let mut g1 = root.add_group();
-            g1.name = "导入 · 2026-12-10".to_owned();
+            g1.name = "Import · 2026-12-10".to_owned();
         }
         assert_eq!(
             unique_import_group_name(&db, wall_ms),
-            "导入 · 2026-12-10 (2)"
+            "Import · 2026-12-10 (2)"
         );
         {
             let mut root = db.root_mut();
             let mut g2 = root.add_group();
-            g2.name = "导入 · 2026-12-10 (2)".to_owned();
+            g2.name = "Import · 2026-12-10 (2)".to_owned();
         }
         assert_eq!(
             unique_import_group_name(&db, wall_ms),
-            "导入 · 2026-12-10 (3)"
+            "Import · 2026-12-10 (3)"
         );
     }
 
@@ -486,5 +548,26 @@ mod tests {
             parse_plaintext_import(b"\xEF\xBB\xBF   \r\n\t ", None).err(),
             Some(TransferError::EmptySource)
         );
+    }
+
+    #[test]
+    fn group_tree_builder_handles_max_entries_and_groups_in_linear_time() {
+        let mut tree = GroupTreeBuilder::new();
+        for i in 0..MAX_IMPORT_ENTRIES {
+            let group_id = i % MAX_IMPORT_GROUPS;
+            let group_name = format!("Folder-{group_id:04}");
+            let entry = ImportedEntry {
+                title: format!("Entry-{i}"),
+                ..Default::default()
+            };
+            tree.push(Some(&group_name), entry).unwrap();
+        }
+        let (root_entries, groups) = tree.finish();
+        assert!(root_entries.is_empty());
+        assert_eq!(groups.len(), MAX_IMPORT_GROUPS);
+        assert_eq!(groups[0].name, "Folder-0000");
+        assert_eq!(groups[MAX_IMPORT_GROUPS - 1].name, "Folder-1999");
+        let total: usize = groups.iter().map(|g| g.entries.len()).sum();
+        assert_eq!(total, MAX_IMPORT_ENTRIES);
     }
 }

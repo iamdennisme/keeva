@@ -69,6 +69,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: UiDomainView.values,
       events: [EventView.connectionsChanged()],
     );
   }
@@ -85,6 +86,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: UiDomainView.values,
       events: [EventView.connectionsChanged()],
     );
   }
@@ -140,7 +142,12 @@ class _FakeApi implements RustLibApi {
     final trimmed = appKey?.trim() ?? '';
     customDropboxAppKey = trimmed;
     dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: UiDomainView.values,
+      events: [],
+    );
   }
 
   @override
@@ -244,30 +251,26 @@ class _FakeApi implements RustLibApi {
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => null;
 
+  DraftSaveIssueView? nextValidationIssue;
+  CredentialValidationErrorView? nextValidationError;
+
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {
-    if (change.newPassword != change.confirmation) {
-      throw DraftSaveIssueView.credentialConfirmationMismatch;
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw DraftSaveIssueView.emptyCredential;
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw DraftSaveIssueView.credentialKeyFileFailed;
-    }
-    if (change.currentPassword.isEmpty) {
-      throw DraftSaveIssueView.currentCredentialRequired;
+    if (nextValidationError case final error?) throw error;
+    if (nextValidationIssue case final issue?) {
+      throw CredentialValidationErrorView(
+        issue: issue,
+        field: CredentialErrorFieldView.general,
+      );
     }
   }
 
   BiometricMethod? biometric;
   bool configured = false;
-  final enabled = <BigInt>[];
+  final enabled = <BigInt?>[];
   final disabled = <String>[];
   EventView? enableEvent;
 
@@ -313,7 +316,7 @@ class _FakeApi implements RustLibApi {
   );
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       diagnosticsStatus;
 
   @override
@@ -354,6 +357,7 @@ class _FakeApi implements RustLibApi {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [],
       ),
     );
@@ -370,6 +374,7 @@ class _FakeApi implements RustLibApi {
             result: CommandResultView(
               stateSeq: BigInt.zero,
               changed: false,
+              domains: const [],
               events: [],
             ),
           )
@@ -380,7 +385,7 @@ class _FakeApi implements RustLibApi {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     if (enabled) {
       this.enabled.add(nowMs);
@@ -389,6 +394,7 @@ class _FakeApi implements RustLibApi {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: UiDomainView.values,
         events: [event],
       );
     }
@@ -397,6 +403,7 @@ class _FakeApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: UiDomainView.values,
       events: [EventView.quickUnlockDisabled()],
     );
   }
@@ -409,6 +416,7 @@ class _FakeApi implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -421,6 +429,7 @@ class _FakeApi implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -498,7 +507,7 @@ void main() {
     );
     addTearDown(host.dispose);
     if (onSettingsChanged != null) {
-      host.changes.listen((_) => onSettingsChanged());
+      host.settingsChanges.listen((_) => onSettingsChanged());
     }
     final settings = AppSettingsPage(
       host: host,
@@ -677,7 +686,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.mode, AppearanceModeView.dark);
     expect(tester.widget<KChoice>(ocean).selected, isTrue);
-    expect(notified, 2);
+    expect(notified, 0);
   });
 
   testWidgets('保存失败后保留原值并显示错误', (tester) async {
@@ -716,7 +725,7 @@ void main() {
       expect(api.pack, pack);
       expect(tester.widget<KChoice>(choice).selected, isTrue);
     }
-    expect(notified, 5);
+    expect(notified, 0);
   });
 
   testWidgets('解锁时读取库设置，换会话和锁定时返回外观', (tester) async {
@@ -727,7 +736,14 @@ void main() {
     expect(api.workspaceReads, 0);
     expect(api.settingsReads, isEmpty);
     api.unlocked = true;
-    host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(api.settingsReads, ['session-a']);
     await select(tester, 'credentials');
@@ -738,7 +754,14 @@ void main() {
     );
     await select(tester, 'general');
     api.session = 'session-b';
-    host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(keyed('settings-detail-appearance'), findsOneWidget);
     expect(api.settingsReads.last, 'session-b');
@@ -746,7 +769,14 @@ void main() {
     expect(tester.widget<KInputSurface>(field).controller.text.isEmpty, isTrue);
     final reads = api.workspaceReads;
     api.unlocked = false;
-    host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(api.workspaceReads, reads);
     expect(keyed('settings-detail-appearance'), findsOneWidget);
@@ -765,7 +795,7 @@ void main() {
       tester,
       pushSettings: true,
       size: const Size(390, 650),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
     );
     await select(tester, 'credentials');
     final field = keyed('library-current-password');
@@ -976,7 +1006,7 @@ void main() {
     await pump(
       tester,
       size: const Size(600, 768),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
       textScale: 2,
     );
     expect(keyed('settings-category-sidebar'), findsOneWidget);
@@ -1017,6 +1047,7 @@ void main() {
       },
       variant: TargetPlatformVariant({
         TargetPlatform.macOS,
+        TargetPlatform.linux,
         TargetPlatform.android,
       }),
     );
@@ -1080,7 +1111,7 @@ void main() {
     expect(api.clipboard, ClipboardTimeoutView.fifteenSeconds);
 
     expect(keyed('settings-category-startup'), findsNothing);
-    expect(notified, 3);
+    expect(notified, 0);
   });
 
   testWidgets('设备不可用时隐藏开关，仍可移除已有登记', (tester) async {
@@ -1210,7 +1241,7 @@ void main() {
     await pump(
       tester,
       size: const Size(390, 844),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
     );
     expect(keyed('settings-category-list'), findsOneWidget);
     expect(keyed('settings-category-security'), findsOneWidget);
@@ -1508,7 +1539,14 @@ void main() {
     final host = tester
         .widget<AppSettingsPage>(find.byType(AppSettingsPage))
         .host;
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('日志已开启 · 自定义 Dropbox App Key'), findsOneWidget);
 
@@ -1520,7 +1558,14 @@ void main() {
       canExport: true,
       canClear: true,
     );
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('日志已开启 · 已有日志 · 自定义 Dropbox App Key'), findsOneWidget);
 

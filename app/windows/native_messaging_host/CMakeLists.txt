@@ -3,8 +3,6 @@ project(native_messaging_host LANGUAGES CXX RC)
 
 add_executable(KeevaNativeMessagingHost
   "main.cpp"
-  "local_ipc_transport.cpp"
-  "../runner/utils.cpp"
   "helper.rc"
   "helper.exe.manifest"
 )
@@ -27,17 +25,27 @@ if(DEFINED FLUTTER_VERSION_BUILD)
   target_compile_definitions(KeevaNativeMessagingHost PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 endif()
 
-target_compile_definitions(KeevaNativeMessagingHost PRIVATE "NOMINMAX")
-target_include_directories(KeevaNativeMessagingHost PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}/../runner"
-)
+if(NOT DEFINED KEEVA_NATIVE_HOST_LIB OR "${KEEVA_NATIVE_HOST_LIB}" STREQUAL "")
+  get_filename_component(_KEEVA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+  if("${FLUTTER_TARGET_PLATFORM}" STREQUAL "windows-arm64")
+    set(_KEEVA_NH_TARGET "aarch64-pc-windows-msvc")
+  else()
+    set(_KEEVA_NH_TARGET "x86_64-pc-windows-msvc")
+  endif()
+  set(KEEVA_NATIVE_HOST_LIB "${_KEEVA_ROOT}/target/${_KEEVA_NH_TARGET}/release/keeva_native_host.lib")
+endif()
+
 target_link_libraries(KeevaNativeMessagingHost PRIVATE
+  "${KEEVA_NATIVE_HOST_LIB}"
   "advapi32.lib"
   "bcrypt.lib"
   "crypt32.lib"
+  "ntdll.lib"
   "shell32.lib"
-  "wintrust.lib"
   "user32.lib"
+  "userenv.lib"
+  "wintrust.lib"
+  "ws2_32.lib"
 )
 
 set_target_properties(KeevaNativeMessagingHost PROPERTIES

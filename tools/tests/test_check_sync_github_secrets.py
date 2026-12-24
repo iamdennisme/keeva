@@ -190,6 +190,55 @@ class SyncGithubSecretsTests(unittest.TestCase):
             self.assertIn('input', kwargs)
             self.assertTrue(kwargs['input'].startswith('VAL-'))
 
+    def test_optional_windows_sign_command_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p12 = root / 'cert.p12'
+            jks = root / 'release.jks'
+            p12.write_bytes(b'P12')
+            jks.write_bytes(b'JKS')
+            config = {
+                'KEEVA_MACOS_SIGN_IDENTITY': 'Synthetic CN',
+                'KEEVA_ANDROID_STORE_FILE': str(jks),
+                'KEEVA_ANDROID_STORE_PASSWORD': 'SYNTHETIC-STORE-PASS',
+                'KEEVA_ANDROID_KEY_ALIAS': 'synthetic-alias',
+                'KEEVA_ANDROID_KEY_PASSWORD': 'SYNTHETIC-KEY-PASS',
+                'KEEVA_WINDOWS_SIGN_COMMAND': 'signtool sign "{file}"',
+            }
+            with patch('builtins.input', return_value=str(p12)), patch.object(
+                sync.getpass,
+                'getpass',
+                return_value='SYNTHETIC-P12-PASS',
+            ):
+                secrets, _, metadata = sync.resolve_payload(config, validate_certs=False)
+            self.assertEqual(secrets['KEEVA_WINDOWS_SIGN_COMMAND'], 'signtool sign "{file}"')
+            self.assertIn('KEEVA_WINDOWS_SIGN_COMMAND', metadata)
+            self.assertNotIn('signtool', metadata['KEEVA_WINDOWS_SIGN_COMMAND'])
+
+            calls = []
+
+            def fake_run(cmd, **kwargs):
+                calls.append((cmd, kwargs))
+                return MagicMock(returncode=0, stdout='', stderr='')
+
+            stdout = io.StringIO()
+            with patch.object(sync, 'ensure_gh_authenticated', return_value='/usr/bin/gh'), patch.object(
+                sync.subprocess,
+                'run',
+                side_effect=fake_run,
+            ), redirect_stdout(stdout):
+                sync.sync_to_github('org/keeva', secrets, {}, metadata, dry_run=False)
+
+            windows_calls = [
+                (cmd, kwargs)
+                for cmd, kwargs in calls
+                if cmd == ['/usr/bin/gh', 'secret', 'set', 'KEEVA_WINDOWS_SIGN_COMMAND', '--repo', 'org/keeva']
+            ]
+            self.assertEqual(len(windows_calls), 1)
+            self.assertEqual(windows_calls[0][1]['input'], 'signtool sign "{file}"')
+            self.assertIn('SET     secret    KEEVA_WINDOWS_SIGN_COMMAND', stdout.getvalue())
+            self.assertNotIn('signtool', stdout.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()

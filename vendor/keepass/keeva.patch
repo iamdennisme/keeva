@@ -1,8 +1,17 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index cebb16d..4e40532 100644
+index cebb16d..79649bb 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -227,8 +227,10 @@ features = [
+@@ -9,6 +9,8 @@
+ # will likely look very different (and much more reasonable).
+ # See Cargo.toml.orig for the original contents.
+ 
++[workspace]
++
+ [package]
+ edition = "2018"
+ rust-version = "1.89"
+@@ -227,8 +229,10 @@ features = [
  version = "7"
  optional = true
  
@@ -15,7 +24,7 @@ index cebb16d..4e40532 100644
  
  [dependencies.salsa20]
  version = "0.11"
-@@ -276,6 +278,14 @@ features = [
+@@ -276,6 +280,14 @@ features = [
  version = "1"
  features = ["zeroize_derive"]
  
@@ -30,7 +39,7 @@ index cebb16d..4e40532 100644
  [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies.getrandom]
  version = "0.4"
  features = ["wasm_js"]
-@@ -290,20 +300,6 @@ features = ["js"]
+@@ -290,25 +302,14 @@ features = ["js"]
  [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies.wasm-bindgen-test]
  version = "0.3"
  
@@ -51,6 +60,14 @@ index cebb16d..4e40532 100644
  [lints.clippy]
  cast_lossless = "deny"
  expect_used = "deny"
+ indexing_slicing = "deny"
+ missing_panics_doc = "deny"
++# Transitive deps intentionally mix digest 0.10 (argon2 0.5) with digest 0.11 (sha2 0.11 / hmac 0.13)
++# and syn 2 with syn 3.
++multiple_crate_versions = "allow"
+ unwrap_used = "deny"
+ 
+ [lints.clippy.cargo]
 diff --git a/Cargo.toml.orig b/Cargo.toml.orig
 deleted file mode 100644
 index 474237f..0000000
@@ -236,7 +253,7 @@ index 474237f..0000000
 -name = "merge_databases"
 -required-features = ["_merge"]
 diff --git a/src/compression.rs b/src/compression.rs
-index 9ef4fa4..fdf17e3 100644
+index 9ef4fa4..27d8906 100644
 --- a/src/compression.rs
 +++ b/src/compression.rs
 @@ -6,22 +6,38 @@ use flate2::Compression as Flate2Compression;
@@ -284,7 +301,7 @@ index 9ef4fa4..fdf17e3 100644
      }
  }
  
-@@ -29,18 +45,152 @@ pub struct GZipCompression;
+@@ -29,18 +45,153 @@ pub struct GZipCompression;
  
  impl Compression for GZipCompression {
      #[cfg(feature = "save_kdbx4")]
@@ -384,6 +401,7 @@ index 9ef4fa4..fdf17e3 100644
 +    }
 +}
 +
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 +#[cfg(all(test, feature = "save_kdbx4"))]
 +mod keeva_tests {
 +    use super::*;
@@ -782,7 +800,7 @@ index 77fe326..877f5ec 100644
 +    }
 +}
 diff --git a/src/crypt/kdf.rs b/src/crypt/kdf.rs
-index 9b251f8..e52436b 100644
+index 9b251f8..a9174a1 100644
 --- a/src/crypt/kdf.rs
 +++ b/src/crypt/kdf.rs
 @@ -1,17 +1,17 @@
@@ -808,7 +826,7 @@ index 9b251f8..e52436b 100644
  }
  
  pub struct AesKdf {
-@@ -23,31 +23,192 @@ impl Kdf for AesKdf {
+@@ -23,31 +23,199 @@ impl Kdf for AesKdf {
      #[allow(clippy::indexing_slicing)] // Slicing is safe because composite_key is always 32 bytes
      fn transform_key(
          &self,
@@ -855,15 +873,12 @@ index 9b251f8..e52436b 100644
 +        Ok(super::calculate_sha256(&[&*block1, &*block2]))
 +    }
 +}
- 
--        digest.update(block1);
--        digest.update(block2);
++
 +const _: () = {
 +    assert!(std::mem::size_of::<argon2::Block>() == 1024);
 +    assert!(std::mem::align_of::<argon2::Block>() <= 4096);
 +};
- 
--        Ok(digest.finalize())
++
 +/// Backing storage for Argon2 working memory backed directly by anonymous OS pages on Unix/Windows
 +/// so large (e.g. 64 MiB) derivations are zeroized and returned to the OS immediately on drop,
 +/// avoiding deferred heap retention.
@@ -886,6 +901,7 @@ index 9b251f8..e52436b 100644
 +        }
 +        let byte_len = block_count
 +            .checked_mul(std::mem::size_of::<argon2::Block>())
++            .filter(|&len| len <= isize::MAX as usize)
 +            .ok_or(argon2::Error::MemoryTooMuch)?;
 +
 +        #[cfg(unix)]
@@ -903,6 +919,12 @@ index 9b251f8..e52436b 100644
 +            };
 +            if mapped == libc::MAP_FAILED || mapped.is_null() {
 +                return Err(CryptographyError::from(argon2::Error::MemoryTooMuch));
++            }
++            #[cfg(any(target_os = "linux", target_os = "android"))]
++            // SAFETY: `mapped` and `byte_len` describe a live anonymous mapping; best-effort
++            // exclusion from core dumps ignores failures on older kernels.
++            unsafe {
++                let _ = libc::madvise(mapped, byte_len, libc::MADV_DONTDUMP);
 +            }
 +            mapped
 +        };
@@ -927,7 +949,7 @@ index 9b251f8..e52436b 100644
 +            mapped
 +        };
 +
-+        if (raw as usize) % std::mem::align_of::<argon2::Block>() != 0 {
++        if !(raw as usize).is_multiple_of(std::mem::align_of::<argon2::Block>()) {
 +            #[cfg(unix)]
 +            // SAFETY: `raw` and `byte_len` came from a successful `mmap` call above.
 +            unsafe {
@@ -994,7 +1016,9 @@ index 9b251f8..e52436b 100644
 +        }
 +    }
 +}
-+
+ 
+-        digest.update(block1);
+-        digest.update(block2);
 +#[cfg(not(any(unix, windows)))]
 +struct OsMappedBlocks(Vec<argon2::Block>);
 +
@@ -1011,7 +1035,8 @@ index 9b251f8..e52436b 100644
 +        self.0.as_mut_slice()
 +    }
 +}
-+
+ 
+-        Ok(digest.finalize())
 +#[cfg(not(any(unix, windows)))]
 +impl Drop for OsMappedBlocks {
 +    fn drop(&mut self) {
@@ -1021,7 +1046,7 @@ index 9b251f8..e52436b 100644
      }
  }
  
-@@ -57,82 +218,159 @@ pub struct Argon2Kdf {
+@@ -57,82 +225,972 @@ pub struct Argon2Kdf {
      pub iterations: u64,
      pub parallelism: u32,
      pub version: argon2::Version,
@@ -1037,10 +1062,597 @@ index 9b251f8..e52436b 100644
 -        // Disable Argon2 multithreading on wasm32 targets to avoid panics on platforms without thread support.
 -        let thread_mode = if cfg!(target_arch = "wasm32") {
 -            argon2::ThreadMode::Sequential
--        } else {
++        composite_key: &[u8; 32],
++    ) -> Result<Zeroizing<[u8; 32]>, CryptographyError> {
++        let mem_cost =
++            u32::try_from(self.memory / 1024).map_err(|_| argon2::Error::MemoryTooMuch)?;
++        let time_cost = u32::try_from(self.iterations).map_err(|_| argon2::Error::TimeTooSmall)?;
++        let params = argon2::Params::new(mem_cost, time_cost, self.parallelism, Some(32))?;
++        let mut blocks = OsMappedBlocks::new(params.block_count())?;
++        let mut out = Zeroizing::new([0_u8; 32]);
++        #[cfg(not(target_arch = "wasm32"))]
++        if self.parallelism > 1 {
++            parallel::argon2_hash_into(
++                self.variant,
++                self.version,
++                &params,
++                composite_key,
++                &self.salt,
++                &mut *out,
++                blocks.as_mut(),
++            )?;
++            drop(blocks);
++            return Ok(out);
++        }
++        argon2::Argon2::new(self.variant, self.version, params).hash_password_into_with_memory(
++            composite_key,
++            &self.salt,
++            &mut *out,
++            &mut blocks,
++        )?;
++        drop(blocks);
++        Ok(out)
++    }
++}
++
++#[cfg(not(target_arch = "wasm32"))]
++mod parallel {
++    use std::convert::TryFrom;
++    use std::num::Wrapping;
++
++    use argon2::{Algorithm, Block, Error, Params, Version};
++    use zeroize::{Zeroize, Zeroizing};
++
++    use crate::crypt::CryptographyError;
++
++    const SYNC_POINTS: usize = 4;
++    const ADDRESSES_IN_BLOCK: usize = 128;
++    const BLAKE2B_BLOCKBYTES: usize = 128;
++    const BLAKE2B_OUTBYTES: usize = 64;
++    const TRUNC: u64 = u32::MAX as u64;
++
++    const BLAKE2B_IV: [u64; 8] = [
++        0x6a09e667f3bcc908,
++        0xbb67ae8584caa73b,
++        0x3c6ef372fe94f82b,
++        0xa54ff53a5f1d36f1,
++        0x510e527fade682d1,
++        0x9b05688c2b3e6c1f,
++        0x1f83d9abfb41bd6b,
++        0x5be0cd19137e2179,
++    ];
++
++    const BLAKE2B_SIGMA: [[usize; 16]; 12] = [
++        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
++        [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
++        [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
++        [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
++        [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
++        [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
++        [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
++        [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
++        [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
++        [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
++        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
++        [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
++    ];
++
++    struct Blake2b {
++        h: [u64; 8],
++        t: [u64; 2],
++        buf: [u8; BLAKE2B_BLOCKBYTES],
++        buflen: usize,
++        outlen: usize,
++    }
++
++    impl Drop for Blake2b {
++        fn drop(&mut self) {
++            self.h.zeroize();
++            self.buf.zeroize();
++        }
++    }
++
++    impl Blake2b {
++        fn new(outlen: usize) -> Result<Self, Error> {
++            if outlen == 0 || outlen > BLAKE2B_OUTBYTES {
++                return Err(Error::OutputTooLong);
++            }
++            let mut h = BLAKE2B_IV;
++            h[0] ^= 0x0101_0000 ^ (outlen as u64);
++            Ok(Self {
++                h,
++                t: [0; 2],
++                buf: [0; BLAKE2B_BLOCKBYTES],
++                buflen: 0,
++                outlen,
++            })
++        }
++
++        fn add_counter(&mut self, inc: usize) {
++            let inc = inc as u64;
++            let (new_t0, carry) = self.t[0].overflowing_add(inc);
++            self.t[0] = new_t0;
++            if carry {
++                self.t[1] = self.t[1].wrapping_add(1);
++            }
++        }
++
++        #[allow(clippy::indexing_slicing)]
++        fn compress(&mut self, block: &[u8; BLAKE2B_BLOCKBYTES], last: bool) {
++            let mut m = [0_u64; 16];
++            for (word, chunk) in m.iter_mut().zip(block.chunks_exact(8)) {
++                let mut arr = [0_u8; 8];
++                arr.copy_from_slice(chunk);
++                *word = u64::from_le_bytes(arr);
++            }
++            let mut v = [0_u64; 16];
++            v[..8].copy_from_slice(&self.h);
++            v[8..].copy_from_slice(&BLAKE2B_IV);
++            v[12] ^= self.t[0];
++            v[13] ^= self.t[1];
++            if last {
++                v[14] = !v[14];
++            }
++
++            #[inline(always)]
++            fn g(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
++                v[a] = v[a].wrapping_add(v[b]).wrapping_add(x);
++                v[d] = (v[d] ^ v[a]).rotate_right(32);
++                v[c] = v[c].wrapping_add(v[d]);
++                v[b] = (v[b] ^ v[c]).rotate_right(24);
++                v[a] = v[a].wrapping_add(v[b]).wrapping_add(y);
++                v[d] = (v[d] ^ v[a]).rotate_right(16);
++                v[c] = v[c].wrapping_add(v[d]);
++                v[b] = (v[b] ^ v[c]).rotate_right(63);
++            }
++
++            for s in &BLAKE2B_SIGMA {
++                g(&mut v, 0, 4, 8, 12, m[s[0]], m[s[1]]);
++                g(&mut v, 1, 5, 9, 13, m[s[2]], m[s[3]]);
++                g(&mut v, 2, 6, 10, 14, m[s[4]], m[s[5]]);
++                g(&mut v, 3, 7, 11, 15, m[s[6]], m[s[7]]);
++                g(&mut v, 0, 5, 10, 15, m[s[8]], m[s[9]]);
++                g(&mut v, 1, 6, 11, 12, m[s[10]], m[s[11]]);
++                g(&mut v, 2, 7, 8, 13, m[s[12]], m[s[13]]);
++                g(&mut v, 3, 4, 9, 14, m[s[14]], m[s[15]]);
++            }
++
++            for i in 0..8 {
++                self.h[i] ^= v[i] ^ v[i + 8];
++            }
++            m.zeroize();
++            v.zeroize();
++        }
++
++        #[allow(clippy::indexing_slicing)]
++        fn update(&mut self, mut input: &[u8]) {
++            while !input.is_empty() {
++                if self.buflen == BLAKE2B_BLOCKBYTES {
++                    let block = self.buf;
++                    self.add_counter(BLAKE2B_BLOCKBYTES);
++                    self.compress(&block, false);
++                    self.buflen = 0;
++                }
++                let take = input.len().min(BLAKE2B_BLOCKBYTES - self.buflen);
++                self.buf[self.buflen..self.buflen + take].copy_from_slice(&input[..take]);
++                self.buflen += take;
++                input = &input[take..];
++            }
++        }
++
++        #[allow(clippy::indexing_slicing)]
++        fn finalize_into(mut self, out: &mut [u8]) {
++            self.add_counter(self.buflen);
++            self.buf[self.buflen..].fill(0);
++            let block = self.buf;
++            self.compress(&block, true);
++            let mut full = Zeroizing::new([0_u8; BLAKE2B_OUTBYTES]);
++            for (chunk, word) in full.chunks_exact_mut(8).zip(self.h.iter()) {
++                chunk.copy_from_slice(&word.to_le_bytes());
++            }
++            let n = self.outlen.min(out.len());
++            out[..n].copy_from_slice(&full[..n]);
++        }
++    }
++
++    fn blake2b_512(inputs: &[&[u8]]) -> Result<Zeroizing<[u8; BLAKE2B_OUTBYTES]>, Error> {
++        let mut state = Blake2b::new(BLAKE2B_OUTBYTES)?;
++        for input in inputs {
++            state.update(input);
++        }
++        let mut out = Zeroizing::new([0_u8; BLAKE2B_OUTBYTES]);
++        state.finalize_into(&mut *out);
++        Ok(out)
++    }
++
++    fn blake2b_long(inputs: &[&[u8]], out: &mut [u8]) -> Result<(), Error> {
++        if out.is_empty() {
++            return Err(Error::OutputTooShort);
++        }
++        let len_bytes = u32::try_from(out.len())
++            .map(u32::to_le_bytes)
++            .map_err(|_| Error::OutputTooLong)?;
++
++        if out.len() <= BLAKE2B_OUTBYTES {
++            let mut state = Blake2b::new(out.len())?;
++            state.update(&len_bytes);
++            for input in inputs {
++                state.update(input);
++            }
++            state.finalize_into(out);
++            return Ok(());
++        }
++
++        let half = BLAKE2B_OUTBYTES / 2;
++        let mut state = Blake2b::new(BLAKE2B_OUTBYTES)?;
++        state.update(&len_bytes);
++        for input in inputs {
++            state.update(input);
++        }
++        let mut last = Zeroizing::new([0_u8; BLAKE2B_OUTBYTES]);
++        state.finalize_into(&mut *last);
++
++        let first = out.get_mut(..half).ok_or(Error::OutputTooShort)?;
++        let last_first = last.get(..half).ok_or(Error::OutputTooShort)?;
++        first.copy_from_slice(last_first);
++
++        let mut counter = 0_usize;
++        let out_len = out.len();
++        if let Some(tail) = out.get_mut(half..) {
++            for chunk in tail.chunks_exact_mut(half).take_while(|_| {
++                counter += half;
++                out_len.saturating_sub(counter) > BLAKE2B_OUTBYTES
++            }) {
++                last = blake2b_512(&[&*last])?;
++                let half_src = last.get(..half).ok_or(Error::OutputTooShort)?;
++                chunk.copy_from_slice(half_src);
++            }
++        }
++
++        let rem = out.get_mut(counter..).ok_or(Error::OutputTooShort)?;
++        let mut last_state = Blake2b::new(rem.len())?;
++        last_state.update(&*last);
++        last_state.finalize_into(rem);
++        Ok(())
++    }
++
++    #[allow(clippy::indexing_slicing)]
++    macro_rules! permute_step {
++        ($a:expr, $b:expr, $c:expr, $d:expr) => {
++            $a = (Wrapping($a) + Wrapping($b) + (Wrapping(2) * Wrapping(($a & TRUNC) * ($b & TRUNC)))).0;
++            $d = ($d ^ $a).rotate_right(32);
++            $c = (Wrapping($c) + Wrapping($d) + (Wrapping(2) * Wrapping(($c & TRUNC) * ($d & TRUNC)))).0;
++            $b = ($b ^ $c).rotate_right(24);
++
++            $a = (Wrapping($a) + Wrapping($b) + (Wrapping(2) * Wrapping(($a & TRUNC) * ($b & TRUNC)))).0;
++            $d = ($d ^ $a).rotate_right(16);
++            $c = (Wrapping($c) + Wrapping($d) + (Wrapping(2) * Wrapping(($c & TRUNC) * ($d & TRUNC)))).0;
++            $b = ($b ^ $c).rotate_right(63);
++        };
++    }
++
++    macro_rules! permute {
++        (
++            $v0:expr, $v1:expr, $v2:expr, $v3:expr,
++            $v4:expr, $v5:expr, $v6:expr, $v7:expr,
++            $v8:expr, $v9:expr, $v10:expr, $v11:expr,
++            $v12:expr, $v13:expr, $v14:expr, $v15:expr,
++        ) => {
++            permute_step!($v0, $v4, $v8, $v12);
++            permute_step!($v1, $v5, $v9, $v13);
++            permute_step!($v2, $v6, $v10, $v14);
++            permute_step!($v3, $v7, $v11, $v15);
++            permute_step!($v0, $v5, $v10, $v15);
++            permute_step!($v1, $v6, $v11, $v12);
++            permute_step!($v2, $v7, $v8, $v13);
++            permute_step!($v3, $v4, $v9, $v14);
++        };
++    }
++
++    #[inline(always)]
++    #[allow(clippy::indexing_slicing)]
++    fn argon2_compress(rhs: &Block, lhs: &Block) -> Block {
++        let mut r = *rhs;
++        r ^= lhs;
++        let mut q = r;
++        let words = q.as_mut();
++        for chunk in words.chunks_exact_mut(16) {
++            #[rustfmt::skip]
++            permute!(
++                chunk[0], chunk[1], chunk[2], chunk[3],
++                chunk[4], chunk[5], chunk[6], chunk[7],
++                chunk[8], chunk[9], chunk[10], chunk[11],
++                chunk[12], chunk[13], chunk[14], chunk[15],
++            );
++        }
++        for i in 0..8 {
++            let b = i * 2;
++            #[rustfmt::skip]
++            permute!(
++                words[b], words[b + 1],
++                words[b + 16], words[b + 17],
++                words[b + 32], words[b + 33],
++                words[b + 48], words[b + 49],
++                words[b + 64], words[b + 65],
++                words[b + 80], words[b + 81],
++                words[b + 96], words[b + 97],
++                words[b + 112], words[b + 113],
++            );
++        }
++        q ^= &r;
++        q
++    }
++
++    #[inline]
++    fn update_address_block(
++        address_block: &mut Block,
++        input_block: &mut Block,
++        zero_block: &Block,
++    ) {
++        if let Some(counter) = input_block.as_mut().get_mut(6) {
++            *counter = counter.wrapping_add(1);
++        }
++        *address_block = argon2_compress(zero_block, input_block);
++        *address_block = argon2_compress(zero_block, address_block);
++    }
++
++    fn initial_hash(
++        algorithm: Algorithm,
++        version: Version,
++        params: &Params,
++        pwd: &[u8],
++        salt: &[u8],
++        out_len: usize,
++    ) -> Result<Zeroizing<[u8; BLAKE2B_OUTBYTES]>, Error> {
++        let pwd_len = u32::try_from(pwd.len()).map_err(|_| Error::PwdTooLong)?;
++        let salt_len = u32::try_from(salt.len()).map_err(|_| Error::SaltTooLong)?;
++        let out_len_u32 = u32::try_from(out_len).map_err(|_| Error::OutputTooLong)?;
++        let mut state = Blake2b::new(BLAKE2B_OUTBYTES)?;
++        state.update(&params.p_cost().to_le_bytes());
++        state.update(&out_len_u32.to_le_bytes());
++        state.update(&params.m_cost().to_le_bytes());
++        state.update(&params.t_cost().to_le_bytes());
++        state.update(&(version as u32).to_le_bytes());
++        state.update(&(algorithm as u32).to_le_bytes());
++        state.update(&pwd_len.to_le_bytes());
++        state.update(pwd);
++        state.update(&salt_len.to_le_bytes());
++        state.update(salt);
++        state.update(&0_u32.to_le_bytes());
++        state.update(&0_u32.to_le_bytes());
++        let mut h0 = Zeroizing::new([0_u8; BLAKE2B_OUTBYTES]);
++        state.finalize_into(&mut *h0);
++        Ok(h0)
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn fill_segment(
++        algorithm: Algorithm,
++        version: Version,
++        block_count: usize,
++        iterations: usize,
++        lanes: usize,
++        lane_length: usize,
++        segment_length: usize,
++        pass: usize,
++        slice: usize,
++        lane: usize,
++        active: &mut [Block],
++        readonly: &[[&[Block]; SYNC_POINTS]],
++    ) -> Result<(), Error> {
++        let data_independent = algorithm == Algorithm::Argon2i
++            || (algorithm == Algorithm::Argon2id && pass == 0 && slice < SYNC_POINTS / 2);
++
++        let mut address_block = Block::default();
++        let mut input_block = Block::default();
++        let zero_block = Block::default();
++
++        if data_independent {
++            let header = [
++                pass as u64,
++                lane as u64,
++                slice as u64,
++                block_count as u64,
++                iterations as u64,
++                algorithm as u64,
++            ];
++            let target = input_block.as_mut().get_mut(..6).ok_or(Error::MemoryTooLittle)?;
++            target.copy_from_slice(&header);
++        }
++
++        let first_block = if pass == 0 && slice == 0 {
++            if data_independent {
++                update_address_block(&mut address_block, &mut input_block, &zero_block);
++            }
++            2
+         } else {
 -            argon2::ThreadMode::Parallel
--        };
--
++            0
++        };
++
++        let prev_slice = if slice == 0 { SYNC_POINTS - 1 } else { slice - 1 };
++
++        for block_idx in first_block..segment_length {
++            let prev_block = if block_idx == 0 {
++                readonly
++                    .get(lane)
++                    .and_then(|segs| segs.get(prev_slice))
++                    .and_then(|seg| seg.last())
++                    .copied()
++                    .ok_or(Error::MemoryTooLittle)?
++            } else {
++                active.get(block_idx - 1).copied().ok_or(Error::MemoryTooLittle)?
++            };
++
++            let rand = if data_independent {
++                let address_index = block_idx % ADDRESSES_IN_BLOCK;
++                if address_index == 0 {
++                    update_address_block(&mut address_block, &mut input_block, &zero_block);
++                }
++                address_block
++                    .as_ref()
++                    .get(address_index)
++                    .copied()
++                    .ok_or(Error::MemoryTooLittle)?
++            } else {
++                prev_block.as_ref().first().copied().ok_or(Error::MemoryTooLittle)?
++            };
++
++            let ref_lane = if pass == 0 && slice == 0 {
++                lane
++            } else {
++                ((rand >> 32) as usize) % lanes
++            };
++
++            let reference_area_size = if pass == 0 {
++                if slice == 0 {
++                    block_idx - 1
++                } else if ref_lane == lane {
++                    slice * segment_length + block_idx - 1
++                } else {
++                    slice * segment_length - usize::from(block_idx == 0)
++                }
++            } else if ref_lane == lane {
++                lane_length - segment_length + block_idx - 1
++            } else {
++                lane_length - segment_length - usize::from(block_idx == 0)
++            };
++
++            let mut map = rand & 0xffff_ffff;
++            map = (map * map) >> 32;
++            let relative_position = reference_area_size
++                - 1
++                - (((reference_area_size as u64) * map) >> 32) as usize;
++
++            let start_position = if pass != 0 && slice != SYNC_POINTS - 1 {
++                (slice + 1) * segment_length
++            } else {
++                0
++            };
++
++            let lane_index = (start_position + relative_position) % lane_length;
++            let ref_slice = lane_index / segment_length;
++            let ref_offset = lane_index % segment_length;
++
++            let ref_block = if ref_lane == lane && ref_slice == slice {
++                active.get(ref_offset).ok_or(Error::MemoryTooLittle)?
++            } else {
++                readonly
++                    .get(ref_lane)
++                    .and_then(|segs| segs.get(ref_slice))
++                    .and_then(|seg| seg.get(ref_offset))
++                    .ok_or(Error::MemoryTooLittle)?
++            };
++
++            let result = argon2_compress(&prev_block, ref_block);
++            let dst = active.get_mut(block_idx).ok_or(Error::MemoryTooLittle)?;
++            if version == Version::V0x10 || pass == 0 {
++                *dst = result;
++            } else {
++                *dst ^= &result;
++            }
++        }
++
++        address_block.zeroize();
++        input_block.zeroize();
++        Ok(())
++    }
++
++    pub(super) fn argon2_hash_into(
++        algorithm: Algorithm,
++        version: Version,
++        params: &Params,
++        pwd: &[u8],
++        salt: &[u8],
++        out: &mut [u8],
++        memory_blocks: &mut [Block],
++    ) -> Result<(), CryptographyError> {
++        if out.len() < params.output_len().unwrap_or(Params::MIN_OUTPUT_LEN) {
++            return Err(Error::OutputTooShort.into());
++        }
++        if out.len() > params.output_len().unwrap_or(Params::MAX_OUTPUT_LEN) {
++            return Err(Error::OutputTooLong.into());
++        }
++        if pwd.len() > argon2::MAX_PWD_LEN {
++            return Err(Error::PwdTooLong.into());
++        }
++        if salt.len() < argon2::MIN_SALT_LEN {
++            return Err(Error::SaltTooShort.into());
++        }
++        if salt.len() > argon2::MAX_SALT_LEN {
++            return Err(Error::SaltTooLong.into());
++        }
++
++        let block_count = params.block_count();
++        let memory_blocks = memory_blocks
++            .get_mut(..block_count)
++            .ok_or(Error::MemoryTooLittle)?;
++        let lanes = params.p_cost() as usize;
++        if lanes == 0 {
++            return Err(Error::ThreadsTooFew.into());
++        }
++        let lane_length = block_count / lanes;
++        let segment_length = lane_length / SYNC_POINTS;
++        let iterations = params.t_cost() as usize;
++
++        let h0 = initial_hash(algorithm, version, params, pwd, salt, out.len())?;
++
++        let mut hash = Zeroizing::new([0_u8; Block::SIZE]);
++        for (l, lane_blocks) in memory_blocks.chunks_exact_mut(lane_length).enumerate() {
++            let l_bytes = (l as u32).to_le_bytes();
++            let first_two = lane_blocks.get_mut(..2).ok_or(Error::MemoryTooLittle)?;
++            for (i, block) in first_two.iter_mut().enumerate() {
++                let i_bytes = (i as u32).to_le_bytes();
++                blake2b_long(&[h0.as_ref(), &i_bytes, &l_bytes], &mut *hash)?;
++                for (word, chunk) in block.as_mut().iter_mut().zip(hash.chunks_exact(8)) {
++                    let mut arr = [0_u8; 8];
++                    arr.copy_from_slice(chunk);
++                    *word = u64::from_le_bytes(arr);
++                }
++            }
++        }
++        drop(h0);
++        drop(hash);
++
++        let mut segments: Vec<[std::sync::RwLock<&mut [Block]>; SYNC_POINTS]> =
++            Vec::with_capacity(lanes);
++        for lane_blocks in memory_blocks.chunks_exact_mut(lane_length) {
++            let mut iter = lane_blocks.chunks_exact_mut(segment_length);
++            let s0 = iter.next().ok_or(Error::MemoryTooLittle)?;
++            let s1 = iter.next().ok_or(Error::MemoryTooLittle)?;
++            let s2 = iter.next().ok_or(Error::MemoryTooLittle)?;
++            let s3 = iter.next().ok_or(Error::MemoryTooLittle)?;
++            segments.push([
++                std::sync::RwLock::new(s0),
++                std::sync::RwLock::new(s1),
++                std::sync::RwLock::new(s2),
++                std::sync::RwLock::new(s3),
++            ]);
++        }
++
++        let target_workers = lanes
++            .min(
++                std::thread::available_parallelism()
++                    .map(|n| n.get())
++                    .unwrap_or(1),
++            )
++            .max(1);
++
++        struct PoolStart {
++            ready: std::sync::Mutex<Option<usize>>,
++            cvar: std::sync::Condvar,
++            barrier: std::sync::OnceLock<std::sync::Barrier>,
++        }
++
++        let start = PoolStart {
++            ready: std::sync::Mutex::new(None),
++            cvar: std::sync::Condvar::new(),
++            barrier: std::sync::OnceLock::new(),
+         };
++        let failed = std::sync::atomic::AtomicBool::new(false);
++        let first_error: std::sync::Mutex<Option<Error>> = std::sync::Mutex::new(None);
++        let segments_ref = segments.as_slice();
+ 
 -        let config = argon2::Config {
 -            thread_mode,
 -            ad: &[],
@@ -1051,32 +1663,155 @@ index 9b251f8..e52436b 100644
 -            time_cost: self.iterations as u32,
 -            variant: self.variant,
 -            version: self.version,
--        };
--
++        let run_worker = |worker_id: usize,
++                          actual_workers: usize,
++                          barrier: Option<&std::sync::Barrier>| {
++            for pass in 0..iterations {
++                for slice in 0..SYNC_POINTS {
++                    let slice_res = (|| -> Result<(), Error> {
++                        if failed.load(std::sync::atomic::Ordering::Acquire) {
++                            return Ok(());
++                        }
++                        let mut ro_guards = Vec::with_capacity(lanes * (SYNC_POINTS - 1));
++                        for s in 0..SYNC_POINTS {
++                            if s == slice {
++                                continue;
++                            }
++                            for (l, row) in segments_ref.iter().enumerate() {
++                                if let Some(lock) = row.get(s) {
++                                    let guard = lock.read().map_err(|_| Error::ThreadsTooFew)?;
++                                    ro_guards.push((l, s, guard));
++                                }
++                            }
++                        }
++                        let mut ro_refs: Vec<[&[Block]; SYNC_POINTS]> =
++                            vec![[&[]; SYNC_POINTS]; lanes];
++                        for (l, s, guard) in &ro_guards {
++                            if let Some(slot) = ro_refs.get_mut(*l).and_then(|row| row.get_mut(*s))
++                            {
++                                *slot = **guard;
++                            }
++                        }
++                        for lane in (worker_id..lanes).step_by(actual_workers) {
++                            let mut active_guard = segments_ref
++                                .get(lane)
++                                .and_then(|row| row.get(slice))
++                                .ok_or(Error::MemoryTooLittle)?
++                                .write()
++                                .map_err(|_| Error::ThreadsTooFew)?;
++                            fill_segment(
++                                algorithm,
++                                version,
++                                block_count,
++                                iterations,
++                                lanes,
++                                lane_length,
++                                segment_length,
++                                pass,
++                                slice,
++                                lane,
++                                &mut active_guard,
++                                &ro_refs,
++                            )?;
++                        }
++                        Ok(())
++                    })();
++                    if let Err(err) = slice_res {
++                        let mut slot = first_error.lock().unwrap_or_else(|e| e.into_inner());
++                        if slot.is_none() {
++                            *slot = Some(err);
++                        }
++                        failed.store(true, std::sync::atomic::Ordering::Release);
++                    }
++                    if let Some(barrier) = barrier {
++                        barrier.wait();
++                    }
++                    if failed.load(std::sync::atomic::Ordering::Acquire) {
++                        return;
++                    }
++                }
++            }
+         };
+ 
 -        let key = argon2::hash_raw(composite_key, &self.salt, &config)?;
--
++        std::thread::scope(|scope| {
++            let mut spawned = Vec::with_capacity(target_workers.saturating_sub(1));
++            for worker_id in 1..target_workers {
++                let start_ref = &start;
++                let spawned_thread = std::thread::Builder::new().spawn_scoped(scope, move || {
++                    let mut ready = start_ref.ready.lock().unwrap_or_else(|e| e.into_inner());
++                    while ready.is_none() {
++                        ready = start_ref
++                            .cvar
++                            .wait(ready)
++                            .unwrap_or_else(|e| e.into_inner());
++                    }
++                    let actual_workers = ready.unwrap_or(1);
++                    drop(ready);
++                    if let Some(barrier) = start_ref.barrier.get() {
++                        run_worker(worker_id, actual_workers, Some(barrier));
++                    }
++                });
++                match spawned_thread {
++                    Ok(handle) => spawned.push(handle),
++                    Err(_) => break,
++                }
++            }
++
++            let actual_workers = 1 + spawned.len();
++            if actual_workers == 1 {
++                run_worker(0, 1, None);
++            } else {
++                let _ = start.barrier.set(std::sync::Barrier::new(actual_workers));
++                {
++                    let mut ready = start.ready.lock().unwrap_or_else(|e| e.into_inner());
++                    *ready = Some(actual_workers);
++                }
++                start.cvar.notify_all();
++                run_worker(0, actual_workers, start.barrier.get());
++            }
++            for handle in spawned {
++                if handle.join().is_err() {
++                    let mut slot = first_error.lock().unwrap_or_else(|e| e.into_inner());
++                    if slot.is_none() {
++                        *slot = Some(Error::ThreadsTooFew);
++                    }
++                }
++            }
++        });
++        drop(segments);
++        if let Some(err) = first_error.into_inner().unwrap_or_else(|e| e.into_inner()) {
++            return Err(err.into());
++        }
+ 
 -        key.as_slice()
 -            .try_into()
 -            .map_err(|_| CryptographyError::InvalidLength(cipher::InvalidLength))
-+        composite_key: &[u8; 32],
-+    ) -> Result<Zeroizing<[u8; 32]>, CryptographyError> {
-+        let mem_cost =
-+            u32::try_from(self.memory / 1024).map_err(|_| argon2::Error::MemoryTooMuch)?;
-+        let time_cost = u32::try_from(self.iterations).map_err(|_| argon2::Error::TimeTooSmall)?;
-+        let params = argon2::Params::new(mem_cost, time_cost, self.parallelism, Some(32))?;
-+        let mut blocks = OsMappedBlocks::new(params.block_count())?;
-+        let mut out = Zeroizing::new([0_u8; 32]);
-+        argon2::Argon2::new(self.variant, self.version, params).hash_password_into_with_memory(
-+            composite_key,
-+            &self.salt,
-+            &mut *out,
-+            &mut blocks,
-+        )?;
-+        drop(blocks);
-+        Ok(out)
++        let mut blockhash = Zeroizing::new(
++            memory_blocks
++                .get(lane_length.saturating_sub(1))
++                .copied()
++                .ok_or(Error::MemoryTooLittle)?,
++        );
++        for l in 1..lanes {
++            let last = memory_blocks
++                .get(l * lane_length + lane_length - 1)
++                .ok_or(Error::MemoryTooLittle)?;
++            *blockhash ^= last;
++        }
++        let mut blockhash_bytes = Zeroizing::new([0_u8; Block::SIZE]);
++        for (chunk, word) in blockhash_bytes
++            .chunks_exact_mut(8)
++            .zip(blockhash.as_ref().iter())
++        {
++            chunk.copy_from_slice(&word.to_le_bytes());
++        }
++        blake2b_long(&[blockhash_bytes.as_slice()], out)?;
++        Ok(())
      }
  }
  
++#[allow(clippy::expect_used)]
  #[cfg(test)]
  mod tests {
 -    use argon2::{hash_raw, Config, ThreadMode, Variant, Version};
@@ -1148,34 +1883,60 @@ index 9b251f8..e52436b 100644
 +    fn argon2_multi_lane_variants_and_versions_match_reference() {
 +        let composite_key = [0x3c_u8; 32];
 +        let salt = vec![0xa5_u8; 32];
-+        let mut seen = Vec::new();
-+        for variant in [Algorithm::Argon2id, Algorithm::Argon2d] {
-+            for version in [Version::V0x13, Version::V0x10] {
-+                let kdf = Argon2Kdf {
-+                    memory: 64 * 1024,
-+                    salt: salt.clone(),
-+                    iterations: 2,
-+                    parallelism: 2,
-+                    version,
-+                    variant,
-+                };
-+                let params = Params::new(64, 2, 2, Some(32)).expect("valid params");
-+                let mut ref_blocks = vec![Block::default(); params.block_count()];
-+                let mut expected = [0_u8; 32];
-+                Argon2::new(variant, version, params)
-+                    .hash_password_into_with_memory(
-+                        &composite_key,
-+                        &salt,
-+                        &mut expected,
-+                        &mut ref_blocks,
-+                    )
-+                    .expect("reference derivation should succeed");
-+                let actual = kdf
-+                    .transform_key(&composite_key)
-+                    .expect("mapped derivation should succeed");
-+                assert_eq!(actual.as_slice(), expected.as_slice());
-+                assert!(!seen.contains(&*actual), "distinct variant/version outputs");
-+                seen.push(*actual);
++        for parallelism in [1_u32, 2, 4] {
++            for iterations in [1_u64, 2, 3] {
++                for mem_kib in [
++                    (parallelism * 8).max(32),
++                    (parallelism * 8).max(32) + 1,
++                    131,
++                ] {
++                    let mut seen = Vec::new();
++                    for variant in [Algorithm::Argon2id, Algorithm::Argon2d, Algorithm::Argon2i] {
++                        for version in [Version::V0x13, Version::V0x10] {
++                            let kdf = Argon2Kdf {
++                                memory: u64::from(mem_kib) * 1024,
++                                salt: salt.clone(),
++                                iterations,
++                                parallelism,
++                                version,
++                                variant,
++                            };
++                            let params = Params::new(mem_kib, iterations as u32, parallelism, Some(32))
++                                .expect("valid params");
++                            let mut ref_blocks = vec![Block::default(); params.block_count()];
++                            let mut expected = [0_u8; 32];
++                            Argon2::new(variant, version, params)
++                                .hash_password_into_with_memory(
++                                    &composite_key,
++                                    &salt,
++                                    &mut expected,
++                                    &mut ref_blocks,
++                                )
++                                .expect("reference derivation should succeed");
++                            let actual = kdf
++                                .transform_key(&composite_key)
++                                .expect("mapped derivation should succeed");
++                            assert_eq!(
++                                actual.as_slice(),
++                                expected.as_slice(),
++                                "mismatch for p={} t={} m={}KiB {:?} {:?}",
++                                parallelism,
++                                iterations,
++                                mem_kib,
++                                variant,
++                                version,
++                            );
++                            assert!(
++                                !seen.contains(&*actual),
++                                "distinct variant/version outputs for p={} t={} m={}KiB",
++                                parallelism,
++                                iterations,
++                                mem_kib,
++                            );
++                            seen.push(*actual);
++                        }
++                    }
++                }
 +            }
 +        }
 +    }
@@ -1230,6 +1991,77 @@ index 9b251f8..e52436b 100644
 +        }
 +        let expected = super::super::calculate_sha256(&[b1.as_slice(), b2.as_slice()]);
 +        assert_eq!(actual.as_slice(), expected.as_slice());
++    }
++
++    #[test]
++    fn argon2_parallel_boundary_inputs_match_reference() {
++        let key = [0_u8; 32];
++        let salt = vec![0x42_u8; 8];
++        let params = Params::new(32, 1, 4, Some(32)).expect("valid params");
++        let mut ref_blocks = vec![Block::default(); params.block_count()];
++        let mut expected = [0_u8; 32];
++        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
++            .hash_password_into_with_memory(&key, &salt, &mut expected, &mut ref_blocks)
++            .expect("ref ok");
++        let kdf = Argon2Kdf {
++            memory: 32 * 1024,
++            salt,
++            iterations: 1,
++            parallelism: 4,
++            version: Version::V0x13,
++            variant: Algorithm::Argon2id,
++        };
++        let actual = kdf.transform_key(&key).expect("parallel ok");
++        assert_eq!(actual.as_slice(), expected.as_slice());
++
++        let short_salt = Argon2Kdf {
++            memory: 32 * 1024,
++            salt: vec![0x42_u8; 7],
++            iterations: 1,
++            parallelism: 4,
++            version: Version::V0x13,
++            variant: Algorithm::Argon2id,
++        };
++        assert!(short_salt.transform_key(&key).is_err());
++    }
++
++    #[test]
++    fn argon2_parallel_pool_matches_reference_across_lanes_and_high_iterations() {
++        let key = [0x5a_u8; 32];
++        let salt = vec![0xc3_u8; 16];
++        for parallelism in [1_u32, 2, 4, 12] {
++            let mem_kib = (parallelism * 8).max(32);
++            let params = Params::new(mem_kib, 10, parallelism, Some(32)).expect("valid params");
++            let mut ref_blocks = vec![Block::default(); params.block_count()];
++            let mut expected = [0_u8; 32];
++            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
++                .hash_password_into_with_memory(&key, &salt, &mut expected, &mut ref_blocks)
++                .expect("sequential reference derivation should succeed");
++            let actual = Argon2Kdf {
++                memory: u64::from(mem_kib) * 1024,
++                salt: salt.clone(),
++                iterations: 10,
++                parallelism,
++                version: Version::V0x13,
++                variant: Algorithm::Argon2id,
++            }
++            .transform_key(&key)
++            .expect("parallel pool derivation should succeed");
++            assert_eq!(
++                actual.as_slice(),
++                expected.as_slice(),
++                "mismatch for p={} t=10 m={}KiB",
++                parallelism,
++                mem_kib,
++            );
++        }
++    }
++
++    #[test]
++    fn os_mapped_blocks_rejects_lengths_exceeding_isize_max() {
++        assert!(OsMappedBlocks::new(usize::MAX).is_err());
++        let over_isize_max = (isize::MAX as usize / std::mem::size_of::<Block>()) + 1;
++        assert!(OsMappedBlocks::new(over_isize_max).is_err());
      }
  }
 diff --git a/src/crypt/mod.rs b/src/crypt/mod.rs
@@ -1496,10 +2328,10 @@ index 1118a88..5a2b8c3 100644
      #[error(transparent)]
      Io(#[from] std::io::Error),
 diff --git a/src/db/save.rs b/src/db/save.rs
-index 6dc4264..799866d 100644
+index 6dc4264..3aacfd6 100644
 --- a/src/db/save.rs
 +++ b/src/db/save.rs
-@@ -1,6 +1,26 @@
+@@ -1,6 +1,24 @@
 +use std::{collections::HashMap, mem};
 +
  use thiserror::Error;
@@ -1511,12 +2343,10 @@ index 6dc4264..799866d 100644
 +    DatabaseKey, CURRENT_TARGET_DATABASE_VERSION,
 +};
 +
-+/// Opt-in serialized limits and prospective conversion charge. These are not
-+/// allocator/RSS accounting; callers must separately admit KDFs and stage memory.
++/// Opt-in serialized byte limits. These are not allocator/RSS accounting;
++/// callers must separately admit KDFs and model counts.
 +#[derive(Clone, Copy)]
 +pub struct Kdbx4SaveLimits {
-+    /// Prospective pinned XML conversion charge, checked before KDF/output/DTO.
-+    pub conversion_bytes: usize,
 +    /// UTF-8 serialized XML, including escaping and protected-value base64.
 +    pub xml_bytes: usize,
 +    /// Complete uncompressed inner header, attachments and XML.
@@ -1527,7 +2357,7 @@ index 6dc4264..799866d 100644
  
  impl Database {
      /// Upgrades the database to the current format version supported for saving.
-@@ -25,6 +45,133 @@ impl Database {
+@@ -25,6 +43,133 @@ impl Database {
          })
      }
  
@@ -1555,7 +2385,10 @@ index 6dc4264..799866d 100644
 +            .map(|(position, id)| (id, AttachmentId::new(position)))
 +            .collect();
 +        for (id, mut binary) in mem::take(&mut self.attachments) {
-+            binary.id = positions[&id];
++            let Some(&mapped) = positions.get(&id) else {
++                return false;
++            };
++            binary.id = mapped;
 +            self.attachments.insert(binary.id, binary);
 +        }
 +
@@ -1648,9 +2481,6 @@ index 6dc4264..799866d 100644
 +        key: DatabaseKey,
 +        limits: Kdbx4SaveLimits,
 +    ) -> Result<crate::format::kdbx4::Kdbx4TransformedKey, DatabaseSaveError> {
-+        if self.xml_write_allocation_charge().filter(|charge| *charge <= limits.conversion_bytes).is_none() {
-+            return Err(DatabaseSaveError::ResourceLimit);
-+        }
 +        crate::format::kdbx4::dump_kdbx4_limited_with_key(self, &key, destination, Some(limits))
 +            .map_err(|error| match error {
 +                DatabaseSaveError::Io(ref io) if io.kind() == std::io::ErrorKind::FileTooLarge =>
@@ -1661,7 +2491,7 @@ index 6dc4264..799866d 100644
      /// Saves the database to the given destination, using the provided key for encryption.
      pub fn save(
          &self,
-@@ -57,6 +204,9 @@ pub struct DatabaseUpgradeError {
+@@ -57,6 +202,9 @@ pub struct DatabaseUpgradeError {
  #[derive(Debug, Error)]
  #[non_exhaustive]
  pub enum DatabaseSaveError {
@@ -1671,7 +2501,7 @@ index 6dc4264..799866d 100644
      /// I/O errors that can occur while writing the database to the destination, such as file system errors
      #[error(transparent)]
      Io(#[from] std::io::Error),
-@@ -85,6 +235,7 @@ pub enum DatabaseSaveError {
+@@ -85,6 +233,7 @@ pub enum DatabaseSaveError {
  }
  
  #[cfg(test)]
@@ -1679,7 +2509,7 @@ index 6dc4264..799866d 100644
  mod tests {
      use super::*;
  
-@@ -92,9 +243,11 @@ mod tests {
+@@ -92,9 +241,11 @@ mod tests {
      fn unsupported_version_error_suggests_kdbx41_upgrade() {
          let mut db = Database::new();
          db.config.version = DatabaseVersion::KDB4(0);
@@ -1692,7 +2522,7 @@ index 6dc4264..799866d 100644
              .unwrap_err();
  
          assert_eq!(
-@@ -107,7 +260,7 @@ mod tests {
+@@ -107,7 +258,7 @@ mod tests {
      fn kdbx40_database_can_be_upgraded_and_saved() {
          let mut db = Database::new();
          db.config.version = DatabaseVersion::KDB4(0);
@@ -1701,7 +2531,7 @@ index 6dc4264..799866d 100644
          let mut output = Vec::new();
  
          db.upgrade().unwrap();
-@@ -151,3 +304,56 @@ mod tests {
+@@ -151,3 +302,47 @@ mod tests {
          assert_eq!(db.config.version, DatabaseVersion::KDB3(1));
      }
  }
@@ -1731,17 +2561,8 @@ index 6dc4264..799866d 100644
 +        assert_eq!(bounded, expected);
 +        assert!(bounded.capacity() <= expected.len());
 +        assert!(matches!(xml(Some(expected.len() - 1)), Err(DatabaseSaveError::ResourceLimit)));
-+        let maximum = Kdbx4SaveLimits { conversion_bytes: 1 << 20, xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 };
++        let maximum = Kdbx4SaveLimits { xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 };
 +        let key = || DatabaseKey::new().with_password("synthetic-only");
-+        let charge = db.xml_write_allocation_charge().unwrap();
-+        let mut refused = Vec::new();
-+        assert!(matches!(db.save_kdbx4_limited(&mut refused, key(), Kdbx4SaveLimits {
-+            conversion_bytes: charge - 1, ..maximum
-+        }), Err(DatabaseSaveError::ResourceLimit)));
-+        assert!(refused.is_empty()); // Refuse before outer header/KDF/DTO.
-+        db.save_kdbx4_limited(&mut Vec::new(), key(), Kdbx4SaveLimits {
-+            conversion_bytes: charge, ..maximum
-+        }).unwrap();
 +        let mut output = Vec::new();
 +        db.save_kdbx4_limited(&mut output, key(), maximum).unwrap();
 +        let reopened = Database::parse(&output, key()).unwrap();
@@ -1758,11 +2579,49 @@ index 6dc4264..799866d 100644
 +        db.save(&mut Vec::new(), key()).unwrap();
 +    }
 +}
+diff --git a/src/db/types/autotype.rs b/src/db/types/autotype.rs
+index 12bd3bf..438b24a 100644
+--- a/src/db/types/autotype.rs
++++ b/src/db/types/autotype.rs
+@@ -30,18 +30,13 @@ pub struct AutoTypeAssociation {
+ }
+ 
+ /// Obfuscation methods for auto-type data transfer.
+-#[derive(Debug, Eq, PartialEq, Clone)]
++#[derive(Debug, Default, Eq, PartialEq, Clone)]
+ #[cfg_attr(feature = "serialization", derive(serde::Serialize))]
+ pub enum DataTransferObfuscation {
+     /// No obfuscation. The auto-type sequence is sent as-is.
++    #[default]
+     None,
+ 
+     /// Obfuscate auto-type sequence using the clipboard
+     UseClipboard,
+ }
+-
+-impl Default for DataTransferObfuscation {
+-    fn default() -> Self {
+-        Self::None
+-    }
+-}
 diff --git a/src/db/types/entry.rs b/src/db/types/entry.rs
-index 27a81db..a08e68b 100644
+index 27a81db..7e1a908 100644
 --- a/src/db/types/entry.rs
 +++ b/src/db/types/entry.rs
-@@ -73,6 +73,10 @@ pub struct Entry {
+@@ -21,6 +21,12 @@ use crate::{
+ #[cfg_attr(feature = "serialization", derive(serde::Serialize))]
+ pub struct EntryId(Uuid);
+ 
++impl Default for EntryId {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
+ impl EntryId {
+     /// Generate a new random `EntryId`.
+     pub fn new() -> Self {
+@@ -73,6 +79,10 @@ pub struct Entry {
      pub custom_data: HashMap<String, CustomDataItem>,
  
      pub(crate) icon: Option<Icon>,
@@ -1773,7 +2632,7 @@ index 27a81db..a08e68b 100644
  
      /// foreground color for this entry
      pub foreground_color: Option<Color>,
-@@ -97,6 +101,8 @@ pub struct Entry {
+@@ -97,6 +107,8 @@ pub struct Entry {
  }
  
  impl Entry {
@@ -1782,7 +2641,7 @@ index 27a81db..a08e68b 100644
      pub(crate) fn new(parent: GroupId) -> Self {
          Entry::with_id(EntryId::new(), parent)
      }
-@@ -111,6 +117,7 @@ impl Entry {
+@@ -111,6 +123,7 @@ impl Entry {
              times: Times::new(),
              custom_data: HashMap::new(),
              icon: None,
@@ -1790,7 +2649,7 @@ index 27a81db..a08e68b 100644
              foreground_color: None,
              background_color: None,
              override_url: None,
-@@ -190,7 +197,13 @@ pub struct EntryRef<'a> {
+@@ -190,7 +203,13 @@ pub struct EntryRef<'a> {
      history_index: Option<usize>,
  }
  
@@ -1805,7 +2664,7 @@ index 27a81db..a08e68b 100644
      pub(crate) fn new(database: &Database, id: EntryId) -> EntryRef<'_> {
          EntryRef {
              database,
-@@ -224,7 +237,7 @@ impl EntryRef<'_> {
+@@ -224,7 +243,7 @@ impl EntryRef<'_> {
      }
  
      /// Gets an [EntryRef] to a historical version of the [Entry], if it exists
@@ -1814,7 +2673,7 @@ index 27a81db..a08e68b 100644
          if let Some(h) = &self.history {
              if index < h.entries.len() {
                  Some(EntryRef {
-@@ -509,6 +522,7 @@ impl EntryMut<'_> {
+@@ -509,6 +528,7 @@ impl EntryMut<'_> {
          }
  
          self.icon = None;
@@ -1822,7 +2681,7 @@ index 27a81db..a08e68b 100644
      }
  
      /// Set a built-in icon for this entry by its ID, removing any existing icon.
-@@ -519,6 +533,8 @@ impl EntryMut<'_> {
+@@ -519,6 +539,8 @@ impl EntryMut<'_> {
  
      /// Set a custom icon for this entry by its ID, removing any existing icon.
      pub fn set_icon_custom(&mut self, custom_icon_id: CustomIconId) -> Result<(), CustomIconNotFoundError> {
@@ -1831,7 +2690,7 @@ index 27a81db..a08e68b 100644
          self.set_icon_none();
  
          let id = self.id;
-@@ -532,6 +548,7 @@ impl EntryMut<'_> {
+@@ -532,6 +554,7 @@ impl EntryMut<'_> {
          custom_icon.entries.insert((id, history_index));
  
          self.icon = Some(Icon::Custom(custom_icon_id));
@@ -1839,7 +2698,7 @@ index 27a81db..a08e68b 100644
  
          Ok(())
      }
-@@ -539,6 +556,8 @@ impl EntryMut<'_> {
+@@ -539,6 +562,8 @@ impl EntryMut<'_> {
      /// Set a custom icon for this entry by providing the raw data, removing any existing icon.
      /// Returns a mutable reference to the newly created custom icon.
      pub fn set_icon_custom_new(&mut self, data: Vec<u8>) -> CustomIconMut<'_> {
@@ -1848,7 +2707,7 @@ index 27a81db..a08e68b 100644
          self.set_icon_none();
  
          let custom_icon_id = CustomIconId::new();
-@@ -559,6 +578,7 @@ impl EntryMut<'_> {
+@@ -559,6 +584,7 @@ impl EntryMut<'_> {
          );
  
          self.icon = Some(Icon::Custom(custom_icon_id));
@@ -1856,7 +2715,7 @@ index 27a81db..a08e68b 100644
  
          CustomIconMut::new(self.database, custom_icon_id)
      }
-@@ -795,6 +815,8 @@ impl EntryTrack<'_> {
+@@ -795,6 +821,8 @@ impl EntryTrack<'_> {
  
      /// Set a custom icon for this entry by providing the raw data, tracking changes. Returns a mutable reference to the newly created custom icon.
      pub fn set_icon_custom_new(&mut self, data: Vec<u8>) -> CustomIconMut<'_> {
@@ -1865,7 +2724,7 @@ index 27a81db..a08e68b 100644
          self.set_icon_none();
  
          let custom_icon_id = CustomIconId::new();
-@@ -815,6 +837,7 @@ impl EntryTrack<'_> {
+@@ -815,6 +843,7 @@ impl EntryTrack<'_> {
          );
  
          self.icon = Some(Icon::Custom(custom_icon_id));
@@ -1874,10 +2733,23 @@ index 27a81db..a08e68b 100644
          CustomIconMut::new(self.database, custom_icon_id)
      }
 diff --git a/src/db/types/group.rs b/src/db/types/group.rs
-index 6d2ca22..ee2a1e6 100644
+index 6d2ca22..7c76111 100644
 --- a/src/db/types/group.rs
 +++ b/src/db/types/group.rs
-@@ -74,6 +74,10 @@ pub struct Group {
+@@ -20,6 +20,12 @@ use crate::{
+ #[cfg_attr(feature = "serialization", derive(serde::Serialize))]
+ pub struct GroupId(Uuid);
+ 
++impl Default for GroupId {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
+ impl GroupId {
+     /// Generate a new random `GroupId`.
+     pub fn new() -> Self {
+@@ -74,6 +80,10 @@ pub struct Group {
  
      /// Icon for the group
      pub(crate) icon: Option<Icon>,
@@ -1888,7 +2760,7 @@ index 6d2ca22..ee2a1e6 100644
  
      /// The list of child group identifiers
      pub(crate) groups: IndexSet<GroupId>,
-@@ -119,6 +123,7 @@ impl Group {
+@@ -119,6 +129,7 @@ impl Group {
              notes: None,
              tags: Vec::new(),
              icon: None,
@@ -1896,7 +2768,7 @@ index 6d2ca22..ee2a1e6 100644
              groups: IndexSet::new(),
              entries: IndexSet::new(),
              times: Times::new(),
-@@ -140,6 +145,7 @@ impl Group {
+@@ -140,6 +151,7 @@ impl Group {
              notes: None,
              tags: Vec::new(),
              icon: None,
@@ -1904,7 +2776,7 @@ index 6d2ca22..ee2a1e6 100644
              groups: IndexSet::new(),
              entries: IndexSet::new(),
              times: Times::new(),
-@@ -486,6 +492,7 @@ impl GroupMut<'_> {
+@@ -486,6 +498,7 @@ impl GroupMut<'_> {
          }
  
          self.icon = None;
@@ -1912,7 +2784,7 @@ index 6d2ca22..ee2a1e6 100644
      }
  
      /// Set a built-in icon for this group by its ID, removing any existing icon.
-@@ -496,6 +503,8 @@ impl GroupMut<'_> {
+@@ -496,6 +509,8 @@ impl GroupMut<'_> {
  
      /// Set a custom icon for this group by its ID, removing any existing icon.
      pub fn set_icon_custom(&mut self, custom_icon_id: CustomIconId) -> Result<(), CustomIconNotFoundError> {
@@ -1921,7 +2793,7 @@ index 6d2ca22..ee2a1e6 100644
          self.set_icon_none();
  
          let id = self.id;
-@@ -508,6 +517,7 @@ impl GroupMut<'_> {
+@@ -508,6 +523,7 @@ impl GroupMut<'_> {
          custom_icon.groups.insert(id);
  
          self.icon = Some(Icon::Custom(custom_icon_id));
@@ -1929,7 +2801,7 @@ index 6d2ca22..ee2a1e6 100644
  
          Ok(())
      }
-@@ -515,6 +525,8 @@ impl GroupMut<'_> {
+@@ -515,6 +531,8 @@ impl GroupMut<'_> {
      /// Set a custom icon for this group by providing the raw data, removing any existing icon.
      /// Returns a mutable reference to the newly created custom icon.
      pub fn set_icon_custom_new(&mut self, data: Vec<u8>) -> CustomIconMut<'_> {
@@ -1938,7 +2810,7 @@ index 6d2ca22..ee2a1e6 100644
          self.set_icon_none();
  
          let custom_icon_id = CustomIconId::new();
-@@ -534,6 +546,7 @@ impl GroupMut<'_> {
+@@ -534,6 +552,7 @@ impl GroupMut<'_> {
          );
  
          self.icon = Some(Icon::Custom(custom_icon_id));
@@ -1947,10 +2819,10 @@ index 6d2ca22..ee2a1e6 100644
          CustomIconMut::new(self.database, custom_icon_id)
      }
 diff --git a/src/db/types/history.rs b/src/db/types/history.rs
-index 77df6f8..d26e320 100644
+index 77df6f8..8733a26 100644
 --- a/src/db/types/history.rs
 +++ b/src/db/types/history.rs
-@@ -20,8 +20,61 @@ impl History {
+@@ -20,8 +20,62 @@ impl History {
          self.entries.insert(0, entry);
      }
  
@@ -1973,6 +2845,7 @@ index 77df6f8..d26e320 100644
      }
  }
 +
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 +#[cfg(test)]
 +mod keeva_tests {
 +    use super::*;
@@ -2047,126 +2920,26 @@ index b6594f7..4d74a28 100644
      pub memory_protection: Option<MemoryProtection>,
  
 diff --git a/src/db/types/mod.rs b/src/db/types/mod.rs
-index db134f4..fc0d8ae 100644
+index db134f4..8e13e4f 100644
 --- a/src/db/types/mod.rs
 +++ b/src/db/types/mod.rs
-@@ -7,6 +7,9 @@ pub(crate) mod group;
+@@ -7,6 +7,8 @@ pub(crate) mod group;
  pub(crate) mod history;
  pub(crate) mod icon;
  pub(crate) mod meta;
-+mod resource_charge;
 +#[cfg(feature = "save_kdbx4")]
 +mod structural;
  pub(crate) mod times;
  pub(crate) mod value;
  
-@@ -416,3 +419,541 @@ impl Database {
+@@ -416,3 +418,680 @@ impl Database {
              .then(move || GroupMut::new(self, id))
      }
  }
 +
-+#[cfg(all(test, feature = "save_kdbx4"))]
-+mod keeva_history_prune_tests {
-+    use super::*;
-+
-+    #[test]
-+    fn keeva_draft_attachment_edits_keep_one_snapshot_and_rebuild_old_references() {
-+        let mut db = Database::new();
-+        let id = db.root_mut().add_entry().id();
-+        let old = db.entry_mut(id).unwrap().add_attachment("old", Value::unprotected(vec![7])).id();
-+        let previous = db.entries[&id].clone();
-+        db.entries.get_mut(&id).unwrap().history.get_or_insert_default().append_entry(previous);
-+        db.attachments.get_mut(&old).unwrap().entries.clear();
-+        assert!(!db.edit_entry_attachments_without_history(id, &["missing"], &[("new", &[1])]));
-+        assert!(db.entry(id).unwrap().attachment_data_by_name("new").is_none());
-+        assert!(db.edit_entry_attachments_without_history(id, &["old"], &[("old", &[9]), ("empty", &[])]));
-+        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 1);
-+        assert!(db.attachments[&old].entries.contains(&(id, Some(0))));
-+        assert!(!db.attachments[&old].entries.contains(&(id, None)));
-+        assert_eq!(db.entry(id).unwrap().attachment_data_by_name("old").unwrap().get(), &[9]);
-+        assert_eq!(db.entry(id).unwrap().historical(0).unwrap().attachment_data_by_name("old").unwrap().get(), &[7]);
-+    }
-+
-+    #[test]
-+    fn trimming_history_removes_only_newly_orphaned_binaries() {
-+        let mut db = Database::new();
-+        let id = db.root_mut().add_entry().id();
-+        let binary = db.entry_mut(id).unwrap().add_attachment("old", Value::unprotected(vec![7])).id();
-+        let shared = db.root_mut().add_entry().id();
-+        db.entries.get_mut(&shared).unwrap().attachments.insert("shared".into(), binary);
-+        assert!(db.change_entry_attachment(id, "old", None));
-+        assert!(db.prune_entry_history_oldest(id, 1));
-+        assert!(db.attachment(binary).is_some());
-+        assert!(db.entry(id).unwrap().history.as_ref().unwrap().get_entries().is_empty());
-+        assert_eq!(db.attachments[&binary].entries.len(), 1);
-+
-+        let isolated = db.root_mut().add_entry().id();
-+        let orphan = db.entry_mut(isolated).unwrap().add_attachment("orphan", Value::unprotected(vec![8])).id();
-+        assert!(db.change_entry_attachment(isolated, "orphan", None));
-+        // A parsed database may have empty derived reverse-reference sets.
-+        db.attachments.get_mut(&orphan).unwrap().entries.clear();
-+        assert!(db.prune_entry_history_oldest(isolated, 1));
-+        assert!(db.attachment(orphan).is_none());
-+        assert!(db.attachment(binary).is_some());
-+    }
-+    #[test]
-+    fn batch_prune_cleans_unreferenced_and_keeps_still_referenced_attachments() {
-+        let mut db = Database::new();
-+        let a = db.root_mut().add_entry().id();
-+        let b = db.root_mut().add_entry().id();
-+        let orphan = db.entry_mut(a).unwrap().add_attachment("orphan", Value::unprotected(vec![1])).id();
-+        let kept = db.entry_mut(b).unwrap().add_attachment("kept", Value::unprotected(vec![2])).id();
-+        assert!(db.change_entry_attachment(a, "orphan", None));
-+        // Entry b keeps `kept` in its current version after history is pruned.
-+        let snapshot = db.entries[&b].clone();
-+        db.entries.get_mut(&b).unwrap().history.get_or_insert_default().append_entry(snapshot);
-+        db.entries.get_mut(&a).unwrap().history.as_mut().unwrap().entries[0]
-+            .attachments.insert("kept".into(), kept);
-+        assert!(db.prune_entries_history_oldest(&[(a, 1), (b, 1)]));
-+        assert!(db.attachment(orphan).is_none());
-+        assert!(db.attachment(kept).is_some());
-+        assert!(db.attachments[&kept].entries.contains(&(b, None)));
-+        assert!(db.entry(a).unwrap().history.as_ref().unwrap().get_entries().is_empty());
-+        assert!(db.entry(b).unwrap().history.as_ref().unwrap().get_entries().is_empty());
-+        assert!(db.prune_entries_history_oldest(&[]));
-+        assert!(!db.prune_entries_history_oldest(&[(a, 5)]));
-+    }
-+    #[test]
-+    fn deleting_one_history_preserves_other_versions_and_unknown_resource_pool() {
-+        let mut db = Database::new();
-+        let id = db.root_mut().add_entry().id();
-+        let orphan = db.entry_mut(id).unwrap().add_attachment("orphan", Value::unprotected(vec![1])).id();
-+        let shared = db.entry_mut(id).unwrap().add_attachment("shared", Value::unprotected(vec![2])).id();
-+        let removed = db.entries[&id].clone();
-+        db.entries.get_mut(&id).unwrap().attachments.remove("orphan");
-+        let kept = db.entries[&id].clone();
-+        let history = db.entries.get_mut(&id).unwrap().history.get_or_insert_default();
-+        history.append_entry(kept.clone()); history.append_entry(removed); history.append_entry(kept);
-+        let other = db.root_mut().add_entry().id();
-+        db.entries.get_mut(&other).unwrap().attachments.insert("shared".into(), shared);
-+        let unknown = db.entry_mut(other).unwrap().add_attachment("unknown", Value::unprotected(vec![3])).id();
-+        db.entries.get_mut(&other).unwrap().attachments.remove("unknown");
-+        for attachment in db.attachments.values_mut() { attachment.entries.clear(); }
-+        let fields = db.entries[&id].fields.clone(); let times = db.entries[&id].times.clone();
-+        assert!(!db.remove_entry_history(id, usize::MAX));
-+        assert!(!db.remove_entry_history(id, 3));
-+        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 3);
-+        assert!(db.remove_entry_history(id, 1));
-+        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 2);
-+        assert!(db.entries[&id].fields == fields, "current fields changed"); assert!(db.entries[&id].times == times, "current times changed");
-+        assert!(db.attachment(orphan).is_none());
-+        assert!(db.attachment(unknown).is_some());
-+        assert!(db.attachments[&shared].entries.contains(&(id, None)));
-+        assert!(db.attachments[&shared].entries.contains(&(id, Some(0))));
-+        assert!(db.attachments[&shared].entries.contains(&(id, Some(1))));
-+        assert!(db.attachments[&shared].entries.contains(&(other, None)));
-+    }
-+
-+}
-+
 +impl Database {
 +    /// Opt-in permanent deletion with tombstones and one pass over reference
-+    /// owners. Returns false for missing entries. Callers prepay working memory.
++    /// owners. Returns false for missing entries.
 +    pub fn delete_entry_permanently(&mut self, id: EntryId) -> bool {
 +        if !self.entries.contains_key(&id) {
 +            return false;
@@ -2300,6 +3073,459 @@ index db134f4..fc0d8ae 100644
 +    }
 +}
 +
++impl Database {
++    /// Restore one historic snapshot, append the former current snapshot, keep
++    /// identity/location and touch modification/access clocks as a new action.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn restore_entry_history(&mut self, id: EntryId, index: usize) -> bool {
++        let selected = match self
++            .entries
++            .get(&id)
++            .and_then(|e| e.history.as_ref())
++            .and_then(|h| h.entries.get(index))
++        {
++            Some(entry) if entry.id == id && entry.history.is_none() => entry,
++            _ => return false,
++        };
++        let usage = match selected.times.usage_count.unwrap_or(0).checked_add(1) {
++            Some(value) => value,
++            None => return false,
++        };
++        let mut restored = selected.clone();
++        let current = match self.entries.get_mut(&id) {
++            Some(entry) => entry,
++            None => return false,
++        };
++        let history = current.history.take();
++        let previous = current.clone();
++        restored.parent = current.parent;
++        restored.previous_parent_group = current.previous_parent_group;
++        restored.times.location_changed = current.times.location_changed;
++        let now = Some(Times::now());
++        restored.times.last_modification = now;
++        restored.times.last_access = now;
++        restored.times.usage_count = Some(usage);
++        restored.history = history;
++        restored
++            .history
++            .get_or_insert_default()
++            .append_entry(previous);
++        self.entries.insert(id, restored);
++        self.rebuild_entry_resource_references(id);
++        true
++    }
++
++    #[cfg(feature = "save_kdbx4")]
++    fn rebuild_entry_resource_references(&mut self, id: EntryId) {
++        let mut entry_ids = HashSet::new();
++        entry_ids.insert(id);
++        self.rebuild_entries_resource_references(&entry_ids, &HashSet::new());
++    }
++    #[cfg(feature = "save_kdbx4")]
++    fn rebuild_entries_resource_references(
++        &mut self,
++        entry_ids: &HashSet<EntryId>,
++        affected: &HashSet<AttachmentId>,
++    ) {
++        if entry_ids.is_empty() {
++            return;
++        }
++        for (att_id, attachment) in &mut self.attachments {
++            if !affected.contains(att_id) {
++                attachment.entries.retain(|(entry, _)| !entry_ids.contains(entry));
++            }
++        }
++        for icon in self.custom_icons.values_mut() {
++            icon.entries.retain(|(entry, _)| !entry_ids.contains(entry));
++        }
++        for &id in entry_ids {
++            if let Some(entry) = self.entries.get(&id) {
++                let versions = std::iter::once((None, entry)).chain(
++                    entry
++                        .history
++                        .iter()
++                        .flat_map(|h| h.entries.iter().enumerate())
++                        .map(|(i, e)| (Some(i), e)),
++                );
++                for (index, version) in versions {
++                    for attachment in version.attachments.values() {
++                        if !affected.contains(attachment) {
++                            if let Some(binary) = self.attachments.get_mut(attachment) {
++                                binary.entries.insert((id, index));
++                            }
++                        }
++                    }
++                    if let Some(Icon::Custom(icon)) = version.icon {
++                        if let Some(icon) = self.custom_icons.get_mut(&icon) {
++                            icon.entries.insert((id, index));
++                        }
++                    }
++                }
++            }
++        }
++        self.refresh_affected_attachments(affected);
++    }
++    /// Drop the oldest snapshots after the adapter applies KDBX history limits.
++    /// Rebuild derived references and remove only binaries orphaned by this trim.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn prune_entry_history_oldest(&mut self, id: EntryId, count: usize) -> bool {
++        self.remove_entry_history_range(id, 0..count)
++    }
++    /// Remove exactly one history version. Adds no current snapshot, does not
++    /// prune other history, and preserves unknown/unreferenced resource pools.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn remove_entry_history(&mut self, id: EntryId, index: usize) -> bool {
++        let Some(end) = index.checked_add(1) else { return false };
++        self.remove_entry_history_range(id, index..end)
++    }
++    #[cfg(feature = "save_kdbx4")]
++    fn remove_entry_history_range(&mut self, id: EntryId, range: std::ops::Range<usize>) -> bool {
++        let mut affected = HashSet::new();
++        let mut pruned_ids = HashSet::new();
++        if !self.drain_entry_history_range(id, range, &mut affected, &mut pruned_ids) {
++            return false;
++        }
++        self.rebuild_entries_resource_references(&pruned_ids, &affected);
++        true
++    }
++    /// Prune the oldest `count` snapshots of each listed entry with a single pass
++    /// over attachments, custom icons, and entries. Stops at the first invalid item;
++    /// earlier items stay pruned.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn prune_entries_history_oldest(&mut self, items: &[(EntryId, usize)]) -> bool {
++        let mut affected = HashSet::new();
++        let mut pruned_ids = HashSet::new();
++        let mut ok = true;
++        for &(id, count) in items {
++            if !self.drain_entry_history_range(id, 0..count, &mut affected, &mut pruned_ids) {
++                ok = false;
++                break;
++            }
++        }
++        self.rebuild_entries_resource_references(&pruned_ids, &affected);
++        ok
++    }
++    /// Drain one history range without scanning database-wide attachment/icon pools.
++    /// Records the mutated entry and referenced attachments for a single batch rebuild.
++    #[cfg(feature = "save_kdbx4")]
++    fn drain_entry_history_range(
++        &mut self,
++        id: EntryId,
++        range: std::ops::Range<usize>,
++        affected: &mut HashSet<AttachmentId>,
++        pruned_ids: &mut HashSet<EntryId>,
++    ) -> bool {
++        let Some(entry) = self.entries.get_mut(&id) else { return false };
++        let Some(history) = entry.history.as_mut() else { return range.is_empty() && range.start == 0 };
++        if range.start > range.end || range.end > history.entries.len() { return false; }
++        if range.is_empty() { return true; }
++        affected.extend(
++            history
++                .entries
++                .get(range.clone())
++                .into_iter()
++                .flatten()
++                .flat_map(|entry| entry.attachments.values().copied()),
++        );
++        history.entries.drain(range);
++        pruned_ids.insert(id);
++        true
++    }
++    #[cfg(feature = "save_kdbx4")]
++    fn refresh_affected_attachments(&mut self, affected: &std::collections::HashSet<AttachmentId>) {
++        if affected.is_empty() { return; }
++        for binary in affected {
++            if let Some(value) = self.attachments.get_mut(binary) { value.entries.clear(); }
++        }
++        for (entry_id, entry) in &self.entries {
++            let versions = std::iter::once((None, entry)).chain(entry.history.iter()
++                .flat_map(|history| history.entries.iter().enumerate())
++                .map(|(index, version)| (Some(index), version)));
++            for (index, version) in versions {
++                for binary in version.attachments.values() {
++                    if affected.contains(binary) {
++                        if let Some(value) = self.attachments.get_mut(binary) {
++                            value.entries.insert((*entry_id, index));
++                        }
++                    }
++                }
++            }
++        }
++        self.attachments.retain(|id, value| !affected.contains(id) || !value.entries.is_empty());
++    }
++    /// Apply one adapter-owned draft after its caller snapshots the entry once.
++    /// Validate all names first and retain binaries referenced by prior history.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn edit_entry_attachments_without_history(
++        &mut self,
++        id: EntryId,
++        removals: &[&str],
++        additions: &[(&str, &[u8])],
++    ) -> bool {
++        let Some(entry) = self.entries.get(&id) else { return false; };
++        if removals.iter().enumerate().any(|(index, name)| {
++            !entry.attachments.contains_key(*name)
++                || removals.get(..index).is_some_and(|prev| prev.contains(name))
++        }) || additions.iter().enumerate().any(|(index, (name, _))| {
++            additions
++                .get(..index)
++                .is_some_and(|prev| prev.iter().any(|(previous, _)| previous == name))
++                || (entry.attachments.contains_key(*name) && !removals.contains(name))
++        }) {
++            return false;
++        }
++        let Some(entry) = self.entries.get_mut(&id) else {
++            return false;
++        };
++        for name in removals {
++            entry.attachments.remove(*name);
++        }
++        for (name, data) in additions {
++            let Some(mut entry_mut) = self.entry_mut(id) else {
++                return false;
++            };
++            entry_mut.add_attachment(*name, Value::protected(data.to_vec()));
++        }
++        self.rebuild_entry_resource_references(id);
++        true
++    }
++    /// Add or remove one attachment, recording the prior snapshot in history.
++    /// Existing binary pool contents remain referenced by the new history record.
++    #[cfg(feature = "save_kdbx4")]
++    pub fn change_entry_attachment(
++        &mut self,
++        id: EntryId,
++        name: &str,
++        data: Option<&[u8]>,
++    ) -> bool {
++        let current = match self.entries.get_mut(&id) {
++            Some(entry) => entry,
++            None => return false,
++        };
++        if current.attachments.contains_key(name) == data.is_some() {
++            return false;
++        }
++        let history = current.history.take();
++        let previous = current.clone();
++        current.history = history;
++        current
++            .history
++            .get_or_insert_default()
++            .append_entry(previous);
++        current.times.last_modification = Some(Times::now());
++        if let Some(data) = data {
++            let Some(mut entry_mut) = self.entry_mut(id) else {
++                return false;
++            };
++            entry_mut.add_attachment(name, Value::protected(data.to_vec()));
++        } else {
++            // Do not call upstream removal: parsed reverse sets can be empty and
++            // the binary must survive in the just-appended historic snapshot.
++            let Some(entry) = self.entries.get_mut(&id) else {
++                return false;
++            };
++            entry.attachments.remove(name);
++        }
++        self.rebuild_entry_resource_references(id);
++        true
++    }
++}
++
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
++#[cfg(all(test, feature = "save_kdbx4"))]
++mod keeva_history_prune_tests {
++    use super::*;
++
++    #[test]
++    fn keeva_draft_attachment_edits_keep_one_snapshot_and_rebuild_old_references() {
++        let mut db = Database::new();
++        let id = db.root_mut().add_entry().id();
++        let old = db.entry_mut(id).unwrap().add_attachment("old", Value::unprotected(vec![7])).id();
++        let previous = db.entries[&id].clone();
++        db.entries.get_mut(&id).unwrap().history.get_or_insert_default().append_entry(previous);
++        db.attachments.get_mut(&old).unwrap().entries.clear();
++        assert!(!db.edit_entry_attachments_without_history(id, &["missing"], &[("new", &[1])]));
++        assert!(db.entry(id).unwrap().attachment_data_by_name("new").is_none());
++        assert!(db.edit_entry_attachments_without_history(id, &["old"], &[("old", &[9]), ("empty", &[])]));
++        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 1);
++        assert!(db.attachments[&old].entries.contains(&(id, Some(0))));
++        assert!(!db.attachments[&old].entries.contains(&(id, None)));
++        assert_eq!(db.entry(id).unwrap().attachment_data_by_name("old").unwrap().get(), &[9]);
++        assert_eq!(db.entry(id).unwrap().historical(0).unwrap().attachment_data_by_name("old").unwrap().get(), &[7]);
++    }
++
++    #[test]
++    fn trimming_history_removes_only_newly_orphaned_binaries() {
++        let mut db = Database::new();
++        let id = db.root_mut().add_entry().id();
++        let binary = db.entry_mut(id).unwrap().add_attachment("old", Value::unprotected(vec![7])).id();
++        let shared = db.root_mut().add_entry().id();
++        db.entries.get_mut(&shared).unwrap().attachments.insert("shared".into(), binary);
++        assert!(db.change_entry_attachment(id, "old", None));
++        assert!(db.prune_entry_history_oldest(id, 1));
++        assert!(db.attachment(binary).is_some());
++        assert!(db.entry(id).unwrap().history.as_ref().unwrap().get_entries().is_empty());
++        assert_eq!(db.attachments[&binary].entries.len(), 1);
++
++        let isolated = db.root_mut().add_entry().id();
++        let orphan = db.entry_mut(isolated).unwrap().add_attachment("orphan", Value::unprotected(vec![8])).id();
++        assert!(db.change_entry_attachment(isolated, "orphan", None));
++        // A parsed database may have empty derived reverse-reference sets.
++        db.attachments.get_mut(&orphan).unwrap().entries.clear();
++        assert!(db.prune_entry_history_oldest(isolated, 1));
++        assert!(db.attachment(orphan).is_none());
++        assert!(db.attachment(binary).is_some());
++    }
++    #[test]
++    fn batch_prune_cleans_unreferenced_and_keeps_still_referenced_attachments() {
++        let mut db = Database::new();
++        let a = db.root_mut().add_entry().id();
++        let b = db.root_mut().add_entry().id();
++        let orphan = db.entry_mut(a).unwrap().add_attachment("orphan", Value::unprotected(vec![1])).id();
++        let kept = db.entry_mut(b).unwrap().add_attachment("kept", Value::unprotected(vec![2])).id();
++        assert!(db.change_entry_attachment(a, "orphan", None));
++        // Entry b keeps `kept` in its current version after history is pruned.
++        let snapshot = db.entries[&b].clone();
++        db.entries.get_mut(&b).unwrap().history.get_or_insert_default().append_entry(snapshot);
++        db.entries.get_mut(&a).unwrap().history.as_mut().unwrap().entries[0]
++            .attachments.insert("kept".into(), kept);
++        assert!(db.prune_entries_history_oldest(&[(a, 1), (b, 1)]));
++        assert!(db.attachment(orphan).is_none());
++        assert!(db.attachment(kept).is_some());
++        assert!(db.attachments[&kept].entries.contains(&(b, None)));
++        assert!(db.entry(a).unwrap().history.as_ref().unwrap().get_entries().is_empty());
++        assert!(db.entry(b).unwrap().history.as_ref().unwrap().get_entries().is_empty());
++        assert!(db.prune_entries_history_oldest(&[]));
++        assert!(!db.prune_entries_history_oldest(&[(a, 5)]));
++    }
++    #[test]
++    fn deleting_one_history_preserves_other_versions_and_unknown_resource_pool() {
++        let mut db = Database::new();
++        let id = db.root_mut().add_entry().id();
++        let orphan = db.entry_mut(id).unwrap().add_attachment("orphan", Value::unprotected(vec![1])).id();
++        let shared = db.entry_mut(id).unwrap().add_attachment("shared", Value::unprotected(vec![2])).id();
++        let removed = db.entries[&id].clone();
++        db.entries.get_mut(&id).unwrap().attachments.remove("orphan");
++        let kept = db.entries[&id].clone();
++        let history = db.entries.get_mut(&id).unwrap().history.get_or_insert_default();
++        history.append_entry(kept.clone()); history.append_entry(removed); history.append_entry(kept);
++        let other = db.root_mut().add_entry().id();
++        db.entries.get_mut(&other).unwrap().attachments.insert("shared".into(), shared);
++        let unknown = db.entry_mut(other).unwrap().add_attachment("unknown", Value::unprotected(vec![3])).id();
++        db.entries.get_mut(&other).unwrap().attachments.remove("unknown");
++        for attachment in db.attachments.values_mut() { attachment.entries.clear(); }
++        let fields = db.entries[&id].fields.clone(); let times = db.entries[&id].times.clone();
++        assert!(!db.remove_entry_history(id, usize::MAX));
++        assert!(!db.remove_entry_history(id, 3));
++        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 3);
++        assert!(db.remove_entry_history(id, 1));
++        assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 2);
++        assert!(db.entries[&id].fields == fields, "current fields changed"); assert!(db.entries[&id].times == times, "current times changed");
++        assert!(db.attachment(orphan).is_none());
++        assert!(db.attachment(unknown).is_some());
++        assert!(db.attachments[&shared].entries.contains(&(id, None)));
++        assert!(db.attachments[&shared].entries.contains(&(id, Some(0))));
++        assert!(db.attachments[&shared].entries.contains(&(id, Some(1))));
++        assert!(db.attachments[&shared].entries.contains(&(other, None)));
++    }
++
++    #[test]
++    fn batch_prune_2000_entries_removes_orphans_and_preserves_live_references() {
++        let mut db = Database::new();
++        let icon_ids: Vec<CustomIconId> = (0..500)
++            .map(|i| {
++                let id = CustomIconId::new();
++                db.custom_icons.insert(
++                    id,
++                    CustomIcon {
++                        id,
++                        name: None,
++                        last_modification_time: None,
++                        data: vec![i as u8; 16],
++                        entries: HashSet::new(),
++                        groups: HashSet::new(),
++                    },
++                );
++                id
++            })
++            .collect();
++        let shared_ids: Vec<AttachmentId> = (0..1000)
++            .map(|i| {
++                let id = AttachmentId::new(i);
++                db.attachments.insert(
++                    id,
++                    Attachment {
++                        id,
++                        entries: HashSet::new(),
++                        data: Value::unprotected(vec![i as u8; 16]),
++                    },
++                );
++                id
++            })
++            .collect();
++        let orphan_id = AttachmentId::new(1000);
++        db.attachments.insert(
++            orphan_id,
++            Attachment {
++                id: orphan_id,
++                entries: HashSet::new(),
++                data: Value::unprotected(vec![0xff; 16]),
++            },
++        );
++        let mut items = Vec::with_capacity(2000);
++        for i in 0..2000usize {
++            let id = db.root_mut().add_entry().id();
++            let att_id = shared_ids[i % shared_ids.len()];
++            let icon_id = icon_ids[i % icon_ids.len()];
++            let mut base = db.entries[&id].clone();
++            base.attachments.insert("a".into(), att_id);
++            base.icon = Some(Icon::Custom(icon_id));
++            if let Some(a) = db.attachments.get_mut(&att_id) {
++                a.entries.insert((id, None));
++            }
++            if let Some(ic) = db.custom_icons.get_mut(&icon_id) {
++                ic.entries.insert((id, None));
++            }
++            let mut history = History::default();
++            for h in 0..10usize {
++                let mut snap = base.clone();
++                snap.history = None;
++                let h_att = if i == 0 && h == 0 {
++                    orphan_id
++                } else {
++                    shared_ids[(i + h) % shared_ids.len()]
++                };
++                let h_icon = icon_ids[(i + h) % icon_ids.len()];
++                snap.attachments.insert("a".into(), h_att);
++                snap.icon = Some(Icon::Custom(h_icon));
++                if let Some(a) = db.attachments.get_mut(&h_att) {
++                    a.entries.insert((id, Some(h)));
++                }
++                if let Some(ic) = db.custom_icons.get_mut(&h_icon) {
++                    ic.entries.insert((id, Some(h)));
++                }
++                history.entries.push(snap);
++            }
++            base.history = Some(history);
++            db.entries.insert(id, base);
++            items.push((id, 5usize));
++        }
++        assert!(db.prune_entries_history_oldest(&items));
++        assert!(db.attachment(orphan_id).is_none());
++        assert_eq!(db.num_attachments(), 1000);
++        for &(id, _) in &items {
++            assert_eq!(db.entries[&id].history.as_ref().unwrap().get_entries().len(), 5);
++        }
++        for icon in db.custom_icons.values() {
++            assert!(icon.entries.iter().all(|(_, idx)| idx.is_none_or(|i| i < 5)));
++        }
++        for att in db.attachments.values() {
++            assert!(att.entries.iter().all(|(_, idx)| idx.is_none_or(|i| i < 5)));
++        }
++    }
++}
++
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 +#[cfg(test)]
 +mod keeva_deletion_tests {
 +    use super::*;
@@ -2387,831 +3613,16 @@ index db134f4..fc0d8ae 100644
 +        assert!(!db.deleted_objects.contains_key(&bin.uuid()));
 +    }
 +}
-+
-+impl Database {
-+    /// Restore one historic snapshot, append the former current snapshot, keep
-+    /// identity/location and touch modification/access clocks as a new action.
-+    /// Caller prepays history_restore_allocation_charge before invoking this.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn restore_entry_history(&mut self, id: EntryId, index: usize) -> bool {
-+        let selected = match self
-+            .entries
-+            .get(&id)
-+            .and_then(|e| e.history.as_ref())
-+            .and_then(|h| h.entries.get(index))
-+        {
-+            Some(entry) if entry.id == id && entry.history.is_none() => entry,
-+            _ => return false,
-+        };
-+        let usage = match selected.times.usage_count.unwrap_or(0).checked_add(1) {
-+            Some(value) => value,
-+            None => return false,
-+        };
-+        let mut restored = selected.clone();
-+        let current = match self.entries.get_mut(&id) {
-+            Some(entry) => entry,
-+            None => return false,
-+        };
-+        let history = current.history.take();
-+        let previous = current.clone();
-+        restored.parent = current.parent;
-+        restored.previous_parent_group = current.previous_parent_group;
-+        restored.times.location_changed = current.times.location_changed;
-+        let now = Some(Times::now());
-+        restored.times.last_modification = now;
-+        restored.times.last_access = now;
-+        restored.times.usage_count = Some(usage);
-+        restored.history = history;
-+        restored
-+            .history
-+            .get_or_insert_default()
-+            .append_entry(previous);
-+        self.entries.insert(id, restored);
-+        self.rebuild_entry_resource_references(id);
-+        true
-+    }
-+
-+    #[cfg(feature = "save_kdbx4")]
-+    fn rebuild_entry_resource_references(&mut self, id: EntryId) {
-+        for attachment in self.attachments.values_mut() {
-+            attachment.entries.retain(|(entry, _)| *entry != id);
-+        }
-+        for icon in self.custom_icons.values_mut() {
-+            icon.entries.retain(|(entry, _)| *entry != id);
-+        }
-+        if let Some(entry) = self.entries.get(&id) {
-+            let versions = std::iter::once((None, entry)).chain(
-+                entry
-+                    .history
-+                    .iter()
-+                    .flat_map(|h| h.entries.iter().enumerate())
-+                    .map(|(i, e)| (Some(i), e)),
-+            );
-+            for (index, version) in versions {
-+                for attachment in version.attachments.values() {
-+                    if let Some(binary) = self.attachments.get_mut(attachment) {
-+                        binary.entries.insert((id, index));
-+                    }
-+                }
-+                if let Some(Icon::Custom(icon)) = version.icon {
-+                    if let Some(icon) = self.custom_icons.get_mut(&icon) {
-+                        icon.entries.insert((id, index));
-+                    }
-+                }
-+            }
-+        }
-+    }
-+    /// Drop the oldest snapshots after the adapter applies KDBX history limits.
-+    /// Rebuild derived references and remove only binaries orphaned by this trim.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn prune_entry_history_oldest(&mut self, id: EntryId, count: usize) -> bool {
-+        self.remove_entry_history_range(id, 0..count)
-+    }
-+    /// Remove exactly one history version. Adds no current snapshot, does not
-+    /// prune other history, and preserves unknown/unreferenced resource pools.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn remove_entry_history(&mut self, id: EntryId, index: usize) -> bool {
-+        let Some(end) = index.checked_add(1) else { return false };
-+        self.remove_entry_history_range(id, index..end)
-+    }
-+    #[cfg(feature = "save_kdbx4")]
-+    fn remove_entry_history_range(&mut self, id: EntryId, range: std::ops::Range<usize>) -> bool {
-+        let mut affected = std::collections::HashSet::new();
-+        if !self.drain_entry_history_range(id, range, &mut affected) { return false; }
-+        self.refresh_affected_attachments(&affected);
-+        true
-+    }
-+    /// Prune the oldest `count` snapshots of each listed entry with one pass over
-+    /// all entries. Stops at the first invalid item; earlier items stay pruned.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn prune_entries_history_oldest(&mut self, items: &[(EntryId, usize)]) -> bool {
-+        let mut affected = std::collections::HashSet::new();
-+        let mut ok = true;
-+        for &(id, count) in items {
-+            if !self.drain_entry_history_range(id, 0..count, &mut affected) { ok = false; break; }
-+        }
-+        self.refresh_affected_attachments(&affected);
-+        ok
-+    }
-+    /// Drain one history range and rebuild that entry's references. Collects the
-+    /// attachments the range referenced; the caller finishes with `refresh_affected_attachments`.
-+    #[cfg(feature = "save_kdbx4")]
-+    fn drain_entry_history_range(
-+        &mut self,
-+        id: EntryId,
-+        range: std::ops::Range<usize>,
-+        affected: &mut std::collections::HashSet<AttachmentId>,
-+    ) -> bool {
-+        let Some(entry) = self.entries.get_mut(&id) else { return false };
-+        let Some(history) = entry.history.as_mut() else { return range.is_empty() && range.start == 0 };
-+        if range.start > range.end || range.end > history.entries.len() { return false; }
-+        if range.is_empty() { return true; }
-+        affected.extend(history.entries[range.clone()]
-+            .iter().flat_map(|entry| entry.attachments.values().copied()));
-+        history.entries.drain(range);
-+        self.rebuild_entry_resource_references(id);
-+        true
-+    }
-+    #[cfg(feature = "save_kdbx4")]
-+    fn refresh_affected_attachments(&mut self, affected: &std::collections::HashSet<AttachmentId>) {
-+        if affected.is_empty() { return; }
-+        for binary in affected {
-+            if let Some(value) = self.attachments.get_mut(binary) { value.entries.clear(); }
-+        }
-+        for (entry_id, entry) in &self.entries {
-+            let versions = std::iter::once((None, entry)).chain(entry.history.iter()
-+                .flat_map(|history| history.entries.iter().enumerate())
-+                .map(|(index, version)| (Some(index), version)));
-+            for (index, version) in versions {
-+                for binary in version.attachments.values() {
-+                    if affected.contains(binary) {
-+                        if let Some(value) = self.attachments.get_mut(binary) {
-+                            value.entries.insert((*entry_id, index));
-+                        }
-+                    }
-+                }
-+            }
-+        }
-+        self.attachments.retain(|id, value| !affected.contains(id) || !value.entries.is_empty());
-+    }
-+    /// Apply one adapter-owned draft after its caller snapshots the entry once.
-+    /// Caller prepays binary/map/reference growth; this method adds no history.
-+    /// Validate all names first and retain binaries referenced by prior history.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn edit_entry_attachments_without_history(
-+        &mut self,
-+        id: EntryId,
-+        removals: &[&str],
-+        additions: &[(&str, &[u8])],
-+    ) -> bool {
-+        let Some(entry) = self.entries.get(&id) else { return false; };
-+        if removals.iter().enumerate().any(|(index, name)|
-+            !entry.attachments.contains_key(*name) || removals[..index].contains(name))
-+            || additions.iter().enumerate().any(|(index, (name, _))|
-+                additions[..index].iter().any(|(previous, _)| previous == name)
-+                || (entry.attachments.contains_key(*name) && !removals.contains(name))) {
-+            return false;
-+        }
-+        let entry = self.entries.get_mut(&id).expect("validated entry");
-+        for name in removals { entry.attachments.remove(*name); }
-+        for (name, data) in additions {
-+            self.entry_mut(id).expect("validated entry")
-+                .add_attachment(*name, Value::protected(data.to_vec()));
-+        }
-+        self.rebuild_entry_resource_references(id);
-+        true
-+    }
-+    /// Caller prepays the snapshot, input binary, bucket growth and ref rebuild.
-+    /// Existing binary pool contents remain referenced by the new history record.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn change_entry_attachment(
-+        &mut self,
-+        id: EntryId,
-+        name: &str,
-+        data: Option<&[u8]>,
-+    ) -> bool {
-+        let current = match self.entries.get_mut(&id) {
-+            Some(entry) => entry,
-+            None => return false,
-+        };
-+        if current.attachments.contains_key(name) == data.is_some() {
-+            return false;
-+        }
-+        let history = current.history.take();
-+        let previous = current.clone();
-+        current.history = history;
-+        current
-+            .history
-+            .get_or_insert_default()
-+            .append_entry(previous);
-+        current.times.last_modification = Some(Times::now());
-+        if let Some(data) = data {
-+            self.entry_mut(id)
-+                .expect("validated entry")
-+                .add_attachment(name, Value::protected(data.to_vec()));
-+        } else {
-+            // Do not call upstream removal: parsed reverse sets can be empty and
-+            // the binary must survive in the just-appended historic snapshot.
-+            self.entries
-+                .get_mut(&id)
-+                .expect("validated entry")
-+                .attachments
-+                .remove(name);
-+        }
-+        self.rebuild_entry_resource_references(id);
-+        true
-+    }
-+}
-diff --git a/src/db/types/resource_charge.rs b/src/db/types/resource_charge.rs
-new file mode 100644
-index 0000000..2fab647
---- /dev/null
-+++ b/src/db/types/resource_charge.rs
-@@ -0,0 +1,500 @@
-+//! Opt-in allocation charging for the pinned model layout. Not allocator RSS.
-+//! Strings/vectors charge capacity; hash/index containers include conservative
-+//! bucket/control/alignment allowance. No field contents are copied or emitted.
-+use super::*;
-+use crate::config::{DatabaseConfig, VariantDictionaryValue};
-+use std::{collections::HashMap, mem::size_of};
-+
-+fn add(total: &mut usize, bytes: usize) -> Option<()> {
-+    *total = total.checked_add(bytes)?;
-+    Some(())
-+}
-+fn array<T>(capacity: usize) -> Option<usize> {
-+    capacity.checked_mul(size_of::<T>())
-+}
-+fn table<T>(capacity: usize) -> Option<usize> {
-+    // Capacity need not equal bucket count. Reserve twice the payload plus 32
-+    // bytes per reported slot for control bytes, padding and small-table slack.
-+    capacity.checked_mul(size_of::<T>().checked_mul(2)?.checked_add(32)?)
-+}
-+fn string(value: &Option<String>) -> usize {
-+    value.as_ref().map_or(0, String::capacity)
-+}
-+fn custom(items: &HashMap<String, CustomDataItem>) -> Option<usize> {
-+    let mut bytes = table::<(String, CustomDataItem)>(items.capacity())?;
-+    for (key, item) in items {
-+        add(&mut bytes, key.capacity())?;
-+        match &item.value {
-+            Some(CustomDataValue::String(value)) => add(&mut bytes, value.capacity())?,
-+            Some(CustomDataValue::Binary(value)) => add(&mut bytes, value.capacity())?,
-+            None => (),
-+        }
-+    }
-+    Some(bytes)
-+}
-+fn tags(items: &Vec<String>) -> Option<usize> {
-+    let mut bytes = array::<String>(items.capacity())?;
-+    for item in items {
-+        add(&mut bytes, item.capacity())?;
-+    }
-+    Some(bytes)
-+}
-+fn entry_heap(entry: &Entry, history: bool, depth: usize) -> Option<usize> {
-+    if depth > 64 {
-+        return None;
-+    }
-+    let Entry {
-+        id: _,
-+        parent: _,
-+        fields,
-+        autotype,
-+        tags: labels,
-+        times: _,
-+        custom_data,
-+        icon: _,
-+        custom_icon_fallback: _,
-+        foreground_color: _,
-+        background_color: _,
-+        override_url,
-+        quality_check: _,
-+        attachments,
-+        previous_parent_group: _,
-+        history: versions,
-+    } = entry;
-+    let mut bytes = table::<(String, Value<String>)>(fields.capacity())?;
-+    for (key, value) in fields {
-+        add(&mut bytes, key.capacity())?;
-+        add(&mut bytes, value.get().capacity())?;
-+        if value.is_protected() {
-+            add(&mut bytes, size_of::<String>())?;
-+        }
-+    }
-+    add(&mut bytes, tags(labels)?)?;
-+    add(&mut bytes, custom(custom_data)?)?;
-+    add(&mut bytes, string(override_url))?;
-+    add(
-+        &mut bytes,
-+        table::<(String, AttachmentId)>(attachments.capacity())?,
-+    )?;
-+    for name in attachments.keys() {
-+        add(&mut bytes, name.capacity())?;
-+    }
-+    if let Some(auto) = autotype {
-+        add(&mut bytes, string(&auto.default_sequence))?;
-+        add(
-+            &mut bytes,
-+            array::<AutoTypeAssociation>(auto.associations.capacity())?,
-+        )?;
-+        for association in &auto.associations {
-+            add(&mut bytes, association.window.capacity())?;
-+            add(&mut bytes, association.sequence.capacity())?;
-+        }
-+    }
-+    if history {
-+        if let Some(versions) = versions {
-+            add(&mut bytes, array::<Entry>(versions.entries.capacity())?)?;
-+            for version in &versions.entries {
-+                add(&mut bytes, entry_heap(version, true, depth + 1)?)?;
-+            }
-+        }
-+    }
-+    Some(bytes)
-+}
-+impl Database {
-+    /// Conservative capacity-based heap charge for the pinned model, including
-+    /// historical fields, pooled binaries, reverse references and metadata.
-+    /// Excludes the inline Database object, allocator bookkeeping and RSS.
-+    /// Returns None on overflow or excessive nested history; never serializes.
-+    pub fn heap_allocation_charge(&self) -> Option<usize> {
-+        let Database {
-+            config,
-+            meta,
-+            root: _,
-+            attachments,
-+            custom_icons,
-+            entries,
-+            groups,
-+            deleted_objects,
-+        } = self;
-+        let DatabaseConfig {
-+            version: _,
-+            outer_cipher_config: _,
-+            compression_config: _,
-+            inner_cipher_config: _,
-+            kdf_config: _,
-+            public_custom_data,
-+        } = config;
-+        let mut bytes = table::<(EntryId, Entry)>(entries.capacity())?;
-+        for entry in entries.values() {
-+            add(&mut bytes, entry_heap(entry, true, 0)?)?;
-+        }
-+        add(&mut bytes, table::<(GroupId, Group)>(groups.capacity())?)?;
-+        for group in groups.values() {
-+            let Group {
-+                id: _,
-+                parent: _,
-+                name,
-+                notes,
-+                tags: labels,
-+                icon: _,
-+                custom_icon_fallback: _,
-+                groups,
-+                entries,
-+                times: _,
-+                custom_data,
-+                is_expanded: _,
-+                default_autotype_sequence,
-+                enable_autotype: _,
-+                enable_searching: _,
-+                last_top_visible_entry: _,
-+                previous_parent_group: _,
-+            } = group;
-+            add(&mut bytes, name.capacity())?;
-+            add(&mut bytes, string(notes))?;
-+            add(&mut bytes, tags(labels)?)?;
-+            add(&mut bytes, custom(custom_data)?)?;
-+            add(&mut bytes, string(default_autotype_sequence))?;
-+            // IndexSet stores ordered buckets plus a separate index table.
-+            add(
-+                &mut bytes,
-+                table::<(GroupId, usize)>(groups.capacity())?.checked_mul(2)?,
-+            )?;
-+            add(
-+                &mut bytes,
-+                table::<(EntryId, usize)>(entries.capacity())?.checked_mul(2)?,
-+            )?;
-+        }
-+        add(
-+            &mut bytes,
-+            table::<(AttachmentId, Attachment)>(attachments.capacity())?,
-+        )?;
-+        for attachment in attachments.values() {
-+            add(&mut bytes, attachment.data.get().capacity())?;
-+            if attachment.data.is_protected() {
-+                add(&mut bytes, size_of::<Vec<u8>>())?;
-+            }
-+            add(
-+                &mut bytes,
-+                table::<(EntryId, Option<usize>)>(attachment.entries.capacity())?,
-+            )?;
-+        }
-+        add(
-+            &mut bytes,
-+            table::<(CustomIconId, CustomIcon)>(custom_icons.capacity())?,
-+        )?;
-+        for icon in custom_icons.values() {
-+            add(&mut bytes, icon.data.capacity())?;
-+            add(&mut bytes, string(&icon.name))?;
-+            add(
-+                &mut bytes,
-+                table::<(EntryId, Option<usize>)>(icon.entries.capacity())?,
-+            )?;
-+            add(&mut bytes, table::<GroupId>(icon.groups.capacity())?)?;
-+        }
-+        add(
-+            &mut bytes,
-+            table::<(uuid::Uuid, Option<chrono::NaiveDateTime>)>(deleted_objects.capacity())?,
-+        )?;
-+        let Meta {
-+            generator,
-+            database_name,
-+            database_name_changed: _,
-+            database_description,
-+            database_description_changed: _,
-+            default_username,
-+            default_username_changed: _,
-+            maintenance_history_days: _,
-+            color: _,
-+            master_key_changed: _,
-+            master_key_change_rec: _,
-+            master_key_change_force: _,
-+            master_key_change_force_once: _,
-+            memory_protection: _,
-+            recyclebin_enabled: _,
-+            recyclebin_uuid: _,
-+            recyclebin_changed: _,
-+            entry_templates_group: _,
-+            entry_templates_group_changed: _,
-+            last_selected_group: _,
-+            last_top_visible_group: _,
-+            history_max_items: _,
-+            history_max_size: _,
-+            settings_changed: _,
-+            custom_data,
-+        } = meta;
-+        for text in [
-+            generator,
-+            database_name,
-+            database_description,
-+            default_username,
-+        ] {
-+            add(&mut bytes, string(text))?;
-+        }
-+        add(&mut bytes, custom(custom_data)?)?;
-+        if let Some(dictionary) = public_custom_data {
-+            add(
-+                &mut bytes,
-+                table::<(String, VariantDictionaryValue)>(dictionary.capacity())?,
-+            )?;
-+            for (key, value) in dictionary.iter() {
-+                add(&mut bytes, key.capacity())?;
-+                match value {
-+                    VariantDictionaryValue::String(value) => add(&mut bytes, value.capacity())?,
-+                    VariantDictionaryValue::ByteArray(value) => add(&mut bytes, value.capacity())?,
-+                    VariantDictionaryValue::UInt32(_)
-+                    | VariantDictionaryValue::UInt64(_)
-+                    | VariantDictionaryValue::Bool(_)
-+                    | VariantDictionaryValue::Int32(_)
-+                    | VariantDictionaryValue::Int64(_) => (),
-+                }
-+            }
-+        }
-+        Some(bytes)
-+    }
-+}
-+impl Entry {
-+    /// Extra charge to reserve BEFORE the synthetic adapter clones this entry
-+    /// without history, replaces Title, and appends the old snapshot. Includes
-+    /// full new history/field-table allocations before old buffers are freed.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn title_edit_allocation_charge(&self, title_bytes: usize) -> Option<usize> {
-+        self.field_edit_allocation_charge(title_bytes, 1)
-+    }
-+    /// Prospective current-entry snapshot/history and replacement key/value fee.
-+    #[cfg(feature = "save_kdbx4")]
-+    pub fn field_edit_allocation_charge(
-+        &self,
-+        replacement_bytes: usize,
-+        count: usize,
-+    ) -> Option<usize> {
-+        let mut bytes = entry_heap(self, false, 0)?.checked_add(size_of::<Entry>())?;
-+        let history_capacity = self
-+            .history
-+            .as_ref()
-+            .map_or(0, |history| history.entries.capacity());
-+        add(
-+            &mut bytes,
-+            array::<Entry>(history_capacity.checked_mul(2)?.checked_add(8)?)?,
-+        )?;
-+        add(
-+            &mut bytes,
-+            table::<(String, Value<String>)>(
-+                self.fields
-+                    .capacity()
-+                    .checked_mul(2)?
-+                    .checked_add(count)?
-+                    .checked_add(8)?,
-+            )?,
-+        )?;
-+        add(
-+            &mut bytes,
-+            replacement_bytes
-+                .checked_add(count.checked_mul(size_of::<String>().checked_add(64)?)?)?,
-+        )?;
-+        Some(bytes)
-+    }
-+}
-+
-+#[cfg(feature = "save_kdbx4")]
-+impl EntryRef<'_> {
-+    /// Extra snapshots, history-vector growth and rebuilt current/history binary
-+    /// and icon reference sets. Does not copy values; caller prepays before clone.
-+    pub fn attachment_edit_allocation_charge(
-+        &self,
-+        name_bytes: usize,
-+        data_bytes: usize,
-+    ) -> Option<usize> {
-+        let mut charge = self.field_edit_allocation_charge(0, 0)?;
-+        add(&mut charge, name_bytes.checked_mul(8)?)?;
-+        add(&mut charge, data_bytes.checked_mul(4)?)?;
-+        add(
-+            &mut charge,
-+            self.attachments.len().checked_add(8)?.checked_mul(512)?,
-+        )?;
-+        add(
-+            &mut charge,
-+            self.database()
-+                .attachments
-+                .len()
-+                .checked_add(8)?
-+                .checked_mul(512)?,
-+        )?;
-+        let versions =
-+            std::iter::once(&**self).chain(self.history.iter().flat_map(|h| h.entries.iter()));
-+        let mut references = self.attachments.len().checked_add(2)?;
-+        for version in versions {
-+            references = references
-+                .checked_add(version.attachments.len())?
-+                .checked_add(1)?;
-+        }
-+        add(&mut charge, references.checked_mul(512)?)?;
-+        Some(charge)
-+    }
-+    /// Allocation fee for restoring a complete selected historic snapshot.
-+    pub fn history_restore_allocation_charge(&self, index: usize) -> Option<usize> {
-+        let selected = self.historical(index)?;
-+        let mut charge = self
-+            .field_edit_allocation_charge(0, 0)?
-+            .checked_add(selected.field_edit_allocation_charge(0, 0)?)?;
-+        let versions =
-+            std::iter::once(&**self).chain(self.history.iter().flat_map(|h| h.entries.iter()));
-+        let mut references = selected.attachments.len().checked_add(1)?;
-+        for version in versions {
-+            references = references
-+                .checked_add(version.attachments.len())?
-+                .checked_add(1)?;
-+        }
-+        charge = charge.checked_add(references.checked_mul(256)?)?;
-+        Some(charge)
-+    }
-+}
-+
-+#[cfg(test)]
-+#[allow(clippy::unwrap_used)]
-+mod keeva_tests {
-+    use super::*;
-+    #[test]
-+    fn keeva_charge_counts_capacity_protection_history_and_pooled_attachment_once() {
-+        let mut db = Database::new();
-+        let base = db.heap_allocation_charge().unwrap();
-+        let mut text = String::with_capacity(4096);
-+        text.push_str("synthetic");
-+        db.meta.database_description = Some(text);
-+        assert_eq!(db.heap_allocation_charge().unwrap() - base, 4096);
-+        let id = db.root_mut().add_entry().id();
-+        db.entry_mut(id)
-+            .unwrap()
-+            .set_protected("Title", "synthetic");
-+        db.entry_mut(id)
-+            .unwrap()
-+            .set_protected("Large", "x".repeat(4096));
-+        db.entry_mut(id)
-+            .unwrap()
-+            .add_attachment("fixture", Value::protected(vec![7; 4096]));
-+        let before = db.heap_allocation_charge().unwrap();
-+        let entry = db.entries.get(&id).unwrap();
-+        let bound = entry.title_edit_allocation_charge(17).unwrap();
-+        let mut previous = entry.clone();
-+        previous.history = None;
-+        let mut entry = db.entry_mut(id).unwrap();
-+        entry.set_protected("Title", "synthetic changed");
-+        entry.history.get_or_insert_default().append_entry(previous);
-+        drop(entry);
-+        let after = db.heap_allocation_charge().unwrap();
-+        assert!(after >= before + 4096 && after <= before + bound);
-+        // History clones references, not the shared binary data.
-+        assert_eq!(db.num_attachments(), 1);
-+        assert_eq!(table::<Entry>(usize::MAX), None);
-+        assert_eq!(array::<Entry>(usize::MAX), None);
-+    }
-+    #[test]
-+    fn keeva_charge_covers_other_metadata_and_retained_container_capacity() {
-+        fn text() -> String {
-+            "x".repeat(4096)
-+        }
-+        fn custom_value(binary: bool) -> CustomDataItem {
-+            CustomDataItem {
-+                value: Some(if binary {
-+                    CustomDataValue::Binary(vec![7; 4096])
-+                } else {
-+                    CustomDataValue::String(text())
-+                }),
-+                last_modification_time: None,
-+            }
-+        }
-+        let mut db = Database::new();
-+        let id = db.root_mut().add_entry().id();
-+        for category in 0..22 {
-+            let before = db.heap_allocation_charge().unwrap();
-+            match category {
-+                0 => db
-+                    .config
-+                    .public_custom_data
-+                    .get_or_insert_default()
-+                    .insert("String".into(), VariantDictionaryValue::String(text()))
-+                    .map(|_| ())
-+                    .unwrap_or(()),
-+                1 => db
-+                    .config
-+                    .public_custom_data
-+                    .as_mut()
-+                    .unwrap()
-+                    .insert(
-+                        "Binary".into(),
-+                        VariantDictionaryValue::ByteArray(vec![7; 4096]),
-+                    )
-+                    .map(|_| ())
-+                    .unwrap_or(()),
-+                2 => {
-+                    db.meta
-+                        .custom_data
-+                        .insert("Binary".into(), custom_value(true));
-+                }
-+                3 => {
-+                    db.meta
-+                        .custom_data
-+                        .insert("String".into(), custom_value(false));
-+                }
-+                4 => db.meta.generator = Some(text()),
-+                5 => db.meta.database_name = Some(text()),
-+                6 => db.meta.default_username = Some(text()),
-+                7 => db.root_mut().notes = Some(text()),
-+                8 => db.root_mut().tags.push(text()),
-+                9 => {
-+                    db.root_mut()
-+                        .custom_data
-+                        .insert("String".into(), custom_value(false));
-+                }
-+                10 => db.root_mut().default_autotype_sequence = Some(text()),
-+                11 => db.entry_mut(id).unwrap().tags.push(text()),
-+                12 => {
-+                    db.entry_mut(id)
-+                        .unwrap()
-+                        .custom_data
-+                        .insert("Binary".into(), custom_value(true));
-+                }
-+                13 => db.entry_mut(id).unwrap().override_url = Some(text()),
-+                14 => {
-+                    db.entry_mut(id).unwrap().autotype = Some(AutoType {
-+                        default_sequence: Some(text()),
-+                        ..Default::default()
-+                    })
-+                }
-+                15 => db
-+                    .entry_mut(id)
-+                    .unwrap()
-+                    .autotype
-+                    .as_mut()
-+                    .unwrap()
-+                    .associations
-+                    .push(AutoTypeAssociation {
-+                        window: text(),
-+                        sequence: String::new(),
-+                    }),
-+                16 => {
-+                    db.entry_mut(id)
-+                        .unwrap()
-+                        .autotype
-+                        .as_mut()
-+                        .unwrap()
-+                        .associations[0]
-+                        .sequence = text()
-+                }
-+                17 => {
-+                    db.entry_mut(id).unwrap().set_icon_custom_new(vec![7; 4096]);
-+                }
-+                18 => db.custom_icons.values_mut().next().unwrap().name = Some(text()),
-+                19 => db
-+                    .custom_icons
-+                    .values_mut()
-+                    .next()
-+                    .unwrap()
-+                    .entries
-+                    .reserve(1024),
-+                20 => db.groups.get_mut(&db.root).unwrap().entries.reserve(1024),
-+                _ => db.deleted_objects.reserve(1024),
-+            }
-+            assert!(db.heap_allocation_charge().unwrap() >= before + 4096);
-+        }
-+    }
-+}
 diff --git a/src/db/types/structural.rs b/src/db/types/structural.rs
 new file mode 100644
-index 0000000..0042507
+index 0000000..2f8c49c
 --- /dev/null
 +++ b/src/db/types/structural.rs
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,206 @@
 +//! Narrow structural primitives used by the adapter's witnessed inverse commands.
 +//! No undo stack, transport policy, or saved database snapshots live here.
 +use super::*;
-+use sha2::{Digest, Sha256};
 +use std::collections::HashSet;
-+
-+struct Fingerprint(Sha256);
-+impl Fingerprint {
-+    fn new(domain: &[u8]) -> Self {
-+        let mut result = Self(Sha256::new());
-+        result.bytes(domain);
-+        result
-+    }
-+    fn bytes(&mut self, value: &[u8]) {
-+        self.0.update((value.len() as u64).to_le_bytes());
-+        self.0.update(value);
-+    }
-+    fn text(&mut self, value: &str) {
-+        self.bytes(value.as_bytes());
-+    }
-+    fn optional_text(&mut self, value: Option<&str>) {
-+        self.bytes(&[u8::from(value.is_some())]);
-+        if let Some(value) = value {
-+            self.text(value);
-+        }
-+    }
-+    fn boolean(&mut self, value: Option<bool>) {
-+        self.bytes(&[match value {
-+            None => 0,
-+            Some(false) => 1,
-+            Some(true) => 2,
-+        }]);
-+    }
-+    fn date(&mut self, value: Option<chrono::NaiveDateTime>) {
-+        self.bytes(&[u8::from(value.is_some())]);
-+        if let Some(value) = value {
-+            self.bytes(&value.and_utc().timestamp().to_le_bytes());
-+        }
-+    }
-+    fn tags(&mut self, values: &[String]) {
-+        self.bytes(&(values.len() as u64).to_le_bytes());
-+        for value in values {
-+            self.text(value);
-+        }
-+    }
-+    fn custom(&mut self, values: &HashMap<String, CustomDataItem>) {
-+        let mut keys: Vec<_> = values.keys().collect();
-+        keys.sort_unstable();
-+        self.bytes(&(keys.len() as u64).to_le_bytes());
-+        for key in keys {
-+            self.text(key);
-+            let item = &values[key];
-+            self.date(item.last_modification_time);
-+            match &item.value {
-+                None => self.bytes(&[0]),
-+                Some(CustomDataValue::String(value)) => {
-+                    self.bytes(&[1]);
-+                    self.text(value);
-+                }
-+                Some(CustomDataValue::Binary(value)) => {
-+                    self.bytes(&[2]);
-+                    self.bytes(value);
-+                }
-+            }
-+        }
-+    }
-+    fn icon(&mut self, db: &Database, value: Option<&Icon>, fallback: Option<usize>) -> Option<()> {
-+        match value {
-+            None => self.bytes(&[0]),
-+            Some(Icon::BuiltIn(index)) => {
-+                self.bytes(&[1]);
-+                self.bytes(&(*index as u64).to_le_bytes());
-+            }
-+            Some(Icon::Custom(id)) => {
-+                self.bytes(&[2]);
-+                self.bytes(id.uuid().as_bytes());
-+                let icon = db.custom_icons.get(id)?;
-+                self.optional_text(icon.name.as_deref());
-+                self.date(icon.last_modification_time);
-+                self.bytes(&icon.data);
-+            }
-+        }
-+        self.bytes(&[u8::from(fallback.is_some())]);
-+        if let Some(value) = fallback {
-+            self.bytes(&(value as u64).to_le_bytes());
-+        }
-+        Some(())
-+    }
-+    fn color(&mut self, value: Option<&Color>) {
-+        self.bytes(&[u8::from(value.is_some())]);
-+        if let Some(value) = value {
-+            self.bytes(&[value.r, value.g, value.b]);
-+        }
-+    }
-+    fn finish(self) -> [u8; 32] {
-+        self.0.finalize().into()
-+    }
-+}
 +
 +impl Database {
 +    /// Restore the recorded previous parent of a node returned to the recycle bin.
@@ -3228,145 +3639,6 @@ index 0000000..0042507
 +        if let Some(group) = self.groups.get_mut(&id) {
 +            group.previous_parent_group = previous;
 +        }
-+    }
-+
-+    /// Digest only the exact current copyable payload. History, identity,
-+    /// parent/previous-parent and volatile audit times deliberately do not enter
-+    /// the receipt; expiry policy, private icon fallback and resource bytes do.
-+    pub fn current_entry_payload_digest(&self, id: EntryId) -> Option<[u8; 32]> {
-+        let entry = self.entries.get(&id)?;
-+        let mut out = Fingerprint::new(b"keeva-current-entry-v1");
-+        let mut keys: Vec<_> = entry.fields.keys().collect();
-+        keys.sort_unstable();
-+        out.bytes(&(keys.len() as u64).to_le_bytes());
-+        for key in keys {
-+            let value = &entry.fields[key];
-+            out.text(key);
-+            out.boolean(Some(value.is_protected()));
-+            out.text(value.get());
-+        }
-+        out.tags(&entry.tags);
-+        out.custom(&entry.custom_data);
-+        out.icon(self, entry.icon.as_ref(), entry.custom_icon_fallback)?;
-+        out.color(entry.foreground_color.as_ref());
-+        out.color(entry.background_color.as_ref());
-+        out.optional_text(entry.override_url.as_deref());
-+        out.boolean(Some(entry.quality_check));
-+        out.date(Some(entry.times.expiry));
-+        out.boolean(entry.times.expires);
-+        out.boolean(Some(entry.autotype.is_some()));
-+        if let Some(autotype) = &entry.autotype {
-+            out.boolean(Some(autotype.enabled));
-+            out.optional_text(autotype.default_sequence.as_deref());
-+            out.bytes(&[match &autotype.data_transfer_obfuscation {
-+                DataTransferObfuscation::None => 0,
-+                DataTransferObfuscation::UseClipboard => 1,
-+            }]);
-+            out.bytes(&(autotype.associations.len() as u64).to_le_bytes());
-+            for association in &autotype.associations {
-+                out.text(&association.window);
-+                out.text(&association.sequence);
-+            }
-+        }
-+        let mut names: Vec<_> = entry.attachments.keys().collect();
-+        names.sort_unstable();
-+        out.bytes(&(names.len() as u64).to_le_bytes());
-+        for name in names {
-+            let attachment = self.attachments.get(&entry.attachments[name])?;
-+            out.text(name);
-+            out.boolean(Some(attachment.data.is_protected()));
-+            out.bytes(attachment.data.get());
-+        }
-+        Some(out.finish())
-+    }
-+
-+    /// An empty created group's payload witness excludes audit/position and
-+    /// children. Callers must independently require that both child sets are empty.
-+    pub fn current_group_payload_digest(&self, id: GroupId) -> Option<[u8; 32]> {
-+        let group = self.groups.get(&id)?;
-+        let mut out = Fingerprint::new(b"keeva-current-group-v1");
-+        out.text(&group.name);
-+        out.optional_text(group.notes.as_deref());
-+        out.tags(&group.tags);
-+        out.custom(&group.custom_data);
-+        out.icon(self, group.icon.as_ref(), group.custom_icon_fallback)?;
-+        out.date(Some(group.times.expiry));
-+        out.boolean(group.times.expires);
-+        out.boolean(Some(group.is_expanded));
-+        out.optional_text(group.default_autotype_sequence.as_deref());
-+        out.boolean(group.enable_autotype);
-+        out.boolean(group.enable_searching);
-+        out.bytes(&[u8::from(group.last_top_visible_entry.is_some())]);
-+        if let Some(entry) = group.last_top_visible_entry {
-+            out.bytes(entry.uuid().as_bytes());
-+        }
-+        Some(out.finish())
-+    }
-+
-+    /// Precisely clone current content without transiently cloning secret history.
-+    /// The exhaustive Entry pattern makes future fields an explicit copy decision.
-+    /// Caller supplies a globally fresh UUID and prepays allocations.
-+    pub fn copy_current_entry_with_id(
-+        &mut self,
-+        source: EntryId,
-+        parent: GroupId,
-+        id: EntryId,
-+    ) -> bool {
-+        if self.entries.contains_key(&id)
-+            || self.groups.contains_key(&GroupId::from_uuid(id.uuid()))
-+            || self.deleted_objects.contains_key(&id.uuid())
-+            || !self.groups.contains_key(&parent)
-+        {
-+            return false;
-+        }
-+        let Some(source) = self.entries.get(&source) else {
-+            return false;
-+        };
-+        let Entry {
-+            id: _,
-+            parent: _,
-+            fields,
-+            autotype,
-+            tags,
-+            times,
-+            custom_data,
-+            icon,
-+            custom_icon_fallback,
-+            foreground_color,
-+            background_color,
-+            override_url,
-+            quality_check,
-+            attachments,
-+            previous_parent_group: _,
-+            history: _,
-+        } = source;
-+        let mut fresh = Times::new();
-+        fresh.expiry = times.expiry;
-+        fresh.expires = times.expires;
-+        let copy = Entry {
-+            id,
-+            parent,
-+            fields: fields.clone(),
-+            autotype: autotype.clone(),
-+            tags: tags.clone(),
-+            times: fresh,
-+            custom_data: custom_data.clone(),
-+            icon: icon.clone(),
-+            custom_icon_fallback: *custom_icon_fallback,
-+            foreground_color: foreground_color.clone(),
-+            background_color: background_color.clone(),
-+            override_url: override_url.clone(),
-+            quality_check: *quality_check,
-+            attachments: attachments.clone(),
-+            previous_parent_group: None,
-+            history: None,
-+        };
-+        self.entries.insert(id, copy);
-+        if let Some(group) = self.groups.get_mut(&parent) {
-+            group.entries.insert(id);
-+        }
-+        self.rebuild_entry_resource_references(id);
-+        true
 +    }
 +
 +    /// Relocate a set atomically after validating every parent/slot. Slots are
@@ -3389,7 +3661,7 @@ index 0000000..0042507
 +        ordered.sort_by_key(|&(id, parent, slot)| (parent.uuid(), slot, id.uuid()));
 +        if ordered
 +            .windows(2)
-+            .any(|w| w[0].1 == w[1].1 && w[0].2 == w[1].2)
++            .any(|w| matches!(w, [a, b] if a.1 == b.1 && a.2 == b.2))
 +        {
 +            return false;
 +        }
@@ -3471,7 +3743,7 @@ index 0000000..0042507
 +        ordered.sort_by_key(|&(id, parent, slot)| (parent.uuid(), slot, id.uuid()));
 +        if ordered
 +            .windows(2)
-+            .any(|w| w[0].1 == w[1].1 && w[0].2 == w[1].2)
++            .any(|w| matches!(w, [a, b] if a.1 == b.1 && a.2 == b.2))
 +        {
 +            return false;
 +        }
@@ -3522,86 +3794,10 @@ index 0000000..0042507
 +    }
 +}
 +
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
-+    #[test]
-+    fn keeva_exact_current_copy_preserves_private_icon_fallback_and_shared_history_resources() {
-+        let mut db = Database::new();
-+        let root = db.root;
-+        let source = db.root_mut().add_entry().id();
-+        let icon = db
-+            .entry_mut(source)
-+            .unwrap()
-+            .set_icon_custom_new(vec![1, 2, 3])
-+            .id();
-+        db.entries.get_mut(&source).unwrap().custom_icon_fallback = Some(23);
-+        let binary = db
-+            .entry_mut(source)
-+            .unwrap()
-+            .add_attachment("shared", Value::protected(vec![1, 0, 255]))
-+            .id();
-+        db.entry_mut(source)
-+            .unwrap()
-+            .set_protected("secret", "synthetic-only");
-+        let snapshot = db.entries[&source].clone();
-+        db.entries
-+            .get_mut(&source)
-+            .unwrap()
-+            .history
-+            .get_or_insert_default()
-+            .append_entry(snapshot);
-+        let target = EntryId::new();
-+        assert!(db.copy_current_entry_with_id(source, root, target));
-+        assert!(db.entries[&target].icon == Some(Icon::Custom(icon)));
-+        assert!(db.entries[&target].custom_icon_fallback == Some(23));
-+        assert!(db.entries[&target].history.is_none());
-+        assert!(db.current_entry_payload_digest(source) == db.current_entry_payload_digest(target));
-+        assert!(db.attachments[&binary].entries.contains(&(target, None)));
-+        // A removed copy may own audit-history-only resources; drop only its
-+        // newly orphaned payload, keeping shared source and unknown pool data.
-+        let unique = db
-+            .entry_mut(target)
-+            .unwrap()
-+            .add_attachment("unique", Value::unprotected(vec![42]))
-+            .id();
-+        let audit = db.entries[&target].clone();
-+        db.entries
-+            .get_mut(&target)
-+            .unwrap()
-+            .history
-+            .get_or_insert_default()
-+            .append_entry(audit);
-+        db.entries
-+            .get_mut(&target)
-+            .unwrap()
-+            .attachments
-+            .remove("unique");
-+        let unknown = db
-+            .entry_mut(source)
-+            .unwrap()
-+            .add_attachment("unknown", Value::unprotected(vec![77]))
-+            .id();
-+        db.entries
-+            .get_mut(&source)
-+            .unwrap()
-+            .attachments
-+            .remove("unknown");
-+        assert!(db.delete_entry_permanently(target));
-+        assert!(db.attachments.contains_key(&binary));
-+        assert!(!db.attachments.contains_key(&unique));
-+        assert!(db.attachments.contains_key(&unknown));
-+        assert!(
-+            db.entries[&source]
-+                .history
-+                .as_ref()
-+                .unwrap()
-+                .get_entries()
-+                .len()
-+                == 1
-+        );
-+        assert!(db.current_entry_payload_digest(source).is_some());
-+    }
 +    #[test]
 +    fn keeva_exact_placements_preflight_slots_cycles_and_leave_failure_unchanged() {
 +        let mut db = Database::new();
@@ -3623,46 +3819,14 @@ index 0000000..0042507
 +        assert!(db.place_entries_exact(&[(three, left, 2), (one, left, 0)], &[]));
 +        assert!(db.groups[&left].entry_ids().collect::<Vec<_>>() == [one, two, three]);
 +        assert!(db.entries[&one].previous_parent_group == Some(right));
-+        let copy = EntryId::new();
-+        assert!(db.copy_current_entry_with_id(one, left, copy));
-+        assert!(db.place_entries_exact(&[(copy, left, 1)], &[copy]));
-+        assert!(db.entries[&copy].previous_parent_group.is_none());
++        let fresh = db.group_mut(left).unwrap().add_entry().id();
++        assert!(db.place_entries_exact(&[(fresh, left, 1)], &[fresh]));
++        assert!(db.entries[&fresh].previous_parent_group.is_none());
 +        assert!(db.groups[&root].group_ids().collect::<Vec<_>>() == [left, right]);
-+    }
-+    #[test]
-+    fn keeva_payload_witness_excludes_audit_history_but_checks_protection_expiry_and_binary_bytes()
-+     {
-+        let mut db = Database::new();
-+        let id = db.root_mut().add_entry().id();
-+        db.entry_mut(id)
-+            .unwrap()
-+            .set_protected("secret", "synthetic-only");
-+        let initial = db.current_entry_payload_digest(id).unwrap();
-+        let snapshot = db.entries[&id].clone();
-+        let entry = db.entries.get_mut(&id).unwrap();
-+        entry.history.get_or_insert_default().append_entry(snapshot);
-+        entry.times.last_modification = Some(Times::epoch());
-+        entry.times.location_changed = Some(Times::epoch());
-+        assert!(db.current_entry_payload_digest(id) == Some(initial));
-+        db.entries.get_mut(&id).unwrap().times.expires = Some(true);
-+        assert!(db.current_entry_payload_digest(id) != Some(initial));
-+        db.entries.get_mut(&id).unwrap().times.expires = Some(false);
-+        db.entry_mut(id)
-+            .unwrap()
-+            .set_unprotected("secret", "synthetic-only");
-+        assert!(db.current_entry_payload_digest(id) != Some(initial));
-+        db.entry_mut(id)
-+            .unwrap()
-+            .set_protected("secret", "synthetic-only");
-+        assert!(db.current_entry_payload_digest(id) == Some(initial));
-+        db.entry_mut(id)
-+            .unwrap()
-+            .add_attachment("new", Value::unprotected(vec![2]));
-+        assert!(db.current_entry_payload_digest(id) != Some(initial));
 +    }
 +}
 diff --git a/src/format/hmac_block_stream.rs b/src/format/hmac_block_stream.rs
-index 56cd3b8..3c944f7 100644
+index 56cd3b8..cb9e8e5 100644
 --- a/src/format/hmac_block_stream.rs
 +++ b/src/format/hmac_block_stream.rs
 @@ -1,14 +1,16 @@
@@ -3746,7 +3910,7 @@ index 56cd3b8..3c944f7 100644
          out.extend_from_slice(&size_bytes);
          out.extend_from_slice(block);
      }
-@@ -94,16 +97,129 @@ pub(crate) fn write_hmac_block_stream(data: &[u8], key: &GenericArray<u8, U64>)
+@@ -94,16 +97,130 @@ pub(crate) fn write_hmac_block_stream(data: &[u8], key: &GenericArray<u8, U64>)
      let size_bytes = vec![0; 4];
  
      #[allow(clippy::expect_used)] // Block stream key is always correctly sized, so this can't fail
@@ -3801,6 +3965,7 @@ index 56cd3b8..3c944f7 100644
 +    emit(&[], terminal_index, key, writer)
 +}
 +
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 +#[cfg(all(test, feature = "save_kdbx4"))]
 +mod keeva_tests {
 +    use super::*;
@@ -3880,7 +4045,7 @@ index 56cd3b8..3c944f7 100644
      LittleEndian::write_u64(&mut buf, block_index);
      crate::crypt::calculate_sha512(&[&buf, key])
 diff --git a/src/format/kdb.rs b/src/format/kdb.rs
-index 16b0bea..23e1134 100644
+index 16b0bea..b2d96ca 100644
 --- a/src/format/kdb.rs
 +++ b/src/format/kdb.rs
 @@ -7,8 +7,8 @@ use crate::{
@@ -3893,7 +4058,55 @@ index 16b0bea..23e1134 100644
  
  use std::{
      collections::HashMap,
-@@ -400,16 +400,18 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
+@@ -105,8 +105,13 @@ fn parse_groups(
+             .map(LittleEndian::read_u32)
+             .ok_or(DatabaseOpenError::UnexpectedEof)?;
+ 
++        let field_end = usize::try_from(field_size)
++            .ok()
++            .and_then(|size| 6_usize.checked_add(size))
++            .ok_or(DatabaseOpenError::UnexpectedEof)?;
++
+         let field_value = data
+-            .get(6..6 + field_size as usize)
++            .get(6..field_end)
+             .ok_or(DatabaseOpenError::UnexpectedEof)?;
+ 
+         if let Some(expected_field_size) = expected_group_field_size(field_type) {
+@@ -194,7 +199,7 @@ fn parse_groups(
+         }
+ 
+         *data = data
+-            .get(6 + field_size as usize..)
++            .get(field_end..)
+             .ok_or(DatabaseOpenError::UnexpectedEof)?;
+     }
+ 
+@@ -251,8 +256,13 @@ fn parse_entries(
+         let field_size = data.get(2..6).ok_or(DatabaseOpenError::UnexpectedEof)?;
+         let field_size = LittleEndian::read_u32(field_size);
+ 
++        let field_end = usize::try_from(field_size)
++            .ok()
++            .and_then(|size| 6_usize.checked_add(size))
++            .ok_or(DatabaseOpenError::UnexpectedEof)?;
++
+         let field_value = data
+-            .get(6..6 + field_size as usize)
++            .get(6..field_end)
+             .ok_or(DatabaseOpenError::UnexpectedEof)?;
+ 
+         if let Some(expected_field_size) = expected_entry_field_size(field_type) {
+@@ -378,7 +388,7 @@ fn parse_entries(
+         }
+ 
+         *data = data
+-            .get(6 + field_size as usize..)
++            .get(field_end..)
+             .ok_or(DatabaseOpenError::UnexpectedEof)?;
+     }
+ 
+@@ -400,16 +410,18 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
  
      // derive master key from composite key, transform_seed, transform_rounds and master_seed
      let key_elements = db_key.get_key_elements()?;
@@ -3918,7 +4131,7 @@ index 16b0bea..23e1134 100644
  
      // KDF is always AES
      let kdf_config = KdfConfig::Aes {
-@@ -420,7 +422,7 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
+@@ -420,7 +432,7 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
          .get_kdf_seeded(&header.transform_seed)
          .transform_key(&composite_key)?;
  
@@ -3927,7 +4140,7 @@ index 16b0bea..23e1134 100644
  
      let outer_cipher_config = if header.flags & 2 != 0 {
          OuterCipherConfig::AES256
-@@ -435,7 +437,7 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
+@@ -435,7 +447,7 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
      // Decrypt payload
      #[allow(clippy::expect_used)] // master key is fixed-length, should never fail
      let payload_padded = outer_cipher_config
@@ -3936,11 +4149,80 @@ index 16b0bea..23e1134 100644
          .expect("Database key correctly derived")
          .decrypt(payload_encrypted)?;
  
+@@ -443,8 +455,12 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
+         .last()
+         .copied()
+         .ok_or(DatabaseOpenError::UnexpectedEof)? as usize;
++    let payload_end = payload_padded
++        .len()
++        .checked_sub(padlen)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
+     let payload = payload_padded
+-        .get(..payload_padded.len() - padlen)
++        .get(..payload_end)
+         .ok_or(DatabaseOpenError::UnexpectedEof)?;
+ 
+     // Check if we decrypted correctly
+@@ -535,3 +551,28 @@ pub enum KdbOpenError {
+     #[error("Invalid fixed cipher ID: {0}")]
+     InvalidFixedCipherID(u32),
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn oversized_32bit_tlv_lengths_return_unexpected_eof() {
++        let mut crafted = [0_u8; 10];
++        crafted[..2].copy_from_slice(&0x0002_u16.to_le_bytes());
++        crafted[2..6].copy_from_slice(&u32::MAX.to_le_bytes());
++
++        let mut db = Database::new();
++        let mut cursor: &[u8] = &crafted;
++        assert!(matches!(
++            parse_groups(&mut db, 1, &mut cursor),
++            Err(DatabaseOpenError::UnexpectedEof)
++        ));
++
++        let mut cursor: &[u8] = &crafted;
++        assert!(matches!(
++            parse_entries(&mut db, HashMap::new(), 1, &mut cursor),
++            Err(DatabaseOpenError::UnexpectedEof)
++        ));
++    }
++}
 diff --git a/src/format/kdbx3.rs b/src/format/kdbx3.rs
-index 05a2f11..12730fb 100644
+index 05a2f11..183ba96 100644
 --- a/src/format/kdbx3.rs
 +++ b/src/format/kdbx3.rs
-@@ -226,8 +226,10 @@ pub(crate) fn decrypt_kdbx3(
+@@ -56,16 +56,21 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
+ 
+         let entry_type = *data.get(pos).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+ 
++        let len_start = pos.checked_add(1).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
++        let len_end = pos.checked_add(3).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+         let entry_length = data
+-            .get((pos + 1)..(pos + 3))
++            .get(len_start..len_end)
+             .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+-        let entry_length: usize = LittleEndian::read_u16(entry_length) as usize;
++        let entry_length = usize::from(LittleEndian::read_u16(entry_length));
+ 
++        let entry_end = len_end
++            .checked_add(entry_length)
++            .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+         let entry_buffer = data
+-            .get((pos + 3)..(pos + 3 + entry_length))
++            .get(len_end..entry_end)
+             .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+ 
+-        pos += 3 + entry_length;
++        pos = entry_end;
+ 
+         match entry_type {
+             // END - finished parsing header
+@@ -226,8 +231,10 @@ pub(crate) fn decrypt_kdbx3(
  
      // derive master key from composite key, transform_seed, transform_rounds and master_seed
      let key_elements = db_key.get_key_elements()?;
@@ -3953,7 +4235,7 @@ index 05a2f11..12730fb 100644
  
      // transform the key
      let transformed_key = config
-@@ -235,12 +237,12 @@ pub(crate) fn decrypt_kdbx3(
+@@ -235,12 +242,12 @@ pub(crate) fn decrypt_kdbx3(
          .get_kdf_seeded(&header.transform_seed)
          .transform_key(&composite_key)?;
  
@@ -3968,7 +4250,46 @@ index 05a2f11..12730fb 100644
          .decrypt(payload_encrypted)?;
  
      // Check if we decrypted correctly
-@@ -301,9 +303,9 @@ pub(crate) fn decrypt_kdbx3(
+@@ -268,42 +275,28 @@ pub(crate) fn decrypt_kdbx3(
+         // )
+ 
+         // let block_id = LittleEndian::read_u32(&payload[pos..(pos + 4)]);
+-        let block_hash = payload
+-            .get((pos + 4)..(pos + 36))
+-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
+-
+-        let block_size = payload
+-            .get((pos + 36)..(pos + 40))
+-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
+-        let block_size = LittleEndian::read_u32(block_size) as usize;
+-
+-        // A block with size 0 means we have hit EOF
+-        if block_size == 0 {
++        let Some(block) = parse_payload_block(&payload, pos)? else {
+             break;
+-        }
+-
+-        let block_buffer_compressed = payload
+-            .get((pos + 40)..(pos + 40 + block_size))
+-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
++        };
+ 
+         // Test block hash
+-        let block_hash_check = calculate_sha256(&[block_buffer_compressed]);
+-        if block_hash != block_hash_check.as_slice() {
++        let block_hash_check = calculate_sha256(&[block.data]);
++        if block.hash != block_hash_check.as_slice() {
+             return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
+                 Kdbx3OpenError::BlockHashMismatch(block_index),
+             )));
+         }
+ 
+         // Decompress block_buffer_compressed
+-        buf.append(&mut block_buffer_compressed.to_vec());
++        buf.append(&mut block.data.to_vec());
+ 
+-        pos += 40 + block_size;
++        pos = block.next_pos;
          block_index += 1;
      }
  
@@ -3980,6 +4301,62 @@ index 05a2f11..12730fb 100644
  }
  
  /// Errors related to opening a KDBX3 database
+@@ -322,3 +315,55 @@ pub enum Kdbx3OpenError {
+     #[error(transparent)]
+     Xml(#[from] crate::format::xml_db::ParseXmlError),
+ }
++
++struct PayloadBlock<'a> {
++    hash: &'a [u8],
++    data: &'a [u8],
++    next_pos: usize,
++}
++
++fn parse_payload_block(payload: &[u8], pos: usize) -> Result<Option<PayloadBlock<'_>>, DatabaseOpenError> {
++    let hash_start = pos.checked_add(4).ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let hash_end = pos.checked_add(36).ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let size_end = pos.checked_add(40).ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let hash = payload
++        .get(hash_start..hash_end)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let block_size = payload
++        .get(hash_end..size_end)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let block_size = usize::try_from(LittleEndian::read_u32(block_size))
++        .map_err(|_| DatabaseOpenError::UnexpectedEof)?;
++
++    // A block with size 0 means we have hit EOF
++    if block_size == 0 {
++        return Ok(None);
++    }
++
++    let next_pos = size_end
++        .checked_add(block_size)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let data = payload
++        .get(size_end..next_pos)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    Ok(Some(PayloadBlock { hash, data, next_pos }))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn oversized_kdbx3_block_size_returns_unexpected_eof() {
++        let mut payload = [0_u8; 44];
++        payload[36..40].copy_from_slice(&u32::MAX.to_le_bytes());
++        assert!(matches!(
++            parse_payload_block(&payload, 0),
++            Err(DatabaseOpenError::UnexpectedEof)
++        ));
++        assert!(matches!(
++            parse_payload_block(&payload, usize::MAX - 2),
++            Err(DatabaseOpenError::UnexpectedEof)
++        ));
++    }
++}
 diff --git a/src/format/kdbx4/dump.rs b/src/format/kdbx4/dump.rs
 index 7418900..f33cb30 100644
 --- a/src/format/kdbx4/dump.rs
@@ -4154,7 +4531,7 @@ index 7418900..f33cb30 100644
      ) -> Result<(), DatabaseSaveError> {
          writer.write_all(&[INNER_HEADER_RANDOM_STREAM_ID])?;
 diff --git a/src/format/kdbx4/mod.rs b/src/format/kdbx4/mod.rs
-index 6554f19..aeaaafc 100644
+index 6554f19..55aec8f 100644
 --- a/src/format/kdbx4/mod.rs
 +++ b/src/format/kdbx4/mod.rs
 @@ -2,17 +2,85 @@
@@ -4245,7 +4622,7 @@ index 6554f19..aeaaafc 100644
  #[cfg(feature = "save_kdbx4")]
  /// Size for a master seed in bytes
  pub const HEADER_MASTER_SEED_SIZE: usize = 32;
-@@ -53,9 +121,11 @@ struct KDBX4OuterHeader {
+@@ -53,14 +121,16 @@ struct KDBX4OuterHeader {
      public_custom_data: Option<VariantDictionary>,
  }
  
@@ -4258,6 +4635,12 @@ index 6554f19..aeaaafc 100644
  }
  
  #[cfg(feature = "save_kdbx4")]
+ #[cfg(test)]
+-#[allow(clippy::unwrap_used)]
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
+ mod kdbx4_tests {
+     use super::*;
+ 
 @@ -160,13 +230,13 @@ mod kdbx4_tests {
                  iterations: 10,
                  memory: 65536,
@@ -4274,7 +4657,7 @@ index 6554f19..aeaaafc 100644
              },
          ];
  
-@@ -295,4 +365,134 @@ mod kdbx4_tests {
+@@ -295,4 +365,133 @@ mod kdbx4_tests {
          let group = root.group_by_name("Group with custom icon").unwrap();
          assert_eq!(group.custom_icon().unwrap().data, &[0x04, 0x03, 0x02, 0x01]);
      }
@@ -4307,7 +4690,6 @@ index 6554f19..aeaaafc 100644
 +
 +        fn limits() -> Kdbx4SaveLimits {
 +            Kdbx4SaveLimits {
-+                conversion_bytes: 1 << 24,
 +                xml_bytes: 1 << 24,
 +                payload_bytes: 1 << 24,
 +                compressed_bytes: 1 << 24,
@@ -4902,7 +5284,7 @@ index 2f87b13..406a5e2 100644
 +    }
 +}
 diff --git a/src/format/variant_dictionary.rs b/src/format/variant_dictionary.rs
-index b4e90e2..e69b7de 100644
+index b4e90e2..2a17ffc 100644
 --- a/src/format/variant_dictionary.rs
 +++ b/src/format/variant_dictionary.rs
 @@ -1,10 +1,10 @@
@@ -5081,6 +5463,15 @@ index b4e90e2..e69b7de 100644
      /// A required key was missing from the VariantDictionary.
      #[error("Missing key: {}", key)]
      MissingKey {
+@@ -371,7 +451,7 @@ pub enum VariantDictionaryError {
+     UnexpectedEof,
+ }
+ 
+-#[allow(clippy::unwrap_used)]
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
+ #[cfg(test)]
+ mod variant_dictionary_tests {
+     use hex_literal::hex;
 @@ -467,4 +547,67 @@ mod variant_dictionary_tests {
          let vd_parsed = VariantDictionary::parse(&vd_data).unwrap();
          assert_eq!(vd_parsed, vd);
@@ -5149,174 +5540,8 @@ index b4e90e2..e69b7de 100644
 +        assert!(VariantDictionary::parse(&overflow_val).is_err());
 +    }
  }
-diff --git a/src/format/xml_db/allocation_charge.rs b/src/format/xml_db/allocation_charge.rs
-new file mode 100644
-index 0000000..a27951c
---- /dev/null
-+++ b/src/format/xml_db/allocation_charge.rs
-@@ -0,0 +1,160 @@
-+//! Prospective charges for the pinned save DTO conversion. Counts capacities
-+//! and layout allowances without copying fields. Not allocator/RSS accounting.
-+use super::{entry, group, KeePassFile};
-+use crate::db::{self, Database};
-+use std::{collections::HashMap, mem::size_of};
-+
-+fn add(total: &mut usize, bytes: usize) -> Option<()> {
-+    *total = total.checked_add(bytes)?;
-+    Some(())
-+}
-+fn array<T>(count: usize) -> Option<usize> { count.checked_mul(size_of::<T>()) }
-+fn table<T>(capacity: usize) -> Option<usize> {
-+    capacity.checked_mul(size_of::<T>().checked_mul(2)?.checked_add(32)?)
-+}
-+fn base64(bytes: usize) -> Option<usize> { bytes.checked_add(2)?.checked_div(3)?.checked_mul(4) }
-+fn text(total: &mut usize, value: &Option<String>, copies: usize) -> Option<()> {
-+    add(total, value.as_ref().map_or(0, String::capacity).checked_mul(copies)?)
-+}
-+fn tags(total: &mut usize, values: &[String]) -> Option<()> {
-+    // Join delimiter and an extra complete joined buffer allowance.
-+    add(total, values.len().checked_mul(2)?)?;
-+    for value in values { add(total, value.capacity().checked_mul(2)?)?; }
-+    Some(())
-+}
-+fn custom(values: &HashMap<String, db::CustomDataItem>) -> Option<usize> {
-+    // Current conversion clones the map/values, then forms the XML item Vec.
-+    // Six copies cover Meta's additional intermediate map/list conversions.
-+    let mut bytes = table::<(String, db::CustomDataItem)>(values.capacity())?.checked_mul(3)?;
-+    add(&mut bytes, array::<(String, db::CustomDataItem)>(values.len().checked_mul(4)?.checked_add(4)?)?)?;
-+    for (key, value) in values {
-+        add(&mut bytes, key.capacity().checked_mul(6)?)?;
-+        match &value.value {
-+            Some(db::CustomDataValue::String(value)) => add(&mut bytes, value.capacity().checked_mul(6)?)?,
-+            Some(db::CustomDataValue::Binary(value)) => {
-+                add(&mut bytes, value.capacity().checked_mul(6)?)?;
-+                add(&mut bytes, base64(value.len())?.checked_mul(2)?)?;
-+            }
-+            None => (),
-+        }
-+    }
-+    Some(bytes)
-+}
-+fn entry(value: &db::Entry, depth: usize) -> Option<usize> {
-+    if depth > 64 { return None; }
-+    // Parent/group/history Vec growth, overlapping allocation during growth,
-+    // local DTO descriptor, and bounded scalar/date/UUID formatter allowance.
-+    let mut bytes = size_of::<entry::Entry>().checked_add(size_of::<group::GroupOrEntry>())?
-+        .checked_mul(4)?.checked_add(1024)?;
-+    add(&mut bytes, array::<entry::StringField>(value.fields.len())?)?;
-+    for (key, field) in &value.fields {
-+        add(&mut bytes, key.capacity().checked_mul(2)?)?;
-+        if field.is_protected() {
-+            // Inner cipher copies the source; base64 holds the encoded result.
-+            add(&mut bytes, field.get().capacity())?;
-+            add(&mut bytes, base64(field.len())?.checked_mul(2)?)?;
-+        } else {
-+            add(&mut bytes, field.get().capacity().checked_mul(2)?)?;
-+        }
-+    }
-+    add(&mut bytes, array::<entry::BinaryField>(value.attachments.len())?)?;
-+    for name in value.attachments.keys() { add(&mut bytes, name.capacity().checked_mul(2)?)?; }
-+    tags(&mut bytes, &value.tags)?;
-+    text(&mut bytes, &value.override_url, 2)?;
-+    add(&mut bytes, custom(&value.custom_data)?)?;
-+    if let Some(auto) = &value.autotype {
-+        text(&mut bytes, &auto.default_sequence, 2)?;
-+        add(&mut bytes, array::<entry::AutoTypeAssociation>(auto.associations.len().checked_mul(4)?.checked_add(4)?)?)?;
-+        for association in &auto.associations {
-+            add(&mut bytes, association.window.capacity().checked_mul(2)?)?;
-+            add(&mut bytes, association.sequence.capacity().checked_mul(2)?)?;
-+        }
-+    }
-+    if let Some(history) = &value.history {
-+        for version in &history.entries { add(&mut bytes, entry(version, depth + 1)?)?; }
-+    }
-+    Some(bytes)
-+}
-+impl Database {
-+    /// Prospective capacity charge for limited-save XML DTO conversion and its
-+    /// serializer temporaries. Covers histories, protected base64, tags, custom
-+    /// data, icons and vector growth; borrowed pooled attachment bytes excluded.
-+    /// Does not include XML/payload/compression/KDF/output buffers or allocator
-+    /// RSS. Returns None on overflow/deep history; never serializes/logs values.
-+    pub fn xml_write_allocation_charge(&self) -> Option<usize> {
-+        let mut bytes = size_of::<KeePassFile>().checked_mul(4)?.checked_add(64 * 1024)?;
-+        // Sorted metadata and resulting borrowed list overlap, not binary data.
-+        add(&mut bytes, array::<(usize, &db::Value<Vec<u8>>)>(self.attachments.len())?.checked_mul(2)?)?;
-+        for value in self.entries.values() { add(&mut bytes, entry(value, 0)?)?; }
-+        for value in self.groups.values() {
-+            add(&mut bytes, size_of::<group::GroupOrEntry>().checked_mul(4)?.checked_add(1024)?)?;
-+            add(&mut bytes, value.name.capacity().checked_mul(2)?)?;
-+            text(&mut bytes, &value.notes, 2)?;
-+            text(&mut bytes, &value.default_autotype_sequence, 2)?;
-+            tags(&mut bytes, &value.tags)?;
-+            add(&mut bytes, custom(&value.custom_data)?)?;
-+        }
-+        for value in [
-+            &self.meta.generator, &self.meta.database_name,
-+            &self.meta.database_description, &self.meta.default_username,
-+        ] { text(&mut bytes, value, 4)?; }
-+        add(&mut bytes, custom(&self.meta.custom_data)?)?;
-+        add(&mut bytes, array::<super::meta::Icon>(self.custom_icons.len().checked_mul(4)?.checked_add(4)?)?)?;
-+        for icon in self.custom_icons.values() {
-+            text(&mut bytes, &icon.name, 4)?;
-+            add(&mut bytes, icon.data.capacity().checked_mul(3)?)?;
-+            add(&mut bytes, base64(icon.data.len())?.checked_mul(2)?)?;
-+            add(&mut bytes, table::<(db::EntryId, Option<usize>)>(icon.entries.capacity())?)?;
-+            add(&mut bytes, table::<db::GroupId>(icon.groups.capacity())?)?;
-+        }
-+        add(&mut bytes, array::<super::DeletedObject>(self.deleted_objects.len().checked_mul(4)?.checked_add(4)?)?)?;
-+        Some(bytes)
-+    }
-+}
-+
-+#[cfg(test)]
-+mod keeva_tests {
-+    use super::*;
-+    #[test]
-+    fn keeva_conversion_charge_covers_saved_categories_but_not_borrowed_binary_bytes() {
-+        fn text() -> String { "x".repeat(4096) }
-+        fn binary() -> db::CustomDataItem {
-+            db::CustomDataItem { value: Some(db::CustomDataValue::Binary(vec![7; 4096])), last_modification_time: None }
-+        }
-+        assert!(base64(usize::MAX).is_none());
-+        assert!(array::<u64>(usize::MAX).is_none());
-+        let mut database = Database::new();
-+        let id = database.root_mut().add_entry().id();
-+        for category in 0..12 {
-+            let before = database.xml_write_allocation_charge().unwrap();
-+            match category {
-+                0 => { database.entry_mut(id).unwrap().set_unprotected("Plain", text()); }
-+                1 => { database.entry_mut(id).unwrap().set_protected("Protected", text()); }
-+                2 => {
-+                    let snapshot = database.entries[&id].clone();
-+                    database.entry_mut(id).unwrap().history.get_or_insert_default().append_entry(snapshot);
-+                }
-+                3 => database.entry_mut(id).unwrap().tags.push(text()),
-+                4 => { database.entry_mut(id).unwrap().custom_data.insert("Binary".into(), binary()); }
-+                5 => {
-+                    database.entry_mut(id).unwrap().autotype = Some(db::AutoType {
-+                        default_sequence: Some(text()),
-+                        associations: vec![db::AutoTypeAssociation { window: text(), sequence: text() }],
-+                        ..Default::default()
-+                    });
-+                }
-+                6 => { database.root_mut().notes = Some(text()); database.root_mut().tags.push(text()); }
-+                7 => database.meta.database_description = Some(text()),
-+                8 => { database.meta.custom_data.insert("Binary".into(), binary()); }
-+                9 => { database.entry_mut(id).unwrap().set_icon_custom_new(vec![7; 4096]); }
-+                10 => database.custom_icons.values_mut().next().unwrap().name = Some(text()),
-+                _ => { database.deleted_objects.insert(uuid::Uuid::nil(), None); }
-+            }
-+            assert!(database.xml_write_allocation_charge().unwrap() > before);
-+        }
-+        let before = database.xml_write_allocation_charge().unwrap();
-+        database.entry_mut(id).unwrap().add_attachment("pooled", db::Value::protected(vec![7; 512 * 1024]));
-+        let after = database.xml_write_allocation_charge().unwrap();
-+        assert!(after > before && after - before < 4096);
-+    }
-+}
 diff --git a/src/format/xml_db/entry.rs b/src/format/xml_db/entry.rs
-index 97b902d..ae17194 100644
+index 97b902d..92543d2 100644
 --- a/src/format/xml_db/entry.rs
 +++ b/src/format/xml_db/entry.rs
 @@ -1,9 +1,9 @@
@@ -5327,7 +5552,7 @@ index 97b902d..ae17194 100644
 -
  use serde::{Deserialize, Serialize};
 +use thiserror::Error;
-+use zeroize::Zeroizing;
++use zeroize::{Zeroize, Zeroizing};
  
  #[cfg(feature = "save_kdbx4")]
  use crate::crypt::ciphers::Cipher;
@@ -5344,9 +5569,14 @@ index 97b902d..ae17194 100644
              Some(crate::db::Icon::Custom(ci))
          } else {
              self.icon_id.map(crate::db::Icon::BuiltIn)
-@@ -106,10 +108,17 @@ impl Entry {
-         for field in self.string_fields {
-             let fval = field.value.value.unwrap_or_default();
+@@ -103,13 +105,20 @@ impl Entry {
+ 
+         target.times = self.times.map(|t| t.into()).unwrap_or_default();
+ 
+-        for field in self.string_fields {
+-            let fval = field.value.value.unwrap_or_default();
++        for mut field in self.string_fields {
++            let fval = field.value.value.take().unwrap_or_default();
              let value = if field.value.protected {
 -                let fval = base64_engine::STANDARD.decode(fval)?;
 -                let fval = String::from_utf8_lossy(&fval).to_string();
@@ -5396,7 +5626,45 @@ index 97b902d..ae17194 100644
              previous_parent_group: db.previous_parent_group.map(|g| UUID(g.uuid())),
          })
      }
-@@ -677,4 +687,28 @@ mod tests {
+@@ -276,6 +286,16 @@ pub struct StringValue {
+     value: Option<String>,
+ }
+ 
++impl Drop for StringValue {
++    fn drop(&mut self) {
++        if self.protected {
++            if let Some(ref mut value) = self.value {
++                value.zeroize();
++            }
++        }
++    }
++}
++
+ impl Serialize for StringValue {
+     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+     where
+@@ -429,7 +449,7 @@ mod tests {
+ 
+         let deserialized: Test<StringField> = quick_xml::de::from_str(xml).unwrap();
+         assert_eq!(deserialized.0.key, "Title");
+-        assert_eq!(deserialized.0.value.value.unwrap(), "Example Title");
++        assert_eq!(deserialized.0.value.value.as_deref().unwrap(), "Example Title");
+         assert!(!deserialized.0.value.protected);
+ 
+         let xml_protected = r#"<String>
+@@ -439,7 +459,10 @@ mod tests {
+ 
+         let deserialized_protected: Test<StringField> = quick_xml::de::from_str(xml_protected).unwrap();
+         assert_eq!(deserialized_protected.0.key, "Password");
+-        assert_eq!(deserialized_protected.0.value.value.unwrap(), "cGFzc3dvcmQ=");
++        assert_eq!(
++            deserialized_protected.0.value.value.as_deref().unwrap(),
++            "cGFzc3dvcmQ="
++        );
+         assert!(deserialized_protected.0.value.protected);
+     }
+ 
+@@ -677,4 +700,139 @@ mod tests {
          assert!(deserialized.0.string_fields.is_empty());
          assert!(deserialized.0.binary_fields.is_empty());
      }
@@ -5423,6 +5691,117 @@ index 97b902d..ae17194 100644
 +            crate::format::xml_db::parse_xml(invalid_b64.as_bytes(), &[], &mut *dec),
 +            Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::Base64(_)))
 +        ));
++    }
++
++    #[cfg(feature = "save_kdbx4")]
++    static WATCH_PTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++    #[cfg(feature = "save_kdbx4")]
++    static WATCH_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++    #[cfg(feature = "save_kdbx4")]
++    static WATCH_SAW_DEALLOC: std::sync::atomic::AtomicBool =
++        std::sync::atomic::AtomicBool::new(false);
++    #[cfg(feature = "save_kdbx4")]
++    static WATCH_ALL_ZERO: std::sync::atomic::AtomicBool =
++        std::sync::atomic::AtomicBool::new(false);
++
++    #[cfg(feature = "save_kdbx4")]
++    struct ZeroizeCheckAlloc;
++
++    #[cfg(feature = "save_kdbx4")]
++    #[global_allocator]
++    static ZEROIZE_CHECK_ALLOC: ZeroizeCheckAlloc = ZeroizeCheckAlloc;
++
++    #[cfg(feature = "save_kdbx4")]
++    unsafe impl std::alloc::GlobalAlloc for ZeroizeCheckAlloc {
++        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
++            unsafe { std::alloc::System.alloc(layout) }
++        }
++
++        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
++            let watched = WATCH_PTR.load(std::sync::atomic::Ordering::Acquire);
++            if watched != 0 && (ptr as usize) == watched {
++                let len = WATCH_LEN
++                    .load(std::sync::atomic::Ordering::Relaxed)
++                    .min(layout.size());
++                // SAFETY: `ptr` remains valid for `layout.size()` bytes until `System.dealloc`.
++                let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
++                WATCH_ALL_ZERO.store(
++                    bytes.iter().all(|&b| b == 0),
++                    std::sync::atomic::Ordering::Release,
++                );
++                WATCH_SAW_DEALLOC.store(true, std::sync::atomic::Ordering::Release);
++                WATCH_PTR.store(0, std::sync::atomic::Ordering::Release);
++            }
++            unsafe { std::alloc::System.dealloc(ptr, layout) }
++        }
++    }
++
++    #[cfg(feature = "save_kdbx4")]
++    #[test]
++    fn xml_to_db_early_error_drops_remaining_protected_string_values() {
++        use std::sync::atomic::Ordering;
++        let key = [0x24_u8; 32];
++        let mut enc = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
++        let ct_first = enc.encrypt(b"first-synthetic-secret").unwrap();
++        let ct_second = enc.encrypt(b"second-synthetic-secret").unwrap();
++        let b64_first = base64_engine::STANDARD.encode(&*ct_first);
++        let b64_second = base64_engine::STANDARD.encode(&*ct_second);
++        let xml = format!(
++            r#"<KeePassFile><Meta/><Root><Group><UUID>AAAAAAAAAAAAAAAAAAAAAA==</UUID><Name>Synthetic</Name>
++            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_first}</Value></String></Entry>
++            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_second}</Value></String></Entry>
++            </Group></Root></KeePassFile>"#
++        );
++        let mut dec = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
++        assert!(matches!(
++            crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *dec),
++            Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::DuplicateEntryId(_)))
++        ));
++        // Prove Drop itself zeroizes the heap buffer bytes before deallocation.
++        let value = StringValue {
++            protected: true,
++            value: Some("synthetic-secret-value".to_owned()),
++        };
++        let (ptr, len) = {
++            let inner = value.value.as_ref().unwrap();
++            (inner.as_ptr() as usize, inner.len())
++        };
++        assert!(len > 0);
++        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
++        WATCH_ALL_ZERO.store(false, Ordering::Release);
++        WATCH_LEN.store(len, Ordering::Release);
++        WATCH_PTR.store(ptr, Ordering::Release);
++        drop(value);
++        assert!(
++            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
++            "expected protected StringValue buffer deallocation"
++        );
++        assert!(
++            WATCH_ALL_ZERO.load(Ordering::Acquire),
++            "StringValue::drop must zeroize protected buffer bytes before dealloc"
++        );
++
++        let unprotected = StringValue {
++            protected: false,
++            value: Some("synthetic-public-value".to_owned()),
++        };
++        let (ptr, len) = {
++            let inner = unprotected.value.as_ref().unwrap();
++            (inner.as_ptr() as usize, inner.len())
++        };
++        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
++        WATCH_ALL_ZERO.store(true, Ordering::Release);
++        WATCH_LEN.store(len, Ordering::Release);
++        WATCH_PTR.store(ptr, Ordering::Release);
++        drop(unprotected);
++        assert!(
++            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
++            "expected unprotected StringValue buffer deallocation"
++        );
++        assert!(
++            !WATCH_ALL_ZERO.load(Ordering::Acquire),
++            "StringValue::drop must not zeroize unprotected buffer bytes"
++        );
 +    }
  }
 diff --git a/src/format/xml_db/group.rs b/src/format/xml_db/group.rs
@@ -5471,7 +5850,7 @@ index f60e671..f01f05b 100644
              _ => (None, None),
          };
 diff --git a/src/format/xml_db/meta.rs b/src/format/xml_db/meta.rs
-index 9d35774..830caa0 100644
+index 9d35774..9468e95 100644
 --- a/src/format/xml_db/meta.rs
 +++ b/src/format/xml_db/meta.rs
 @@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
@@ -5508,19 +5887,28 @@ index 9d35774..830caa0 100644
              memory_protection: db.memory_protection.as_ref().map(|mp| mp.clone().into()),
              custom_icons: None, // Handled separately
              recycle_bin_enabled: db.recyclebin_enabled,
-@@ -214,19 +220,33 @@ pub struct Binary {
+@@ -213,20 +219,42 @@ pub struct Binary {
+     pub protected: Option<bool>,
  }
  
++impl Drop for Binary {
++    fn drop(&mut self) {
++        if self.protected == Some(true) {
++            zeroize::Zeroize::zeroize(&mut self.value);
++        }
++    }
++}
++
  impl Binary {
 -    pub(crate) fn xml_to_db(self) -> Result<crate::db::Value<Vec<u8>>, UnprotectError> {
 -        let mut data = base64_engine::STANDARD.decode(self.value)?;
 +    pub(crate) fn xml_to_db_limited(
-+        self,
++        mut self,
 +        limit: Option<usize>,
 +    ) -> Result<crate::db::Value<Vec<u8>>, UnprotectError> {
          let protected = self.protected.unwrap_or(false);
 +        let compressed = self.compressed.unwrap_or(false);
-+        let value = Zeroizing::new(self.value);
++        let value = Zeroizing::new(std::mem::take(&mut self.value));
 +        let mut data = Zeroizing::new(base64_engine::STANDARD.decode(value.as_str())?);
 +        drop(value);
  
@@ -5548,10 +5936,11 @@ index 9d35774..830caa0 100644
          };
  
          Ok(data)
-@@ -496,6 +516,22 @@ mod tests {
+@@ -496,6 +524,23 @@ mod tests {
  
      use super::*;
  
++    #[cfg(feature = "save_kdbx4")]
 +    #[test]
 +    fn keeva_preserves_master_key_change_force_once() {
 +        for value in ["True", "False"] {
@@ -5571,7 +5960,7 @@ index 9d35774..830caa0 100644
      #[test]
      fn test_serialize_custom_data() {
          let cd = CustomData {
-@@ -634,6 +670,7 @@ mod tests {
+@@ -634,6 +679,7 @@ mod tests {
              )),
              master_key_change_rec: Some(-1),
              master_key_change_force: Some(42),
@@ -5579,7 +5968,7 @@ index 9d35774..830caa0 100644
              memory_protection: Some(MemoryProtection {
                  protect_title: Some(true),
                  protect_username: Some(false),
-@@ -907,4 +944,33 @@ mod tests {
+@@ -907,4 +953,33 @@ mod tests {
              NaiveDateTime::from_str("2023-10-05T12:34:56").unwrap()
          );
      }
@@ -5614,19 +6003,10 @@ index 9d35774..830caa0 100644
 +    }
  }
 diff --git a/src/format/xml_db/mod.rs b/src/format/xml_db/mod.rs
-index 6da3a7f..a4e09da 100644
+index 6da3a7f..d036d10 100644
 --- a/src/format/xml_db/mod.rs
 +++ b/src/format/xml_db/mod.rs
-@@ -13,6 +13,8 @@ mod protected;
- pub mod tags;
- pub mod times;
- pub mod timestamp;
-+#[cfg(feature = "save_kdbx4")]
-+mod allocation_charge;
- 
- use serde::{Deserialize, Serialize, Serializer};
- 
-@@ -21,6 +23,9 @@ use std::collections::{HashMap, HashSet};
+@@ -21,6 +21,9 @@ use std::collections::{HashMap, HashSet};
  use thiserror::Error;
  use uuid::Uuid;
  
@@ -5636,30 +6016,12 @@ index 6da3a7f..a4e09da 100644
  use crate::{
      crypt::ciphers::Cipher,
      db::{GroupId, Value},
-@@ -35,10 +40,37 @@ pub fn parse_xml(
+@@ -35,10 +38,19 @@ pub fn parse_xml(
      data: &[u8],
      header_attachments: &[Value<Vec<u8>>],
      inner_decryptor: &mut dyn Cipher,
 +) -> Result<crate::db::Database, ParseXmlError> {
 +    parse_xml_limited(data, header_attachments.to_vec(), inner_decryptor, None)
-+}
-+
-+impl crate::db::Database {
-+    /// Prospective pinned XML-deserialization/model-conversion capacity charge.
-+    /// Callers must first validate XML/structural/binary bounds. Node allowances
-+    /// cover DTO/model containers and growth; text covers decoding/copy overlap.
-+    /// This is not allocator RSS, KDF or pre-decompression buffer accounting.
-+    pub fn xml_read_allocation_charge(xml_bytes: usize, nodes: usize, binary_bytes: usize) -> Option<usize> {
-+        use std::mem::size_of;
-+        let node = size_of::<group::GroupOrEntry>()
-+            .max(size_of::<crate::db::Entry>())
-+            .max(size_of::<crate::db::Group>());
-+        let per_node = node.checked_mul(4)?.checked_add(1024)?;
-+        nodes.checked_mul(per_node)?
-+            .checked_add(xml_bytes.checked_mul(8)?)?
-+            .checked_add(binary_bytes.checked_mul(4)?)?
-+            .checked_add(64 * 1024)
-+    }
 +}
 +
 +pub(crate) fn parse_xml_limited(
@@ -5675,7 +6037,7 @@ index 6da3a7f..a4e09da 100644
  }
  
  /// Errors that can occur during parsing of the inner XML database of a KDBX file
-@@ -65,7 +97,17 @@ pub enum ParseXmlError {
+@@ -65,7 +77,17 @@ pub enum ParseXmlError {
  pub fn to_xml(
      db: &crate::db::Database,
      inner_encryptor: &mut dyn Cipher,
@@ -5694,7 +6056,7 @@ index 6da3a7f..a4e09da 100644
      // The file refers to attachments by their position in the inner header,
      // so the IDs must run 0..n; removing an attachment leaves a gap.
      let renumbered;
-@@ -76,9 +118,9 @@ pub fn to_xml(
+@@ -76,9 +98,9 @@ pub fn to_xml(
          &renumbered
      };
      let kdbx = KeePassFile::db_to_xml(db, inner_encryptor)?;
@@ -5707,7 +6069,7 @@ index 6da3a7f..a4e09da 100644
  
      let mut attachments: Vec<(usize, Value<Vec<u8>>)> = db
          .attachments
-@@ -93,6 +135,68 @@ pub fn to_xml(
+@@ -93,6 +115,68 @@ pub fn to_xml(
      Ok((xml, attachments))
  }
  
@@ -5776,7 +6138,7 @@ index 6da3a7f..a4e09da 100644
  #[derive(Debug, Serialize, Deserialize)]
  #[serde(rename_all = "PascalCase")]
  struct KeePassFile {
-@@ -105,18 +209,23 @@ impl KeePassFile {
+@@ -105,18 +189,23 @@ impl KeePassFile {
      /// representation.
      fn xml_to_db(
          mut self,
@@ -5803,7 +6165,7 @@ index 6da3a7f..a4e09da 100644
              };
              attachments.insert(attachment.id, attachment);
          }
-@@ -130,7 +239,11 @@ impl KeePassFile {
+@@ -130,7 +219,11 @@ impl KeePassFile {
                  if attachments.contains_key(&id) {
                      return Err(ParseXmlError::DuplicateAttachmentId(binary.id));
                  }
@@ -5816,7 +6178,7 @@ index 6da3a7f..a4e09da 100644
  
                  attachments.insert(
                      id,
-@@ -241,7 +354,8 @@ impl KeePassFile {
+@@ -241,7 +334,8 @@ impl KeePassFile {
      fn db_to_xml(db: &crate::db::Database, inner_cipher: &mut dyn Cipher) -> Result<Self, CryptographyError> {
          use crate::format::xml_db::meta::Icon;
  
@@ -5826,7 +6188,14 @@ index 6da3a7f..a4e09da 100644
  
          let mut meta: Meta = db.meta.clone().into();
          meta.custom_icons.get_or_insert_default().icons =
-@@ -338,9 +452,157 @@ mod tests {
+@@ -332,15 +426,149 @@ pub struct DeletedObject {
+     deletion_time: Option<Timestamp>,
+ }
+ 
+-#[allow(clippy::unwrap_used)]
++#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
+ #[cfg(test)]
+ mod tests {
  
      use super::*;
  
@@ -5851,18 +6220,6 @@ index 6da3a7f..a4e09da 100644
      #[derive(Serialize, Deserialize)]
      struct Test<T>(T);
  
-+    #[test]
-+    fn keeva_parse_charge_checks_layout_growth_and_overflow() {
-+        use crate::db::Database;
-+        let base = Database::xml_read_allocation_charge(0, 0, 0).unwrap();
-+        assert_eq!(Database::xml_read_allocation_charge(4096, 0, 0).unwrap() - base, 4096 * 8);
-+        assert_eq!(Database::xml_read_allocation_charge(0, 0, 4096).unwrap() - base, 4096 * 4);
-+        assert!(Database::xml_read_allocation_charge(0, 1, 0).unwrap() > base + std::mem::size_of::<crate::db::Entry>());
-+        for (xml, nodes, binaries) in [(usize::MAX, 0, 0), (0, usize::MAX, 0), (0, 0, usize::MAX)] {
-+            assert!(Database::xml_read_allocation_charge(xml, nodes, binaries).is_none());
-+        }
-+    }
-+
 +    #[cfg(feature = "save_kdbx4")]
 +    #[test]
 +    fn keeva_borrowed_sparse_attachments_preserve_current_history_and_source() {
@@ -5887,7 +6244,6 @@ index 6da3a7f..a4e09da 100644
 +        };
 +        assert_eq!(db.remove_unused_attachments(), 1);
 +        assert!(!db.has_dense_attachment_ids());
-+        let before_charge = db.heap_allocation_charge().unwrap();
 +        let inner_key = vec![7; db.config.inner_cipher_config.get_key_size()];
 +        let cipher = || db.config.inner_cipher_config.get_cipher(&inner_key).unwrap();
 +        let legacy = to_xml_limited(&db, &mut *cipher(), Some(1 << 20)).unwrap();
@@ -5900,14 +6256,13 @@ index 6da3a7f..a4e09da 100644
 +            assert!(data.get() == legacy.1[index].get());
 +            assert_eq!(data.is_protected(), legacy.1[index].is_protected());
 +        }
-+        assert_eq!(db.heap_allocation_charge().unwrap(), before_charge);
 +        assert_eq!(db.entry(id).unwrap().attachments["current"].id(), 2);
 +        assert_eq!(db.entry(id).unwrap().historical(0).unwrap().attachments["history-only"].id(), 1);
 +        assert!(matches!(to_xml_borrowed_limited(&db, &mut *cipher(), 1), Err(DatabaseSaveError::ResourceLimit)));
 +        drop(attachments);
 +        let mut output = Vec::new();
 +        db.save_kdbx4_limited(&mut output, crate::DatabaseKey::new().with_password("synthetic-only"),
-+            Kdbx4SaveLimits { conversion_bytes: 1 << 20, xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 }).unwrap();
++            Kdbx4SaveLimits { xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 }).unwrap();
 +        let reopened = Database::parse(&output, crate::DatabaseKey::new().with_password("synthetic-only")).unwrap();
 +        let current = reopened.entry(id).unwrap();
 +        assert!(current.attachment_by_name("current").unwrap().data.get() == &vec![2; 8192]);
@@ -5984,7 +6339,7 @@ index 6da3a7f..a4e09da 100644
      #[test]
      fn test_deserialize_uuid() {
          let uuid_str = "AAECAwQFBgcICQoLDA0ODw==";
-@@ -398,6 +660,10 @@ mod tests {
+@@ -398,6 +626,10 @@ mod tests {
          let res = parse_binaries(r#"<Binary ID="1">eG1s</Binary><Binary ID="1">eG1s</Binary>"#, &[]);
          assert!(matches!(res, Err(ParseXmlError::DuplicateAttachmentId(1))));
  
@@ -5995,7 +6350,7 @@ index 6da3a7f..a4e09da 100644
          let db = parse_binaries(r#"<Binary ID="1">eG1s</Binary>"#, &header).unwrap();
          let data = |id| {
              db.attachments
-@@ -421,7 +687,7 @@ mod tests {
+@@ -421,7 +653,7 @@ mod tests {
          let mut encryptor = cipher();
          // decrypting and encrypting are the same for a stream cipher
          let mut protect =
@@ -6004,7 +6359,7 @@ index 6da3a7f..a4e09da 100644
  
          let xml = format!(
              r#"<KeePassFile><Meta></Meta><Root><Group>
-@@ -454,7 +720,7 @@ mod tests {
+@@ -454,7 +686,7 @@ mod tests {
              assert_eq!(entry.get("Password"), Some("new password"));
              assert!(entry.fields.get("Password").unwrap().is_protected());
  
@@ -6026,8 +6381,20 @@ index 828645e..ff7dff4 100644
                  let value = Zeroizing::new(base64_engine::STANDARD.encode(&*value));
  
                  unprotected.extend_from_slice(before);
+diff --git a/src/format/xml_db/tags.rs b/src/format/xml_db/tags.rs
+index 639c576..9750b1b 100644
+--- a/src/format/xml_db/tags.rs
++++ b/src/format/xml_db/tags.rs
+@@ -31,6 +31,7 @@ pub fn join_tags(tags: &[String]) -> Option<String> {
+     }
+ }
+ 
++#[allow(clippy::unwrap_used)]
+ #[cfg(test)]
+ mod tests {
+     use super::*;
 diff --git a/src/key/mod.rs b/src/key/mod.rs
-index 69ffdb6..e7fed95 100644
+index 69ffdb6..6e5827d 100644
 --- a/src/key/mod.rs
 +++ b/src/key/mod.rs
 @@ -3,11 +3,11 @@ use std::io::Read;
@@ -6302,11 +6669,12 @@ index 69ffdb6..e7fed95 100644
              keyfile: None,
              #[cfg(feature = "challenge_response")]
              challenge_response_key: None,
-@@ -352,3 +388,48 @@ mod key_tests {
+@@ -352,3 +388,49 @@ mod key_tests {
          Ok(())
      }
  }
 +
++#[allow(clippy::unwrap_used)]
 +#[cfg(test)]
 +mod keeva_session_key_tests {
 +    use super::*;

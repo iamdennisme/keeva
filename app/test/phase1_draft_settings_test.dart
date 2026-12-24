@@ -45,6 +45,7 @@ class _Phase1MockApi implements RustLibApi {
   static final emptyReply = CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [],
   );
 
@@ -285,6 +286,7 @@ class _Phase1MockApi implements RustLibApi {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [
             EventView.clipboardCopied(
               source: ClipboardSourceView.entry,
@@ -308,7 +310,8 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() => diagnostics;
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
+      diagnostics;
 
   @override
   Future<bool> crateApiDiagnosticsSetDiagnosticLoggingEnabled({
@@ -363,7 +366,12 @@ class _Phase1MockApi implements RustLibApi {
       busy: false,
       clientIds: autofill.clientIds,
     );
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: UiDomainView.values,
+      events: [],
+    );
   }
 
   @override
@@ -384,7 +392,12 @@ class _Phase1MockApi implements RustLibApi {
           if (other != id) other,
       ],
     );
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: UiDomainView.values,
+      events: [],
+    );
   }
 
   @override
@@ -544,6 +557,7 @@ class _Phase1MockApi implements RustLibApi {
   }) async => CommandResultView(
     stateSeq: BigInt.zero,
     changed: true,
+    domains: UiDomainView.values,
     events: [
       EventView.save(
         event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -558,12 +572,26 @@ class _Phase1MockApi implements RustLibApi {
   DraftSaveIssueView? nextValidateCredentialsError;
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {
     credentialValidations.add((session, change));
-    if (nextValidateCredentialsError case final error?) throw error;
+    if (nextValidateCredentialsError case final error?) {
+      throw CredentialValidationErrorView(
+        issue: error,
+        field: switch (error) {
+          DraftSaveIssueView.credentialConfirmationMismatch =>
+            CredentialErrorFieldView.confirmation,
+          DraftSaveIssueView.currentCredentialRequired =>
+            CredentialErrorFieldView.current,
+          DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
+          DraftSaveIssueView.credentialKeyFileFailed =>
+            CredentialErrorFieldView.keyFile,
+          _ => CredentialErrorFieldView.general,
+        },
+      );
+    }
   }
 
   @override
@@ -578,6 +606,7 @@ class _Phase1MockApi implements RustLibApi {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: UiDomainView.values,
         events: [
           EventView.save(
             event: SaveEventView.credentialsSaved(reference: BigInt.from(99)),
@@ -849,6 +878,7 @@ void main() {
         api.copyRedirectReply = CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [EventView.clipboardCopyFailed()],
         );
         await t.tap(find.byKey(const Key('dropbox-copy-redirect')));
@@ -1032,7 +1062,12 @@ void main() {
           isNull,
         );
         enableCompleter.complete(
-          CommandResultView(stateSeq: BigInt.zero, changed: true, events: []),
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: UiDomainView.values,
+            events: [],
+          ),
         );
         await t.pumpAndSettle();
         expect(busyHistory, [true, false]);
@@ -1090,7 +1125,6 @@ void main() {
           groupId: 'root',
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: [],
           orderedFields: [],
           tags: [],
           hasTotp: true,
@@ -1100,7 +1134,6 @@ void main() {
           canUndo: true,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: [],
         );
         api.totpConfirmedDraft = expectedDraft;
 
@@ -1189,32 +1222,6 @@ void main() {
           template: DraftTemplateView.server,
           glyph: EntryGlyphKindView.terminal,
           toneSlot: 2,
-          fields: [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Synthetic Host',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-            ),
-            DraftFieldView(
-              name: 'Notes',
-              role: FieldRoleView.notes,
-              value: 'Memo',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-            ),
-            DraftFieldView(
-              name: 'CustomPin',
-              role: FieldRoleView.password,
-              value: 'secret',
-              isProtected: false,
-              isSecret: true,
-              fixedName: false,
-            ),
-          ],
           orderedFields: [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1274,14 +1281,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: [
-            DraftRemovedFieldView(
-              name: 'OldUser',
-              role: FieldRoleView.username,
-              fixedName: true,
-              index: 0,
-            ),
-          ],
         );
 
         final host = EffectHost(
@@ -1380,7 +1379,6 @@ void main() {
           template: DraftTemplateView.server,
           glyph: EntryGlyphKindView.terminal,
           toneSlot: 2,
-          fields: initialDraft.fields,
           orderedFields: initialDraft.orderedFields,
           tags: [],
           hasTotp: false,
@@ -1390,7 +1388,6 @@ void main() {
           canUndo: true,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: initialDraft.removedFields,
         );
         await t.tap(find.text('深层子组'));
         await t.pumpAndSettle();
@@ -1514,8 +1511,11 @@ void main() {
 
         // Standalone LibraryCredentialsForm uses shared LibraryKeyFilePolicy & live preflight validation.
         final credKey = GlobalKey<LibraryCredentialsFormState>();
-        DraftSaveIssueView? nextPreflightError =
-            DraftSaveIssueView.credentialConfirmationMismatch;
+        CredentialValidationErrorView? nextPreflightError =
+            const CredentialValidationErrorView(
+              issue: DraftSaveIssueView.credentialConfirmationMismatch,
+              field: CredentialErrorFieldView.confirmation,
+            );
         await t.pumpWidget(
           MaterialApp(
             theme: keevaTheme(brightness: Brightness.light),
@@ -1739,6 +1739,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.from(1),
             changed: false,
+            domains: const [],
             events: [
               EventView.save(
                 event: SaveEventView.credentialKeyFilePicked(
@@ -1762,6 +1763,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.from(2),
             changed: false,
+            domains: const [],
             events: const [
               EventView.save(
                 event: SaveEventView.credentialKeyFileFailed(
@@ -1785,7 +1787,7 @@ void main() {
   });
 
   group(
-    'Slice 6: AppSettingsCoordinator, pure sections, & SecondaryWindow close',
+    'Slice 6: AppSettingsCoordinator, pure sections, & settings route close',
     () {
       testWidgets(
         'AppSettingsCoordinator awaits all 7 preference setters with busy/mounted guards and surfaces failures',
@@ -1911,7 +1913,7 @@ void main() {
       );
 
       testWidgets(
-        'AppSettingsPageState consumes SettingsProjectionView quickUnlock flags, exposes canRequestClose/hasUnsubmittedInput, and routes pop via SecondaryWindow close with static _closeSeq',
+        'AppSettingsPageState consumes SettingsProjectionView quickUnlock flags, exposes canRequestClose/hasUnsubmittedInput, and guards pop with leave confirmation',
         (t) async {
           debugDefaultTargetPlatformOverride = TargetPlatform.android;
           addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -2023,24 +2025,16 @@ void main() {
           await t.pumpAndSettle();
           expect(pageState.hasUnsubmittedInput, isTrue);
 
-          // Navigate back to categories list and attempt route leave via Core SecondaryWindow close.
+          // Navigate back to categories list and verify local discard confirmation guard.
           await t.tap(find.byKey(const Key('settings-back')));
           await t.pumpAndSettle();
 
-          api.onRequestClose = (requestId, scope, unsubmitted) {
-            expect(scope, CloseScopeView.secondaryWindow);
-            expect(unsubmitted, isTrue);
-            return const CloseReplyView.confirm(canSave: false);
-          };
-          api.onDecideClose = (requestId, decision) {
-            return decision == CloseDecisionView.discard
-                ? CloseReplyView.allow(result: _Phase1MockApi.emptyReply)
-                : const CloseReplyView.cancel();
-          };
-
           await t.tap(find.byKey(const Key('settings-return')));
           await t.pumpAndSettle();
-          expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
+          expect(
+            find.byKey(const Key('settings-leave-confirmation')),
+            findsOneWidget,
+          );
           await t.tap(find.text('继续编辑'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsOneWidget);
@@ -2050,11 +2044,8 @@ void main() {
           await t.tap(find.text('放弃并关闭'));
           await t.pumpAndSettle();
           expect(find.byType(AppSettingsPage), findsNothing);
-          final firstReqId = api.closeRequests.first.$1;
-          final secondReqId = api.closeRequests.last.$1;
-          expect(firstReqId, isNot(secondReqId));
 
-          // Mount a second AppSettingsPage instance and verify _closeSeq keeps advancing (no duplicate requestId).
+          // Mount a second AppSettingsPage instance and verify local leave guard works cleanly.
           final pageKey2 = GlobalKey<AppSettingsPageState>();
           unawaited(
             navKey.currentState!.push(
@@ -2064,12 +2055,8 @@ void main() {
             ),
           );
           await t.pumpAndSettle();
-          api.onRequestClose = (requestId, scope, unsubmitted) =>
-              CloseReplyView.allow(result: _Phase1MockApi.emptyReply);
           await t.tap(find.byKey(const Key('settings-return')));
           await t.pumpAndSettle();
-          expect(api.closeRequests.last.$1, isNot(firstReqId));
-          expect(api.closeRequests.last.$1, isNot(secondReqId));
           expect(find.byType(AppSettingsPage), findsNothing);
         },
       );
@@ -2081,7 +2068,6 @@ void main() {
           groupId: 'root',
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: [],
           orderedFields: [
             DraftOrderedFieldView(
               name: 'Title',
@@ -2110,7 +2096,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: [],
         );
         final controller = DraftEditorController(
           session: 's-ctrl',
@@ -2133,7 +2118,6 @@ void main() {
           groupId: 'root',
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: [],
           orderedFields: draft.orderedFields,
           tags: [],
           hasTotp: false,
@@ -2143,7 +2127,6 @@ void main() {
           canUndo: true,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: [],
         );
         final pwIdentity = controller.identityForField('CustomSecret');
         controller.setLocalInput((pwIdentity, false), true);
@@ -2176,6 +2159,7 @@ void main() {
           addTearDown(host.dispose);
           final coordinator = AppSettingsCoordinator(host: host);
           addTearDown(coordinator.dispose);
+          await t.pump();
           expect(coordinator.snapshot.diagnostics.canExport, isFalse);
           expect(coordinator.snapshot.diagnostics.canClear, isTrue);
 
@@ -2213,16 +2197,6 @@ void main() {
             groupId: 'root',
             glyph: EntryGlyphKindView.key,
             toneSlot: 0,
-            fields: [
-              DraftFieldView(
-                name: 'Title',
-                role: FieldRoleView.title,
-                value: 'Synthetic',
-                isProtected: false,
-                isSecret: false,
-                fixedName: true,
-              ),
-            ],
             orderedFields: [
               DraftOrderedFieldView(
                 name: 'Title',
@@ -2242,7 +2216,6 @@ void main() {
             canUndo: false,
             canRedo: false,
             availableStandardFields: [],
-            removedFields: [],
           );
           final host = EffectHost(
             const PlatformChannel(),

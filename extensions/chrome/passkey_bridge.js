@@ -1,11 +1,35 @@
 (() => {
   'use strict';
+  const call = Function.prototype.call.bind(Function.prototype.call);
   const NativeEvent = CustomEvent;
+  const NativeUint8Array = Uint8Array;
+  const jsonParse = JSON.parse;
   const dispatch = document.dispatchEvent.bind(document);
   const add = EventTarget.prototype.addEventListener;
+  const getRandomValues = crypto.getRandomValues.bind(crypto);
+  const utf8 = new TextEncoder();
+  const HEX = '0123456789abcdef';
+  const createChannel = () => {
+    const bytes = new NativeUint8Array(16);
+    getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) {
+      const byte = bytes[i];
+      out += HEX[byte >> 4] + HEX[byte & 15];
+    }
+    return out;
+  };
+  const channel = createChannel();
+  const requestEvent = `keeva-passkey-request:${channel}`;
+  const responseEvent = `keeva-passkey-response:${channel}`;
+  const exceedsUtf8Bytes = (text, maxBytes) => {
+    if (text.length > maxBytes) return true;
+    if (text.length * 3 <= maxBytes) return false;
+    return utf8.encode(text).length > maxBytes;
+  };
   let active;
-  const respond = detail => dispatch(new NativeEvent('keeva-passkey-response', { detail }));
-  const ready = () => dispatch(new NativeEvent('keeva-passkey-ready'));
+  const respond = detail => dispatch(new NativeEvent(responseEvent, { detail: { channel, ...detail } }));
+  const ready = () => dispatch(new NativeEvent('keeva-passkey-ready', { detail: { channel } }));
   function finish(item, action, extra = {}, cancel = false) {
     if (active !== item) return;
     active = undefined;
@@ -27,7 +51,7 @@
   function render(item, view) {
     if (active !== item) return;
     if (!document.documentElement) {
-      add.call(document, 'DOMContentLoaded', () => render(item, view), { once: true });
+      call(add, document, 'DOMContentLoaded', () => render(item, view), { once: true });
       return;
     }
     if (!item.host) {
@@ -44,7 +68,7 @@
     const rp = document.createElement('p');
     const origin = document.createElement('p'); origin.textContent = view.origin ?? location.origin;
     let options;
-    try { options = JSON.parse(item.requestJson); } catch { options = {}; }
+    try { options = jsonParse(item.requestJson); } catch { options = {}; }
     rp.textContent = view.rpId ?? options.rp?.id ?? options.rpId ?? location.hostname;
     panel.appendChild(title); panel.appendChild(rp); panel.appendChild(origin);
     if (view.status === 'passkeyCandidates') {
@@ -69,16 +93,21 @@
     button(item, panel, '使用浏览器或安全密钥', () => finish(item, 'fallback', { code: 'cancelled' }, true));
     item.root.appendChild(style); item.root.appendChild(panel);
   }
-  add.call(document, 'keeva-passkey-ping', ready);
-  add.call(document, 'keeva-passkey-request', event => {
+  call(add, document, 'keeva-passkey-ping', ready);
+  call(add, document, requestEvent, event => {
     const detail = event.detail;
-    if (!detail || typeof detail.id !== 'string' || !detail.id || detail.id.length > 64) return;
+    if (!detail || detail.channel !== channel || typeof detail.id !== 'string' || !detail.id || exceedsUtf8Bytes(detail.id, 64)) return;
     if (detail.action === 'cancel') {
       if (active?.id === detail.id) finish(active, null, {}, true);
       return;
     }
     if (detail.action !== 'begin') return;
-    if (!['assert', 'create'].includes(detail.kind) || typeof detail.requestJson !== 'string' || detail.requestJson.length > 65519) {
+    if (
+      !['assert', 'create'].includes(detail.kind) ||
+      typeof detail.requestJson !== 'string' ||
+      !detail.requestJson ||
+      exceedsUtf8Bytes(detail.requestJson, 65519)
+    ) {
       respond({ id: detail.id, action: 'fallback', code: 'invalidRequest' }); return;
     }
     if (active) { respond({ id: detail.id, action: 'fallback', code: 'busy' }); return; }
@@ -93,14 +122,19 @@
         if (!view) return;
         if (['passkeyCreated', 'passkeySigned'].includes(view.status) && typeof view.responseJson === 'string') {
           finish(item, 'result', { responseJson: view.responseJson });
-        } else if (view.status === 'error') finish(item, 'fallback', { code: view.code });
-        else render(item, view);
+        } else if (view.status === 'error') {
+          const action = view.disposition === 'fallback' ? 'fallback' : 'reject';
+          finish(item, action, {
+            code: view.code,
+            ...(view.exception ? { exception: view.exception } : {}),
+          });
+        } else render(item, view);
       });
       render(item, { status: 'working' });
       item.port.postMessage({ op: 'begin', kind: detail.kind, requestJson: detail.requestJson });
     } catch { finish(item, 'fallback', { code: 'unavailable' }, true); }
   });
-  add.call(window, 'pageshow', ready);
-  add.call(window, 'pagehide', () => { if (active) finish(active, null, {}, true); });
+  call(add, window, 'pageshow', ready);
+  call(add, window, 'pagehide', () => { if (active) finish(active, null, {}, true); });
   ready();
 })();

@@ -1,8 +1,8 @@
 use super::allowlist::{is_own_android_package, sanitize_package_name};
 use super::{SystemAssistNode, SystemFillFieldSet, SystemParsedAssistForm};
-use crate::autofill::protocol_constants::{
-    is_disallowed_autocomplete_token, is_login_field_name, is_negative_username_hint,
-    is_otp_field_hint,
+use crate::autofill::form_classifier::{
+    has_disallowed_autocomplete, is_login_field_name, is_non_text_html_input, is_otp_field_hint,
+    is_preceding_username_hints_eligible,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,29 +10,6 @@ enum AssistNodeKind {
     Username,
     Password,
     Otp,
-}
-
-fn non_text_html_input(html_input_type: Option<&str>) -> bool {
-    matches!(
-        html_input_type,
-        Some(
-            "hidden"
-                | "checkbox"
-                | "radio"
-                | "submit"
-                | "button"
-                | "reset"
-                | "file"
-                | "image"
-                | "range"
-                | "color"
-                | "date"
-                | "datetime-local"
-                | "month"
-                | "time"
-                | "week"
-        )
-    )
 }
 
 fn combined_field_hints(node: &SystemAssistNode) -> String {
@@ -92,14 +69,6 @@ fn classify_ua_autofill_hints(raw: Option<&str>) -> Option<AssistNodeKind> {
     None
 }
 
-fn has_disallowed_autocomplete(tokens: &[&str]) -> bool {
-    tokens.iter().any(|token| {
-        !token.starts_with("section-")
-            && *token != "webauthn"
-            && is_disallowed_autocomplete_token(token)
-    })
-}
-
 fn classify_assist_node(node: &SystemAssistNode) -> Option<AssistNodeKind> {
     let hint = &node.field_hint;
     if !hint.focusable_input || hint.is_multiline || (hint.is_hidden && !node.is_focused) {
@@ -117,7 +86,10 @@ fn classify_assist_node(node: &SystemAssistNode) -> Option<AssistNodeKind> {
         .html_input_type
         .as_deref()
         .map(|s| s.trim().to_ascii_lowercase());
-    if non_text_html_input(html_input_type.as_deref()) {
+    if html_input_type
+        .as_deref()
+        .is_some_and(is_non_text_html_input)
+    {
         return None;
     }
 
@@ -132,7 +104,7 @@ fn classify_assist_node(node: &SystemAssistNode) -> Option<AssistNodeKind> {
         .map(|s| s.trim().to_ascii_lowercase())
         .unwrap_or_default();
     let autocomplete_tokens: Vec<&str> = autocomplete.split_whitespace().collect();
-    if has_disallowed_autocomplete(&autocomplete_tokens) {
+    if has_disallowed_autocomplete(&autocomplete) {
         return None;
     }
 
@@ -210,7 +182,9 @@ fn is_preceding_username_candidate(node: &SystemAssistNode) -> bool {
         .html_input_type
         .as_deref()
         .map(|s| s.trim().to_ascii_lowercase());
-    if non_text_html_input(html_input_type.as_deref())
+    if html_input_type
+        .as_deref()
+        .is_some_and(is_non_text_html_input)
         || matches!(
             html_input_type.as_deref(),
             Some("password" | "search" | "number")
@@ -223,14 +197,8 @@ fn is_preceding_username_candidate(node: &SystemAssistNode) -> bool {
         .as_deref()
         .map(|s| s.trim().to_ascii_lowercase())
         .unwrap_or_default();
-    let autocomplete_tokens: Vec<&str> = autocomplete.split_whitespace().collect();
-    if has_disallowed_autocomplete(&autocomplete_tokens)
-        || autocomplete_tokens.contains(&"one-time-code")
-    {
-        return false;
-    }
     let text_hints = combined_field_hints(node);
-    !is_negative_username_hint(&text_hints) && !is_otp_field_hint(&text_hints)
+    is_preceding_username_hints_eligible(&autocomplete, &text_hints)
 }
 
 fn select_assist_slot(slot: &mut Option<(usize, bool)>, index: usize, is_focused: bool) {

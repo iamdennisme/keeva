@@ -39,7 +39,7 @@ class WorkspaceMutationCoordinator {
   void attachHostListeners() {
     _store.searchFocus.addListener(_onSearchFocusChanged);
     _webTotpSavedUpdates = _store.host.events.listen(_onHostEvent);
-    _saveBlockUpdates = _store.host.changes.listen(_onHostChanged);
+    _saveBlockUpdates = _store.host.workspaceChanges.listen(_onHostChanged);
   }
 
   void _onHostChanged(void _) {
@@ -101,7 +101,16 @@ class WorkspaceMutationCoordinator {
   }
 
   Future<void> openTagSheet() async {
+    final start = _store.start;
+    if (start == null || panels.hasPanel || _store.undoBusy) return;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
+      return;
+    }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     _store.onCloseDrawer?.call();
@@ -128,7 +137,16 @@ class WorkspaceMutationCoordinator {
   }
 
   Future<void> openGenerator() async {
+    final start = _store.start;
+    if (start == null || panels.hasPanel || _store.undoBusy) return;
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
+      return;
+    }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     _store.onCloseDrawer?.call();
@@ -175,12 +193,20 @@ class WorkspaceMutationCoordinator {
       if (existing.entryId == entryId) return;
       if (!await leaveDraft() || _store.disposed) return;
     }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        !_store.canWrite ||
+        _store.inRecycle ||
+        _store.undoBusy) {
+      return;
+    }
     _browse.cancelSearchDebounce();
     _store.searchFocus.unfocus();
     try {
       _store.autofocusDraftTitle = false;
       _store.draft = workspaceBeginDraft(
-        session: start.session,
+        session: current.session,
         entryId: entryId,
         groupId:
             entryId == null &&
@@ -200,10 +226,20 @@ class WorkspaceMutationCoordinator {
     if (start == null ||
         !_store.canWrite ||
         _store.inRecycle ||
-        panels.hasPanel) {
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
+      return;
+    }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        !_store.canWrite ||
+        _store.inRecycle ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     _browse.cancelSearchDebounce();
@@ -226,9 +262,9 @@ class WorkspaceMutationCoordinator {
 
   void openDraftFromTotp(DraftView draft) {
     panels.closeTotpSetup();
-    final titleEmpty = draft.fields
-        .where((field) => field.role == FieldRoleView.title)
-        .every((field) => field.value.trim().isEmpty);
+    final titleEmpty = draft.orderedFields
+        .where((field) => !field.isRemoved && field.role == FieldRoleView.title)
+        .every((field) => (field.value ?? '').trim().isEmpty);
     _store.draft = draft;
     _store.autofocusDraftTitle = titleEmpty;
     _store.onNotify();
@@ -252,8 +288,22 @@ class WorkspaceMutationCoordinator {
   }
 
   Future<void> openStructure(StructureRequest request) async {
-    if (!_store.canWrite || panels.hasPanel) return;
+    final start = _store.start;
+    if (start == null ||
+        !_store.canWrite ||
+        panels.hasPanel ||
+        _store.undoBusy) {
+      return;
+    }
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
+      return;
+    }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        !_store.canWrite ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     _browse.cancelSearchDebounce();
@@ -299,14 +349,7 @@ class WorkspaceMutationCoordinator {
     );
   }
 
-  StructureUndoStateView? currentUndoState() {
-    if (!_store.canWrite) return null;
-    try {
-      return workspaceStructureUndoState(session: _store.start!.session);
-    } on DraftSaveIssueView {
-      return null;
-    }
-  }
+  StructureUndoStateView? currentUndoState() => _store.undoState;
 
   StructureUndoStateView? activeStructureHistory() =>
       _store.draft == null && !panels.hasPanel && !_store.undoBusy
@@ -331,13 +374,23 @@ class WorkspaceMutationCoordinator {
     BigInt reference,
     StructureUndoDirectionView direction,
   ) async {
+    final start = _store.start;
     if (_store.disposed ||
+        start == null ||
         !_store.canWrite ||
         panels.hasPanel ||
         _store.undoBusy) {
       return;
     }
     if (_store.draft != null && (!await leaveDraft() || _store.disposed)) {
+      return;
+    }
+    final current = _store.start;
+    if (current == null ||
+        current.session != start.session ||
+        !_store.canWrite ||
+        panels.hasPanel ||
+        _store.undoBusy) {
       return;
     }
     _store.undoBusy = true;
@@ -347,7 +400,7 @@ class WorkspaceMutationCoordinator {
     try {
       final action = await commitWorkspaceStructureUndo(
         host: _store.host,
-        session: _store.start!.session,
+        session: current.session,
         reference: reference,
         direction: direction,
         isDisposed: () => _store.disposed,
@@ -356,6 +409,8 @@ class WorkspaceMutationCoordinator {
       if (action != null) {
         _browse.refreshSnapshot();
         _store.onToast?.call(structureSuccessText(action), isError: false);
+      } else {
+        _store.refreshUndoState();
       }
     } finally {
       _store.undoBusy = false;

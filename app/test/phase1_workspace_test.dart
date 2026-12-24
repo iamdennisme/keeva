@@ -37,6 +37,7 @@ class _Phase1MockApi implements RustLibApi {
   static final emptyReply = CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [],
   );
 
@@ -299,6 +300,7 @@ class _Phase1MockApi implements RustLibApi {
   }) async => CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [
       EventView.save(
         event: SaveEventView.saved(
@@ -347,16 +349,6 @@ class _Phase1MockApi implements RustLibApi {
     template: DraftTemplateView.login,
     glyph: EntryGlyphKindView.key,
     toneSlot: 0,
-    fields: const [
-      DraftFieldView(
-        name: 'Title',
-        role: FieldRoleView.title,
-        value: 'New Draft',
-        isProtected: false,
-        isSecret: false,
-        fixedName: true,
-      ),
-    ],
     orderedFields: const [
       DraftOrderedFieldView(
         name: 'Title',
@@ -376,7 +368,6 @@ class _Phase1MockApi implements RustLibApi {
     canUndo: false,
     canRedo: false,
     availableStandardFields: const [],
-    removedFields: const [],
   );
 
   @override
@@ -1368,7 +1359,6 @@ void main() {
           groupId: 'g-target',
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: [],
           orderedFields: [],
           tags: [],
           hasTotp: false,
@@ -1378,7 +1368,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: [],
-          removedFields: [],
         );
         // Mock saveDraft returns entryId: 'e-new', adjust to 'e-159' via custom save:
         await controller.saveDraft(targetDraft, single: true);

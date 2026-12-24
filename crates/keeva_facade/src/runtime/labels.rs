@@ -4,16 +4,16 @@
 use keeva_core::{MenuItemAction, StatusTitleKind};
 use keeva_platform::{KeychainPromptKind, StatusItem, StatusItemAction};
 
-fn is_english(locale: &str) -> bool {
-    locale.trim().to_ascii_lowercase().starts_with("en")
+fn is_chinese(locale: &str) -> bool {
+    locale.trim().to_ascii_lowercase().starts_with("zh")
 }
 
 pub(crate) fn biometric_prompt_text(kind: KeychainPromptKind, locale: &str) -> &'static str {
-    match (kind, is_english(locale)) {
-        (KeychainPromptKind::Access, false) => "验证身份以解锁密码库",
-        (KeychainPromptKind::Access, true) => "Authenticate to unlock the vault",
-        (KeychainPromptKind::Enroll, false) => "验证身份以开启快速解锁",
-        (KeychainPromptKind::Enroll, true) => "Authenticate to enable quick unlock",
+    match (kind, is_chinese(locale)) {
+        (KeychainPromptKind::Access, true) => "验证身份以解锁密码库",
+        (KeychainPromptKind::Access, false) => "Authenticate to unlock the vault",
+        (KeychainPromptKind::Enroll, true) => "验证身份以开启快速解锁",
+        (KeychainPromptKind::Enroll, false) => "Authenticate to enable quick unlock",
     }
 }
 
@@ -23,57 +23,57 @@ pub(crate) fn fallback_save_name(extensions: &[String], locale: &str) -> &'stati
         .any(|ext| ext.trim().eq_ignore_ascii_case("log"));
     if is_log {
         "keeva-diagnostics.log"
-    } else if is_english(locale) {
-        "Untitled"
-    } else {
+    } else if is_chinese(locale) {
         "未命名文件"
+    } else {
+        "Untitled"
     }
 }
 
 pub(crate) fn menu_item_label(id: &str, locale: &str) -> Option<&'static str> {
-    let en = is_english(locale);
+    let zh = is_chinese(locale);
     Some(match id {
-        "openMain" if !en => "打开主窗口",
+        "openMain" if zh => "打开主窗口",
         "openMain" => "Open Main Window",
-        "generator" if !en => "生成密码",
+        "generator" if zh => "生成密码",
         "generator" => "Password Generator",
-        "lock" if !en => "锁定密码库",
+        "lock" if zh => "锁定密码库",
         "lock" => "Lock Vault",
-        "appSettings" if !en => "应用设置…",
+        "appSettings" if zh => "应用设置…",
         "appSettings" => "Settings…",
-        "quit" if !en => "退出 Keeva",
+        "quit" if zh => "退出 Keeva",
         "quit" => "Quit Keeva",
         _ => return None,
     })
 }
 
 fn status_title_suffix(key: &str, locale: &str) -> Option<&'static str> {
-    let en = is_english(locale);
+    let zh = is_chinese(locale);
     Some(match key {
-        "noVault" if !en => "未选择密码库",
+        "noVault" if zh => "未选择密码库",
         "noVault" => "No Vault Selected",
-        "locked" if !en => "已锁定",
+        "locked" if zh => "已锁定",
         "locked" => "Locked",
-        "unlocked" if !en => "已解锁",
+        "unlocked" if zh => "已解锁",
         "unlocked" => "Unlocked",
-        "unlockedReadOnly" if !en => "已解锁 · 只读",
+        "unlockedReadOnly" if zh => "已解锁 · 只读",
         "unlockedReadOnly" => "Unlocked · Read-only",
         _ => return None,
     })
 }
 
 pub(crate) fn format_status_header(raw_header: &str, locale: &str) -> String {
-    let en = is_english(locale);
+    let zh = is_chinese(locale);
     if raw_header == StatusTitleKind::NoVault.key() {
         return status_title_suffix(raw_header, locale)
             .unwrap_or(raw_header)
             .to_owned();
     }
     if let Some(label) = status_title_suffix(raw_header, locale) {
-        let unnamed = if en {
-            "Untitled Vault"
-        } else {
+        let unnamed = if zh {
             "未命名密码库"
+        } else {
+            "Untitled Vault"
         };
         return format!("{unnamed} · {label}");
     }
@@ -82,10 +82,10 @@ pub(crate) fn format_status_header(raw_header: &str, locale: &str) -> String {
     {
         let trimmed = vault_name.trim();
         let name = if trimmed.is_empty() {
-            if en {
-                "Untitled Vault"
-            } else {
+            if zh {
                 "未命名密码库"
+            } else {
+                "Untitled Vault"
             }
         } else {
             trimmed
@@ -173,5 +173,21 @@ mod tests {
         );
         assert_eq!(item.header, "demo · 已锁定");
         assert_eq!(item.actions[0].title, "打开主窗口");
+
+        // Unknown and empty locales default to English (matching Android values/ default).
+        assert_eq!(format_status_header("noVault", ""), "No Vault Selected");
+        assert_eq!(
+            format_status_header("noVault", "fr-FR"),
+            "No Vault Selected"
+        );
+        assert_eq!(fallback_save_name(&["kdbx".into()], ""), "Untitled");
+        assert_eq!(
+            biometric_prompt_text(KeychainPromptKind::Access, "de-DE"),
+            "Authenticate to unlock the vault"
+        );
+        assert_eq!(
+            biometric_prompt_text(KeychainPromptKind::Enroll, "zh-Hans"),
+            "验证身份以开启快速解锁"
+        );
     }
 }

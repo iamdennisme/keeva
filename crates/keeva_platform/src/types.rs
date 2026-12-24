@@ -192,9 +192,8 @@ pub enum FileError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeychainPolicy {
-    BiometryCurrentSet,
-    WhenUnlockedThisDeviceOnly,
-    WindowsHello,
+    BiometricProtected,
+    DeviceUnlocked,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,9 +229,8 @@ pub type PlatformResult<T, E> = Result<T, PlatformFailure<E>>;
 impl KeychainPolicy {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::BiometryCurrentSet => "biometryCurrentSet",
-            Self::WhenUnlockedThisDeviceOnly => "whenUnlockedThisDeviceOnly",
-            Self::WindowsHello => "windowsHello",
+            Self::BiometricProtected => "biometricProtected",
+            Self::DeviceUnlocked => "deviceUnlocked",
         }
     }
 }
@@ -300,7 +298,6 @@ pub enum SystemEvent {
 pub enum CloseScope {
     Window,
     Process,
-    SecondaryWindow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

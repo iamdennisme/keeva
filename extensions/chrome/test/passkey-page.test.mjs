@@ -2,12 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+import { webcrypto } from 'node:crypto';
 const source = await readFile(new URL('../passkey_page.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture(readyFirst = false) {
   const document = new EventTarget(), window = new EventTarget(), requests = [], native = [];
-  document.addEventListener('keeva-passkey-request', event => requests.push(event.detail));
-  if (readyFirst) document.addEventListener('keeva-passkey-ping', () => document.dispatchEvent(new CustomEvent('keeva-passkey-ready')));
+  const channel = Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('hex');
+  const requestEvent = `keeva-passkey-request:${channel}`;
+  const responseEvent = `keeva-passkey-response:${channel}`;
+  document.addEventListener(requestEvent, event => requests.push(event.detail));
+  if (readyFirst) {
+    document.addEventListener('keeva-passkey-ping', () =>
+      document.dispatchEvent(new CustomEvent('keeva-passkey-ready', { detail: { channel } })));
+  }
   class PublicKeyCredential {}
   class AuthenticatorAttestationResponse {}
   class AuthenticatorAssertionResponse {}
@@ -15,13 +22,19 @@ function fixture(readyFirst = false) {
     create: options => { native.push(['create', options]); return Promise.resolve('native-create'); },
     get: options => { native.push(['get', options]); return Promise.resolve('native-get'); },
   };
-  vm.runInNewContext(source, { document, window, navigator: { credentials }, location: { hostname: 'example.com' },
+  const ctx = vm.createContext({ document, window, navigator: { credentials }, location: { hostname: 'example.com' },
     PublicKeyCredential, AuthenticatorAttestationResponse, AuthenticatorAssertionResponse,
-    EventTarget, CustomEvent, ArrayBuffer, Uint8Array, DOMException, atob, btoa, setTimeout, clearTimeout });
-  if (!readyFirst) document.dispatchEvent(new CustomEvent('keeva-passkey-ready'));
-  return { credentials, document, window, requests, native, PublicKeyCredential,
+    Event, EventTarget, CustomEvent, ArrayBuffer, Uint8Array, DOMException, atob, btoa, setTimeout, clearTimeout,
+    crypto: webcrypto });
+  vm.runInContext(source, ctx);
+  if (!readyFirst) document.dispatchEvent(new CustomEvent('keeva-passkey-ready', { detail: { channel } }));
+  return { ctx, channel, credentials, document, window, requests, native, PublicKeyCredential,
     AuthenticatorAttestationResponse, AuthenticatorAssertionResponse,
-    reply(detail) { document.dispatchEvent(new CustomEvent('keeva-passkey-response', { detail: { id: requests.findLast(x => x.action === 'begin').id, ...detail } })); } };
+    reply(detail) {
+      document.dispatchEvent(new CustomEvent(responseEvent, {
+        detail: { channel, id: requests.findLast(x => x.action === 'begin').id, ...detail },
+      }));
+    } };
 }
 const options = () => ({ publicKey: { challenge: Uint8Array.of(1, 2, 3), rpId: 'example.com' } });
 const b64 = bytes => Buffer.from(bytes).toString('base64url');
@@ -102,7 +115,7 @@ test('failed or uncertain persistence never starts another native registration',
     Object.assign(value.publicKey, { rp: { name: 'Synthetic' }, user: { id: Uint8Array.of(8), name: 'user' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }] });
     const pending = f.credentials.create(value);
-    f.reply({ action: 'fallback', code });
+    f.reply({ action: 'reject', code, exception: 'NotAllowedError' });
     await assert.rejects(pending, { name: 'NotAllowedError' });
     assert.equal(f.native.length, 0);
   }
@@ -132,7 +145,7 @@ test('pageshow restores interception after pagehide without retaining the old re
 for (const [code, name] of [['excludedCredential', 'InvalidStateError'], ['invalidOrigin', 'SecurityError'], ['rpIdMismatch', 'SecurityError']]) {
   test(`${code} returns the WebAuthn exception without native fallback`, async () => {
     const f = fixture(), pending = f.credentials.get(options());
-    f.reply({ action: 'fallback', code });
+    f.reply({ action: 'reject', code, exception: name });
     await assert.rejects(pending, { name });
     assert.equal(f.native.length, 0);
   });
@@ -154,4 +167,75 @@ test('pagehide aborts an in-flight request and releases the next operation', asy
   const f = fixture(), pending = f.credentials.get(options());
   f.window.dispatchEvent(new Event('pagehide')); await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(await f.credentials.get(options()), 'native-get');
+});
+
+test('passkey_page uses random 128-bit IDs and resists post-load global and prototype pollution', async () => {
+  const f = fixture();
+  vm.runInContext(`
+    JSON.parse = () => { throw new Error('poisoned JSON.parse'); };
+    JSON.stringify = () => { throw new Error('poisoned JSON.stringify'); };
+    Object.keys = () => { throw new Error('poisoned Object.keys'); };
+    Object.entries = () => { throw new Error('poisoned Object.entries'); };
+    Object.assign = () => { throw new Error('poisoned Object.assign'); };
+    Object.create = () => { throw new Error('poisoned Object.create'); };
+    Object.defineProperty = () => { throw new Error('poisoned Object.defineProperty'); };
+    Array.prototype.map = () => { throw new Error('poisoned Array.map'); };
+    Array.prototype.every = () => { throw new Error('poisoned Array.every'); };
+    Array.prototype.slice = () => { throw new Error('poisoned Array.slice'); };
+    Array.prototype[Symbol.iterator] = () => { throw new Error('poisoned Array iterator'); };
+    Uint8Array.prototype[Symbol.iterator] = () => { throw new Error('poisoned Uint8Array iterator'); };
+    RegExp.prototype[Symbol.replace] = () => { throw new Error('poisoned RegExp replace'); };
+    Function.prototype.call = () => { throw new Error('poisoned Function.call'); };
+    ArrayBuffer.isView = () => { throw new Error('poisoned isView'); };
+    globalThis.atob = () => { throw new Error('poisoned atob'); };
+    globalThis.btoa = () => { throw new Error('poisoned btoa'); };
+    globalThis.Uint8Array = function() { throw new Error('poisoned Uint8Array'); };
+    globalThis.Promise = function() { throw new Error('poisoned Promise'); };
+    globalThis.DOMException = function() { throw new Error('poisoned DOMException'); };
+    globalThis.setTimeout = () => { throw new Error('poisoned setTimeout'); };
+    globalThis.clearTimeout = () => { throw new Error('poisoned clearTimeout'); };
+  `, f.ctx);
+
+  const first = f.credentials.get(options());
+  const firstId = f.requests[0].id;
+  assert.match(firstId, /^[0-9a-f]{32}$/);
+  assert.equal(f.requests[0].channel, f.channel);
+  const data = assertion();
+  f.reply({ action: 'result', responseJson: JSON.stringify(data) });
+  const result = await first;
+  assert.ok(result instanceof f.PublicKeyCredential);
+  assert.deepEqual(Buffer.from(result.response.signature), Buffer.from([4]));
+
+  const value = options();
+  delete value.publicKey.rpId;
+  Object.assign(value.publicKey, {
+    rp: { name: 'Synthetic' },
+    user: { id: Uint8Array.of(8), name: 'user' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    extensions: { credProps: true },
+  });
+  const second = f.credentials.create(value);
+  const secondId = f.requests[1].id;
+  assert.match(secondId, /^[0-9a-f]{32}$/);
+  assert.notEqual(secondId, firstId);
+  f.reply({
+    action: 'result',
+    responseJson: JSON.stringify({
+      ...assertion(),
+      response: {
+        clientDataJSON: b64([2]),
+        attestationObject: b64([3]),
+        authenticatorData: b64([4]),
+        publicKey: b64([5]),
+        publicKeyAlgorithm: -7,
+        transports: ['internal'],
+      },
+      clientExtensionResults: { credProps: { rk: true } },
+    }),
+  });
+  const created = await second;
+  assert.ok(created.response instanceof f.AuthenticatorAttestationResponse);
+  const transports = created.response.getTransports();
+  assert.equal(transports.length, 1);
+  assert.equal(transports[0], 'internal');
 });

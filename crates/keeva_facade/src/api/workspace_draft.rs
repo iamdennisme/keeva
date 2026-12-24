@@ -36,32 +36,12 @@ pub enum TemplateFieldKindView {
     PrivateKey,
 }
 
-#[derive(Clone)]
-pub struct DraftFieldView {
-    pub name: String,
-    pub role: FieldRoleView,
-    pub value: String,
-    pub is_protected: bool,
-    pub is_secret: bool,
-    pub fixed_name: bool,
-    pub template_field_kind: Option<TemplateFieldKindView>,
-}
-
 #[derive(Clone, Copy)]
 pub enum DraftStandardFieldView {
     Username,
     Password,
     Url,
     Notes,
-}
-
-#[derive(Clone)]
-pub struct DraftRemovedFieldView {
-    pub name: String,
-    pub role: FieldRoleView,
-    pub fixed_name: bool,
-    pub index: u32,
-    pub template_field_kind: Option<TemplateFieldKindView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,7 +81,6 @@ pub struct DraftView {
     pub template: Option<DraftTemplateView>,
     pub glyph: EntryGlyphKindView,
     pub tone_slot: u8,
-    pub fields: Vec<DraftFieldView>,
     pub ordered_fields: Vec<DraftOrderedFieldView>,
     pub tags: Vec<String>,
     pub has_totp: bool,
@@ -112,7 +91,6 @@ pub struct DraftView {
     pub can_undo: bool,
     pub can_redo: bool,
     pub available_standard_fields: Vec<DraftStandardFieldView>,
-    pub removed_fields: Vec<DraftRemovedFieldView>,
     pub last_added_field: Option<String>,
 }
 
@@ -235,7 +213,6 @@ pub enum DraftAttachmentStatusView {
     ReadFailed { error: FileErrorView },
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_pick_draft_attachment(
     session: String,
     revision: String,
@@ -319,7 +296,6 @@ fn totp_revision(reference: Option<&str>) -> Result<Option<Revision>, TotpSetupE
         .transpose()
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_pick_image(
     session: String,
     revision: Option<String>,
@@ -331,7 +307,6 @@ pub fn workspace_begin_draft_totp_pick_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_clipboard_image(
     session: String,
     revision: Option<String>,
@@ -343,7 +318,6 @@ pub fn workspace_begin_draft_totp_clipboard_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_screen_capture(
     session: String,
     revision: Option<String>,
@@ -357,7 +331,6 @@ pub fn workspace_begin_draft_totp_screen_capture(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_photo_image(
     session: String,
     revision: Option<String>,
@@ -369,7 +342,6 @@ pub fn workspace_begin_draft_totp_photo_image(
     )?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_begin_draft_totp_camera_image(
     session: String,
     revision: Option<String>,
@@ -580,7 +552,9 @@ mod totp_view_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let test_core = Core::new();
-        test_core.start(dir.path().to_owned());
+        test_core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         let pick_reply = test_core.submit_access_at(AccessIntent::OpenFile, 1);
         let pick_token = match pick_reply.effects.as_slice() {
@@ -660,7 +634,7 @@ mod totp_view_tests {
                 &initial.revision,
                 1,
                 Change::RemoveField {
-                    field: "持卡人".into(),
+                    field: "Cardholder".into(),
                 },
             )
             .unwrap();
@@ -679,7 +653,7 @@ mod totp_view_tests {
         assert_eq!(view.tone_slot, expected_tone);
         assert!(!view.ordered_fields.is_empty());
         assert!(view.ordered_fields.iter().any(|item| {
-            item.name == "持卡人"
+            item.name == "Cardholder"
                 && item.is_removed
                 && item.value.is_none()
                 && item.removed_index.is_some()
@@ -695,17 +669,18 @@ mod totp_view_tests {
                 && item.template_field_kind == Some(TemplateFieldKindView::Title)
                 && !item.is_secret
         }));
-        assert!(view.fields.iter().any(|f| {
-            f.name == "卡号"
-                && f.is_secret
-                && f.template_field_kind == Some(TemplateFieldKindView::CardNumber)
+        assert!(view.ordered_fields.iter().any(|item| {
+            item.name == "CardNumber"
+                && !item.is_removed
+                && item.is_secret
+                && item.template_field_kind == Some(TemplateFieldKindView::CardNumber)
         }));
-        assert_eq!(view.fields[0].role, FieldRoleView::Title);
-        assert_eq!(view.removed_fields[0].role, FieldRoleView::Custom);
-        assert_eq!(
-            view.removed_fields[0].template_field_kind,
-            Some(TemplateFieldKindView::Cardholder)
-        );
+        assert_eq!(view.ordered_fields[0].role, FieldRoleView::Title);
+        assert!(view.ordered_fields.iter().any(|item| {
+            item.is_removed
+                && item.role == FieldRoleView::Custom
+                && item.template_field_kind == Some(TemplateFieldKindView::Cardholder)
+        }));
         assert!(
             view.ordered_fields.last().map(|f| f.role) == Some(FieldRoleView::Notes),
             "Notes must sort last in ordered_fields"
@@ -760,9 +735,9 @@ mod totp_view_tests {
         assert_eq!(unprotected_pw.last_added_field, None);
         assert!(
             unprotected_pw
-                .fields
+                .ordered_fields
                 .iter()
-                .find(|f| f.role == FieldRoleView::Password)
+                .find(|f| f.role == FieldRoleView::Password && !f.is_removed)
                 .is_some_and(|f| !f.is_protected && f.is_secret)
         );
         test_core

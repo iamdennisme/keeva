@@ -13,7 +13,11 @@ Widget _host(TargetPlatform platform, Widget child) => MaterialApp(
 );
 
 void main() {
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     testWidgets('$platform 点击分段选项上沿可选择', (t) async {
       var selected = 0;
       await t.pumpWidget(

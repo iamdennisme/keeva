@@ -2,6 +2,8 @@ use keepass::{Database, DatabaseKey, config::KdfConfig, db::fields};
 use keeva_core::{AccessIntent, AccessPhase, Core, Event, Reply, Zeroizing};
 use tempfile::TempDir;
 
+mod dir_storage;
+pub use dir_storage::dir_storage;
 mod fake;
 pub use fake::FakePlatform;
 mod fake_http;
@@ -177,7 +179,7 @@ impl Fixture {
     pub fn restart(&mut self) {
         self.core =
             Core::with_config_and_clock(self.config.clone(), Arc::new(FixedClock::default()));
-        self.run(self.core.start(self.dir.path().into()));
+        self.run(self.core.start(dir_storage(self.dir.path())));
     }
     pub fn run(&mut self, reply: Reply) -> (Vec<Event>, Option<u64>) {
         drive(&self.core, &mut self.platform, reply, 0)

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,7 +35,7 @@ std::string FormatTrayLabel(std::string_view header);
 
 class TrayIconController {
  public:
-  TrayIconController() = default;
+  TrayIconController();
   ~TrayIconController();
 
   TrayIconController(const TrayIconController&) = delete;
@@ -49,6 +50,8 @@ class TrayIconController {
 
   static bool IsAppIndicatorAvailable();
 
+  struct DeferredCleanupState;
+
  private:
   struct IndicatorApi;
   struct MenuActionBinding {
@@ -59,7 +62,7 @@ class TrayIconController {
   bool EnsureLoaded();
   void Unload();
   void RebuildMenu();
-  void ClearMenu();
+  void ClearMenu(bool force_immediate = false);
 
   static void OnMenuItemActivated(GtkWidget* item, void* user_data);
 
@@ -68,6 +71,8 @@ class TrayIconController {
   void* indicator_ = nullptr;
   GtkWidget* menu_ = nullptr;
   std::vector<MenuActionBinding*> bindings_;
+  std::shared_ptr<DeferredCleanupState> deferred_;
+  int dispatch_depth_ = 0;
   std::string icon_name_ = "tech.taicheng.keeva";
   std::optional<TrayItemPresentation> presentation_;
   std::function<void(const std::string&)> on_select_;

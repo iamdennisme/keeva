@@ -3,7 +3,32 @@ use crate::session::auto_quick_unlock::AutoQuickArm;
 
 impl Core {
     pub fn access_view(&self) -> AccessView {
-        self.with(|s| self.project_access(s))
+        let candidate = self.with(|s| {
+            self.visible_target(s)
+                .filter(|v| v.unavailable_reason.is_some() && v.source.connection_id().is_some())
+                .map(|v| (v.id.clone(), v.source.clone()))
+        });
+        let refreshed = candidate.map(|(id, source)| {
+            let available = self
+                .local_data
+                .get()
+                .is_some_and(|local| local.cache.has_valid_entry(&id, &source));
+            (id, source, available)
+        });
+        self.with(|s| {
+            if let Some((ref id, ref source, available)) = refreshed {
+                if self
+                    .visible_target(s)
+                    .is_some_and(|v| &v.id == id && &v.source == source)
+                {
+                    s.access.cached_offline_available =
+                        Some((id.clone(), source.clone(), available));
+                }
+            } else {
+                s.access.cached_offline_available = None;
+            }
+            self.project_access(s)
+        })
     }
 
     fn vault_summary(&self, vault: &RecentVault) -> VaultSummary {
@@ -97,7 +122,7 @@ impl Core {
         if let Some(v) = visible_target {
             self.project_target_actions(s, v, available, &mut actions);
         }
-        let recovery = visible_target.and_then(|v| self.project_recovery(v, available));
+        let recovery = visible_target.and_then(|v| self.project_recovery(s, v, available));
         let target_unverified =
             visible_target.is_some_and(|v| s.quick.startup_unverified.contains_key(&v.id));
         let biometric = (!target_unverified).then_some(s.access.biometric).flatten();
@@ -190,10 +215,11 @@ impl Core {
                     crate::recent::RecoveryAction::OpenOfflineCache => {
                         if sign_in_available
                             && v.source.connection_id().is_some()
-                            && self
-                                .local_data
-                                .get()
-                                .is_some_and(|local| local.cache.has_valid_entry(&v.id, &v.source))
+                            && s.access.cached_offline_available.as_ref().is_some_and(
+                                |(id, source, available)| {
+                                    *available && id == &v.id && source == &v.source
+                                },
+                            )
                         {
                             add(AccessActionKind::OpenOfflineCache, true);
                         }
@@ -221,6 +247,7 @@ impl Core {
 
     fn project_recovery(
         &self,
+        s: &State,
         vault: &RecentVault,
         sign_in_available: bool,
     ) -> Option<AccessRecovery> {
@@ -247,10 +274,12 @@ impl Core {
         }
         let has_cache = sign_in_available
             && vault.source.connection_id().is_some()
-            && self
-                .local_data
-                .get()
-                .is_some_and(|local| local.cache.has_valid_entry(&vault.id, &vault.source));
+            && s.access
+                .cached_offline_available
+                .as_ref()
+                .is_some_and(|(id, source, available)| {
+                    *available && id == &vault.id && source == &vault.source
+                });
         let mut actions = Vec::new();
         for step in reason.actions() {
             let is_primary = actions.is_empty();
@@ -293,14 +322,42 @@ impl Core {
         reply: &mut Reply,
         edit: impl FnOnce(&mut State, &mut Reply) -> T,
     ) -> T {
-        self.with(|s| {
+        let (result, needs_refresh, before) = self.with(|s| {
             let before = self.project_access(s);
             let result = edit(s, reply);
-            if reply.events.is_empty() && before != self.project_access(s) {
+            let after = self.project_access(s);
+            let needs_refresh = if reply.events.is_empty() && before == after {
+                self.visible_target(s)
+                    .filter(|v| {
+                        v.unavailable_reason.is_some() && v.source.connection_id().is_some()
+                    })
+                    .map(|v| (v.id.clone(), v.source.clone()))
+            } else {
+                None
+            };
+            if reply.events.is_empty() && before != after {
                 reply.events.push(Event::AccessChanged);
             }
-            result
-        })
+            (result, needs_refresh, before)
+        });
+        if let Some((id, source)) = needs_refresh {
+            let available = self
+                .local_data
+                .get()
+                .is_some_and(|local| local.cache.has_valid_entry(&id, &source));
+            self.with(|s| {
+                if self
+                    .visible_target(s)
+                    .is_some_and(|v| v.id == id && v.source == source)
+                {
+                    s.access.cached_offline_available = Some((id, source, available));
+                    if reply.events.is_empty() && before != self.project_access(s) {
+                        reply.events.push(Event::AccessChanged);
+                    }
+                }
+            });
+        }
+        result
     }
 
     pub(in crate::session) fn track_access(&self, f: impl FnOnce() -> Reply) -> Reply {

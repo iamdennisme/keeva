@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/main.dart';
@@ -27,20 +28,18 @@ class _ReleaseFixture extends CredentialsFixture {
   }
 }
 
-class _SettingsPlatform extends PlatformChannel {
-  const _SettingsPlatform() : super(windowId: 'settings');
-
-  @override
-  Stream<String> windowArguments() => const Stream.empty();
-}
-
 void main() {
-  // The automated binding makes runApp synchronous. Use Flutter's normal root attachment schedule.
   LiveTestWidgetsFlutterBinding().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
   final api = _ReleaseFixture();
   RustLib.initMock(api: api);
-  testWidgets('设置窗关闭前归还未用密钥文件，并等待未完成任务', (t) async {
+
+  testWidgets('主窗口关闭前归还设置页未用密钥文件，并等待未完成任务', (t) async {
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1120, 760);
+    addTearDown(t.view.reset);
+
     final selected = BigInt.from(51);
     api.target = const VaultSummary(
       sourceKind: VaultSourceKindView.local,
@@ -59,17 +58,38 @@ void main() {
         displayName: 'synthetic.keyx',
       ),
     );
-    const platform = _SettingsPlatform();
+
+    const platform = PlatformChannel(windowId: 'main');
     final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockStreamHandler(
+      const EventChannel('keeva/ui/events'),
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('keeva/ui'),
+      (_) async => null,
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(const MethodChannel('keeva/ui'), null);
+      messenger.setMockStreamHandler(
+        const EventChannel('keeva/ui/events'),
+        null,
+      );
+    });
+
     final host = EffectHost(
       platform,
-      windowId: 'settings',
+      windowId: 'main',
       observeSystemEvents: false,
     );
     final pendingRelease = Completer<CommandResultView>();
     final pendingTask = host.run(pendingRelease.future);
-    await t.pumpWidget(bindSettingsWindow(host, platform));
+
+    await t.pumpWidget(bindMainWindow(host, platform));
     await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-settings')));
+    await t.pumpAndSettle();
+
     await selectLibrarySection(t, 'credentials');
     final trigger = find.descendant(
       of: settingsKey('library-credentials-key-policy'),
@@ -85,12 +105,13 @@ void main() {
       'synthetic.keyx',
     );
     expect(api.released, isEmpty);
+
     const codec = StandardMethodCodec();
     Object? reply;
     final closing = messenger.handlePlatformMessage(
       'keeva/ui',
       codec.encodeMethodCall(
-        const MethodCall('windowWillClose', {'windowId': 'settings'}),
+        const MethodCall('windowWillClose', {'windowId': 'main'}),
       ),
       (data) => reply = codec.decodeEnvelope(data!),
     );

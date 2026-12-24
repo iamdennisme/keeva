@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use base64::{engine::general_purpose as base64_engine, Engine as _};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(feature = "save_kdbx4")]
 use crate::crypt::ciphers::Cipher;
@@ -105,8 +105,8 @@ impl Entry {
 
         target.times = self.times.map(|t| t.into()).unwrap_or_default();
 
-        for field in self.string_fields {
-            let fval = field.value.value.unwrap_or_default();
+        for mut field in self.string_fields {
+            let fval = field.value.value.take().unwrap_or_default();
             let value = if field.value.protected {
                 let fval = Zeroizing::new(fval);
                 let mut decrypted = Zeroizing::new(base64_engine::STANDARD.decode(fval.as_str())?);
@@ -286,6 +286,16 @@ pub struct StringValue {
     value: Option<String>,
 }
 
+impl Drop for StringValue {
+    fn drop(&mut self) {
+        if self.protected {
+            if let Some(ref mut value) = self.value {
+                value.zeroize();
+            }
+        }
+    }
+}
+
 impl Serialize for StringValue {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -439,7 +449,7 @@ mod tests {
 
         let deserialized: Test<StringField> = quick_xml::de::from_str(xml).unwrap();
         assert_eq!(deserialized.0.key, "Title");
-        assert_eq!(deserialized.0.value.value.unwrap(), "Example Title");
+        assert_eq!(deserialized.0.value.value.as_deref().unwrap(), "Example Title");
         assert!(!deserialized.0.value.protected);
 
         let xml_protected = r#"<String>
@@ -449,7 +459,10 @@ mod tests {
 
         let deserialized_protected: Test<StringField> = quick_xml::de::from_str(xml_protected).unwrap();
         assert_eq!(deserialized_protected.0.key, "Password");
-        assert_eq!(deserialized_protected.0.value.value.unwrap(), "cGFzc3dvcmQ=");
+        assert_eq!(
+            deserialized_protected.0.value.value.as_deref().unwrap(),
+            "cGFzc3dvcmQ="
+        );
         assert!(deserialized_protected.0.value.protected);
     }
 
@@ -710,5 +723,116 @@ mod tests {
             crate::format::xml_db::parse_xml(invalid_b64.as_bytes(), &[], &mut *dec),
             Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::Base64(_)))
         ));
+    }
+
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_PTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_SAW_DEALLOC: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    #[cfg(feature = "save_kdbx4")]
+    static WATCH_ALL_ZERO: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    #[cfg(feature = "save_kdbx4")]
+    struct ZeroizeCheckAlloc;
+
+    #[cfg(feature = "save_kdbx4")]
+    #[global_allocator]
+    static ZEROIZE_CHECK_ALLOC: ZeroizeCheckAlloc = ZeroizeCheckAlloc;
+
+    #[cfg(feature = "save_kdbx4")]
+    unsafe impl std::alloc::GlobalAlloc for ZeroizeCheckAlloc {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            unsafe { std::alloc::System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+            let watched = WATCH_PTR.load(std::sync::atomic::Ordering::Acquire);
+            if watched != 0 && (ptr as usize) == watched {
+                let len = WATCH_LEN
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    .min(layout.size());
+                // SAFETY: `ptr` remains valid for `layout.size()` bytes until `System.dealloc`.
+                let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+                WATCH_ALL_ZERO.store(
+                    bytes.iter().all(|&b| b == 0),
+                    std::sync::atomic::Ordering::Release,
+                );
+                WATCH_SAW_DEALLOC.store(true, std::sync::atomic::Ordering::Release);
+                WATCH_PTR.store(0, std::sync::atomic::Ordering::Release);
+            }
+            unsafe { std::alloc::System.dealloc(ptr, layout) }
+        }
+    }
+
+    #[cfg(feature = "save_kdbx4")]
+    #[test]
+    fn xml_to_db_early_error_drops_remaining_protected_string_values() {
+        use std::sync::atomic::Ordering;
+        let key = [0x24_u8; 32];
+        let mut enc = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
+        let ct_first = enc.encrypt(b"first-synthetic-secret").unwrap();
+        let ct_second = enc.encrypt(b"second-synthetic-secret").unwrap();
+        let b64_first = base64_engine::STANDARD.encode(&*ct_first);
+        let b64_second = base64_engine::STANDARD.encode(&*ct_second);
+        let xml = format!(
+            r#"<KeePassFile><Meta/><Root><Group><UUID>AAAAAAAAAAAAAAAAAAAAAA==</UUID><Name>Synthetic</Name>
+            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_first}</Value></String></Entry>
+            <Entry><UUID>AAECAwQFBgcICQoLDA0ODw==</UUID><String><Key>Password</Key><Value Protected="True">{b64_second}</Value></String></Entry>
+            </Group></Root></KeePassFile>"#
+        );
+        let mut dec = crate::config::InnerCipherConfig::ChaCha20.get_cipher(&key).unwrap();
+        assert!(matches!(
+            crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *dec),
+            Err(crate::format::xml_db::ParseXmlError::Unprotect(UnprotectError::DuplicateEntryId(_)))
+        ));
+        // Prove Drop itself zeroizes the heap buffer bytes before deallocation.
+        let value = StringValue {
+            protected: true,
+            value: Some("synthetic-secret-value".to_owned()),
+        };
+        let (ptr, len) = {
+            let inner = value.value.as_ref().unwrap();
+            (inner.as_ptr() as usize, inner.len())
+        };
+        assert!(len > 0);
+        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
+        WATCH_ALL_ZERO.store(false, Ordering::Release);
+        WATCH_LEN.store(len, Ordering::Release);
+        WATCH_PTR.store(ptr, Ordering::Release);
+        drop(value);
+        assert!(
+            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
+            "expected protected StringValue buffer deallocation"
+        );
+        assert!(
+            WATCH_ALL_ZERO.load(Ordering::Acquire),
+            "StringValue::drop must zeroize protected buffer bytes before dealloc"
+        );
+
+        let unprotected = StringValue {
+            protected: false,
+            value: Some("synthetic-public-value".to_owned()),
+        };
+        let (ptr, len) = {
+            let inner = unprotected.value.as_ref().unwrap();
+            (inner.as_ptr() as usize, inner.len())
+        };
+        WATCH_SAW_DEALLOC.store(false, Ordering::Release);
+        WATCH_ALL_ZERO.store(true, Ordering::Release);
+        WATCH_LEN.store(len, Ordering::Release);
+        WATCH_PTR.store(ptr, Ordering::Release);
+        drop(unprotected);
+        assert!(
+            WATCH_SAW_DEALLOC.load(Ordering::Acquire),
+            "expected unprotected StringValue buffer deallocation"
+        );
+        assert!(
+            !WATCH_ALL_ZERO.load(Ordering::Acquire),
+            "StringValue::drop must not zeroize unprotected buffer bytes"
+        );
     }
 }

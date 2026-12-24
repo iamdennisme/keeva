@@ -31,6 +31,7 @@ pub fn join_tags(tags: &[String]) -> Option<String> {
     }
 }
 
+#[allow(clippy::unwrap_used)]
 #[cfg(test)]
 mod tests {
     use super::*;

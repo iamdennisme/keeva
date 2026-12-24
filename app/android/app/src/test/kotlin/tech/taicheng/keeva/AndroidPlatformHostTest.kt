@@ -11,6 +11,11 @@ import io.flutter.plugin.common.StandardMethodCodec
 import java.lang.reflect.Modifier
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -315,8 +320,10 @@ class AndroidPlatformHostTest {
         assertEquals(6, AndroidPlatformHost.OP_ERR_UNSUPPORTED)
         assertEquals(7, AndroidPlatformHost.OP_ERR_IO)
         assertEquals(8, AndroidPlatformHost.OP_ERR_OUTCOME_UNCERTAIN)
+        assertEquals(9, AndroidPlatformHost.OP_ERR_UNEXPECTED)
         assertEquals(10, AndroidPlatformHost.OP_ERR_CANCELLED)
         assertEquals(11, AndroidPlatformHost.OP_ERR_UNAVAILABLE)
+        assertEquals(12, AndroidPlatformHost.OP_ERR_FAILED)
         assertEquals(13, AndroidPlatformHost.OP_ERR_EMPTY)
 
         assertEquals(0, AndroidPlatformHost.eventCodeForName("screenLocked"))
@@ -451,12 +458,12 @@ class AndroidPlatformHostTest {
         val put = harness.dispatch(
             1,
             "keychainPut",
-            """{"account":"acct-1","policy":"biometryCurrentSet","prompt":"Enroll"}""",
+            """{"account":"acct-1","policy":"biometricProtected","prompt":"Enroll"}""",
             putBytes,
         )
         assertEquals(AndroidPlatformHost.OP_OK, put.status)
         assertTrue(putBytes.all { it == 0.toByte() })
-        assertEquals(listOf(Triple("acct-1", "biometryCurrentSet", "Enroll")), fakeStore.puts)
+        assertEquals(listOf(Triple("acct-1", "biometricProtected", "Enroll")), fakeStore.puts)
 
         val get = harness.dispatch(2, "keychainGet", """{"account":"acct-1","interactive":false,"prompt":""}""")
         assertEquals(AndroidPlatformHost.OP_OK, get.status)
@@ -513,6 +520,16 @@ class AndroidPlatformHostTest {
         assertEquals(AndroidPlatformHost.OP_OK, harness.completions.last().status)
         assertEquals("keeva://cb?code=1", harness.completions.last().payload?.decodeToString())
 
+        val emptyCapHarness = TestHarness(
+            storePort = object : FakeSecureStorePort() {
+                override fun biometricCapability(callback: (Result<String>) -> Unit) =
+                    callback(Result.success(""))
+            },
+        )
+        val emptyBio = emptyCapHarness.dispatch(13, "biometricCapability")
+        assertEquals(AndroidPlatformHost.OP_OK, emptyBio.status)
+        assertEquals("", emptyBio.payload?.decodeToString())
+
         val unknown = harness.dispatch(15, "localIpcListen", "{}")
         assertEquals(AndroidPlatformHost.OP_ERR_UNSUPPORTED, unknown.status)
     }
@@ -533,7 +550,7 @@ class AndroidPlatformHostTest {
             harness.dispatch(
                 6,
                 "keychainPut",
-                """{"account":"a","policy":"biometryCurrentSet","prompt":"Enroll"}""",
+                """{"account":"a","policy":"biometricProtected","prompt":"Enroll"}""",
                 bioPutBytes,
             ).status,
         )
@@ -716,5 +733,213 @@ class AndroidPlatformHostTest {
             fillChannel.setMethodCallHandler(null)
         }
         assertNull(activeHandlers[SystemFillBridgeHandler.CHANNEL])
+    }
+
+    @Test
+    fun dispatchOpenUrlRejectsUnsafeSchemesBeforeCallingPort() {
+        val openedUrls = mutableListOf<String>()
+        val mainPosterCalls = AtomicInteger(0)
+        val permissiveUrlPort = object : ExternalUrlPort {
+            override fun open(url: String): Boolean {
+                openedUrls += url
+                return true
+            }
+        }
+        val completions = mutableListOf<RecordedCompletion>()
+        val host = AndroidPlatformHost(
+            supportDirectoryProvider = { "/tmp" },
+            filePort = FakeFilePort(),
+            secureStorePort = FakeSecureStorePort(),
+            clipboardPort = FakeClipboardPort(),
+            externalUrlPort = permissiveUrlPort,
+            imageCapturePort = FakeImageCapturePort(),
+            webAuthProvider = { null },
+            hasActiveActivity = { true },
+            hasMediaActivity = { true },
+            mainPoster = { runnable ->
+                mainPosterCalls.incrementAndGet()
+                runnable.run()
+            },
+            opCompleter = { opId, status, payload, sysDomain, sysCode ->
+                completions += RecordedCompletion(opId, status, payload?.copyOf(), sysDomain, sysCode)
+            },
+            eventReporter = {},
+            wakeReporter = {},
+        )
+
+        val rejected = listOf(
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "content://com.example.provider/item/1",
+            "intent://scan/#Intent;scheme=zxing;end",
+            "https://",
+            "https:///missing-host",
+            "https://example.invalid/\u0000",
+            "https://example.invalid\n",
+            "   ",
+        )
+        rejected.forEachIndexed { index, url ->
+            host.dispatchOp(index.toLong() + 1L, "openURL", url, null)
+            assertEquals(AndroidPlatformHost.OP_OK, completions.last().status)
+            assertArrayEquals("Expected rejected: $url", byteArrayOf(0), completions.last().payload)
+        }
+        assertTrue(openedUrls.isEmpty())
+        assertEquals(0, mainPosterCalls.get())
+
+        val allowed = listOf(
+            "http://example.invalid/a",
+            "https://example.invalid/b?x=1",
+        )
+        allowed.forEachIndexed { index, url ->
+            host.dispatchOp(100L + index, "openURL", url, null)
+            assertEquals(AndroidPlatformHost.OP_OK, completions.last().status)
+            assertArrayEquals("Expected allowed: $url", byteArrayOf(1), completions.last().payload)
+        }
+        assertEquals(allowed, openedUrls)
+        assertEquals(allowed.size, mainPosterCalls.get())
+    }
+
+    @Test
+    fun dispatchReadFileEncodesAndZeroizes20MiBPayloadOnSafWorkerThread() {
+        val callerThread = Thread.currentThread().name
+        val worker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-host-saf-worker")
+        }
+        val sizeBytes = 20 * 1024 * 1024
+        val rawBuffer = ByteArray(sizeBytes) { i -> ((i * 17 + 3) and 0xFF).toByte() }
+        val expectedHead = rawBuffer.copyOfRange(0, 16)
+        val expectedTail = rawBuffer.copyOfRange(sizeBytes - 16, sizeBytes)
+        val uri = "content://com.android.externalstorage.documents/document/primary%3Avault20m.kdbx"
+        val mainPosterCalls = AtomicInteger(0)
+        val completerThread = AtomicReference<String?>()
+        val observedStatus = AtomicInteger(-1)
+        val encodedRef = AtomicReference<ByteArray?>()
+        val metaLenRef = AtomicInteger(-1)
+        val totalLenRef = AtomicInteger(-1)
+        val headOk = AtomicReference(false)
+        val tailOk = AtomicReference(false)
+        val done = CountDownLatch(1)
+
+        val transport = object : SafTransport {
+            override fun isValidContentUri(reference: String): Boolean = reference == uri
+            override fun takePersistablePermission(uriString: String, requestWrite: Boolean): Boolean? = true
+            override fun releasePersistablePermission(uriString: String) = Unit
+            override fun queryMeta(uriString: String): SafDocumentMeta = SafDocumentMeta("vault20m.kdbx", true, sizeBytes.toLong())
+            override fun ensureZeroByteTarget(uriString: String) = Unit
+            override fun readBounded(uriString: String, maxBytes: Long): Map<String, Any?> = mapOf(
+                "bytes" to rawBuffer,
+                "identity" to mapOf("scope" to "com.android.externalstorage.documents", "value" to "primary:vault20m.kdbx:2:9"),
+                "writable" to false,
+            )
+            override fun openNewWriteHandle(uriString: String): SafWriteHandle = error("unused")
+            override fun openReplaceHandle(uriString: String): SafWriteHandle = error("unused")
+            override fun readIdentityAndMeta(uriString: String): Pair<FileIdentityValue?, SafDocumentMeta> = error("unused")
+            override fun deleteIfEmpty(uriString: String) = Unit
+        }
+
+        val safService = SafFileService(
+            transport = transport,
+            executor = worker,
+            mainPoster = { _ -> mainPosterCalls.incrementAndGet() },
+            pickerGateway = SafPickerGateway { _, onResult -> onResult(null) },
+        )
+        val host = AndroidPlatformHost(
+            supportDirectoryProvider = { "/tmp" },
+            filePort = safService,
+            secureStorePort = FakeSecureStorePort(),
+            clipboardPort = FakeClipboardPort(),
+            externalUrlPort = FakeExternalUrlPort(),
+            imageCapturePort = FakeImageCapturePort(),
+            webAuthProvider = { null },
+            hasActiveActivity = { false },
+            hasMediaActivity = { false },
+            mainPoster = { _ -> mainPosterCalls.incrementAndGet() },
+            opCompleter = { _, status, payload, _, _ ->
+                completerThread.set(Thread.currentThread().name)
+                observedStatus.set(status)
+                if (payload != null) {
+                    encodedRef.set(payload)
+                    val metaLen = ByteBuffer.wrap(payload, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                    metaLenRef.set(metaLen)
+                    totalLenRef.set(payload.size)
+                    headOk.set(payload.copyOfRange(4 + metaLen, 4 + metaLen + 16).contentEquals(expectedHead))
+                    tailOk.set(payload.copyOfRange(payload.size - 16, payload.size).contentEquals(expectedTail))
+                }
+                done.countDown()
+            },
+            eventReporter = {},
+            wakeReporter = {},
+        )
+        try {
+            host.dispatchOp(99L, "readFile", """{"reference":"$uri","maxBytes":$sizeBytes}""", null)
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            // Wait briefly for `finally { payload?.fill(0) }` to run after countDown().
+            val encoded = requireNotNull(encodedRef.get())
+            val wipeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (encoded.any { it != 0.toByte() } && System.nanoTime() < wipeDeadline) {
+                Thread.yield()
+            }
+            assertEquals(AndroidPlatformHost.OP_OK, observedStatus.get())
+            assertEquals("test-host-saf-worker", completerThread.get())
+            assertTrue(completerThread.get() != callerThread)
+            assertEquals(0, mainPosterCalls.get())
+            assertEquals(sizeBytes, totalLenRef.get() - 4 - metaLenRef.get())
+            assertTrue(headOk.get())
+            assertTrue(tailOk.get())
+            assertTrue("source buffer must be zeroized", rawBuffer.all { it == 0.toByte() })
+            assertTrue("encoded payload must be zeroized after completion", encoded.all { it == 0.toByte() })
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun runtimeBootstrapDefersInitOffCallerThreadAndDrainsPendingSignals() {
+        val bootstrap = AndroidPlatformHost.Companion.RuntimeBootstrap()
+        val initEntered = CountDownLatch(1)
+        val allowInitFinish = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "test-init-worker") }
+        val log = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val initThreadName = AtomicReference<String?>()
+        try {
+            bootstrap.start(
+                schedule = { task -> worker.execute(task) },
+                initRuntime = {
+                    initThreadName.set(Thread.currentThread().name)
+                    initEntered.countDown()
+                    assertTrue(allowInitFinish.await(5, TimeUnit.SECONDS))
+                    log += "init"
+                    true
+                },
+                onSetLocale = { loc -> log += "locale:$loc" },
+                onReportEvent = { code -> log += "event:$code" },
+                onWake = { log += "wake" },
+            )
+            assertTrue(initEntered.await(5, TimeUnit.SECONDS))
+            assertFalse(bootstrap.isInitialized)
+
+            bootstrap.setLocale("en-US") { log += "locale:$it" }
+            bootstrap.setLocale("zh-Hans") { log += "locale:$it" }
+            bootstrap.reportEvent(AndroidPlatformHost.EVENT_SCREEN_LOCKED) { log += "event:$it" }
+            bootstrap.wakeNow { log += "wake" }
+            assertTrue("Pending signals must not invoke native before init completes", log.isEmpty())
+
+            allowInitFinish.countDown()
+            val shutdownLog = mutableListOf<String>()
+            bootstrap.shutdown { shutdownLog += "shutdown" }
+            assertEquals("test-init-worker", initThreadName.get())
+            assertEquals(listOf("init", "locale:zh-Hans", "event:0", "wake"), log)
+            assertEquals(listOf("shutdown"), shutdownLog)
+
+            // Post-shutdown calls are ignored.
+            bootstrap.setLocale("fr") { log += "locale:$it" }
+            bootstrap.reportEvent(1) { log += "event:$it" }
+            bootstrap.wakeNow { log += "wake" }
+            assertEquals(4, log.size)
+        } finally {
+            allowInitFinish.countDown()
+            worker.shutdownNow()
+        }
     }
 }

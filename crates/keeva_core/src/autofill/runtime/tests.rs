@@ -444,11 +444,12 @@ fn unlock_resumes_query_copy_waits_for_receipt_and_lock_cancels_pending_release(
     platform.add_file("/syn/runtime.kdbx", &bytes, true);
     platform.set_next_open(Some("/syn/runtime.kdbx"));
     let mut host = Host::load(Identity::generate().unwrap().encode());
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     drive(
         &host.core,
         &mut platform,
-        host.core.start(dir.path().into()),
+        host.core
+            .start(Arc::new(keeva_platform::MemoryAppStorage::new())),
         host.now,
     );
     drive(
@@ -710,11 +711,12 @@ fn monotonic_clock_expires_unpaired_link_and_pending_grants_without_wall_advance
     platform.set_next_open(Some("/syn/runtime-mono.kdbx"));
     let mut host = Host::load_with_clock(Identity::generate().unwrap().encode(), clock.clone());
     host.now = 10_000;
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     drive(
         &host.core,
         &mut platform,
-        host.core.start(dir.path().into()),
+        host.core
+            .start(Arc::new(keeva_platform::MemoryAppStorage::new())),
         host.now,
     );
     drive(

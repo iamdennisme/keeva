@@ -365,7 +365,11 @@ void main() {
   }
 
   testWidgets('工作区与弹窗真实宿主集成截图（仅合成 fixture）', (t) async {
-    if (!captureShotsEnabled) return;
+    expect(
+      captureShotsEnabled,
+      isTrue,
+      reason: 'Run screenshot capture explicitly with --dart-define=CAPTURE_SHOTS=true.',
+    );
 
     final api = _WalkthroughFixture();
     RustLib.initMock(api: api);

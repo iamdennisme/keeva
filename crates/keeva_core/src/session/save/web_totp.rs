@@ -59,17 +59,8 @@ impl WebTotpBindOperation {
     pub(super) fn apply(&self, database: &mut Database) -> Result<(), WriteError> {
         match &self.target {
             WebTotpTarget::Existing { entry_id } => {
-                let entry = database.entry(*entry_id).ok_or(WriteError::Edit)?;
-                let growth = entry
-                    .field_edit_allocation_charge(self.otp.len(), 1)
-                    .ok_or(WriteError::ResourceLimit)?;
-                if database
-                    .heap_allocation_charge()
-                    .and_then(|bytes| bytes.checked_add(growth))
-                    .is_none_or(|bytes| bytes > crate::kdbx::MAX_PARSE_BYTES)
-                {
-                    return Err(WriteError::ResourceLimit);
-                }
+                crate::kdbx::check_database_limits(database)
+                    .map_err(|_| WriteError::ResourceLimit)?;
                 let limits = HistoryLimits::read(database)?;
                 let mut entry = database.entry_mut(*entry_id).ok_or(WriteError::Edit)?;
                 let history = entry.history.take();
@@ -78,7 +69,8 @@ impl WebTotpBindOperation {
                 entry.history.get_or_insert_default().append_entry(previous);
                 entry.set_protected(totp::FIELD, self.otp.as_str());
                 entry.times.last_modification = Some(Times::now());
-                limits.trim(database, *entry_id)
+                limits.trim(database, *entry_id)?;
+                crate::kdbx::check_database_limits(database).map_err(|_| WriteError::ResourceLimit)
             }
             WebTotpTarget::NewLogin {
                 entry_id,
@@ -187,7 +179,7 @@ mod tests {
         let bytes = crate::session::tests::fixture();
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -355,7 +347,7 @@ mod tests {
         let bytes = crate::session::tests::fixture();
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -481,7 +473,7 @@ mod tests {
         .unwrap();
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),

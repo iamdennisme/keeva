@@ -97,8 +97,14 @@ impl Core {
             let session_name = open.workspace.clone();
             let block = write_block_reason(s, open);
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
-            s.passkey_session
-                .prepare_create(request, vault, &session_name, block, now_ms)
+            s.passkey_session.prepare_create_with_cache(
+                request,
+                vault,
+                &session_name,
+                block,
+                now_ms,
+                s.system_fill.cache_mut(),
+            )
         })
     }
 

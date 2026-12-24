@@ -1,11 +1,12 @@
 import { decodeBase64, encodeBase64Url } from './crypto/codec.mjs';
-import { CHUNK_BYTES, MAX_CAPTURE_BYTES, MAX_CHUNKS, MAX_EDGE_PX } from './protocol.mjs';
+import { ensureProtocolConfig, protocolConfig } from './protocol.mjs';
 
 function failure(code) {
   return Object.assign(new Error(code), {code});
 }
 
 export function encodeChunk(bytes) {
+  const { CHUNK_BYTES } = protocolConfig();
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > CHUNK_BYTES) {
     throw failure('invalidUpload');
   }
@@ -13,16 +14,17 @@ export function encodeChunk(bytes) {
 }
 
 const PNG_DATA_PREFIX = 'data:image/png;base64,';
-const MAX_BASE64_PNG_CHARS = Math.ceil(MAX_CAPTURE_BYTES * 4 / 3) + 4;
 
 export async function captureElementPng(dataUrl) {
+  const { CHUNK_BYTES, MAX_CAPTURE_BYTES, MAX_CHUNKS, MAX_EDGE_PX } = await ensureProtocolConfig();
+  const maxBase64PngChars = Math.ceil(MAX_CAPTURE_BYTES * 4 / 3) + 4;
   let raw, bitmap, canvas, output;
   try {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_DATA_PREFIX)) {
       throw failure('invalidImage');
     }
     const payload = dataUrl.slice(PNG_DATA_PREFIX.length);
-    if (payload.length > MAX_BASE64_PNG_CHARS) {
+    if (payload.length > maxBase64PngChars) {
       throw failure('tooLarge');
     }
     try {

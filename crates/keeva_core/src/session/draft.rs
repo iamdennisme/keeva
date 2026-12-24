@@ -380,7 +380,8 @@ struct Accepted {
 
 #[derive(Clone, Serialize)]
 struct Payload {
-    initial_form: [u8; 32],
+    #[serde(skip)]
+    initial: Snapshot,
     form: Form,
     totp: TotpEdit,
     passkey: PasskeyEdit,
@@ -396,8 +397,14 @@ impl Payload {
         let totp = TotpEdit::Unchanged;
         let passkey = PasskeyEdit::Unchanged;
         let pair_bytes = pair_len(&form, &totp, &passkey)?;
+        let initial = Snapshot {
+            form: Shared::new(form.clone()),
+            totp: Shared::new(totp.clone()),
+            passkey: Shared::new(passkey.clone()),
+            pair_bytes,
+        };
         Ok(Self {
-            initial_form: form.fingerprint(&totp, &passkey)?,
+            initial,
             form,
             totp,
             passkey,
@@ -405,6 +412,12 @@ impl Payload {
             accepted: None,
             pair_bytes,
         })
+    }
+
+    fn is_dirty(&self) -> bool {
+        self.form != *self.initial.form
+            || self.totp != *self.initial.totp
+            || self.passkey != *self.initial.passkey
     }
 
     fn view(&self, binding: &Binding, session: &str, include_last_added: bool) -> View {
@@ -852,7 +865,18 @@ impl Store {
         }
     }
 
-    fn start(unlocked: &mut Unlocked, target: Target) -> Result<View, Error> {
+    #[allow(clippy::type_complexity)]
+    fn start(
+        unlocked: &mut Unlocked,
+        target: Target,
+    ) -> Result<
+        (
+            View,
+            Option<attachment_picker::PendingPicker>,
+            Option<totp_setup::PendingTotpSetup>,
+        ),
+        Error,
+    > {
         let auth = unlocked.draft_auth.as_ref().ok_or(Error::Unavailable)?;
         if unlocked.drafts.has_draft() {
             return Err(Error::AlreadyOpen);
@@ -895,9 +919,10 @@ impl Store {
             dirty: false,
         };
         let view = payload.view(&binding, &unlocked.workspace, false);
-        unlocked.totp_setup = None;
+        let revoked_picker = unlocked.draft_picker.take();
+        let revoked_totp = unlocked.totp_setup.take();
         unlocked.drafts.record = Some(Record { binding, payload });
-        Ok(view)
+        Ok((view, revoked_picker, revoked_totp))
     }
 
     fn resume(&self, unlocked: &Unlocked) -> Result<Option<View>, Error> {
@@ -1008,8 +1033,7 @@ impl Store {
         let version = record.binding.version.checked_add(1).ok_or(Error::Limit)?;
         let binding = Binding {
             version,
-            dirty: payload.form.fingerprint(&payload.totp, &payload.passkey)?
-                != payload.initial_form,
+            dirty: payload.is_dirty(),
             ..record.binding.clone()
         };
         loop {
@@ -1101,7 +1125,15 @@ impl Core {
     pub fn begin_draft(&self, session: &str, target: Target) -> Result<View, Error> {
         self.with(|s| {
             s.ensure_draft_idle(session)?;
-            Store::start(authorized_mut(s.unlocked.as_mut(), session)?, target)
+            let (view, revoked_picker, revoked_totp) =
+                Store::start(authorized_mut(s.unlocked.as_mut(), session)?, target)?;
+            if let Some(picker) = revoked_picker {
+                s.revoke_draft_picker(picker);
+            }
+            if let Some(setup) = revoked_totp {
+                s.revoke_totp_setup(setup);
+            }
+            Ok(view)
         })
     }
 
@@ -1143,23 +1175,28 @@ impl Core {
     pub fn discard_draft(&self, session: &str, revision: &Revision) -> Result<(), Error> {
         self.with(|s| {
             s.ensure_draft_idle(session)?;
-            let cleared_totp = {
+            let (cleared_picker, cleared_totp) = {
                 let unlocked = authorized_mut(s.unlocked.as_mut(), session)?;
                 let auth = unlocked.draft_auth.as_ref().ok_or(Error::Unavailable)?;
                 unlocked.drafts.discard(session, auth, revision)?;
+                let cleared_picker = unlocked.draft_picker.take();
                 let holds_read = unlocked
                     .totp_setup
                     .as_ref()
                     .is_some_and(totp_setup::PendingTotpSetup::has_reading_reference);
-                if !holds_read {
+                let cleared_totp = if !holds_read {
                     unlocked
                         .totp_setup
                         .take()
                         .and_then(|setup| setup.receipt_token())
                 } else {
                     None
-                }
+                };
+                (cleared_picker, cleared_totp)
             };
+            if let Some(picker) = cleared_picker {
+                s.revoke_draft_picker(picker);
+            }
             if let Some(token) = cleared_totp {
                 s.tokens.remove(token);
             }

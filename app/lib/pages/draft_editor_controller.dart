@@ -87,36 +87,15 @@ class DraftEditorController extends ChangeNotifier {
 
   GlobalKey? existingIdentityForField(String name) => _identities[name];
 
-  DraftOrderedFieldView? get titleField =>
-      _draft.orderedFields
-          .where(
-            (field) => field.role == FieldRoleView.title && !field.isRemoved,
-          )
-          .firstOrNull ??
-      _draft.fields
-          .where((field) => field.role == FieldRoleView.title)
-          .map(
-            (field) => DraftOrderedFieldView(
-              name: field.name,
-              role: field.role,
-              isRemoved: false,
-              value: field.value,
-              isProtected: field.isProtected,
-              isSecret: field.isSecret,
-              fixedName: field.fixedName,
-              templateFieldKind: field.templateFieldKind,
-            ),
-          )
-          .firstOrNull;
+  DraftOrderedFieldView? get titleField => _draft.orderedFields
+      .where((field) => field.role == FieldRoleView.title && !field.isRemoved)
+      .firstOrNull;
 
   String get _titleFieldName => titleField?.name ?? 'Title';
 
   String currentGroupName({String? entryGroupId, String? entryGroupName}) {
     final cached = _nonEmpty(_groupNames[_draft.groupId]);
     if (cached != null) return cached;
-    refreshGroupNames(notify: false);
-    final loaded = _nonEmpty(_groupNames[_draft.groupId]);
-    if (loaded != null) return loaded;
     if (entryGroupId == _draft.groupId) {
       final entryName = _nonEmpty(entryGroupName);
       if (entryName != null) return entryName;
@@ -202,6 +181,9 @@ class DraftEditorController extends ChangeNotifier {
 
   void _accept(DraftView reply) {
     _draft = reply;
+    if (_nonEmpty(_groupNames[reply.groupId]) == null) {
+      refreshGroupNames(notify: false);
+    }
     final activeNames = reply.orderedFields
         .where((field) => !field.isRemoved)
         .map((field) => field.name)

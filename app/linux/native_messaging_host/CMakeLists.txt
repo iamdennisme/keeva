@@ -3,8 +3,6 @@ project(KeevaNativeMessagingHost LANGUAGES CXX)
 
 add_executable(KeevaNativeMessagingHost
   "main.cc"
-  "local_ipc_transport.cc"
-  "../runner/utils.cc"
 )
 
 if(COMMAND apply_standard_settings)
@@ -14,5 +12,18 @@ else()
   target_compile_options(KeevaNativeMessagingHost PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter)
 endif()
 
-target_include_directories(KeevaNativeMessagingHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../runner")
-target_link_libraries(KeevaNativeMessagingHost PRIVATE pthread)
+if(NOT DEFINED KEEVA_NATIVE_HOST_LIB OR "${KEEVA_NATIVE_HOST_LIB}" STREQUAL "")
+  get_filename_component(_KEEVA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+  if("${FLUTTER_TARGET_PLATFORM}" STREQUAL "linux-arm64")
+    set(_KEEVA_NH_TARGET "aarch64-unknown-linux-gnu")
+  else()
+    set(_KEEVA_NH_TARGET "x86_64-unknown-linux-gnu")
+  endif()
+  set(KEEVA_NATIVE_HOST_LIB "${_KEEVA_ROOT}/target/${_KEEVA_NH_TARGET}/release/libkeeva_native_host.a")
+endif()
+
+target_link_libraries(KeevaNativeMessagingHost PRIVATE
+  "${KEEVA_NATIVE_HOST_LIB}"
+  dl
+  pthread
+)

@@ -56,16 +56,21 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
 
         let entry_type = *data.get(pos).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
 
+        let len_start = pos.checked_add(1).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
+        let len_end = pos.checked_add(3).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
         let entry_length = data
-            .get((pos + 1)..(pos + 3))
+            .get(len_start..len_end)
             .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
-        let entry_length: usize = LittleEndian::read_u16(entry_length) as usize;
+        let entry_length = usize::from(LittleEndian::read_u16(entry_length));
 
+        let entry_end = len_end
+            .checked_add(entry_length)
+            .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
         let entry_buffer = data
-            .get((pos + 3)..(pos + 3 + entry_length))
+            .get(len_end..entry_end)
             .ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
 
-        pos += 3 + entry_length;
+        pos = entry_end;
 
         match entry_type {
             // END - finished parsing header
@@ -270,36 +275,22 @@ pub(crate) fn decrypt_kdbx3(
         // )
 
         // let block_id = LittleEndian::read_u32(&payload[pos..(pos + 4)]);
-        let block_hash = payload
-            .get((pos + 4)..(pos + 36))
-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
-
-        let block_size = payload
-            .get((pos + 36)..(pos + 40))
-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
-        let block_size = LittleEndian::read_u32(block_size) as usize;
-
-        // A block with size 0 means we have hit EOF
-        if block_size == 0 {
+        let Some(block) = parse_payload_block(&payload, pos)? else {
             break;
-        }
-
-        let block_buffer_compressed = payload
-            .get((pos + 40)..(pos + 40 + block_size))
-            .ok_or(DatabaseOpenError::UnexpectedEof)?;
+        };
 
         // Test block hash
-        let block_hash_check = calculate_sha256(&[block_buffer_compressed]);
-        if block_hash != block_hash_check.as_slice() {
+        let block_hash_check = calculate_sha256(&[block.data]);
+        if block.hash != block_hash_check.as_slice() {
             return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
                 Kdbx3OpenError::BlockHashMismatch(block_index),
             )));
         }
 
         // Decompress block_buffer_compressed
-        buf.append(&mut block_buffer_compressed.to_vec());
+        buf.append(&mut block.data.to_vec());
 
-        pos += 40 + block_size;
+        pos = block.next_pos;
         block_index += 1;
     }
 
@@ -323,4 +314,56 @@ pub enum Kdbx3OpenError {
     /// Errors related to parsing the inner XML database of the KDBX3 file
     #[error(transparent)]
     Xml(#[from] crate::format::xml_db::ParseXmlError),
+}
+
+struct PayloadBlock<'a> {
+    hash: &'a [u8],
+    data: &'a [u8],
+    next_pos: usize,
+}
+
+fn parse_payload_block(payload: &[u8], pos: usize) -> Result<Option<PayloadBlock<'_>>, DatabaseOpenError> {
+    let hash_start = pos.checked_add(4).ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let hash_end = pos.checked_add(36).ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let size_end = pos.checked_add(40).ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let hash = payload
+        .get(hash_start..hash_end)
+        .ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let block_size = payload
+        .get(hash_end..size_end)
+        .ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let block_size = usize::try_from(LittleEndian::read_u32(block_size))
+        .map_err(|_| DatabaseOpenError::UnexpectedEof)?;
+
+    // A block with size 0 means we have hit EOF
+    if block_size == 0 {
+        return Ok(None);
+    }
+
+    let next_pos = size_end
+        .checked_add(block_size)
+        .ok_or(DatabaseOpenError::UnexpectedEof)?;
+    let data = payload
+        .get(size_end..next_pos)
+        .ok_or(DatabaseOpenError::UnexpectedEof)?;
+    Ok(Some(PayloadBlock { hash, data, next_pos }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_kdbx3_block_size_returns_unexpected_eof() {
+        let mut payload = [0_u8; 44];
+        payload[36..40].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(
+            parse_payload_block(&payload, 0),
+            Err(DatabaseOpenError::UnexpectedEof)
+        ));
+        assert!(matches!(
+            parse_payload_block(&payload, usize::MAX - 2),
+            Err(DatabaseOpenError::UnexpectedEof)
+        ));
+    }
 }

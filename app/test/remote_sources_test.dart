@@ -172,6 +172,9 @@ void main() {
       await fillWebdav(tester);
       api.addReply = () =>
           remoteEvents([EventView.connectionFailed(error: error)]);
+      api.resolveSubmitQueue.add(
+        remoteOutcome(error: RemoteSubmitErrorView.remote(error: error)),
+      );
       await tapRemote(tester, 'webdav-submit');
       final fields = tester
           .widgetList<KField>(find.byType(KField))
@@ -226,6 +229,21 @@ void main() {
     await fillWebdav(tester);
     final pending = Completer<CommandResultView>();
     api.addReply = () => pending.future;
+    api.resolveSubmitQueue.addAll([
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
+          error: RemoteErrorView.invalidUrl,
+        ),
+      ),
+      remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.browser(
+          connectionId: 'dav-added-synthetic',
+          browseFolder: '/',
+        ),
+        clearCredentials: true,
+        connectionsChanged: true,
+      ),
+    ]);
     await tester.ensureVisible(remoteKey('webdav-submit'));
     await tester.tap(remoteKey('webdav-submit'));
     await tester.pump();
@@ -369,6 +387,20 @@ void main() {
           error: RemoteErrorView.dropboxNotConfigured,
         ),
       ]);
+      api.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.dropboxNotConfigured,
+          ),
+        ),
+        remoteOutcome(cancelled: true),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dropbox-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+      ]);
       await tapRemote(tester, 'add-dropbox');
       expect(api.dropboxAuthRequests, 1);
       expect(api.connections, hasLength(2));
@@ -473,6 +505,18 @@ void main() {
       api.updateReply = () => remoteEvents([
         const EventView.connectionFailed(error: RemoteErrorView.authExpired),
       ]);
+      api.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.authExpired,
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.close(),
+          clearCredentials: true,
+          connectionsChanged: true,
+        ),
+      ]);
       await tapRemote(tester, 'webdav-submit');
       expect(api.updates, [
         (connectionId: 'dav-synthetic', username: 'synthetic-user'),
@@ -570,6 +614,41 @@ void main() {
     'remote browse failure never applies previous connection entries to new identity',
     (tester) async {
       await mountRemoteShell(tester, api);
+      api.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/团队',
+          ),
+        ),
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dropbox-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dropbox-synthetic',
+            browseFolder: '/团队',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.close(),
+          needsAccessRefresh: true,
+        ),
+      ]);
       await tapRemote(tester, 'open');
       await tapRemote(tester, 'connection-dav-synthetic');
       await tapRemote(tester, 'remote-entry-/团队');
@@ -608,6 +687,16 @@ void main() {
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);
     api.addReply = () => throw RemoteErrorView.networkUnavailable;
+    api.resolveSubmitQueue.add(
+      remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.browser(
+          connectionId: 'dav-added-synthetic',
+          browseFolder: '/',
+        ),
+        clearCredentials: true,
+        connectionsChanged: true,
+      ),
+    );
     await tapRemote(tester, 'webdav-submit');
     expect(api.additions, hasLength(1));
     expect(
@@ -730,6 +819,36 @@ void main() {
             error: RemoteErrorView.authExpired,
           ),
         ]);
+        api.resolveSubmitQueue.addAll([
+          remoteOutcome(
+            error: const RemoteSubmitErrorView.remote(
+              error: RemoteErrorView.authExpired,
+            ),
+          ),
+          if (connection.kind == ConnectionKindView.webDav) ...[
+            remoteOutcome(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: connection.id,
+                browseFolder: '/',
+              ),
+              clearCredentials: true,
+              connectionsChanged: true,
+            ),
+            remoteOutcome(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: connection.id,
+                browseFolder: '/',
+              ),
+            ),
+          ] else
+            remoteOutcome(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: connection.id,
+                browseFolder: '/',
+              ),
+              connectionsChanged: true,
+            ),
+        ]);
         await tapRemote(tester, 'connection-${connection.id}');
         expect(
           remoteKey('remote-retry'),
@@ -793,6 +912,28 @@ void main() {
           const EventView.connectionUpdated(id: 'dav-synthetic'),
         ]);
       };
+      api.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+          clearCredentials: true,
+          connectionsChanged: true,
+          needsAccessRefresh: true,
+        ),
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+          needsAccessRefresh: true,
+        ),
+        remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.networkUnavailable,
+          ),
+          needsAccessRefresh: true,
+        ),
+      ]);
       await tapRemote(tester, 'webdav-submit');
       expect(api.updates.single.connectionId, 'dav-synthetic');
       expect(
@@ -913,6 +1054,48 @@ void main() {
     'connection selection forwards its identity and navigates into root',
     (tester) async {
       await mountRemoteShell(tester, api);
+      api.resolveSubmitQueue.addAll([
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/团队',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/团队/凭据',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/团队',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/团队',
+          ),
+        ),
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.close(),
+          needsAccessRefresh: true,
+        ),
+      ]);
       await tapRemote(tester, 'open');
       expect(api.connectionReads, greaterThan(0));
       await tapRemote(tester, 'connection-dav-synthetic');
@@ -977,6 +1160,15 @@ void main() {
 
       final pending = Completer<CommandResultView>();
       api.dropboxReply = () => pending.future;
+      api.resolveSubmitQueue.add(
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dropbox-synthetic',
+            browseFolder: '/',
+          ),
+          connectionsChanged: true,
+        ),
+      );
       await tester.tap(remoteKey('add-dropbox'));
       await tester.pump();
       expect(api.dropboxAuthRequests, 1);
@@ -1114,6 +1306,16 @@ void main() {
       expect(remoteKey('remote-manager'), findsOneWidget);
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
+      api.resolveSubmitQueue.add(
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-added-synthetic',
+            browseFolder: '/',
+          ),
+          clearCredentials: true,
+          connectionsChanged: true,
+        ),
+      );
       await tapRemote(tester, 'webdav-submit');
       expect(api.additions, [
         (
@@ -1131,6 +1333,14 @@ void main() {
     'unified open with one connection keeps connection list so local file stays reachable',
     (tester) async {
       api.connections = [syntheticWebdav];
+      api.resolveSubmitQueue.add(
+        remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dav-synthetic',
+            browseFolder: '/',
+          ),
+        ),
+      );
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
       expect(remoteKey('remote-manager'), findsOneWidget);
@@ -1200,7 +1410,7 @@ void main() {
     final mounted = await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
     var notified = 0;
-    final sub = mounted.host.changes.listen((_) => notified++);
+    final sub = mounted.host.accessChanges.listen((_) => notified++);
     addTearDown(sub.cancel);
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);

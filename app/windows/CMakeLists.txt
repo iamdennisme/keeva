@@ -35,7 +35,6 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
-add_subdirectory("native_messaging_host")
 include(flutter/generated_plugins.cmake)
 
 get_filename_component(KEEVA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -67,6 +66,11 @@ if("${_KEEVA_DROPBOX_CLIENT_ID}" STREQUAL "YOUR_DROPBOX_APP_KEY_HERE")
   set(_KEEVA_DROPBOX_CLIENT_ID "")
 endif()
 
+if(NOT DEFINED KEEVA_NATIVE_HOST_LIB OR "${KEEVA_NATIVE_HOST_LIB}" STREQUAL "")
+  set(KEEVA_NATIVE_HOST_LIB "${KEEVA_ROOT}/target/${_KEEVA_RUST_TARGET}/release/keeva_native_host.lib")
+endif()
+add_subdirectory("native_messaging_host")
+
 if(NOT DEFINED KEEVA_FACADE_DLL OR "${KEEVA_FACADE_DLL}" STREQUAL "")
   set(KEEVA_FACADE_DLL "${KEEVA_ROOT}/target/${_KEEVA_RUST_TARGET}/release/keeva_facade.dll")
   separate_arguments(_KEEVA_CARGO_ARGS NATIVE_COMMAND "$ENV{KEEVA_CARGO_ARGS}")
@@ -76,11 +80,12 @@ if(NOT DEFINED KEEVA_FACADE_DLL OR "${KEEVA_FACADE_DLL}" STREQUAL "")
     set(_KEEVA_CARGO_ENV_CMD)
   endif()
   add_custom_target(keeva_facade_build
-    COMMAND ${_KEEVA_CARGO_ENV_CMD} cargo build ${_KEEVA_CARGO_ARGS} --locked -p keeva_facade
+    COMMAND ${_KEEVA_CARGO_ENV_CMD} cargo build ${_KEEVA_CARGO_ARGS} --locked -p keeva_facade -p keeva_native_host
       --target ${_KEEVA_RUST_TARGET} --release --target-dir "${KEEVA_ROOT}/target"
     WORKING_DIRECTORY "${KEEVA_ROOT}"
     VERBATIM)
   add_dependencies(flutter_assemble keeva_facade_build)
+  add_dependencies(KeevaNativeMessagingHost keeva_facade_build)
 endif()
 
 add_custom_target(keeva_facade_copy ALL

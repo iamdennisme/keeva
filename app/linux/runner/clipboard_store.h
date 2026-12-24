@@ -2,6 +2,8 @@
 #define RUNNER_CLIPBOARD_STORE_H_
 
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,9 +40,42 @@ class ClipboardOwnershipTracker {
   std::string text_;
 };
 
+struct ClipboardState {
+  std::mutex mutex;
+  ClipboardOwnershipTracker tracker;
+  bool alive = true;
+
+  void Detach();
+};
+
+struct ClipboardPayload {
+  std::shared_ptr<ClipboardState> state;
+  uint64_t generation = 0;
+
+  bool IsConcealed() const;
+  std::optional<std::string> ReadText() const;
+  void NotifyExternalClear() const;
+};
+
+struct CapturedClipboardImage {
+  std::vector<uint8_t> pixels;
+  int width = 0;
+  int height = 0;
+  int stride_bytes = 0;
+  bool has_alpha = false;
+
+  CapturedClipboardImage() = default;
+  ~CapturedClipboardImage();
+
+  CapturedClipboardImage(const CapturedClipboardImage&) = delete;
+  CapturedClipboardImage& operator=(const CapturedClipboardImage&) = delete;
+  CapturedClipboardImage(CapturedClipboardImage&&) noexcept = default;
+  CapturedClipboardImage& operator=(CapturedClipboardImage&&) noexcept = default;
+};
+
 class LinuxClipboardStore {
  public:
-  LinuxClipboardStore() = default;
+  LinuxClipboardStore();
   ~LinuxClipboardStore();
 
   LinuxClipboardStore(const LinuxClipboardStore&) = delete;
@@ -48,14 +83,20 @@ class LinuxClipboardStore {
 
   FileResult<std::string> WriteText(std::string text, bool concealed);
   ClipboardClearStatus ClearIfToken(std::string_view token);
+  FileResult<CapturedClipboardImage> CaptureImage(int64_t max_edge_px, int64_t max_bytes);
   FileResult<std::vector<uint8_t>> ReadImagePng(int64_t max_edge_px, int64_t max_bytes);
 
   void DetachCallbacks();
 
  private:
-  ClipboardOwnershipTracker tracker_;
-  bool detached_ = false;
+  std::shared_ptr<ClipboardState> state_;
 };
+
+FileResult<std::vector<uint8_t>> EncodeCapturedClipboardImage(
+    const CapturedClipboardImage& image,
+    bool grayscale,
+    int64_t max_edge_px,
+    int64_t max_bytes);
 
 FileResult<std::vector<uint8_t>> EncodeBoundedPng(
     const uint8_t* pixels,

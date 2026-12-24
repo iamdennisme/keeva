@@ -146,6 +146,7 @@ Widget buildWorkspaceBannerColumn({
 
 List<Widget> _buildReaderMediaLayers({
   required WorkspaceController controller,
+  required String session,
   required ReaderMediaRequest readerMedia,
   required EffectHost host,
   required bool compact,
@@ -157,7 +158,7 @@ List<Widget> _buildReaderMediaLayers({
     ReadHistoryRequest request => WorkspaceHistoryPanel(
       key: historyPanelKey,
       request: request,
-      session: controller.activeSession!,
+      session: session,
       compact: compact,
       host: host,
       onClose: onCloseReaderMedia,
@@ -166,12 +167,12 @@ List<Widget> _buildReaderMediaLayers({
     ),
     ReadAttachmentRequest request => WorkspaceAttachmentPreview(
       request: request,
-      session: controller.activeSession!,
+      session: session,
       onClose: onCloseReaderMedia,
       onExport: (ctx) => exportWorkspaceAttachment(
         ctx,
         host: host,
-        session: controller.activeSession!,
+        session: session,
         entryId: request.entryId,
         attachmentId: request.attachment.id,
       ),
@@ -209,6 +210,7 @@ List<Widget> _buildUndoBusyLayers(
 
 List<Widget> _buildGeneratorLayers({
   required WorkspaceController controller,
+  required String session,
   required EffectHost host,
   required bool compact,
   required GlobalKey<WorkspaceDraftEditorState> editorKey,
@@ -218,7 +220,7 @@ List<Widget> _buildGeneratorLayers({
     onDismiss: () => controller.closeGenerator(compact: compact),
   ),
   PasswordGeneratorPanel(
-    session: controller.activeSession!,
+    session: session,
     host: host,
     compact: compact,
     onClose: () => controller.closeGenerator(compact: compact),
@@ -244,6 +246,7 @@ Widget buildWorkspaceOverlayStack({
   required Widget scaffoldChild,
 }) {
   final blocked = controller.hasPanel || controller.undoBusy;
+  final session = controller.activeSession;
   final readerMedia = controller.readerMedia;
   final structure = controller.structureRequest;
   return Stack(
@@ -253,9 +256,10 @@ Widget buildWorkspaceOverlayStack({
         excluding: blocked,
         child: ExcludeSemantics(excluding: blocked, child: scaffoldChild),
       ),
-      if (readerMedia != null)
+      if (readerMedia != null && session != null)
         ..._buildReaderMediaLayers(
           controller: controller,
+          session: session,
           readerMedia: readerMedia,
           host: host,
           compact: compact,
@@ -263,7 +267,7 @@ Widget buildWorkspaceOverlayStack({
           onCloseReaderMedia: onCloseReaderMedia,
         ),
       if (controller.undoBusy) ..._buildUndoBusyLayers(ui, controller, compact),
-      if (structure != null) ...[
+      if (structure != null && session != null) ...[
         KModalScrim(
           dismissible: switch (structure.intent.kind) {
             StructureIntentKindView.remove ||
@@ -276,27 +280,28 @@ Widget buildWorkspaceOverlayStack({
         WorkspaceStructureTask(
           key: structureKey,
           request: structure,
-          session: controller.activeSession!,
+          session: session,
           compact: compact,
           host: host,
           onClose: controller.closeStructure,
           onSaved: controller.structureSaved,
         ),
       ],
-      if (controller.generatorOpen)
+      if (controller.generatorOpen && session != null)
         ..._buildGeneratorLayers(
           controller: controller,
+          session: session,
           host: host,
           compact: compact,
           editorKey: editorKey,
         ),
-      if (controller.totpSetupOpen && controller.activeSession != null) ...[
+      if (controller.totpSetupOpen && session != null) ...[
         KModalScrim(
           semanticsLabel: '关闭添加验证码',
           onDismiss: () => controller.closeTotpSetup(),
         ),
         TotpSetupDialog(
-          session: controller.activeSession!,
+          session: session,
           revision: null,
           host: host,
           hasTotp: false,

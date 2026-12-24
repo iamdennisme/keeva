@@ -630,7 +630,7 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         theme: keevaTheme(brightness: Brightness.light)
-            .copyWith(platform: TargetPlatform.iOS),
+            .copyWith(platform: TargetPlatform.android),
         home: Scaffold(
           body: UnlockPage(
             view: const AccessView(
@@ -767,7 +767,7 @@ void main() {
 
   for (final (platform, size) in [
     (TargetPlatform.macOS, const Size(800, 640)),
-    (TargetPlatform.iOS, const Size(320, 640)),
+    (TargetPlatform.android, const Size(320, 640)),
   ]) {
     testWidgets('密钥文件选择、更换和移除保留输入与控件位置（${platform.name}）', (t) async {
       t.view.physicalSize = size;

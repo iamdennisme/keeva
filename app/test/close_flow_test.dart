@@ -127,12 +127,12 @@ void main() {
     await t.pumpAndSettle();
     api.activeRequests.add('other-id');
     api.activeRequests.remove('other-id');
-    unawaited(host.notifyChanged());
+    unawaited(host.run(changed));
     await t.pumpAndSettle();
     expect(find.text('保存并退出'), findsOneWidget);
     expect(api.decisions, isEmpty);
     api.activeRequests.remove('close-id');
-    unawaited(host.notifyChanged());
+    unawaited(host.run(changed));
     await t.pumpAndSettle();
     expect(await pending, isFalse);
     expect(api.decisions, isEmpty);
@@ -144,6 +144,7 @@ void main() {
     api.save = CloseReplyView.startSave(
       result: commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [
           EventView.save(
             event: SaveEventView.saved(
@@ -199,6 +200,7 @@ void main() {
     pendingSave.complete(
       commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [EventView.closeSaveSettled(requestId: 'close-id')],
       ),
     );
@@ -232,6 +234,7 @@ void main() {
     pendingSave.complete(
       commandResult(
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: const [EventView.closeSaveSettled(requestId: 'close-id')],
       ),
     );

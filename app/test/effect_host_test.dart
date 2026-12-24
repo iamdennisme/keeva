@@ -102,12 +102,13 @@ void main() {
     var changes = 0;
     host.events.listen(events.add);
     host.intents.listen(intents.add);
-    host.changes.listen((_) => changes++);
+    host.accessChanges.listen((_) => changes++);
 
     updates.add(
       UiUpdateView(
         stateSeq: BigInt.from(10),
         changed: true,
+        domains: UiDomainView.values,
         events: const [EventView.unlocked()],
         intent: UiLaunchIntentView.openMain,
       ),
@@ -145,13 +146,14 @@ void main() {
       final events = <EventView>[];
       var changes = 0;
       host.events.listen(events.add);
-      host.changes.listen((_) => changes++);
+      host.accessChanges.listen((_) => changes++);
 
       // Command resolves first with seq 7, then push arrives with seq 7.
       final returned = await host.run(
         commandResult(
           stateSeq: BigInt.from(7),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.clipboardCleared()],
         ),
       );
@@ -159,6 +161,7 @@ void main() {
         UiUpdateView(
           stateSeq: BigInt.from(7),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.clipboardCleared()],
         ),
       );
@@ -173,6 +176,7 @@ void main() {
         UiUpdateView(
           stateSeq: BigInt.from(8),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.unlocked()],
         ),
       );
@@ -181,6 +185,7 @@ void main() {
         commandResult(
           stateSeq: BigInt.from(8),
           changed: true,
+          domains: const [UiDomainView.access],
           events: const [EventView.unlocked()],
         ),
       );
@@ -249,7 +254,11 @@ void main() {
     addTearDown(host.dispose);
 
     var events = 0;
-    host.changes.listen((_) => events++);
+    host.accessChanges.listen((_) => events++);
+    host.workspaceChanges.listen((_) => events++);
+    host.settingsChanges.listen((_) => events++);
+    host.autofillChanges.listen((_) => events++);
+    host.diagnosticsChanges.listen((_) => events++);
     await host.activity();
     now = BigInt.from(5500);
     await host.activity();
@@ -269,4 +278,83 @@ void main() {
     host.dispose();
     expect(detached, isFalse);
   });
+
+  test('isolates domain-scoped UiUpdateView notifications', () async {
+    final updates = StreamController<UiUpdateView>.broadcast();
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      await updates.close();
+      await platform.close();
+    });
+
+    final host = EffectHost(
+      platform,
+      attachUiFn: (_) => updates.stream,
+      takeUiBootstrapFn: (_) => UiBootstrapView(
+        stateSeq: BigInt.zero,
+        pendingNotices: const [],
+        isReattach: false,
+      ),
+      detachUiFn: (_) {},
+    );
+    addTearDown(host.dispose);
+
+    var accessCount = 0;
+    var workspaceCount = 0;
+    var settingsCount = 0;
+    var autofillCount = 0;
+    var diagnosticsCount = 0;
+    host.accessChanges.listen((_) => accessCount++);
+    host.workspaceChanges.listen((_) => workspaceCount++);
+    host.settingsChanges.listen((_) => settingsCount++);
+    host.autofillChanges.listen((_) => autofillCount++);
+    host.diagnosticsChanges.listen((_) => diagnosticsCount++);
+
+    updates.add(
+      UiUpdateView(
+        stateSeq: BigInt.from(20),
+        changed: true,
+        domains: const [UiDomainView.settings],
+        events: const [],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(settingsCount, 1);
+    expect(accessCount, 0);
+    expect(workspaceCount, 0);
+    expect(autofillCount, 0);
+    expect(diagnosticsCount, 0);
+  });
+
+  test(
+    'asserts when changed=true omits explicit UiDomainView targets',
+    () async {
+      final platform = _DropPlatform();
+      addTearDown(platform.close);
+      final host = EffectHost(
+        platform,
+        attachUiFn: (_) => const Stream.empty(),
+        takeUiBootstrapFn: (_) => UiBootstrapView(
+          stateSeq: BigInt.zero,
+          pendingNotices: const [],
+          isReattach: false,
+        ),
+        detachUiFn: (_) {},
+      );
+      addTearDown(host.dispose);
+
+      await expectLater(
+        host.run(
+          CommandResultView(
+            stateSeq: BigInt.from(99),
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    },
+  );
 }

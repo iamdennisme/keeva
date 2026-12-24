@@ -16,8 +16,8 @@ import 'workspace_save.dart';
 import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
 
-// These functions are ignored because they are not marked as `pub`: `dispatch_reply_wait`, `dispatch_reply`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `eq`, `fmt`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `dispatch_reply_wait`, `dispatch_reply`, `publish_domain`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
 /// Idempotent across engine destroy/recreate cycles.
@@ -36,16 +36,19 @@ void detachUi({required String windowId}) =>
 class CommandResultView {
   final BigInt stateSeq;
   final bool changed;
+  final List<UiDomainView> domains;
   final List<EventView> events;
 
   const CommandResultView({
     required this.stateSeq,
     required this.changed,
+    required this.domains,
     required this.events,
   });
 
   @override
-  int get hashCode => stateSeq.hashCode ^ changed.hashCode ^ events.hashCode;
+  int get hashCode =>
+      stateSeq.hashCode ^ changed.hashCode ^ domains.hashCode ^ events.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -54,6 +57,7 @@ class CommandResultView {
           runtimeType == other.runtimeType &&
           stateSeq == other.stateSeq &&
           changed == other.changed &&
+          domains == other.domains &&
           events == other.events;
 }
 
@@ -88,24 +92,32 @@ class UiBootstrapView {
           isReattach == other.isReattach;
 }
 
-enum UiLaunchIntentView { openMain, openGenerator }
+enum UiDomainView { access, workspace, settings, autofill, diagnostics }
+
+enum UiLaunchIntentView { openMain, openGenerator, openSettings }
 
 class UiUpdateView {
   final BigInt stateSeq;
   final bool changed;
+  final List<UiDomainView> domains;
   final List<EventView> events;
   final UiLaunchIntentView? intent;
 
   const UiUpdateView({
     required this.stateSeq,
     required this.changed,
+    required this.domains,
     required this.events,
     this.intent,
   });
 
   @override
   int get hashCode =>
-      stateSeq.hashCode ^ changed.hashCode ^ events.hashCode ^ intent.hashCode;
+      stateSeq.hashCode ^
+      changed.hashCode ^
+      domains.hashCode ^
+      events.hashCode ^
+      intent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -114,6 +126,7 @@ class UiUpdateView {
           runtimeType == other.runtimeType &&
           stateSeq == other.stateSeq &&
           changed == other.changed &&
+          domains == other.domains &&
           events == other.events &&
           intent == other.intent;
 }

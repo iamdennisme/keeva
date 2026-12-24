@@ -27,7 +27,7 @@ class RemoteSourcesController extends ChangeNotifier {
        _readBrowse = readBrowse ?? remoteBrowse {
     _connections = _readConnections();
     _access = _readAccess();
-    _changes = _host.changes.listen((_) => refresh());
+    _changes = _host.accessChanges.listen((_) => refresh());
     _initializeRoute();
   }
 
@@ -253,7 +253,7 @@ class RemoteSourcesController extends ChangeNotifier {
       if (_connection case final current?) {
         _connection = _findConnection(current.id) ?? current;
       }
-      unawaited(_host.notifyChanged());
+      refresh();
     }
     if (resolved.needsAccessRefresh) _access = _readAccess();
     if (resolved.cancelled) {
@@ -490,6 +490,7 @@ class RemoteSourcesController extends ChangeNotifier {
   Future<({bool deleted, RemoteErrorView? error})> deleteConnectionById(
     String id,
   ) async {
+    if (busy) return (deleted: false, error: null);
     try {
       final events = await _host.run(deleteConnection(connectionId: id));
       if (_disposed) return (deleted: false, error: null);

@@ -103,42 +103,55 @@ impl Core {
             .reason(Some(DiagnosticReason::SettingDropbox)),
         );
         let builtin = self.builtin_dropbox_app_key.as_deref();
-        let result = self
-            .stored_settings()
-            .ok_or(DropboxSupportError::Storage)
-            .and_then(|settings| {
-                settings.update_guarded(
-                    || self.state.lock().unwrap_or_else(|error| error.into_inner()),
-                    |next, state| Self::validate_custom_dropbox_key(app_key, builtin, next, state),
-                    |next, state| self.apply_custom_dropbox_key(builtin, next, state),
-                )
+        let _persist_guard = self.disk_persist_guard();
+        let result = (|| -> Result<Reply, DropboxSupportError> {
+            let settings = self.stored_settings().ok_or(DropboxSupportError::Storage)?;
+            let previous_effective = self.with(|state| {
+                if state.access.stopped {
+                    return Err(DropboxSupportError::Storage);
+                }
+                if app_key
+                    .is_some_and(|raw| raw.chars().any(char::is_control) || raw.trim().len() > 256)
+                {
+                    return Err(DropboxSupportError::InvalidAppKey);
+                }
+                let custom = app_key.map(str::trim).filter(|k| !k.is_empty());
+                let next_effective = custom.or(builtin);
+                if next_effective != state.connections.dropbox_app_key.as_deref()
+                    && state.has_unlocked_dropbox_vault()
+                {
+                    return Err(DropboxSupportError::ActiveDropboxVault);
+                }
+                Ok(state.connections.dropbox_app_key.clone())
+            })?;
+            let (previous_snapshot, next_snapshot) = settings.persist_candidate(|next| {
+                let custom = app_key.map(str::trim).filter(|k| !k.is_empty());
+                next.dropbox_app_key = custom.map(str::to_owned);
+                Ok(())
+            })?;
+            let next_effective = next_snapshot
+                .effective_dropbox_app_key(builtin)
+                .map(str::to_owned);
+            let effective_changed = next_effective != previous_effective;
+            let outcome = self.with(|state| {
+                if state.access.stopped {
+                    return Err(DropboxSupportError::Storage);
+                }
+                if effective_changed && state.has_unlocked_dropbox_vault() {
+                    return Err(DropboxSupportError::ActiveDropboxVault);
+                }
+                Ok(self.apply_custom_dropbox_key(builtin, &next_snapshot, state))
             });
+            match outcome {
+                Ok(reply) => Ok(reply),
+                Err(error) => {
+                    let _ = settings.restore_snapshot(previous_snapshot);
+                    Err(error)
+                }
+            }
+        })();
         self.record_dropbox_key_result(op_id, result.is_ok());
         result
-    }
-
-    fn validate_custom_dropbox_key(
-        app_key: Option<&str>,
-        builtin: Option<&str>,
-        next: &mut crate::SettingsSnapshot,
-        state: &mut State,
-    ) -> Result<(), crate::settings::DropboxSupportError> {
-        use crate::settings::DropboxSupportError;
-        if state.access.stopped {
-            return Err(DropboxSupportError::Storage);
-        }
-        if app_key.is_some_and(|raw| raw.chars().any(char::is_control) || raw.trim().len() > 256) {
-            return Err(DropboxSupportError::InvalidAppKey);
-        }
-        let custom = app_key.map(str::trim).filter(|k| !k.is_empty());
-        let next_effective = custom.or(builtin);
-        if next_effective != state.connections.dropbox_app_key.as_deref()
-            && state.has_unlocked_dropbox_vault()
-        {
-            return Err(DropboxSupportError::ActiveDropboxVault);
-        }
-        next.dropbox_app_key = custom.map(str::to_owned);
-        Ok(())
     }
 
     fn apply_custom_dropbox_key(

@@ -1,9 +1,4 @@
-import {
-  CONNECT_TIMEOUT_MS,
-  ENROLLMENT_TIMEOUT_MS,
-  EXTENSION_ORIGIN,
-  NATIVE_HOST,
-} from '../protocol.mjs';
+import { ensureProtocolConfig, protocolConfig } from '../protocol.mjs';
 import {EncryptedConnection} from './connection.mjs';
 import {loadIdentity, pinHost, resetIdentity} from './identity.mjs';
 import {openNoise} from './noise.mjs';
@@ -38,12 +33,14 @@ export class NativeChannel {
     };
     attempt.result = new Promise(resolve => { attempt.resolve = resolve; });
     this.#attempt = attempt;
-    this.#timeout(attempt, CONNECT_TIMEOUT_MS);
     this.#open(attempt).catch(() => this.#end(attempt, 'unavailable'));
     return attempt.result;
   }
 
   async #open(attempt) {
+    const { CONNECT_TIMEOUT_MS, EXTENSION_ORIGIN, NATIVE_HOST } = await ensureProtocolConfig();
+    if (this.#attempt !== attempt) return;
+    this.#timeout(attempt, CONNECT_TIMEOUT_MS);
     if (chrome.runtime.getURL('') !== EXTENSION_ORIGIN) throw new Error('Unexpected extension origin');
     await chrome.storage.local.setAccessLevel({accessLevel: 'TRUSTED_CONTEXTS'});
     if (this.#attempt !== attempt) return;
@@ -126,7 +123,7 @@ export class NativeChannel {
   #notify(attempt, state) {
     if (this.#attempt !== attempt) return;
     if (state.status === 'ready') clearTimeout(attempt.timer);
-    if (state.status === 'pairing' && state.pairingId) this.#timeout(attempt, ENROLLMENT_TIMEOUT_MS);
+    if (state.status === 'pairing' && state.pairingId) this.#timeout(attempt, protocolConfig().ENROLLMENT_TIMEOUT_MS);
     this.#publish(attempt, state);
   }
 

@@ -22,7 +22,7 @@ This directory is the maintained source for verifying user-facing behavior in Ke
 ## Proof and skip reporting
 
 - Capture both the action and the resulting state (2x PNGs plus sanitized logs and JSON proof manifest).
-- Redact `--dart-define=SYNTHETIC_VAULT_B64=...` and `--dart-define=COMPOUND_FIXTURE_B64=...` before writing logs.
+- Redact `--dart-define=SYNTHETIC_VAULT_B64=...` before writing logs.
 - Report honestly what `make test-ui` covers (real macOS host window boundary) versus what `make shots` / `flutter test` / `cargo test` cover (headless UI and Rust core state machines).
 - Never claim a skipped or unimplemented live-window path was verified via a headless screenshot.
 - Record unmet preconditions (for example, missing `keepassxc-cli` for `make test-interop`, or sandbox WindowServer denial for `make test-ui`) verbatim in the report.
@@ -43,3 +43,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Entry draft and structure](./entry-draft-and-structure.md) covers creating/editing entries from templates, attachments, group operations, move, recycle/restore, undo, and discard guards.
 - [Password generator and settings](./password-generator-and-settings.md) covers standalone/draft CSPRNG generation, appearance/security/autofill/diagnostics settings, and library credentials.
 - [Remote sources and offline cache](./remote-sources-and-offline-cache.md) covers unified local/remote picker, WebDAV connection form, Dropbox entry, directory browsing, re-authorization, and offline read-only cache.
+- [Passkey](./passkey.md) covers WebAuthn/passkey origin verification warnings, registration overwrite guards, save-before-complete gates, and `passkey_assert` candidate selection with confirmation.

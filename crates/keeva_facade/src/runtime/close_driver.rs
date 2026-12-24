@@ -7,9 +7,7 @@ use keeva_core::{CloseCoordinationKind, CloseCoordinationStep, CloseScope, Core}
 
 pub(crate) trait CloseHostCallbacks: Send + Sync {
     fn prompt_window_close(&self, request_id: &str, window_id: &str, scope: CloseScope);
-    fn hide_secondary_window(&self, window_id: &str);
-    fn restore_secondary_windows(&self, window_ids: &[String]);
-    fn complete_termination(&self, close_window_ids: &[String]);
+    fn complete_termination(&self);
 }
 
 #[derive(Default)]
@@ -18,9 +16,7 @@ pub(crate) struct NoopCloseHostCallbacks;
 
 impl CloseHostCallbacks for NoopCloseHostCallbacks {
     fn prompt_window_close(&self, _: &str, _: &str, _: CloseScope) {}
-    fn hide_secondary_window(&self, _: &str) {}
-    fn restore_secondary_windows(&self, _: &[String]) {}
-    fn complete_termination(&self, _: &[String]) {}
+    fn complete_termination(&self) {}
 }
 
 struct PendingTimeout {
@@ -45,11 +41,10 @@ impl CloseRuntimeDriver {
         core: &Core,
         callbacks: &dyn CloseHostCallbacks,
         kind: CloseCoordinationKind,
-        open_secondary_ids: Vec<String>,
         now_ms: u64,
         on_commit: impl FnOnce(),
     ) -> CloseCoordinationStep {
-        let step = core.begin_close_coordination(kind, open_secondary_ids);
+        let step = core.begin_close_coordination(kind);
         self.apply_step(core, callbacks, step.clone(), now_ms, on_commit);
         step
     }
@@ -129,45 +124,26 @@ impl CloseRuntimeDriver {
                 });
                 callbacks.prompt_window_close(&request_id, &window_id, scope);
             }
-            CloseCoordinationStep::HideAndPromptNext {
-                hide_window_id,
-                request_id,
-                next_window_id,
-                scope,
-                timeout_ms,
-            } => {
-                *self
-                    .active_timeout
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = Some(PendingTimeout {
-                    request_id: request_id.clone(),
-                    deadline_ms: now_ms.saturating_add(timeout_ms),
-                });
-                callbacks.hide_secondary_window(&hide_window_id);
-                callbacks.prompt_window_close(&request_id, &next_window_id, scope);
-            }
-            CloseCoordinationStep::CommitTerminate { close_window_ids } => {
+            CloseCoordinationStep::CommitTerminate => {
                 self.active_timeout
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
                 on_commit();
-                callbacks.complete_termination(&close_window_ids);
+                callbacks.complete_termination();
             }
-            CloseCoordinationStep::AbortTerminate { restore_window_ids } => {
+            CloseCoordinationStep::AbortTerminate => {
                 self.active_timeout
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
-                callbacks.restore_secondary_windows(&restore_window_ids);
             }
             CloseCoordinationStep::StartQueuedTermination => {
                 self.active_timeout
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
-                let next =
-                    core.begin_close_coordination(CloseCoordinationKind::Termination, vec![]);
+                let next = core.begin_close_coordination(CloseCoordinationKind::Termination);
                 self.apply_step(core, callbacks, next, now_ms, on_commit);
             }
             CloseCoordinationStep::NoOp => {}

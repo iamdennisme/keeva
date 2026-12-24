@@ -197,8 +197,6 @@ unsafe extern "C" fn cb_prompt_window_close(
         .send((req, win, scope));
 }
 
-unsafe extern "C" fn cb_noop_str(_: *mut c_void, _: *const c_char) {}
-
 fn wait_for_status(
     rx: &mpsc::Receiver<Option<serde_json::Value>>,
     pred: impl Fn(Option<&serde_json::Value>) -> bool,
@@ -234,7 +232,7 @@ fn submit(kind: AccessIntentKind, id: Option<&str>, secret: Option<&str>) {
             id: id.map(Into::into),
             secret: secret.map(Into::into),
         },
-        0,
+        Some(0),
     )
     .unwrap();
 }
@@ -296,13 +294,9 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         set_status_item: Some(cb_set_status_item),
         activate_window: None,
         hide_window: None,
-        open_settings_window: None,
-        close_secondary_windows: None,
         request_application_termination: None,
         prompt_window_close: Some(cb_prompt_window_close),
-        hide_secondary_window: Some(cb_noop_str),
-        restore_secondary_windows: Some(cb_noop_str),
-        complete_termination: Some(cb_noop_str),
+        complete_termination: None,
     };
     let support_dir = CString::new(temp.path().join("settings").to_str().unwrap()).unwrap();
     let locale = CString::new("en-US").unwrap();
@@ -423,17 +417,17 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         .unwrap_or_else(|err| panic!("begin_draft failed: {:?}", err.kind));
     assert!(draft.supports_totp);
     assert!(draft.entry_id.is_none());
-    assert!(draft.fields.iter().any(|field| field.is_secret
+    assert!(draft.ordered_fields.iter().any(|field| !field.is_removed
+        && field.is_secret
         && field.template_field_kind == Some(TemplateFieldKindView::Password)));
     workspace_discard_draft(workspace.session, draft.revision)
         .unwrap_or_else(|err| panic!("discard_draft failed: {:?}", err.kind));
 
-    let sec_ids = CString::new(r#"["gen"]"#).unwrap();
-    unsafe { keeva_host_begin_close_coordination(1, sec_ids.as_ptr()) };
+    keeva_host_begin_close_coordination(1);
     let (req_id, win_id, _) = close_prompt_rx
         .recv_timeout(Duration::from_secs(5))
-        .expect("close prompt for secondary window");
-    assert_eq!(win_id, "gen");
+        .expect("close prompt for main window");
+    assert_eq!(win_id, "main");
     let req_c = CString::new(req_id).unwrap();
     unsafe { keeva_host_report_window_close_result(req_c.as_ptr(), false) };
 

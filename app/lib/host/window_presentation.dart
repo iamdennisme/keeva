@@ -73,26 +73,15 @@ class WindowPresentationSpec {
     required this.backgroundArgb,
   });
 
-  factory WindowPresentationSpec.forWindow({
-    required bool settingsWindow,
-    required KColors colors,
-  }) => settingsWindow
-      ? WindowPresentationSpec(
-          title: '设置',
-          initialWidth: KWindow.settingsWidth,
-          initialHeight: KWindow.settingsHeight,
-          minWidth: KWindow.settingsMinWidth,
-          minHeight: KWindow.settingsMinHeight,
-          backgroundArgb: colors.container.toARGB32(),
-        )
-      : WindowPresentationSpec(
-          title: 'Keeva',
-          initialWidth: KWindow.width,
-          initialHeight: KWindow.height,
-          minWidth: KWindow.minWidth,
-          minHeight: KWindow.minHeight,
-          backgroundArgb: colors.container.toARGB32(),
-        );
+  factory WindowPresentationSpec.forWindow({required KColors colors}) =>
+      WindowPresentationSpec(
+        title: 'Keeva',
+        initialWidth: KWindow.width,
+        initialHeight: KWindow.height,
+        minWidth: KWindow.minWidth,
+        minHeight: KWindow.minHeight,
+        backgroundArgb: colors.container.toARGB32(),
+      );
 
   final String title;
   final double initialWidth;
@@ -131,7 +120,6 @@ class WindowPresentationSync {
   void sync({
     required PlatformChannel platform,
     required bool enabled,
-    required bool settingsWindow,
     required KeevaAppearance appearance,
     required Brightness platformBrightness,
     required bool highContrast,
@@ -147,10 +135,7 @@ class WindowPresentationSync {
       highContrast: highContrast,
       style: appearance.style,
     );
-    final spec = WindowPresentationSpec.forWindow(
-      settingsWindow: settingsWindow,
-      colors: colors,
-    );
+    final spec = WindowPresentationSpec.forWindow(colors: colors);
     if (spec == _lastSpec && identical(platform, _lastPlatform)) return;
     _lastSpec = spec;
     _lastPlatform = platform;
@@ -213,18 +198,20 @@ Widget buildAppWindowChrome({
   required EffectHost host,
   required PlatformChannel platform,
   required WindowInsets insets,
+  TargetPlatform? targetPlatform,
   required Widget child,
 }) {
+  final effectivePlatform = targetPlatform ?? defaultTargetPlatform;
   final chrome = KWindowChrome.host(
     insets: insets,
     onStartWindowDrag: platform.startWindowDrag,
     onTitlebarDoubleClick: platform.performTitlebarDoubleClick,
     onWindowControl:
-        defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux
+        effectivePlatform == TargetPlatform.windows ||
+            effectivePlatform == TargetPlatform.linux
         ? platform.performWindowControl
         : null,
-    child: defaultTargetPlatform == TargetPlatform.macOS
+    child: effectivePlatform == TargetPlatform.macOS
         ? KSecureInputScope(
             setActive: platform.setSecureInputActive,
             child: KFocusVisibility(child: child),
@@ -232,7 +219,7 @@ Widget buildAppWindowChrome({
         : KFocusVisibility(child: child),
   );
   final rounded =
-      defaultTargetPlatform == TargetPlatform.linux &&
+      effectivePlatform == TargetPlatform.linux &&
       insets.extendsIntoTitlebar &&
       !insets.isMaximized;
   return Listener(

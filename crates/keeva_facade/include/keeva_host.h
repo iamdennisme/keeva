@@ -42,12 +42,10 @@ extern "C" {
 /* Close scope values delivered to prompt_window_close. */
 #define KEEVA_CLOSE_SCOPE_WINDOW 0
 #define KEEVA_CLOSE_SCOPE_PROCESS 1
-#define KEEVA_CLOSE_SCOPE_SECONDARY_WINDOW 2
 
 /* Keychain policy codes delivered to keychain_put. */
-#define KEEVA_KEYCHAIN_POLICY_BIOMETRY_CURRENT_SET 0
-#define KEEVA_KEYCHAIN_POLICY_WHEN_UNLOCKED_THIS_DEVICE_ONLY 1
-#define KEEVA_KEYCHAIN_POLICY_WINDOWS_HELLO 2
+#define KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED 0
+#define KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED 1
 
 /*
  * Payload conventions for keeva_host_complete_op(op_id, status, data, len, sys_domain, sys_code):
@@ -110,15 +108,11 @@ typedef struct KeevaPlatformVTable {
   void (*set_status_item)(void *user_data, const char *status_item_json);
   void (*activate_window)(void *user_data);
   void (*hide_window)(void *user_data);
-  void (*open_settings_window)(void *user_data, const char *argument);
-  void (*close_secondary_windows)(void *user_data);
   void (*request_application_termination)(void *user_data);
 
   /* Close / termination coordination callbacks driven by Rust CloseRuntimeDriver. */
   void (*prompt_window_close)(void *user_data, const char *request_id, const char *window_id, uint32_t scope);
-  void (*hide_secondary_window)(void *user_data, const char *window_id);
-  void (*restore_secondary_windows)(void *user_data, const char *window_ids_json);
-  void (*complete_termination)(void *user_data, const char *close_window_ids_json);
+  void (*complete_termination)(void *user_data);
 } KeevaPlatformVTable;
 
 /* Lifecycle and inbound host event APIs exported by keeva_facade. */
@@ -129,9 +123,21 @@ void keeva_host_report_system_event(uint32_t event_code);
 void keeva_host_execute_status_action(const char *reference);
 void keeva_host_file_dropped(const char *handle);
 void keeva_host_set_ui_attached(const char *window_id, bool attached);
-void keeva_host_begin_close_coordination(uint32_t kind, const char *secondary_ids_json);
+void keeva_host_begin_close_coordination(uint32_t kind);
 void keeva_host_report_window_close_result(const char *request_id, bool approved);
 void keeva_host_wake_now(void);
+bool keeva_host_load_window_bounds(
+    int32_t *x,
+    int32_t *y,
+    int32_t *width,
+    int32_t *height,
+    bool *maximized);
+void keeva_host_save_window_bounds(
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    bool maximized);
 void keeva_host_complete_op(
     uint64_t op_id,
     uint32_t status,

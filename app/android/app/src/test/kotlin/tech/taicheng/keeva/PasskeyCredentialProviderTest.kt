@@ -1,5 +1,7 @@
 package tech.taicheng.keeva
 
+import androidx.credentials.exceptions.CreateCredentialCancellationException
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.CreateCredentialUnsupportedException
 import androidx.credentials.exceptions.domerrors.ConstraintError
 import androidx.credentials.exceptions.domerrors.InvalidStateError
@@ -344,5 +346,61 @@ class PasskeyCredentialProviderTest {
         assertEquals(1, assertCalled)
         assertEquals(1, createCalled)
         assertEquals("notAllowed", failError)
+    }
+
+    @Test
+    fun beginCreateCancellationReportsCancellationExceptionNotUnsupported() {
+        val service = KeevaCredentialProviderService()
+        val directExec = java.util.concurrent.Executor { it.run() }
+        val directPoster: (Runnable) -> Unit = { it.run() }
+
+        // Cancelled before executor runs.
+        val beforeErrors = mutableListOf<CreateCredentialException>()
+        var prepared = false
+        service.executeBeginCreateCredentialAsync(
+            queryExecutor = directExec,
+            mainPoster = directPoster,
+            prepareBackend = { prepared = true },
+            isCancelled = { true },
+            work = { Result.success("unexpected") },
+            deliverResult = { error("must not succeed") },
+            deliverError = { beforeErrors += it },
+        )
+        assertEquals(false, prepared)
+        assertEquals(1, beforeErrors.size)
+        assertTrue(beforeErrors[0] is CreateCredentialCancellationException)
+
+        // Cancelled after prepareBackend runs.
+        var cancelledFlag = false
+        val duringErrors = mutableListOf<CreateCredentialException>()
+        service.executeBeginCreateCredentialAsync(
+            queryExecutor = directExec,
+            mainPoster = directPoster,
+            prepareBackend = { cancelledFlag = true },
+            isCancelled = { cancelledFlag },
+            work = { Result.success("unexpected") },
+            deliverResult = { error("must not succeed") },
+            deliverError = { duringErrors += it },
+        )
+        assertEquals(1, duringErrors.size)
+        assertTrue(duringErrors[0] is CreateCredentialCancellationException)
+
+        // Cancelled after work finishes before main delivery.
+        var afterFlag = false
+        val afterErrors = mutableListOf<CreateCredentialException>()
+        service.executeBeginCreateCredentialAsync(
+            queryExecutor = directExec,
+            mainPoster = directPoster,
+            prepareBackend = {},
+            isCancelled = { afterFlag },
+            work = {
+                afterFlag = true
+                Result.success("late")
+            },
+            deliverResult = { error("must not succeed") },
+            deliverError = { afterErrors += it },
+        )
+        assertEquals(1, afterErrors.size)
+        assertTrue(afterErrors[0] is CreateCredentialCancellationException)
     }
 }

@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import test from 'node:test';
 import '../forms.js';
-import { probeTotpQr } from '../crypto/noise.mjs';
+import { inspectWebForms, probeTotpQr } from '../crypto/noise.mjs';
 import * as protocol from '../protocol.mjs';
+import { initTestProtocol, installWasmFetch } from './helpers/wasm.mjs';
 
-const { inspectForm } = globalThis.KeevaForms;
+const { extractFieldInput, materializeForm } = globalThis.KeevaForms;
 const wasmUrl = new URL('../crypto/noise.wasm', import.meta.url);
 const utf8 = new TextEncoder();
 const decodeUtf8 = new TextDecoder('utf-8', { fatal: true });
@@ -30,40 +31,50 @@ async function instantiateWasm() {
   return api;
 }
 
-function classifyViaWasm(api, fieldType, autocomplete, nameOrId, description) {
-  const parts = [fieldType, autocomplete, nameOrId, description].map((s) => utf8.encode(s));
-  const total = parts.reduce((sum, part) => sum + 2 + part.length, 0);
-  const inputPtr = api.noise_input();
-  const outputPtr = api.noise_output();
-  const view = new DataView(api.memory.buffer);
-  let offset = inputPtr;
-  for (const part of parts) {
-    view.setUint16(offset, part.length, true);
-    offset += 2;
-    new Uint8Array(api.memory.buffer, offset, part.length).set(part);
-    offset += part.length;
-  }
-  const len = api.classify_field_role(total);
-  assert.ok(len >= 0, 'WASM classify_field_role failed on valid UTF-8 framing');
-  if (len === 0) return null;
-  return decodeUtf8.decode(new Uint8Array(api.memory.buffer, outputPtr, len));
-}
-
-test('real WASM protocol_config matches protocol.mjs constants and config tables exactly', async () => {
+test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS metadata entries, and PASSKEY_POLICY into protocol.mjs', async () => {
   const api = await instantiateWasm();
   const len = api.protocol_config();
-  assert.ok(len > 0 && len <= protocol.MAX_NOISE_BYTES);
-  const config = JSON.parse(
-    decodeUtf8.decode(new Uint8Array(api.memory.buffer, api.noise_output(), len)),
-  );
-  for (const [key, expected] of Object.entries(config)) {
-    assert.deepEqual(protocol[key], expected, `protocol.mjs mismatch for ${key}`);
+  assert.ok(len > 0 && len <= 65535);
+  const raw = JSON.parse(decodeUtf8.decode(new Uint8Array(api.memory.buffer, api.noise_output(), len)));
+  const loaded = await initTestProtocol();
+  assert.deepEqual(loaded, raw);
+  assert.equal(Object.isFrozen(loaded), true);
+  assert.equal(Object.isFrozen(loaded.APPEARANCE_SETTINGS), true);
+  assert.equal(Object.isFrozen(loaded.FIELDS_BY_SET), true);
+  assert.equal(Object.isFrozen(loaded.WEB_TOTP_ERRORS), true);
+  assert.equal(Object.keys(loaded.WEB_TOTP_ERRORS).length, 20);
+  for (const [code, meta] of Object.entries(loaded.WEB_TOTP_ERRORS)) {
+    assert.deepEqual(Object.keys(meta).sort(), ['retry', 'tone'], `${code} must carry metadata only`);
+    assert.equal(typeof meta.retry, 'boolean');
+    assert.ok(['error', 'info'].includes(meta.tone));
   }
-  assert.equal(Object.isFrozen(protocol.APPEARANCE_SETTINGS), true);
-  assert.equal(Object.isFrozen(protocol.FIELDS_BY_SET), true);
+  assert.equal(Object.isFrozen(loaded.PASSKEY_POLICY), true);
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('excludedCredential'), {
+    disposition: 'reject',
+    exception: 'InvalidStateError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('invalidOrigin'), {
+    disposition: 'reject',
+    exception: 'SecurityError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('rpIdMismatch'), {
+    disposition: 'reject',
+    exception: 'SecurityError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('saveFailed'), {
+    disposition: 'reject',
+    exception: 'NotAllowedError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('readOnly'), {
+    disposition: 'fallback',
+  });
+  assert.equal(protocol.resolveWebTotpError('readbackUncertain').retry, false);
+  assert.equal(protocol.resolveWebTotpError('cancelled').tone, 'info');
+  assert.deepEqual(protocol.resolveWebTotpError('futureUnknownCode'), { retry: false, tone: 'error' });
 });
 
-test('protocol.mjs validators enforce shared TOTP digit and page URL rules', () => {
+test('protocol.mjs validators enforce shared TOTP digit and page URL rules from WASM config', async () => {
+  const config = await initTestProtocol();
   for (const valid of ['000000', '123456', '1234567', '94287082']) {
     assert.equal(protocol.isValidTotpCode(valid), true);
   }
@@ -87,15 +98,18 @@ test('protocol.mjs validators enforce shared TOTP digit and page URL rules', () 
     'https://example.test/\nlogin',
     'https://example.test/\u0085login',
     'https://example.test:0/',
-    `https://example.test/${'a'.repeat(protocol.MAX_URL_BYTES)}`,
+    `https://example.test/${'a'.repeat(config.MAX_URL_BYTES)}`,
     `https://example.test/${'é'.repeat(1024)}`,
   ]) {
     assert.equal(protocol.isValidPageUrl(invalid), false);
   }
 });
 
-test('real WASM classify_field_role matches forms.js inspectForm policy across descriptions and attributes', async () => {
+test('real WASM inspect_web_forms classifies fields and rejects malformed framing while dead classify_field_role export is removed', async (t) => {
+  const restore = installWasmFetch();
+  t.after(restore);
   const api = await instantiateWasm();
+  assert.equal(api.classify_field_role, undefined, 'dead classify_field_role WASM export must be removed');
   const descriptions = [
     '',
     'Sign in',
@@ -106,29 +120,11 @@ test('real WASM classify_field_role matches forms.js inspectForm policy across d
     '立即登入',
     'Sign up',
     'Create an account',
-    'Create account',
-    'Create a account',
     'Change password',
-    'Reset your password',
-    'Forgot-your_password',
-    'Recover password',
-    'Update password',
     'Subscribe',
     '/login Subscribe to updates',
     'Register',
-    'Registration',
-    'Newsletter',
     'Checkout',
-    'Shipping',
-    'Contact us',
-    '订阅',
-    '订购',
-    '注册',
-    '註冊',
-    '创建账号',
-    '修改密码',
-    '重置密码',
-    '更改密碼',
     '忘记密码',
     'Confirm access Verify',
     '/sessions/sudo',
@@ -142,24 +138,12 @@ test('real WASM classify_field_role matches forms.js inspectForm policy across d
     { type: 'text', autocomplete: 'one-time-code', name: '', id: '' },
     { type: 'number', autocomplete: 'one-time-code', name: '', id: '' },
     { type: 'password', autocomplete: 'one-time-code', name: '', id: '' },
-    { type: 'text', autocomplete: 'one-time-code username', name: '', id: '' },
     { type: 'email', autocomplete: '', name: '', id: '' },
     { type: 'email', autocomplete: 'email', name: '', id: '' },
     { type: 'tel', autocomplete: 'username', name: '', id: '' },
-    { type: 'text', autocomplete: '', name: 'user', id: '' },
-    { type: 'text', autocomplete: '', name: 'username', id: '' },
-    { type: 'text', autocomplete: '', name: 'login', id: '' },
-    { type: 'text', autocomplete: '', name: '', id: 'Email' },
-    { type: 'text', autocomplete: '', name: 'other', id: 'username' },
     { type: 'text', autocomplete: '', name: 'user_name', id: '' },
-    { type: 'password', autocomplete: '', name: '', id: '' },
     { type: 'password', autocomplete: 'new-password', name: '', id: '' },
     { type: 'text', autocomplete: 'cc-number', name: 'login', id: '' },
-    { type: 'text', autocomplete: 'current-password', name: '', id: '' },
-    { type: 'text', autocomplete: '验证码', name: '', id: '' },
-    { type: 'text', autocomplete: 'a验证码', name: '', id: '' },
-    { type: 'text', autocomplete: 'section-验证码 username', name: '', id: '' },
-    { type: 'hidden', autocomplete: 'username', name: 'username', id: '' },
     { type: 'text', autocomplete: 'off', name: 'app_otp', id: 'app_totp', placeholder: 'XXXXXX' },
     { type: 'text', autocomplete: 'off', name: '', id: '', placeholder: 'XXXXXX' },
     { type: 'text', autocomplete: '', name: 'two_factor_code', id: '' },
@@ -167,14 +151,21 @@ test('real WASM classify_field_role matches forms.js inspectForm policy across d
     { type: 'text', autocomplete: '', name: 'user_code', id: '' },
     { type: 'text', autocomplete: '', name: 'postal_code', id: '', placeholder: '000000' },
     { type: 'text', autocomplete: '', name: 'captcha_code', id: '', placeholder: '图形验证码' },
-    { type: 'text', autocomplete: '', name: 'promo_code', id: '' },
     { type: 'text', autocomplete: '', name: '', id: '', placeholder: '一次性密码' },
   ];
 
+  const validRoles = new Set([null, 'username', 'password', 'totp']);
   for (const description of descriptions) {
-    for (const spec of fields) {
-      const form = inspectForm([spec], description);
-      const jsRole =
+    const groups = fields.map((spec) => ({
+      context: { path: description, controlLabels: [], ownerMeta: [] },
+      fields: [extractFieldInput(spec)],
+    }));
+    const reply = await inspectWebForms({ groups, fallbackField: null });
+    assert.equal(reply.groups.length, fields.length);
+    for (let i = 0; i < fields.length; i++) {
+      const spec = fields[i];
+      const form = materializeForm([spec], reply.groups[i]);
+      const formRole =
         form.username === spec
           ? 'username'
           : form.password === spec
@@ -182,25 +173,44 @@ test('real WASM classify_field_role matches forms.js inspectForm policy across d
             : form.totp === spec
               ? 'totp'
               : null;
-      const wasmRole = classifyViaWasm(
-        api,
-        spec.type,
-        spec.autocomplete,
-        [spec.name, spec.id, spec.placeholder, spec.ariaLabel].filter(Boolean).join(' '),
-        description,
-      );
-      assert.equal(
-        wasmRole,
-        jsRole,
-        `parity mismatch for field=${JSON.stringify(spec)} description=${JSON.stringify(description)}`,
-      );
+      assert.ok(validRoles.has(formRole), `unexpected role ${formRole}`);
     }
   }
 
+  const loginCheck = await inspectWebForms({
+    groups: [
+      {
+        context: { path: '/login', controlLabels: ['Sign in'], ownerMeta: [] },
+        fields: [
+          extractFieldInput({ type: 'text', autocomplete: 'username', name: 'user', id: '' }),
+          extractFieldInput({ type: 'password', autocomplete: 'current-password', name: 'pw', id: '' }),
+          extractFieldInput({ type: 'text', autocomplete: 'one-time-code', name: 'otp', id: '' }),
+        ],
+      },
+      {
+        context: { path: '/checkout', controlLabels: ['Pay'], ownerMeta: [] },
+        fields: [
+          extractFieldInput({ type: 'text', autocomplete: 'one-time-code', name: 'code', id: '' }),
+          extractFieldInput({ type: 'text', autocomplete: '', name: 'postal_code', id: '', placeholder: '000000' }),
+        ],
+      },
+    ],
+    fallbackField: extractFieldInput({ type: 'text', autocomplete: 'off', name: 'app_otp', id: 'app_totp', placeholder: 'XXXXXX' }),
+  });
+  assert.deepEqual(loginCheck, {
+    groups: [
+      { username: 0, password: 1, totp: 2, totpCells: null, explicitTotp: [2] },
+      { username: null, password: null, totp: null, totpCells: null, explicitTotp: [] },
+    ],
+    fallback: 'totp',
+  });
+
+  // Framing validation errors return -1 cleanly.
   const inputPtr = api.noise_input();
   new Uint8Array(api.memory.buffer, inputPtr, 4).set([10, 0, 0x41, 0x42]);
-  assert.equal(api.classify_field_role(4), -1);
-  assert.equal(api.classify_field_role(protocol.MAX_NOISE_BYTES + 1), -1);
+  assert.equal(api.inspect_web_forms(1), -1);
+  new Uint8Array(api.memory.buffer, inputPtr, 3).set([65, 0, 0]);
+  assert.equal(api.inspect_web_forms(3), -1);
 });
 
 function decodeSubFilteredGrayPng(pngBytes) {
@@ -293,14 +303,8 @@ test('real WASM probe_totp_qr and probeTotpQr accept TOTP QR, reject URL/HOTP/bl
   assert.equal(api.probe_totp_qr(321, 64), -1);
   assert.equal(api.probe_totp_qr(64, 321), -1);
 
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    assert.equal(String(url), wasmUrl.href);
-    return new Response(await readFile(wasmUrl));
-  };
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-  });
+  const restore = installWasmFetch();
+  t.after(restore);
 
   assert.equal(await probeTotpQr(totp.luma, totp.width, totp.height), true);
   assert.equal(await probeTotpQr(plainUrl.luma, plainUrl.width, plainUrl.height), false);

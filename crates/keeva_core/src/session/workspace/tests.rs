@@ -22,7 +22,7 @@ fn encode_db(configure: impl FnOnce(&mut Database)) -> Vec<u8> {
 fn unlock_custom(bytes: &[u8]) -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     unlock_fixture(&core, dir.path(), bytes, PASSWORD, 0);
     (dir, core)
 }
@@ -213,7 +213,7 @@ fn index_builds_lazily_once_per_snapshot_across_queries_and_pref_updates() {
 }
 
 #[test]
-fn verified_save_clears_browse_index_and_stale_snapshot_rebuilds() {
+fn verified_save_updates_browse_index_incrementally_and_stale_snapshot_rebuilds() {
     let bytes = encode_db(|db| {
         db.root_mut()
             .add_entry()
@@ -272,7 +272,10 @@ fn verified_save_clears_browse_index_and_stale_snapshot_rebuilds() {
     let saved_snapshot = core.with(|state| {
         let unlocked = state.unlocked.as_ref().unwrap();
         assert_ne!(unlocked.snapshot, old_snapshot);
-        assert!(unlocked.browse_index.is_none());
+        assert_eq!(
+            unlocked.browse_index.as_ref().unwrap().snapshot(),
+            unlocked.snapshot
+        );
         unlocked.snapshot
     });
     assert_eq!(build_count(), 0);
@@ -290,7 +293,7 @@ fn verified_save_clears_browse_index_and_stale_snapshot_rebuilds() {
         )
         .unwrap();
     assert_eq!(after_save.total, 1);
-    assert_eq!(build_count(), 1);
+    assert_eq!(build_count(), 0);
 
     core.with(|state| {
         let unlocked = state.unlocked.as_mut().unwrap();
@@ -298,8 +301,7 @@ fn verified_save_clears_browse_index_and_stale_snapshot_rebuilds() {
             unlocked.browse_index.as_ref().unwrap().snapshot(),
             saved_snapshot
         );
-        unlocked
-            .database
+        std::sync::Arc::make_mut(&mut unlocked.database)
             .root_mut()
             .add_entry()
             .set_unprotected(fields::TITLE, "Direct Mutation Entry");
@@ -319,11 +321,159 @@ fn verified_save_clears_browse_index_and_stale_snapshot_rebuilds() {
         )
         .unwrap();
     assert_eq!(after_mutation.total, 1);
-    assert_eq!(build_count(), 2);
+    assert_eq!(build_count(), 1);
 
     let start_after = core.workspace_start(1).unwrap();
     assert_eq!(start_after.total_entries, 2);
-    assert_eq!(build_count(), 2);
+    assert_eq!(build_count(), 1);
+}
+
+#[test]
+fn browse_index_incremental_entry_save_matches_full_rebuild() {
+    use super::index::BrowseIndex;
+    use keepass::db::EntryId;
+
+    let mut db = Database::new();
+    db.meta.recyclebin_enabled = Some(true);
+    let root_id = db.root().id();
+    let (group_a, group_b, trash_id, e1, e2) = {
+        let mut root = db.root_mut();
+        let mut ga = root.add_group();
+        ga.name = "Alpha".into();
+        let ga_id = ga.id();
+        let mut ea = ga.add_entry();
+        ea.set_unprotected(fields::TITLE, "Bravo");
+        ea.set_unprotected(fields::USERNAME, "u1");
+        ea.tags = vec!["work".into(), "shared".into()];
+        let e1 = ea.id();
+        let mut eb = ga.add_entry();
+        eb.set_unprotected(fields::TITLE, "Delta");
+        eb.tags = vec!["shared".into()];
+        let e2 = eb.id();
+        let mut gb = root.add_group();
+        gb.name = "Beta".into();
+        let gb_id = gb.id();
+        let mut tr = root.add_group();
+        tr.name = "Recycle Bin".into();
+        let tr_id = tr.id();
+        (ga_id, gb_id, tr_id, e1, e2)
+    };
+    db.meta.recyclebin_uuid = Some(trash_id.uuid());
+
+    let mut inc = BrowseIndex::build(1, "ws", &db);
+    let prefs = Library::default();
+
+    let assert_parity = |inc: &BrowseIndex, db: &Database, snap: crate::Token, label: &str| {
+        let full = BrowseIndex::build(snap, "ws", db);
+        assert_eq!(inc.snapshot(), full.snapshot(), "{label}: snapshot");
+        assert_eq!(inc.known_tags(), full.known_tags(), "{label}: tags");
+        for scope in [
+            Scope::All,
+            Scope::Totp,
+            Scope::Recycle,
+            Scope::Group(root_id.uuid().to_string()),
+            Scope::Group(group_a.uuid().to_string()),
+            Scope::Group(group_b.uuid().to_string()),
+            Scope::Tag("work".into()),
+            Scope::Tag("shared".into()),
+            Scope::Tag("newtag".into()),
+        ] {
+            for order in [Order::Title, Order::Created, Order::Modified] {
+                let make_q = || Query {
+                    scope: &scope,
+                    text: "",
+                    order,
+                    descending: false,
+                    selected: None,
+                };
+                match (inc.browse(&prefs, make_q()), full.browse(&prefs, make_q())) {
+                    (Ok(a), Ok(b)) => {
+                        assert_eq!(a.total, b.total, "{label} {scope:?} {order:?}: total");
+                        assert_eq!(
+                            a.total_entries, b.total_entries,
+                            "{label} {scope:?} {order:?}: total_entries"
+                        );
+                        assert_eq!(
+                            a.totp_entries, b.totp_entries,
+                            "{label} {scope:?} {order:?}: totp_entries"
+                        );
+                        let ids_a: Vec<&str> = a.entries.iter().map(|r| r.id.as_str()).collect();
+                        let ids_b: Vec<&str> = b.entries.iter().map(|r| r.id.as_str()).collect();
+                        assert_eq!(ids_a, ids_b, "{label} {scope:?} {order:?}: ids");
+                        let grp_a: Vec<(String, u32)> = a
+                            .groups
+                            .iter()
+                            .map(|g| (g.id.clone(), g.entry_count))
+                            .collect();
+                        let grp_b: Vec<(String, u32)> = b
+                            .groups
+                            .iter()
+                            .map(|g| (g.id.clone(), g.entry_count))
+                            .collect();
+                        assert_eq!(grp_a, grp_b, "{label} {scope:?} {order:?}: groups");
+                    }
+                    (Err(_), Err(_)) => {}
+                    (lhs, rhs) => panic!(
+                        "{label} {scope:?}: mismatch {:?} vs {:?}",
+                        lhs.is_ok(),
+                        rhs.is_ok()
+                    ),
+                }
+            }
+        }
+    };
+
+    // 1. Add new entry with TOTP + new tag
+    let e3 = EntryId::new();
+    {
+        let mut g = db.group_mut(group_b).unwrap();
+        let mut entry = g.add_entry_with_id(e3).unwrap();
+        entry.set_unprotected(fields::TITLE, "Alpha Entry");
+        entry.set_protected(
+            crate::session::totp::FIELD,
+            "otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&issuer=Test",
+        );
+        entry.tags = vec!["newtag".into(), "shared".into()];
+    }
+    assert!(inc.apply_entry_save(2, &db, e3));
+    assert_parity(&inc, &db, 2, "add");
+
+    // 2. Rename + remove tag + invalidate TOTP
+    {
+        let mut entry = db.entry_mut(e1).unwrap();
+        entry.set_unprotected(fields::TITLE, "Zulu");
+        entry.tags.retain(|t| t != "work");
+        entry.set_protected(crate::session::totp::FIELD, "not-a-valid-otp");
+    }
+    assert!(inc.apply_entry_save(3, &db, e1));
+    assert_parity(&inc, &db, 3, "rename-tags");
+
+    // 3. Move e3 from group_b to trash
+    {
+        let mut entry = db.entry_mut(e3).unwrap();
+        entry.move_to(trash_id).unwrap();
+    }
+    assert!(inc.apply_entry_save(4, &db, e3));
+    assert_parity(&inc, &db, 4, "move-to-trash");
+
+    // 4. Move e3 back out of trash to group_a
+    {
+        let mut entry = db.entry_mut(e3).unwrap();
+        entry.move_to(group_a).unwrap();
+    }
+    assert!(inc.apply_entry_save(5, &db, e3));
+    assert_parity(&inc, &db, 5, "restore");
+
+    // 5. Fallback when a new group doesn't exist in index
+    let new_group_id = db.root_mut().add_group().id();
+    let e4 = EntryId::new();
+    db.group_mut(new_group_id)
+        .unwrap()
+        .add_entry_with_id(e4)
+        .unwrap()
+        .set_unprotected(fields::TITLE, "In New Group");
+    assert!(!inc.apply_entry_save(6, &db, e4));
+    let _ = e2;
 }
 
 #[test]
@@ -448,7 +598,7 @@ fn workspace_remember_and_favorite_release_state_lock_before_metadata_write() {
         .unwrap();
     core.workspace_favorite(&start.session, &entry_id, true)
         .unwrap();
-    assert!(observed_unlocked.load(Ordering::SeqCst) == 2);
+    assert!(observed_unlocked.load(Ordering::SeqCst) == 1);
 
     core.local_data
         .get()
@@ -465,11 +615,11 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(WorkspaceMetadata::load(dir.path().to_owned()));
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = Arc::new(WorkspaceMetadata::load(storage));
     store
         .update("vault-1", |lib| {
-            lib.scope = Scope::All;
+            lib.recycled_group = false;
         })
         .unwrap();
 
@@ -478,7 +628,7 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     let writer_store = Arc::clone(&store);
     let writer = std::thread::spawn(move || {
         writer_store.update("vault-1", |lib| {
-            lib.scope = Scope::Favorites;
+            lib.recycled_group = true;
             entered_tx.send(()).unwrap();
             let _ = release_rx.recv_timeout(Duration::from_secs(2));
         })
@@ -500,33 +650,31 @@ fn workspace_metadata_read_does_not_block_while_update_is_in_flight() {
     let _ = reader.join();
 
     let during_snapshot = during_update.expect("metadata read must not block while update runs");
-    assert!(during_snapshot.scope == Scope::All);
-    assert!(store.read("vault-1").scope == Scope::Favorites);
+    assert!(!during_snapshot.recycled_group);
+    assert!(store.read("vault-1").recycled_group);
 }
 
 #[test]
 fn workspace_metadata_failed_write_keeps_previous_snapshot() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = WorkspaceMetadata::load(dir.path().to_owned());
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = WorkspaceMetadata::load(storage.clone());
     store
         .update("vault-1", |lib| {
-            lib.scope = Scope::Tag("initial".into());
+            lib.recycled_group = false;
             lib.favorites.insert("entry-0".into());
         })
         .unwrap();
 
-    let json_path = dir.path().join("workspace.json");
-    std::fs::remove_file(&json_path).unwrap();
-    std::fs::create_dir_all(json_path.join("blocker")).unwrap();
+    storage.set_file_is_dir("workspace.json", true);
 
     let failed = store.update("vault-1", |lib| {
-        lib.scope = Scope::Favorites;
+        lib.recycled_group = true;
         lib.favorites.insert("entry-1".into());
     });
     assert!(matches!(failed, Err(OpenError::Io)));
 
     let preserved = store.read("vault-1");
-    assert!(preserved.scope == Scope::Tag("initial".into()));
+    assert!(!preserved.recycled_group);
     assert!(preserved.favorites.len() == 1 && preserved.favorites.contains("entry-0"));
 }
 
@@ -535,15 +683,15 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(WorkspaceMetadata::load(dir.path().to_owned()));
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let store = Arc::new(WorkspaceMetadata::load(storage.clone()));
 
     let (t1_entered_tx, t1_entered_rx) = mpsc::sync_channel::<()>(1);
     let (t1_release_tx, t1_release_rx) = mpsc::sync_channel::<()>(1);
     let store1 = Arc::clone(&store);
     let t1 = std::thread::spawn(move || {
         store1.update("vault-1", |lib| {
-            lib.scope = Scope::Favorites;
+            lib.recycled_group = true;
             t1_entered_tx.send(()).unwrap();
             let _ = t1_release_rx.recv_timeout(Duration::from_secs(2));
         })
@@ -581,10 +729,124 @@ fn workspace_metadata_concurrent_updates_serialize_without_losing_writes() {
     t2.join().unwrap();
 
     let in_memory = store.read("vault-1");
-    assert!(in_memory.scope == Scope::Favorites);
+    assert!(in_memory.recycled_group);
     assert!(in_memory.favorites.contains("entry-1"));
 
-    let reloaded = WorkspaceMetadata::load(dir.path().to_owned()).read("vault-1");
-    assert!(reloaded.scope == Scope::Favorites);
+    let reloaded = WorkspaceMetadata::load(storage).read("vault-1");
+    assert!(reloaded.recycled_group);
     assert!(reloaded.favorites.contains("entry-1"));
+}
+
+#[test]
+fn concurrent_browse_totp_and_autofill_proceed_during_off_lock_export() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let bytes = encode_db(|db| {
+        let mut root = db.root_mut();
+        for i in 0..100 {
+            let mut e = root.add_entry();
+            e.set_unprotected(fields::TITLE, format!("Entry-{i:03}"));
+            e.set_unprotected(fields::USERNAME, "user@example.invalid");
+            e.set_unprotected(fields::URL, "https://example.invalid");
+            e.set_protected(
+                crate::session::totp::FIELD,
+                "otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&issuer=Test",
+            );
+            if i == 0 {
+                let mut blob = vec![0u8; 2 * 1024 * 1024];
+                let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+                for b in &mut blob {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    *b = x as u8;
+                }
+                e.add_attachment("blob.bin".to_owned(), keepass::db::Value::protected(blob));
+            }
+        }
+    });
+    let (_dir, core) = unlock_custom(&bytes);
+    let core = Arc::new(core);
+    let start = core.workspace_start(1).unwrap();
+    let session = start.session.clone();
+    let first_id = core
+        .workspace_browse(
+            &session,
+            Query {
+                scope: &Scope::All,
+                text: "Entry-000",
+                order: Order::Title,
+                descending: false,
+                selected: None,
+            },
+        )
+        .unwrap()
+        .entries
+        .remove(0)
+        .id;
+
+    let (db_arc, digest, key_file) = core.with(|s| {
+        let u = s.unlocked.as_ref().unwrap();
+        (
+            Arc::clone(&u.database),
+            u.digest.clone(),
+            u.key_file.clone(),
+        )
+    });
+
+    let export_handle = std::thread::spawn(move || {
+        let out = crate::transfer::export_kdbx4(
+            &db_arc,
+            &digest,
+            key_file.as_deref().map(String::as_str),
+        )
+        .unwrap();
+        assert!(out.len() > 100_000);
+    });
+
+    let core_r = Arc::clone(&core);
+    let sess_r = session.clone();
+    let reader_handle = std::thread::spawn(move || {
+        let t0 = Instant::now();
+        for _ in 0..10 {
+            let page = core_r
+                .workspace_browse(
+                    &sess_r,
+                    Query {
+                        scope: &Scope::All,
+                        text: "",
+                        order: Order::Title,
+                        descending: false,
+                        selected: None,
+                    },
+                )
+                .unwrap();
+            assert_eq!(page.total, 100);
+            let codes = core_r
+                .workspace_read_totp_codes(
+                    &sess_r,
+                    std::slice::from_ref(&first_id),
+                    1_700_000_000_000,
+                )
+                .unwrap();
+            assert_eq!(codes.len(), 1);
+            let sys_query = crate::SystemFillQuery {
+                target: crate::SystemFillTarget {
+                    app_id: Some("com.android.chrome".into()),
+                    web_domain: Some("example.invalid".into()),
+                    web_scheme: Some("https".into()),
+                    web_origin_verified_by_os: false,
+                },
+                field_set: crate::SystemFillFieldSet::UsernamePassword,
+                search: None,
+                require_username_and_password: false,
+            };
+            let _ = core_r.system_autofill_query(&sys_query, 1_700_000_000_000);
+        }
+        assert!(t0.elapsed() < Duration::from_secs(5));
+    });
+
+    export_handle.join().unwrap();
+    reader_handle.join().unwrap();
 }

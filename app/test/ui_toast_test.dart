@@ -59,7 +59,7 @@ Widget _host({
 );
 
 void main() {
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
     testWidgets('浮动提示跟随平台安全区，显示和消失都保持表单位置 $platform', (t) async {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(390, 844);

@@ -1,6 +1,8 @@
 """Isolated tests for Linux packaging and Chrome/Chromium dev host registration."""
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,7 +13,7 @@ if str(TOOLS) not in sys.path:
 
 from installer.spec import load_spec
 from linux.chrome_host import register, unregister
-from linux.package import ELF_MACHINES, package
+from linux.package import ELF_MACHINES, package, render_deb_manifest_cleanup, render_deb_prerm
 from linux.test_package import check_packages
 
 
@@ -113,6 +115,80 @@ class LinuxInstallerTest(unittest.TestCase):
             unregister(home=home)
             self.assertFalse(chrome_path.exists())
             self.assertFalse(chromium_path.exists())
+
+    def test_deb_maintainer_scripts_check_running_and_cleanup_manifests(self):
+        spec = load_spec()
+        if os.name == 'nt':
+            self.skipTest('POSIX shell required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proc_root = root / 'proc'
+            fake_pid = proc_root / '1234'
+            fake_pid.mkdir(parents=True)
+            app_abs = f'{spec.linux.install_dir}/{spec.linux.app_bin}'
+            (fake_pid / 'exe').symlink_to(app_abs)
+
+            prerm = root / 'prerm.sh'
+            prerm.write_text(render_deb_prerm(spec), encoding='utf-8')
+            env = {**os.environ, 'KEEVA_PROC_ROOT': str(proc_root)}
+            blocked = subprocess.run(['sh', str(prerm)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn('currently running', blocked.stderr)
+
+            bypassed = subprocess.run(
+                ['sh', str(prerm)],
+                env={**env, 'KEEVA_SKIP_RUNNING_CHECK': '1'},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bypassed.returncode, 0, bypassed.stderr)
+
+            home = root / 'home'
+            chrome_manifest = home / spec.linux.chrome_user_manifest_rel_path
+            chromium_manifest = home / spec.linux.chromium_user_manifest_rel_path
+            chrome_manifest.parent.mkdir(parents=True)
+            chromium_manifest.parent.mkdir(parents=True)
+            helper_abs = f'{spec.linux.install_dir}/{spec.linux.helper_bin}'
+            chrome_manifest.write_text(
+                json.dumps({'name': spec.host_id, 'path': helper_abs}),
+                encoding='utf-8',
+            )
+            # Non-matching helper path must be preserved.
+            chromium_manifest.write_text(
+                json.dumps({'name': spec.host_id, 'path': '/custom/other/helper'}),
+                encoding='utf-8',
+            )
+            cleanup_script = root / 'cleanup.sh'
+            cleanup_script.write_text(
+                '#!/bin/sh\nset -e\n' + render_deb_manifest_cleanup(spec),
+                encoding='utf-8',
+            )
+            cleaned = subprocess.run(
+                ['sh', str(cleanup_script)],
+                env={**os.environ, 'KEEVA_TEST_USER_HOME': str(home)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(cleaned.returncode, 0, cleaned.stderr)
+            self.assertFalse(chrome_manifest.exists())
+            self.assertTrue(chromium_manifest.is_file())
+
+            # Symlinked manifest must never be followed or unlinked.
+            victim = root / 'victim.json'
+            victim.write_text(
+                json.dumps({'name': spec.host_id, 'path': helper_abs}),
+                encoding='utf-8',
+            )
+            chrome_manifest.symlink_to(victim)
+            symlink_run = subprocess.run(
+                ['sh', str(cleanup_script)],
+                env={**os.environ, 'KEEVA_TEST_USER_HOME': str(home)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(symlink_run.returncode, 0, symlink_run.stderr)
+            self.assertTrue(victim.is_file())
+            self.assertTrue(chrome_manifest.is_symlink())
 
 
 if __name__ == '__main__':

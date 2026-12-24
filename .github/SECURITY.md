@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the latest release in the `1.0.x` series. Older releases and development snapshots are not supported.
+Security fixes target the latest release in the `1.1.x` series. Older releases and development snapshots are not supported.
 
 ## Report a vulnerability
 

@@ -92,7 +92,7 @@ void main() {
     );
   });
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('${platform.name} 紧凑选择器填满栏宽，外缘可按', (t) async {
       var presses = 0;
       const width = 400.0;
@@ -125,7 +125,7 @@ void main() {
     });
   }
 
-  for (final p in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final p in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('${p.name}：菜单行不低于输入方式的命中区，行与行等高', (t) async {
       await t.pumpWidget(_host(const _Menu(), platform: p));
       await t.pumpAndSettle();
@@ -153,7 +153,7 @@ void main() {
     }
 
     expect(
-      await h(TargetPlatform.iOS),
+      await h(TargetPlatform.android),
       greaterThan(await h(TargetPlatform.macOS)),
     );
   });
@@ -252,7 +252,7 @@ void main() {
     ),
   );
 
-  for (final p in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final p in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('${p.name}：两个尾部操作并排、贴右缘、各自正方且等于行高', (t) async {
       await t.pumpWidget(
         _host(
@@ -375,7 +375,7 @@ void main() {
             onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           ),
         ),
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
       ),
     );
     await t.tap(find.text('排序'));
@@ -412,7 +412,7 @@ void main() {
             onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           ),
         ),
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
       ),
     );
     await t.tap(find.text('更多'));

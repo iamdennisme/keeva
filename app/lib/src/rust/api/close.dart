@@ -58,4 +58,4 @@ sealed class CloseReplyView with _$CloseReplyView {
   const factory CloseReplyView.waitForSave() = CloseReplyView_WaitForSave;
 }
 
-enum CloseScopeView { window, process, secondaryWindow }
+enum CloseScopeView { window, process }

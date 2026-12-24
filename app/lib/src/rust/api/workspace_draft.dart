@@ -19,7 +19,7 @@ import 'workspace_transfer.dart';
 part 'workspace_draft.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `totp_revision`, `workspace_begin_draft_with`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 DraftView workspaceBeginDraft({
   required String session,
@@ -68,7 +68,7 @@ DraftView workspaceFillDraftPassword({
   candidateId: candidateId,
 );
 
-CommandResultView workspacePickDraftAttachment({
+Future<CommandResultView> workspacePickDraftAttachment({
   required String session,
   required String revision,
   required BigInt operation,
@@ -86,7 +86,7 @@ CommandResultView workspaceDecideDraftAttachment({
   replace: replace,
 );
 
-CommandResultView workspaceBeginDraftTotpPickImage({
+Future<CommandResultView> workspaceBeginDraftTotpPickImage({
   required String session,
   String? revision,
 }) =>
@@ -95,7 +95,7 @@ CommandResultView workspaceBeginDraftTotpPickImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpClipboardImage({
+Future<CommandResultView> workspaceBeginDraftTotpClipboardImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -104,7 +104,7 @@ CommandResultView workspaceBeginDraftTotpClipboardImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpScreenCapture({
+Future<CommandResultView> workspaceBeginDraftTotpScreenCapture({
   required String session,
   String? revision,
   int? displayId,
@@ -115,7 +115,7 @@ CommandResultView workspaceBeginDraftTotpScreenCapture({
       displayId: displayId,
     );
 
-CommandResultView workspaceBeginDraftTotpPhotoImage({
+Future<CommandResultView> workspaceBeginDraftTotpPhotoImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -124,7 +124,7 @@ CommandResultView workspaceBeginDraftTotpPhotoImage({
       revision: revision,
     );
 
-CommandResultView workspaceBeginDraftTotpCameraImage({
+Future<CommandResultView> workspaceBeginDraftTotpCameraImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -296,49 +296,6 @@ class DraftChangeView {
           standardField == other.standardField;
 }
 
-class DraftFieldView {
-  final String name;
-  final FieldRoleView role;
-  final String value;
-  final bool isProtected;
-  final bool isSecret;
-  final bool fixedName;
-  final TemplateFieldKindView? templateFieldKind;
-
-  const DraftFieldView({
-    required this.name,
-    required this.role,
-    required this.value,
-    required this.isProtected,
-    required this.isSecret,
-    required this.fixedName,
-    this.templateFieldKind,
-  });
-
-  @override
-  int get hashCode =>
-      name.hashCode ^
-      role.hashCode ^
-      value.hashCode ^
-      isProtected.hashCode ^
-      isSecret.hashCode ^
-      fixedName.hashCode ^
-      templateFieldKind.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DraftFieldView &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          role == other.role &&
-          value == other.value &&
-          isProtected == other.isProtected &&
-          isSecret == other.isSecret &&
-          fixedName == other.fixedName &&
-          templateFieldKind == other.templateFieldKind;
-}
-
 enum DraftIssueKindView {
   stale,
   busy,
@@ -426,41 +383,6 @@ class DraftOrderedFieldView {
           templateFieldKind == other.templateFieldKind;
 }
 
-class DraftRemovedFieldView {
-  final String name;
-  final FieldRoleView role;
-  final bool fixedName;
-  final int index;
-  final TemplateFieldKindView? templateFieldKind;
-
-  const DraftRemovedFieldView({
-    required this.name,
-    required this.role,
-    required this.fixedName,
-    required this.index,
-    this.templateFieldKind,
-  });
-
-  @override
-  int get hashCode =>
-      name.hashCode ^
-      role.hashCode ^
-      fixedName.hashCode ^
-      index.hashCode ^
-      templateFieldKind.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DraftRemovedFieldView &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          role == other.role &&
-          fixedName == other.fixedName &&
-          index == other.index &&
-          templateFieldKind == other.templateFieldKind;
-}
-
 enum DraftStandardFieldView { username, password, url, notes }
 
 enum DraftTemplateView { login, secureNote, bankCard, identity, server }
@@ -473,7 +395,6 @@ class DraftView {
   final DraftTemplateView? template;
   final EntryGlyphKindView glyph;
   final int toneSlot;
-  final List<DraftFieldView> fields;
   final List<DraftOrderedFieldView> orderedFields;
   final List<String> tags;
   final bool hasTotp;
@@ -484,7 +405,6 @@ class DraftView {
   final bool canUndo;
   final bool canRedo;
   final List<DraftStandardFieldView> availableStandardFields;
-  final List<DraftRemovedFieldView> removedFields;
   final String? lastAddedField;
 
   const DraftView({
@@ -495,7 +415,6 @@ class DraftView {
     this.template,
     required this.glyph,
     required this.toneSlot,
-    required this.fields,
     required this.orderedFields,
     required this.tags,
     required this.hasTotp,
@@ -506,7 +425,6 @@ class DraftView {
     required this.canUndo,
     required this.canRedo,
     required this.availableStandardFields,
-    required this.removedFields,
     this.lastAddedField,
   });
 
@@ -519,7 +437,6 @@ class DraftView {
       template.hashCode ^
       glyph.hashCode ^
       toneSlot.hashCode ^
-      fields.hashCode ^
       orderedFields.hashCode ^
       tags.hashCode ^
       hasTotp.hashCode ^
@@ -530,7 +447,6 @@ class DraftView {
       canUndo.hashCode ^
       canRedo.hashCode ^
       availableStandardFields.hashCode ^
-      removedFields.hashCode ^
       lastAddedField.hashCode;
 
   @override
@@ -545,7 +461,6 @@ class DraftView {
           template == other.template &&
           glyph == other.glyph &&
           toneSlot == other.toneSlot &&
-          fields == other.fields &&
           orderedFields == other.orderedFields &&
           tags == other.tags &&
           hasTotp == other.hasTotp &&
@@ -556,7 +471,6 @@ class DraftView {
           canUndo == other.canUndo &&
           canRedo == other.canRedo &&
           availableStandardFields == other.availableStandardFields &&
-          removedFields == other.removedFields &&
           lastAddedField == other.lastAddedField;
 }
 

@@ -10,7 +10,9 @@ import {
   equalBytes,
   isControl,
 } from '../crypto/codec.mjs';
-import { CHUNK_BYTES, MAX_NOISE_BASE64URL_BYTES, MAX_NOISE_BYTES } from '../protocol.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+const { CHUNK_BYTES, MAX_NOISE_BASE64URL_BYTES, MAX_NOISE_BYTES } = await initTestProtocol();
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 

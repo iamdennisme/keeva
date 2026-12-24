@@ -1,5 +1,3 @@
-use std::mem::size_of;
-
 use keepass::{
     Database,
     config::DatabaseVersion,
@@ -10,8 +8,9 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::kdbx::{
-    MAX_DATABASE_BYTES, MAX_PARSE_BYTES, MAX_PASSWORD_BYTES,
-    read_with_canonical_factors_cached_within_budget, save_kdbx4_limited_bytes,
+    MAX_BINARIES, MAX_BINARY_BYTES, MAX_DATABASE_BYTES, MAX_ENTRIES, MAX_GROUPS,
+    MAX_PASSWORD_BYTES, check_database_limits, read_with_canonical_factors_cached,
+    save_kdbx4_limited_bytes,
     writer::{WriteError, WriteRestriction},
 };
 
@@ -40,7 +39,6 @@ pub fn parse_import_kdbx(
     bytes: &[u8],
     password: &str,
     canonical_keyfile: Option<&str>,
-    resident_charge: usize,
 ) -> Result<ParsedImport, TransferError> {
     if bytes.len() > MAX_DATABASE_BYTES {
         return Err(TransferError::TooLarge);
@@ -51,13 +49,7 @@ pub fn parse_import_kdbx(
     validate_canonical_keyfile(canonical_keyfile)?;
 
     let digest = Zeroizing::new(Sha256::digest(password.as_bytes()).into());
-    let (db, _) = read_with_canonical_factors_cached_within_budget(
-        bytes,
-        &digest,
-        canonical_keyfile,
-        None,
-        resident_charge,
-    )?;
+    let (db, _) = read_with_canonical_factors_cached(bytes, &digest, canonical_keyfile, None)?;
 
     let bin_id = crate::view::bin(&db);
     let mut entry_count = 0usize;
@@ -174,10 +166,13 @@ fn convert_kdbx_entry(entry: &EntryRef<'_>) -> ImportedEntry {
             .map(|v| v.get().clone())
             .unwrap_or_default(),
     );
-    let totp = entry
-        .fields
-        .get(fields::OTP)
-        .and_then(|v| (!v.get().is_empty()).then(|| Zeroizing::new(v.get().clone())));
+    let totp = entry.fields.get(fields::OTP).and_then(|v| {
+        let raw = v.get().trim();
+        (!raw.is_empty()).then(|| {
+            crate::totp::prepare_configuration(raw)
+                .unwrap_or_else(|| Zeroizing::new(raw.to_owned()))
+        })
+    });
 
     let mut custom_fields: Vec<ImportedField> = entry
         .fields
@@ -300,33 +295,21 @@ pub fn export_kdbx4(
     db: &Database,
     digest: &[u8; 32],
     canonical_keyfile: Option<&str>,
-    resident_charge: usize,
 ) -> Result<Zeroizing<Vec<u8>>, TransferError> {
     validate_canonical_keyfile(canonical_keyfile)?;
-
-    let export_charge = db
-        .heap_allocation_charge()
-        .ok_or(TransferError::ResourceLimit)?;
-    let total_resident = resident_charge
-        .checked_add(export_charge)
-        .ok_or(TransferError::ResourceLimit)?;
-    let conversion_bytes = MAX_PARSE_BYTES
-        .checked_sub(total_resident)
-        .ok_or(TransferError::ResourceLimit)?;
+    check_database_limits(db).map_err(|_| TransferError::ResourceLimit)?;
 
     let mut cloned = db.clone();
     cloned.config.version = DatabaseVersion::KDB4(1);
 
-    save_kdbx4_limited_bytes(&cloned, digest, canonical_keyfile, conversion_bytes).map_err(
-        |error| match error {
-            WriteError::Read(read_err) => TransferError::from(read_err),
-            WriteError::ResourceLimit => TransferError::ResourceLimit,
-            WriteError::Restricted(WriteRestriction::UnsupportedModel) => {
-                TransferError::UnsupportedVersion
-            }
-            _ => TransferError::EncodeFailed,
-        },
-    )
+    save_kdbx4_limited_bytes(&cloned, digest, canonical_keyfile).map_err(|error| match error {
+        WriteError::Read(read_err) => TransferError::from(read_err),
+        WriteError::ResourceLimit => TransferError::ResourceLimit,
+        WriteError::Restricted(WriteRestriction::UnsupportedModel) => {
+            TransferError::UnsupportedVersion
+        }
+        _ => TransferError::EncodeFailed,
+    })
 }
 
 pub(super) fn apply_import_plan(plan: &ImportPlan, db: &mut Database) -> Result<Uuid, WriteError> {
@@ -344,13 +327,29 @@ pub(super) fn apply_import_plan(plan: &ImportPlan, db: &mut Database) -> Result<
         return Err(WriteError::ResourceLimit);
     }
 
-    let current_charge = db
-        .heap_allocation_charge()
+    check_database_limits(db).map_err(|_| WriteError::ResourceLimit)?;
+    if db.num_entries().saturating_add(plan.parsed.entry_count()) > MAX_ENTRIES
+        || db
+            .num_groups()
+            .saturating_add(plan.parsed.group_count())
+            .saturating_add(1)
+            > MAX_GROUPS
+        || db
+            .num_attachments()
+            .saturating_add(plan.parsed.attachment_count())
+            > MAX_BINARIES
+    {
+        return Err(WriteError::ResourceLimit);
+    }
+    let existing_binary_bytes = db
+        .iter_all_attachments()
+        .try_fold(0_usize, |acc, att| acc.checked_add(att.data.len()))
         .ok_or(WriteError::ResourceLimit)?;
-    let added_charge = prospective_import_charge(plan).ok_or(WriteError::ResourceLimit)?;
-    if current_charge
-        .checked_add(added_charge)
-        .is_none_or(|total| total > MAX_PARSE_BYTES)
+    let imported_binary_bytes =
+        prospective_import_binary_bytes(plan).ok_or(WriteError::ResourceLimit)?;
+    if existing_binary_bytes
+        .checked_add(imported_binary_bytes)
+        .is_none_or(|total| total > MAX_BINARY_BYTES)
     {
         return Err(WriteError::ResourceLimit);
     }
@@ -379,10 +378,7 @@ pub(super) fn apply_import_plan(plan: &ImportPlan, db: &mut Database) -> Result<
         return Err(err);
     }
 
-    if db
-        .heap_allocation_charge()
-        .is_none_or(|total| total > MAX_PARSE_BYTES)
-    {
+    if check_database_limits(db).is_err() {
         if let Some(target) = db.group_mut(target_id) {
             target.remove();
         }
@@ -422,7 +418,9 @@ fn insert_group_contents(
         if let Some(totp) = &item.totp
             && !totp.is_empty()
         {
-            entry.set_protected(fields::OTP, totp.as_str());
+            let normalized =
+                crate::totp::prepare_configuration(totp.as_str()).unwrap_or_else(|| totp.clone());
+            entry.set_protected(fields::OTP, normalized.as_str());
         }
         entry.tags = item
             .tags
@@ -481,67 +479,32 @@ fn max_group_depth(groups: &[ImportedGroup]) -> usize {
         .unwrap_or(0)
 }
 
-fn prospective_import_charge(plan: &ImportPlan) -> Option<usize> {
-    let mut bytes = size_of::<keepass::db::Group>().checked_mul(4)?;
-    bytes = bytes.checked_add(plan.target_group_name.len().checked_mul(2)?)?;
+fn prospective_import_binary_bytes(plan: &ImportPlan) -> Option<usize> {
+    let mut bytes = 0_usize;
     for entry in &plan.parsed.root_entries {
-        bytes = bytes.checked_add(prospective_entry_charge(entry)?)?;
+        bytes = bytes.checked_add(entry_binary_bytes(entry)?)?;
     }
     for group in &plan.parsed.groups {
-        bytes = bytes.checked_add(prospective_group_charge(group)?)?;
+        bytes = bytes.checked_add(group_binary_bytes(group)?)?;
     }
     Some(bytes)
 }
 
-fn prospective_group_charge(group: &ImportedGroup) -> Option<usize> {
-    let mut bytes = size_of::<keepass::db::Group>()
-        .checked_mul(4)?
-        .checked_add(group.name.len().checked_mul(2)?)?
-        .checked_add(512)?;
+fn group_binary_bytes(group: &ImportedGroup) -> Option<usize> {
+    let mut bytes = 0_usize;
     for entry in &group.entries {
-        bytes = bytes.checked_add(prospective_entry_charge(entry)?)?;
+        bytes = bytes.checked_add(entry_binary_bytes(entry)?)?;
     }
     for sub in &group.groups {
-        bytes = bytes.checked_add(prospective_group_charge(sub)?)?;
+        bytes = bytes.checked_add(group_binary_bytes(sub)?)?;
     }
     Some(bytes)
 }
 
-fn prospective_entry_charge(entry: &ImportedEntry) -> Option<usize> {
-    let mut bytes = size_of::<keepass::db::Entry>()
-        .checked_mul(4)?
-        .checked_add(1024)?;
-    let text_bytes = entry
-        .title
-        .len()
-        .checked_add(entry.username.len())?
-        .checked_add(entry.password.len())?
-        .checked_add(entry.url.len())?
-        .checked_add(entry.notes.len())?
-        .checked_add(entry.totp.as_ref().map_or(0, |v| v.len()))?;
-    bytes = bytes.checked_add(text_bytes.checked_mul(2)?)?;
-
-    for tag in &entry.tags {
-        bytes = bytes.checked_add(tag.len().checked_mul(2)?.checked_add(64)?)?;
-    }
-    for field in &entry.fields {
-        bytes = bytes.checked_add(
-            field
-                .name
-                .len()
-                .checked_add(field.value.len())?
-                .checked_mul(2)?
-                .checked_add(128)?,
-        )?;
-    }
+fn entry_binary_bytes(entry: &ImportedEntry) -> Option<usize> {
+    let mut bytes = 0_usize;
     for att in &entry.attachments {
-        bytes = bytes.checked_add(
-            att.name
-                .len()
-                .checked_add(att.bytes.len())?
-                .checked_mul(2)?
-                .checked_add(256)?,
-        )?;
+        bytes = bytes.checked_add(att.bytes.len())?;
     }
     Some(bytes)
 }
@@ -549,7 +512,7 @@ fn prospective_entry_charge(entry: &ImportedEntry) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::kdbx::{MAX_DATABASE_BYTES, MAX_PARSE_BYTES, canonical_keyfile, inspect_header};
+    use crate::kdbx::{MAX_BINARY_BYTES, MAX_DATABASE_BYTES, canonical_keyfile, inspect_header};
     use keepass::{
         DatabaseKey,
         config::{DatabaseVersion, KdfConfig},
@@ -685,29 +648,19 @@ mod tests {
         let encrypted = save_bytes(&db, PASSWORD, Some(raw_kf));
 
         assert_eq!(
-            parse_import_kdbx(&encrypted, "wrong-pw", Some(&canonical_kf), 0).err(),
+            parse_import_kdbx(&encrypted, "wrong-pw", Some(&canonical_kf)).err(),
             Some(TransferError::WrongPassword)
         );
         assert_eq!(
-            parse_import_kdbx(&encrypted, PASSWORD, None, 0).err(),
+            parse_import_kdbx(&encrypted, PASSWORD, None).err(),
             Some(TransferError::WrongPassword)
         );
         assert_eq!(
-            parse_import_kdbx(&encrypted, PASSWORD, Some("not-hex"), 0).err(),
+            parse_import_kdbx(&encrypted, PASSWORD, Some("not-hex")).err(),
             Some(TransferError::InvalidKeyFile)
         );
-        assert_eq!(
-            parse_import_kdbx(
-                &encrypted,
-                PASSWORD,
-                Some(&canonical_kf),
-                MAX_PARSE_BYTES - 512
-            )
-            .err(),
-            Some(TransferError::ResourceLimit)
-        );
 
-        let parsed = parse_import_kdbx(&encrypted, PASSWORD, Some(&canonical_kf), 0).unwrap();
+        let parsed = parse_import_kdbx(&encrypted, PASSWORD, Some(&canonical_kf)).unwrap();
         assert_eq!(parsed.format, ImportFormat::Kdbx);
         assert_eq!(parsed.hint, ImportSourceHint::Kdbx);
         assert_eq!(parsed.entry_count(), 2);
@@ -758,7 +711,7 @@ mod tests {
         recycled_only.meta.recyclebin_uuid = Some(bin_id.uuid());
         let recycled_bytes = save_bytes(&recycled_only, PASSWORD, None);
         assert_eq!(
-            parse_import_kdbx(&recycled_bytes, PASSWORD, None, 0).err(),
+            parse_import_kdbx(&recycled_bytes, PASSWORD, None).err(),
             Some(TransferError::EmptySource)
         );
     }
@@ -779,7 +732,7 @@ mod tests {
             .set_unprotected(fields::TITLE, "Deep");
         let bytes = save_bytes(&db, PASSWORD, None);
         assert_eq!(
-            parse_import_kdbx(&bytes, PASSWORD, None, 0).err(),
+            parse_import_kdbx(&bytes, PASSWORD, None).err(),
             Some(TransferError::ResourceLimit)
         );
     }
@@ -797,7 +750,7 @@ mod tests {
         }
         let bytes = save_bytes(&db, PASSWORD, None);
         assert_eq!(
-            parse_import_kdbx(&bytes, PASSWORD, None, 0).err(),
+            parse_import_kdbx(&bytes, PASSWORD, None).err(),
             Some(TransferError::TooManyItems)
         );
     }
@@ -845,23 +798,19 @@ mod tests {
         let canonical_kf = canonical_keyfile(b"synthetic export keyfile").unwrap();
 
         assert_eq!(
-            export_kdbx4(&db_v40, &digest, Some(&canonical_kf), MAX_PARSE_BYTES - 512).err(),
-            Some(TransferError::ResourceLimit)
-        );
-        assert_eq!(
-            export_kdbx4(&db_v40, &digest, Some("bad-keyfile"), 0).err(),
+            export_kdbx4(&db_v40, &digest, Some("bad-keyfile")).err(),
             Some(TransferError::InvalidKeyFile)
         );
 
-        let exported = export_kdbx4(&db_v40, &digest, Some(&canonical_kf), 0).unwrap();
+        let exported = export_kdbx4(&db_v40, &digest, Some(&canonical_kf)).unwrap();
         assert_eq!(inspect_header(&exported), Ok(1));
 
-        let reopened = parse_import_kdbx(&exported, PASSWORD, Some(&canonical_kf), 0).unwrap();
+        let reopened = parse_import_kdbx(&exported, PASSWORD, Some(&canonical_kf)).unwrap();
         assert_eq!(reopened.entry_count(), 2);
         assert_eq!(reopened.attachment_count(), 1);
         assert_eq!(reopened.root_entries[0].password.as_str(), "root-pass");
 
-        let exported_pw_only = export_kdbx4(&db_v40, &digest, None, 0).unwrap();
+        let exported_pw_only = export_kdbx4(&db_v40, &digest, None).unwrap();
         let independent = crate::kdbx::read(&exported_pw_only, PASSWORD).unwrap();
         let orig_entry = independent.entry(orig_entry_id).unwrap();
         assert_eq!(orig_entry.get_password(), Some("root-pass"));
@@ -978,7 +927,7 @@ mod tests {
                     title: "Giant".into(),
                     attachments: vec![ImportedAttachment {
                         name: "huge.bin".into(),
-                        bytes: Zeroizing::new(vec![7u8; MAX_PARSE_BYTES]),
+                        bytes: Zeroizing::new(vec![7u8; MAX_BINARY_BYTES + 1]),
                     }],
                     ..Default::default()
                 }],

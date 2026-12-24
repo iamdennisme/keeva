@@ -51,6 +51,51 @@ struct TrayIconController::IndicatorApi {
   AppIndicatorSetSecondaryActivateTargetFn set_secondary_target = nullptr;
 };
 
+struct TrayIconController::DeferredCleanupState {
+  bool alive = true;
+  std::vector<GtkWidget*> menus;
+  std::vector<MenuActionBinding*> bindings;
+  guint idle_id = 0;
+
+  void Flush() {
+    std::vector<GtkWidget*> menus_to_destroy;
+    std::vector<MenuActionBinding*> bindings_to_delete;
+    menus_to_destroy.swap(menus);
+    bindings_to_delete.swap(bindings);
+    for (GtkWidget* menu : menus_to_destroy) {
+      if (menu != nullptr) {
+        gtk_widget_destroy(menu);
+      }
+    }
+    for (MenuActionBinding* binding : bindings_to_delete) {
+      delete binding;
+    }
+  }
+};
+
+namespace {
+
+struct DeferredCleanupTask {
+  std::shared_ptr<TrayIconController::DeferredCleanupState> state;
+};
+
+gboolean RunDeferredCleanup(gpointer user_data) {
+  auto* task = static_cast<DeferredCleanupTask*>(user_data);
+  if (task != nullptr && task->state) {
+    task->state->idle_id = 0;
+    if (task->state->alive) {
+      task->state->Flush();
+    }
+  }
+  return G_SOURCE_REMOVE;
+}
+
+void DestroyDeferredCleanupTask(gpointer user_data) {
+  delete static_cast<DeferredCleanupTask*>(user_data);
+}
+
+}  // namespace
+
 bool TrayItemPresentation::IsValid() const {
   for (const auto& action : actions) {
     if (action.enabled && action.reference.empty()) {
@@ -108,7 +153,14 @@ bool TrayIconController::IsAppIndicatorAvailable() {
   return ok;
 }
 
+TrayIconController::TrayIconController()
+    : deferred_(std::make_shared<DeferredCleanupState>()) {}
+
 TrayIconController::~TrayIconController() {
+  if (deferred_) {
+    deferred_->alive = false;
+  }
+  dispatch_depth_ = 0;
   Remove();
   Unload();
 }
@@ -151,7 +203,11 @@ bool TrayIconController::EnsureLoaded() {
 }
 
 void TrayIconController::Unload() {
-  ClearMenu();
+  if (deferred_ && deferred_->idle_id != 0) {
+    g_source_remove(deferred_->idle_id);
+    deferred_->idle_id = 0;
+  }
+  ClearMenu(/*force_immediate=*/true);
   if (indicator_ != nullptr) {
     g_object_unref(indicator_);
     indicator_ = nullptr;
@@ -164,18 +220,37 @@ void TrayIconController::Unload() {
   }
 }
 
-void TrayIconController::ClearMenu() {
+void TrayIconController::ClearMenu(bool force_immediate) {
   if (indicator_ != nullptr && api_ != nullptr) {
     api_->set_secondary_target(indicator_, nullptr);
   }
+  if (force_immediate || dispatch_depth_ == 0 || !deferred_) {
+    if (menu_ != nullptr) {
+      gtk_widget_destroy(menu_);
+      menu_ = nullptr;
+    }
+    for (auto* binding : bindings_) {
+      delete binding;
+    }
+    bindings_.clear();
+    if (force_immediate && deferred_) {
+      deferred_->Flush();
+    }
+    return;
+  }
   if (menu_ != nullptr) {
-    gtk_widget_destroy(menu_);
+    deferred_->menus.push_back(menu_);
     menu_ = nullptr;
   }
-  for (auto* binding : bindings_) {
-    delete binding;
+  if (!bindings_.empty()) {
+    deferred_->bindings.insert(deferred_->bindings.end(), bindings_.begin(), bindings_.end());
+    bindings_.clear();
   }
-  bindings_.clear();
+  if (deferred_->idle_id == 0) {
+    auto* task = new DeferredCleanupTask{deferred_};
+    deferred_->idle_id = g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE, RunDeferredCleanup, task, DestroyDeferredCleanupTask);
+  }
 }
 
 void TrayIconController::OnMenuItemActivated(GtkWidget*, void* user_data) {
@@ -183,11 +258,21 @@ void TrayIconController::OnMenuItemActivated(GtkWidget*, void* user_data) {
   if (binding == nullptr || binding->owner == nullptr) {
     return;
   }
-  if (binding->owner->is_blocked_ && binding->owner->is_blocked_()) {
+  TrayIconController* owner = binding->owner;
+  std::string ref = binding->reference;
+  auto deferred = owner->deferred_;
+  auto is_blocked = owner->is_blocked_;
+  auto on_select = owner->on_select_;
+  if (is_blocked && is_blocked()) {
     return;
   }
-  if (binding->owner->on_select_ && !binding->reference.empty()) {
-    binding->owner->on_select_(binding->reference);
+  if (!deferred || !deferred->alive || !on_select || ref.empty()) {
+    return;
+  }
+  ++owner->dispatch_depth_;
+  on_select(ref);
+  if (deferred->alive) {
+    --owner->dispatch_depth_;
   }
 }
 

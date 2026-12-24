@@ -18,7 +18,6 @@ DraftView _draftWithPasskey(PasskeySummaryView? passkey) => DraftView(
   groupId: 'g-1',
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
-  fields: const [],
   orderedFields: const [],
   tags: const [],
   hasTotp: false,
@@ -29,7 +28,6 @@ DraftView _draftWithPasskey(PasskeySummaryView? passkey) => DraftView(
   canUndo: false,
   canRedo: false,
   availableStandardFields: const [],
-  removedFields: const [],
 );
 
 void main() {

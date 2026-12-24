@@ -1,10 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart'
-    show EventChannel, FontLoader, rootBundle;
+import 'package:flutter/services.dart' show EventChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/src/rust/api/access.dart';
@@ -17,38 +15,16 @@ import 'package:material_ui/material_ui.dart';
 import '../test/support/credentials_fixture.dart';
 import '../test/support/workspace_harness.dart';
 
+import 'shot_fonts.dart';
+
 const _shotsDir = String.fromEnvironment('SHOTS_DIR');
-const _latin = String.fromEnvironment('FONT_LATIN');
-const _han = String.fromEnvironment('FONT_HAN');
 const _size = Size(1036, 690);
 
-Future<void> _loadFonts() async {
-  if (_latin.isEmpty || _han.isEmpty) {
-    throw StateError('FONT_LATIN / FONT_HAN 未设置；请用 make shots 运行。');
-  }
-  for (final (family, path) in [
-    ('ShotLatin', _latin),
-    ('ShotHan', _han),
-    ('Menlo', '/System/Library/Fonts/Menlo.ttc'),
-  ]) {
-    final bytes = await File(path).readAsBytes();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  }
-  const latinDir = 'assets/fonts/misans_latin';
-  await (FontLoader(kBundledLatinFontFamily)
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Regular.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Medium.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Semibold.ttf')))
-      .load();
-  const hanDir = 'assets/fonts/misans_10k';
-  await (FontLoader(kBundledFontFamily)
-        ..addFont(rootBundle.load('$hanDir/MiSans_Regular.ttf'))
-        ..addFont(rootBundle.load('$hanDir/MiSans_Medium.ttf'))
-        ..addFont(rootBundle.load('$hanDir/MiSans_Semibold.ttf')))
-      .load();
-}
+Future<void> _loadFonts() => loadShotFonts(
+  includeMenlo: true,
+  includeBundledLatin: true,
+  includeBundledHan: true,
+);
 
 ThemeData _appearance(KColorStyle style, Brightness brightness) => keevaTheme(
   brightness: brightness,

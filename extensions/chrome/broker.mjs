@@ -1,4 +1,4 @@
-import { FIELDS_BY_SET, REQUEST_LIFETIME_MS } from './protocol.mjs';
+import { ensureProtocolConfig, protocolConfig } from './protocol.mjs';
 import { WebTotpBroker } from './web_totp_broker.mjs';
 import { PasskeyBroker } from './passkey_broker.mjs';
 import {
@@ -105,6 +105,7 @@ export class AutofillBroker {
 
   remember(context, ref) {
     if (typeof ref !== 'string' || !ref.length || ref.length > 512) return;
+    const { REQUEST_LIFETIME_MS } = protocolConfig();
     const { tabId, frameId, frameOrigin } = context;
     clearTimeout(this.hints.get(tabId)?.timer);
     const timer = setTimeout(() => this.hints.delete(tabId), REQUEST_LIFETIME_MS);
@@ -147,6 +148,7 @@ export class AutofillBroker {
   }
 
   async #handle(sender, msg, mark, timing) {
+    const { FIELDS_BY_SET } = await ensureProtocolConfig();
     const resolved = await this.contextResult(sender);
     mark?.('contextMs');
     if (!resolved.context) {
@@ -210,6 +212,7 @@ export class AutofillBroker {
       busy: false,
     };
     this.requests.set(key, req);
+    const { REQUEST_LIFETIME_MS } = protocolConfig();
     req.timer = setTimeout(() => this.drop(req), REQUEST_LIFETIME_MS);
     req.timer.unref?.();
     const payload = { type: 'query', intent, fieldSet: req.fieldSet };
@@ -310,7 +313,7 @@ export class AutofillBroker {
       return { status: 'copied' };
     }
     if (payload.type === 'release' && reply.type === 'released' && payload.intent === 'fill') {
-      const wanted = FIELDS_BY_SET[req.fieldSet];
+      const wanted = protocolConfig().FIELDS_BY_SET[req.fieldSet];
       const fields = reply.fields;
       if (fields && Object.keys(fields).length === wanted.length && wanted.every((n) => typeof fields[n] === 'string')) {
         const applied = await toDocument('apply', { fields });

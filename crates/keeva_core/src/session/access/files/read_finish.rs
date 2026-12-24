@@ -200,10 +200,208 @@ impl Core {
             self.finish_unlock_read(token, job, selected, unlocked, now_ms, &mut reply);
             return reply;
         }
+        if let Ok(Decoded::Header {
+            mode,
+            header,
+            remote_version,
+            remote_bytes,
+        }) = result
+        {
+            self.finish_header_read(
+                token,
+                job,
+                mode,
+                header,
+                remote_version,
+                remote_bytes,
+                now_ms,
+                &mut reply,
+            );
+            return reply;
+        }
         self.edit_access(&mut reply, |s, reply| {
             self.apply_finished_read_state(s, token, job, result, now_ms, reply);
         });
         reply
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_header_read(
+        &self,
+        token: Token,
+        job: Job,
+        mode: Inspect,
+        header: CheckedHeader,
+        remote_version: Option<RemoteVersion>,
+        remote_bytes: Option<(Option<bool>, Zeroizing<Vec<u8>>)>,
+        now_ms: u64,
+        reply: &mut Reply,
+    ) {
+        let _persist_guard = self.disk_persist_guard();
+        let selected = job.file.clone().expect("read jobs have a file reference");
+        let diag = (job.op, job.op_id, job.related_op_id);
+        let planned = self.edit_access(reply, |s, reply| {
+            let active = s.access.reading.contains_key(&token);
+            let source_enabled = selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
+                || s.connections.dropbox_app_key.is_some();
+            let background_ok = !job.is_background_restore()
+                || (s.unlocked.is_none()
+                    && s.access.source_mode != Some(SourceMode::OfflineCache)
+                    && !s.has_foreground_access_work()
+                    && s.access.target.as_ref().is_some_and(|t| {
+                        Some(t.id.as_str()) == job.vault_id.as_deref()
+                            && t.source == selected.source
+                    }));
+            if !(active
+                && source_enabled
+                && s.epoch == job.epoch
+                && !s.access.stopped
+                && background_ok)
+            {
+                s.access.reading.remove(&token);
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        job.op,
+                        DiagnosticStage::LateReceipt,
+                        DiagnosticOutcome::Revoked,
+                        job.op_id,
+                    )
+                    .vault(job.vault_id.clone())
+                    .related_op(job.related_op_id),
+                );
+                self.release_access_refs(
+                    s,
+                    selected
+                        .source
+                        .local_reference()
+                        .map(str::to_owned)
+                        .into_iter()
+                        .collect(),
+                    reply,
+                );
+                return None;
+            }
+            s.clear_inspected_remote();
+            let Some(recent) = self.recent() else {
+                s.access.reading.remove(&token);
+                s.issue(AccessIssueKind::SaveFailed);
+                self.release_access_refs(
+                    s,
+                    selected
+                        .source
+                        .local_reference()
+                        .map(str::to_owned)
+                        .into_iter()
+                        .collect(),
+                    reply,
+                );
+                return None;
+            };
+            let (v, retry_resolved_auth) = Self::build_checked_record(
+                s,
+                recent,
+                mode,
+                &selected,
+                remote_version.clone(),
+                header,
+                now_ms,
+            );
+            Some((recent, v, retry_resolved_auth))
+        });
+        let Some((recent, v, retry_resolved_auth)) = planned else {
+            return;
+        };
+        let store_result = recent.store_entry(v.clone(), mode == Inspect::Open);
+        self.edit_access(reply, |s, reply| {
+            let active = s.access.reading.remove(&token).is_some();
+            let source_enabled = selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
+                || s.connections.dropbox_app_key.is_some();
+            let background_ok = !job.is_background_restore()
+                || (s.unlocked.is_none()
+                    && s.access.source_mode != Some(SourceMode::OfflineCache)
+                    && !s.has_foreground_access_work()
+                    && s.access.target.as_ref().is_some_and(|t| {
+                        Some(t.id.as_str()) == job.vault_id.as_deref()
+                            && t.source == selected.source
+                    }));
+            if !(active
+                && source_enabled
+                && s.epoch == job.epoch
+                && !s.access.stopped
+                && background_ok)
+            {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        job.op,
+                        DiagnosticStage::LateReceipt,
+                        DiagnosticOutcome::Revoked,
+                        job.op_id,
+                    )
+                    .vault(job.vault_id.clone())
+                    .related_op(job.related_op_id),
+                );
+                if let Ok(released) = store_result {
+                    self.release_access_refs(s, released, reply);
+                }
+            } else {
+                match store_result {
+                    Ok(released) => {
+                        self.commit_checked_record(
+                            s,
+                            mode,
+                            v,
+                            retry_resolved_auth,
+                            Some(diag),
+                            released,
+                            reply,
+                        );
+                        if let Some((writable, bytes)) = remote_bytes
+                            && s.access.source_mode != Some(SourceMode::OfflineCache)
+                            && let Some(target) = s.access.target.as_ref()
+                            && target.source == selected.source
+                        {
+                            s.access.inspected_remote = Some(InspectedRemote {
+                                epoch: s.epoch,
+                                vault_id: target.id.clone(),
+                                source: target.source.clone(),
+                                identity: target.identity.clone(),
+                                remote_version,
+                                writable,
+                                bytes,
+                            });
+                        }
+                    }
+                    Err(_) => {
+                        let (op, op_id, related_op_id) = diag;
+                        self.diagnostics.record(
+                            DiagnosticEvent::new(
+                                DiagnosticLevel::ERROR,
+                                op,
+                                DiagnosticStage::RustVerify,
+                                DiagnosticOutcome::Failed,
+                                op_id,
+                            )
+                            .vault(Some(v.id))
+                            .related_op(related_op_id)
+                            .reason(Some(DiagnosticReason::RecentSaveFailed)),
+                        );
+                        s.issue(AccessIssueKind::SaveFailed);
+                    }
+                }
+            }
+            self.release_access_refs(
+                s,
+                selected
+                    .source
+                    .local_reference()
+                    .map(str::to_owned)
+                    .into_iter()
+                    .collect(),
+                reply,
+            );
+        });
     }
 
     fn apply_finished_read_state(
@@ -212,7 +410,7 @@ impl Core {
         token: Token,
         job: Job,
         result: Result<Decoded, OpenError>,
-        now_ms: u64,
+        _now_ms: u64,
         reply: &mut Reply,
     ) {
         let active = s.access.reading.remove(&token).is_some();
@@ -234,24 +432,7 @@ impl Core {
                     }
                     self.file_failure(s, &job.task, error, reply);
                 }
-                Ok(Decoded::Header {
-                    mode,
-                    header,
-                    remote_version,
-                    remote_bytes,
-                }) => {
-                    self.apply_inspected_header(
-                        s,
-                        mode,
-                        &selected,
-                        header,
-                        remote_version,
-                        remote_bytes,
-                        (job.op, job.op_id, job.related_op_id),
-                        now_ms,
-                        reply,
-                    );
-                }
+                Ok(Decoded::Header { .. }) => unreachable!("header handled off-lock"),
                 Ok(Decoded::NeedKey { file, task }) => {
                     self.queue_unlock_key_file(s, &job, file, task, reply);
                 }
@@ -280,47 +461,6 @@ impl Core {
                 .collect(),
             reply,
         );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn apply_inspected_header(
-        &self,
-        s: &mut State,
-        mode: Inspect,
-        selected: &SourceSelection,
-        header: CheckedHeader,
-        remote_version: Option<RemoteVersion>,
-        remote_bytes: Option<(Option<bool>, Zeroizing<Vec<u8>>)>,
-        diag: (DiagnosticOp, u64, Option<u64>),
-        now_ms: u64,
-        reply: &mut Reply,
-    ) {
-        let stored = self.checked(
-            s,
-            mode,
-            selected,
-            remote_version.clone(),
-            header,
-            Some(diag),
-            now_ms,
-            reply,
-        );
-        if stored
-            && let Some((writable, bytes)) = remote_bytes
-            && s.access.source_mode != Some(SourceMode::OfflineCache)
-            && let Some(target) = s.access.target.as_ref()
-            && target.source == selected.source
-        {
-            s.access.inspected_remote = Some(InspectedRemote {
-                epoch: s.epoch,
-                vault_id: target.id.clone(),
-                source: target.source.clone(),
-                identity: target.identity.clone(),
-                remote_version,
-                writable,
-                bytes,
-            });
-        }
     }
 
     fn queue_unlock_key_file(

@@ -33,6 +33,7 @@ class WindowsMenuFixture extends WorkspaceStructureFixture {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: const [],
       ),
     );
@@ -263,6 +264,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
@@ -301,7 +303,11 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
   }
 
-  for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+  for (final platform in [
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     testWidgets('$platform 独立工作区保留查找快捷键', (t) async {
       await mountStandalone(t, platform);
       await shortcut(t, LogicalKeyboardKey.keyF);

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 
+export '../pages/shared/wipe_bytes.dart' show wipeBytes;
+
 /// 宿主上报的窗口顶部避让尺寸与系统控制区矩形（内容视图左上角原点逻辑坐标）。
 class WindowInsets {
   const WindowInsets({
@@ -65,16 +67,6 @@ class WindowInsets {
     isMaximized,
     Object.hashAll(controlRects),
   );
-}
-
-/// Cleans up writable buffers without copying read-only views.
-void wipeBytes(Uint8List? bytes) {
-  if (bytes == null || bytes.isEmpty) return;
-  try {
-    bytes.fillRange(0, bytes.length, 0);
-  } on UnsupportedError {
-    // The platform codec can return an unmodifiable typed-data view.
-  }
 }
 
 /// 系统拖入的文件只携带不透明句柄。
@@ -208,30 +200,7 @@ class PlatformChannel {
     'backgroundArgb': ?backgroundArgb,
   });
 
-  /// 打开或聚焦窗口。同一 [id] 只开一个。
-  Future<int?> openWindow(
-    String main,
-    String id, {
-    String? title,
-    String? argument,
-    double? initialWidth,
-    double? initialHeight,
-    double? minWidth,
-    double? minHeight,
-    int? backgroundArgb,
-  }) => _methods.invokeMethod<int>('openWindow', {
-    'main': main,
-    'id': id,
-    'title': ?title,
-    'argument': ?argument,
-    'initialWidth': ?initialWidth,
-    'initialHeight': ?initialHeight,
-    'minWidth': ?minWidth,
-    'minHeight': ?minHeight,
-    'backgroundArgb': ?backgroundArgb,
-  });
-
-  /// 关闭当前窗口，或由 [windowId] 指定的附加窗口。
+  /// 关闭当前窗口。
   Future<void> closeWindow() =>
       _methods.invokeMethod<void>('closeWindow', _windowTarget);
 
@@ -315,12 +284,6 @@ class PlatformChannel {
         return raw is Map ? WindowInsets.fromPlatform(raw) : WindowInsets.zero;
       })
       .handleError((_) {}, test: (e) => e is MissingPluginException);
-
-  Stream<String> windowArguments() => _stream
-      .where(
-        (e) => e is Map && e['event'] == 'windowArgument' && _matchesWindow(e),
-      )
-      .map((e) => (e! as Map)['argument']! as String);
 
   /// 上报原生菜单动作（macOS NSMenu bar）。
   Stream<String> menuSelections() => _stream

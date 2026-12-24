@@ -11,7 +11,7 @@ Repo-local verification skill for Keeva's macOS desktop application and supporti
 
 | Role | Entry | What it exercises |
 | --- | --- | --- |
-| Primary (real window) | `make test-ui` | Real macOS foreground window (`app/integration_test/macos_host_test.dart`) with freshly generated `synthetic.kdbx` (KDBX 4.1) and `with-key.kdbx` (KDBX 4.0) from `synthetic_vault` |
+| Primary (real window) | `make test-ui` | Real macOS foreground window (`app/integration_test/macos_host_test.dart` and `app/integration_test/real_rust_flow_test.dart`) with freshly generated `synthetic.kdbx` (KDBX 4.1) from `synthetic_vault` |
 | Primary (visual evidence) | `make shots` | Headless 2x PNG renders via `app/test_shots/*.dart` using real macOS fonts (`SFNS.ttf` and `PingFang.ttc`) into `target/shots` (or per-run `target/verify-keeva/evidence/<run-id>/shots`) |
 | Secondary (macOS host) | `make test-swift` | `PlatformContracts` Xcode scheme (`app/macos/RunnerTests/` and contract tests) |
 | Secondary (Chrome ext) | `make test-extension` | WASM Noise crypto build, `extensions/chrome/test/*.test.mjs`, and `chrome_core` interop test |
@@ -19,7 +19,7 @@ Repo-local verification skill for Keeva's macOS desktop application and supporti
 
 **Single-instance rule:** `app/macos/Runner/KeevaHostBridge.swift` reads `~/Library/Application Support/keeva` and `crates/keeva_facade/src/local_ipc/macos.rs` binds a fixed user-home IPC socket path. `make test-ui` opens a real foreground window and steals focus. Never run two `make test-ui` sessions concurrently, and never drive an active user Keeva window.
 
-**Current harness boundary:** `app/integration_test/macos_host_test.dart` verifies the real macOS host boundary (`RustLib` load, `attachUi`/`takeUiBootstrap`/`detachUi`, `accessView().phase`, `probeWindowInsets`, `setSecureInputActive`, `setMenuItems`, and invalid window control argument errors (`invalidArgument`)). It does not yet drive full multi-page clicks inside the live macOS window. User-flow interactions and 2x visual proof come from `make shots` / `app/test_shots/*.dart`, `make test-desktop`, and `crates/keeva_core/tests/*.rs`. Report each surface honestly; do not claim a headless shot test proved live OS window behavior.
+**Current harness boundary:** `app/integration_test/macos_host_test.dart` and `app/integration_test/real_rust_flow_test.dart` verify the real macOS host boundary (`RustLib` load, `attachUi`/`takeUiBootstrap`/`detachUi`, `accessView().phase`, async FRB `diagnosticStatus()`, domain-isolated settings updates, single-engine desktop Settings, `probeWindowInsets`, `setSecureInputActive`, `setMenuItems`, invalid window control errors, cold-start `KeevaApp` mount, real CSPRNG generator/strength evaluation, `menuSnapshot`, reversible settings persistence, and synthetic KDBX fixture magic validation). Screenshot capture tests in `app/integration_test/*_shots_test.dart` and `showcase_capture_test.dart` are excluded from `make test-ui` and require `--dart-define=CAPTURE_SHOTS=true` so zero silent early-return/skipped tests pass by default. `KeevaHostBridge` intentionally restricts vault opening to OS file grants / `NSOpenPanel` (no `open_path` backdoor), so full unlock-browse-edit-save-lock-reopen vault flows are verified in `crates/keeva_core/tests/flow.rs`. Report each surface honestly; do not claim a headless shot test proved live OS window behavior.
 
 Set `KEEVA_CARGO_ARGS='--config config/cargo-china.toml'` when Cargo needs the mirror config (see [Makefile](../../../Makefile)).
 
@@ -35,7 +35,7 @@ Ready means `launch` exits `0` and prints JSON with `"ok": true`, recording:
 
 - Scratch (disposable, deleted by `cleanup`): `target/verify-keeva/runs/<run-id>/scratch/` containing `synthetic.kdbx`, `with-key.kdbx`, and `manifest.json`
 - Evidence (durable, survives `cleanup`): `target/verify-keeva/evidence/<run-id>/launch.json`
-- Source definition: [crates/keeva_platform/examples/synthetic_vault.rs](../../../crates/keeva_platform/examples/synthetic_vault.rs) (low-cost AES KDF fixture with `Synthetic mail`, `Synthetic VPN`, and nested `Work/运维/生产/华东/同步服务`)
+- Source definition: [crates/keeva_core/examples/synthetic_vault.rs](../../../crates/keeva_core/examples/synthetic_vault.rs) (low-cost AES KDF fixture with `Synthetic mail`, `Synthetic VPN`, and nested `Work/运维/生产/华东/同步服务`)
 
 If `--run-id` is omitted, `keeva_ctl.py` generates a UTC timestamp + random hex ID. Pass the returned `run_id` to `doctor`, `drive`, `shots`, `secondary`, and `cleanup`.
 
@@ -94,6 +94,7 @@ Mapped feature IDs:
 - `entry-draft-and-structure`
 - `password-generator-and-settings`
 - `remote-sources-and-offline-cache`
+- `passkey`
 
 Prefer stable Flutter widget keys (`const Key(...)` / `ValueKey(...)`) listed in each feature file over coordinates or tab order.
 
@@ -102,7 +103,7 @@ Prefer stable Flutter widget keys (`const Key(...)` / `ValueKey(...)`) listed in
 Per-run proof lives under `target/verify-keeva/evidence/<run-id>/` (gitignored under `target/`):
 
 - `launch.json`: git HEAD, fixture byte sizes, and SHA-256 hashes
-- `<feature>-test-ui.log`: sanitized `make test-ui` output (raw `SYNTHETIC_VAULT_B64` / `COMPOUND_FIXTURE_B64` replaced with `<REDACTED_SYNTHETIC_B64>`)
+- `<feature>-test-ui.log`: sanitized `make test-ui` output (raw `SYNTHETIC_VAULT_B64` replaced with `<REDACTED_SYNTHETIC_B64>`)
 - `<feature>-shots.log`: shot runner log
 - `<feature>-tests.log`: Flutter widget and Rust core test log
 - `<feature>-proof.json`: commands, exit codes, elapsed times, and captured PNG paths/sizes/SHA-256

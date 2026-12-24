@@ -500,7 +500,12 @@ void main() {
     );
     final pointerRow = t.getSize(note).height;
     expect(pointerRow, greaterThanOrEqualTo(KControlMetrics.pointer.row));
-    await mountWorkspace(t, api, size: size, inputPlatform: TargetPlatform.iOS);
+    await mountWorkspace(
+      t,
+      api,
+      size: size,
+      inputPlatform: TargetPlatform.android,
+    );
     final touchRow = t.getSize(note).height;
     expect(touchRow, greaterThan(pointerRow));
     expect(touchRow, greaterThanOrEqualTo(KControlMetrics.touch.row));

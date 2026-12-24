@@ -150,7 +150,7 @@ void main() {
       bridgeCalls: bridgeCalls,
       setPhase: (AccessPhase phase) {
         api.phase = phase;
-        host.notifyChanged();
+        host.run(changed);
       },
     );
   }
@@ -1462,7 +1462,12 @@ void main() {
 
         // Complete EffectHost task < 150ms -> still waits for final frame before acking true.
         pendingHostReply.complete(
-          CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: false,
+            domains: const [],
+            events: [],
+          ),
         );
         await hostTask;
         await tester.idle();
@@ -1537,7 +1542,12 @@ void main() {
 
         // Complete the synthetic in-flight task while still inside FakeAsync.
         stuckReply.complete(
-          CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: false,
+            domains: const [],
+            events: [],
+          ),
         );
         await stuckTask;
       },

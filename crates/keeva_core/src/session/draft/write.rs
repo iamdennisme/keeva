@@ -3,7 +3,7 @@ use keepass::db::{Entry, EntryId, Times, Value};
 
 use super::{model::reserved, *};
 use crate::kdbx::{
-    MAX_DATABASE_BYTES, MAX_PARSE_BYTES,
+    MAX_BINARY_BYTES, MAX_DATABASE_BYTES, check_database_limits,
     writer::{CertifiedSource, PreparedCandidate, WriteError, history::HistoryLimits},
 };
 use crate::session::totp;
@@ -44,41 +44,34 @@ impl Core {
             return Err(WriteError::ResourceLimit.into());
         }
         let base: [u8; 32] = Sha256::digest(encrypted).into();
-        let (binding, payload, digest, key_file, kdf_key, resident_charge) =
-            self.with(|state| {
-                let unlocked = authorized(state.unlocked.as_ref(), session)?;
-                let auth = unlocked.draft_auth.as_ref().ok_or(Error::Unavailable)?;
-                let record = unlocked.drafts.current_record(session, auth, revision)?;
-                let key_file = auth.authorized_source_factor(identity, &base)?;
-                if !record.binding.dirty {
-                    return Err(CandidateError::NoChanges);
-                }
-                let payload = &record.payload;
-                if payload.form.title_required() {
-                    return Err(Error::TitleRequired.into());
-                }
-                let resident_charge = unlocked
-                    .database
-                    .heap_allocation_charge()
-                    .ok_or(WriteError::ResourceLimit)?;
-                Ok((
-                    record.binding.clone(),
-                    payload.clone(),
-                    unlocked.digest.clone(),
-                    key_file,
-                    auth.kdf_key().cloned(),
-                    resident_charge,
-                ))
-            })?;
+        let (binding, payload, digest, key_file, kdf_key) = self.with(|state| {
+            let unlocked = authorized(state.unlocked.as_ref(), session)?;
+            let auth = unlocked.draft_auth.as_ref().ok_or(Error::Unavailable)?;
+            let record = unlocked.drafts.current_record(session, auth, revision)?;
+            let key_file = auth.authorized_source_factor(identity, &base)?;
+            if !record.binding.dirty {
+                return Err(CandidateError::NoChanges);
+            }
+            let payload = &record.payload;
+            if payload.form.title_required() {
+                return Err(Error::TitleRequired.into());
+            }
+            Ok((
+                record.binding.clone(),
+                payload.clone(),
+                unlocked.digest.clone(),
+                key_file,
+                auth.kdf_key().cloned(),
+            ))
+        })?;
 
         // Preparation may reauthenticate and re-encrypt. Arm no write here, and
         // release the state lock so a system lock can revoke these results.
-        let source = CertifiedSource::open_cached_with_resident_charge(
+        let source = CertifiedSource::open_cached(
             encrypted,
             &digest,
             key_file.as_ref().map(|k| k.as_str()),
             kdf_key.as_ref(),
-            resident_charge,
         )?;
         drop((digest, key_file, kdf_key));
         let additions = self.open_draft_attachments(session, revision, &payload.form)?;
@@ -163,18 +156,8 @@ fn apply(
         return Err(WriteError::Edit);
     }
 
-    let projected_bytes = counted_len(&(form, &payload.totp), MAX_DRAFT_BYTES)
+    let _ = counted_len(&(form, &payload.totp), MAX_DRAFT_BYTES)
         .map_err(|_| WriteError::ResourceLimit)?;
-    let possible_growth = entry
-        .field_edit_allocation_charge(projected_bytes, form.fields.len())
-        .ok_or(WriteError::ResourceLimit)?;
-    if database
-        .heap_allocation_charge()
-        .and_then(|bytes| bytes.checked_add(possible_growth))
-        .is_none_or(|bytes| bytes > MAX_PARSE_BYTES)
-    {
-        return Err(WriteError::ResourceLimit);
-    }
 
     let removals: Vec<_> = entry
         .attachments_named()
@@ -211,13 +194,17 @@ fn apply_attachments(
     if removals.is_empty() && additions.is_empty() {
         return Ok(());
     }
-    let added_bytes: usize = additions.iter().map(|addition| addition.bytes.len()).sum();
-    if database
-        .heap_allocation_charge()
-        .and_then(|bytes| bytes.checked_add(added_bytes))
-        .is_none_or(|bytes| bytes > MAX_PARSE_BYTES)
-    {
-        return Err(WriteError::ResourceLimit);
+    let mut total_bytes = database
+        .iter_all_attachments()
+        .try_fold(0_usize, |acc, att| acc.checked_add(att.data.len()))
+        .ok_or(WriteError::ResourceLimit)?;
+    for addition in additions {
+        total_bytes = total_bytes
+            .checked_add(addition.bytes.len())
+            .ok_or(WriteError::ResourceLimit)?;
+        if total_bytes > MAX_BINARY_BYTES {
+            return Err(WriteError::ResourceLimit);
+        }
     }
     let removals: Vec<_> = removals.iter().map(|name| name.as_str()).collect();
     let additions: Vec<_> = additions
@@ -227,6 +214,7 @@ fn apply_attachments(
     if !database.edit_entry_attachments_without_history(id, &removals, &additions) {
         return Err(WriteError::Edit);
     }
+    check_database_limits(database).map_err(|_| WriteError::ResourceLimit)?;
     Ok(())
 }
 

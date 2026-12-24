@@ -35,6 +35,7 @@ class _DraftMockApi extends Fake implements RustLibApi {
   TotpPreviewView Function(BigInt candidate)? totpRefresh;
   int totpCancelCount = 0;
   CommandResultView? nextAttachmentReply;
+  Completer<CommandResultView>? nextAttachmentCompleter;
 
   @override
   List<DraftGroupView> crateApiWorkspaceWorkspaceDraftGroups({
@@ -61,11 +62,13 @@ class _DraftMockApi extends Fake implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
-  }) => nextAttachmentReply!;
+  }) async => nextAttachmentCompleter != null
+      ? nextAttachmentCompleter!.future
+      : nextAttachmentReply!;
 
   @override
   TotpPreviewView crateApiWorkspaceDraftWorkspacePreviewDraftTotpManual({
@@ -86,7 +89,12 @@ class _DraftMockApi extends Fake implements RustLibApi {
     required String session,
   }) {
     totpCancelCount++;
-    return CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: false,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -126,7 +134,6 @@ DraftView _draftShell({
   DraftTemplateView? template = DraftTemplateView.login,
   bool hasTotp = false,
   bool supportsTotp = false,
-  List<DraftFieldView> fields = const [],
   List<DraftOrderedFieldView> orderedFields = const [],
   List<DraftStandardFieldView> availableStandardFields = const [],
   String? lastAddedField,
@@ -137,7 +144,6 @@ DraftView _draftShell({
   template: template,
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
-  fields: fields,
   orderedFields: orderedFields,
   tags: const [],
   hasTotp: hasTotp,
@@ -147,7 +153,6 @@ DraftView _draftShell({
   canUndo: false,
   canRedo: false,
   availableStandardFields: availableStandardFields,
-  removedFields: const [],
   lastAddedField: lastAddedField,
 );
 
@@ -164,6 +169,7 @@ void main() {
     api.totpRefresh = null;
     api.totpCancelCount = 0;
     api.nextAttachmentReply = null;
+    api.nextAttachmentCompleter = null;
   });
 
   group('Red->Green: DraftTextState scope reset and sensitive dispose', () {
@@ -650,20 +656,19 @@ void main() {
   });
 
   group('Structural migrations: DraftEditorController', () {
-    test('titleField fallback preserves isSecret and templateFieldKind; submitCustomField & addStandardField read lastAddedField', () {
+    test('titleField preserves isSecret and templateFieldKind; submitCustomField & addStandardField read lastAddedField', () {
       final initial = _draftShell(
-        fields: const [
-          DraftFieldView(
+        orderedFields: const [
+          DraftOrderedFieldView(
             name: 'Title',
             role: FieldRoleView.title,
+            isRemoved: false,
             value: 'Secret Title',
             isProtected: false,
             isSecret: true,
             fixedName: true,
             templateFieldKind: TemplateFieldKindView.title,
           ),
-        ],
-        orderedFields: const [
           DraftOrderedFieldView(
             name: 'PreExisting',
             role: FieldRoleView.custom,
@@ -911,26 +916,6 @@ void main() {
               template: DraftTemplateView.login,
               glyph: EntryGlyphKindView.key,
               toneSlot: 0,
-              fields: [
-                DraftFieldView(
-                  name: 'Title',
-                  role: FieldRoleView.title,
-                  value: title,
-                  isProtected: false,
-                  isSecret: false,
-                  fixedName: true,
-                  templateFieldKind: TemplateFieldKindView.title,
-                ),
-                const DraftFieldView(
-                  name: 'UserName',
-                  role: FieldRoleView.username,
-                  value: 'user',
-                  isProtected: false,
-                  isSecret: false,
-                  fixedName: true,
-                  templateFieldKind: TemplateFieldKindView.username,
-                ),
-              ],
               orderedFields: [
                 DraftOrderedFieldView(
                   name: 'Title',
@@ -961,7 +946,6 @@ void main() {
               canUndo: false,
               canRedo: false,
               availableStandardFields: const [],
-              removedFields: const [],
             );
 
         final currentDraft = ValueNotifier<DraftView>(
@@ -1151,17 +1135,6 @@ void main() {
         final draft = _draftShell(
           draftId: 'draft-totp-key',
           supportsTotp: true,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1276,26 +1249,6 @@ void main() {
           template: DraftTemplateView.login,
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-            DraftFieldView(
-              name: 'UserName',
-              role: FieldRoleView.username,
-              value: 'user',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.username,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1326,7 +1279,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: const [],
-          removedFields: const [],
         );
 
         final currentDraft = ValueNotifier<DraftView>(
@@ -1359,36 +1311,44 @@ void main() {
         );
         await t.pumpAndSettle();
 
-        // 1) Attachment pick runs via Rust runtime; verify switching drafts cleanly stays non-busy.
-        api.nextAttachmentReply = CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          events: const [
-            EventView.attachmentPicker(
-              status: DraftAttachmentStatusView.readFailed(
-                error: FileErrorView.permissionDenied,
-              ),
-            ),
-          ],
-        );
+        // 1) In-flight attachment pick races draftId switch; stale failure must not mutate or leak onto new draft.
+        final attachmentCompleter = Completer<CommandResultView>();
+        api.nextAttachmentCompleter = attachmentCompleter;
         await t.ensureVisible(
           find.byKey(const Key('workspace-draft-add-attachment')),
         );
         await t.tap(find.byKey(const Key('workspace-draft-add-attachment')));
-        await t.pumpAndSettle();
-        expect(editorKey.currentState!.isBusy, isFalse);
+        await t.pump();
+        expect(editorKey.currentState!.isBusy, isTrue);
 
-        // Switch to draft-new cleanly.
+        // Switch to draft-new while pick is still in flight.
         currentDraft.value = makeDraft('draft-new', 'rev-new', dirty: true);
         await t.pumpAndSettle();
         expect(editorKey.currentState!.isBusy, isFalse);
 
-        // Complete unused completer cleanly.
+        // Late failure from old draft must be dropped cleanly.
+        attachmentCompleter.complete(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: false,
+            domains: const [],
+            events: const [
+              EventView.attachmentPicker(
+                status: DraftAttachmentStatusView.readFailed(
+                  error: FileErrorView.permissionDenied,
+                ),
+              ),
+            ],
+          ),
+        );
         pickCompleter.complete({
           'reference': 'old-ref',
           'displayName': 'a.bin',
         });
         await t.pumpAndSettle();
+        api.nextAttachmentCompleter = null;
+        expect(find.byType(KStatusToast), findsNothing);
+        expect(editorKey.currentState!.isBusy, isFalse);
 
         // 2) Start save in draft-new-A, switch to draft-new-B, then fail old save with titleRequired.
         saveGate = Completer<void>();
@@ -1555,17 +1515,6 @@ void main() {
           template: DraftTemplateView.login,
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1586,7 +1535,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: const [],
-          removedFields: const [],
         );
 
         await t.pumpWidget(

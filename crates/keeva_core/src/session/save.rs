@@ -27,7 +27,9 @@ mod web_totp;
 
 pub use credential_picker::CredentialKeyFileSelection;
 use credentials::Credentials;
-pub use credentials::{CredentialChange, CredentialKeyFileChange, CredentialSaveRequest};
+pub use credentials::{
+    CredentialChange, CredentialErrorField, CredentialKeyFileChange, CredentialSaveRequest,
+};
 use operation::Operation;
 pub(crate) use passkey::VerifiedPasskeySave;
 pub(super) use passkey::{PasskeyCreateOperation, PasskeySaveTarget};

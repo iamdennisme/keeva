@@ -3,14 +3,17 @@
 //! Mirrors `app/linux/runner/local_ipc.cc` and `local_ipc_transport.cc`.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CString, c_int, c_void};
 use std::mem::{self, MaybeUninit};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
+use keeva_native_host::linux::{
+    default_socket_path, is_socket_active, last_errno, make_sockaddr_un, map_errno, verify_peer,
+};
 use keeva_platform::{FileError, LocalIpcEvent};
 use zeroize::Zeroizing;
 
@@ -19,230 +22,6 @@ use super::{
     EventSink, MAX_CONNECTIONS, MAX_FRAME_SIZE, MAX_PENDING_EVENTS, PEER_HELPER_DESKTOP,
     SEND_TIMEOUT_MS, validate_endpoint,
 };
-
-const HELPER_BINARY_NAME: &str = "KeevaNativeMessagingHost";
-const SO_PEERPIDFD: c_int = 77;
-
-fn last_errno() -> c_int {
-    std::io::Error::last_os_error()
-        .raw_os_error()
-        .unwrap_or(libc::EIO)
-}
-
-fn map_errno(err: c_int) -> FileError {
-    match err {
-        libc::EACCES | libc::EPERM | libc::ELOOP | libc::ENOTDIR => FileError::PermissionDenied,
-        libc::EADDRINUSE | libc::EEXIST => FileError::AlreadyExists,
-        libc::ENOENT => FileError::NotFound,
-        libc::EINVAL | libc::ENAMETOOLONG => FileError::InvalidReference,
-        libc::EMSGSIZE => FileError::TooLarge,
-        _ => FileError::Io,
-    }
-}
-
-fn ensure_private_dir(dir: &Path) -> Result<(), FileError> {
-    let dir_c =
-        CString::new(dir.to_string_lossy().as_bytes()).map_err(|_| FileError::InvalidReference)?;
-    let mut info = MaybeUninit::<libc::stat>::uninit();
-    if unsafe { libc::lstat(dir_c.as_ptr(), info.as_mut_ptr()) } != 0 {
-        let err = last_errno();
-        if err != libc::ENOENT {
-            return Err(map_errno(err));
-        }
-        if let Some(parent) = dir.parent()
-            && !parent.as_os_str().is_empty()
-            && parent != Path::new("/")
-            && let Ok(parent_c) = CString::new(parent.to_string_lossy().as_bytes())
-        {
-            unsafe { libc::mkdir(parent_c.as_ptr(), 0o700) };
-        }
-        if unsafe { libc::mkdir(dir_c.as_ptr(), 0o700) } != 0 {
-            let mk_err = last_errno();
-            if mk_err != libc::EEXIST {
-                return Err(map_errno(mk_err));
-            }
-        }
-    }
-    let dir_fd = unsafe {
-        libc::open(
-            dir_c.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-        )
-    };
-    if dir_fd < 0 {
-        return Err(map_errno(last_errno()));
-    }
-    let mut stat_buf = MaybeUninit::<libc::stat>::uninit();
-    let ok = unsafe { libc::fstat(dir_fd, stat_buf.as_mut_ptr()) } == 0;
-    let err = last_errno();
-    unsafe { libc::close(dir_fd) };
-    if !ok {
-        return Err(map_errno(err));
-    }
-    let st = unsafe { stat_buf.assume_init() };
-    if (st.st_mode & libc::S_IFMT) != libc::S_IFDIR
-        || st.st_uid != unsafe { libc::geteuid() }
-        || (st.st_mode & 0o777) != 0o700
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    Ok(())
-}
-
-fn default_socket_dir() -> Result<PathBuf, FileError> {
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
-        && runtime_dir.starts_with('/')
-    {
-        let base = runtime_dir.trim_end_matches('/');
-        let dir = PathBuf::from(format!("{base}/keeva"));
-        ensure_private_dir(&dir)?;
-        return Ok(dir);
-    }
-    if let Ok(cache_home) = std::env::var("XDG_CACHE_HOME")
-        && cache_home.starts_with('/')
-    {
-        let base = cache_home.trim_end_matches('/');
-        let dir = PathBuf::from(format!("{base}/tech.taicheng.keeva.ipc"));
-        ensure_private_dir(&dir)?;
-        return Ok(dir);
-    }
-    let pw = unsafe { libc::getpwuid(libc::getuid()) };
-    if pw.is_null() || unsafe { (*pw).pw_dir }.is_null() {
-        return Err(FileError::PermissionDenied);
-    }
-    let home = unsafe { CStr::from_ptr((*pw).pw_dir) }
-        .to_str()
-        .map_err(|_| FileError::PermissionDenied)?;
-    let dir = PathBuf::from(format!("{home}/.cache/tech.taicheng.keeva.ipc"));
-    ensure_private_dir(&dir)?;
-    Ok(dir)
-}
-
-fn make_sockaddr_un(path: &Path) -> Result<(libc::sockaddr_un, libc::socklen_t), FileError> {
-    let bytes = path.to_string_lossy();
-    let mut addr: libc::sockaddr_un = unsafe { mem::zeroed() };
-    if bytes.len() + 1 > addr.sun_path.len() {
-        return Err(FileError::InvalidReference);
-    }
-    for (i, b) in bytes.bytes().enumerate() {
-        addr.sun_path[i] = b as c_char;
-    }
-    addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
-    Ok((addr, mem::size_of::<libc::sockaddr_un>() as libc::socklen_t))
-}
-
-fn default_socket_path(endpoint: &str) -> Result<PathBuf, FileError> {
-    validate_endpoint(endpoint)?;
-    let dir = default_socket_dir()?;
-    let path = dir.join(endpoint);
-    let _ = make_sockaddr_un(&path)?;
-    Ok(path)
-}
-
-fn has_deleted_suffix(path: &str) -> bool {
-    path.ends_with(" (deleted)")
-}
-
-fn read_proc_exe(pid: libc::pid_t) -> Option<PathBuf> {
-    if pid <= 0 {
-        return None;
-    }
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
-}
-
-fn verify_peer(fd: c_int) -> Result<(), FileError> {
-    let mut cred = MaybeUninit::<libc::ucred>::uninit();
-    let mut len = mem::size_of::<libc::ucred>() as libc::socklen_t;
-    if unsafe {
-        libc::getsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            cred.as_mut_ptr().cast::<c_void>(),
-            &mut len,
-        )
-    } != 0
-        || len as usize != mem::size_of::<libc::ucred>()
-    {
-        return Err(FileError::PermissionDenied);
-    }
-    let cred = unsafe { cred.assume_init() };
-    if cred.pid <= 0 || cred.uid != unsafe { libc::geteuid() } {
-        return Err(FileError::PermissionDenied);
-    }
-
-    let mut pidfd: c_int = -1;
-    let mut pidfd_len = mem::size_of::<c_int>() as libc::socklen_t;
-    if unsafe {
-        libc::getsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            SO_PEERPIDFD,
-            (&mut pidfd as *mut c_int).cast::<c_void>(),
-            &mut pidfd_len,
-        )
-    } != 0
-    {
-        pidfd = -1;
-    }
-
-    let ok = (|| {
-        let self_exe = std::env::current_exe().ok()?;
-        let self_str = self_exe.to_str()?;
-        if has_deleted_suffix(self_str) {
-            return None;
-        }
-        let expected = self_exe.parent()?.join(HELPER_BINARY_NAME);
-        let peer_exe = read_proc_exe(cred.pid)?;
-        let peer_str = peer_exe.to_str()?;
-        if has_deleted_suffix(peer_str) || peer_exe != expected {
-            return None;
-        }
-        Some(())
-    })()
-    .is_some();
-
-    let mut alive = ok;
-    if pidfd >= 0 {
-        if alive {
-            let mut pfd = libc::pollfd {
-                fd: pidfd,
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let rc = unsafe { libc::poll(&mut pfd, 1, 0) };
-            if rc > 0 && (pfd.revents & libc::POLLIN) != 0 {
-                alive = false;
-            }
-        }
-        unsafe { libc::close(pidfd) };
-    } else if alive {
-        let mut recheck = MaybeUninit::<libc::ucred>::uninit();
-        let mut rlen = mem::size_of::<libc::ucred>() as libc::socklen_t;
-        if unsafe {
-            libc::getsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                libc::SO_PEERCRED,
-                recheck.as_mut_ptr().cast::<c_void>(),
-                &mut rlen,
-            )
-        } != 0
-        {
-            alive = false;
-        } else {
-            let recheck = unsafe { recheck.assume_init() };
-            if recheck.pid != cred.pid || recheck.uid != cred.uid {
-                alive = false;
-            }
-        }
-    }
-    if alive {
-        Ok(())
-    } else {
-        Err(FileError::PermissionDenied)
-    }
-}
 
 fn signal_stop(stop_fd: c_int) {
     if stop_fd < 0 {
@@ -347,7 +126,7 @@ fn write_frame_stoppable(fd: c_int, payload: &[u8], stop_fd: c_int) -> Result<()
         if now >= deadline {
             return Err(FileError::Io);
         }
-        let wait_ms = (deadline - now).as_millis().min(i32::MAX as u128) as c_int;
+        let wait_ms = (deadline - now).as_millis().clamp(1, i32::MAX as u128) as c_int;
         let mut fds = [
             libc::pollfd {
                 fd,
@@ -524,21 +303,8 @@ impl Listener {
             if (st.st_mode & libc::S_IFMT) != libc::S_IFSOCK {
                 return Err(FileError::PermissionDenied);
             }
-            let probe =
-                unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
-            if probe >= 0 {
-                let (addr, addr_len) = make_sockaddr_un(&path)?;
-                let active = unsafe {
-                    libc::connect(
-                        probe,
-                        (&addr as *const libc::sockaddr_un).cast::<libc::sockaddr>(),
-                        addr_len,
-                    )
-                } == 0;
-                unsafe { libc::close(probe) };
-                if active {
-                    return Err(FileError::AlreadyExists);
-                }
+            if is_socket_active(&path) {
+                return Err(FileError::AlreadyExists);
             }
             unsafe { libc::unlink(path_c.as_ptr()) };
         }

@@ -41,8 +41,6 @@ RECT ClampWindowRectToWorkArea(
     const RECT& work_area,
     int min_width,
     int min_height);
-std::optional<SavedWindowBounds> LoadSavedWindowBounds(const std::wstring& path);
-bool SaveWindowBounds(const std::wstring& path, const SavedWindowBounds& bounds);
 bool ShouldFocusChildOnActivate(WPARAM wparam, bool window_visible, HWND child_content);
 
 class Win32Window {
@@ -60,7 +58,7 @@ class Win32Window {
         : width(width), height(height) {}
   };
 
-  explicit Win32Window(bool is_secondary = false);
+  Win32Window();
   virtual ~Win32Window();
 
   bool Create(const std::wstring& title,
@@ -72,7 +70,6 @@ class Win32Window {
   void SetChildContent(HWND content);
   HWND GetHandle() const;
   void SetQuitOnClose(bool quit_on_close);
-  void SetPersistenceKey(std::string key);
   RECT GetClientArea() const;
 
   void ActivateWindow();
@@ -99,6 +96,8 @@ class Win32Window {
   virtual void OnDestroy();
   virtual void OnChromeInsetsChanged();
   virtual void OnDpiChanged();
+  virtual std::optional<SavedWindowBounds> LoadWindowBounds() const;
+  virtual void SaveWindowBounds(const SavedWindowBounds& bounds) const;
   void DetachChildSubclass();
   void AllowCloseAndDestroy();
   bool closing_approved() const { return closing_approved_; }
@@ -123,14 +122,11 @@ class Win32Window {
   void RefreshWindowIcons();
   void ReleaseWindowIcons();
   void PersistCurrentBounds(HWND hwnd) const;
-  std::optional<std::wstring> ResolveBoundsPath() const;
 
-  bool is_secondary_window_ = false;
   bool quit_on_close_ = false;
   bool closing_approved_ = false;
   bool child_subclassed_ = false;
   bool restore_maximized_ = false;
-  std::string persistence_key_;
   double min_width_ = 320.0;
   double min_height_ = 240.0;
   std::optional<uint32_t> presentation_argb_;

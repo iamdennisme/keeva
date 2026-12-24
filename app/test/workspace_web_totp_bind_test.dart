@@ -3,6 +3,7 @@
 // enables, which intent the user submits, and layout at narrow width and 1.3x text.
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart' show EventChannel, LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
@@ -110,22 +111,33 @@ void main() {
       t,
       api,
       size: size,
+      inputPlatform: defaultTargetPlatform == TargetPlatform.android
+          ? TargetPlatform.macOS
+          : defaultTargetPlatform,
       textScale: textScale,
       settle: settle,
     );
   }
 
-  testWidgets('W-03 pendingConfirm 显示面板，保存在选定目标前不可用', (t) async {
-    await open(t, bind());
-    expect(workspaceKey('workspace-web-totp-bind'), findsOneWidget);
-    expect(
-      t.widget<KButton>(workspaceKey('workspace-web-totp-save')).onPressed,
-      isNull,
-    );
-    expect(api.webTotpConfirmations, isEmpty);
-  });
+  testWidgets(
+    'W-03 pendingConfirm 显示面板，保存在选定目标前不可用',
+    (t) async {
+      await open(t, bind());
+      expect(workspaceKey('workspace-web-totp-bind'), findsOneWidget);
+      expect(
+        t.widget<KButton>(workspaceKey('workspace-web-totp-save')).onPressed,
+        isNull,
+      );
+      expect(api.webTotpConfirmations, isEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('W-04 覆盖确认门禁：未勾选不可提交，勾选后提交 overwriteConfirmed', (t) async {
+    api.onCanSaveWebTotpBind = (input) => input.overwriteConfirmed;
     await open(t, bind());
     await tapWorkspace(t, 'workspace-web-totp-target-beacon');
     expect(
@@ -145,6 +157,7 @@ void main() {
   });
 
   testWidgets('W-04 跨站确认门禁：未勾选不可提交，勾选后提交 crossSiteConfirmed', (t) async {
+    api.onCanSaveWebTotpBind = (input) => input.crossSiteConfirmed;
     await open(
       t,
       bind(
@@ -262,14 +275,14 @@ void main() {
     });
   }
 
-  Future<void> mountWithEntry(WidgetTester t) async {
+  Future<void> mountWithEntry(WidgetTester t, {EffectHost? host}) async {
     api.totpReply = (_) => TotpCodeView(
       digits: 6,
       period: 30,
       code: '123456',
       validUntilMs: DateTime.now().millisecondsSinceEpoch + 30000,
     );
-    await mountWorkspace(t, api);
+    await mountWorkspace(t, api, host: host);
     await tapWorkspace(t, 'entry-synthetic');
     expect(api.totpReads, isNotEmpty);
   }
@@ -280,6 +293,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: const [UiDomainView.workspace],
       events: [
         EventView.save(
           event: SaveEventView.saved(
@@ -312,7 +326,10 @@ void main() {
   });
 
   testWidgets('W-09b 网页绑定保存后同条目详情立即刷新', (t) async {
-    await mountWithEntry(t);
+    const platform = PlatformChannel();
+    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
+    await mountWithEntry(t, host: host);
     final before = api.totpReads.length;
     api.webTotpConfirm = (_) {
       api.webTotpBind = bind(
@@ -325,6 +342,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: [
           EventView.save(
             event: SaveEventView.webTotpSaved(
@@ -337,8 +355,15 @@ void main() {
       );
     };
     api.webTotpBind = bind();
-    // A focus change makes the shell read the pending bind.
-    await tapWorkspace(t, 'workspace-search');
+    // Domain change refreshes the shell's cached pending bind.
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [UiDomainView.autofill],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     await tapWorkspace(t, 'workspace-web-totp-target-synthetic');
     await tapWorkspace(t, 'workspace-web-totp-save');
@@ -370,7 +395,12 @@ void main() {
     );
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await host.run(
-      CommandResultView(stateSeq: BigInt.zero, changed: true, events: []),
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: [],
+      ),
     );
     await t.pumpAndSettle();
     expect(find.text('已保存并填入验证码'), findsOneWidget);
@@ -475,6 +505,7 @@ void main() {
     api.webTotpConfirm = (_) => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.conflict),
@@ -570,7 +601,14 @@ void main() {
     expect(workspaceKey('generator-close'), findsOneWidget);
 
     api.webTotpBind = bind();
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-web-totp-bind'), findsNothing);
     final readsBeforeUnrelatedBuilds = api.bindReads;

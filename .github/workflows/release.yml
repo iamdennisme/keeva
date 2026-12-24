@@ -368,6 +368,7 @@ jobs:
         shell: pwsh
     env:
       KEEVA_DROPBOX_CLIENT_ID: ${{ vars.KEEVA_DROPBOX_CLIENT_ID || secrets.KEEVA_DROPBOX_CLIENT_ID }}
+      KEEVA_WINDOWS_SIGN_COMMAND: ${{ secrets.KEEVA_WINDOWS_SIGN_COMMAND }}
     steps:
       - uses: actions/checkout@v4
 
@@ -383,6 +384,11 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.92.0
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-windows
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -437,7 +443,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-windows-x64
-          path: target/package/windows/x64/Keeva-${{ needs.prepare.outputs.version }}-x64-setup.exe
+          path: target/package/windows/x64/Keeva-${{ needs.prepare.outputs.version }}-windows-x64-setup.exe
           if-no-files-found: error
 
       - name: Clean up compile-time environment
@@ -473,6 +479,11 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.92.0
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-linux
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -562,6 +573,11 @@ jobs:
           toolchain: 1.92.0
           targets: aarch64-linux-android
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-android
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -603,21 +619,7 @@ jobs:
           set -euo pipefail
           SRC_APK="app/build/app/outputs/flutter-apk/app-release.apk"
           DST_APK="target/package/Keeva-${VERSION}-android-arm64.apk"
-          python3 -B - "$SRC_APK" <<'PY'
-          import sys
-          from zipfile import ZipFile
-
-          apk = sys.argv[1]
-          with ZipFile(apk) as archive:
-              abis = sorted({
-                  name.split('/')[1]
-                  for name in archive.namelist()
-                  if name.startswith('lib/') and len(name.split('/')) > 2
-              })
-          print('APK ABIs:', abis)
-          if abis != ['arm64-v8a']:
-              raise SystemExit(f'Unexpected APK ABIs: {abis}')
-          PY
+          python3 -B tools/android/check_16kb_alignment.py "$SRC_APK"
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$SRC_APK"
@@ -658,12 +660,22 @@ jobs:
           toolchain: 1.92.0
           targets: wasm32-unknown-unknown
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-chrome
+          workspaces: |
+            extensions/chrome/crypto/wasm -> target/chrome-noise
+            extensions/chrome/test/interop -> target
+
       - name: Build and package Chrome extension
         run: python3 -B tools/chrome/package.py --output-dir target/package/chrome
 
-      - name: Test Chrome extension with built WASM
-        working-directory: extensions/chrome
-        run: node --test test/*.test.mjs
+      - name: Test Chrome extension and interop core
+        run: |
+          set -euo pipefail
+          (cd extensions/chrome && node --test test/*.test.mjs)
+          cargo test --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core
 
       - name: Upload Chrome extension artifact
         uses: actions/upload-artifact@v4
@@ -706,7 +718,7 @@ jobs:
           version = os.environ['VERSION']
           expected = sorted([
               f'Keeva-{version}-macos-arm64.dmg',
-              f'Keeva-{version}-x64-setup.exe',
+              f'Keeva-{version}-windows-x64-setup.exe',
               f'Keeva-{version}-linux-x64.deb',
               f'Keeva-{version}-linux-x64.tar.gz',
               f'Keeva-{version}-android-arm64.apk',

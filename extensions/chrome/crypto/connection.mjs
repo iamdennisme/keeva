@@ -1,15 +1,10 @@
-import {
-  CAPABILITY_MASK, MAX_NOISE_PLAINTEXT_BYTES, MAX_PENDING_REQUESTS,
-  REQUEST_LIFETIME_MS, UPLOAD_TIMEOUT_MS,
-} from '../protocol.mjs';
+import { protocolConfig } from '../protocol.mjs';
 import {
   decodeBase64Url, decodeJsonBytes, decodePacket, encodeBase64Url,
   encodeJsonBytes, encodePacket, equalBytes, invalidChannelMessage, isControl,
   nextWebTotpStage, requiredRequestCapabilities, validateWebTotpBegin, validateWebTotpChunk,
   isRetryablePasskeyError, validatePasskeyPayload,
 } from './codec.mjs';
-
-const ADVERTISED_CAPABILITIES = Uint8Array.of(0, 0, 0, CAPABILITY_MASK);
 
 export class EncryptedConnection {
   constructor({ noise, identity, pair, send, savePin, onState, onEvent, onFailure }) {
@@ -22,12 +17,12 @@ export class EncryptedConnection {
   start() {
     if (this.phase !== 'new') throw invalidChannelMessage();
     this.phase = 'handshake';
-    this.write('handshake', ADVERTISED_CAPABILITIES);
+    this.write('handshake', Uint8Array.of(0, 0, 0, protocolConfig().CAPABILITY_MASK));
   }
 
   write(kind, bytes) {
     try {
-      if (!this.noise || bytes.length > MAX_NOISE_PLAINTEXT_BYTES) throw invalidChannelMessage();
+      if (!this.noise || bytes.length > protocolConfig().MAX_NOISE_PLAINTEXT_BYTES) throw invalidChannelMessage();
       this.send(encodePacket(kind, this.noise.write(bytes)));
     } catch (error) {
       this.close();
@@ -51,7 +46,7 @@ export class EncryptedConnection {
     if (this.phase === 'closed') throw invalidChannelMessage();
     const expectedKind = this.phase === 'handshake' ? 'handshake' : 'transport';
     const plain = this.noise.read(decodePacket(packet, expectedKind));
-    if (plain.length > MAX_NOISE_PLAINTEXT_BYTES) {
+    if (plain.length > protocolConfig().MAX_NOISE_PLAINTEXT_BYTES) {
       plain.fill(0);
       throw invalidChannelMessage();
     }
@@ -63,7 +58,7 @@ export class EncryptedConnection {
 
   handleHandshake(plain) {
     if (plain.length !== 4) { plain.fill(0); throw invalidChannelMessage(); }
-    this.capabilities = new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0) & CAPABILITY_MASK;
+    this.capabilities = new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0) & protocolConfig().CAPABILITY_MASK;
     if (this.identity.pin && !equalBytes(this.identity.pin, this.noise.peer())) throw new Error('hostChanged');
     this.write('handshake', new Uint8Array());
     this.binding = this.noise.finish();
@@ -144,6 +139,7 @@ export class EncryptedConnection {
   }
 
   pruneTerminalPending() {
+    const { MAX_PENDING_REQUESTS } = protocolConfig();
     if (this.pending.size < MAX_PENDING_REQUESTS) return;
     for (const [id, entry] of this.pending) {
       if (['webTotp', 'passkey'].includes(entry.kind) && entry.stage === 'terminal') {
@@ -157,6 +153,7 @@ export class EncryptedConnection {
 
   request(payload) {
     if (this.phase !== 'ready') throw new Error('Native channel unavailable');
+    const { MAX_PENDING_REQUESTS, REQUEST_LIFETIME_MS } = protocolConfig();
     const { requestId, type } = payload;
     decodeBase64Url(requestId, 16);
     const needed = requiredRequestCapabilities(payload);
@@ -178,7 +175,7 @@ export class EncryptedConnection {
     });
   }
 
-  armWebTotpTimer(request, ms = UPLOAD_TIMEOUT_MS, unref = false) {
+  armWebTotpTimer(request, ms = protocolConfig().UPLOAD_TIMEOUT_MS, unref = false) {
     this.clearWebTotpTimer(request);
     const { requestId } = request;
     request.timeout = setTimeout(() => {
@@ -205,7 +202,7 @@ export class EncryptedConnection {
     const { requestId, context, pageUrl, totalBytes, chunkCount, mime } = payload;
     if (!(this.capabilities & 16)) return Promise.resolve({ type: 'error', requestId, code: 'unsupported' });
     this.pruneTerminalPending();
-    if (this.pending.has(requestId) || this.pending.size >= MAX_PENDING_REQUESTS) {
+    if (this.pending.has(requestId) || this.pending.size >= protocolConfig().MAX_PENDING_REQUESTS) {
       throw new Error('Native channel busy');
     }
     const request = {
@@ -303,7 +300,7 @@ export class EncryptedConnection {
         this.pending.delete(request.requestId);
         request.terminal = undefined;
       } else {
-        this.armWebTotpTimer(request, REQUEST_LIFETIME_MS, true);
+        this.armWebTotpTimer(request, protocolConfig().REQUEST_LIFETIME_MS, true);
       }
     }
   }
@@ -318,6 +315,7 @@ export class EncryptedConnection {
     const { requestId, context } = payload;
     if (!(this.capabilities & 32)) return Promise.resolve({ type: 'error', requestId, code: 'unsupported' });
     this.pruneTerminalPending();
+    const { MAX_PENDING_REQUESTS, REQUEST_LIFETIME_MS } = protocolConfig();
     if (this.pending.has(requestId) || this.pending.size >= MAX_PENDING_REQUESTS) {
       throw new Error('Native channel busy');
     }

@@ -11,7 +11,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -68,7 +67,6 @@ class PlatformChannel {
   const std::string& default_window_id() const { return default_window_id_; }
 
   void EmitWindowInsetsChanged(const std::string& window_id, const WindowChromeInsets& insets);
-  void DeliverWindowArgument(std::string window_id, std::string argument);
   void EmitFileDropped(const std::string& handle);
 
   void InvokeRequestClose(
@@ -76,8 +74,8 @@ class PlatformChannel {
       const std::string& scope,
       std::function<void(bool)> on_reply,
       std::optional<std::string> window_id = std::nullopt);
-  void BeginSecondaryWindowDrain(const std::string& window_id, std::function<void()> finish);
-  void CancelSecondaryWindowDrain(const std::string& window_id);
+  void BeginWindowDrain(const std::string& window_id, std::function<void()> finish);
+  void CancelWindowDrain(bool remove_timer = true);
 
   void DispatchMethod(const std::string& method, FlValue* args, FlMethodCall* call);
 
@@ -99,15 +97,14 @@ class PlatformChannel {
   FlEventChannel* events_ = nullptr;
   bool event_listening_ = false;
   bool ui_attached_reported_ = false;
-  std::vector<std::pair<std::string, std::string>> pending_window_arguments_;
   std::shared_ptr<ChannelCallbackState> callback_state_;
 
-  struct SecondaryDrain {
+  struct WindowDrain {
     guint timer_id = 0;
     std::shared_ptr<bool> settled;
-    std::function<void()> complete;
+    std::vector<std::function<void()>> completions;
   };
-  std::unordered_map<std::string, SecondaryDrain> secondary_drains_;
+  std::optional<WindowDrain> pending_drain_;
 };
 
 }  // namespace keeva::linux_host

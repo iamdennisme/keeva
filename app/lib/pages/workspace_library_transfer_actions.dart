@@ -31,7 +31,7 @@ class WorkspaceTransferController extends ChangeNotifier {
     this.onClearPassword,
   }) {
     _events = host.events.listen(_onHostEvent);
-    _changes = host.changes.listen((_) => refreshStatus());
+    _changes = host.workspaceChanges.listen((_) => refreshStatus());
     _status = _readStatus(_session);
     _syncPhaseCaches(_status?.importPhase);
   }
@@ -333,7 +333,6 @@ class WorkspaceTransferController extends ChangeNotifier {
         if (_disposed || _session != session) return;
         if (outcome.saved) _lastReady = null;
         refreshStatus();
-        if (outcome.saved) await host.notifyChanged();
         if (_disposed || _session != session) return;
         onRefresh();
         if (outcome.successToast case final msg?) {
@@ -360,7 +359,7 @@ class WorkspaceTransferController extends ChangeNotifier {
 
   Future<void> executeExport(
     ExportFormatView format,
-    CommandResultView Function(String session) invoke,
+    FutureOr<CommandResultView> Function(String session) invoke,
   ) async {
     final session = _session;
     _exportingFormat = format;

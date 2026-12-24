@@ -100,18 +100,19 @@ class TransferFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportPickFile({
+  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportPickFile({
     required String session,
-  }) {
+  }) async {
     pickFileCalls.add(session);
     if (onPickFile case final handler?) return handler(session);
     return commandResult(events: const [EventView.importChanged()]);
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportPickKeyFile({
+  Future<CommandResultView>
+  crateApiWorkspaceTransferWorkspaceImportPickKeyFile({
     required String session,
-  }) {
+  }) async {
     pickKeyFileCalls.add(session);
     if (onPickKeyFile case final handler?) return handler(session);
     return commandResult(events: const [EventView.importChanged()]);
@@ -168,6 +169,7 @@ class TransferFixture extends WorkspaceStructureFixture {
     importPhase = const ImportPhaseView.idle();
     return commandResult(
       changed: true,
+      domains: const [UiDomainView.workspace],
       events: [
         EventView.save(
           event: SaveEventView.importSaved(
@@ -184,11 +186,11 @@ class TransferFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceExportVault({
+  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceExportVault({
     required String session,
     required ExportFormatView format,
     String? currentPassword,
-  }) {
+  }) async {
     exportCalls.add((
       session: session,
       format: format,

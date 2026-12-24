@@ -12,7 +12,7 @@ use keepass::{
 use sha2::{Digest, Sha256};
 
 use super::{
-    CoreError, DECODE_GATE, MAX_DATABASE_BYTES, MAX_PARSE_BYTES, ReadError, key_with_factors,
+    CoreError, DECODE_GATE, MAX_DATABASE_BYTES, ReadError, check_database_limits, key_with_factors,
     payload, read_with_audit_cached,
 };
 
@@ -44,7 +44,6 @@ pub(crate) struct CertifiedSource {
     database: Database,
     key: DatabaseKey,
     source_sha256: [u8; 32],
-    resident_charge: usize,
 }
 
 pub(crate) struct PreparedCandidate {
@@ -73,51 +72,22 @@ impl CertifiedSource {
         password_digest: &[u8; 32],
         canonical_keyfile: Option<&str>,
     ) -> Result<Self, WriteError> {
-        Self::open_with_resident_charge(encrypted, password_digest, canonical_keyfile, 0)
+        Self::open_cached(encrypted, password_digest, canonical_keyfile, None)
     }
 
-    #[cfg(test)]
-    pub(crate) fn open_with_resident_charge(
-        encrypted: &[u8],
-        password_digest: &[u8; 32],
-        canonical_keyfile: Option<&str>,
-        resident_charge: usize,
-    ) -> Result<Self, WriteError> {
-        Self::open_cached_with_resident_charge(
-            encrypted,
-            password_digest,
-            canonical_keyfile,
-            None,
-            resident_charge,
-        )
-    }
-
-    /// Opens and certifies a source candidate while charging `resident_charge` (from any
-    /// coexisting unlocked `Database`) against [`MAX_PARSE_BYTES`].
-    pub(crate) fn open_cached_with_resident_charge(
+    /// Opens and certifies a source candidate while enforcing protocol-level byte and object caps.
+    pub(crate) fn open_cached(
         encrypted: &[u8],
         password_digest: &[u8; 32],
         canonical_keyfile: Option<&str>,
         cached: Option<&Kdbx4TransformedKey>,
-        resident_charge: usize,
     ) -> Result<Self, WriteError> {
         if encrypted.len() > MAX_DATABASE_BYTES {
             return Err(WriteError::Read(ReadError::TooLarge));
         }
-        let parse_budget = MAX_PARSE_BYTES
-            .checked_sub(resident_charge)
-            .ok_or(WriteError::ResourceLimit)?;
         let key = key_with_factors(password_digest, canonical_keyfile).map_err(WriteError::Read)?;
-        let database = read_certified(encrypted, key.clone(), parse_budget, cached)?;
-        let source_charge = database
-            .heap_allocation_charge()
-            .ok_or(WriteError::ResourceLimit)?;
-        if resident_charge
-            .checked_add(source_charge)
-            .is_none_or(|total| total > MAX_PARSE_BYTES)
-        {
-            return Err(WriteError::ResourceLimit);
-        }
+        let database = read_certified(encrypted, key.clone(), cached)?;
+        check_database_limits(&database).map_err(|_| WriteError::ResourceLimit)?;
         database
             .validate_kdbx4_write_version()
             .map_err(encode_error)?;
@@ -125,7 +95,6 @@ impl CertifiedSource {
             database,
             key,
             source_sha256: Sha256::digest(encrypted).into(),
-            resident_charge,
         })
     }
 
@@ -145,7 +114,6 @@ impl CertifiedSource {
             mut database,
             key,
             source_sha256,
-            resident_charge,
         } = self;
         let key = replacement_key.unwrap_or(key);
         let original_config = database.config.clone();
@@ -156,40 +124,26 @@ impl CertifiedSource {
         }
         drop(original_config);
 
-        // Resident unlocked DB and edited source coexist with write conversion and then
-        // sequentially with verification decoding without cloning the verified model.
-        let source_charge = database
-            .heap_allocation_charge()
-            .ok_or(WriteError::ResourceLimit)?;
-        let total_resident = resident_charge
-            .checked_add(source_charge)
-            .ok_or(WriteError::ResourceLimit)?;
-        let budget = MAX_PARSE_BYTES
-            .checked_sub(total_resident)
-            .ok_or(WriteError::ResourceLimit)?;
-        let (encrypted, kdf_key) = encode(&database, key.clone(), budget)?;
+        check_database_limits(&database).map_err(|_| WriteError::ResourceLimit)?;
+        let (encrypted, kdf_key) = encode(&database, key.clone())?;
         // The cache replaces only this key derivation. The verifier still checks the headers,
         // HMACs, ciphers, payload limits, XML, and lossless model equality.
-        let (verified, _) = read_certified_cached(&encrypted, key, budget, Some(&kdf_key))
-            .map_err(|error| match error {
+        let (verified, _) = read_certified_cached(&encrypted, key, Some(&kdf_key)).map_err(
+            |error| match error {
                 WriteError::Read(ReadError::ResourceLimit) | WriteError::ResourceLimit => {
                     WriteError::ResourceLimit
                 }
                 _ => WriteError::Verification,
-            })?;
+            },
+        )?;
         if !database.kdbx4_roundtrip_matches(&verified) {
             return Err(WriteError::Verification);
         }
-        let verified = verified
-            .heap_allocation_charge()
-            .and_then(|charge| resident_charge.checked_add(charge))
-            .is_some_and(|total| total <= MAX_PARSE_BYTES)
-            .then(|| Box::new(verified));
         Ok(PreparedCandidate {
             encrypted,
             source_sha256,
             kdf_key,
-            verified,
+            verified: Some(Box::new(verified)),
         })
     }
 }
@@ -215,16 +169,14 @@ impl PreparedCandidate {
 fn read_certified(
     encrypted: &[u8],
     key: DatabaseKey,
-    parse_bytes: usize,
     cached: Option<&Kdbx4TransformedKey>,
 ) -> Result<Database, WriteError> {
-    read_certified_cached(encrypted, key, parse_bytes, cached).map(|(database, _)| database)
+    read_certified_cached(encrypted, key, cached).map(|(database, _)| database)
 }
 
 fn read_certified_cached(
     encrypted: &[u8],
     key: DatabaseKey,
-    parse_bytes: usize,
     cached: Option<&Kdbx4TransformedKey>,
 ) -> Result<(Database, Kdbx4TransformedKey), WriteError> {
     let restriction = Cell::new(None);
@@ -233,9 +185,6 @@ fn read_certified_cached(
         key,
         |data| {
             let assessment = payload::assess(data, true)?;
-            if assessment.charge > parse_bytes {
-                return Err(CoreError::ResourceLimit);
-            }
             let issue = eligibility::header(encrypted)
                 .err()
                 .map(|_| WriteRestriction::UnmodeledData)
@@ -253,19 +202,13 @@ fn read_certified_cached(
         None if error == ReadError::ResourceLimit => WriteError::ResourceLimit,
         None => WriteError::Read(error),
     })?;
-    if database
-        .heap_allocation_charge()
-        .is_none_or(|charge| charge > parse_bytes)
-    {
-        return Err(WriteError::ResourceLimit);
-    }
+    check_database_limits(&database).map_err(|_| WriteError::ResourceLimit)?;
     Ok((database, kdf_key))
 }
 
 pub(super) fn encode(
     database: &Database,
     key: DatabaseKey,
-    conversion_bytes: usize,
 ) -> Result<(Vec<u8>, Kdbx4TransformedKey), WriteError> {
     let mut out = EncryptedBuffer::default();
     let kdf_key = {
@@ -278,7 +221,6 @@ pub(super) fn encode(
                 &mut out,
                 key,
                 Kdbx4SaveLimits {
-                    conversion_bytes,
                     xml_bytes: payload::MAX_XML_BYTES,
                     payload_bytes: payload::MAX_PAYLOAD_BYTES,
                     compressed_bytes: MAX_DATABASE_BYTES,

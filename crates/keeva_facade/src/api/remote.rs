@@ -453,8 +453,9 @@ pub fn open_remote_vault(
     connection_id: String,
     path: String,
     file_id: Option<String>,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<CommandResultView, RemoteErrorView> {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     core()
         .open_remote_entry(&connection_id, &path, file_id.as_deref(), now_ms)
         .map(dispatch_reply_wait)

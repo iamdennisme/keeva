@@ -60,17 +60,6 @@ DraftView _draftWithTitle({bool hasTotp = true, bool supportsTotp = true}) =>
       template: DraftTemplateView.login,
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
-      fields: const [
-        DraftFieldView(
-          name: 'Title',
-          role: FieldRoleView.title,
-          value: 'Synthetic Entry',
-          isProtected: false,
-          isSecret: false,
-          fixedName: true,
-          templateFieldKind: TemplateFieldKindView.title,
-        ),
-      ],
       orderedFields: const [
         DraftOrderedFieldView(
           name: 'Title',
@@ -91,7 +80,6 @@ DraftView _draftWithTitle({bool hasTotp = true, bool supportsTotp = true}) =>
       canUndo: false,
       canRedo: false,
       availableStandardFields: const [],
-      removedFields: const [],
     );
 
 void main() {

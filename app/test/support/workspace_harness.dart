@@ -67,7 +67,7 @@ Future<GlobalKey> mountWorkspace(
           platform:
               inputPlatform ??
               (size.width < KBreakpoint.medium
-                  ? TargetPlatform.iOS
+                  ? TargetPlatform.android
                   : TargetPlatform.macOS),
         ),
         builder: (context, child) => MediaQuery(

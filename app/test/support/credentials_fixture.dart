@@ -27,6 +27,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   final verifications = <BigInt>[];
   Future<void>? saveBarrier;
   DraftSaveIssueView? nextValidationIssue;
+  DraftSaveIssueView? validationIssueOverride;
   DraftSaveIssueView? nextSaveIssue;
   DraftSaveIssueView? nextPickerIssue;
   DraftSaveIssueView? nextGenerationIssue;
@@ -44,6 +45,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
     saveBarrier = null;
     verifications.clear();
     nextValidationIssue = null;
+    validationIssueOverride = null;
     nextSaveIssue = null;
     nextPickerIssue = null;
     nextGenerationIssue = null;
@@ -133,7 +135,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {
@@ -145,23 +147,25 @@ class CredentialsFixture extends WorkspaceStructureFixture {
       hasNew: change.newPassword.isNotEmpty,
       matchesConfirmation: change.newPassword == change.confirmation,
     ));
-    if (nextValidationIssue case final issue?) {
-      nextValidationIssue = null;
-      throw issue;
-    }
-    if (change.newPassword != change.confirmation) {
-      throw DraftSaveIssueView.credentialConfirmationMismatch;
-    }
-    if (change.newPassword.isEmpty &&
-        change.keyFile == CredentialKeyFileChangeView.keep) {
-      throw DraftSaveIssueView.emptyCredential;
-    }
-    if (change.keyFile == CredentialKeyFileChangeView.replace &&
-        change.pickedReference == null) {
-      throw DraftSaveIssueView.credentialKeyFileFailed;
-    }
-    if (change.currentPassword.isEmpty) {
-      throw DraftSaveIssueView.currentCredentialRequired;
+    final issue = switch (nextValidationIssue) {
+      final next? => (() {
+        nextValidationIssue = null;
+        return next;
+      })(),
+      null => validationIssueOverride,
+    };
+    if (issue != null) {
+      final field = switch (issue) {
+        DraftSaveIssueView.credentialConfirmationMismatch =>
+          CredentialErrorFieldView.confirmation,
+        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
+        DraftSaveIssueView.credentialKeyFileFailed =>
+          CredentialErrorFieldView.keyFile,
+        DraftSaveIssueView.currentCredentialRequired =>
+          CredentialErrorFieldView.current,
+        _ => CredentialErrorFieldView.general,
+      };
+      throw CredentialValidationErrorView(issue: issue, field: field);
     }
   }
 

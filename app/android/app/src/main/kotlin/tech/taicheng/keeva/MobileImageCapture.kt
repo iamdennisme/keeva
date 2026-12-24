@@ -117,8 +117,8 @@ internal class AndroidImageCaptureService internal constructor(
     )
 
     private fun <T> deliver(callback: (Result<T>) -> Unit, result: Result<T>) {
-        // MethodChannel.Result must be completed on the main thread.
-        mainPoster(Runnable { callback(result) })
+        // Complete JNI ops directly on the worker thread so payload wipe stays off the main thread.
+        callback(result)
     }
 
     override fun pickPhotoImage(

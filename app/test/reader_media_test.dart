@@ -55,6 +55,7 @@ class _ReaderFixture extends WorkspaceStructureFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: copyEvents,
     );
   }
@@ -355,7 +356,7 @@ void main() {
       t,
       api,
       size: const Size(390, 844),
-      inputPlatform: TargetPlatform.iOS,
+      inputPlatform: TargetPlatform.android,
       textScale: 1.3,
     );
     await tapWorkspace(t, 'entry-synthetic');

@@ -21,6 +21,7 @@ REQUIRED_SECRET_KEYS = (
     'KEEVA_ANDROID_KEY_ALIAS',
     'KEEVA_ANDROID_KEY_PASSWORD',
 )
+OPTIONAL_SECRET_KEYS = ('KEEVA_WINDOWS_SIGN_COMMAND',)
 OPTIONAL_VARIABLE_KEYS = ('KEEVA_DROPBOX_CLIENT_ID',)
 
 
@@ -263,6 +264,11 @@ def resolve_payload(
         'KEEVA_ANDROID_KEY_ALIAS': f'{len(secrets["KEEVA_ANDROID_KEY_ALIAS"])} chars',
         'KEEVA_ANDROID_KEY_PASSWORD': f'{len(secrets["KEEVA_ANDROID_KEY_PASSWORD"])} chars',
     }
+    for key in OPTIONAL_SECRET_KEYS:
+        value = config.get(key, '')
+        if value:
+            secrets[key] = value
+            metadata[key] = f'{len(value)} chars'
     variables: dict[str, str] = {}
     for key in OPTIONAL_VARIABLE_KEYS:
         value = config.get(key, '')
@@ -292,6 +298,24 @@ def sync_to_github(
 ) -> None:
     gh_bin = '' if dry_run else ensure_gh_authenticated()
     for name in REQUIRED_SECRET_KEYS:
+        if dry_run:
+            print(f'DRY-RUN secret    {name} ({metadata[name]}) -> {repo}')
+            continue
+        result = subprocess.run(
+            [gh_bin, 'secret', 'set', name, '--repo', repo],
+            input=secrets[name],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise ValueError(f'gh secret set {name} failed (exit {result.returncode})')
+        print(f'SET     secret    {name} ({metadata[name]}) -> {repo}')
+
+    for name in OPTIONAL_SECRET_KEYS:
+        if name not in secrets:
+            print(f'SKIP    secret    {name}')
+            continue
         if dry_run:
             print(f'DRY-RUN secret    {name} ({metadata[name]}) -> {repo}')
             continue

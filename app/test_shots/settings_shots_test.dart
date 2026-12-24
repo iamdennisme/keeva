@@ -5,6 +5,7 @@ import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/vault.dart';
+import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,7 +30,7 @@ class _SettingsShotApi extends CredentialsFixture {
   );
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       DiagnosticStatusView(
         enabled: false,
         hasLogs: hasLogs,
@@ -80,6 +81,9 @@ void main() {
           'general',
           'credentials',
         ]) {
+          if (category == 'credentials') {
+            api.validationIssueOverride = DraftSaveIssueView.emptyCredential;
+          }
           await selectSettingsCategory(tester, category);
           await capture(
             tester,
@@ -87,10 +91,13 @@ void main() {
             '$name-$category',
             prefix: 'settings-',
           );
+          if (category == 'credentials') {
+            api.validationIssueOverride = null;
+          }
         }
       },
       variant: TargetPlatformVariant.only(
-        mobile ? TargetPlatform.iOS : TargetPlatform.macOS,
+        mobile ? TargetPlatform.android : TargetPlatform.macOS,
       ),
     );
   }
@@ -126,7 +133,7 @@ void main() {
     );
     await selectSettingsCategory(tester, 'security');
     await capture(tester, boundary, 'tablet-sidebar', prefix: 'settings-');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('桌面设置的密码库和设备状态', (tester) async {
     await tester.runAsync(loadFonts);

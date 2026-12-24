@@ -146,9 +146,9 @@ class _WorkspaceLibraryTransferState extends State<WorkspaceLibraryTransfer> {
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (close) => CsvExportConfirmationDialog(
         onClose: close,
-        onSubmitPassword: (password, onInlineError) {
+        onSubmitPassword: (password, onInlineError) async {
           try {
-            return workspaceExportVault(
+            return await workspaceExportVault(
               session: session,
               format: ExportFormatView.csv,
               currentPassword: password,

@@ -173,7 +173,7 @@ def check_package(staging: Path, arch: str, output: Path | None = None) -> None:
     artifacts = sorted(path.name for path in output.glob('*.exe'))
     sums = output / 'SHA256SUMS.txt'
     if artifacts or sums.exists():
-        require(artifacts == [f'Keeva-{spec.version_short}-{arch}-setup.exe'], 'Unexpected release artifacts')
+        require(artifacts == [f'Keeva-{spec.version_short}-windows-{arch}-setup.exe'], 'Unexpected release artifacts')
         require(verify_sha256sums(sums, output) == artifacts, 'Release checksum coverage differs from artifacts')
 
 

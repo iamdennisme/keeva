@@ -40,7 +40,13 @@ class AppSettingsCoordinator extends ChangeNotifier {
   }) {
     _snapshot = _readSnapshot(notifySessionChange: false);
     _events = host.events.listen(_onEvent);
-    _changes = host.changes.listen((_) => refresh());
+    _settingsChanges = host.settingsChanges.listen((_) => refresh());
+    _accessChanges = host.accessChanges.listen((_) => refresh());
+    _workspaceChanges = host.workspaceChanges.listen((_) => refresh());
+    _diagnosticsChanges = host.diagnosticsChanges.listen(
+      (_) => unawaited(_refreshDiagnostics()),
+    );
+    unawaited(_refreshDiagnostics());
   }
 
   final EffectHost host;
@@ -48,23 +54,54 @@ class AppSettingsCoordinator extends ChangeNotifier {
   final ValueChanged<String>? onQuickUnlockNotice;
 
   late final StreamSubscription<EventView> _events;
-  late final StreamSubscription<void> _changes;
+  late final StreamSubscription<void> _settingsChanges;
+  late final StreamSubscription<void> _accessChanges;
+  late final StreamSubscription<void> _workspaceChanges;
+  late final StreamSubscription<void> _diagnosticsChanges;
   late AppSettingsSnapshot _snapshot;
+  DiagnosticStatusView _diagnostics = const DiagnosticStatusView(
+    enabled: false,
+    clearing: false,
+    exportInProgress: false,
+    canExport: false,
+    canClear: false,
+  );
   bool _savingPreference = false;
   bool _updatingQuickUnlock = false;
   bool _disposed = false;
+  int _diagGeneration = 0;
 
   AppSettingsSnapshot get snapshot => _snapshot;
   bool get isSavingPreference => _savingPreference;
   bool get isUpdatingQuickUnlock => _updatingQuickUnlock;
   bool get isBusy => _savingPreference || _updatingQuickUnlock;
 
+  Future<void> _refreshDiagnostics() async {
+    final generation = ++_diagGeneration;
+    try {
+      final next = await diagnosticStatus();
+      if (_disposed || generation != _diagGeneration) return;
+      _diagnostics = next;
+      _snapshot = AppSettingsSnapshot(
+        projection: _snapshot.projection,
+        diagnostics: next,
+        access: _snapshot.access,
+        session: _snapshot.session,
+        library: _snapshot.library,
+        writable: _snapshot.writable,
+        saveBlock: _snapshot.saveBlock,
+      );
+      notifyListeners();
+    } on Object {
+      // Ignore transient lookup failures during shutdown or mocked tests.
+    }
+  }
+
   AppSettingsSnapshot _readSnapshot({
     String? previousSession,
     required bool notifySessionChange,
   }) {
     final projection = settingsProjection();
-    final diagnostics = diagnosticStatus();
     final access = accessView();
     String? session;
     LibrarySettingsView? library;
@@ -90,7 +127,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
     }
     return AppSettingsSnapshot(
       projection: projection,
-      diagnostics: diagnostics,
+      diagnostics: _diagnostics,
       access: access,
       session: session,
       library: library,
@@ -159,9 +196,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
       }
     }
     if (_disposed) return;
-    if (persisted) {
-      await host.notifyChanged();
-    } else if (failed) {
+    if (failed) {
       onFailure();
     }
   }
@@ -259,13 +294,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
     _updatingQuickUnlock = true;
     notifyListeners();
     try {
-      await host.run(
-        setQuickUnlock(
-          id: target.id,
-          enabled: enabled,
-          nowMs: BigInt.from(DateTime.now().millisecondsSinceEpoch),
-        ),
-      );
+      await host.run(setQuickUnlock(id: target.id, enabled: enabled));
     } on Object {
       if (!_disposed) {
         onQuickUnlockNotice?.call(
@@ -284,7 +313,10 @@ class AppSettingsCoordinator extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_events.cancel());
-    unawaited(_changes.cancel());
+    unawaited(_settingsChanges.cancel());
+    unawaited(_accessChanges.cancel());
+    unawaited(_workspaceChanges.cancel());
+    unawaited(_diagnosticsChanges.cancel());
     super.dispose();
   }
 }

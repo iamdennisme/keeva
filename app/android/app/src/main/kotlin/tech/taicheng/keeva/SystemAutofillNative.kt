@@ -30,7 +30,7 @@ internal class NativeLibraryLoader(
     private var pendingContext: Context? = null
     private var inFlight: CompletableFuture<Unit>? = null
 
-    fun preloadAsync(context: Context? = null): Future<Unit> {
+    fun preloadAsync(context: Context? = null): CompletableFuture<Unit> {
         val appCtx = safeApplicationContext(context)
         val futureToRun: CompletableFuture<Unit>
         synchronized(stateLock) {
@@ -154,6 +154,9 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
     }
 
     fun preloadAsync(context: Context? = null): Future<Unit> = loader.preloadAsync(context)
+
+    internal fun ensureLoadedAndThen(context: Context? = null, action: () -> Unit): CompletableFuture<Void> =
+        loader.preloadAsync(context).thenRunAsync(action, initExecutor)
 
     fun ensureLoaded(context: Context? = null) = loader.ensureLoaded(context)
 

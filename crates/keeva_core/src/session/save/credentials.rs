@@ -124,21 +124,15 @@ impl Credentials {
         encrypted: &[u8],
         original_key_file: Option<&Zeroizing<String>>,
         cached: Option<&crate::kdbx::Kdbx4TransformedKey>,
-        resident_charge: usize,
     ) -> Result<PreparedCandidate, Error> {
         let factors = self.factors.as_ref().ok_or(Error::CredentialExpired)?;
         let original_key_file = original_key_file.map(|file| file.as_str());
-        let source = CertifiedSource::open_cached_with_resident_charge(
-            encrypted,
-            &factors.current,
-            original_key_file,
-            cached,
-            resident_charge,
-        )
-        .map_err(|error| match error {
-            WriteError::Read(ReadError::WrongPassword) => Error::CredentialCurrentRejected,
-            other => write_error(other),
-        })?;
+        let source =
+            CertifiedSource::open_cached(encrypted, &factors.current, original_key_file, cached)
+                .map_err(|error| match error {
+                    WriteError::Read(ReadError::WrongPassword) => Error::CredentialCurrentRejected,
+                    other => write_error(other),
+                })?;
         let replacement_key_file = self.replacement_factor(original_key_file);
         if factors.current == factors.replacement && original_key_file == replacement_key_file {
             return Err(Error::NoChanges);
@@ -149,18 +143,40 @@ impl Credentials {
     }
 }
 
-fn validate_change_inputs(change: &CredentialChange) -> Result<(), Error> {
-    if change.current_password.len() > MAX_PASSWORD_BYTES
-        || change.new_password.len() > MAX_PASSWORD_BYTES
-        || change.confirmation.len() > MAX_PASSWORD_BYTES
-    {
-        return Err(Error::CredentialPasswordTooLong);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialErrorField {
+    Current,
+    New,
+    Confirmation,
+    KeyFile,
+    General,
+}
+
+fn validate_change_inputs(change: &CredentialChange) -> Result<(), (Error, CredentialErrorField)> {
+    // Compare UTF-8 byte lengths so multi-byte CJK passwords attribute errors accurately.
+    if change.current_password.len() > MAX_PASSWORD_BYTES {
+        return Err((
+            Error::CredentialPasswordTooLong,
+            CredentialErrorField::Current,
+        ));
+    }
+    if change.new_password.len() > MAX_PASSWORD_BYTES {
+        return Err((Error::CredentialPasswordTooLong, CredentialErrorField::New));
+    }
+    if change.confirmation.len() > MAX_PASSWORD_BYTES {
+        return Err((
+            Error::CredentialPasswordTooLong,
+            CredentialErrorField::Confirmation,
+        ));
     }
     if change.new_password != change.confirmation {
-        return Err(Error::CredentialConfirmationMismatch);
+        return Err((
+            Error::CredentialConfirmationMismatch,
+            CredentialErrorField::Confirmation,
+        ));
     }
     if change.new_password.is_empty() && matches!(change.key_file, CredentialKeyFileChange::Keep) {
-        return Err(Error::CredentialEmptyPassword);
+        return Err((Error::CredentialEmptyPassword, CredentialErrorField::New));
     }
     Ok(())
 }
@@ -219,10 +235,33 @@ impl Core {
         session: &str,
         change: &CredentialChange,
     ) -> Result<(), Error> {
+        self.validate_credentials_change_detail(session, change)
+            .map_err(|(err, _)| err)
+    }
+
+    /// Validate credential change inputs and report the exact offending field using UTF-8 byte lengths.
+    pub fn validate_credentials_change_detail(
+        &self,
+        session: &str,
+        change: &CredentialChange,
+    ) -> Result<(), (Error, CredentialErrorField)> {
         validate_change_inputs(change)?;
         let current_is_empty = change.current_password.is_empty();
         self.with(|state| {
-            validate_change_state(state, session, change.key_file, current_is_empty)?;
+            validate_change_state(state, session, change.key_file, current_is_empty).map_err(
+                |err| {
+                    let field = match err {
+                        Error::CredentialCurrentRequired | Error::CredentialCurrentRejected => {
+                            CredentialErrorField::Current
+                        }
+                        Error::CredentialKeyFile | Error::CredentialSameFile => {
+                            CredentialErrorField::KeyFile
+                        }
+                        _ => CredentialErrorField::General,
+                    };
+                    (err, field)
+                },
+            )?;
             Ok(())
         })
     }
@@ -232,7 +271,7 @@ impl Core {
         session: &str,
         change: CredentialChange,
     ) -> Result<CredentialSaveRequest, Error> {
-        validate_change_inputs(&change)?;
+        validate_change_inputs(&change).map_err(|(err, _)| err)?;
         let current_is_empty = change.current_password.is_empty();
         let current = password_digest(&change.current_password);
         let replacement = if change.new_password.is_empty() {
@@ -294,5 +333,60 @@ impl Core {
                 matches!(operation, Operation::Credentials(credentials) if credentials.reference == reference)
             })?.ok_or(Error::CredentialExpired)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cjk_utf8_password_too_long_attributes_exact_field() {
+        let cjk_over = "密".repeat(MAX_PASSWORD_BYTES / 3 + 1);
+        let ascii_under = "a".repeat(cjk_over.chars().count() + 16);
+        assert!(cjk_over.len() > MAX_PASSWORD_BYTES);
+        assert!(ascii_under.len() <= MAX_PASSWORD_BYTES);
+
+        let err = validate_change_inputs(&CredentialChange {
+            current_password: Zeroizing::new(cjk_over.clone()),
+            new_password: Zeroizing::new(ascii_under.clone()),
+            confirmation: Zeroizing::new(ascii_under.clone()),
+            key_file: CredentialKeyFileChange::Keep,
+        })
+        .unwrap_err();
+        assert_eq!(
+            err,
+            (
+                Error::CredentialPasswordTooLong,
+                CredentialErrorField::Current
+            )
+        );
+
+        let err_new = validate_change_inputs(&CredentialChange {
+            current_password: Zeroizing::new(ascii_under.clone()),
+            new_password: Zeroizing::new(cjk_over.clone()),
+            confirmation: Zeroizing::new(ascii_under.clone()),
+            key_file: CredentialKeyFileChange::Keep,
+        })
+        .unwrap_err();
+        assert_eq!(
+            err_new,
+            (Error::CredentialPasswordTooLong, CredentialErrorField::New)
+        );
+
+        let err_confirm = validate_change_inputs(&CredentialChange {
+            current_password: Zeroizing::new(ascii_under.clone()),
+            new_password: Zeroizing::new(ascii_under),
+            confirmation: Zeroizing::new(cjk_over),
+            key_file: CredentialKeyFileChange::Keep,
+        })
+        .unwrap_err();
+        assert_eq!(
+            err_confirm,
+            (
+                Error::CredentialPasswordTooLong,
+                CredentialErrorField::Confirmation
+            )
+        );
     }
 }

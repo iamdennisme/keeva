@@ -1,14 +1,14 @@
 //! Per-snapshot browse index for unlocked workspaces.
 use super::{
     EntryGlyphKind, Library, Order, Page, Query, RemoveMenuKind, Row, Scope, WriteRestriction,
-    tag_id, title_key, trash_groups,
+    title_key, trash_groups,
 };
 use crate::session::{OpenError, Unlocked};
 use crate::template::Template;
 use crate::view::{bin, entry_glyph, entry_tone_slot, plain};
 use crate::{GroupNode, Token};
 use keepass::Database;
-use keepass::db::{GroupId, Icon, fields};
+use keepass::db::{EntryId, EntryRef, GroupId, Icon, fields};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
@@ -43,13 +43,14 @@ struct IndexedEntry {
     row_id: String,
     raw_id_offset: usize,
     title: Option<String>,
+    title_key: String,
     username: Option<String>,
     search_terms: Box<[String]>,
-    title_rank: u32,
     title_section: char,
     group_idx: usize,
     in_trash: bool,
     has_valid_totp: bool,
+    tags: Box<[String]>,
     template: Option<Template>,
     icon_id: Option<u32>,
     custom_icon_id: Option<String>,
@@ -112,6 +113,7 @@ pub(in crate::session) struct BrowseIndex {
     total_entries: u32,
     totp_entries: u32,
     entries: Vec<IndexedEntry>,
+    entry_by_raw_id: HashMap<String, usize>,
     active_entry_indices: Vec<usize>,
     totp_entry_indices: Vec<usize>,
     active_by_raw_id: HashMap<String, usize>,
@@ -138,6 +140,97 @@ pub(super) fn ensure(u: &mut Unlocked) -> &BrowseIndex {
         u.browse_index = Some(BrowseIndex::build(u.snapshot, &u.workspace, &u.database));
     }
     u.browse_index.as_ref().expect("browse index built")
+}
+
+fn build_indexed_entry(
+    workspace: &str,
+    raw_id_offset: usize,
+    e: &EntryRef<'_>,
+    group_idx: usize,
+    in_trash: bool,
+) -> IndexedEntry {
+    let has_valid_totp = !in_trash
+        && e.fields
+            .get(crate::session::totp::FIELD)
+            .is_some_and(|v| crate::totp::accepts_configuration(v.get()));
+    let raw_id = e.id().uuid().to_string();
+    let row_id = format!("{workspace}/{raw_id}");
+    let title = plain(e.fields.get(fields::TITLE));
+    let username = plain(e.fields.get(fields::USERNAME));
+    let url = plain(e.fields.get(fields::URL));
+    let search_terms = [title.as_deref(), username.as_deref(), url.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let title_key = title_key(title.as_deref().unwrap_or_default());
+    let title_section = title_key
+        .chars()
+        .next()
+        .filter(char::is_ascii_uppercase)
+        .unwrap_or('#');
+    let template = Template::from_entry(e);
+    let icon_id = match e.icon() {
+        Some(Icon::BuiltIn(id)) => u32::try_from(*id).ok(),
+        _ => None,
+    };
+    let custom_icon_id = match e.icon() {
+        Some(Icon::Custom(id)) => Some(id.uuid().to_string()),
+        _ => None,
+    };
+    let glyph = entry_glyph(template, template == Some(Template::SecureNote), icon_id);
+    let tone_slot = entry_tone_slot(&raw_id);
+    let tags: Box<[String]> = if in_trash {
+        Box::new([])
+    } else {
+        let mut unique = BTreeSet::new();
+        for tag in &e.tags {
+            unique.insert(tag.clone());
+        }
+        unique.into_iter().collect::<Vec<_>>().into_boxed_slice()
+    };
+    IndexedEntry {
+        row_id,
+        raw_id_offset,
+        title,
+        title_key,
+        username,
+        search_terms,
+        title_section,
+        group_idx,
+        in_trash,
+        has_valid_totp,
+        tags,
+        template,
+        icon_id,
+        custom_icon_id,
+        created_at: e.times.creation.map(|t| t.and_utc().timestamp()),
+        modified_at: e.times.last_modification.map(|t| t.and_utc().timestamp()),
+        glyph,
+        tone_slot,
+    }
+}
+
+fn sorted_insert(list: &mut Vec<usize>, entries: &[IndexedEntry], idx: usize) {
+    let target = &entries[idx];
+    let pos = list
+        .binary_search_by(|&other_idx| {
+            let other = &entries[other_idx];
+            other
+                .title_key
+                .cmp(&target.title_key)
+                .then_with(|| other.row_id.cmp(&target.row_id))
+        })
+        .unwrap_or_else(|p| p);
+    list.insert(pos, idx);
+}
+
+fn sorted_remove(list: &mut Vec<usize>, idx: usize) {
+    if let Some(pos) = list.iter().position(|&item| item == idx) {
+        list.remove(pos);
+    }
 }
 
 impl BrowseIndex {
@@ -193,99 +286,47 @@ impl BrowseIndex {
         drop(group_keys);
 
         let raw_id_offset = workspace.len() + 1;
-        let mut staged: Vec<(IndexedEntry, String, Vec<String>)> = Vec::new();
+        let mut staged: Vec<IndexedEntry> = Vec::new();
         for e in db.iter_all_entries() {
             let group_id = e.parent().id();
             let group_idx = group_index[&group_id];
             let in_trash = groups[group_idx].in_trash;
-            let has_valid_totp = !in_trash
-                && e.fields
-                    .get(crate::session::totp::FIELD)
-                    .is_some_and(|v| crate::totp::accepts_configuration(v.get()));
-            let raw_id = e.id().uuid().to_string();
-            let row_id = format!("{workspace}/{raw_id}");
-            let title = plain(e.fields.get(fields::TITLE));
-            let username = plain(e.fields.get(fields::USERNAME));
-            let url = plain(e.fields.get(fields::URL));
-            let search_terms = [title.as_deref(), username.as_deref(), url.as_deref()]
-                .into_iter()
-                .flatten()
-                .filter(|value| !value.is_empty())
-                .map(str::to_lowercase)
-                .collect::<Vec<_>>()
-                .into_boxed_slice();
-            let key = title_key(title.as_deref().unwrap_or_default());
-            let title_section = key
-                .chars()
-                .next()
-                .filter(char::is_ascii_uppercase)
-                .unwrap_or('#');
-            let template = Template::from_entry(&e);
-            let icon_id = match e.icon() {
-                Some(Icon::BuiltIn(id)) => u32::try_from(*id).ok(),
-                _ => None,
-            };
-            let custom_icon_id = match e.icon() {
-                Some(Icon::Custom(id)) => Some(id.uuid().to_string()),
-                _ => None,
-            };
-            let glyph = entry_glyph(template, template == Some(Template::SecureNote), icon_id);
-            let tone_slot = entry_tone_slot(&raw_id);
-            let entry_tags = if in_trash { Vec::new() } else { e.tags.clone() };
-            staged.push((
-                IndexedEntry {
-                    row_id,
-                    raw_id_offset,
-                    title,
-                    username,
-                    search_terms,
-                    title_rank: 0,
-                    title_section,
-                    group_idx,
-                    in_trash,
-                    has_valid_totp,
-                    template,
-                    icon_id,
-                    custom_icon_id,
-                    created_at: e.times.creation.map(|t| t.and_utc().timestamp()),
-                    modified_at: e.times.last_modification.map(|t| t.and_utc().timestamp()),
-                    glyph,
-                    tone_slot,
-                },
-                key,
-                entry_tags,
+            staged.push(build_indexed_entry(
+                workspace,
+                raw_id_offset,
+                &e,
+                group_idx,
+                in_trash,
             ));
         }
 
-        staged.sort_by(|(a, ka, _), (b, kb, _)| ka.cmp(kb).then_with(|| a.row_id.cmp(&b.row_id)));
+        staged.sort_by(|a, b| {
+            a.title_key
+                .cmp(&b.title_key)
+                .then_with(|| a.row_id.cmp(&b.row_id))
+        });
 
         let mut entries: Vec<IndexedEntry> = Vec::with_capacity(staged.len());
+        let mut entry_by_raw_id = HashMap::with_capacity(staged.len());
         let mut active_entry_indices = Vec::new();
         let mut totp_entry_indices = Vec::new();
         let mut active_by_raw_id = HashMap::new();
         let mut active_tags = BTreeSet::new();
         let mut tag_entries: HashMap<String, Vec<usize>> = HashMap::new();
-        let mut rank: u32 = 0;
-        let mut prev_key: Option<String> = None;
 
-        for (idx, (mut entry, key, entry_tags)) in staged.into_iter().enumerate() {
-            if let Some(prev) = prev_key.as_deref()
-                && prev != key
-            {
-                rank += 1;
-            }
-            prev_key = Some(key);
-            entry.title_rank = rank;
+        for (idx, entry) in staged.into_iter().enumerate() {
             groups[entry.group_idx].entry_indices.push(idx);
+            let raw_id = entry.raw_id().to_owned();
+            entry_by_raw_id.insert(raw_id.clone(), idx);
             if !entry.in_trash {
                 active_entry_indices.push(idx);
                 if entry.has_valid_totp {
                     totp_entry_indices.push(idx);
                 }
-                active_by_raw_id.insert(entry.raw_id().to_owned(), idx);
-                for tag in entry_tags {
+                active_by_raw_id.insert(raw_id, idx);
+                for tag in &entry.tags {
                     active_tags.insert(tag.clone());
-                    let list = tag_entries.entry(tag).or_default();
+                    let list = tag_entries.entry(tag.clone()).or_default();
                     if list.last() != Some(&idx) {
                         list.push(idx);
                     }
@@ -312,13 +353,115 @@ impl BrowseIndex {
             total_entries,
             totp_entries,
             entries,
+            entry_by_raw_id,
             active_entry_indices,
             totp_entry_indices,
             active_by_raw_id,
         }
     }
 
-    pub(super) fn snapshot(&self) -> Token {
+    /// Incrementally updates the cached projection after a single-entry save.
+    /// Returns `false` if structural invariants changed and a full rebuild is required.
+    pub(in crate::session) fn apply_entry_save(
+        &mut self,
+        new_snapshot: Token,
+        db: &Database,
+        entry_id: EntryId,
+    ) -> bool {
+        if db.root().id() != self.root_group_id
+            || bin(db) != self.recycle
+            || (db.meta.recyclebin_enabled != Some(false)) != self.recycle_enabled
+        {
+            return false;
+        }
+        let Some(entry_ref) = db.entry(entry_id) else {
+            return false;
+        };
+        let Some(&new_group_idx) = self.group_index.get(&entry_ref.parent().id()) else {
+            return false;
+        };
+        let raw_id_offset = self.workspace.len() + 1;
+        let new_in_trash = self.groups[new_group_idx].in_trash;
+        let new_entry = build_indexed_entry(
+            &self.workspace,
+            raw_id_offset,
+            &entry_ref,
+            new_group_idx,
+            new_in_trash,
+        );
+        let raw_id = new_entry.raw_id().to_owned();
+
+        let idx = if let Some(&existing_idx) = self.entry_by_raw_id.get(&raw_id) {
+            let old = &self.entries[existing_idx];
+            let old_group_idx = old.group_idx;
+            let old_in_trash = old.in_trash;
+            let old_has_totp = old.has_valid_totp;
+            let old_tags = old.tags.clone();
+
+            sorted_remove(&mut self.groups[old_group_idx].entry_indices, existing_idx);
+            if old_group_idx != new_group_idx {
+                self.groups[old_group_idx].entry_count =
+                    self.groups[old_group_idx].entry_count.saturating_sub(1);
+                self.groups[new_group_idx].entry_count =
+                    self.groups[new_group_idx].entry_count.saturating_add(1);
+            }
+            if !old_in_trash {
+                sorted_remove(&mut self.active_entry_indices, existing_idx);
+                if old_has_totp {
+                    sorted_remove(&mut self.totp_entry_indices, existing_idx);
+                }
+                self.active_by_raw_id.remove(&raw_id);
+                for tag in &old_tags {
+                    if let Some(list) = self.tag_entries.get_mut(tag) {
+                        sorted_remove(list, existing_idx);
+                        if list.is_empty() {
+                            self.tag_entries.remove(tag);
+                            if let Ok(pos) = self.tags.binary_search(tag) {
+                                self.tags.remove(pos);
+                            }
+                        }
+                    }
+                }
+            }
+            self.entries[existing_idx] = new_entry;
+            existing_idx
+        } else {
+            let new_idx = self.entries.len();
+            self.groups[new_group_idx].entry_count =
+                self.groups[new_group_idx].entry_count.saturating_add(1);
+            self.entries.push(new_entry);
+            self.entry_by_raw_id.insert(raw_id.clone(), new_idx);
+            new_idx
+        };
+
+        sorted_insert(
+            &mut self.groups[new_group_idx].entry_indices,
+            &self.entries,
+            idx,
+        );
+        let stored = &self.entries[idx];
+        if !stored.in_trash {
+            sorted_insert(&mut self.active_entry_indices, &self.entries, idx);
+            if stored.has_valid_totp {
+                sorted_insert(&mut self.totp_entry_indices, &self.entries, idx);
+            }
+            self.active_by_raw_id.insert(raw_id, idx);
+            for tag in &stored.tags {
+                let is_new = !self.tag_entries.contains_key(tag);
+                let list = self.tag_entries.entry(tag.clone()).or_default();
+                sorted_insert(list, &self.entries, idx);
+                if is_new && let Err(pos) = self.tags.binary_search(tag) {
+                    self.tags.insert(pos, tag.clone());
+                }
+            }
+        }
+        self.total_entries = self.active_entry_indices.len() as u32;
+        self.totp_entries = self.totp_entry_indices.len() as u32;
+        self.snapshot = new_snapshot;
+        true
+    }
+
+    pub(in crate::session) fn snapshot(&self) -> Token {
         self.snapshot
     }
 
@@ -403,24 +546,19 @@ impl BrowseIndex {
             .count() as u32
     }
 
-    pub(super) fn scope_for_storage(
-        &self,
-        library: &str,
-        scope: Scope,
-    ) -> Result<(Scope, bool), OpenError> {
+    pub(super) fn validate_scope(&self, scope: &Scope) -> Result<bool, OpenError> {
         match scope {
             Scope::Tag(tag) => {
-                if self.tags.binary_search(&tag).is_err() {
+                if self.tags.binary_search(tag).is_err() {
                     return Err(OpenError::NoSuchItem);
                 }
-                Ok((Scope::Tag(tag_id(library, &tag)), false))
+                Ok(false)
             }
-            Scope::Group(ref id) => {
+            Scope::Group(id) => {
                 let idx = self.group_idx_by_str(id)?;
-                let recycled_group = self.groups[idx].in_trash;
-                Ok((scope, recycled_group))
+                Ok(self.groups[idx].in_trash)
             }
-            other => Ok((other, false)),
+            _ => Ok(false),
         }
     }
 
@@ -589,7 +727,7 @@ impl BrowseIndex {
                 let a_fav = !prefs.favorites.is_empty() && prefs.favorites.contains(a.raw_id());
                 let b_fav = !prefs.favorites.is_empty() && prefs.favorites.contains(b.raw_id());
                 let value = match q.order {
-                    Order::Title => a.title_rank.cmp(&b.title_rank),
+                    Order::Title => a.title_key.cmp(&b.title_key),
                     Order::Created => a.created_at.cmp(&b.created_at),
                     Order::Modified => a.modified_at.cmp(&b.modified_at),
                 };
@@ -603,7 +741,7 @@ impl BrowseIndex {
                 let a = &self.entries[ia];
                 let b = &self.entries[ib];
                 let value = match q.order {
-                    Order::Title => a.title_rank.cmp(&b.title_rank),
+                    Order::Title => a.title_key.cmp(&b.title_key),
                     Order::Created => a.created_at.cmp(&b.created_at),
                     Order::Modified => a.modified_at.cmp(&b.modified_at),
                 };

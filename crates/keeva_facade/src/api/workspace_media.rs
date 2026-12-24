@@ -135,7 +135,6 @@ pub fn workspace_attachment_preview(
         .map(Into::into))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_export_attachment(
     session: String,
     entry_id: String,

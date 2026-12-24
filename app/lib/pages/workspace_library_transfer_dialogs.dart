@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/ui.dart';
@@ -12,7 +14,7 @@ class CsvExportConfirmationDialog extends StatefulWidget {
     required this.onClose,
   });
 
-  final CommandResultView? Function(
+  final FutureOr<CommandResultView?> Function(
     String password,
     ValueChanged<String> onInlineError,
   )
@@ -29,6 +31,7 @@ class _CsvExportConfirmationDialogState
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _reveal = false;
+  bool _submitting = false;
   bool _closing = false;
   String? _error;
 
@@ -40,14 +43,20 @@ class _CsvExportConfirmationDialogState
     super.dispose();
   }
 
-  void _confirm() {
-    if (_closing) return;
-    final reply = widget.onSubmitPassword(_password.text, (message) {
-      if (!mounted) return;
-      setState(() => _error = message);
-      _passwordFocus.requestFocus();
-    });
-    if (reply != null && mounted) {
+  Future<void> _confirm() async {
+    if (_closing || _submitting) return;
+    setState(() => _submitting = true);
+    CommandResultView? reply;
+    try {
+      reply = await widget.onSubmitPassword(_password.text, (message) {
+        if (!mounted) return;
+        setState(() => _error = message);
+        _passwordFocus.requestFocus();
+      });
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+    if (reply != null && mounted && !_closing) {
       _closing = true;
       widget.onClose(reply);
     }
@@ -66,7 +75,8 @@ class _CsvExportConfirmationDialogState
       key: const Key('transfer-export-csv-confirm'),
       kind: KButtonKind.primary,
       layout: KButtonLayout.confirmation,
-      onPressed: _confirm,
+      busy: _submitting,
+      onPressed: _submitting ? null : _confirm,
     );
     if (!compact) {
       return Wrap(

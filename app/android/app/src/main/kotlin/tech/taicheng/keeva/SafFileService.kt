@@ -86,6 +86,7 @@ internal class SafFileService internal constructor(
         callback: (Result<T>) -> Unit,
         writeStarted: Boolean = false,
         mutating: Boolean = false,
+        deliverOnMain: Boolean = false,
         onDispatchFailure: (() -> Unit)? = null,
         work: () -> T,
     ) {
@@ -103,23 +104,26 @@ internal class SafFileService internal constructor(
                         ),
                     )
                 }
-                mainPoster(Runnable { callback(result) })
+                if (deliverOnMain) {
+                    mainPoster(Runnable { callback(result) })
+                } else {
+                    callback(result)
+                }
             }
         } catch (error: Throwable) {
             onDispatchFailure?.invoke()
-            mainPoster(
-                Runnable {
-                    callback(
-                        Result.failure(
-                            mapFileOpError(
-                                error,
-                                writeStarted = writeStarted,
-                                errnoLookup = errnoLookup,
-                            ),
-                        ),
-                    )
-                },
+            val failure = Result.failure<T>(
+                mapFileOpError(
+                    error,
+                    writeStarted = writeStarted,
+                    errnoLookup = errnoLookup,
+                ),
             )
+            if (deliverOnMain) {
+                mainPoster(Runnable { callback(failure) })
+            } else {
+                callback(failure)
+            }
         }
     }
 
@@ -222,7 +226,7 @@ internal class SafFileService internal constructor(
             callback(Result.failure(FileOpException("io")))
             return
         }
-        runAsync(callback) {
+        runAsync(callback, deliverOnMain = false) {
             transport.readBounded(reference, maxBytes)
         }
     }

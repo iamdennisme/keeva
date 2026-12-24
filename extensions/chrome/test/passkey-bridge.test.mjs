@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+import { webcrypto } from 'node:crypto';
 const source = await readFile(new URL('../passkey_bridge.js', import.meta.url), 'utf8');
 class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.attributes = {}; }
@@ -17,10 +18,16 @@ class Node {
 }
 function fixture(rootExists = true, pingFirst = false) {
   const document = new EventTarget(), window = new EventTarget(), ports = [], responses = [], ready = [];
+  let channel = null;
   document.documentElement = rootExists ? new Node('html') : null;
   document.createElement = tag => new Node(tag);
-  document.addEventListener('keeva-passkey-response', event => responses.push(event.detail));
-  document.addEventListener('keeva-passkey-ready', () => ready.push(true));
+  document.addEventListener('keeva-passkey-ready', event => {
+    ready.push(event.detail?.channel);
+    if (!channel && event.detail?.channel) {
+      channel = event.detail.channel;
+      document.addEventListener(`keeva-passkey-response:${channel}`, ev => responses.push(ev.detail));
+    }
+  });
   if (pingFirst) document.dispatchEvent(new CustomEvent('keeva-passkey-ping'));
   const chrome = { runtime: { connect(options) {
     assert.equal(options.name, 'keeva-passkey');
@@ -30,11 +37,13 @@ function fixture(rootExists = true, pingFirst = false) {
       postMessage(message) { this.sent.push(message); }, disconnect() { this.disconnected = true; callbacks.disconnect?.(); } };
     ports.push(port); return port;
   } } };
-  vm.runInNewContext(source, { document, window, chrome, CustomEvent, EventTarget,
+  vm.runInNewContext(source, { document, window, chrome, CustomEvent, EventTarget, TextEncoder, crypto: webcrypto,
     location: { origin: 'https://example.com', hostname: 'example.com' } });
-  const send = detail => document.dispatchEvent(new CustomEvent('keeva-passkey-request', { detail }));
+  const send = detail => document.dispatchEvent(new CustomEvent(`keeva-passkey-request:${channel}`, { detail: { channel, ...detail } }));
+  const sendStatic = detail => document.dispatchEvent(new CustomEvent('keeva-passkey-request', { detail }));
   const begin = () => send({ id: 'page-id', action: 'begin', kind: 'assert', requestJson: '{"rpId":"example.com"}' });
-  return { document, window, ports, responses, ready, send, begin,
+  return { document, window, ports, responses, ready, send, sendStatic, begin,
+    get channel() { return channel; },
     status(view) { ports.at(-1).callbacks.message({ action: 'passkeyStatus', view }); } };
 }
 function all(node) { return [node, ...node.children.flatMap(all)]; }
@@ -105,4 +114,71 @@ test('abort, pagehide and port loss clean the chooser and reject late status', (
     assert.equal(f.document.documentElement.children.length, 0);
     f.status({ status: 'passkeySigned', responseJson: '{}' }); assert.equal(f.responses.length, count);
   }
+});
+
+test('bridge enforces UTF-8 byte-length limits for multi-byte requestJson and id', () => {
+  const f = fixture();
+  const maxCjk = '测'.repeat(21839); // 21839 * 3 = 65517 <= 65519
+  const overCjk = '测'.repeat(21840); // 21840 * 3 = 65520 > 65519
+  const overEmoji = '🔐'.repeat(16380); // 16380 * 4 = 65520 > 65519
+  assert.ok(overCjk.length < 65519 && overEmoji.length < 65519);
+
+  f.send({ id: 'over-cjk', action: 'begin', kind: 'assert', requestJson: overCjk });
+  assert.equal(f.ports.length, 0);
+  assert.deepEqual({ ...f.responses.at(-1) }, { channel: f.channel, id: 'over-cjk', action: 'fallback', code: 'invalidRequest' });
+
+  f.send({ id: 'over-emoji', action: 'begin', kind: 'assert', requestJson: overEmoji });
+  assert.equal(f.ports.length, 0);
+  assert.deepEqual({ ...f.responses.at(-1) }, { channel: f.channel, id: 'over-emoji', action: 'fallback', code: 'invalidRequest' });
+
+  f.send({ id: '测'.repeat(22), action: 'begin', kind: 'assert', requestJson: '{}' }); // 66 UTF-8 bytes > 64
+  assert.equal(f.ports.length, 0);
+
+  f.send({ id: 'ok-cjk', action: 'begin', kind: 'assert', requestJson: maxCjk });
+  assert.equal(f.ports.length, 1);
+  assert.equal(f.ports[0].sent[0].op, 'begin');
+});
+
+test('bridge forwards WASM-derived reject vs fallback error dispositions faithfully', () => {
+  const f1 = fixture();
+  f1.begin();
+  f1.status({ status: 'error', code: 'invalidOrigin', disposition: 'reject', exception: 'SecurityError' });
+  assert.deepEqual({ ...f1.responses.at(-1) }, {
+    channel: f1.channel,
+    id: 'page-id',
+    action: 'reject',
+    code: 'invalidOrigin',
+    exception: 'SecurityError',
+  });
+
+  const f2 = fixture();
+  f2.begin();
+  f2.status({ status: 'error', code: 'readOnly', disposition: 'fallback' });
+  assert.deepEqual({ ...f2.responses.at(-1) }, {
+    channel: f2.channel,
+    id: 'page-id',
+    action: 'fallback',
+    code: 'readOnly',
+  });
+
+  const f3 = fixture();
+  f3.begin();
+  f3.status({ status: 'error', code: 'saveFailed' });
+  assert.deepEqual({ ...f3.responses.at(-1) }, {
+    channel: f3.channel,
+    id: 'page-id',
+    action: 'reject',
+    code: 'saveFailed',
+  });
+});
+
+test('bridge uses random channel event names and ignores static un-channelled requests', () => {
+  const f = fixture();
+  assert.match(f.channel, /^[0-9a-f]{32}$/);
+  f.sendStatic({ id: 'spoof', action: 'begin', kind: 'assert', requestJson: '{"rpId":"example.com"}' });
+  assert.equal(f.ports.length, 0);
+  f.document.dispatchEvent(new CustomEvent(`keeva-passkey-request:${f.channel}`, {
+    detail: { channel: 'wrong', id: 'spoof', action: 'begin', kind: 'assert', requestJson: '{"rpId":"example.com"}' },
+  }));
+  assert.equal(f.ports.length, 0);
 });

@@ -44,7 +44,7 @@ internal class AndroidBiometricAuthenticator(
         val manager = BiometricManager.from(context)
         val status = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (status != BiometricManager.BIOMETRIC_SUCCESS) {
-            return "unavailable"
+            return ""
         }
         val pm = context.packageManager
         val hasFingerprint = pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)

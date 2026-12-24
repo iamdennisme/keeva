@@ -1,12 +1,4 @@
-import {
-  CHUNK_BYTES,
-  MAX_CAPTURE_BYTES,
-  MAX_CHUNKS,
-  MAX_IPC_BYTES,
-  MAX_NOISE_BASE64URL_BYTES,
-  MAX_NOISE_PLAINTEXT_BYTES,
-  isValidPageUrl,
-} from '../protocol.mjs';
+import { isValidPageUrl, protocolConfig } from '../protocol.mjs';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const ENCODE_CODES = Uint8Array.from(ALPHABET, (ch) => ch.charCodeAt(0));
@@ -60,6 +52,7 @@ export function encodeBase64Url(bytes) {
 }
 
 export function decodeBase64Url(value, size) {
+  const { MAX_NOISE_BASE64URL_BYTES } = protocolConfig();
   if (typeof value !== 'string' || value.length > MAX_NOISE_BASE64URL_BYTES) {
     throw invalidChannelMessage();
   }
@@ -128,6 +121,7 @@ export function decodePacket(packet, expectedKind) {
   if (v !== 1 || kind !== expectedKind || typeof body !== 'string') {
     throw invalidChannelMessage();
   }
+  const { MAX_IPC_BYTES, MAX_NOISE_BASE64URL_BYTES } = protocolConfig();
   if (body.length > MAX_NOISE_BASE64URL_BYTES || PACKET_ENVELOPE_BYTES + body.length > MAX_IPC_BYTES) {
     throw invalidChannelMessage();
   }
@@ -189,6 +183,7 @@ export function validateWebTotpBegin(payload) {
   if (!isValidPageUrl(pageUrl) || new URL(pageUrl).origin !== context?.frameOrigin) {
     throw invalidChannelMessage();
   }
+  const { MAX_CAPTURE_BYTES, MAX_CHUNKS } = protocolConfig();
   if (
     !Number.isSafeInteger(totalBytes) ||
     totalBytes < 1 ||
@@ -213,6 +208,7 @@ export function validatePasskeyPayload(payload, type) {
   decodeBase64Url(payload.requestId, 16);
   if (!payload.context || typeof payload.context !== 'object' || Array.isArray(payload.context) ||
       (field && (typeof payload[field] !== 'string' || !payload[field]))) throw invalidChannelMessage();
+  const { MAX_NOISE_PLAINTEXT_BYTES } = protocolConfig();
   const bytes = encodeJsonBytes({ type, ...payload });
   try {
     if (bytes.length > MAX_NOISE_PLAINTEXT_BYTES) throw invalidChannelMessage();
@@ -221,7 +217,7 @@ export function validatePasskeyPayload(payload, type) {
 
 export function isRetryablePasskeyError(message, stage) {
   return stage === 'createPending' && message.type === 'error' &&
-    ['overwriteConfirmationRequired', 'invalidRequest', 'busy'].includes(message.code);
+    protocolConfig().PASSKEY_POLICY.retryableCreateErrors.includes(message.code);
 }
 
 export function requiredRequestCapabilities(payload) {
@@ -259,6 +255,7 @@ export function validateWebTotpChunk(request, index, data) {
   if (request.stage !== 'upload' || request.step || index !== request.nextIndex) {
     throw invalidChannelMessage();
   }
+  const { CHUNK_BYTES } = protocolConfig();
   const bytes = decodeBase64Url(data);
   try {
     const total = request.sentBytes + bytes.length;

@@ -81,6 +81,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
   bool retryBusy = false;
   String currentSession = 'fixture-session';
   final releasedSessions = <String>[];
+  CredentialValidationErrorView? Function(CredentialChangeView)? validateDetail;
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) {
@@ -118,6 +119,21 @@ class _CredentialsRetryFixture extends CredentialsFixture {
     retryBusy = false;
     currentSession = 'fixture-session';
     releasedSessions.clear();
+    validateDetail = null;
+  }
+
+  @override
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
+    required String session,
+    required CredentialChangeView change,
+  }) {
+    if (validateDetail?.call(change) case final error?) {
+      throw error;
+    }
+    super.crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail(
+      session: session,
+      change: change,
+    );
   }
 
   @override
@@ -156,7 +172,14 @@ void main() {
       keyFileName: name,
       canRevealInFileManager: false,
     );
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     final abbreviated = find.textContaining(RegExp(r'^.*….*\.keyx$'));
     expect(abbreviated, findsOneWidget);
@@ -188,7 +211,14 @@ void main() {
   testWidgets('凭据更新后清空密码并保留凭据表单', (t) async {
     await _openCredentials(t, api);
     await _fill(t);
-    await _updateCredentials(t);
+    await tapSettings(t, 'library-credentials-save');
+    await t.ensureVisible(_confirmationAction('确认更新'));
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
+    await t.tap(_confirmationAction('确认更新'));
+    await t.pumpAndSettle();
     for (final name in ['current', 'new', 'confirm']) {
       final field = _password(t, name);
       expect(field.controller.text.isEmpty, isTrue);
@@ -200,6 +230,10 @@ void main() {
       isNull,
     );
     expect(find.text('请输入当前主密码'), findsNothing);
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.currentCredentialRequired,
+      field: CredentialErrorFieldView.current,
+    );
     await _typePassword(t, 'new', 'synthetic-replacement');
     await _typePassword(t, 'confirm', 'synthetic-replacement');
     expect(
@@ -291,6 +325,10 @@ void main() {
         displayName: '合成密钥.keyx',
       ),
     );
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await _openCredentials(t, api);
     final save = settingsKey('library-credentials-save');
     expect(t.widget<KButton>(save).onPressed, isNull);
@@ -298,6 +336,7 @@ void main() {
     expect(t.widget<KButton>(save).onPressed, isNull);
     expect(api.submissions, isEmpty);
 
+    api.validateDetail = null;
     await _chooseKeyPolicy(t, '选择已有文件');
     expect(t.widget<KButton>(save).onPressed, isNotNull);
     expect(
@@ -305,6 +344,10 @@ void main() {
       '合成密钥.keyx',
     );
 
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.credentialConfirmationMismatch,
+      field: CredentialErrorFieldView.confirmation,
+    );
     await _typePassword(t, 'new', 'synthetic-replacement');
     expect(t.widget<KButton>(save).onPressed, isNull);
     await _typePassword(t, 'confirm', 'synthetic-mismatch');
@@ -312,6 +355,7 @@ void main() {
     expect(find.text('两次输入的新主密码不一致，请重新输入'), findsOneWidget);
     expect(find.byType(KConfirmation), findsNothing);
 
+    api.validateDetail = null;
     await _typePassword(t, 'new', '');
     await _typePassword(t, 'confirm', '');
     expect(find.text('两次输入的新主密码不一致，请重新输入'), findsNothing);
@@ -363,6 +407,10 @@ void main() {
   testWidgets('取消生成不产生密钥文件引用，取消再次生成保留现有引用', (t) async {
     final reference = BigInt.from(55);
     const name = '保留的合成密钥.keyx';
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
     await _openCredentials(t, api);
     await _typePassword(t, 'current', 'synthetic-current');
     final save = settingsKey('library-credentials-save');
@@ -387,6 +435,7 @@ void main() {
     api.generated.add(
       CredentialKeyFileSelectionView(reference: reference, displayName: name),
     );
+    api.validateDetail = null;
     await _chooseKeyPolicy(t, '生成新文件');
     final generateKeyFile = settingsKey(
       'library-credentials-generate-key-file',
@@ -503,7 +552,14 @@ void main() {
     final host = await _openCredentials(t, api);
     await _fill(t);
     api.pendingCredentialsReadback = BigInt.from(453);
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(settingsKey('library-current-password'), findsNothing);
     expect(
@@ -511,7 +567,18 @@ void main() {
       isNotNull,
     );
     api.pendingCredentialsReadback = null;
-    await host.notifyChanged();
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     for (final name in ['current', 'new', 'confirm']) {
       expect(_password(t, name).controller.text.isEmpty, isTrue);
@@ -560,7 +627,18 @@ void main() {
     await tapSettings(t, 'library-credentials-save');
     expect(find.byType(KConfirmation), findsOneWidget);
     api.currentSession = 'another-synthetic-session';
-    await host.notifyChanged();
+    api.validateDetail = (_) => const CredentialValidationErrorView(
+      issue: DraftSaveIssueView.emptyCredential,
+      field: CredentialErrorFieldView.new_,
+    );
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.released, [reference]);
     expect(api.releasedSessions, ['fixture-session']);
@@ -595,7 +673,14 @@ void main() {
     await t.pump();
     expect(api.submissions, hasLength(1));
     api.currentSession = 'another-synthetic-session';
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.released, isEmpty);
     barrier.complete();
@@ -629,5 +714,37 @@ void main() {
     );
     expect(api.submissions, isEmpty);
     expect(api.generationRequests, isZero);
+  });
+
+  testWidgets('凭据超长校验按 Rust 返回的字段归属当前主密码框', (t) async {
+    const cjkCurrent = '合成密';
+    const longerAsciiNew = 'synthetic-ascii-password-much-longer';
+    expect(longerAsciiNew.length, greaterThan(cjkCurrent.length));
+    api.validateDetail = (change) {
+      if (change.currentPassword == cjkCurrent) {
+        return const CredentialValidationErrorView(
+          issue: DraftSaveIssueView.credentialTooLong,
+          field: CredentialErrorFieldView.current,
+        );
+      }
+      return null;
+    };
+    await _openCredentials(t, api);
+    await _typePassword(t, 'current', cjkCurrent);
+    await _typePassword(t, 'new', longerAsciiNew);
+    await _typePassword(t, 'confirm', longerAsciiNew);
+    final issue = find.text('主密码超出长度限制，请缩短后重试');
+    expect(issue, findsOneWidget);
+    expect(_password(t, 'current').error, isTrue);
+    expect(_password(t, 'new').error, isFalse);
+    expect(_password(t, 'confirm').error, isFalse);
+    expect(
+      t.getTopLeft(issue).dy,
+      lessThan(t.getTopLeft(settingsKey('library-new-password')).dy),
+    );
+    expect(
+      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
+      isNull,
+    );
   });
 }

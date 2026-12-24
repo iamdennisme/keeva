@@ -37,7 +37,7 @@ pub struct TemplateFieldSpec {
 }
 
 impl TemplateFieldKind {
-    /// Returns the persistent KDBX field key. Stored custom template keys stay byte-compatible.
+    /// Returns the canonical language-neutral persistent KDBX field key.
     pub const fn storage_key(self) -> &'static str {
         match self {
             Self::Title => fields::TITLE,
@@ -45,16 +45,16 @@ impl TemplateFieldKind {
             Self::Password => fields::PASSWORD,
             Self::Url => fields::URL,
             Self::Notes => fields::NOTES,
-            Self::Cardholder => "持卡人",
-            Self::CardNumber => "卡号",
-            Self::ExpiryDate => "有效期",
-            Self::SecurityCode => "安全码",
-            Self::FullName => "姓名",
-            Self::IdNumber => "证件号码",
-            Self::BirthDate => "出生日期",
-            Self::Host => "主机",
-            Self::Port => "端口",
-            Self::PrivateKey => "私钥",
+            Self::Cardholder => "Cardholder",
+            Self::CardNumber => "CardNumber",
+            Self::ExpiryDate => "ExpiryDate",
+            Self::SecurityCode => "SecurityCode",
+            Self::FullName => "FullName",
+            Self::IdNumber => "IdNumber",
+            Self::BirthDate => "BirthDate",
+            Self::Host => "Host",
+            Self::Port => "Port",
+            Self::PrivateKey => "PrivateKey",
         }
     }
 
@@ -180,9 +180,20 @@ pub(crate) const STANDARD_NAMES: [&str; 5] = [
     fields::NOTES,
 ];
 
-// Reserve the standard labels for new custom keys. Imported keys keep their
-// spelling and remain editable by their exact stored name.
-pub(crate) const STANDARD_LABELS: [&str; 5] = ["标题", "用户名", "密码", "网址", "备注"];
+// Reserve both English and legacy Chinese standard labels for new custom keys.
+// Imported keys keep their spelling and remain editable by their exact stored name.
+pub(crate) const STANDARD_LABELS: [&str; 10] = [
+    "Title",
+    "UserName",
+    "Password",
+    "URL",
+    "Notes",
+    "标题",
+    "用户名",
+    "密码",
+    "网址",
+    "备注",
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub enum StandardField {
@@ -210,7 +221,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn template_field_specs_expose_semantic_kinds_while_preserving_kdbx_storage_keys() {
+    fn template_field_specs_expose_semantic_kinds_with_canonical_kdbx_storage_keys() {
         let bank_card: Vec<_> = Template::BankCard
             .field_specs()
             .iter()
@@ -220,29 +231,98 @@ mod tests {
             bank_card,
             [
                 (TemplateFieldKind::Title, fields::TITLE, false),
-                (TemplateFieldKind::Cardholder, "持卡人", false),
-                (TemplateFieldKind::CardNumber, "卡号", true),
-                (TemplateFieldKind::ExpiryDate, "有效期", false),
-                (TemplateFieldKind::SecurityCode, "安全码", true),
+                (TemplateFieldKind::Cardholder, "Cardholder", false),
+                (TemplateFieldKind::CardNumber, "CardNumber", true),
+                (TemplateFieldKind::ExpiryDate, "ExpiryDate", false),
+                (TemplateFieldKind::SecurityCode, "SecurityCode", true),
                 (TemplateFieldKind::Notes, fields::NOTES, false),
             ]
         );
         assert_eq!(
-            TemplateFieldKind::from_storage_key(Some(Template::BankCard), "持卡人"),
+            TemplateFieldKind::from_storage_key(Some(Template::BankCard), "Cardholder"),
             Some(TemplateFieldKind::Cardholder)
         );
         assert_eq!(
-            TemplateFieldKind::from_storage_key(Some(Template::Identity), "证件号码"),
+            TemplateFieldKind::from_storage_key(Some(Template::Identity), "IdNumber"),
             Some(TemplateFieldKind::IdNumber)
         );
         assert_eq!(
-            TemplateFieldKind::from_storage_key(Some(Template::Server), "私钥"),
+            TemplateFieldKind::from_storage_key(Some(Template::Server), "PrivateKey"),
             Some(TemplateFieldKind::PrivateKey)
+        );
+        assert_eq!(
+            TemplateFieldKind::from_storage_key(Some(Template::BankCard), "持卡人"),
+            None
         );
         assert!(Template::Login.supports_totp());
         assert!(!Template::BankCard.supports_totp());
         assert!(!Template::SecureNote.supports_totp());
         assert!(!Template::Identity.supports_totp());
         assert!(!Template::Server.supports_totp());
+    }
+
+    #[test]
+    fn standard_labels_reserve_english_and_chinese_names() {
+        for standard in STANDARD_NAMES {
+            assert!(
+                STANDARD_LABELS.contains(&standard),
+                "STANDARD_LABELS missing {standard}"
+            );
+        }
+        for legacy in ["标题", "用户名", "密码", "网址", "备注"] {
+            assert!(
+                STANDARD_LABELS.contains(&legacy),
+                "STANDARD_LABELS missing {legacy}"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_chinese_custom_fields_round_trip_unchanged_as_custom_fields() {
+        use keepass::{
+            Database, DatabaseKey,
+            config::{DatabaseVersion, KdfConfig},
+        };
+
+        let mut db = Database::new();
+        db.config.version = DatabaseVersion::KDB4(1);
+        db.config.kdf_config = KdfConfig::Aes { rounds: 1 };
+        let entry_id = {
+            let mut root = db.root_mut();
+            let mut entry = root.add_entry();
+            entry.set_unprotected(fields::TITLE, "Legacy Card");
+            entry.set_unprotected("Keeva.Type", Template::BankCard.key());
+            entry.set_unprotected("持卡人", "Zhang San");
+            entry.set_protected("卡号", "4111-0000-0000-1111");
+            entry.set_unprotected("有效期", "12/30");
+            entry.set_protected("安全码", "123");
+            entry.id()
+        };
+
+        let key = DatabaseKey::new().with_password("synthetic-roundtrip-only");
+        let mut bytes = Vec::new();
+        db.save(&mut bytes, key.clone()).expect("save kdbx");
+        let reloaded = Database::open(&mut bytes.as_slice(), key).expect("reopen kdbx");
+        let entry = reloaded.entry(entry_id).expect("entry exists");
+
+        assert_eq!(Template::from_entry(&entry), Some(Template::BankCard));
+        for (legacy_key, expected_value, expected_protected) in [
+            ("持卡人", "Zhang San", false),
+            ("卡号", "4111-0000-0000-1111", true),
+            ("有效期", "12/30", false),
+            ("安全码", "123", true),
+        ] {
+            assert_eq!(
+                TemplateFieldKind::from_storage_key(Some(Template::BankCard), legacy_key),
+                None,
+                "legacy key {legacy_key} must stay a custom field"
+            );
+            let value = entry
+                .fields
+                .get(legacy_key)
+                .expect("legacy field preserved");
+            assert_eq!(value.get().as_str(), expected_value);
+            assert_eq!(value.is_protected(), expected_protected);
+        }
     }
 }

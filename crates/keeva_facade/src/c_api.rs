@@ -4,7 +4,7 @@
 //! operations via `keeva_host_complete_op` without blocking OS main loops.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -82,15 +82,11 @@ pub struct KeevaPlatformVTable {
     pub set_status_item: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
     pub activate_window: Option<unsafe extern "C" fn(*mut c_void)>,
     pub hide_window: Option<unsafe extern "C" fn(*mut c_void)>,
-    pub open_settings_window: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub close_secondary_windows: Option<unsafe extern "C" fn(*mut c_void)>,
     pub request_application_termination: Option<unsafe extern "C" fn(*mut c_void)>,
 
     pub prompt_window_close:
         Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char, u32)>,
-    pub hide_secondary_window: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub restore_secondary_windows: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
-    pub complete_termination: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
+    pub complete_termination: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
 // SAFETY: Host vtable pointers and user_data remain valid for the process lifetime.
@@ -226,12 +222,30 @@ impl CPlatformAdapter {
     fn current_locale() -> String {
         HostRuntime::global()
             .map(|rt| rt.locale())
-            .unwrap_or_else(|| "zh-CN".to_owned())
+            .unwrap_or_else(|| "en-US".to_owned())
     }
 }
 
-fn cstr(text: &str) -> CString {
-    CString::new(text).unwrap_or_else(|_| CString::new("").unwrap())
+struct ZeroizingCString(Zeroizing<Vec<u8>>);
+
+impl ZeroizingCString {
+    fn new(text: &str) -> Option<Self> {
+        if text.bytes().any(|b| b == 0) {
+            return None;
+        }
+        let mut buf = Vec::with_capacity(text.len() + 1);
+        buf.extend_from_slice(text.as_bytes());
+        buf.push(0);
+        Some(Self(Zeroizing::new(buf)))
+    }
+
+    fn as_ptr(&self) -> *const c_char {
+        self.0.as_ptr().cast::<c_char>()
+    }
+}
+
+fn try_cstr(text: &str) -> Option<ZeroizingCString> {
+    ZeroizingCString::new(text)
 }
 
 #[derive(serde::Deserialize)]
@@ -266,8 +280,11 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.pick_open_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
+        let Some(exts) = try_cstr(&exts_json) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let exts = cstr(&serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into()));
         unsafe { f(self.vtable.user_data, op_id, exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -289,9 +306,11 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.pick_save_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let exts_json = serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into());
+        let (Some(name), Some(exts)) = (try_cstr(suggested_name), try_cstr(&exts_json)) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let name = cstr(suggested_name);
-        let exts = cstr(&serde_json::to_string(extensions).unwrap_or_else(|_| "[]".into()));
         unsafe { f(self.vtable.user_data, op_id, name.as_ptr(), exts.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -337,8 +356,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.create_reference else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(h) = try_cstr(handle) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let h = cstr(handle);
         unsafe { f(self.vtable.user_data, op_id, h.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -349,15 +370,13 @@ impl Platform for CPlatformAdapter {
     }
 
     fn release_reference(&self, reference: &str) {
-        if let Some(f) = self.vtable.release_reference {
-            let r = cstr(reference);
+        if let (Some(f), Some(r)) = (self.vtable.release_reference, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
         }
     }
 
     fn discard_handle(&self, handle: &str) {
-        if let Some(f) = self.vtable.discard_handle {
-            let h = cstr(handle);
+        if let (Some(f), Some(h)) = (self.vtable.discard_handle, try_cstr(handle)) {
             unsafe { f(self.vtable.user_data, h.as_ptr()) };
         }
     }
@@ -366,8 +385,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.read_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(r) = try_cstr(reference) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let r = cstr(reference);
         unsafe { f(self.vtable.user_data, op_id, r.as_ptr(), max_bytes) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -382,13 +403,16 @@ impl Platform for CPlatformAdapter {
             comp.payload[2],
             comp.payload[3],
         ]) as usize;
-        if comp.payload.len() < 4 + meta_len {
+        let Some(end) = 4usize.checked_add(meta_len) else {
+            return Err(PlatformFailure::new(FileError::Unexpected));
+        };
+        if comp.payload.len() < end {
             return Err(PlatformFailure::new(FileError::Unexpected));
         }
-        let meta: ReadFileMeta = serde_json::from_slice(&comp.payload[4..4 + meta_len])
+        let meta: ReadFileMeta = serde_json::from_slice(&comp.payload[4..end])
             .map_err(|_| PlatformFailure::new(FileError::Unexpected))?;
         Ok(FileRead {
-            bytes: Zeroizing::new(comp.payload[4 + meta_len..].to_vec()),
+            bytes: Zeroizing::new(comp.payload[end..].to_vec()),
             identity: meta.identity,
             writable: meta.writable,
         })
@@ -402,8 +426,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.atomic_replace else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(r) = try_cstr(reference) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let r = cstr(reference);
         unsafe {
             f(
                 self.vtable.user_data,
@@ -429,8 +455,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.write_new_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
         };
+        let Some(g) = try_cstr(grant) else {
+            return Err(PlatformFailure::new(FileError::InvalidReference));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let g = cstr(grant);
         unsafe {
             f(
                 self.vtable.user_data,
@@ -462,8 +490,7 @@ impl Platform for CPlatformAdapter {
     }
 
     fn discard_save_grant(&self, grant: &str) {
-        if let Some(f) = self.vtable.discard_save_grant {
-            let g = cstr(grant);
+        if let (Some(f), Some(g)) = (self.vtable.discard_save_grant, try_cstr(grant)) {
             unsafe { f(self.vtable.user_data, g.as_ptr()) };
         }
     }
@@ -478,17 +505,17 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_put else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
-        let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         let policy_code = match policy {
-            KeychainPolicy::BiometryCurrentSet => 0,
-            KeychainPolicy::WhenUnlockedThisDeviceOnly => 1,
-            KeychainPolicy::WindowsHello => 2,
+            KeychainPolicy::BiometricProtected => 0,
+            KeychainPolicy::DeviceUnlocked => 1,
         };
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))
             .unwrap_or("");
-        let prompt_c = cstr(prompt_str);
+        let (Some(acc), Some(prompt_c)) = (try_cstr(account), try_cstr(prompt_str)) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
+        let (op_id, rx) = self.ops.allocate();
         unsafe {
             f(
                 self.vtable.user_data,
@@ -516,12 +543,13 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_get else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
-        let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         let prompt_str = prompt
             .map(|p| labels::biometric_prompt_text(p, &Self::current_locale()))
             .unwrap_or("");
-        let prompt_c = cstr(prompt_str);
+        let (Some(acc), Some(prompt_c)) = (try_cstr(account), try_cstr(prompt_str)) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
+        let (op_id, rx) = self.ops.allocate();
         unsafe {
             f(
                 self.vtable.user_data,
@@ -542,8 +570,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.keychain_delete else {
             return Err(PlatformFailure::new(KeychainError::Unavailable));
         };
+        let Some(acc) = try_cstr(account) else {
+            return Err(PlatformFailure::new(KeychainError::Failed));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let acc = cstr(account);
         unsafe { f(self.vtable.user_data, op_id, acc.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
@@ -579,8 +609,8 @@ impl Platform for CPlatformAdapter {
 
     fn clipboard_write(&self, text: &str, concealed: bool) -> Option<String> {
         let f = self.vtable.clipboard_write?;
+        let t = try_cstr(text)?;
         let (op_id, rx) = self.ops.allocate();
-        let t = cstr(text);
         unsafe { f(self.vtable.user_data, op_id, t.as_ptr(), concealed) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK || comp.payload.is_empty() {
@@ -596,8 +626,10 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.clipboard_clear_if_token else {
             return (ClipboardClearResult::Failed, None);
         };
+        let Some(tok) = try_cstr(clipboard_token) else {
+            return (ClipboardClearResult::Failed, None);
+        };
         let (op_id, rx) = self.ops.allocate();
-        let tok = cstr(clipboard_token);
         unsafe { f(self.vtable.user_data, op_id, tok.as_ptr()) };
         let comp = self.wait_op(rx);
         match std::str::from_utf8(&comp.payload).ok() {
@@ -707,8 +739,10 @@ impl Platform for CPlatformAdapter {
                     })
                     .collect(),
             };
-            let json = cstr(&serde_json::to_string(&wire).unwrap_or_else(|_| "null".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            let json_text = serde_json::to_string(&wire).unwrap_or_else(|_| "null".into());
+            if let Some(json) = try_cstr(&json_text) {
+                unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            }
         } else {
             unsafe { f(self.vtable.user_data, ptr::null()) };
         }
@@ -726,23 +760,6 @@ impl Platform for CPlatformAdapter {
         }
     }
 
-    fn open_settings_window(&self, argument: Option<&str>) {
-        if let Some(f) = self.vtable.open_settings_window {
-            if let Some(arg) = argument {
-                let c = cstr(arg);
-                unsafe { f(self.vtable.user_data, c.as_ptr()) };
-            } else {
-                unsafe { f(self.vtable.user_data, ptr::null()) };
-            }
-        }
-    }
-
-    fn close_secondary_windows(&self) {
-        if let Some(f) = self.vtable.close_secondary_windows {
-            unsafe { f(self.vtable.user_data) };
-        }
-    }
-
     fn request_application_termination(&self) {
         if let Some(f) = self.vtable.request_application_termination {
             unsafe { f(self.vtable.user_data) };
@@ -750,11 +767,16 @@ impl Platform for CPlatformAdapter {
     }
 
     fn open_url(&self, url: &str) -> bool {
+        if !keeva_core::is_safe_external_url(url) {
+            return false;
+        }
         let Some(f) = self.vtable.open_url else {
             return false;
         };
+        let Some(u) = try_cstr(url) else {
+            return false;
+        };
         let (op_id, rx) = self.ops.allocate();
-        let u = cstr(url);
         unsafe { f(self.vtable.user_data, op_id, u.as_ptr()) };
         let comp = self.wait_op(rx);
         comp.status == OP_OK && comp.payload.first() == Some(&1)
@@ -768,22 +790,23 @@ impl Platform for CPlatformAdapter {
         let Some(f) = self.vtable.open_web_auth else {
             return Err(PlatformFailure::new(WebAuthError::Unsupported));
         };
+        let (Some(u), Some(s)) = (try_cstr(auth_url), try_cstr(callback_scheme)) else {
+            return Err(PlatformFailure::new(WebAuthError::Failed));
+        };
         let (op_id, rx) = self.ops.allocate();
-        let u = cstr(auth_url);
-        let s = cstr(callback_scheme);
         unsafe { f(self.vtable.user_data, op_id, u.as_ptr(), s.as_ptr()) };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
             return Err(Self::map_web_auth_err(comp.status, comp.system_error));
         }
-        let text = String::from_utf8(comp.payload.to_vec())
-            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?;
+        let text = std::str::from_utf8(&comp.payload)
+            .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?
+            .to_owned();
         Ok(Zeroizing::new(text))
     }
 
     fn reveal_in_file_manager(&self, reference: &str) {
-        if let Some(f) = self.vtable.reveal_in_file_manager {
-            let r = cstr(reference);
+        if let (Some(f), Some(r)) = (self.vtable.reveal_in_file_manager, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
         }
     }
@@ -791,37 +814,22 @@ impl Platform for CPlatformAdapter {
 
 impl CloseHostCallbacks for CPlatformAdapter {
     fn prompt_window_close(&self, request_id: &str, window_id: &str, scope: CloseScope) {
-        if let Some(f) = self.vtable.prompt_window_close {
-            let r = cstr(request_id);
-            let w = cstr(window_id);
+        if let (Some(f), Some(r), Some(w)) = (
+            self.vtable.prompt_window_close,
+            try_cstr(request_id),
+            try_cstr(window_id),
+        ) {
             let code = match scope {
                 CloseScope::Window => 0,
                 CloseScope::Process => 1,
-                CloseScope::SecondaryWindow => 2,
             };
             unsafe { f(self.vtable.user_data, r.as_ptr(), w.as_ptr(), code) };
         }
     }
 
-    fn hide_secondary_window(&self, window_id: &str) {
-        if let Some(f) = self.vtable.hide_secondary_window {
-            let w = cstr(window_id);
-            unsafe { f(self.vtable.user_data, w.as_ptr()) };
-        }
-    }
-
-    fn restore_secondary_windows(&self, window_ids: &[String]) {
-        if let Some(f) = self.vtable.restore_secondary_windows {
-            let json = cstr(&serde_json::to_string(window_ids).unwrap_or_else(|_| "[]".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
-        }
-    }
-
-    fn complete_termination(&self, close_window_ids: &[String]) {
+    fn complete_termination(&self) {
         if let Some(f) = self.vtable.complete_termination {
-            let json =
-                cstr(&serde_json::to_string(close_window_ids).unwrap_or_else(|_| "[]".into()));
-            unsafe { f(self.vtable.user_data, json.as_ptr()) };
+            unsafe { f(self.vtable.user_data) };
         }
     }
 }
@@ -832,14 +840,18 @@ fn global_ops() -> Arc<OpTable> {
     Arc::clone(GLOBAL_OPS.get_or_init(|| Arc::new(OpTable::default())))
 }
 
-unsafe fn read_cstr(ptr: *const c_char) -> String {
+unsafe fn read_cstr_strict(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
-        return String::new();
+        return None;
     }
     unsafe { CStr::from_ptr(ptr) }
         .to_str()
-        .unwrap_or_default()
-        .to_owned()
+        .ok()
+        .map(str::to_owned)
+}
+
+unsafe fn read_cstr(ptr: *const c_char) -> String {
+    unsafe { read_cstr_strict(ptr) }.unwrap_or_default()
 }
 
 /// # Safety
@@ -860,7 +872,12 @@ pub unsafe extern "C" fn keeva_host_init(
     if table.abi_version != KEEVA_HOST_ABI_VERSION {
         return false;
     }
-    let support = unsafe { read_cstr(support_dir) };
+    let Some(support) = (unsafe { read_cstr_strict(support_dir) }) else {
+        return false;
+    };
+    if support.is_empty() {
+        return false;
+    }
     let loc = unsafe { read_cstr(locale) };
     let ops = global_ops();
     let adapter = Arc::new(CPlatformAdapter::new(table, ops));
@@ -936,23 +953,15 @@ pub unsafe extern "C" fn keeva_host_set_ui_attached(window_id: *const c_char, at
     }
 }
 
-/// # Safety
-///
-/// `secondary_ids_json`, when non-null, must be a valid NUL-terminated UTF-8 JSON array string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn keeva_host_begin_close_coordination(
-    kind: u32,
-    secondary_ids_json: *const c_char,
-) {
+pub extern "C" fn keeva_host_begin_close_coordination(kind: u32) {
     let kind = match kind {
         0 => CloseCoordinationKind::Window,
         1 => CloseCoordinationKind::Termination,
         _ => return,
     };
-    let json = unsafe { read_cstr(secondary_ids_json) };
-    let ids: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
     if let Some(rt) = HostRuntime::global() {
-        rt.begin_close_coordination(kind, ids);
+        rt.begin_close_coordination(kind);
     }
 }
 
@@ -974,6 +983,55 @@ pub unsafe extern "C" fn keeva_host_report_window_close_result(
 pub extern "C" fn keeva_host_wake_now() {
     if let Some(rt) = HostRuntime::global() {
         rt.wake_now();
+    }
+}
+
+/// # Safety
+///
+/// All non-null output pointers must be valid for writes of one value.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keeva_host_load_window_bounds(
+    x: *mut i32,
+    y: *mut i32,
+    width: *mut i32,
+    height: *mut i32,
+    maximized: *mut bool,
+) -> bool {
+    if x.is_null() || y.is_null() || width.is_null() || height.is_null() || maximized.is_null() {
+        return false;
+    }
+    let Some(rt) = HostRuntime::global() else {
+        return false;
+    };
+    let Some(bounds) = rt.load_window_bounds() else {
+        return false;
+    };
+    unsafe {
+        *x = bounds.x;
+        *y = bounds.y;
+        *width = bounds.width;
+        *height = bounds.height;
+        *maximized = bounds.maximized;
+    }
+    true
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn keeva_host_save_window_bounds(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    maximized: bool,
+) {
+    if let Some(rt) = HostRuntime::global() {
+        rt.save_window_bounds(crate::runtime::window_bounds::WindowBounds {
+            x,
+            y,
+            width,
+            height,
+            maximized,
+        });
     }
 }
 
@@ -1095,12 +1153,8 @@ mod tests {
             set_status_item: None,
             activate_window: None,
             hide_window: None,
-            open_settings_window: None,
-            close_secondary_windows: None,
             request_application_termination: None,
             prompt_window_close: None,
-            hide_secondary_window: None,
-            restore_secondary_windows: None,
             complete_termination: None,
         };
         let adapter = CPlatformAdapter::new(vtable, Arc::clone(&ops));
@@ -1120,6 +1174,153 @@ mod tests {
         let cancelled = rx.recv().unwrap();
         assert_eq!(cancelled.status, OP_ERR_CANCELLED);
         let _ = pending_id;
+
+        // Embedded NUL bytes are rejected instead of truncated.
+        assert!(try_cstr("ok").is_some());
+        assert!(try_cstr("bad\0tail").is_none());
+        assert_eq!(
+            adapter.read_file("ref\0evil", 1024).unwrap_err().error,
+            FileError::InvalidReference
+        );
+        assert_eq!(
+            adapter
+                .keychain_get("acc\0evil", false, None)
+                .unwrap_err()
+                .error,
+            KeychainError::Failed
+        );
+        assert!(!adapter.open_url("javascript:alert(1)"));
+        assert!(!adapter.open_url("file:///etc/passwd"));
+        assert!(!adapter.open_url("data:text/html,hi"));
+
+        unsafe { drop(Box::from_raw(ops_ptr.cast::<Arc<OpTable>>())) };
+    }
+
+    #[test]
+    fn c_abi_rejects_invalid_inputs_without_leaking_pending_ops() {
+        let ops = Arc::new(OpTable::default());
+        let ops_c = Arc::clone(&ops);
+        let ops_ptr = Box::into_raw(Box::new(ops_c)).cast::<c_void>();
+
+        unsafe extern "C" fn panic_pick_save(
+            _user_data: *mut c_void,
+            _op_id: u64,
+            _name: *const c_char,
+            _exts: *const c_char,
+        ) {
+            panic!("callback must not run when suggested_name contains NUL");
+        }
+
+        unsafe extern "C" fn overflow_read(
+            user_data: *mut c_void,
+            op_id: u64,
+            _ref_ptr: *const c_char,
+            _max_bytes: u64,
+        ) {
+            let ops = unsafe { &*user_data.cast::<Arc<OpTable>>() }.clone();
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&u32::MAX.to_le_bytes());
+            ops.complete(
+                op_id,
+                OpCompletion {
+                    status: OP_OK,
+                    payload: Zeroizing::new(payload),
+                    system_error: None,
+                },
+            );
+        }
+
+        unsafe extern "C" fn mock_web_auth(
+            user_data: *mut c_void,
+            op_id: u64,
+            _auth_url: *const c_char,
+            _scheme: *const c_char,
+        ) {
+            let ops = unsafe { &*user_data.cast::<Arc<OpTable>>() }.clone();
+            ops.complete(
+                op_id,
+                OpCompletion {
+                    status: OP_OK,
+                    payload: Zeroizing::new(b"keeva://callback?code=synthetic".to_vec()),
+                    system_error: None,
+                },
+            );
+        }
+
+        let vtable = KeevaPlatformVTable {
+            abi_version: KEEVA_HOST_ABI_VERSION,
+            user_data: ops_ptr,
+            pick_open_file: None,
+            pick_save_file: Some(panic_pick_save),
+            application_support_directory: None,
+            create_reference: None,
+            read_file: Some(overflow_read),
+            atomic_replace: None,
+            write_new_file: None,
+            keychain_put: None,
+            keychain_get: None,
+            keychain_delete: None,
+            keychain_list: None,
+            biometric_capability: None,
+            clipboard_write: None,
+            clipboard_clear_if_token: None,
+            clipboard_read_image: None,
+            capture_screen_image: None,
+            pick_photo_image: None,
+            capture_camera_image: None,
+            open_url: None,
+            open_web_auth: Some(mock_web_auth),
+            release_reference: None,
+            discard_handle: None,
+            discard_save_grant: None,
+            reveal_in_file_manager: None,
+            set_status_item: None,
+            activate_window: None,
+            hide_window: None,
+            request_application_termination: None,
+            prompt_window_close: None,
+            complete_termination: None,
+        };
+        let adapter = CPlatformAdapter::new(vtable, Arc::clone(&ops));
+
+        // Embedded NUL in suggested_name must fail before allocating an OpTable entry.
+        assert_eq!(
+            adapter.pick_save_file("bad\0name", &[]).unwrap_err().error,
+            FileError::InvalidReference
+        );
+        assert!(ops.pending.lock().unwrap().is_empty());
+
+        // Overflowing meta_len must return Unexpected instead of panicking or wrapping.
+        assert_eq!(
+            adapter.read_file("ref-overflow", 1024).unwrap_err().error,
+            FileError::Unexpected
+        );
+        assert!(ops.pending.lock().unwrap().is_empty());
+
+        // open_web_auth returns valid UTF-8 callback URL wrapped in Zeroizing.
+        assert_eq!(
+            adapter
+                .open_web_auth("https://example.invalid/auth", "keeva")
+                .unwrap()
+                .as_str(),
+            "keeva://callback?code=synthetic"
+        );
+
+        // keeva_host_init rejects null vtable, mismatched ABI, null/empty/invalid-UTF-8 support_dir.
+        assert!(!unsafe { keeva_host_init(ptr::null(), c"/tmp".as_ptr(), c"en".as_ptr()) });
+        let mut bad_abi = vtable;
+        bad_abi.abi_version = KEEVA_HOST_ABI_VERSION + 1;
+        assert!(!unsafe { keeva_host_init(&bad_abi, c"/tmp".as_ptr(), c"en".as_ptr()) });
+        assert!(!unsafe { keeva_host_init(&vtable, ptr::null(), c"en".as_ptr()) });
+        assert!(!unsafe { keeva_host_init(&vtable, c"".as_ptr(), c"en".as_ptr()) });
+        let invalid_utf8: [u8; 2] = [0xFF, 0x00];
+        assert!(!unsafe {
+            keeva_host_init(
+                &vtable,
+                invalid_utf8.as_ptr().cast::<c_char>(),
+                c"en".as_ptr(),
+            )
+        });
 
         unsafe { drop(Box::from_raw(ops_ptr.cast::<Arc<OpTable>>())) };
     }

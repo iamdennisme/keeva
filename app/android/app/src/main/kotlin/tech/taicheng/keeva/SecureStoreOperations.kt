@@ -47,6 +47,7 @@ internal class SecureStoreOperationRunner(
     private val readExecutor: Executor,
     private val writeExecutor: Executor,
     private val mainDispatcher: (() -> Unit) -> Unit,
+    private val deliverOnMain: Boolean = true,
 ) {
     private val closed = AtomicBoolean(false)
     private val operationsMutex = Any()
@@ -201,7 +202,7 @@ internal class SecureStoreOperationRunner(
     }
 
     private fun <T> deliver(callback: (Result<T>) -> Unit, result: Result<T>) {
-        mainDispatcher {
+        val run = {
             val outcome = if (closed.get()) {
                 (result.getOrNull() as? ByteArray)?.fill(0)
                 Result.failure(SecureStoreException("cancelled"))
@@ -209,6 +210,11 @@ internal class SecureStoreOperationRunner(
                 result
             }
             callback(outcome)
+        }
+        if (deliverOnMain) {
+            mainDispatcher(run)
+        } else {
+            run()
         }
     }
 }

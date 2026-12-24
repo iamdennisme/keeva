@@ -229,8 +229,7 @@ mod tests {
             core.generator_generate(None, default_random()).err(),
             Some(Error::StaleSession)
         );
-        let dir = crate::recent::tests::temp_dir();
-        core.start(dir.clone());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         let first = core.generator_generate(None, default_random()).unwrap();
         let current = core.generator_generate(None, default_random()).unwrap();
         assert_eq!(
@@ -281,14 +280,12 @@ mod tests {
             core.generator_generate(None, default_random()).err(),
             Some(Error::StaleSession)
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn screen_lock_on_welcome_dismisses_the_visible_standalone_candidate() {
         let core = crate::Core::new();
-        let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         let candidate = core.generator_generate(None, default_random()).unwrap();
         let reply = core.system_event(crate::SystemEvent::ScreenLocked);
         assert!(

@@ -132,7 +132,7 @@ struct OpenFileIdentity: Equatable {
 }
 
 struct ScopedFileRead {
-  let bytes: Data
+  var bytes: Data
   let identity: OpenFileIdentity?
   let writable: Bool?
 }

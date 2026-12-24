@@ -1,14 +1,12 @@
 // Capture the route selected by AppShell after unlock. The facade fixture
 // contains synthetic projections. Screenshots never request a revealed value.
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart'
-    show FontLoader, LogicalKeyboardKey, MethodChannel;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +14,7 @@ import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
+import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -26,6 +25,7 @@ import '../test/support/credentials_fixture.dart';
 import '../test/support/workspace_fixture.dart';
 import '../test/support/workspace_harness.dart';
 import 'settings_harness.dart';
+import 'shot_fonts.dart';
 
 const destination = String.fromEnvironment('SHOTS_DIR');
 const variants = [
@@ -37,18 +37,7 @@ const variants = [
   ('hc-dark', Brightness.dark, true, KColorStyle.ocean),
 ];
 
-Future<void> loadFonts() async {
-  for (final (family, path) in const [
-    ('ShotLatin', String.fromEnvironment('FONT_LATIN')),
-    ('ShotHan', String.fromEnvironment('FONT_HAN')),
-    ('Menlo', '/System/Library/Fonts/Menlo.ttc'),
-  ]) {
-    final bytes = await File(path).readAsBytes();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  }
-}
+Future<void> loadFonts() => loadShotFonts(includeMenlo: true);
 
 Future<void> capture(
   WidgetTester tester,
@@ -186,10 +175,12 @@ void main() {
         );
         await selectSettingsCategory(t, 'general');
         await capture(t, settings, 'library-settings-$surface-$name');
+        api.validationIssueOverride = DraftSaveIssueView.emptyCredential;
         await selectSettingsCategory(t, 'credentials');
         await t.ensureVisible(workspaceKey('library-credentials-save'));
         await t.pumpAndSettle();
         await capture(t, settings, 'credentials-$surface-$name');
+        api.validationIssueOverride = null;
         await selectSettingsCategory(t, 'general');
         final count = find.descendant(
           of: workspaceKey('library-settings-history-count'),

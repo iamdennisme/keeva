@@ -373,7 +373,7 @@ impl Core {
             browse_index: Some(browse_index),
             active_scope,
             snapshot,
-            database: *unlocked.database,
+            database: std::sync::Arc::from(unlocked.database),
             digest: unlocked.digest,
             key_file: unlocked.key_file,
             last_activity_ms: now,

@@ -200,26 +200,6 @@ DraftView _newTotpDraft({required String title, required String username}) =>
       template: DraftTemplateView.login,
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
-      fields: [
-        DraftFieldView(
-          name: 'Title',
-          role: FieldRoleView.title,
-          value: title,
-          isProtected: false,
-          isSecret: false,
-          fixedName: true,
-          templateFieldKind: TemplateFieldKindView.title,
-        ),
-        DraftFieldView(
-          name: 'UserName',
-          role: FieldRoleView.username,
-          value: username,
-          isProtected: false,
-          isSecret: false,
-          fixedName: true,
-          templateFieldKind: TemplateFieldKindView.username,
-        ),
-      ],
       orderedFields: [
         DraftOrderedFieldView(
           name: 'Title',
@@ -250,7 +230,6 @@ DraftView _newTotpDraft({required String title, required String username}) =>
       canUndo: false,
       canRedo: false,
       availableStandardFields: const [],
-      removedFields: const [],
     );
 
 void main() {
@@ -315,13 +294,14 @@ void main() {
     expect(find.text('仅包含二次验证码，随时可点「编辑」补充密码和网址。'), findsOneWidget);
   });
 
-  testWidgets('只读库在二次验证码栏目隐藏添加、编辑、收藏与纯2FA提示', (t) async {
+  testWidgets('只读库在二次验证码栏目隐藏添加、编辑与纯2FA提示，仍保留可用本机收藏', (t) async {
     api.configure(writable: false);
     await mountWorkspace(t, api, size: const Size(1280, 800));
     expect(workspaceKey('workspace-add-totp'), findsNothing);
     await tapWorkspace(t, 'entry-npm');
     expect(workspaceKey('workspace-edit-entry'), findsNothing);
-    expect(workspaceKey('workspace-favorite'), findsNothing);
+    final favorite = t.widget<KIconAction>(workspaceKey('workspace-favorite'));
+    expect(favorite.onPressed, isNotNull);
     expect(workspaceKey('workspace-reader-totp-only-hint'), findsNothing);
 
     api.configure(writable: false, empty: true);
@@ -362,7 +342,7 @@ void main() {
     expect(detailBtn.glyph, Glyph.chevronRight);
   });
 
-  testWidgets('瞬时读取失败与部分响应可在后续每秒 tick 自动恢复', (t) async {
+  testWidgets('瞬时读取失败在后续每秒 tick 自动恢复，部分缺失不永久重拉', (t) async {
     var call = 0;
     final now = DateTime.fromMillisecondsSinceEpoch(1_700_000_000_000);
     TotpCodeView fixedCode(String id) => TotpCodeView(
@@ -377,7 +357,7 @@ void main() {
     );
     api.totpBatchReply = (ids) {
       call += 1;
-      if (call == 1) throw OpenErrorView.staleSession;
+      if (call == 1) throw OpenErrorView.busy;
       if (call == 2) {
         return [EntryTotpCodeView(id: 'gh', code: fixedCode('gh'))];
       }
@@ -460,11 +440,11 @@ void main() {
     expect(find.text('4829 1304'), findsOneWidget);
     expect(find.text('—'), findsNWidgets(2));
 
+    // Partial response with no read error must not permanently refetch every second (P5).
     await t.pump(const Duration(seconds: 1));
-    expect(call, 3);
-    expect(find.text('—'), findsNothing);
-    expect(find.text('205 841'), findsOneWidget);
-    expect(find.text('751 028'), findsOneWidget);
+    expect(call, 2);
+    expect(find.text('4829 1304'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
   });
 
   testWidgets('乱序完成的复制请求不会用旧条目覆盖新条目的已复制状态', (t) async {

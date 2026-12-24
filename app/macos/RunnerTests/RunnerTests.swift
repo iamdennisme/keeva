@@ -21,18 +21,34 @@ private final class MenuActionRecorder: NSObject {
   @objc func record(_ sender: NSMenuItem) { count += 1 }
 }
 
-private struct StubDeviceIdentifierProvider: DeviceIdentifierProviding {
-  let identifier: Data?
-
-  init(_ value: String = "SYNTHETIC-DEVICE-UUID-0001") {
-    self.identifier = Data(value.utf8)
+private final class MissingEntitlementKeychainBackend: KeychainBackend {
+  func put(
+    service: String,
+    account: String,
+    data: Data,
+    policy: SecureStore.Policy,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Void> {
+    .missingEntitlement
   }
 
-  init(data: Data?) {
-    self.identifier = data
+  func get(
+    service: String,
+    account: String,
+    interactive: Bool,
+    prompt: String,
+    context: BiometricAuthContext?
+  ) -> KeychainBackendResult<Data> {
+    .missingEntitlement
   }
 
-  func deviceIdentifier() -> Data? { identifier }
+  func delete(service: String, account: String) -> KeychainBackendResult<Void> {
+    .missingEntitlement
+  }
+
+  func list(service: String) -> KeychainBackendResult<[String]> {
+    .missingEntitlement
+  }
 }
 
 private final class ControlledContinuation {
@@ -284,18 +300,44 @@ final class RunnerTests: XCTestCase {
     let runner = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     let document = try XMLDocument(contentsOf: runner.appendingPathComponent("Runner/Base.lproj/MainMenu.xib"))
     let menus = try XCTUnwrap(document.nodes(forXPath: "//menu[@systemMenu='main']/items/menuItem/menu") as? [XMLElement])
-    XCTAssertEqual(menus.map { $0.attribute(forName: "title")?.stringValue }, ["Keeva", "文件", "编辑", "显示", "窗口"])
+    XCTAssertEqual(menus.map { $0.attribute(forName: "title")?.stringValue }, ["Keeva", "File", "Edit", "View", "Window"])
     XCTAssertTrue(try document.nodes(forXPath: "//menu[@systemMenu='services']").isEmpty)
-    let file = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "文件" })
+    let file = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "File" })
     let items = try XCTUnwrap(file.nodes(forXPath: "items/menuItem[@title]") as? [XMLElement])
     XCTAssertEqual(items.map { $0.attribute(forName: "title")?.stringValue },
-                   ["新建条目", "保存", "新建密码库", "打开密码库…", "当前密码库设置…", "导入…", "导出…", "锁定密码库", "关闭窗口"])
+                   ["New Entry", "Save", "New Vault", "Open Vault…", "Vault Settings…", "Import…", "Export…", "Lock Vault", "Close Window"])
     XCTAssertEqual(items.map { $0.attribute(forName: "keyEquivalent")?.stringValue ?? "" },
                    ["n", "s", "N", "o", "", "", "", "l", "w"])
-    let edit = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "编辑" })
+    let edit = try XCTUnwrap(menus.first { $0.attribute(forName: "title")?.stringValue == "Edit" })
     let editItems = try XCTUnwrap(edit.nodes(forXPath: "items/menuItem[@title]") as? [XMLElement])
     XCTAssertEqual(editItems.map { $0.attribute(forName: "title")?.stringValue },
-                   ["撤销", "重做", "剪切", "拷贝", "粘贴", "删除", "全选", "编辑条目", "移入回收站", "搜索密码库"])
+                   ["Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All", "Edit Entry", "Move to Trash", "Search Vault"])
+    let zhStringsURL = runner.appendingPathComponent("Runner/zh-Hans.lproj/MainMenu.strings")
+    let zhStrings = try XCTUnwrap(NSDictionary(contentsOf: zhStringsURL) as? [String: String])
+    XCTAssertEqual(zhStrings["Kfn-FG-HIJ.title"], "文件")
+    XCTAssertEqual(zhStrings["newEntry-item.title"], "新建条目")
+    XCTAssertEqual(zhStrings["lock-item.title"], "锁定密码库")
+    XCTAssertEqual(zhStrings["recycleEntry-item.title"], "移入回收站")
+    XCTAssertEqual(zhStrings["toggleSidebar-item.title"], "切换侧栏")
+
+    // Full MainMenu.xib <-> zh-Hans.lproj/MainMenu.strings XML key parity (excluding app-name Keeva nodes).
+    let brandIDs: Set<String> = ["1Xt-HY-uBw", "uQy-DD-JDr"]
+    let titledNodes = try XCTUnwrap(document.nodes(forXPath: "//menu[@id and @title]|//menuItem[@id and @title]") as? [XMLElement])
+    let expectedKeys = Set(titledNodes.compactMap { node -> String? in
+      guard let id = node.attribute(forName: "id")?.stringValue, !brandIDs.contains(id) else {
+        return nil
+      }
+      return "\(id).title"
+    })
+    let actualKeys = Set(zhStrings.keys)
+    XCTAssertEqual(
+      actualKeys,
+      expectedKeys,
+      "Missing: \(expectedKeys.subtracting(actualKeys).sorted()), extra: \(actualKeys.subtracting(expectedKeys).sorted())"
+    )
+    for (key, value) in zhStrings {
+      XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Empty localization for \(key)")
+    }
   }
 
   @MainActor
@@ -304,11 +346,11 @@ final class RunnerTests: XCTestCase {
     let previous = application.mainMenu
     defer { application.mainMenu = previous }
     let main = NSMenu()
-    let file = NSMenu(title: "文件")
+    let file = NSMenu(title: "File")
     file.autoenablesItems = false
-    main.addItem(withTitle: "文件", action: nil, keyEquivalent: "").submenu = file
+    main.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
     let action = MenuActionRecorder()
-    let item = file.addItem(withTitle: "保存", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "s")
+    let item = file.addItem(withTitle: "Save", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "s")
     item.identifier = .init("save")
     item.target = action
     application.mainMenu = main
@@ -336,18 +378,6 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(action.count, 2)
   }
 
-  func testSettingsWindowFullSizeContentViewGeometry() {
-    let window = NSWindow(
-      contentRect: NSRect(origin: .zero, size: NSSize(width: 720, height: 520)),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-      backing: .buffered, defer: false)
-    window.titlebarAppearsTransparent = true
-    window.titleVisibility = .hidden
-    window.isMovableByWindowBackground = true
-    XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, window.frame.size)
-    XCTAssertLessThan(window.contentLayoutRect.height, window.frame.height)
-  }
-
   func testCloseTimeoutCancelsOnceAndIgnoresLateApproval() {
     var replies: [Bool] = []
     var cancellations = 0
@@ -367,7 +397,7 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(replies, [true])
   }
 
-  func testClosePrepareTimeoutSettlesSecondaryWindowOnceWithFalseAndIgnoresLateCallback() throws {
+  func testClosePrepareTimeoutSettlesWindowOnceWithFalseAndIgnoresLateCallback() throws {
     var scheduledTimeout: (() -> Void)?
     var cancelCount = 0
     let coordinator = ClosePrepareCoordinator { timeout in
@@ -889,9 +919,9 @@ final class RunnerTests: XCTestCase {
     let dir = try makeIsolatedStoreDirectory()
     let store = SecureStore(
       service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     store.cancelAuthentication()
     do {
@@ -906,9 +936,9 @@ final class RunnerTests: XCTestCase {
     let dir = try makeIsolatedStoreDirectory()
     let store = SecureStore(
       service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     store.cancelAuthentication(closingStore: true)
     do {
@@ -944,12 +974,12 @@ final class RunnerTests: XCTestCase {
         }
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     let account = "pending-read"
-    try await store.put(account, Data([7]), policy: "biometryCurrentSet", prompt: "Synthetic contract enroll")
+    try await store.put(account, Data(repeating: 0x07, count: 32), policy: "biometricProtected", prompt: "Synthetic contract enroll")
     addTeardownBlock {
       try store.delete(account)
       XCTAssertEqual(try store.list(), [], "The synthetic item must be removed after closing")
@@ -982,21 +1012,22 @@ final class RunnerTests: XCTestCase {
     let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
     let store = SecureStore(
       service: service,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: biometric,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: biometric
     )
     let other = SecureStore(
       service: service + ".other",
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: biometric,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: biometric
     )
     let account = "synthetic"
-    try await store.put(account, Data([7]), policy: "whenUnlockedThisDeviceOnly")
+    try await store.put(account, Data(repeating: 0x07, count: 32), policy: "deviceUnlocked")
     XCTAssertEqual(try store.list(), [account])
     XCTAssertEqual(try other.list(), [])
     try store.delete(account)
+    try store.delete(account) // idempotent
     XCTAssertEqual(try store.list(), [])
   }
 
@@ -1006,23 +1037,25 @@ final class RunnerTests: XCTestCase {
     let store = SecureStore(
       service: service,
       makeContext: { RecordingBiometricContext(domainState: Data([1, 2, 3])) },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     let account = "synthetic-duplicate"
-    try await store.put(account, Data([1]), policy: "whenUnlockedThisDeviceOnly")
+    let firstDek = Data(repeating: 0x01, count: 32)
+    let secondDek = Data(repeating: 0x02, count: 32)
+    try await store.put(account, firstDek, policy: "deviceUnlocked")
 
-    try await store.put(account, Data([2]), policy: "biometryCurrentSet", prompt: "Synthetic contract enroll")
+    try await store.put(account, secondDek, policy: "biometricProtected", prompt: "Synthetic contract enroll")
     do {
       _ = try await store.get(account, prompt: "")
-      XCTFail("A silent read of a biometryCurrentSet item must not succeed")
+      XCTFail("A silent read of a biometricProtected item must not succeed")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecInteractionNotAllowed))
       XCTAssertEqual((error as? SecureStore.Failure)?.kind, .unavailable)
     }
     let stored = try await store.get(account, prompt: "Synthetic contract read")
-    XCTAssertEqual(stored, Data([2]))
+    XCTAssertEqual(stored, secondDek)
   }
 
   func testSilentKeychainReadReportsInteractionRequiredWithoutOpeningAuthentication() async throws {
@@ -1036,12 +1069,12 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     let account = "synthetic-silent-read"
-    try await store.put(account, Data("secret".utf8), policy: "biometryCurrentSet", prompt: "Synthetic contract enroll")
+    try await store.put(account, Data(repeating: 0x5A, count: 32), policy: "biometricProtected", prompt: "Synthetic contract enroll")
     createdContexts.removeAll()
     do {
       _ = try await store.get(account, prompt: "")
@@ -1053,97 +1086,216 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(createdContexts.first?.evaluateCount ?? 0, 0)
   }
 
-  func testDeviceBoundSecretsAreEncryptedOnDiskWithStrictPermissionsAndZeroKeychainWrites() async throws {
+  func testDataProtectionKeychainQueriesAndDuplicateHandling() async throws {
+    var addedQueries: [[String: Any]] = []
+    var copiedQueries: [[String: Any]] = []
+    var deletedQueries: [[String: Any]] = []
+    var items: [String: Data] = [:]
+    var simulateDuplicateOnNextAdd = false
+    var listOverride: [[String: Any]]?
+
+    let ops = SystemKeychainOps(
+      add: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        addedQueries.append(query)
+        if simulateDuplicateOnNextAdd {
+          simulateDuplicateOnNextAdd = false
+          return errSecDuplicateItem
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = query[kSecValueData as String] as? Data else {
+          return errSecParam
+        }
+        items[account] = data
+        return errSecSuccess
+      },
+      copyMatching: { cfQuery, resultPtr in
+        let query = cfQuery as! [String: Any]
+        copiedQueries.append(query)
+        if query[kSecReturnAttributes as String] as? Bool == true {
+          if let listOverride {
+            resultPtr?.pointee = listOverride as CFArray
+            return errSecSuccess
+          }
+          let attrs = items.keys.sorted().map { [kSecAttrAccount as String: $0] as [String: Any] }
+          resultPtr?.pointee = attrs as CFArray
+          return errSecSuccess
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = items[account] else {
+          return errSecItemNotFound
+        }
+        resultPtr?.pointee = data as CFData
+        return errSecSuccess
+      },
+      delete: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        deletedQueries.append(query)
+        guard let account = query[kSecAttrAccount as String] as? String else {
+          return errSecParam
+        }
+        return items.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+      }
+    )
+
+    let backend = DataProtectionKeychainBackend(ops: ops)
     let dir = try makeIsolatedStoreDirectory()
     let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
-    let device = StubDeviceIdentifierProvider("SYNTHETIC-MAC-UUID-A")
     let store = SecureStore(
       service: service,
+      makeContext: { RecordingBiometricContext(domainState: Data([1, 2, 3])) },
+      backend: backend,
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: device
+      biometricStorage: InMemoryBiometricStorage()
+    )
+
+    let deviceDek = Data((0..<32).map(UInt8.init))
+    try await store.put("dev-acct", deviceDek, policy: "deviceUnlocked")
+    let devQuery = try XCTUnwrap(addedQueries.last)
+    XCTAssertEqual(devQuery[kSecClass as String] as? String, kSecClassGenericPassword as String)
+    XCTAssertEqual(devQuery[kSecUseDataProtectionKeychain as String] as? Bool, true)
+    XCTAssertEqual(devQuery[kSecAttrService as String] as? String, service)
+    XCTAssertEqual(devQuery[kSecAttrAccount as String] as? String, "dev-acct")
+    XCTAssertEqual(devQuery[kSecValueData as String] as? Data, deviceDek)
+    XCTAssertEqual(
+      devQuery[kSecAttrAccessible as String] as? String,
+      kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+    )
+    XCTAssertNil(devQuery[kSecAttrAccessControl as String])
+
+    // Duplicate item triggers delete + re-add.
+    simulateDuplicateOnNextAdd = true
+    let rotatedDek = Data((32..<64).map(UInt8.init))
+    try await store.put("dev-acct", rotatedDek, policy: "deviceUnlocked")
+    XCTAssertEqual(deletedQueries.count, 1)
+    let rotatedRead = try await store.get("dev-acct", prompt: "")
+    XCTAssertEqual(rotatedRead, rotatedDek)
+
+    // Biometric query attaches SecAccessControl and LAContext, never kSecAttrAccessible.
+    let bioDek = Data(repeating: 0xAB, count: 32)
+    try await store.put("bio-acct", bioDek, policy: "biometricProtected", prompt: "Enable Touch ID")
+    let bioQuery = try XCTUnwrap(addedQueries.last)
+    XCTAssertEqual(bioQuery[kSecUseDataProtectionKeychain as String] as? Bool, true)
+    XCTAssertNotNil(bioQuery[kSecAttrAccessControl as String])
+    XCTAssertNil(bioQuery[kSecAttrAccessible as String])
+    XCTAssertEqual(bioQuery[kSecValueData as String] as? Data, bioDek)
+
+    // Direct native LAContext check on copy query for interactive vs silent reads.
+    let nativeInteractive = LABiometricAuthContext()
+    _ = backend.get(service: service, account: "bio-acct", interactive: true, prompt: "Unlock DEK", context: nativeInteractive)
+    let interactiveQuery = try XCTUnwrap(copiedQueries.last)
+    let interactiveCtx = try XCTUnwrap(interactiveQuery[kSecUseAuthenticationContext as String] as? LAContext)
+    XCTAssertFalse(interactiveCtx.interactionNotAllowed)
+    XCTAssertEqual(interactiveCtx.localizedReason, "Unlock DEK")
+
+    let nativeSilent = LABiometricAuthContext()
+    _ = backend.get(service: service, account: "bio-acct", interactive: false, prompt: "", context: nativeSilent)
+    let silentQuery = try XCTUnwrap(copiedQueries.last)
+    let silentCtx = try XCTUnwrap(silentQuery[kSecUseAuthenticationContext as String] as? LAContext)
+    XCTAssertTrue(silentCtx.interactionNotAllowed)
+
+    // list query never requests kSecReturnData and skips missing/empty account entries.
+    listOverride = [
+      [kSecAttrAccount as String: "bio-acct"],
+      [kSecAttrAccount as String: ""],
+      [:],
+      [kSecAttrAccount as String: "dev-acct"],
+      [kSecAttrAccount as String: 12345],
+    ]
+    XCTAssertEqual(try store.list(), ["bio-acct", "dev-acct"])
+    let listQuery = try XCTUnwrap(copiedQueries.last)
+    XCTAssertEqual(listQuery[kSecReturnAttributes as String] as? Bool, true)
+    XCTAssertNil(listQuery[kSecReturnData as String])
+
+    // delete is idempotent even when item is absent.
+    try store.delete("dev-acct")
+    try store.delete("dev-acct")
+  }
+
+  func testMissingEntitlementFallsBackToRawFileStoreWithStrictPermissionsAndSkipsCorruptListItems() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    let store = SecureStore(
+      service: service,
+      backend: MissingEntitlementKeychainBackend(),
+      storageDirectory: dir,
+      biometricStorage: InMemoryBiometricStorage()
     )
     let account = "remote-connection-v1:synthetic"
-    let secret = Data("synthetic-oauth-refresh-token-1234567890".utf8)
-    try await store.put(account, secret, policy: "whenUnlockedThisDeviceOnly")
+    let dek = Data((0..<32).map(UInt8.init))
+    try await store.put(account, dek, policy: "deviceUnlocked")
 
-    let serviceDir = dir.appendingPathComponent(LocalEncryptedEnvelopeStore.sha256Hex(service), isDirectory: true)
-    let fileURL = serviceDir.appendingPathComponent(LocalEncryptedEnvelopeStore.filename(for: account))
-    let keyURL = serviceDir.appendingPathComponent(".device-key")
-    let rawFile = try Data(contentsOf: fileURL)
-    XCTAssertNil(rawFile.range(of: secret), "Plaintext secret must never appear on disk")
-
+    let serviceDir = dir.appendingPathComponent(RawKeyFileStore.sha256Hex(service), isDirectory: true)
+    let fileURL = serviceDir.appendingPathComponent(RawKeyFileStore.filename(for: account))
     let dirPerms = try FileManager.default.attributesOfItem(atPath: serviceDir.path)[.posixPermissions] as? Int
     let filePerms = try FileManager.default.attributesOfItem(atPath: fileURL.path)[.posixPermissions] as? Int
-    let keyPerms = try FileManager.default.attributesOfItem(atPath: keyURL.path)[.posixPermissions] as? Int
     XCTAssertEqual(dirPerms, 0o700)
     XCTAssertEqual(filePerms, 0o600)
-    XCTAssertEqual(keyPerms, 0o600)
 
-    let updatedSecret = Data("synthetic-rotated-token-9876543210".utf8)
-    try await store.put(account, updatedSecret, policy: "whenUnlockedThisDeviceOnly")
     let reloaded = SecureStore(
       service: service,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: device
+      biometricStorage: InMemoryBiometricStorage()
     )
     let reloadedValue = try await reloaded.get(account, prompt: "")
-    XCTAssertEqual(reloadedValue, updatedSecret)
+    XCTAssertEqual(reloadedValue, dek)
 
-    // Different hardware UUID cannot decrypt the device-bound envelope.
-    let wrongDeviceStore = SecureStore(
-      service: service,
-      storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider("SYNTHETIC-MAC-UUID-B")
-    )
+    // Inject corrupt and mismatched-account fallback files; list must skip and keep valid entries.
+    try Data("{corrupt-json".utf8).write(to: serviceDir.appendingPathComponent("corrupt.key"))
+    let mismatched = try JSONEncoder().encode(["account": "other-account", "dek": dek.base64EncodedString()])
+    try mismatched.write(to: serviceDir.appendingPathComponent(RawKeyFileStore.filename(for: "wrong-name")))
+    let missingAccount = try JSONEncoder().encode(["dek": dek.base64EncodedString()])
+    try missingAccount.write(to: serviceDir.appendingPathComponent("missing-account.key"))
+    XCTAssertEqual(try reloaded.list(), [account])
+
+    // Corrupt target file rejects read without crashing.
+    try Data("not-json".utf8).write(to: fileURL, options: .atomic)
     do {
-      _ = try await wrongDeviceStore.get(account, prompt: "")
-      XCTFail("A different device UUID must fail authentication")
+      _ = try await reloaded.get(account, prompt: "")
+      XCTFail("Corrupt fallback file must fail read")
     } catch {
       XCTAssertEqual((error as? SecureStore.Failure)?.kind, .unavailable)
     }
 
-    // Tampering with ciphertext fails GCM authentication.
-    var tampered = try Data(contentsOf: fileURL)
-    tampered[tampered.count - 1] ^= 0xFF
-    try tampered.write(to: fileURL, options: .atomic)
+    // Empty DEK is rejected without writing.
     do {
-      _ = try await reloaded.get(account, prompt: "")
-      XCTFail("Tampered ciphertext must be rejected")
+      try await store.put("empty-dek", Data(), policy: "deviceUnlocked")
+      XCTFail("Empty DEK must be rejected")
     } catch {
-      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .unavailable)
+      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .failed)
     }
   }
 
-  func testBiometricSecretsStayInMemoryOnlyAndShareAcrossWindowsUntilCleared() async throws {
+  func testBiometricSecretsStayInMemoryOnlyOnFallbackAndShareAcrossWindowsUntilCleared() async throws {
     let dir = try makeIsolatedStoreDirectory()
     let sharedRam = InMemoryBiometricStorage()
     let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
     let settingsWindowStore = SecureStore(
       service: service,
       makeContext: { RecordingBiometricContext(domainState: Data([1, 2, 3])) },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: sharedRam,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: sharedRam
     )
     let mainWindowStore = SecureStore(
       service: service,
       makeContext: { RecordingBiometricContext(domainState: Data([1, 2, 3])) },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: sharedRam,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: sharedRam
     )
 
-    try await settingsWindowStore.put("quick-uuid", Data([9, 8, 7]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
-    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "Biometric secrets must never write files to disk")
+    let bioDek = Data(repeating: 0x98, count: 32)
+    let deviceDek = Data(repeating: 0x11, count: 32)
+    try await settingsWindowStore.put("quick-uuid", bioDek, policy: "biometricProtected", prompt: "Enable Touch ID")
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "Biometric fallback must never write files to disk")
     XCTAssertEqual(try mainWindowStore.list(), ["quick-uuid"])
     let sharedRead = try await mainWindowStore.get("quick-uuid", prompt: "Unlock")
-    XCTAssertEqual(sharedRead, Data([9, 8, 7]))
+    XCTAssertEqual(sharedRead, bioDek)
 
-    // Simulating process restart clears RAM secrets while keeping encrypted files intact.
-    try await mainWindowStore.put("remote-connection-v1:1", Data("tok".utf8), policy: "whenUnlockedThisDeviceOnly")
+    // Simulating process restart clears RAM secrets while keeping fallback raw key files intact.
+    try await mainWindowStore.put("remote-connection-v1:1", deviceDek, policy: "deviceUnlocked")
     sharedRam.clearAll()
     XCTAssertEqual(try mainWindowStore.list(), ["remote-connection-v1:1"])
     do {
@@ -1153,62 +1305,7 @@ final class RunnerTests: XCTestCase {
       XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notFound)
     }
     let persistentAfterRestart = try await mainWindowStore.get("remote-connection-v1:1", prompt: "")
-    XCTAssertEqual(persistentAfterRestart, Data("tok".utf8))
-  }
-
-  func testEnvelopeRoundTripsPoliciesAndRejectsTamperedOrTruncatedData() throws {
-    let deviceOnly = try XCTUnwrap(SecureStore.Envelope(
-      policy: .whenUnlockedThisDeviceOnly,
-      domainState: Data(),
-      payload: Data([1, 2, 3])
-    ))
-    let encodedDeviceOnly = deviceOnly.encode()
-    XCTAssertEqual(SecureStore.Envelope.decode(encodedDeviceOnly), deviceOnly)
-
-    let biometry = try XCTUnwrap(SecureStore.Envelope(
-      policy: .biometryCurrentSet,
-      domainState: Data([9, 8, 7]),
-      payload: Data([4, 5])
-    ))
-    let encodedBiometry = biometry.encode()
-    XCTAssertEqual(SecureStore.Envelope.decode(encodedBiometry), biometry)
-
-    XCTAssertNil(SecureStore.Envelope(policy: .whenUnlockedThisDeviceOnly, domainState: Data([1]), payload: Data()))
-    XCTAssertNil(SecureStore.Envelope(policy: .biometryCurrentSet, domainState: Data(), payload: Data()))
-    XCTAssertNil(SecureStore.Envelope.decode(Data()))
-    XCTAssertNil(SecureStore.Envelope.decode(Data("BAD1".utf8) + encodedDeviceOnly.dropFirst(4)))
-    XCTAssertNil(SecureStore.Envelope.decode(Data(encodedBiometry.prefix(7))))
-  }
-
-  func testTamperedPolicyAttributeIsRejectedWithoutReturningSecret() async throws {
-    let dir = try makeIsolatedStoreDirectory()
-    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
-    let device = StubDeviceIdentifierProvider()
-    let store = SecureStore(
-      service: service,
-      storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: device
-    )
-    let fileStore = LocalEncryptedEnvelopeStore(
-      service: service,
-      baseDirectoryURL: dir,
-      deviceIdentifierProvider: device
-    )
-    let account = "tampered-policy"
-    let envelope = try XCTUnwrap(SecureStore.Envelope(
-      policy: .biometryCurrentSet,
-      domainState: Data([1, 2, 3, 4]),
-      payload: Data([42])
-    ))
-    try fileStore.write(account: account, policy: .whenUnlockedThisDeviceOnly, plaintext: envelope.encode())
-
-    do {
-      _ = try await store.get(account, prompt: "")
-      XCTFail("A downgraded file header policy must not bypass envelope policy verification")
-    } catch {
-      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .unavailable)
-    }
+    XCTAssertEqual(persistentAfterRestart, deviceDek)
   }
 
   func testBiometryDomainStateChangeDeletesInvalidatedItemAndReportsNotFound() async throws {
@@ -1219,12 +1316,12 @@ final class RunnerTests: XCTestCase {
     let store = SecureStore(
       service: service,
       makeContext: { RecordingBiometricContext(domainState: currentDomain) },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: biometric,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: biometric
     )
     let account = "stale-biometry"
-    try await store.put(account, Data([99]), policy: "biometryCurrentSet", prompt: "Enroll")
+    try await store.put(account, Data(repeating: 0x99, count: 32), policy: "biometricProtected", prompt: "Enroll")
 
     currentDomain = Data([1, 2, 4])
     do {
@@ -1240,12 +1337,12 @@ final class RunnerTests: XCTestCase {
     let dir = try makeIsolatedStoreDirectory()
     let store = SecureStore(
       service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     do {
-      try await store.put("unknown-policy", Data([7]), policy: "not-a-policy")
+      try await store.put("unknown-policy", Data(repeating: 0x07, count: 32), policy: "not-a-policy")
       XCTFail("An unknown policy must not be replaced by a platform default")
     } catch {
       XCTAssertEqual((error as? SecureStore.Failure)?.kind, .unavailable)
@@ -1268,13 +1365,14 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
 
     let account = "synthetic-bio"
-    try await store.put(account, Data([42, 43]), policy: "biometryCurrentSet", prompt: "Synthetic prompt")
+    let dek = Data(repeating: 0x42, count: 32)
+    try await store.put(account, dek, policy: "biometricProtected", prompt: "Synthetic prompt")
 
     events.removeAll()
     createdContexts.removeAll()
@@ -1290,7 +1388,7 @@ final class RunnerTests: XCTestCase {
     events.removeAll()
     createdContexts.removeAll()
     let secret = try await store.get(account, prompt: "Synthetic prompt")
-    XCTAssertEqual(secret, Data([42, 43]))
+    XCTAssertEqual(secret, dek)
     XCTAssertEqual(events, ["canEvaluate", "evaluate"])
 
     events.removeAll()
@@ -1310,27 +1408,20 @@ final class RunnerTests: XCTestCase {
     let biometric = InMemoryBiometricStorage()
     let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
     let account = "synthetic-silent-unavailable"
-    let envelope = try XCTUnwrap(SecureStore.Envelope(
-      policy: .biometryCurrentSet,
-      domainState: Data([1, 2, 3]),
-      payload: Data("secret".utf8)
-    ))
-    biometric.set(envelope.encode(), service: service, account: account)
+    biometric.set(Data(repeating: 0x33, count: 32), domainState: Data([1, 2, 3]), service: service, account: account)
 
     var createdContexts: [RecordingBiometricContext] = []
     let store = SecureStore(
       service: service,
       makeContext: {
-        let context = RecordingBiometricContext(
-          domainState: Data([1, 2, 3])
-        )
+        let context = RecordingBiometricContext(domainState: Data([1, 2, 3]))
         context.canEvaluateError = LAError(.biometryNotAvailable)
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: biometric,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: biometric
     )
 
     do {
@@ -1354,15 +1445,16 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
-    try await store.put("existing", Data([99]), policy: "whenUnlockedThisDeviceOnly")
+    let existingDek = Data(repeating: 0x99, count: 32)
+    try await store.put("existing", existingDek, policy: "deviceUnlocked")
 
     for (account, prompt) in [("fresh", ""), ("existing", "   \n\t ")] {
       do {
-        try await store.put(account, Data([1, 2]), policy: "biometryCurrentSet", prompt: prompt)
+        try await store.put(account, Data(repeating: 0x01, count: 32), policy: "biometricProtected", prompt: prompt)
         XCTFail("Empty or whitespace prompt must reject without writing")
       } catch {
         XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecInteractionNotAllowed))
@@ -1373,7 +1465,7 @@ final class RunnerTests: XCTestCase {
     XCTAssertTrue(createdContexts.allSatisfy { $0.canEvaluateCount == 0 && $0.evaluateCount == 0 })
     XCTAssertEqual(try store.list(), ["existing"])
     let preservedExisting = try await store.get("existing", prompt: "")
-    XCTAssertEqual(preservedExisting, Data([99]))
+    XCTAssertEqual(preservedExisting, existingDek)
   }
 
   func testKeychainPutBiometryAuthenticatesAndReadsDomainStateOnlyAfterSuccessBeforeWrite() async throws {
@@ -1401,32 +1493,32 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: biometric,
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: biometric
     )
 
-    try await store.put("bio-enroll", Data([7, 8, 9]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
+    let firstDek = Data(repeating: 0x78, count: 32)
+    try await store.put("bio-enroll", firstDek, policy: "biometricProtected", prompt: "Enable Touch ID")
     XCTAssertEqual(trace, ["canEvaluate", "evaluate", "readDomainState"])
     let putContext = try XCTUnwrap(createdContexts.first)
     XCTAssertEqual(putContext.interactionNotAllowedAtCanEvaluate, [true])
     XCTAssertEqual(putContext.interactionNotAllowedAtEvaluate, [false])
     XCTAssertEqual(putContext.evaluateReasons, ["Enable Touch ID"])
 
-    let storedData = try XCTUnwrap(biometric.get(service: service, account: "bio-enroll"))
-    let envelope = try XCTUnwrap(SecureStore.Envelope.decode(storedData))
-    XCTAssertEqual(envelope.policy, .biometryCurrentSet)
-    XCTAssertEqual(envelope.domainState, Data([10, 20, 30]))
-    XCTAssertEqual(envelope.payload, Data([7, 8, 9]))
+    let storedEntry = try XCTUnwrap(biometric.get(service: service, account: "bio-enroll"))
+    XCTAssertEqual(storedEntry.domainState, Data([10, 20, 30]))
+    XCTAssertEqual(storedEntry.data, firstDek)
 
     let readBack = try await store.get("bio-enroll", prompt: "Unlock")
-    XCTAssertEqual(readBack, Data([7, 8, 9]))
+    XCTAssertEqual(readBack, firstDek)
 
     trace.removeAll()
-    try await store.put("bio-enroll", Data([10, 11]), policy: "biometryCurrentSet", prompt: "Re-enroll Touch ID")
+    let secondDek = Data(repeating: 0x10, count: 32)
+    try await store.put("bio-enroll", secondDek, policy: "biometricProtected", prompt: "Re-enroll Touch ID")
     XCTAssertEqual(trace, ["canEvaluate", "evaluate", "readDomainState"])
     let reenrolled = try await store.get("bio-enroll", prompt: "Unlock")
-    XCTAssertEqual(reenrolled, Data([10, 11]))
+    XCTAssertEqual(reenrolled, secondDek)
   }
 
   func testKeychainPutBiometryFailurePreservesExistingItemAndMapsErrorsLikeGet() async throws {
@@ -1443,17 +1535,19 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
 
     let account = "existing-account"
-    try await store.put(account, Data([1, 2, 3]), policy: "whenUnlockedThisDeviceOnly")
+    let existingDek = Data(repeating: 0x12, count: 32)
+    let replacementDek = Data(repeating: 0x90, count: 32)
+    try await store.put(account, existingDek, policy: "deviceUnlocked")
 
     nextEvaluateResult = .failure(LAError(.userCancel))
     do {
-      try await store.put(account, Data([9, 9]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
+      try await store.put(account, replacementDek, policy: "biometricProtected", prompt: "Enable Touch ID")
       XCTFail("userCancel must fail without overwriting existing item")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(laError: LAError(.userCancel)))
@@ -1462,7 +1556,7 @@ final class RunnerTests: XCTestCase {
 
     nextEvaluateResult = .failure(LAError(.authenticationFailed))
     do {
-      try await store.put(account, Data([9, 9]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
+      try await store.put(account, replacementDek, policy: "biometricProtected", prompt: "Enable Touch ID")
       XCTFail("authenticationFailed must fail without overwriting existing item")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(laError: LAError(.authenticationFailed)))
@@ -1470,7 +1564,7 @@ final class RunnerTests: XCTestCase {
 
     nextEvaluateResult = .success(false)
     do {
-      try await store.put(account, Data([9, 9]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
+      try await store.put(account, replacementDek, policy: "biometricProtected", prompt: "Enable Touch ID")
       XCTFail("False biometric evaluation must fail without overwriting existing item")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, .failed)
@@ -1479,7 +1573,7 @@ final class RunnerTests: XCTestCase {
     nextEvaluateResult = .success(true)
     nextCanEvaluateError = LAError(.biometryNotAvailable)
     do {
-      try await store.put(account, Data([9, 9]), policy: "biometryCurrentSet", prompt: "Enable Touch ID")
+      try await store.put(account, replacementDek, policy: "biometricProtected", prompt: "Enable Touch ID")
       XCTFail("Unavailable biometrics must fail without overwriting existing item")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(laError: LAError(.biometryNotAvailable)))
@@ -1487,7 +1581,7 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(createdContexts.last?.evaluateCount, 0)
 
     let preserved = try await store.get(account, prompt: "")
-    XCTAssertEqual(preserved, Data([1, 2, 3]))
+    XCTAssertEqual(preserved, existingDek)
 
     let disconnected = SecureStore.Failure(laError: LAError(.biometryDisconnected))
     XCTAssertEqual(disconnected.kind, .unavailable)
@@ -1524,12 +1618,13 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
 
-    try await store.put("acct", Data([11]), policy: "whenUnlockedThisDeviceOnly")
+    let originalDek = Data(repeating: 0x11, count: 32)
+    try await store.put("acct", originalDek, policy: "deviceUnlocked")
 
     let cont1 = ControlledContinuation()
     activeContinuation = cont1
@@ -1537,7 +1632,7 @@ final class RunnerTests: XCTestCase {
     let started1 = expectation(description: "First enrollment started")
     startedExpectation = started1
     let putTask1 = Task {
-      try await store.put("acct", Data([22]), policy: "biometryCurrentSet", prompt: "Enroll Touch ID")
+      try await store.put("acct", Data(repeating: 0x22, count: 32), policy: "biometricProtected", prompt: "Enroll Touch ID")
     }
     await fulfillment(of: [started1], timeout: 2)
     store.cancelAuthentication(closingStore: false)
@@ -1549,7 +1644,7 @@ final class RunnerTests: XCTestCase {
     }
     XCTAssertEqual(createdContexts.last?.invalidated, true)
     let acctAfterCancel1 = try await store.get("acct", prompt: "")
-    XCTAssertEqual(acctAfterCancel1, Data([11]))
+    XCTAssertEqual(acctAfterCancel1, originalDek)
 
     let cont2 = ControlledContinuation()
     activeContinuation = cont2
@@ -1557,7 +1652,7 @@ final class RunnerTests: XCTestCase {
     let started2 = expectation(description: "Late-success enrollment started")
     startedExpectation = started2
     let putTask2 = Task {
-      try await store.put("acct", Data([33]), policy: "biometryCurrentSet", prompt: "Enroll Touch ID")
+      try await store.put("acct", Data(repeating: 0x33, count: 32), policy: "biometricProtected", prompt: "Enroll Touch ID")
     }
     await fulfillment(of: [started2], timeout: 2)
     let lateContext = try XCTUnwrap(createdContexts.last)
@@ -1572,14 +1667,14 @@ final class RunnerTests: XCTestCase {
     }
     XCTAssertEqual(lateContext.domainStateReadCount, 0)
     let acctAfterCancel2 = try await store.get("acct", prompt: "")
-    XCTAssertEqual(acctAfterCancel2, Data([11]))
+    XCTAssertEqual(acctAfterCancel2, originalDek)
 
     let cont3 = ControlledContinuation()
     activeContinuation = cont3
     let started3 = expectation(description: "Closing late-success enrollment started")
     startedExpectation = started3
     let putTask3 = Task {
-      try await store.put("acct", Data([44]), policy: "biometryCurrentSet", prompt: "Enroll Touch ID")
+      try await store.put("acct", Data(repeating: 0x44, count: 32), policy: "biometricProtected", prompt: "Enroll Touch ID")
     }
     await fulfillment(of: [started3], timeout: 2)
     store.cancelAuthentication(closingStore: true)
@@ -1594,7 +1689,7 @@ final class RunnerTests: XCTestCase {
     activeContinuation = nil
     let countBeforeClosedPut = createdContexts.count
     do {
-      try await store.put("acct", Data([55]), policy: "biometryCurrentSet", prompt: "Enroll Touch ID")
+      try await store.put("acct", Data(repeating: 0x55, count: 32), policy: "biometricProtected", prompt: "Enroll Touch ID")
       XCTFail("Closed store must reject subsequent biometric put")
     } catch {
       XCTAssertEqual(error as? SecureStore.Failure, .cancelled)
@@ -1612,12 +1707,13 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
 
-    try await store.put("acct", Data([11]), policy: "biometryCurrentSet", prompt: "Enroll Touch ID")
+    let dek = Data(repeating: 0x11, count: 32)
+    try await store.put("acct", dek, policy: "biometricProtected", prompt: "Enroll Touch ID")
     let staleGeneration = store.currentAuthGeneration()
     store.cancelAuthentication(closingStore: false)
     XCTAssertNotEqual(store.currentAuthGeneration(), staleGeneration)
@@ -1632,8 +1728,8 @@ final class RunnerTests: XCTestCase {
     do {
       try await store.put(
         "acct",
-        Data([22]),
-        policy: "biometryCurrentSet",
+        Data(repeating: 0x22, count: 32),
+        policy: "biometricProtected",
         prompt: "Enroll Touch ID",
         authGeneration: staleGeneration
       )
@@ -1647,7 +1743,7 @@ final class RunnerTests: XCTestCase {
 
     let freshGeneration = store.currentAuthGeneration()
     let data = try await store.get("acct", prompt: "Unlock", authGeneration: freshGeneration)
-    XCTAssertEqual(data, Data([11]))
+    XCTAssertEqual(data, dek)
   }
 
   func testKeychainPutDeviceBoundAllowsEmptyPromptWithoutBiometricAuth() async throws {
@@ -1660,16 +1756,18 @@ final class RunnerTests: XCTestCase {
         createdContexts.append(context)
         return context
       },
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
 
-    try await store.put("device-bound", Data([5, 6]), policy: "whenUnlockedThisDeviceOnly", prompt: "")
-    try await store.put("device-bound", Data([7, 8]), policy: "whenUnlockedThisDeviceOnly")
-    XCTAssertTrue(createdContexts.isEmpty, "whenUnlockedThisDeviceOnly put must not create biometric context")
+    let firstDek = Data(repeating: 0x56, count: 32)
+    let secondDek = Data(repeating: 0x78, count: 32)
+    try await store.put("device-bound", firstDek, policy: "deviceUnlocked", prompt: "")
+    try await store.put("device-bound", secondDek, policy: "deviceUnlocked")
+    XCTAssertTrue(createdContexts.isEmpty, "deviceUnlocked put must not create biometric context")
     let deviceData = try await store.get("device-bound", prompt: "")
-    XCTAssertEqual(deviceData, Data([7, 8]))
+    XCTAssertEqual(deviceData, secondDek)
     XCTAssertTrue(createdContexts.allSatisfy { $0.canEvaluateCount == 0 && $0.evaluateCount == 0 })
   }
 
@@ -1677,9 +1775,9 @@ final class RunnerTests: XCTestCase {
     let dir = try makeIsolatedStoreDirectory()
     let store = SecureStore(
       service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      backend: MissingEntitlementKeychainBackend(),
       storageDirectory: dir,
-      biometricStorage: InMemoryBiometricStorage(),
-      deviceIdentifierProvider: StubDeviceIdentifierProvider()
+      biometricStorage: InMemoryBiometricStorage()
     )
     XCTAssertEqual(try store.list(), [])
     do {
@@ -1700,6 +1798,231 @@ final class RunnerTests: XCTestCase {
       SecureStore.Failure(errSecAuthFailed).systemError,
       PlatformSystemErrorDetail(domain: .osStatus, code: errSecAuthFailed)
     )
+    XCTAssertEqual(SecureStore.Failure(errSecInteractionNotAllowed).kind, .unavailable)
+    XCTAssertEqual(
+      SecureStore.Failure(errSecInteractionNotAllowed).systemError,
+      PlatformSystemErrorDetail(domain: .osStatus, code: errSecInteractionNotAllowed)
+    )
+  }
+
+  func testReleaseFallbackOnMissingEntitlementUsesLoginKeychainAndRAMWithoutPlaintextFiles() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    var addedQueries: [[String: Any]] = []
+    var copiedQueries: [[String: Any]] = []
+    var deletedQueries: [[String: Any]] = []
+    var items: [String: Data] = [:]
+    var failNextDeleteStatus: OSStatus?
+    var simulateDuplicateOnNextAdd = false
+
+    let loginOps = SystemKeychainOps(
+      add: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        addedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if simulateDuplicateOnNextAdd {
+          simulateDuplicateOnNextAdd = false
+          return errSecDuplicateItem
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = query[kSecValueData as String] as? Data else {
+          return errSecParam
+        }
+        items[account] = data
+        return errSecSuccess
+      },
+      copyMatching: { cfQuery, resultPtr in
+        let query = cfQuery as! [String: Any]
+        copiedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if query[kSecReturnAttributes as String] as? Bool == true {
+          let attrs = items.keys.sorted().map { [kSecAttrAccount as String: $0] as [String: Any] }
+          resultPtr?.pointee = attrs as CFArray
+          return errSecSuccess
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = items[account] else {
+          return errSecItemNotFound
+        }
+        resultPtr?.pointee = data as CFData
+        return errSecSuccess
+      },
+      delete: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        deletedQueries.append(query)
+        XCTAssertNil(query[kSecUseDataProtectionKeychain as String], "Login Keychain query must not set DPK flag")
+        if let status = failNextDeleteStatus {
+          failNextDeleteStatus = nil
+          return status
+        }
+        guard let account = query[kSecAttrAccount as String] as? String else {
+          return errSecParam
+        }
+        return items.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+      }
+    )
+    let loginBackend = FileBasedKeychainBackend(ops: loginOps)
+    let biometric = InMemoryBiometricStorage()
+    var currentDomain = Data([0xAA, 0xBB])
+    let store = SecureStore(
+      service: service,
+      makeContext: { RecordingBiometricContext(domainState: currentDomain) },
+      backend: MissingEntitlementKeychainBackend(),
+      fallbackBackend: loginBackend,
+      storageDirectory: dir,
+      biometricStorage: biometric,
+      allowPlaintextFileFallback: false
+    )
+
+    // Pre-seed a stray debug file to confirm Release never reads or lists it.
+    let fileStore = RawKeyFileStore(service: service, baseDirectoryURL: dir)
+    try fileStore.write(account: "stray-debug", data: Data(repeating: 0xEE, count: 32))
+
+    // deviceUnlocked stores in Login Keychain and removes any stale debug file.
+    let deviceDek = Data(repeating: 0x41, count: 32)
+    try await store.put("stray-debug", deviceDek, policy: "deviceUnlocked")
+    XCTAssertEqual(items["stray-debug"], deviceDek)
+    XCTAssertNil(try fileStore.read(account: "stray-debug"))
+    let readStray = try await store.get("stray-debug", prompt: "")
+    XCTAssertEqual(readStray, deviceDek)
+    XCTAssertEqual(try store.list(), ["stray-debug"])
+
+    // Fresh deviceUnlocked write never creates any file in dir.
+    let dev2 = Data(repeating: 0x42, count: 32)
+    try await store.put("dev-release", dev2, policy: "deviceUnlocked")
+    XCTAssertEqual(items["dev-release"], dev2)
+    let serviceDir = dir.appendingPathComponent(RawKeyFileStore.sha256Hex(service), isDirectory: true)
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: serviceDir.path), [])
+
+    // Duplicate item where delete fails propagates error without overwriting.
+    simulateDuplicateOnNextAdd = true
+    failNextDeleteStatus = errSecAuthFailed
+    do {
+      try await store.put("dev-release", Data(repeating: 0x99, count: 32), policy: "deviceUnlocked")
+      XCTFail("Duplicate delete failure must surface error")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecAuthFailed))
+    }
+    XCTAssertEqual(items["dev-release"], dev2)
+
+    // FileBasedKeychainBackend rejects biometricProtected directly.
+    if case .failure(let failure) = loginBackend.put(
+      service: service,
+      account: "bio-bad",
+      data: dev2,
+      policy: .biometricProtected,
+      context: nil
+    ) {
+      XCTAssertEqual(failure.kind, .unavailable)
+    } else {
+      XCTFail("FileBasedKeychainBackend must reject biometricProtected policy")
+    }
+
+    // Re-enrolling as biometricProtected stores in RAM only and removes Login Keychain copy.
+    let bioDek = Data(repeating: 0x77, count: 32)
+    try await store.put("dev-release", bioDek, policy: "biometricProtected", prompt: "Enable Touch ID")
+    XCTAssertNil(items["dev-release"])
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: serviceDir.path), [])
+    XCTAssertEqual(try store.list(), ["dev-release", "stray-debug"])
+    let readBio = try await store.get("dev-release", prompt: "Unlock")
+    XCTAssertEqual(readBio, bioDek)
+
+    // Domain state change invalidates RAM entry and deletes it.
+    currentDomain = Data([0xCC, 0xDD])
+    do {
+      _ = try await store.get("dev-release", prompt: "Unlock")
+      XCTFail("Changed biometry domain state must invalidate entry")
+    } catch {
+      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notFound)
+    }
+    XCTAssertEqual(try store.list(), ["stray-debug"])
+
+    // Delete removes from Login Keychain.
+    try store.delete("stray-debug")
+    XCTAssertTrue(items.isEmpty)
+    XCTAssertEqual(try store.list(), [])
+    XCTAssertFalse(addedQueries.isEmpty)
+    XCTAssertFalse(copiedQueries.isEmpty)
+    XCTAssertFalse(deletedQueries.isEmpty)
+  }
+
+  func testActiveDPKNotFoundDoesNotFallThroughAndListDoesNotUnionFallbackStores() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    let fileStore = RawKeyFileStore(service: service, baseDirectoryURL: dir)
+    let biometric = InMemoryBiometricStorage()
+    let fallbackBytes = Data(repeating: 0x33, count: 32)
+    try fileStore.write(account: "only-in-file", data: fallbackBytes)
+    biometric.set(fallbackBytes, domainState: Data([1, 2]), service: service, account: "only-in-ram")
+
+    var failDeleteStatus: OSStatus?
+    var simulateDuplicate = false
+    var primaryItems: [String: Data] = ["only-in-dpk": Data(repeating: 0x55, count: 32)]
+    let ops = SystemKeychainOps(
+      add: { cfQuery in
+        let query = cfQuery as! [String: Any]
+        if simulateDuplicate {
+          simulateDuplicate = false
+          return errSecDuplicateItem
+        }
+        primaryItems[query[kSecAttrAccount as String] as! String] = query[kSecValueData as String] as? Data
+        return errSecSuccess
+      },
+      copyMatching: { cfQuery, resultPtr in
+        let query = cfQuery as! [String: Any]
+        if query[kSecReturnAttributes as String] as? Bool == true {
+          let attrs = primaryItems.keys.sorted().map { [kSecAttrAccount as String: $0] as [String: Any] }
+          resultPtr?.pointee = attrs as CFArray
+          return errSecSuccess
+        }
+        guard let account = query[kSecAttrAccount as String] as? String,
+              let data = primaryItems[account] else {
+          return errSecItemNotFound
+        }
+        resultPtr?.pointee = data as CFData
+        return errSecSuccess
+      },
+      delete: { cfQuery in
+        if let status = failDeleteStatus {
+          failDeleteStatus = nil
+          return status
+        }
+        let query = cfQuery as! [String: Any]
+        let account = query[kSecAttrAccount as String] as! String
+        return primaryItems.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+      }
+    )
+
+    let store = SecureStore(
+      service: service,
+      makeContext: { RecordingBiometricContext(domainState: Data([1, 2])) },
+      backend: DataProtectionKeychainBackend(ops: ops),
+      storageDirectory: dir,
+      biometricStorage: biometric,
+      allowPlaintextFileFallback: true
+    )
+
+    // Even when allowPlaintextFileFallback is true, active DPK .notFound must never fall through.
+    for account in ["only-in-file", "only-in-ram", "missing"] {
+      do {
+        _ = try await store.get(account, prompt: "Unlock")
+        XCTFail("Active DPK .notFound must not fall through for \(account)")
+      } catch {
+        XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notFound)
+      }
+    }
+    XCTAssertEqual(try store.list(), ["only-in-dpk"])
+
+    // Duplicate item delete failure in DPK surfaces mapped OSStatus error.
+    simulateDuplicate = true
+    failDeleteStatus = errSecUserCanceled
+    do {
+      try await store.put("only-in-dpk", Data(repeating: 0x66, count: 32), policy: "deviceUnlocked")
+      XCTFail("Duplicate delete failure must throw")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecUserCanceled))
+    }
+    XCTAssertEqual(primaryItems["only-in-dpk"], Data(repeating: 0x55, count: 32))
   }
 
   func testStructuredSystemErrorWhitelistAndUnknownDomainDiscard() {
@@ -1944,137 +2267,96 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(cancelledReveals, 0)
   }
 
-  @MainActor
-  func testHeldSecondaryWindowsOrderedIdsAndHideRestorePreservesOSVisibility() {
-    let first = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    let second = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    let hidden = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
-    first.orderBack(nil)
-    second.orderBack(nil)
+  func testMainWindowBoundsFromFrameValidatesAndPreservesMaximized() {
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 0, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 800, height: -10), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: CGFloat.nan, y: 0, width: 800, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: CGFloat.infinity, width: 800, height: 600), maximized: false))
+    XCTAssertNil(MainWindowBounds.from(frame: NSRect(x: 0, y: 0, width: 1e12, height: 600), maximized: false))
 
-    let open = ["alpha": hidden, "beta": second, "gamma": first]
-    let ordered = HeldSecondaryWindows.orderedIds(open: open, orderedWindows: [first, second])
-    XCTAssertEqual(ordered, ["gamma", "beta", "alpha"])
+    let valid = MainWindowBounds.from(
+      frame: NSRect(x: 120.4, y: 80.6, width: 1024.2, height: 768.8),
+      maximized: true
+    )
+    XCTAssertEqual(
+      valid,
+      MainWindowBounds(x: 120, y: 81, width: 1024, height: 769, maximized: true)
+    )
+  }
 
-    var held = HeldSecondaryWindows()
-    held.hide(id: "gamma", window: first)
-    held.hide(id: "alpha", window: hidden)
-    XCTAssertFalse(first.isVisible)
-    XCTAssertFalse(hidden.isVisible)
+  func testMainWindowBoundsClampsOffscreenOversizedAndMultiMonitorFrames() {
+    let primary = NSRect(x: 0, y: 25, width: 1440, height: 875)
+    let secondary = NSRect(x: 1440, y: 0, width: 1920, height: 1080)
+    let screens = [primary, secondary]
 
-    held.restore(ids: ["alpha", "gamma"], windowForId: { open[$0] })
-    XCTAssertTrue(first.isVisible)
-    XCTAssertFalse(hidden.isVisible)
-    first.orderOut(nil)
-    second.orderOut(nil)
+    // Completely offscreen falls back to primary visible frame.
+    let offscreen = MainWindowBounds(x: 5000, y: 4000, width: 900, height: 600, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(offscreen, visibleFrames: screens, primaryVisibleFrame: primary),
+      NSRect(x: 540, y: 300, width: 900, height: 600)
+    )
+
+    // Straddling displays picks the display with the larger overlap area.
+    let mostlySecondary = MainWindowBounds(x: 1340, y: 100, width: 1000, height: 700, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(mostlySecondary, visibleFrames: screens, primaryVisibleFrame: primary),
+      NSRect(x: 1440, y: 100, width: 1000, height: 700)
+    )
+
+    // Oversized frame shrinks to target visible frame and anchors top edge.
+    let oversized = MainWindowBounds(x: -100, y: -50, width: 2000, height: 1200, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(oversized, visibleFrames: [primary], primaryVisibleFrame: primary),
+      primary
+    )
+
+    // Valid frame inside a screen stays untouched.
+    let normal = MainWindowBounds(x: 200, y: 150, width: 960, height: 640, maximized: false)
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(normal, visibleFrames: screens, primaryVisibleFrame: primary),
+      normal.rect
+    )
+
+    // Empty screen list returns desired frame; non-positive bounds return nil.
+    XCTAssertEqual(
+      MainWindowBounds.clampedFrame(normal, visibleFrames: [], primaryVisibleFrame: nil),
+      normal.rect
+    )
+    XCTAssertNil(
+      MainWindowBounds.clampedFrame(
+        MainWindowBounds(x: 0, y: 0, width: 0, height: 500, maximized: false),
+        visibleFrames: screens,
+        primaryVisibleFrame: primary
+      )
+    )
   }
 
   @MainActor
-  func testPromptBeforeHidePreservesOriginalMinimizedStateAndIsolatesRequestAndWindowLifecycles() {
-    final class TrackingWindow: NSWindow {
-      var mockVisible = false
-      var mockMiniaturized = false
-      var events: [String] = []
-
-      override var isVisible: Bool { mockVisible }
-      override var isMiniaturized: Bool { mockMiniaturized }
-
-      override func orderBack(_ sender: Any?) {
-        events.append("orderBack")
-        mockVisible = true
-      }
-
-      override func orderOut(_ sender: Any?) {
-        events.append("orderOut")
-        mockVisible = false
-      }
-
-      override func miniaturize(_ sender: Any?) {
-        events.append("miniaturize")
-        mockMiniaturized = true
-        mockVisible = false
-      }
-
-      override func deminiaturize(_ sender: Any?) {
-        events.append("deminiaturize")
-        mockMiniaturized = false
-        mockVisible = true
-      }
-
-      func simulateActivate() {
-        if mockMiniaturized { deminiaturize(nil) }
-        orderBack(nil)
-      }
-    }
-
-    let minimized = TrackingWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-      styleMask: [.titled, .closable, .miniaturizable],
+  func testWindowPresentationControllerRestoresClampedBoundsWithoutAutosaveName() {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: true
     )
-    minimized.mockMiniaturized = true
-    minimized.mockVisible = false
-
-    let activateWindow: (NSWindow) -> Void = { window in
-      if window.isMiniaturized { window.deminiaturize(nil) }
-      window.orderBack(nil)
-    }
-
-    var held = HeldSecondaryWindows()
-    held.beginPrompt(requestId: "r1", id: "settings", window: minimized, activate: activateWindow)
-    XCTAssertFalse(minimized.isMiniaturized)
-    XCTAssertTrue(minimized.isVisible)
-
-    held.finishPrompt(requestId: "wrong", id: "settings", approved: false)
-    held.finishPrompt(requestId: "r1", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    XCTAssertFalse(minimized.isVisible)
-
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertEqual(minimized.events, ["orderBack", "miniaturize"])
-    XCTAssertTrue(minimized.isMiniaturized)
-
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertTrue(minimized.events.isEmpty)
-
-    held.beginPrompt(requestId: "r2", id: "settings", window: minimized, activate: activateWindow)
-    XCTAssertTrue(minimized.isVisible)
-    XCTAssertFalse(minimized.isMiniaturized)
-    held.finishPrompt(requestId: "r2", id: "settings", approved: false)
-
-    held.beginPrompt(requestId: "r3", id: "settings", window: minimized, activate: activateWindow)
-    held.finishPrompt(requestId: "r3", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    minimized.events.removeAll()
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? minimized : nil })
-    XCTAssertEqual(minimized.events, ["orderBack"])
-    XCTAssertTrue(minimized.isVisible)
-    XCTAssertFalse(minimized.isMiniaturized)
-
-    minimized.mockMiniaturized = true
-    minimized.mockVisible = false
-    held.beginPrompt(requestId: "r4", id: "settings", window: minimized, activate: activateWindow)
-    held.finishPrompt(requestId: "r4", id: "settings", approved: true)
-    held.hide(id: "settings", window: minimized)
-    held.remove(id: "settings")
-
-    let replacement = TrackingWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-      styleMask: [.titled, .closable, .miniaturizable],
-      backing: .buffered,
-      defer: true
+    window.isReleasedWhenClosed = false
+    let primary = NSRect(x: 0, y: 25, width: 1280, height: 775)
+    let controller = WindowPresentationController()
+    let restored = controller.configure(
+      window: window,
+      restoredBounds: MainWindowBounds(x: 9000, y: 9000, width: 800, height: 600, maximized: false),
+      visibleFrames: [primary],
+      primaryVisibleFrame: primary,
+      setControllerBackground: { _ in }
     )
-    replacement.mockVisible = true
-    held.restore(ids: ["settings"], windowForId: { $0 == "settings" ? replacement : nil })
-    XCTAssertTrue(replacement.events.isEmpty)
-    XCTAssertTrue(replacement.isVisible)
-    XCTAssertFalse(replacement.isMiniaturized)
+    XCTAssertTrue(restored)
+    XCTAssertEqual(window.frameAutosaveName, "")
+    XCTAssertTrue(primary.contains(window.frame))
+    XCTAssertEqual(window.frame.size, NSSize(width: 800, height: 600))
+    let captured = controller.captureBounds()
+    XCTAssertEqual(captured?.width, 800)
+    XCTAssertEqual(captured?.height, 600)
+    XCTAssertEqual(captured?.maximized, false)
   }
 }
 

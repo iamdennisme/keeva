@@ -12,10 +12,9 @@
 #include <type_traits>
 #include <vector>
 
+#include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "held_windows.h"
-#include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "single_instance.h"
@@ -35,6 +34,7 @@ using keeva::win::DescribePathReference;
 using keeva::win::DecodePathReference;
 using keeva::win::DroppedFileHandles;
 using keeva::win::EncodePathReference;
+using keeva::win::IsSafeExternalUrl;
 using keeva::win::OpenHttpOrHttpsUrl;
 using keeva::win::ProcessClipboardImageBytes;
 using keeva::win::ReadBoundedFile;
@@ -237,10 +237,63 @@ void TestDropHandlesAndUrlValidation(const TempDir& dir) {
   drops.DiscardDrop(*h2.value);
   CHECK(!drops.TakeDrop(*h2.value).ok());
 
+  CHECK(IsSafeExternalUrl("https://example.invalid/path"));
+  CHECK(IsSafeExternalUrl("http://localhost:8080/"));
+  CHECK(IsSafeExternalUrl("HTTP://EXAMPLE.INVALID/a?b=c#d"));
+  CHECK(IsSafeExternalUrl("https://[::1]:443/path"));
+  CHECK(IsSafeExternalUrl("https://example.invalid/@user?to=a@b"));
+  CHECK(IsSafeExternalUrl("https://example.invalid:1/"));
+  CHECK(IsSafeExternalUrl("https://example.invalid:65535/"));
+  std::string max_len_url = "https://example.invalid/";
+  max_len_url.append(16 * 1024 - 24, 'a');
+  CHECK(max_len_url.size() == size_t{16 * 1024});
+  CHECK(IsSafeExternalUrl(max_len_url));
+  CHECK(!IsSafeExternalUrl(max_len_url + "a"));
+
+  CHECK(!IsSafeExternalUrl(""));
+  CHECK(!IsSafeExternalUrl("https://"));
+  CHECK(!IsSafeExternalUrl("http://"));
+  CHECK(!IsSafeExternalUrl("file:///C:/Windows/System32/calc.exe"));
+  CHECK(!IsSafeExternalUrl("javascript:alert(1)"));
+  CHECK(!IsSafeExternalUrl("data:text/html,hi"));
+  CHECK(!IsSafeExternalUrl("ftp://example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https:///missing-host"));
+  CHECK(!IsSafeExternalUrl("https://:8443/missing-host"));
+  CHECK(!IsSafeExternalUrl("https://[]/missing-ipv6"));
+  CHECK(!IsSafeExternalUrl("https://user@example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://user:pass@example.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://ex ample.invalid/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\t/path"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\n"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid\\other.invalid"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid/a\\b"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:0/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:00/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:65536/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:1:2/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]:0/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]:65536/"));
+  CHECK(!IsSafeExternalUrl("https://[::1]extra/"));
+  CHECK(!IsSafeExternalUrl("https://example.invalid:abc/"));
+  std::string url_with_nul = "https://example.invalid/";
+  url_with_nul.push_back('\0');
+  url_with_nul.append("path");
+  CHECK(!IsSafeExternalUrl(url_with_nul));
+  std::string oversized_url = "https://example.invalid/";
+  oversized_url.append(16 * 1024, 'a');
+  CHECK(!IsSafeExternalUrl(oversized_url));
+
   CHECK(!OpenHttpOrHttpsUrl(""));
   CHECK(!OpenHttpOrHttpsUrl("file:///C:/Windows/System32/calc.exe"));
   CHECK(!OpenHttpOrHttpsUrl("javascript:alert(1)"));
   CHECK(!OpenHttpOrHttpsUrl("https://example.com\n"));
+  CHECK(!OpenHttpOrHttpsUrl("https://user@example.invalid/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://user:pass@example.invalid/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid:0/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid:65536/"));
+  CHECK(!OpenHttpOrHttpsUrl("https://example.invalid\\other.invalid"));
+  CHECK(!OpenHttpOrHttpsUrl(oversized_url));
+  CHECK(!OpenHttpOrHttpsUrl(url_with_nul));
 }
 
 void TestClipboardTextAndImages() {
@@ -283,48 +336,6 @@ void TestClipboardTextAndImages() {
 
   auto bad_png = ProcessClipboardImageBytes(Bytes("not-a-png"), std::nullopt, 16, 4096);
   CHECK(!bad_png.ok() && bad_png.error->code == "failed");
-}
-
-void TestHeldSecondaryWindows() {
-  using keeva::win::HeldSecondaryWindows;
-  using keeva::win::SecondaryWindowVisibility;
-
-  const auto ordered = HeldSecondaryWindows::OrderedIds(
-      {"z", "a", "m", "a"},
-      {"m", "stale", "z", "m"});
-  CHECK(ordered.size() == 3);
-  CHECK(ordered[0] == "m" && ordered[1] == "z" && ordered[2] == "a");
-
-  HeldSecondaryWindows held;
-  constexpr uintptr_t kHandle1 = 0x1001;
-  constexpr uintptr_t kHandle2 = 0x2002;
-
-  held.BeginPrompt("req-1", "settings", kHandle1, {false, true});
-  held.BeginPrompt("req-1", "settings", kHandle1, {true, false});
-  held.FinishPrompt("req-1", "settings", false);
-  held.MarkHidden("settings", kHandle1, {true, false});
-  const auto after_abort = held.TakeRestoreState("settings", kHandle1);
-  CHECK(after_abort.has_value() && after_abort->visible && !after_abort->minimized);
-
-  held.BeginPrompt("req-2", "settings", kHandle1, {false, true});
-  held.FinishPrompt("req-2", "settings", true);
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.MarkHidden("settings", kHandle1, {false, false});
-  CHECK(!held.TakeRestoreState("settings", kHandle2).has_value());
-
-  held.BeginPrompt("req-3", "settings", kHandle1, {true, true});
-  held.MarkHidden("settings", kHandle1, {false, false});
-  const auto restored = held.TakeRestoreState("settings", kHandle1);
-  CHECK(restored.has_value() && restored->visible && restored->minimized);
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
-
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.Remove("settings");
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
-
-  held.MarkHidden("settings", kHandle1, {true, false});
-  held.RemoveAll();
-  CHECK(!held.TakeRestoreState("settings", kHandle1).has_value());
 }
 
 void TestSingleInstanceGuard() {
@@ -551,7 +562,7 @@ void TestWindowReentrantChildDestroyDuringOnDestroy() {
 }
 
 void TestWindowActivatePreservesMaximizedAndClearsTopmost() {
-  Win32Window window(true);
+  Win32Window window;
   CHECK(window.Create(L"Synthetic activate test", {40, 40}, {480, 320}));
   HWND hwnd = window.GetHandle();
   CHECK(hwnd != nullptr);
@@ -608,7 +619,7 @@ void TestWindowInactiveActivateDoesNotFocusChild() {
     }
   };
 
-  Win32Window window(true);
+  Win32Window window;
   CHECK(window.Create(L"Synthetic focus guard test", {60, 60}, {420, 280}));
   HWND hwnd = window.GetHandle();
   CHECK(hwnd != nullptr);
@@ -932,6 +943,7 @@ void TestWebAuthValidationAndLifecycle() {
 
 struct FakeWrapperState {
   bool available = true;
+  bool return_wrong_size = false;
   int is_available_calls = 0;
   int wrap_calls = 0;
   int unwrap_calls = 0;
@@ -965,6 +977,9 @@ class FakeKeyWrapper final : public keeva::win::KeyWrappingBackend {
       return keeva::win::FileResult<std::vector<uint8_t>>::Err("unavailable");
     }
     ++state_->unwrap_calls;
+    if (state_->return_wrong_size) {
+      return keeva::win::FileResult<std::vector<uint8_t>>::Ok(std::vector<uint8_t>(16, 0x11));
+    }
     std::vector<uint8_t> dek = wrapped;
     for (uint8_t& b : dek) {
       b ^= 0xA5;
@@ -1004,70 +1019,76 @@ class FakeHelloVerifier final : public keeva::win::HelloVerifier {
   FakeHelloState* state_;
 };
 
-void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
+void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   using keeva::win::HelloVerifyStatus;
   using keeva::win::WindowsSecureStore;
 
-  const std::wstring env_dir = dir.path + L"\\envelopes";
+  const std::wstring key_dir = dir.path + L"\\keys";
   FakeWrapperState wrap_state;
   FakeHelloState hello_state;
   WindowsSecureStore store(
-      env_dir,
+      key_dir,
       std::make_unique<FakeKeyWrapper>(&wrap_state),
       std::make_unique<FakeHelloVerifier>(&hello_state));
 
   CHECK(store.BiometricCapability() == "windowsHello");
   wrap_state.available = false;
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
   wrap_state.available = true;
   hello_state.available = false;
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
   hello_state.available = true;
   CHECK(store.BiometricCapability() == "windowsHello");
 
-  const std::vector<uint8_t> secret1 = Bytes("synthetic-remote-secret");
-  CHECK(store.Put(nullptr, "conn-1", secret1, "whenUnlockedThisDeviceOnly", "").ok());
+  const std::vector<uint8_t> dek1(32, 0x42);
+  const std::vector<uint8_t> dek2(32, 0x7E);
+  const std::vector<uint8_t> short_key(16, 0x01);
+  auto bad_len = store.Put(nullptr, "conn-bad-len", short_key, "deviceUnlocked", "");
+  CHECK(!bad_len.ok() && bad_len.error->code == "invalidArgument");
+
+  CHECK(store.Put(nullptr, "conn-1", dek1, "deviceUnlocked", "").ok());
   CHECK(hello_state.verify_calls == 0);
   auto listed = store.List();
   CHECK(listed.ok() && listed.value->size() == 1 && (*listed.value)[0] == "conn-1");
   const int wrapper_probes_before_get = wrap_state.is_available_calls;
   const int hello_probes_before_get = hello_state.is_available_calls;
   auto got1 = store.Get(nullptr, "conn-1", "");
-  CHECK(got1.ok() && *got1.value == secret1 && hello_state.verify_calls == 0);
+  CHECK(got1.ok() && *got1.value == dek1 && hello_state.verify_calls == 0);
   CHECK(wrap_state.is_available_calls == wrapper_probes_before_get);
   CHECK(hello_state.is_available_calls == hello_probes_before_get);
 
-  const std::vector<uint8_t> secret2 = Bytes("synthetic-remote-secret-v2");
-  CHECK(store.Put(nullptr, "conn-1", secret2, "whenUnlockedThisDeviceOnly", "").ok());
+  CHECK(store.Put(nullptr, "conn-1", dek2, "deviceUnlocked", "").ok());
   auto got2 = store.Get(nullptr, "conn-1", "");
-  CHECK(got2.ok() && *got2.value == secret2);
+  CHECK(got2.ok() && *got2.value == dek2);
   CHECK(store.Delete("conn-1").ok());
   auto missing_get = store.Get(nullptr, "conn-1", "");
   CHECK(!missing_get.ok() && missing_get.error->code == "notFound");
   auto missing_del = store.Delete("conn-1");
   CHECK(missing_del.ok() && *missing_del.value);
+  auto never_del = store.Delete("never-existed");
+  CHECK(never_del.ok() && *never_del.value);
 
   store.CancelPendingAuth();
   CHECK(hello_state.cancel_calls == 1);
 
   wrap_state.available = false;
-  auto no_tpm = store.Put(nullptr, "conn-no-tpm", secret1, "whenUnlockedThisDeviceOnly", "");
+  auto no_tpm = store.Put(nullptr, "conn-no-tpm", dek1, "deviceUnlocked", "");
   CHECK(!no_tpm.ok() && no_tpm.error->code == "unavailable");
   wrap_state.available = true;
 
-  auto bio_set = store.Put(nullptr, "quick-bad", secret1, "biometryCurrentSet", "Unlock");
-  CHECK(!bio_set.ok() && bio_set.error->code == "unavailable");
+  auto bad_policy = store.Put(nullptr, "quick-bad", dek1, "unsupportedPolicy", "Unlock");
+  CHECK(!bad_policy.ok() && bad_policy.error->code == "unavailable");
 
-  auto empty_prompt = store.Put(nullptr, "quick-1", secret1, "windowsHello", "  \t ");
+  auto empty_prompt = store.Put(nullptr, "quick-1", dek1, "biometricProtected", "  \t ");
   CHECK(!empty_prompt.ok() && empty_prompt.error->code == "invalidArgument");
 
   hello_state.next_status = HelloVerifyStatus::kCancelled;
-  auto cancelled_put = store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello");
+  auto cancelled_put = store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello");
   CHECK(!cancelled_put.ok() && cancelled_put.error->code == "cancelled");
   CHECK(!store.Get(nullptr, "quick-1", "Unlock").ok());
 
   hello_state.next_status = HelloVerifyStatus::kVerified;
-  CHECK(store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello").ok());
+  CHECK(store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello").ok());
 
   const int verify_before_list = hello_state.verify_calls;
   const int unwrap_before_list = wrap_state.unwrap_calls;
@@ -1076,6 +1097,15 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
         (*list_after_put.value)[0] == "quick-1");
   CHECK(hello_state.verify_calls == verify_before_list);
   CHECK(wrap_state.unwrap_calls == unwrap_before_list);
+
+  // Corrupt records in the directory must be skipped cleanly by List().
+  WriteRawFile(key_dir + L"\\corrupt_garbage.dek", Bytes("not-a-valid-record"));
+  WriteRawFile(key_dir + L"\\corrupt_short.dek", {0x01, 0x00});
+  WriteRawFile(key_dir + L"\\corrupt_policy.dek",
+               {0x09, 0x01, 0x00, 0x00, 0x00, 0xAA, 0x01, 0x00, 0x00, 0x00, 'a'});
+  auto list_with_corrupt = store.List();
+  CHECK(list_with_corrupt.ok() && list_with_corrupt.value->size() == 1 &&
+        (*list_with_corrupt.value)[0] == "quick-1");
 
   auto silent_get = store.Get(nullptr, "quick-1", "   ");
   CHECK(!silent_get.ok() && silent_get.error->code == "unavailable");
@@ -1094,7 +1124,8 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   auto stale_get = store.Get(nullptr, "quick-1", "Unlock", stale_gen);
   CHECK(!stale_get.ok() && stale_get.error->code == "cancelled");
   CHECK(hello_state.verify_calls == verify_before_stale);
-  auto stale_put = store.Put(nullptr, "quick-1", secret1, "windowsHello", "Enable Hello", stale_gen);
+  auto stale_put =
+      store.Put(nullptr, "quick-1", dek1, "biometricProtected", "Enable Hello", stale_gen);
   CHECK(!stale_put.ok() && stale_put.error->code == "cancelled");
   CHECK(hello_state.verify_calls == verify_before_stale);
 
@@ -1102,9 +1133,15 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   const int wrapper_probes_before_verified_get = wrap_state.is_available_calls;
   const int hello_probes_before_verified_get = hello_state.is_available_calls;
   auto verified_get = store.Get(nullptr, "quick-1", "Unlock");
-  CHECK(verified_get.ok() && *verified_get.value == secret1);
+  CHECK(verified_get.ok() && *verified_get.value == dek1);
   CHECK(wrap_state.is_available_calls == wrapper_probes_before_verified_get);
   CHECK(hello_state.is_available_calls == hello_probes_before_verified_get);
+
+  // Wrong unwrapped DEK length must fail cleanly.
+  wrap_state.return_wrong_size = true;
+  auto wrong_size_get = store.Get(nullptr, "quick-1", "Unlock");
+  CHECK(!wrong_size_get.ok() && wrong_size_get.error->code == "failed");
+  wrap_state.return_wrong_size = false;
 
   const int unwrap_before_unavailable_hello = wrap_state.unwrap_calls;
   hello_state.next_status = HelloVerifyStatus::kUnavailable;
@@ -1118,130 +1155,124 @@ void TestSecureStoreEnvelopesAndPolicies(const TempDir& dir) {
   CHECK(!unavailable_tpm_get.ok() && unavailable_tpm_get.error->code == "unavailable");
   wrap_state.available = true;
 
+  // Verify thin record format (1-byte policy tag 0 for biometricProtected) and tamper rejection.
   WIN32_FIND_DATAW fd{};
-  HANDLE find_h = ::FindFirstFileW((env_dir + L"\\*.env").c_str(), &fd);
+  HANDLE find_h = ::FindFirstFileW((key_dir + L"\\*.dek").c_str(), &fd);
   CHECK(find_h != INVALID_HANDLE_VALUE);
   if (find_h != INVALID_HANDLE_VALUE) {
-    const std::wstring file_path = env_dir + L"\\" + fd.cFileName;
+    std::wstring target_file;
+    do {
+      if (std::wstring(fd.cFileName).rfind(L"corrupt_", 0) != 0) {
+        target_file = key_dir + L"\\" + fd.cFileName;
+        break;
+      }
+    } while (::FindNextFileW(find_h, &fd) != FALSE);
     ::FindClose(find_h);
-    HANDLE fh = ::CreateFileW(
-        file_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    CHECK(fh != INVALID_HANDLE_VALUE);
-    if (fh != INVALID_HANDLE_VALUE) {
-      DWORD sz = ::GetFileSize(fh, nullptr);
-      std::vector<uint8_t> raw(sz, 0);
-      DWORD nr = 0;
-      CHECK(::ReadFile(fh, raw.data(), sz, &nr, nullptr) && nr == sz);
-      CHECK(raw.size() > 16 && raw[8] == 2);
-      raw[8] = 1;
-      ::SetFilePointer(fh, 0, nullptr, FILE_BEGIN);
-      DWORD nw = 0;
-      CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
-      ::CloseHandle(fh);
-      auto downgrade = store.Get(nullptr, "quick-1", "");
-      CHECK(!downgrade.ok() && downgrade.error->code == "failed");
-
-      raw[8] = 2;
-      raw.back() ^= 0xFF;
-      fh = ::CreateFileW(
-          file_path.c_str(), GENERIC_WRITE, 0, nullptr,
+    CHECK(!target_file.empty());
+    if (!target_file.empty()) {
+      HANDLE fh = ::CreateFileW(
+          target_file.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
       CHECK(fh != INVALID_HANDLE_VALUE);
       if (fh != INVALID_HANDLE_VALUE) {
+        DWORD sz = ::GetFileSize(fh, nullptr);
+        std::vector<uint8_t> raw(sz, 0);
+        DWORD nr = 0;
+        CHECK(::ReadFile(fh, raw.data(), sz, &nr, nullptr) && nr == sz);
+        CHECK(raw.size() > 1 + 4 + 32 + 4 && raw[0] == 0);
+        raw[0] = 99;
+        ::SetFilePointer(fh, 0, nullptr, FILE_BEGIN);
+        DWORD nw = 0;
         CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
         ::CloseHandle(fh);
+        auto bad_tag = store.Get(nullptr, "quick-1", "");
+        CHECK(!bad_tag.ok() && bad_tag.error->code == "failed");
+
+        raw[0] = 0;
+        raw.back() ^= 0xFF;
+        fh = ::CreateFileW(
+            target_file.c_str(), GENERIC_WRITE, 0, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(fh != INVALID_HANDLE_VALUE);
+        if (fh != INVALID_HANDLE_VALUE) {
+          CHECK(::WriteFile(fh, raw.data(), sz, &nw, nullptr) && nw == sz);
+          ::CloseHandle(fh);
+        }
+        auto corrupt = store.Get(nullptr, "quick-1", "Unlock");
+        CHECK(!corrupt.ok() && corrupt.error->code == "failed");
       }
-      auto corrupt = store.Get(nullptr, "quick-1", "Unlock");
-      CHECK(!corrupt.ok() && corrupt.error->code == "failed");
     }
   }
 }
 
-void TestLocalIpcTransportAndSyncFraming() {
-  using keeva::win::FrameReadStatus;
-  using keeva::win::LocalIpcPeerRole;
-  using keeva::win::ReadSyncFrame;
-  using keeva::win::ResolveNamedPipePath;
-  using keeva::win::ValidateLocalIpcEndpoint;
-  using keeva::win::VerifyPeerIdentityFields;
-  using keeva::win::WriteSyncFrame;
+static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
+static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
+static_assert(KEEVA_CLOSE_KIND_WINDOW == 0 && KEEVA_CLOSE_KIND_TERMINATION == 1);
+static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0 && KEEVA_CLOSE_SCOPE_PROCESS == 1);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::prompt_window_close),
+                             void (*)(void*, const char*, const char*, uint32_t)>);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::complete_termination),
+                             void (*)(void*)>);
+static_assert(std::is_same_v<decltype(&keeva_host_begin_close_coordination),
+                             void (*)(uint32_t)>);
+static_assert(std::is_same_v<decltype(&keeva_host_load_window_bounds),
+                             bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*)>);
+static_assert(std::is_same_v<decltype(&keeva_host_save_window_bounds),
+                             void (*)(int32_t, int32_t, int32_t, int32_t, bool)>);
 
-  const auto bytes = [](std::string_view value) { return std::vector<uint8_t>(value.begin(), value.end()); };
-  for (const char* packet : {"{\"v\":1,\"kind\":\"launch\"}", " { \"kind\" : \"launch\", \"v\" : 1 } "}) {
-    CHECK(keeva::win::IsHostLaunchCommand(bytes(packet)));
-  }
-  for (const char* packet : {
-      "{\"v\":true,\"kind\":\"launch\"}", "{\"v\":\"1\",\"kind\":\"launch\"}",
-      "{\"v\":2,\"kind\":\"launch\"}", "{\"v\":1,\"kind\":\"handshake\"}",
-      "{\"v\":1,\"kind\":\"launch\",\"extra\":0}", "{\"v\":1,\"kind\":\"launch\"}garbage", "invalid"}) {
-    CHECK(!keeva::win::IsHostLaunchCommand(bytes(packet)));
-  }
-  CHECK(keeva::win::EncodeHostStatusFrame("appNotRunning") ==
-        bytes("{\"v\":1,\"kind\":\"hostStatus\",\"reason\":\"appNotRunning\"}"));
-  CHECK(keeva::win::EncodeHostStatusFrame("invalid").empty());
-  const std::wstring test_mutex = L"Local\\Keeva.Launch.Test." + std::to_wstring(::GetCurrentProcessId());
-  CHECK(!keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
-  {
-    keeva::win::SingleInstanceGuard running;
-    CHECK(running.Acquire(test_mutex.c_str()));
-    CHECK(keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
-  }
-  CHECK(!keeva::win::IsKeevaAppRunning(test_mutex.c_str()));
+void TestWindowBoundsHooksAndWorkAreaClamping() {
+  const RECT work{0, 0, 1920, 1040};
+  const RECT clamped = ClampWindowRectToWorkArea(
+      SavedWindowBounds{-2500, 1400, 3000, 2000, true}, work, 320, 240);
+  CHECK(clamped.left == 0 && clamped.top == 0 &&
+        clamped.right == 1920 && clamped.bottom == 1040);
 
-  CHECK(ValidateLocalIpcEndpoint("ipc.sock"));
-  CHECK(ValidateLocalIpcEndpoint("test-1"));
-  CHECK(!ValidateLocalIpcEndpoint(""));
-  CHECK(!ValidateLocalIpcEndpoint("."));
-  CHECK(!ValidateLocalIpcEndpoint(".."));
-  CHECK(!ValidateLocalIpcEndpoint("a/b"));
-  CHECK(!ValidateLocalIpcEndpoint("a\\b"));
-  CHECK(!ValidateLocalIpcEndpoint("bad\ncfg"));
+  const RECT work2{100, 50, 1380, 770};
+  const RECT shifted = ClampWindowRectToWorkArea(
+      SavedWindowBounds{1200, 700, 400, 300, false}, work2, 320, 240);
+  CHECK(shifted.left == 980 && shifted.top == 470 &&
+        shifted.right == 1380 && shifted.bottom == 770);
 
-  auto resolved_a = ResolveNamedPipePath("ipc.sock");
-  auto resolved_b = ResolveNamedPipePath("ipc.sock");
-  CHECK(resolved_a.ok() && resolved_b.ok() && *resolved_a.value == *resolved_b.value);
-  CHECK(resolved_a.value->rfind(L"\\\\.\\pipe\\Keeva.", 0) == 0);
+  const RECT min_clamped = ClampWindowRectToWorkArea(
+      SavedWindowBounds{150, 100, 100, 80, false}, work2, 320, 240);
+  CHECK(min_clamped.left == 150 && min_clamped.top == 100 &&
+        min_clamped.right == 470 && min_clamped.bottom == 340);
 
-  const std::wstring app_exe = L"C:\\Program Files\\Keeva\\Keeva.exe";
-  const std::wstring helper_exe = L"C:\\Program Files\\Keeva\\KeevaNativeMessagingHost.exe";
-  const std::wstring wrong_dir_helper = L"C:\\Temp\\KeevaNativeMessagingHost.exe";
-  CHECK(keeva::win::ResolveSiblingAppExecutablePath(helper_exe) == std::optional<std::wstring>(app_exe));
-  CHECK(!keeva::win::ResolveSiblingAppExecutablePath(app_exe).has_value());
-  CHECK(!keeva::win::ResolveSiblingAppExecutablePath(L"KeevaNativeMessagingHost.exe").has_value());
-  CHECK(!keeva::win::VerifySiblingAppExecutableForLaunch(helper_exe, L"C:\\synthetic-missing\\Keeva.exe"));
-  CHECK(VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, wrong_dir_helper, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, app_exe, LocalIpcPeerRole::kHelper, std::nullopt, std::nullopt, false));
-  CHECK(VerifyPeerIdentityFields(
-      helper_exe, app_exe, LocalIpcPeerRole::kApp, std::nullopt, std::nullopt, false));
+  class BoundsTestWindow : public Win32Window {
+   public:
+    std::optional<SavedWindowBounds> initial_bounds;
+    mutable int load_calls = 0;
+    mutable std::optional<SavedWindowBounds> saved_bounds;
 
-  const std::string leaf1(40, 'a');
-  const std::string leaf2(40, 'b');
-  CHECK(VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf1, true));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf1, false));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, leaf2, true));
-  CHECK(!VerifyPeerIdentityFields(
-      app_exe, helper_exe, LocalIpcPeerRole::kHelper, leaf1, std::nullopt, true));
+   protected:
+    std::optional<SavedWindowBounds> LoadWindowBounds() const override {
+      ++load_calls;
+      return initial_bounds;
+    }
+    void SaveWindowBounds(const SavedWindowBounds& bounds) const override {
+      saved_bounds = bounds;
+    }
+  };
 
-  HANDLE read_pipe = nullptr;
-  HANDLE write_pipe = nullptr;
-  CHECK(::CreatePipe(&read_pipe, &write_pipe, nullptr, 0) != FALSE);
-  if (read_pipe != nullptr && write_pipe != nullptr) {
-    const std::vector<uint8_t> frame = Bytes("{\"ok\":true}");
-    CHECK(WriteSyncFrame(write_pipe, frame).ok());
-    std::vector<uint8_t> decoded;
-    CHECK(ReadSyncFrame(read_pipe, &decoded) == FrameReadStatus::kOk);
-    CHECK(decoded == frame);
-    ::CloseHandle(write_pipe);
-    CHECK(ReadSyncFrame(read_pipe, &decoded) == FrameReadStatus::kEof);
-    ::CloseHandle(read_pipe);
+  BoundsTestWindow window;
+  window.initial_bounds = SavedWindowBounds{-2500, 1400, 640, 480, true};
+  CHECK(window.Create(L"Synthetic bounds test", {0, 0}, {400, 300}));
+  CHECK(window.load_calls == 1);
+  if (window.GetHandle() != nullptr) {
+    RECT actual{};
+    CHECK(::GetWindowRect(window.GetHandle(), &actual) != FALSE);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    HMONITOR mon = ::MonitorFromWindow(window.GetHandle(), MONITOR_DEFAULTTONEAREST);
+    if (::GetMonitorInfoW(mon, &mi)) {
+      CHECK(actual.left >= mi.rcWork.left && actual.top >= mi.rcWork.top);
+      CHECK(actual.right <= mi.rcWork.right && actual.bottom <= mi.rcWork.bottom);
+    }
+    window.Destroy();
+    CHECK(window.saved_bounds.has_value());
+    if (window.saved_bounds.has_value()) {
+      CHECK(window.saved_bounds->width > 0 && window.saved_bounds->height > 0);
+    }
   }
 }
 
@@ -1255,7 +1286,6 @@ int main() {
   TestWriteNewFileAndAtomicReplace(dir);
   TestDropHandlesAndUrlValidation(dir);
   TestClipboardTextAndImages();
-  TestHeldSecondaryWindows();
   TestSingleInstanceGuard();
   TestIconResourceFrames(KEEVA_WINDOWS_APP_ICON_PATH, {16, 24, 32, 48, 64, 256});
   TestIconResourceFrames(KEEVA_WINDOWS_TRAY_ICON_PATH, {16, 20, 24, 32, 48});
@@ -1275,39 +1305,9 @@ int main() {
   TestTrayIconPresentation();
   TestScreenCaptureEncoderAndDisplaySelection();
   TestWebAuthValidationAndLifecycle();
-  TestSecureStoreEnvelopesAndPolicies(dir);
-  TestLocalIpcTransportAndSyncFraming();
-  {
-    const std::wstring bounds_path = dir.path + L"\\window_bounds_test.json";
-    CHECK(!LoadSavedWindowBounds(bounds_path).has_value());
-    SavedWindowBounds saved{-2500, 1400, 3000, 2000, true};
-    CHECK(SaveWindowBounds(bounds_path, saved));
-    auto loaded = LoadSavedWindowBounds(bounds_path);
-    CHECK(loaded.has_value());
-    if (loaded.has_value()) {
-      CHECK(loaded->left == -2500 && loaded->top == 1400 &&
-            loaded->width == 3000 && loaded->height == 2000 && loaded->maximized);
-      const RECT work{0, 0, 1920, 1040};
-      const RECT clamped = ClampWindowRectToWorkArea(*loaded, work, 320, 240);
-      CHECK(clamped.left == 0 && clamped.top == 0 &&
-            clamped.right == 1920 && clamped.bottom == 1040);
-    }
-    const RECT work{100, 50, 1380, 770};
-    const RECT shifted = ClampWindowRectToWorkArea(
-        SavedWindowBounds{1200, 700, 400, 300, false}, work, 320, 240);
-    CHECK(shifted.left == 980 && shifted.top == 470 &&
-          shifted.right == 1380 && shifted.bottom == 770);
-
-    HANDLE bad = ::CreateFileW(
-        bounds_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (bad != INVALID_HANDLE_VALUE) {
-      const char corrupt[] = "{\"left\":10,\"width\":-5}";
-      DWORD nw = 0;
-      ::WriteFile(bad, corrupt, static_cast<DWORD>(sizeof(corrupt) - 1), &nw, nullptr);
-      ::CloseHandle(bad);
-    }
-    CHECK(!LoadSavedWindowBounds(bounds_path).has_value());
-  }
+  TestSecureStoreDekRecordsAndPolicies(dir);
+  // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
+  TestWindowBoundsHooksAndWorkAreaClamping();
   if (g_failures > 0) {
     std::fprintf(stderr, "Total failures: %d\n", g_failures);
     return 1;

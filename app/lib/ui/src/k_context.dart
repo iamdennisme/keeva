@@ -11,12 +11,9 @@ class KUi {
 
   factory KUi.of(BuildContext context) {
     final theme = Theme.of(context);
-    final input = switch (theme.platform) {
-      TargetPlatform.iOS ||
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia => KInput.touch,
-      _ => KInput.pointer,
-    };
+    final input = theme.platform == TargetPlatform.android
+        ? KInput.touch
+        : KInput.pointer;
     return KUi._(context, input, theme, theme.extension<KeevaTokens>()!);
   }
 
@@ -79,7 +76,7 @@ class KUi {
   TextStyle monospace(KTypeRole role) {
     final base = _theme.textTheme.bodyMedium;
     final family = switch (_theme.platform) {
-      TargetPlatform.macOS || TargetPlatform.iOS => 'Menlo',
+      TargetPlatform.macOS => 'Menlo',
       TargetPlatform.windows => 'Consolas',
       _ => 'monospace',
     };

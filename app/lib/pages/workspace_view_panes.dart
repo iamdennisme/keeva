@@ -129,12 +129,16 @@ Widget _buildStageContent({
   required bool compact,
   required bool single,
 }) {
+  final session = controller.activeSession;
   final draft = controller.draft;
   final selected = controller.selected;
+  if (session == null) {
+    return const WorkspaceEmptyReader();
+  }
   if (draft != null) {
     return WorkspaceDraftEditor(
       key: editorKey,
-      session: controller.activeSession!,
+      session: session,
       host: host,
       draft: draft,
       tags: controller.tags,
@@ -155,16 +159,13 @@ Widget _buildStageContent({
   }
   return WorkspaceReader(
     key: ValueKey((selected.id, controller.readerRefresh)),
-    session: controller.activeSession!,
+    session: session,
     entry: selected,
     host: host,
     favorite: controller.selectionFavorite,
     hideRevealed: controller.hasPanel,
     onMedia: controller.openReaderMedia,
-    onFavorite:
-        controller.scope.kind == ScopeKindView.totp && !controller.canWrite
-        ? null
-        : () => unawaited(controller.favorite(selected)),
+    onFavorite: () => unawaited(controller.favorite(selected)),
     onBack: single
         ? () => controller.back(
             isDrawerOpen: scaffoldKey.currentState?.isDrawerOpen ?? false,

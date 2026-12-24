@@ -37,7 +37,11 @@ class IntegrationShotCapture {
   }
 
   Future<void> capture(WidgetTester t, String name) async {
-    if (!captureShotsEnabled) return;
+    if (!captureShotsEnabled) {
+      throw StateError(
+        'Pass --dart-define=CAPTURE_SHOTS=true to capture integration screenshots.',
+      );
+    }
     await pumpFrames(t, 10);
     final useDirect = _directShotsDir.isNotEmpty && !kIsWeb;
     if (useDirect) {

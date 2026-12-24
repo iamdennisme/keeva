@@ -213,7 +213,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           theme: keevaTheme(brightness: Brightness.light).copyWith(
-            platform: compact ? TargetPlatform.macOS : TargetPlatform.iOS,
+            platform: compact ? TargetPlatform.macOS : TargetPlatform.android,
           ),
           home: Scaffold(
             body: KConfirmation(
@@ -330,7 +330,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           theme: keevaTheme(brightness: Brightness.light)
-              .copyWith(platform: TargetPlatform.iOS),
+              .copyWith(platform: TargetPlatform.android),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(scale)),

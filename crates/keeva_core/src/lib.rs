@@ -33,9 +33,9 @@ mod diagnostics;
 mod kdbx;
 mod recent;
 pub mod remote;
+pub mod secure_envelope;
 mod session;
 mod settings;
-mod storage;
 mod strength;
 mod template;
 pub mod totp;
@@ -85,7 +85,7 @@ pub use session::{
     DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxAppKeyBlockReason, Event, HttpTaskSpec, LockReason,
     OpenError, QuickUnlockError, RemoteSubmitError, RemoteSubmitKind, RemoteSubmitNavigation,
     RemoteSubmitOutcome, Reply, SettingsProjection, UnlockPresentation, WindowVisibility,
-    remote_error_for_unavailable, validate_create_vault_input,
+    app_data_dir_from_support, remote_error_for_unavailable, validate_create_vault_input,
 };
 pub use session::{close, draft, generator, menu, save, structure, workspace, workspace_media};
 pub use settings::{
@@ -95,5 +95,17 @@ pub use settings::{
 pub use strength::{Strength, password_strength};
 pub use totp::qr::probe_luma_qr_presence;
 pub use transfer::{ExportFormat, ImportFormat, ImportPreview, ImportSourceHint, TransferError};
+pub use url::is_safe_external_url;
 pub use view::{EntryDetail, EntryGlyphKind, FieldRole, FieldView, GroupNode, RemoveMenuKind};
 pub use zeroize::Zeroizing;
+
+pub(crate) fn write_json(
+    storage: &dyn keeva_platform::AppStorage,
+    key: &str,
+    value: &impl serde::Serialize,
+) -> std::io::Result<()> {
+    let data = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
+    storage
+        .write_atomic(key, &data)
+        .map_err(keeva_platform::AppStorageWriteError::into_io)
+}

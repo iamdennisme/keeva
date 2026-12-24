@@ -375,10 +375,9 @@ struct ExportEncodeJob {
     session: String,
     format: ExportFormat,
     grant: keeva_platform::SaveGrant,
-    db: Box<Database>,
+    db: std::sync::Arc<Database>,
     digest: Zeroizing<[u8; 32]>,
     key_file: Option<Zeroizing<String>>,
-    resident_charge: usize,
 }
 
 impl Core {
@@ -586,16 +585,12 @@ impl Core {
         session: &str,
         password: Zeroizing<String>,
     ) -> Result<Reply, TransferApiError> {
-        let (op_token, epoch, snapshot, op_id, vault_id, ciphertext, key_file, resident_charge) =
+        let (op_token, epoch, snapshot, op_id, vault_id, ciphertext, key_file) =
             self.with(|state| {
                 let vault = ensure_writable_for_import(state, session)?;
                 if state.save_in_progress() || vault.drafts.has_draft() {
                     return Err(TransferApiError::Busy);
                 }
-                let resident_charge = vault
-                    .database
-                    .heap_allocation_charge()
-                    .unwrap_or(usize::MAX);
                 let vault =
                     workspace::unlocked_mut(state, session).map_err(|_| TransferApiError::Stale)?;
                 let Some(current) = vault.pending_import.as_ref() else {
@@ -623,14 +618,7 @@ impl Core {
                     workspace::unlocked_mut(state, session).map_err(|_| TransferApiError::Stale)?;
                 vault.pending_import = Some(pending);
                 Ok((
-                    op_token,
-                    epoch,
-                    snapshot,
-                    op_id,
-                    vault_id,
-                    ciphertext,
-                    key_file,
-                    resident_charge,
+                    op_token, epoch, snapshot, op_id, vault_id, ciphertext, key_file,
                 ))
             })?;
 
@@ -638,7 +626,6 @@ impl Core {
             &ciphertext,
             &password,
             key_file.as_deref().map(String::as_str),
-            resident_charge,
         );
         drop((password, ciphertext, key_file));
 
@@ -1485,13 +1472,9 @@ impl Core {
                     return None;
                 }
                 let vault = state.unlocked.as_ref().expect("validated");
-                let db = Box::new(vault.database.clone());
+                let db = std::sync::Arc::clone(&vault.database);
                 let digest = vault.digest.clone();
                 let key_file = vault.key_file.clone();
-                let resident_charge = vault
-                    .database
-                    .heap_allocation_charge()
-                    .unwrap_or(usize::MAX);
                 let write_token = export
                     .tx
                     .start_write(state, TokenOwner::VaultExport, &grant);
@@ -1515,7 +1498,6 @@ impl Core {
                     db,
                     digest,
                     key_file,
-                    resident_charge,
                 })
             }
             PickedOutcome::Cancelled => None,
@@ -1539,16 +1521,12 @@ impl Core {
             db,
             digest,
             key_file,
-            resident_charge,
         } = job;
         let encoded = match format {
             ExportFormat::Csv => Ok(export_csv(&db)),
-            ExportFormat::Kdbx => export_kdbx4(
-                &db,
-                &digest,
-                key_file.as_deref().map(String::as_str),
-                resident_charge,
-            ),
+            ExportFormat::Kdbx => {
+                export_kdbx4(&db, &digest, key_file.as_deref().map(String::as_str))
+            }
         };
         drop((db, digest, key_file));
 
@@ -1797,7 +1775,11 @@ mod tests {
         if let Some((kf_path, kf_bytes)) = key_file {
             platform.add_file(kf_path, kf_bytes, false);
         }
-        drive_with(&core, &mut platform, core.start(dir.path().to_owned()));
+        drive_with(
+            &core,
+            &mut platform,
+            core.start(Arc::new(keeva_platform::MemoryAppStorage::new())),
+        );
         platform.set_next_open(Some("/syn/base.kdbx"));
         drive_with(
             &core,
@@ -1861,7 +1843,7 @@ mod tests {
                 assert_eq!(preview.hint, ImportSourceHint::KeePassXc);
                 assert_eq!(preview.entry_count, 2);
                 assert_eq!(preview.group_count, 1);
-                assert_eq!(target_group_name, "导入 · 2026-12-10");
+                assert_eq!(target_group_name, "Import · 2026-12-10");
             }
             other => panic!("expected Ready, got {other:?}"),
         }
@@ -1893,7 +1875,7 @@ mod tests {
             saved.expect("expected ImportSaved event");
         assert_eq!(entries_count, 2);
         assert_eq!(groups_count, 1);
-        assert_eq!(target_group_name, "导入 · 2026-12-10");
+        assert_eq!(target_group_name, "Import · 2026-12-10");
         assert_eq!(
             core.workspace_transfer_status(&session)
                 .unwrap()

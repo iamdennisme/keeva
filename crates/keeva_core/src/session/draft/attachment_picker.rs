@@ -426,7 +426,7 @@ mod tests {
     fn late_or_mismatched_picker_receipt_releases_file_reference_and_token() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
         let session = core.workspace_start(1).unwrap().session;
         let draft = core
@@ -471,5 +471,195 @@ mod tests {
             reference: "late-picker-ref".into(),
         }));
         assert!(core.with(|state| state.tokens.owner(*pick_token).is_none()));
+    }
+
+    #[test]
+    fn discard_and_begin_draft_revoke_picker_token_and_defer_reference_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
+        let session = core.workspace_start(1).unwrap().session;
+        let draft = core
+            .begin_draft(
+                &session,
+                super::super::Target::New {
+                    template: super::super::Template::Login,
+                    group: None,
+                },
+            )
+            .unwrap();
+
+        let pick = core
+            .pick_draft_attachment(&session, &draft.revision, 1)
+            .unwrap();
+        let [Effect::PickOpenFile { token, .. }] = pick.effects.as_slice() else {
+            panic!("expected PickOpenFile");
+        };
+        let token = *token;
+        core.with(|state| {
+            state
+                .unlocked
+                .as_mut()
+                .unwrap()
+                .draft_picker
+                .as_mut()
+                .unwrap()
+                .source = Some(Source {
+                reference: "held-picker-ref".into(),
+                name: Zeroizing::new("a.bin".into()),
+                replace: false,
+            });
+        });
+        core.discard_draft(&session, &draft.revision).unwrap();
+        assert!(core.with(|state| {
+            state.unlocked.as_ref().unwrap().draft_picker.is_none()
+                && state.tokens.owner(token).is_none()
+        }));
+        let lock_reply = core.lock();
+        assert!(lock_reply.effects.contains(&Effect::ReleaseReference {
+            reference: "held-picker-ref".into(),
+        }));
+
+        // Verify begin_draft also clears any lingering draft_picker & totp_setup.
+        unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 1);
+        let session2 = core.workspace_start(1).unwrap().session;
+        let stray_token = core.with(|state| {
+            let token = state
+                .tokens
+                .issue(crate::session::TokenOwner::DraftAttachmentPicker);
+            state.unlocked.as_mut().unwrap().draft_picker = Some(PendingPicker {
+                token,
+                epoch: state.epoch,
+                revision: draft.revision.clone(),
+                operation: 0,
+                phase: Phase::Choose,
+                source: Some(Source {
+                    reference: "stray-picker-ref".into(),
+                    name: Zeroizing::new("b.bin".into()),
+                    replace: false,
+                }),
+            });
+            token
+        });
+        let _ = core
+            .begin_draft(
+                &session2,
+                super::super::Target::New {
+                    template: super::super::Template::Login,
+                    group: None,
+                },
+            )
+            .unwrap();
+        assert!(core.with(|state| {
+            state.unlocked.as_ref().unwrap().draft_picker.is_none()
+                && state.tokens.owner(stray_token).is_none()
+        }));
+        let lock2 = core.lock();
+        assert!(lock2.effects.contains(&Effect::ReleaseReference {
+            reference: "stray-picker-ref".into(),
+        }));
+    }
+
+    #[test]
+    fn publish_revokes_draft_picker_and_totp_setup_tokens_and_references() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        let bytes = fixture();
+        unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
+        let session = core.workspace_start(1).unwrap().session;
+        let draft = core
+            .begin_draft(
+                &session,
+                super::super::Target::New {
+                    template: super::super::Template::Login,
+                    group: None,
+                },
+            )
+            .unwrap();
+        let edited = core
+            .update_draft(
+                &session,
+                &draft.revision,
+                1,
+                super::super::Change::SetValue {
+                    field: keepass::db::fields::TITLE.into(),
+                    value: Zeroizing::new("Saved Entry".into()),
+                    edit_group: None,
+                },
+            )
+            .unwrap();
+        let (picker_token, totp_token) = core.with(|state| {
+            let p_tok = state
+                .tokens
+                .issue(crate::session::TokenOwner::DraftAttachmentPicker);
+            state.unlocked.as_mut().unwrap().draft_picker = Some(PendingPicker {
+                token: p_tok,
+                epoch: state.epoch,
+                revision: edited.revision.clone(),
+                operation: 1,
+                phase: Phase::Read,
+                source: Some(Source {
+                    reference: "publish-picker-ref".into(),
+                    name: Zeroizing::new("doc.bin".into()),
+                    replace: false,
+                }),
+            });
+            let t_tok = state.tokens.issue(crate::session::TokenOwner::TotpSetup);
+            state.unlocked.as_mut().unwrap().totp_setup = Some(
+                super::super::totp_setup::PendingTotpSetup::for_test_reading(
+                    state,
+                    t_tok,
+                    "publish-totp-ref".into(),
+                ),
+            );
+            (p_tok, t_tok)
+        });
+        let file = dir.path().join("fixture.kdbx");
+        let id = crate::FileIdentity {
+            scope: "test".into(),
+            value: "fixture".into(),
+        };
+        let mut reply = core.request_draft_save(&session, &edited.revision).unwrap();
+        let mut released = Vec::new();
+        while !reply.effects.is_empty() {
+            let effect = reply.effects.remove(0);
+            match effect {
+                Effect::ReadFile { token, .. } => reply.append(core.report(
+                    Outcome::FileRead {
+                        token,
+                        result: Ok(FileRead {
+                            bytes: Zeroizing::new(std::fs::read(&file).unwrap()),
+                            identity: Some(id.clone()),
+                            writable: Some(true),
+                        }),
+                    },
+                    0,
+                )),
+                Effect::AtomicReplace { token, bytes, .. } => {
+                    assert!(core.claim_effect(token));
+                    std::fs::write(&file, &*bytes).unwrap();
+                    reply.append(core.report(
+                        Outcome::FileReplaced {
+                            token,
+                            result: Ok(Some(id.clone())),
+                        },
+                        0,
+                    ));
+                }
+                Effect::ReleaseReference { reference } => released.push(reference),
+                _ => {}
+            }
+        }
+        assert!(core.with(|state| {
+            let u = state.unlocked.as_ref().unwrap();
+            u.draft_picker.is_none()
+                && u.totp_setup.is_none()
+                && state.tokens.owner(picker_token).is_none()
+                && state.tokens.owner(totp_token).is_none()
+        }));
+        assert!(released.contains(&"publish-picker-ref".into()));
+        assert!(released.contains(&"publish-totp-ref".into()));
     }
 }

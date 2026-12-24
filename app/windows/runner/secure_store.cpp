@@ -13,8 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cstring>
-#include <limits>
+#include <cwchar>
 #include <set>
 #include <utility>
 
@@ -25,15 +24,19 @@ namespace keeva::win {
 
 namespace {
 
-constexpr uint8_t kEnvelopeMagic[8] = {'K', 'L', 'E', 'N', 'V', '0', '0', '1'};
-constexpr uint8_t kPolicyDeviceOnly = 1;
-constexpr uint8_t kPolicyWindowsHello = 2;
+// Thin wrapped-DEK record layout (little-endian; Rust owns payload encryption):
+//   [0]            uint8_t  policy_tag   (0 = biometricProtected, 1 = deviceUnlocked)
+//   [1..5]         uint32_t wrapped_len  (1..kMaxWrappedDekBytes)
+//   [5..5+W]       uint8_t  wrapped_dek[W]
+//   [5+W..9+W]     uint32_t account_len  (1..kMaxAccountBytes)
+//   [9+W..9+W+A]   uint8_t  account_utf8[A]
+constexpr uint8_t kPolicyBiometricProtected = 0;
+constexpr uint8_t kPolicyDeviceUnlocked = 1;
 constexpr size_t kDekBytes = 32;
-constexpr size_t kNonceBytes = 12;
-constexpr size_t kTagBytes = 16;
 constexpr size_t kMaxAccountBytes = 512;
-constexpr size_t kMaxEnvelopeFileBytes = 16ULL * 1024ULL * 1024ULL;
-constexpr wchar_t kTpmKekName[] = L"Keeva.EnvelopeKek.v1";
+constexpr size_t kMaxWrappedDekBytes = 16ULL * 1024ULL;
+constexpr size_t kMaxRecordFileBytes = 64ULL * 1024ULL;
+constexpr wchar_t kTpmKekName[] = L"Keeva.DekKek.v1";
 
 std::atomic<uint64_t> g_temp_counter{0};
 
@@ -60,15 +63,6 @@ struct BCryptHashGuard {
   ~BCryptHashGuard() {
     if (handle != nullptr) {
       ::BCryptDestroyHash(handle);
-    }
-  }
-};
-
-struct BCryptKeyGuard {
-  BCRYPT_KEY_HANDLE handle = nullptr;
-  ~BCryptKeyGuard() {
-    if (handle != nullptr) {
-      ::BCryptDestroyKey(handle);
     }
   }
 };
@@ -152,7 +146,7 @@ void AppendU32Le(std::vector<uint8_t>& out, uint32_t value) {
 }
 
 bool ReadU32Le(const std::vector<uint8_t>& data, size_t* offset, uint32_t* out_value) {
-  if (*offset + 4 > data.size()) {
+  if (*offset > data.size() || data.size() - *offset < 4) {
     return false;
   }
   const size_t pos = *offset;
@@ -164,14 +158,27 @@ bool ReadU32Le(const std::vector<uint8_t>& data, size_t* offset, uint32_t* out_v
   return true;
 }
 
-std::wstring DefaultEnvelopeDirectory() {
+std::wstring DefaultRecordDirectory() {
   PWSTR raw_local = nullptr;
   const HRESULT hr = ::SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &raw_local);
   CoTaskMemGuard mem_guard(raw_local);
   if (FAILED(hr) || raw_local == nullptr) {
-    return L"Keeva\\envelopes";
+    return L"Keeva\\keys";
   }
-  return std::wstring(raw_local) + L"\\Keeva\\envelopes";
+  return std::wstring(raw_local) + L"\\Keeva\\keys";
+}
+
+void LogCorruptRecord(const wchar_t* filename, const char* reason) {
+  std::wstring msg = L"Keeva SecureStore: skipping corrupt record ";
+  if (filename != nullptr) {
+    msg.append(filename);
+  }
+  msg.append(L" (");
+  if (auto reason_w = Utf16FromUtf8(reason); reason_w.has_value()) {
+    msg.append(*reason_w);
+  }
+  msg.append(L")\n");
+  ::OutputDebugStringW(msg.c_str());
 }
 
 FileResult<std::wstring> Sha256HexWide(std::string_view input) {
@@ -209,152 +216,6 @@ FileResult<std::wstring> Sha256HexWide(std::string_view input) {
     out.push_back(kHexDigits[byte & 0x0F]);
   }
   return FileResult<std::wstring>::Ok(std::move(out));
-}
-
-bool GenerateRandomBytes(uint8_t* dst, size_t len) {
-  if (len == 0) {
-    return true;
-  }
-  const NTSTATUS status = ::BCryptGenRandom(
-      nullptr, dst, static_cast<ULONG>(len), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
-  return status >= 0;
-}
-
-FileResult<bool> Aes256GcmEncrypt(
-    const std::vector<uint8_t>& key,
-    const std::vector<uint8_t>& nonce,
-    const std::vector<uint8_t>& aad,
-    const std::vector<uint8_t>& plaintext,
-    std::vector<uint8_t>* out_ciphertext,
-    std::vector<uint8_t>* out_tag) {
-  if (key.size() != kDekBytes || nonce.size() != kNonceBytes ||
-      plaintext.size() > static_cast<size_t>(std::numeric_limits<ULONG>::max())) {
-    return FileResult<bool>::Err("failed");
-  }
-  BCryptAlgGuard alg;
-  NTSTATUS status = ::BCryptOpenAlgorithmProvider(
-      &alg.handle, BCRYPT_AES_ALGORITHM, nullptr, 0);
-  if (status < 0) {
-    return FileResult<bool>::Err("failed", HResultError(status));
-  }
-  status = ::BCryptSetProperty(
-      alg.handle,
-      BCRYPT_CHAINING_MODE,
-      reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)),
-      static_cast<ULONG>(sizeof(BCRYPT_CHAIN_MODE_GCM)),
-      0);
-  if (status < 0) {
-    return FileResult<bool>::Err("failed", HResultError(status));
-  }
-  BCryptKeyGuard aes_key;
-  status = ::BCryptGenerateSymmetricKey(
-      alg.handle,
-      &aes_key.handle,
-      nullptr,
-      0,
-      const_cast<PUCHAR>(key.data()),
-      static_cast<ULONG>(key.size()),
-      0);
-  if (status < 0) {
-    return FileResult<bool>::Err("failed", HResultError(status));
-  }
-
-  out_tag->assign(kTagBytes, 0);
-  out_ciphertext->assign(plaintext.size(), 0);
-  BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth_info;
-  BCRYPT_INIT_AUTH_MODE_INFO(auth_info);
-  auth_info.pbNonce = const_cast<PUCHAR>(nonce.data());
-  auth_info.cbNonce = static_cast<ULONG>(nonce.size());
-  auth_info.pbAuthData = aad.empty() ? nullptr : const_cast<PUCHAR>(aad.data());
-  auth_info.cbAuthData = static_cast<ULONG>(aad.size());
-  auth_info.pbTag = out_tag->data();
-  auth_info.cbTag = static_cast<ULONG>(out_tag->size());
-
-  ULONG written = 0;
-  status = ::BCryptEncrypt(
-      aes_key.handle,
-      plaintext.empty() ? nullptr : const_cast<PUCHAR>(plaintext.data()),
-      static_cast<ULONG>(plaintext.size()),
-      &auth_info,
-      nullptr,
-      0,
-      out_ciphertext->empty() ? nullptr : out_ciphertext->data(),
-      static_cast<ULONG>(out_ciphertext->size()),
-      &written,
-      0);
-  if (status < 0 || written != out_ciphertext->size()) {
-    SecureWipe(*out_ciphertext);
-    SecureWipe(*out_tag);
-    return FileResult<bool>::Err("failed", HResultError(status));
-  }
-  return FileResult<bool>::Ok(true);
-}
-
-FileResult<std::vector<uint8_t>> Aes256GcmDecrypt(
-    const std::vector<uint8_t>& key,
-    const std::vector<uint8_t>& nonce,
-    const std::vector<uint8_t>& aad,
-    const std::vector<uint8_t>& ciphertext,
-    const std::vector<uint8_t>& tag) {
-  if (key.size() != kDekBytes || nonce.size() != kNonceBytes || tag.size() != kTagBytes) {
-    return FileResult<std::vector<uint8_t>>::Err("failed");
-  }
-  BCryptAlgGuard alg;
-  NTSTATUS status = ::BCryptOpenAlgorithmProvider(
-      &alg.handle, BCRYPT_AES_ALGORITHM, nullptr, 0);
-  if (status < 0) {
-    return FileResult<std::vector<uint8_t>>::Err("failed", HResultError(status));
-  }
-  status = ::BCryptSetProperty(
-      alg.handle,
-      BCRYPT_CHAINING_MODE,
-      reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)),
-      static_cast<ULONG>(sizeof(BCRYPT_CHAIN_MODE_GCM)),
-      0);
-  if (status < 0) {
-    return FileResult<std::vector<uint8_t>>::Err("failed", HResultError(status));
-  }
-  BCryptKeyGuard aes_key;
-  status = ::BCryptGenerateSymmetricKey(
-      alg.handle,
-      &aes_key.handle,
-      nullptr,
-      0,
-      const_cast<PUCHAR>(key.data()),
-      static_cast<ULONG>(key.size()),
-      0);
-  if (status < 0) {
-    return FileResult<std::vector<uint8_t>>::Err("failed", HResultError(status));
-  }
-
-  std::vector<uint8_t> plaintext(ciphertext.size(), 0);
-  BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth_info;
-  BCRYPT_INIT_AUTH_MODE_INFO(auth_info);
-  auth_info.pbNonce = const_cast<PUCHAR>(nonce.data());
-  auth_info.cbNonce = static_cast<ULONG>(nonce.size());
-  auth_info.pbAuthData = aad.empty() ? nullptr : const_cast<PUCHAR>(aad.data());
-  auth_info.cbAuthData = static_cast<ULONG>(aad.size());
-  auth_info.pbTag = const_cast<PUCHAR>(tag.data());
-  auth_info.cbTag = static_cast<ULONG>(tag.size());
-
-  ULONG written = 0;
-  status = ::BCryptDecrypt(
-      aes_key.handle,
-      ciphertext.empty() ? nullptr : const_cast<PUCHAR>(ciphertext.data()),
-      static_cast<ULONG>(ciphertext.size()),
-      &auth_info,
-      nullptr,
-      0,
-      plaintext.empty() ? nullptr : plaintext.data(),
-      static_cast<ULONG>(plaintext.size()),
-      &written,
-      0);
-  if (status < 0) {
-    SecureWipe(plaintext);
-    return FileResult<std::vector<uint8_t>>::Err("failed", HResultError(status));
-  }
-  plaintext.resize(written);
-  return FileResult<std::vector<uint8_t>>::Ok(std::move(plaintext));
 }
 
 FileResult<std::wstring> CurrentUserSidString() {
@@ -479,7 +340,7 @@ FileResult<bool> AtomicWriteBytes(
   return FileResult<bool>::Ok(true);
 }
 
-FileResult<std::vector<uint8_t>> ReadEnvelopeFile(const std::wstring& path) {
+FileResult<std::vector<uint8_t>> ReadRecordFile(const std::wstring& path) {
   HANDLE raw = ::CreateFileW(
       path.c_str(),
       GENERIC_READ,
@@ -500,7 +361,7 @@ FileResult<std::vector<uint8_t>> ReadEnvelopeFile(const std::wstring& path) {
   if (!::GetFileSizeEx(file.handle, &size)) {
     return FileResult<std::vector<uint8_t>>::Err("failed", Win32Error(::GetLastError()));
   }
-  if (size.QuadPart < 0 || static_cast<uint64_t>(size.QuadPart) > kMaxEnvelopeFileBytes) {
+  if (size.QuadPart < 0 || static_cast<uint64_t>(size.QuadPart) > kMaxRecordFileBytes) {
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
   std::vector<uint8_t> out(static_cast<size_t>(size.QuadPart), 0);
@@ -519,25 +380,30 @@ FileResult<std::vector<uint8_t>> ReadEnvelopeFile(const std::wstring& path) {
   return FileResult<std::vector<uint8_t>>::Ok(std::move(out));
 }
 
-bool ParseEnvelopeHeaderAccount(
+bool ParseDekRecord(
     const std::vector<uint8_t>& file_bytes,
     uint8_t* out_policy_byte,
-    std::string* out_account,
-    size_t* out_body_offset) {
-  if (file_bytes.size() < sizeof(kEnvelopeMagic) + 1 + 4) {
+    std::vector<uint8_t>* out_wrapped_dek,
+    std::string* out_account) {
+  if (file_bytes.size() < 1 + 4 + 4) {
     return false;
   }
-  if (std::memcmp(file_bytes.data(), kEnvelopeMagic, sizeof(kEnvelopeMagic)) != 0) {
-    return false;
-  }
-  size_t offset = sizeof(kEnvelopeMagic);
+  size_t offset = 0;
   const uint8_t policy_byte = file_bytes[offset++];
-  if (policy_byte != kPolicyDeviceOnly && policy_byte != kPolicyWindowsHello) {
+  if (policy_byte != kPolicyBiometricProtected && policy_byte != kPolicyDeviceUnlocked) {
     return false;
   }
+  uint32_t wrapped_len = 0;
+  if (!ReadU32Le(file_bytes, &offset, &wrapped_len) || wrapped_len == 0 ||
+      wrapped_len > kMaxWrappedDekBytes || wrapped_len > file_bytes.size() - offset) {
+    return false;
+  }
+  const size_t wrapped_offset = offset;
+  offset += wrapped_len;
+
   uint32_t account_len = 0;
   if (!ReadU32Le(file_bytes, &offset, &account_len) || account_len == 0 ||
-      account_len > kMaxAccountBytes || offset + account_len > file_bytes.size()) {
+      account_len > kMaxAccountBytes || account_len != file_bytes.size() - offset) {
     return false;
   }
   std::string account(
@@ -545,10 +411,17 @@ bool ParseEnvelopeHeaderAccount(
   if (!IsValidAccount(account)) {
     return false;
   }
-  offset += account_len;
-  *out_policy_byte = policy_byte;
-  *out_account = std::move(account);
-  *out_body_offset = offset;
+  if (out_policy_byte != nullptr) {
+    *out_policy_byte = policy_byte;
+  }
+  if (out_wrapped_dek != nullptr) {
+    out_wrapped_dek->assign(
+        file_bytes.begin() + static_cast<ptrdiff_t>(wrapped_offset),
+        file_bytes.begin() + static_cast<ptrdiff_t>(wrapped_offset + wrapped_len));
+  }
+  if (out_account != nullptr) {
+    *out_account = std::move(account);
+  }
   return true;
 }
 
@@ -1005,27 +878,27 @@ WindowsSecureStore::WindowsSecureStore(
 
 std::shared_ptr<WindowsSecureStore> WindowsSecureStore::CreateDefault() {
   return std::make_shared<WindowsSecureStore>(
-      DefaultEnvelopeDirectory(),
+      DefaultRecordDirectory(),
       CreateTpmKeyWrapper(),
       CreateWinRtHelloVerifier());
 }
 
-std::wstring WindowsSecureStore::EnvelopePathForAccount(std::string_view account) const {
+std::wstring WindowsSecureStore::RecordPathForAccount(std::string_view account) const {
   auto hashed = Sha256HexWide(account);
   if (!hashed.ok()) {
     return {};
   }
-  return directory_ + L"\\" + *hashed.value + L".env";
+  return directory_ + L"\\" + *hashed.value + L".dek";
 }
 
 std::string WindowsSecureStore::BiometricCapability() {
   if (!wrapper_ || !hello_) {
-    return "unavailable";
+    return "";
   }
   if (wrapper_->IsAvailable() && hello_->IsAvailable()) {
     return "windowsHello";
   }
-  return "unavailable";
+  return "";
 }
 
 FileResult<bool> WindowsSecureStore::Put(
@@ -1038,23 +911,26 @@ FileResult<bool> WindowsSecureStore::Put(
   if (!IsValidAccount(account)) {
     return FileResult<bool>::Err("invalidArgument");
   }
+  if (bytes.size() != kDekBytes) {
+    return FileResult<bool>::Err("invalidArgument");
+  }
   uint8_t policy_byte = 0;
-  if (policy == "whenUnlockedThisDeviceOnly") {
-    policy_byte = kPolicyDeviceOnly;
-  } else if (policy == "windowsHello") {
-    policy_byte = kPolicyWindowsHello;
+  if (policy == "biometricProtected") {
+    policy_byte = kPolicyBiometricProtected;
+  } else if (policy == "deviceUnlocked") {
+    policy_byte = kPolicyDeviceUnlocked;
   } else {
     return FileResult<bool>::Err("unavailable");
   }
 
   const std::string trimmed_prompt = TrimAsciiAndSpace(prompt);
-  if (policy_byte == kPolicyWindowsHello && trimmed_prompt.empty()) {
+  if (policy_byte == kPolicyBiometricProtected && trimmed_prompt.empty()) {
     return FileResult<bool>::Err("invalidArgument");
   }
   if (!wrapper_ || !wrapper_->IsAvailable()) {
     return FileResult<bool>::Err("unavailable");
   }
-  if (policy_byte == kPolicyWindowsHello) {
+  if (policy_byte == kPolicyBiometricProtected) {
     if (!hello_ || !hello_->IsAvailable()) {
       return FileResult<bool>::Err("unavailable");
     }
@@ -1077,52 +953,29 @@ FileResult<bool> WindowsSecureStore::Put(
     }
   }
 
-  std::vector<uint8_t> dek(kDekBytes, 0);
-  ByteBufferWiper dek_wiper{&dek};
-  std::vector<uint8_t> nonce(kNonceBytes, 0);
-  if (!GenerateRandomBytes(dek.data(), dek.size()) ||
-      !GenerateRandomBytes(nonce.data(), nonce.size())) {
-    return FileResult<bool>::Err("failed");
-  }
-
-  auto wrapped = wrapper_->WrapKey(dek);
+  auto wrapped = wrapper_->WrapKey(bytes);
   if (!wrapped.ok()) {
     return FileResult<bool>::Err(wrapped.error->code, wrapped.error->system);
   }
-
-  std::vector<uint8_t> aad;
-  aad.reserve(sizeof(kEnvelopeMagic) + 1 + 4 + account.size());
-  aad.insert(aad.end(), std::begin(kEnvelopeMagic), std::end(kEnvelopeMagic));
-  aad.push_back(policy_byte);
-  AppendU32Le(aad, static_cast<uint32_t>(account.size()));
-  aad.insert(aad.end(), account.begin(), account.end());
-
-  std::vector<uint8_t> ciphertext;
-  std::vector<uint8_t> tag;
-  ByteBufferWiper ct_wiper{&ciphertext};
-  auto enc = Aes256GcmEncrypt(dek, nonce, aad, bytes, &ciphertext, &tag);
-  if (!enc.ok()) {
-    return FileResult<bool>::Err(enc.error->code, enc.error->system);
+  if (wrapped.value->empty() || wrapped.value->size() > kMaxWrappedDekBytes) {
+    return FileResult<bool>::Err("failed");
   }
 
-  std::vector<uint8_t> envelope;
-  ByteBufferWiper env_wiper{&envelope};
-  envelope.reserve(
-      aad.size() + 4 + wrapped.value->size() + nonce.size() + tag.size() + 4 + ciphertext.size());
-  envelope.insert(envelope.end(), aad.begin(), aad.end());
-  AppendU32Le(envelope, static_cast<uint32_t>(wrapped.value->size()));
-  envelope.insert(envelope.end(), wrapped.value->begin(), wrapped.value->end());
-  envelope.insert(envelope.end(), nonce.begin(), nonce.end());
-  envelope.insert(envelope.end(), tag.begin(), tag.end());
-  AppendU32Le(envelope, static_cast<uint32_t>(ciphertext.size()));
-  envelope.insert(envelope.end(), ciphertext.begin(), ciphertext.end());
+  std::vector<uint8_t> record;
+  ByteBufferWiper record_wiper{&record};
+  record.reserve(1 + 4 + wrapped.value->size() + 4 + account.size());
+  record.push_back(policy_byte);
+  AppendU32Le(record, static_cast<uint32_t>(wrapped.value->size()));
+  record.insert(record.end(), wrapped.value->begin(), wrapped.value->end());
+  AppendU32Le(record, static_cast<uint32_t>(account.size()));
+  record.insert(record.end(), account.begin(), account.end());
 
-  const std::wstring target_path = EnvelopePathForAccount(account);
+  const std::wstring target_path = RecordPathForAccount(account);
   if (target_path.empty()) {
     return FileResult<bool>::Err("failed");
   }
   std::lock_guard<std::mutex> lock(io_mutex_);
-  return AtomicWriteBytes(directory_, target_path, envelope);
+  return AtomicWriteBytes(directory_, target_path, record);
 }
 
 FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
@@ -1133,14 +986,14 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
   if (!IsValidAccount(account)) {
     return FileResult<std::vector<uint8_t>>::Err("invalidArgument");
   }
-  const std::wstring target_path = EnvelopePathForAccount(account);
+  const std::wstring target_path = RecordPathForAccount(account);
   if (target_path.empty()) {
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
   FileResult<std::vector<uint8_t>> raw_res = FileResult<std::vector<uint8_t>>::Err("failed");
   {
     std::lock_guard<std::mutex> lock(io_mutex_);
-    raw_res = ReadEnvelopeFile(target_path);
+    raw_res = ReadRecordFile(target_path);
   }
   if (!raw_res.ok()) {
     return raw_res;
@@ -1149,42 +1002,14 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
   const auto& raw = *raw_res.value;
 
   uint8_t policy_byte = 0;
-  std::string header_account;
-  size_t offset = 0;
-  if (!ParseEnvelopeHeaderAccount(raw, &policy_byte, &header_account, &offset) ||
-      header_account != account) {
+  std::vector<uint8_t> wrapped_dek;
+  std::string record_account;
+  if (!ParseDekRecord(raw, &policy_byte, &wrapped_dek, &record_account) ||
+      record_account != account) {
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
-  const std::vector<uint8_t> aad(raw.begin(), raw.begin() + static_cast<ptrdiff_t>(offset));
 
-  uint32_t wrapped_len = 0;
-  if (!ReadU32Le(raw, &offset, &wrapped_len) || wrapped_len == 0 ||
-      offset + wrapped_len + kNonceBytes + kTagBytes + 4 > raw.size()) {
-    return FileResult<std::vector<uint8_t>>::Err("failed");
-  }
-  const std::vector<uint8_t> wrapped_dek(
-      raw.begin() + static_cast<ptrdiff_t>(offset),
-      raw.begin() + static_cast<ptrdiff_t>(offset + wrapped_len));
-  offset += wrapped_len;
-
-  const std::vector<uint8_t> nonce(
-      raw.begin() + static_cast<ptrdiff_t>(offset),
-      raw.begin() + static_cast<ptrdiff_t>(offset + kNonceBytes));
-  offset += kNonceBytes;
-
-  const std::vector<uint8_t> tag(
-      raw.begin() + static_cast<ptrdiff_t>(offset),
-      raw.begin() + static_cast<ptrdiff_t>(offset + kTagBytes));
-  offset += kTagBytes;
-
-  uint32_t ct_len = 0;
-  if (!ReadU32Le(raw, &offset, &ct_len) || offset + ct_len != raw.size()) {
-    return FileResult<std::vector<uint8_t>>::Err("failed");
-  }
-  const std::vector<uint8_t> ciphertext(
-      raw.begin() + static_cast<ptrdiff_t>(offset), raw.end());
-
-  if (policy_byte == kPolicyWindowsHello) {
+  if (policy_byte == kPolicyBiometricProtected) {
     const std::string trimmed_prompt = TrimAsciiAndSpace(prompt);
     if (trimmed_prompt.empty()) {
       return FileResult<std::vector<uint8_t>>::Err("unavailable");
@@ -1218,15 +1043,18 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
   if (!dek.ok()) {
     return FileResult<std::vector<uint8_t>>::Err(dek.error->code, dek.error->system);
   }
-  ByteBufferWiper dek_wiper{&*dek.value};
-  return Aes256GcmDecrypt(*dek.value, nonce, aad, ciphertext, tag);
+  if (dek.value->size() != kDekBytes) {
+    SecureWipe(*dek.value);
+    return FileResult<std::vector<uint8_t>>::Err("failed");
+  }
+  return dek;
 }
 
 FileResult<bool> WindowsSecureStore::Delete(std::string_view account) {
   if (!IsValidAccount(account)) {
     return FileResult<bool>::Err("invalidArgument");
   }
-  const std::wstring target_path = EnvelopePathForAccount(account);
+  const std::wstring target_path = RecordPathForAccount(account);
   if (target_path.empty()) {
     return FileResult<bool>::Err("failed");
   }
@@ -1266,7 +1094,7 @@ FileResult<std::vector<std::string>> WindowsSecureStore::List() {
     return FileResult<std::vector<std::string>>::Err("failed");
   }
 
-  const std::wstring pattern = directory_ + L"\\*.env";
+  const std::wstring pattern = directory_ + L"\\*.dek";
   WIN32_FIND_DATAW find_data{};
   HANDLE raw_find = ::FindFirstFileW(pattern.c_str(), &find_data);
   if (raw_find == INVALID_HANDLE_VALUE) {
@@ -1283,16 +1111,17 @@ FileResult<std::vector<std::string>> WindowsSecureStore::List() {
       continue;
     }
     const std::wstring path = directory_ + L"\\" + find_data.cFileName;
-    auto file_res = ReadEnvelopeFile(path);
+    auto file_res = ReadRecordFile(path);
     if (!file_res.ok()) {
+      LogCorruptRecord(find_data.cFileName, "read failed");
       continue;
     }
     ByteBufferWiper wiper{&*file_res.value};
-    uint8_t policy_byte = 0;
     std::string account;
-    size_t body_offset = 0;
-    if (ParseEnvelopeHeaderAccount(*file_res.value, &policy_byte, &account, &body_offset)) {
+    if (ParseDekRecord(*file_res.value, nullptr, nullptr, &account)) {
       accounts.insert(std::move(account));
+    } else {
+      LogCorruptRecord(find_data.cFileName, "invalid record");
     }
   } while (::FindNextFileW(raw_find, &find_data) != FALSE);
   ::FindClose(raw_find);

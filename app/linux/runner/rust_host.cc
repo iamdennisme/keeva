@@ -87,12 +87,10 @@ uint32_t MapErrorCode(std::string_view code) {
 
 std::string_view MapKeychainPolicy(uint32_t policy) {
   switch (policy) {
-    case KEEVA_KEYCHAIN_POLICY_BIOMETRY_CURRENT_SET:
-      return "biometryCurrentSet";
-    case KEEVA_KEYCHAIN_POLICY_WHEN_UNLOCKED_THIS_DEVICE_ONLY:
-      return "whenUnlockedThisDeviceOnly";
-    case KEEVA_KEYCHAIN_POLICY_WINDOWS_HELLO:
-      return "windowsHello";
+    case KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED:
+      return "biometricProtected";
+    case KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED:
+      return "deviceUnlocked";
     default:
       return "";
   }
@@ -633,6 +631,8 @@ bool RustHost::LoadLibrary() {
           "keeva_host_report_window_close_result",
           &symbols_.report_window_close_result) &&
       LoadSymbol(dl_handle_, "keeva_host_wake_now", &symbols_.wake_now) &&
+      LoadSymbol(dl_handle_, "keeva_host_load_window_bounds", &symbols_.load_window_bounds) &&
+      LoadSymbol(dl_handle_, "keeva_host_save_window_bounds", &symbols_.save_window_bounds) &&
       LoadSymbol(dl_handle_, "keeva_host_complete_op", &symbols_.complete_op);
   loaded_ = ok;
   return ok;
@@ -674,13 +674,9 @@ KeevaPlatformVTable RustHost::BuildVTable() {
   t.set_status_item = &RustHost::CbSetStatusItem;
   t.activate_window = &RustHost::CbActivateWindow;
   t.hide_window = &RustHost::CbHideWindow;
-  t.open_settings_window = &RustHost::CbOpenSettingsWindow;
-  t.close_secondary_windows = &RustHost::CbCloseSecondaryWindows;
   t.request_application_termination = &RustHost::CbRequestApplicationTermination;
 
   t.prompt_window_close = &RustHost::CbPromptWindowClose;
-  t.hide_secondary_window = &RustHost::CbHideSecondaryWindow;
-  t.restore_secondary_windows = &RustHost::CbRestoreSecondaryWindows;
   t.complete_termination = &RustHost::CbCompleteTermination;
   return t;
 }
@@ -745,6 +741,20 @@ void RustHost::PostToMain(std::function<void()> fn) {
   if (IsMainThread()) {
     fn();
     return;
+  }
+  auto* task = new IdleTask{state_, std::move(fn)};
+  g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, RunIdleTask, task, DestroyIdleTask);
+}
+
+void RustHost::PostToMainAsync(std::function<void()> fn) {
+  if (!fn) {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->alive) {
+      return;
+    }
   }
   auto* task = new IdleTask{state_, std::move(fn)};
   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, RunIdleTask, task, DestroyIdleTask);
@@ -877,11 +887,9 @@ void RustHost::SetUiAttached(const std::string& window_id, bool attached) {
   }
 }
 
-void RustHost::BeginCloseCoordination(
-    uint32_t kind, const std::vector<std::string>& secondary_ids) {
+void RustHost::BeginCloseCoordination(uint32_t kind) {
   if (initialized_ && symbols_.begin_close_coordination != nullptr) {
-    const std::string json = EncodeJsonStringArray(secondary_ids);
-    symbols_.begin_close_coordination(kind, json.c_str());
+    symbols_.begin_close_coordination(kind);
   }
 }
 
@@ -894,6 +902,31 @@ void RustHost::ReportWindowCloseResult(const std::string& request_id, bool appro
 void RustHost::WakeNow() {
   if (initialized_ && symbols_.wake_now != nullptr) {
     symbols_.wake_now();
+  }
+}
+
+bool RustHost::LoadWindowBounds(
+    int32_t* x,
+    int32_t* y,
+    int32_t* width,
+    int32_t* height,
+    bool* maximized) const {
+  if (!initialized_ || symbols_.load_window_bounds == nullptr ||
+      x == nullptr || y == nullptr || width == nullptr || height == nullptr ||
+      maximized == nullptr) {
+    return false;
+  }
+  return symbols_.load_window_bounds(x, y, width, height, maximized);
+}
+
+void RustHost::SaveWindowBounds(
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    bool maximized) {
+  if (initialized_ && symbols_.save_window_bounds != nullptr) {
+    symbols_.save_window_bounds(x, y, width, height, maximized);
   }
 }
 
@@ -1157,8 +1190,8 @@ void RustHost::CbBiometricCapability(void* user_data, uint64_t op_id) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   const std::string cap =
-      self->services_.secure_store ? self->services_.secure_store->BiometricCapability() : "unavailable";
-  if (cap.empty() || cap == "unavailable") {
+      self->services_.secure_store ? self->services_.secure_store->BiometricCapability() : "";
+  if (cap.empty()) {
     self->CompleteEmpty(op_id, KEEVA_OP_OK);
   } else {
     self->CompleteUtf8(op_id, KEEVA_OP_OK, cap);
@@ -1216,13 +1249,24 @@ void RustHost::CbClipboardReadImage(
       self->CompleteEmpty(op_id, KEEVA_OP_ERR_UNAVAILABLE);
       return;
     }
-    auto res = self->services_.clipboard->ReadImagePng(static_cast<int64_t>(max_edge_px), max_b);
-    if (!res.ok()) {
-      self->CompleteError(op_id, *res.error);
+    auto captured = self->services_.clipboard->CaptureImage(
+        static_cast<int64_t>(max_edge_px), max_b);
+    if (!captured.ok()) {
+      self->CompleteError(op_id, *captured.error);
       return;
     }
-    self->CompleteOp(op_id, KEEVA_OP_OK, res.value->data(), res.value->size(), nullptr, 0);
-    SecureWipe(*res.value);
+    auto image = std::make_shared<CapturedClipboardImage>(std::move(*captured.value));
+    self->RunAsync([self, op_id, image, max_edge_px, max_b]() {
+      auto res = EncodeCapturedClipboardImage(
+          *image, false, static_cast<int64_t>(max_edge_px), max_b);
+      SecureWipe(image->pixels);
+      if (!res.ok()) {
+        self->CompleteError(op_id, *res.error);
+        return;
+      }
+      self->CompleteOp(op_id, KEEVA_OP_OK, res.value->data(), res.value->size(), nullptr, 0);
+      SecureWipe(*res.value);
+    });
   });
 }
 
@@ -1281,6 +1325,12 @@ void RustHost::CbOpenUrl(void* user_data, uint64_t op_id, const char* url) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   auto owned = std::make_shared<std::string>(CopyCStr(url));
+  if (!IsValidHttpOrHttpsUrl(*owned)) {
+    SecureWipe(*owned);
+    const uint8_t ok = 0;
+    self->CompleteOp(op_id, KEEVA_OP_OK, &ok, 1, nullptr, 0);
+    return;
+  }
   self->RunAsync([self, op_id, owned]() {
     const uint8_t ok = OpenHttpOrHttpsUrl(*owned) ? 1 : 0;
     SecureWipe(*owned);
@@ -1345,7 +1395,7 @@ void RustHost::CbSetStatusItem(void* user_data, const char* status_item_json) {
   if (self == nullptr) return;
   const bool is_null = (status_item_json == nullptr);
   auto json = is_null ? std::string() : std::string(status_item_json);
-  self->PostToMain([self, is_null, json = std::move(json)]() {
+  self->PostToMainAsync([self, is_null, json = std::move(json)]() {
     if (self->services_.tray == nullptr) {
       return;
     }
@@ -1380,28 +1430,6 @@ void RustHost::CbHideWindow(void* user_data) {
   });
 }
 
-void RustHost::CbOpenSettingsWindow(void* user_data, const char* argument) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  std::optional<std::string> arg =
-      argument != nullptr ? std::optional<std::string>(argument) : std::nullopt;
-  self->PostToMain([self, arg = std::move(arg)]() mutable {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->OpenSettingsWindow(std::move(arg));
-    }
-  });
-}
-
-void RustHost::CbCloseSecondaryWindows(void* user_data) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  self->PostToMain([self]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->CloseAllSecondaryWindows();
-    }
-  });
-}
-
 void RustHost::CbRequestApplicationTermination(void* user_data) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
@@ -1427,35 +1455,12 @@ void RustHost::CbPromptWindowClose(
   });
 }
 
-void RustHost::CbHideSecondaryWindow(void* user_data, const char* window_id) {
+void RustHost::CbCompleteTermination(void* user_data) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
-  auto win_id = CopyCStr(window_id);
-  self->PostToMain([self, win_id = std::move(win_id)]() {
+  self->PostToMain([self]() {
     if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->HideSecondaryWindow(win_id);
-    }
-  });
-}
-
-void RustHost::CbRestoreSecondaryWindows(void* user_data, const char* window_ids_json) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  auto ids = ParseJsonStringArray(CopyCStr(window_ids_json));
-  self->PostToMain([self, ids = std::move(ids)]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->RestoreSecondaryWindows(ids);
-    }
-  });
-}
-
-void RustHost::CbCompleteTermination(void* user_data, const char* close_window_ids_json) {
-  auto* self = static_cast<RustHost*>(user_data);
-  if (self == nullptr) return;
-  auto ids = ParseJsonStringArray(CopyCStr(close_window_ids_json));
-  self->PostToMain([self, ids = std::move(ids)]() {
-    if (self->services_.window_manager != nullptr) {
-      self->services_.window_manager->CompleteTermination(ids);
+      self->services_.window_manager->CompleteTermination();
     } else if (self->services_.window_host != nullptr) {
       self->services_.window_host->CompleteApprovedClose();
     }

@@ -20,44 +20,44 @@
             </connections>
         </customObject>
         <customObject id="YLy-65-1bz" customClass="NSFontManager"/>
-        <menu title="主菜单" systemMenu="main" id="AYu-sK-qS6">
+        <menu title="Main Menu" systemMenu="main" id="AYu-sK-qS6">
             <items>
                 <menuItem title="Keeva" id="1Xt-HY-uBw">
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="Keeva" systemMenu="apple" id="uQy-DD-JDr">
                         <items>
-                            <menuItem title="关于 Keeva" id="5kV-Vb-QxS">
+                            <menuItem title="About Keeva" id="5kV-Vb-QxS">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="orderFrontStandardAboutPanel:" target="-1" id="Exp-CZ-Vem"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="VOq-y0-SEH"/>
-                            <menuItem title="设置…" keyEquivalent="," id="BOF-NM-1cW" identifier="appSettings">
+                            <menuItem title="Settings…" keyEquivalent="," id="BOF-NM-1cW" identifier="appSettings">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="kQs-aS-001"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="wFC-TO-SCJ"/>
-                            <menuItem title="隐藏 Keeva" keyEquivalent="h" id="Olw-nP-bQN">
+                            <menuItem title="Hide Keeva" keyEquivalent="h" id="Olw-nP-bQN">
                                 <connections>
                                     <action selector="hide:" target="-1" id="PnN-Uc-m68"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="隐藏其他" keyEquivalent="h" id="Vdr-fp-XzO">
+                            <menuItem title="Hide Others" keyEquivalent="h" id="Vdr-fp-XzO">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
                                     <action selector="hideOtherApplications:" target="-1" id="VT4-aY-XCT"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="全部显示" id="Kd2-mp-pUS">
+                            <menuItem title="Show All" id="Kd2-mp-pUS">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="unhideAllApplications:" target="-1" id="Dhg-Le-xox"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="kCx-OE-vgT"/>
-                            <menuItem title="退出 Keeva" keyEquivalent="q" id="4sb-4s-VLi">
+                            <menuItem title="Quit Keeva" keyEquivalent="q" id="4sb-4s-VLi">
                                 <connections>
                                     <action selector="terminate:" target="-1" id="Te7-pn-YzF"/>
                                 </connections>
@@ -65,53 +65,53 @@
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="文件" id="Kfn-AB-CDE">
+                <menuItem title="File" id="Kfn-AB-CDE">
                     <modifierMask key="keyEquivalentModifierMask"/>
-                    <menu key="submenu" title="文件" id="Kfn-FG-HIJ">
+                    <menu key="submenu" title="File" id="Kfn-FG-HIJ">
                         <items>
-                            <menuItem identifier="newEntry" title="新建条目" id="newEntry-item" keyEquivalent="n">
+                            <menuItem identifier="newEntry" title="New Entry" id="newEntry-item" keyEquivalent="n">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="newEntry-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="save" title="保存" id="save-item" keyEquivalent="s">
+                            <menuItem identifier="save" title="Save" id="save-item" keyEquivalent="s">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="save-action"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="file-write-sep"/>
-                            <menuItem identifier="newVault" title="新建密码库" id="newVault-item" keyEquivalent="N">
+                            <menuItem identifier="newVault" title="New Vault" id="newVault-item" keyEquivalent="N">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="newVault-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="openVault" title="打开密码库…" id="openVault-item" keyEquivalent="o">
+                            <menuItem identifier="openVault" title="Open Vault…" id="openVault-item" keyEquivalent="o">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="openVault-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="vaultSettings" title="当前密码库设置…" id="vaultSettings-item">
+                            <menuItem identifier="vaultSettings" title="Vault Settings…" id="vaultSettings-item">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="vaultSettings-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="importVault" title="导入…" id="importVault-item">
+                            <menuItem identifier="importVault" title="Import…" id="importVault-item">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="importVault-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="exportVault" title="导出…" id="exportVault-item">
+                            <menuItem identifier="exportVault" title="Export…" id="exportVault-item">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="exportVault-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="lock" title="锁定密码库" id="lock-item" keyEquivalent="l">
+                            <menuItem identifier="lock" title="Lock Vault" id="lock-item" keyEquivalent="l">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="lock-action"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="file-close-sep"/>
-                            <menuItem title="关闭窗口" keyEquivalent="w" id="Kfn-KL-MNO">
+                            <menuItem title="Close Window" keyEquivalent="w" id="Kfn-KL-MNO">
                                 <connections>
                                     <action selector="performClose:" target="-1" id="Kfn-PQ-RST"/>
                                 </connections>
@@ -119,59 +119,59 @@
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="编辑" id="5QF-Oa-p0T">
+                <menuItem title="Edit" id="5QF-Oa-p0T">
                     <modifierMask key="keyEquivalentModifierMask"/>
-                    <menu key="submenu" title="编辑" id="W48-6f-4Dl">
+                    <menu key="submenu" title="Edit" id="W48-6f-4Dl">
                         <items>
-                            <menuItem identifier="undo" title="撤销" id="undo-item" keyEquivalent="z">
+                            <menuItem identifier="undo" title="Undo" id="undo-item" keyEquivalent="z">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="undo-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="redo" title="重做" id="redo-item" keyEquivalent="Z">
+                            <menuItem identifier="redo" title="Redo" id="redo-item" keyEquivalent="Z">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="redo-action"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="edit-undo-sep"/>
-                            <menuItem identifier="cut" title="剪切" id="cut-item" keyEquivalent="x">
+                            <menuItem identifier="cut" title="Cut" id="cut-item" keyEquivalent="x">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="cut-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="copy" title="拷贝" id="copy-item" keyEquivalent="c">
+                            <menuItem identifier="copy" title="Copy" id="copy-item" keyEquivalent="c">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="copy-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="paste" title="粘贴" id="paste-item" keyEquivalent="v">
+                            <menuItem identifier="paste" title="Paste" id="paste-item" keyEquivalent="v">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="paste-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="delete" title="删除" id="delete-item">
+                            <menuItem identifier="delete" title="Delete" id="delete-item">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="delete-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="selectAll" title="全选" id="selectAll-item" keyEquivalent="a">
+                            <menuItem identifier="selectAll" title="Select All" id="selectAll-item" keyEquivalent="a">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="selectAll-action"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="edit-entry-sep"/>
-                            <menuItem identifier="editEntry" title="编辑条目" id="editEntry-item" keyEquivalent="e">
+                            <menuItem identifier="editEntry" title="Edit Entry" id="editEntry-item" keyEquivalent="e">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="editEntry-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="recycleEntry" title="移入回收站" id="recycleEntry-item">
+                            <menuItem identifier="recycleEntry" title="Move to Trash" id="recycleEntry-item">
                                 <string key="keyEquivalent" base64-UTF8="YES">CA</string>
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="recycleEntry-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem identifier="search" title="搜索密码库" id="search-item" keyEquivalent="f">
+                            <menuItem identifier="search" title="Search Vault" id="search-item" keyEquivalent="f">
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="search-action"/>
                                 </connections>
@@ -179,17 +179,17 @@
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="显示" id="H8h-7b-M4v">
+                <menuItem title="View" id="H8h-7b-M4v">
                     <modifierMask key="keyEquivalentModifierMask"/>
-                    <menu key="submenu" title="显示" id="HyV-fh-RgO">
+                    <menu key="submenu" title="View" id="HyV-fh-RgO">
                         <items>
-                            <menuItem identifier="toggleSidebar" title="切换侧栏" id="toggleSidebar-item" keyEquivalent="s">
+                            <menuItem identifier="toggleSidebar" title="Toggle Sidebar" id="toggleSidebar-item" keyEquivalent="s">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
                                     <action selector="selectCommand:" target="Voe-Tx-rLC" id="toggleSidebar-action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="进入全屏幕" keyEquivalent="f" id="4J7-dP-txa">
+                            <menuItem title="Enter Full Screen" keyEquivalent="f" id="4J7-dP-txa">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
                                     <action selector="toggleFullScreen:" target="-1" id="dU3-MA-1Rq"/>
@@ -198,23 +198,23 @@
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="窗口" id="aUF-d1-5bR">
+                <menuItem title="Window" id="aUF-d1-5bR">
                     <modifierMask key="keyEquivalentModifierMask"/>
-                    <menu key="submenu" title="窗口" systemMenu="window" id="Td7-aD-5lo">
+                    <menu key="submenu" title="Window" systemMenu="window" id="Td7-aD-5lo">
                         <items>
-                            <menuItem title="最小化" keyEquivalent="m" id="OY7-WF-poV">
+                            <menuItem title="Minimize" keyEquivalent="m" id="OY7-WF-poV">
                                 <connections>
                                     <action selector="performMiniaturize:" target="-1" id="VwT-WD-YPe"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="缩放" id="R4o-n2-Eq4">
+                            <menuItem title="Zoom" id="R4o-n2-Eq4">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="performZoom:" target="-1" id="DIl-cC-cCs"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="eu3-7i-yIM"/>
-                            <menuItem title="前置全部窗口" id="LE2-aR-0XJ">
+                            <menuItem title="Bring All to Front" id="LE2-aR-0XJ">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="arrangeInFront:" target="-1" id="DRN-fu-gQh"/>

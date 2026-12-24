@@ -31,9 +31,9 @@ class _CreateApi extends AccessFixture {
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => create;
 
   @override
-  CommandResultView crateApiPasskeyAutofillConfirmWebPasskeyCreate({
+  Future<CommandResultView> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
-  }) {
+  }) async {
     confirmations.add(input);
     return onConfirm?.call(input) ?? changed;
   }
@@ -67,6 +67,7 @@ WebPasskeyCreateView _create({
   rpId: 'beacon.example',
   rpName: 'Beacon',
   originLabel: 'https://accounts.beacon.example',
+  originVerifiedByBrowser: true,
   username: 'demo@beacon.example',
   userDisplayName: 'Demo',
   prefillTitle: title,
@@ -130,7 +131,7 @@ class _CreateHarness {
         ),
       ),
     );
-    presenter.schedule();
+    presenter.refresh(autofillWebPasskeyCreateView());
     if (saving) {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -141,7 +142,7 @@ class _CreateHarness {
 
   Future<void> refresh() async {
     await host.run(changed);
-    presenter.schedule();
+    presenter.refresh(autofillWebPasskeyCreateView());
     await tester.pumpAndSettle();
   }
 }

@@ -291,6 +291,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: UiDomainView.values,
         events: const [EventView.created()],
       );
     };
@@ -346,6 +347,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: const [],
       ),
     );
@@ -438,7 +440,7 @@ void main() {
   });
 
   testWidgets('手机新建库显示校验反馈时保留输入与提交位置', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -511,7 +513,7 @@ void main() {
   });
 
   testWidgets('手机窄屏放大文字时无法找回提示可换行，仍可取消新建', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 740);
@@ -536,7 +538,7 @@ void main() {
   });
 
   testWidgets('手机窄屏放大文字时可开启密钥文件并取消新建', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 740);
@@ -645,6 +647,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: UiDomainView.values,
         events: const [EventView.created()],
       );
     };
@@ -700,11 +703,16 @@ void main() {
     });
     await tester.pumpWidget(KeevaApp(host: appHost, platform: platform));
     await tester.pumpAndSettle();
-    final before = api.reschedules;
-    final initialSyncs = api.appearanceSyncs;
 
     Future<void> notify() async {
-      await appHost.notifyChanged();
+      await appHost.run(
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: true,
+          domains: const [UiDomainView.settings, UiDomainView.access],
+          events: const [],
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -741,14 +749,10 @@ void main() {
       expect(tokens().iconPack, expected);
       expect(tokens().surfaceMaterial, KSurfaceMaterial.standard);
     }
-    expect(api.reschedules, before);
-    // Six palette changes, one material change, and four icon pack changes.
-    expect(api.appearanceSyncs - initialSyncs, 11);
     expect(find.byKey(const Key('quick-unlock')), findsNothing);
 
     api.quick = true;
     await notify();
-    expect(api.appearanceSyncs - initialSyncs, 11);
     expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
     api
       ..paused = true
@@ -765,22 +769,22 @@ void main() {
     );
   });
 
-  testWidgets('独立设置宿主不重复订阅 fileDrops', (tester) async {
+  testWidgets('副作用域宿主不重复订阅 fileDrops', (tester) async {
     const platform = _SystemEventPlatform();
     final primary = EffectHost(platform, observeSystemEvents: false);
-    final settings = EffectHost(
+    final secondary = EffectHost(
       platform,
-      windowId: 'settings',
+      windowId: 'secondary-scope',
       observeSystemEvents: false,
       observeFileDrops: false,
     );
     addTearDown(() {
-      settings.dispose();
+      secondary.dispose();
       primary.dispose();
     });
 
     await tester.pump();
-    expect(settings.windowId, 'settings');
+    expect(secondary.windowId, 'secondary-scope');
   });
 
   for (final hasRecent in [false, true]) {
@@ -894,7 +898,7 @@ void main() {
   });
 
   testWidgets('手机解锁失败与自动锁定在底部报告，避开键盘', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
     const height = 844.0;
@@ -921,6 +925,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: UiDomainView.values,
         events: [EventView.locked(reason: LockReasonView.idle)],
       ),
     );
@@ -1330,6 +1335,7 @@ void main() {
         return CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: UiDomainView.values,
           events: [],
         );
       };
@@ -1346,7 +1352,14 @@ void main() {
       ..phase = AccessPhase.locked
       ..autoQuickUnlockReady = false
       ..fail(AccessIssueKind.quick, quickError: QuickUnlockErrorView.cancelled);
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await tester.pump();
     await tester.pump();
     expect(api.autoQuickUnlockTries.length, 1);
@@ -1495,6 +1508,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [EventView.locked(reason: LockReasonView.screenLocked)],
         ),
       );
@@ -1522,6 +1536,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: UiDomainView.values,
           events: [EventView.locked(reason: reason)],
         ),
       );
@@ -1543,6 +1558,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: UiDomainView.values,
           events: [EventView.locked(reason: reason)],
         ),
       );
@@ -1697,7 +1713,7 @@ void main() {
     handle.dispose();
   });
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('窄屏最近菜单按内容限高，底部操作可见（$platform）', (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -1706,7 +1722,7 @@ void main() {
       addTearDown(tester.view.reset);
       await pump(tester, [for (var i = 0; i < 20; i++) _v('$i')]);
       final trigger = tester.getRect(find.byKey(const Key('vault-trigger')));
-      if (platform == TargetPlatform.iOS) {
+      if (platform == TargetPlatform.android) {
         final settings = tester.getRect(find.byKey(const Key('app-settings')));
         expect(trigger.top, greaterThanOrEqualTo(settings.bottom));
         expect(
@@ -1974,14 +1990,9 @@ void main() {
     expect(find.byKey(const Key('app-settings')), findsNothing);
 
     // 4. Windows 无系统菜单栏，未解锁与欢迎页显示右上角「生成密码」与「设置」。
-    final calls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('keeva/ui'),
-      (call) async {
-        calls.add(call);
-        if (call.method == 'openWindow') return null;
-        return null;
-      },
+      (call) async => null,
     );
     addTearDown(
       () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -1995,10 +2006,10 @@ void main() {
     expect(find.byKey(const Key('app-settings')), findsOneWidget);
     await tester.tap(find.byKey(const Key('app-settings')));
     await tester.pumpAndSettle();
-    final openCalls = calls.where((c) => c.method == 'openWindow').toList();
-    expect(openCalls, hasLength(1));
-    expect((openCalls.single.arguments as Map)['main'], 'settingsMain');
-    expect((openCalls.single.arguments as Map)['id'], 'settings');
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    expect(find.byKey(const Key('settings-return')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-return')));
+    await tester.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
 
     await tester.tap(find.byKey(const Key('vault-trigger')));
@@ -2089,4 +2100,25 @@ void main() {
       );
     });
   }
+
+  testWidgets('升级后快速解锁失效时提示用主密码重新开启，密码解锁入口仍可用', (tester) async {
+    await pump(tester, [_v('a')]);
+    final host = tester.widget<AppShell>(find.byType(AppShell)).host;
+    api.fail(
+      AccessIssueKind.quick,
+      quickError: QuickUnlockErrorView.invalidated,
+    );
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.one,
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('快速解锁已失效，请用主密码解锁后重新开启'), findsOneWidget);
+    expect(find.byKey(const Key('password')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('unlock')).hitTestable(), findsOneWidget);
+  });
 }

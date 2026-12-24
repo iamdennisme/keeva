@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
+import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -72,7 +74,14 @@ void main() {
       readOnly: previous.readOnly,
       canRevealInFileManager: previous.canRevealInFileManager,
     );
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: UiDomainView.values,
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.workspaceQueries.length, greaterThan(queryCount));
     expect(api.workspaceQueries.last.query, 'atlas');
@@ -467,27 +476,40 @@ void main() {
     expect(t.widget<EditableText>(input).controller.text, 'studio');
   });
 
-  testWidgets('缩窄再放大仍能继续阅读同一条目和查询', (t) async {
-    await mountWorkspace(t, api);
-    await searchWorkspace(t, 'atlas');
-    await tapWorkspace(t, 'entry-synthetic');
-    t.view.physicalSize = const Size(390, 844);
-    await t.pumpAndSettle();
-    expect(workspaceKey('reveal-Password'), findsOneWidget);
-    t.view.physicalSize = const Size(1280, 800);
-    await t.pumpAndSettle();
-    expect(workspaceKey('reveal-Password'), findsOneWidget);
-    final input = find.descendant(
-      of: workspaceKey('workspace-search'),
-      matching: find.byType(EditableText),
-    );
-    expect(t.widget<EditableText>(input).controller.text, 'atlas');
-    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await t.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await t.pumpAndSettle();
-    expect(t.widget<EditableText>(input).focusNode.hasFocus, isTrue);
-  });
+  for (final platform in const [TargetPlatform.windows, TargetPlatform.linux]) {
+    testWidgets('缩窄再放大仍能继续阅读同一条目和查询 ($platform)', (t) async {
+      api.menuItems = const [
+        BoundMenuItemView(
+          visible: true,
+          id: 'search',
+          action: MenuItemActionView.search,
+          enabled: true,
+          reference: 'R-search',
+        ),
+      ];
+      api.menuResults['R-search'] = () =>
+          MenuResultView(command: MenuItemActionView.search, result: unchanged);
+      await mountWorkspace(t, api, inputPlatform: platform);
+      await searchWorkspace(t, 'atlas');
+      await tapWorkspace(t, 'entry-synthetic');
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(workspaceKey('reveal-Password'), findsOneWidget);
+      t.view.physicalSize = const Size(1280, 800);
+      await t.pumpAndSettle();
+      expect(workspaceKey('reveal-Password'), findsOneWidget);
+      final input = find.descendant(
+        of: workspaceKey('workspace-search'),
+        matching: find.byType(EditableText),
+      );
+      expect(t.widget<EditableText>(input).controller.text, 'atlas');
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+    });
+  }
 
   testWidgets('锁定替换工作区，并清除刚显示的字段', (t) async {
     await mountWorkspace(t, api);

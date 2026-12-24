@@ -65,7 +65,7 @@ CredentialChangeView buildCredentialChange({
   pickedReference: pickedReference,
 );
 
-typedef LibraryCredentialValidator = DraftSaveIssueView? Function({
+typedef LibraryCredentialValidator = CredentialValidationErrorView? Function({
   required String currentPassword,
   required String newPassword,
   required String confirmation,
@@ -110,7 +110,8 @@ LibraryCredentialsCallbacks buildLibraryCredentialsCallbacks({
   required Future<LibraryKeyFile?> Function() onPickKeyFile,
   required Future<LibraryKeyFile?> Function() onGenerateKeyFile,
   required Future<void> Function(BigInt reference) onReleaseKeyFile,
-  required DraftSaveIssueView? Function(CredentialChangeView change) validate,
+  required CredentialValidationErrorView? Function(CredentialChangeView change)
+  validate,
   required Future<CredentialSaveResult> Function(CredentialChangeView change)
   submit,
   required Future<CredentialSaveResult> Function() verify,

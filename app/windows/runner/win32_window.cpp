@@ -5,14 +5,9 @@
 #include <flutter_windows.h>
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 
-#include "file_store.h"
 #include "resource.h"
-#include "utils.h"
 #include "single_instance.h"
 
 namespace {
@@ -35,7 +30,6 @@ constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
 static int g_active_main_window_count = 0;
-static int g_active_secondary_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
@@ -90,74 +84,6 @@ int TopResizeBorderPx(HWND hwnd) {
   return std::max(frame_y, Scale(4.0, dpi / 96.0));
 }
 
-bool IsSafePersistenceKey(std::string_view key) {
-  if (key.empty() || key.size() > 64) {
-    return false;
-  }
-  for (char ch : key) {
-    const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                    (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
-    if (!ok) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool ParseJsonIntField(std::string_view text, std::string_view key, int* out) {
-  std::string needle = "\"";
-  needle.append(key);
-  needle.append("\":");
-  const size_t pos = text.find(needle);
-  if (pos == std::string_view::npos) {
-    return false;
-  }
-  size_t i = pos + needle.size();
-  while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) {
-    ++i;
-  }
-  size_t end = i;
-  if (end < text.size() && text[end] == '-') {
-    ++end;
-  }
-  while (end < text.size() && text[end] >= '0' && text[end] <= '9') {
-    ++end;
-  }
-  if (end == i) {
-    return false;
-  }
-  int value = 0;
-  const auto res = std::from_chars(text.data() + i, text.data() + end, value);
-  if (res.ec != std::errc() || res.ptr != text.data() + end) {
-    return false;
-  }
-  *out = value;
-  return true;
-}
-
-bool ParseJsonBoolField(std::string_view text, std::string_view key, bool* out) {
-  std::string needle = "\"";
-  needle.append(key);
-  needle.append("\":");
-  const size_t pos = text.find(needle);
-  if (pos == std::string_view::npos) {
-    return false;
-  }
-  size_t i = pos + needle.size();
-  while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) {
-    ++i;
-  }
-  if (text.substr(i, 4) == "true") {
-    *out = true;
-    return true;
-  }
-  if (text.substr(i, 5) == "false") {
-    *out = false;
-    return true;
-  }
-  return false;
-}
-
 }  // namespace
 
 RECT ClampWindowRectToWorkArea(
@@ -183,77 +109,6 @@ bool ShouldFocusChildOnActivate(WPARAM wparam, bool window_visible, HWND child_c
          window_visible && child_content != nullptr;
 }
 
-std::optional<SavedWindowBounds> LoadSavedWindowBounds(const std::wstring& path) {
-  HANDLE handle = ::CreateFileW(
-      path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-      FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (handle == INVALID_HANDLE_VALUE) {
-    return std::nullopt;
-  }
-  LARGE_INTEGER size{};
-  const bool sized = ::GetFileSizeEx(handle, &size) != FALSE;
-  if (!sized || size.QuadPart <= 0 || size.QuadPart > 4096) {
-    ::CloseHandle(handle);
-    return std::nullopt;
-  }
-  std::string raw(static_cast<size_t>(size.QuadPart), '\0');
-  DWORD read = 0;
-  const bool ok =
-      ::ReadFile(handle, raw.data(), static_cast<DWORD>(raw.size()), &read, nullptr) != FALSE &&
-      read == raw.size();
-  ::CloseHandle(handle);
-  if (!ok) {
-    return std::nullopt;
-  }
-  SavedWindowBounds bounds{};
-  if (!ParseJsonIntField(raw, "left", &bounds.left) ||
-      !ParseJsonIntField(raw, "top", &bounds.top) ||
-      !ParseJsonIntField(raw, "width", &bounds.width) ||
-      !ParseJsonIntField(raw, "height", &bounds.height) ||
-      !ParseJsonBoolField(raw, "maximized", &bounds.maximized)) {
-    return std::nullopt;
-  }
-  if (bounds.width <= 0 || bounds.height <= 0 || bounds.width > 16384 || bounds.height > 16384) {
-    return std::nullopt;
-  }
-  return bounds;
-}
-
-bool SaveWindowBounds(const std::wstring& path, const SavedWindowBounds& bounds) {
-  if (bounds.width <= 0 || bounds.height <= 0) {
-    return false;
-  }
-  char payload[256];
-  const int len = std::snprintf(
-      payload, sizeof(payload),
-      "{\"left\":%d,\"top\":%d,\"width\":%d,\"height\":%d,\"maximized\":%s}\n",
-      bounds.left, bounds.top, bounds.width, bounds.height,
-      bounds.maximized ? "true" : "false");
-  if (len <= 0 || static_cast<size_t>(len) >= sizeof(payload)) {
-    return false;
-  }
-  const std::wstring temp = path + L".tmp";
-  HANDLE handle = ::CreateFileW(
-      temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (handle == INVALID_HANDLE_VALUE) {
-    return false;
-  }
-  DWORD written = 0;
-  const bool wrote =
-      ::WriteFile(handle, payload, static_cast<DWORD>(len), &written, nullptr) != FALSE &&
-      written == static_cast<DWORD>(len);
-  ::CloseHandle(handle);
-  if (!wrote) {
-    ::DeleteFileW(temp.c_str());
-    return false;
-  }
-  if (!::MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-    ::DeleteFileW(temp.c_str());
-    return false;
-  }
-  return true;
-}
-
 class WindowClassRegistrar {
  public:
   ~WindowClassRegistrar() = default;
@@ -265,29 +120,24 @@ class WindowClassRegistrar {
     return instance_;
   }
 
-  const wchar_t* GetWindowClass(bool is_secondary);
-  void UnregisterWindowClass(bool is_secondary);
+  const wchar_t* GetWindowClass();
+  void UnregisterWindowClass();
 
  private:
   WindowClassRegistrar() = default;
 
   static WindowClassRegistrar* instance_;
   bool main_registered_ = false;
-  bool secondary_registered_ = false;
 };
 
 WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
-const wchar_t* WindowClassRegistrar::GetWindowClass(bool is_secondary) {
-  const wchar_t* class_name =
-      is_secondary ? keeva::win::kSecondaryWindowClassName
-                   : keeva::win::kMainWindowClassName;
-  bool& registered = is_secondary ? secondary_registered_ : main_registered_;
-  if (!registered) {
+const wchar_t* WindowClassRegistrar::GetWindowClass() {
+  if (!main_registered_) {
     WNDCLASSEXW window_class{};
     window_class.cbSize = sizeof(window_class);
     window_class.hCursor = ::LoadCursor(nullptr, IDC_ARROW);
-    window_class.lpszClassName = class_name;
+    window_class.lpszClassName = keeva::win::kMainWindowClassName;
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
@@ -302,37 +152,24 @@ const wchar_t* WindowClassRegistrar::GetWindowClass(bool is_secondary) {
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     ::RegisterClassExW(&window_class);
-    registered = true;
+    main_registered_ = true;
   }
-  return class_name;
+  return keeva::win::kMainWindowClassName;
 }
 
-void WindowClassRegistrar::UnregisterWindowClass(bool is_secondary) {
-  const wchar_t* class_name =
-      is_secondary ? keeva::win::kSecondaryWindowClassName
-                   : keeva::win::kMainWindowClassName;
-  bool& registered = is_secondary ? secondary_registered_ : main_registered_;
-  if (registered) {
-    ::UnregisterClass(class_name, nullptr);
-    registered = false;
+void WindowClassRegistrar::UnregisterWindowClass() {
+  if (main_registered_) {
+    ::UnregisterClass(keeva::win::kMainWindowClassName, nullptr);
+    main_registered_ = false;
   }
 }
 
-Win32Window::Win32Window(bool is_secondary)
-    : is_secondary_window_(is_secondary) {
-  if (is_secondary_window_) {
-    ++g_active_secondary_window_count;
-  } else {
-    ++g_active_main_window_count;
-  }
+Win32Window::Win32Window() {
+  ++g_active_main_window_count;
 }
 
 Win32Window::~Win32Window() {
-  if (is_secondary_window_) {
-    --g_active_secondary_window_count;
-  } else {
-    --g_active_main_window_count;
-  }
+  --g_active_main_window_count;
   Destroy();
 }
 
@@ -343,7 +180,7 @@ bool Win32Window::Create(const std::wstring& title,
   Destroy();
 
   const wchar_t* window_class =
-      WindowClassRegistrar::GetInstance()->GetWindowClass(is_secondary_window_);
+      WindowClassRegistrar::GetInstance()->GetWindowClass();
 
   const POINT target_point = {static_cast<LONG>(origin.x),
                               static_cast<LONG>(origin.y)};
@@ -359,9 +196,11 @@ bool Win32Window::Create(const std::wstring& title,
   int y = Scale(origin.y, scale_factor);
   restore_maximized_ = false;
 
-  std::optional<SavedWindowBounds> saved_bounds;
-  if (const auto bounds_path = ResolveBoundsPath()) {
-    saved_bounds = LoadSavedWindowBounds(*bounds_path);
+  std::optional<SavedWindowBounds> saved_bounds = LoadWindowBounds();
+  if (saved_bounds.has_value() &&
+      (saved_bounds->width <= 0 || saved_bounds->height <= 0 ||
+       saved_bounds->width > 16384 || saved_bounds->height > 16384)) {
+    saved_bounds.reset();
   }
   if (saved_bounds.has_value()) {
     RECT saved_rect{
@@ -678,9 +517,8 @@ LRESULT Win32Window::MessageHandler(HWND hwnd,
       OnDestroy();
       ReleaseWindowIcons();
       window_handle_ = nullptr;
-      if ((is_secondary_window_ ? g_active_secondary_window_count
-                                : g_active_main_window_count) == 0) {
-        WindowClassRegistrar::GetInstance()->UnregisterWindowClass(is_secondary_window_);
+      if (g_active_main_window_count == 0) {
+        WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
       }
       if (quit_on_close_) {
         ::PostQuitMessage(0);
@@ -800,9 +638,8 @@ void Win32Window::Destroy() {
     window_handle_ = nullptr;
   }
   ReleaseWindowIcons();
-  if ((is_secondary_window_ ? g_active_secondary_window_count
-                            : g_active_main_window_count) == 0) {
-    WindowClassRegistrar::GetInstance()->UnregisterWindowClass(is_secondary_window_);
+  if (g_active_main_window_count == 0) {
+    WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
   }
 }
 
@@ -849,32 +686,8 @@ void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
 }
 
-void Win32Window::SetPersistenceKey(std::string key) {
-  persistence_key_ = IsSafePersistenceKey(key) ? std::move(key) : std::string();
-}
-
-std::optional<std::wstring> Win32Window::ResolveBoundsPath() const {
-  if (!IsSafePersistenceKey(persistence_key_)) {
-    return std::nullopt;
-  }
-  auto dir = keeva::win::ApplicationSupportDirectory();
-  if (!dir.ok()) {
-    return std::nullopt;
-  }
-  auto wide_dir = Utf16FromUtf8(*dir.value);
-  auto wide_key = Utf16FromUtf8(persistence_key_);
-  if (!wide_dir || !wide_key) {
-    return std::nullopt;
-  }
-  return *wide_dir + L"\\window_bounds_" + *wide_key + L".json";
-}
-
 void Win32Window::PersistCurrentBounds(HWND hwnd) const {
   if (hwnd == nullptr) {
-    return;
-  }
-  const auto path = ResolveBoundsPath();
-  if (!path.has_value()) {
     return;
   }
   WINDOWPLACEMENT wp{};
@@ -895,7 +708,7 @@ void Win32Window::PersistCurrentBounds(HWND hwnd) const {
       height,
       wp.showCmd == SW_SHOWMAXIMIZED || ::IsZoomed(hwnd) != FALSE,
   };
-  SaveWindowBounds(*path, bounds);
+  SaveWindowBounds(bounds);
 }
 
 bool Win32Window::OnCreate() {
@@ -907,6 +720,12 @@ void Win32Window::OnDestroy() {}
 void Win32Window::OnChromeInsetsChanged() {}
 
 void Win32Window::OnDpiChanged() {}
+
+std::optional<SavedWindowBounds> Win32Window::LoadWindowBounds() const {
+  return std::nullopt;
+}
+
+void Win32Window::SaveWindowBounds(const SavedWindowBounds&) const {}
 
 void Win32Window::RefreshWindowIcons() {
   if (window_handle_ == nullptr) {

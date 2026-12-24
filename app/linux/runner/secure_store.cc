@@ -129,9 +129,7 @@ class LibsecretBackend final : public SecretStoreBackend {
       g_error_free(err);
       return FileResult<bool>{std::nullopt, std::move(mapped)};
     }
-    if (removed != TRUE) {
-      return FileResult<bool>::Err("notFound");
-    }
+    (void)removed;
     return FileResult<bool>::Ok(true);
   }
 
@@ -160,14 +158,18 @@ class LibsecretBackend final : public SecretStoreBackend {
     for (GList* node = items; node != nullptr; node = node->next) {
       SecretItem* item = SECRET_ITEM(node->data);
       GHashTable* item_attrs = secret_item_get_attributes(item);
-      if (item_attrs != nullptr) {
-        const char* account = static_cast<const char*>(
-            g_hash_table_lookup(item_attrs, "account"));
-        if (account != nullptr && account[0] != '\0') {
-          accounts.emplace(account);
-        }
-        g_hash_table_unref(item_attrs);
+      if (item_attrs == nullptr) {
+        g_warning("Skipping secret store item with missing attributes.");
+        continue;
       }
+      const char* account = static_cast<const char*>(
+          g_hash_table_lookup(item_attrs, "account"));
+      if (account == nullptr || !IsValidAccountName(account)) {
+        g_warning("Skipping secret store item with invalid or missing account attribute.");
+      } else {
+        accounts.emplace(account);
+      }
+      g_hash_table_unref(item_attrs);
     }
     g_list_free_full(items, g_object_unref);
     return FileResult<std::vector<std::string>>::Ok(
@@ -189,7 +191,7 @@ std::shared_ptr<LinuxSecureStore> LinuxSecureStore::CreateDefault() {
 }
 
 std::string LinuxSecureStore::BiometricCapability() const {
-  return "unavailable";
+  return "";
 }
 
 FileResult<bool> LinuxSecureStore::Put(
@@ -199,7 +201,7 @@ FileResult<bool> LinuxSecureStore::Put(
   if (!IsValidAccountName(account)) {
     return FileResult<bool>::Err("failed");
   }
-  if (policy != "whenUnlockedThisDeviceOnly") {
+  if (policy != "deviceUnlocked") {
     return FileResult<bool>::Err("unavailable");
   }
   if (!backend_) {
@@ -240,7 +242,11 @@ FileResult<bool> LinuxSecureStore::Delete(std::string_view account) {
     return FileResult<bool>::Err("unavailable");
   }
   std::lock_guard<std::mutex> lock(mutex_);
-  return backend_->Delete(account);
+  auto res = backend_->Delete(account);
+  if (!res.ok() && res.error->code == "notFound") {
+    return FileResult<bool>::Ok(true);
+  }
+  return res;
 }
 
 FileResult<std::vector<std::string>> LinuxSecureStore::List() {
@@ -248,7 +254,20 @@ FileResult<std::vector<std::string>> LinuxSecureStore::List() {
     return FileResult<std::vector<std::string>>::Err("unavailable");
   }
   std::lock_guard<std::mutex> lock(mutex_);
-  return backend_->List();
+  auto res = backend_->List();
+  if (!res.ok()) {
+    return res;
+  }
+  std::vector<std::string> valid_accounts;
+  valid_accounts.reserve(res.value->size());
+  for (auto& account : *res.value) {
+    if (!IsValidAccountName(account)) {
+      g_warning("Skipping secret store entry with invalid or empty account name.");
+      continue;
+    }
+    valid_accounts.push_back(std::move(account));
+  }
+  return FileResult<std::vector<std::string>>::Ok(std::move(valid_accounts));
 }
 
 }  // namespace keeva::linux_host

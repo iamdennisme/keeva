@@ -1,24 +1,75 @@
 //! Device-local ciphertext cache. No decrypted fields or credentials are stored.
 
-mod io;
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-use std::fs;
-use std::io as std_io;
-use std::path::{Path, PathBuf};
+use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use keeva_platform::{AppStorage, AppStorageWriteError};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
 
-use crate::storage;
-use io::{
-    check_dir, check_write_target, delete_ciphertexts, next_ciphertext_file_name, prepare_dir,
-    read_regular, regular_metadata, sha256_hex, write_ciphertext,
-};
-
 use super::{RemoteError, RemoteVersion, VaultSource};
+
+static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+const CACHE_DIR: &str = "remote-cache";
+const INDEX_KEY: &str = "remote-cache/remote-cache-v1.json";
+
+fn cache_key(file_name: &str) -> String {
+    format!("{CACHE_DIR}/{file_name}")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn next_ciphertext_file_name(
+    storage: &dyn AppStorage,
+    existing_entries: &[CacheEntry],
+    vault_id: &str,
+    content_sha256_hex: &str,
+) -> io::Result<String> {
+    loop {
+        let seq = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let mut hasher = Sha256::new();
+        hasher.update(b"keeva-remote-cache-entry-v1\0");
+        hasher.update((vault_id.len() as u64).to_le_bytes());
+        hasher.update(vault_id.as_bytes());
+        hasher.update(content_sha256_hex.as_bytes());
+        hasher.update(std::process::id().to_le_bytes());
+        hasher.update(seq.to_le_bytes());
+        let candidate = format!("{}.kdbx", hex::encode(hasher.finalize()));
+        if existing_entries
+            .iter()
+            .any(|entry| entry.file_name == candidate)
+        {
+            continue;
+        }
+        if !storage.exists(&cache_key(&candidate))? {
+            return Ok(candidate);
+        }
+    }
+}
+
+fn delete_ciphertexts(storage: &dyn AppStorage, names: &[String]) -> Result<(), RemoteError> {
+    let mut failed = false;
+    for name in names {
+        // Do not follow a replaced cache directory to delete an external file.
+        if storage.check_private_dir(CACHE_DIR).is_err()
+            || storage.remove_file(&cache_key(name)).is_err()
+        {
+            failed = true;
+        }
+    }
+    if failed {
+        Err(RemoteError::Storage)
+    } else {
+        Ok(())
+    }
+}
 
 #[derive(Clone)]
 pub struct CacheMetadata {
@@ -52,7 +103,6 @@ impl fmt::Debug for CachedCiphertext {
     }
 }
 
-const INDEX_FILE_NAME: &str = "remote-cache-v1.json";
 const MAX_INDEX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_CIPHERTEXT_BYTES: usize = 32 * 1024 * 1024;
 
@@ -143,12 +193,9 @@ impl CacheState {
     }
 }
 
-type IndexWriterFn = Arc<dyn Fn(&Path, &[u8]) -> Result<(), storage::WriteError> + Send + Sync>;
-
 pub struct RemoteCacheStore {
-    dir: PathBuf,
+    storage: Arc<dyn AppStorage>,
     state: Mutex<CacheState>,
-    index_writer: IndexWriterFn,
 }
 
 impl fmt::Debug for RemoteCacheStore {
@@ -182,30 +229,22 @@ enum CacheIndexWriteError {
 }
 
 impl RemoteCacheStore {
-    pub fn load(app_data_dir: PathBuf) -> Self {
-        Self::load_with_index_writer(app_data_dir, Arc::new(storage::write_bytes_checked))
-    }
-
-    fn load_with_index_writer(app_data_dir: PathBuf, index_writer: IndexWriterFn) -> Self {
-        let dir = app_data_dir.join("remote-cache");
-        let (index, complete) = if prepare_dir(&dir).is_err() {
+    pub fn load(storage: Arc<dyn AppStorage>) -> Self {
+        let (index, complete) = if storage.prepare_private_dir(CACHE_DIR).is_err() {
             (CacheIndex::default(), false)
         } else {
-            match read_regular(&dir.join(INDEX_FILE_NAME), MAX_INDEX_BYTES) {
-                Ok(bytes) => match serde_json::from_slice::<CacheIndex>(&bytes) {
+            match storage.read_private(INDEX_KEY, MAX_INDEX_BYTES) {
+                Ok(Some(bytes)) => match serde_json::from_slice::<CacheIndex>(&bytes) {
                     Ok(index) if index.valid() => (index, true),
                     _ => (CacheIndex::default(), false),
                 },
-                Err(error) if error.kind() == std_io::ErrorKind::NotFound => {
-                    (CacheIndex::default(), true)
-                }
+                Ok(None) => (CacheIndex::default(), true),
                 Err(_) => (CacheIndex::default(), false),
             }
         };
         Self {
-            dir,
+            storage,
             state: Mutex::new(CacheState::new(index, complete)),
-            index_writer,
         }
     }
 
@@ -226,14 +265,20 @@ impl RemoteCacheStore {
     }
 
     fn write_index_data(&self, data: &[u8]) -> Result<(), CacheIndexWriteError> {
-        check_dir(&self.dir).map_err(|_| CacheIndexWriteError::NotPublished)?;
-        let path = self.dir.join(INDEX_FILE_NAME);
-        check_write_target(&path, MAX_INDEX_BYTES)
+        self.storage
+            .check_private_dir(CACHE_DIR)
             .map_err(|_| CacheIndexWriteError::NotPublished)?;
-        (self.index_writer)(&path, data).map_err(|error| match error {
-            storage::WriteError::NotPublished(_) => CacheIndexWriteError::NotPublished,
-            storage::WriteError::PublishedUnsynced(_) => CacheIndexWriteError::PublishedUnsynced,
-        })
+        self.storage
+            .check_private_file(INDEX_KEY, MAX_INDEX_BYTES)
+            .map_err(|_| CacheIndexWriteError::NotPublished)?;
+        self.storage
+            .write_atomic(INDEX_KEY, data)
+            .map_err(|error| match error {
+                AppStorageWriteError::NotPublished(_) => CacheIndexWriteError::NotPublished,
+                AppStorageWriteError::PublishedUnsynced(_) => {
+                    CacheIndexWriteError::PublishedUnsynced
+                }
+            })
     }
 
     pub fn put(&self, metadata: &CacheMetadata, bytes: &[u8]) -> Result<(), RemoteError> {
@@ -258,12 +303,16 @@ impl RemoteCacheStore {
             .by_vault
             .get(&metadata.vault_id)
             .map(|&position| state.index.entries[position].file_name.clone());
-        check_dir(&self.dir).map_err(|_| RemoteError::Storage)?;
+        self.storage
+            .check_private_dir(CACHE_DIR)
+            .map_err(|_| RemoteError::Storage)?;
         if let Some(old_name) = &old_file_name {
-            check_write_target(&self.dir.join(old_name), MAX_CIPHERTEXT_BYTES)
+            self.storage
+                .check_private_file(&cache_key(old_name), MAX_CIPHERTEXT_BYTES)
                 .map_err(|_| RemoteError::Storage)?;
         }
-        check_write_target(&self.dir.join(INDEX_FILE_NAME), MAX_INDEX_BYTES)
+        self.storage
+            .check_private_file(INDEX_KEY, MAX_INDEX_BYTES)
             .map_err(|_| RemoteError::Storage)?;
         let content_sha256_hex = sha256_hex(bytes);
         let fingerprint = source_fingerprint(&metadata.source)?;
@@ -280,14 +329,17 @@ impl RemoteCacheStore {
                     && entry.file_name
                         != format!("{}.kdbx", sha256_hex(metadata.vault_id.as_bytes()))
             })
-            && read_regular(&self.dir.join(&existing.file_name), MAX_CIPHERTEXT_BYTES)
+            && self
+                .storage
+                .read_private(&cache_key(&existing.file_name), MAX_CIPHERTEXT_BYTES)
                 .ok()
+                .flatten()
                 .is_some_and(|disk| disk.as_slice() == bytes)
         {
             return Ok(());
         }
         let new_file_name = next_ciphertext_file_name(
-            &self.dir,
+            &*self.storage,
             &state.index.entries,
             &metadata.vault_id,
             &content_sha256_hex,
@@ -307,24 +359,26 @@ impl RemoteCacheStore {
         next.entries.retain(|old| old.vault_id != entry.vault_id);
         next.entries.push(entry.clone());
         let index_data = Self::encode_index(&next)?;
-        let new_path = self.dir.join(&entry.file_name);
-        write_ciphertext(&new_path, bytes).map_err(|_| RemoteError::Storage)?;
+        let new_key = cache_key(&entry.file_name);
+        self.storage
+            .write_new_private(&new_key, bytes)
+            .map_err(|_| RemoteError::Storage)?;
         match self.write_index_data(&index_data) {
             Ok(()) => {
                 *state = CacheState::new(next, true);
                 if let Some(old_name) = old_file_name
                     && old_name != entry.file_name
                 {
-                    let _ = delete_ciphertexts(&self.dir, &[old_name]);
+                    let _ = delete_ciphertexts(&*self.storage, &[old_name]);
                 }
                 Ok(())
             }
             Err(CacheIndexWriteError::NotPublished) => {
-                let _ = fs::remove_file(&new_path);
+                let _ = self.storage.remove_file(&new_key);
                 Err(RemoteError::Storage)
             }
             Err(CacheIndexWriteError::PublishedUnsynced) => {
-                // The renamed index on disk already points to `new_path`; keep both ciphertext
+                // The renamed index on disk already points to `new_key`; keep both ciphertext
                 // files and sync in-memory state while reporting durability failure.
                 *state = CacheState::new(next, true);
                 Err(RemoteError::Storage)
@@ -333,12 +387,15 @@ impl RemoteCacheStore {
     }
 
     pub fn read_verified(&self, vault_id: &str, source: &VaultSource) -> Option<CachedCiphertext> {
-        check_dir(&self.dir).ok()?;
+        self.storage.check_private_dir(CACHE_DIR).ok()?;
         let connection_id = source.connection_id()?;
         let fingerprint = source_fingerprint(source).ok()?;
         let state = self.state.lock().ok()?;
         let entry = state.entry(vault_id, &fingerprint, connection_id)?;
-        let bytes = read_regular(&self.dir.join(&entry.file_name), MAX_CIPHERTEXT_BYTES).ok()?;
+        let bytes = self
+            .storage
+            .read_private(&cache_key(&entry.file_name), MAX_CIPHERTEXT_BYTES)
+            .ok()??;
         if bytes.len() as u64 != entry.byte_len || sha256_hex(&bytes) != entry.sha256_hex {
             return None;
         }
@@ -355,15 +412,17 @@ impl RemoteCacheStore {
         vault_id: &str,
         source: &VaultSource,
     ) -> Option<CachedVersionMeta> {
-        check_dir(&self.dir).ok()?;
+        self.storage.check_private_dir(CACHE_DIR).ok()?;
         let connection_id = source.connection_id()?;
         let fingerprint = source_fingerprint(source).ok()?;
         let state = self.state.lock().ok()?;
         let entry = state.entry(vault_id, &fingerprint, connection_id)?;
         let remote_version = entry.remote_version.as_ref()?.clone();
-        let metadata =
-            regular_metadata(&self.dir.join(&entry.file_name), MAX_CIPHERTEXT_BYTES).ok()?;
-        (metadata.len() == entry.byte_len).then_some(CachedVersionMeta {
+        let len = self
+            .storage
+            .private_file_len(&cache_key(&entry.file_name), MAX_CIPHERTEXT_BYTES)
+            .ok()??;
+        (len == entry.byte_len).then_some(CachedVersionMeta {
             remote_version,
             byte_len: entry.byte_len,
         })
@@ -371,7 +430,7 @@ impl RemoteCacheStore {
 
     /// Check availability without loading ciphertext or computing its hash.
     pub fn has_valid_entry(&self, vault_id: &str, source: &VaultSource) -> bool {
-        if check_dir(&self.dir).is_err() {
+        if self.storage.check_private_dir(CACHE_DIR).is_err() {
             return false;
         }
         let Some(connection_id) = source.connection_id() else {
@@ -386,9 +445,11 @@ impl RemoteCacheStore {
         let Some(entry) = state.entry(vault_id, &fingerprint, connection_id) else {
             return false;
         };
-        regular_metadata(&self.dir.join(&entry.file_name), MAX_CIPHERTEXT_BYTES)
+        self.storage
+            .private_file_len(&cache_key(&entry.file_name), MAX_CIPHERTEXT_BYTES)
             .ok()
-            .is_some_and(|metadata| metadata.len() == entry.byte_len)
+            .flatten()
+            .is_some_and(|len| len == entry.byte_len)
     }
 
     fn commit_removal(
@@ -400,7 +461,7 @@ impl RemoteCacheStore {
         match self.write_index(&next) {
             Ok(()) => {
                 *state = CacheState::new(next, true);
-                delete_ciphertexts(&self.dir, &removed)
+                delete_ciphertexts(&*self.storage, &removed)
             }
             Err(CacheIndexWriteError::NotPublished) => Err(RemoteError::Storage),
             Err(CacheIndexWriteError::PublishedUnsynced) => {

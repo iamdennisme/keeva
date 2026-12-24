@@ -58,29 +58,10 @@ impl PasskeyCreateOperation {
     }
 
     pub(super) fn apply(&self, database: &mut Database) -> Result<(), WriteError> {
-        let extra_bytes = self.record.private_key_pem.len()
-            + self.record.credential_id_b64.len()
-            + self.record.rp_id.len()
-            + self.record.user_handle_b64.len()
-            + self.record.username.len()
-            + self
-                .record
-                .user_display_name
-                .as_ref()
-                .map_or(0, String::len);
         match &self.target {
             PasskeySaveTarget::Existing { entry_id } => {
-                let entry = database.entry(*entry_id).ok_or(WriteError::Edit)?;
-                let growth = entry
-                    .field_edit_allocation_charge(extra_bytes, 6)
-                    .ok_or(WriteError::ResourceLimit)?;
-                if database
-                    .heap_allocation_charge()
-                    .and_then(|bytes| bytes.checked_add(growth))
-                    .is_none_or(|bytes| bytes > crate::kdbx::MAX_PARSE_BYTES)
-                {
-                    return Err(WriteError::ResourceLimit);
-                }
+                crate::kdbx::check_database_limits(database)
+                    .map_err(|_| WriteError::ResourceLimit)?;
                 let limits = HistoryLimits::read(database)?;
                 let mut entry = database.entry_mut(*entry_id).ok_or(WriteError::Edit)?;
                 let history = entry.history.take();
@@ -89,7 +70,8 @@ impl PasskeyCreateOperation {
                 entry.history.get_or_insert_default().append_entry(previous);
                 write_record(&mut entry, &self.record);
                 entry.times.last_modification = Some(Times::now());
-                limits.trim(database, *entry_id)
+                limits.trim(database, *entry_id)?;
+                crate::kdbx::check_database_limits(database).map_err(|_| WriteError::ResourceLimit)
             }
             PasskeySaveTarget::NewLogin {
                 entry_id,
@@ -279,7 +261,7 @@ mod tests {
         let (bytes, _, _) = fixture_with_passkey("example.com");
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -353,7 +335,7 @@ mod tests {
         let (bytes, entry_id, old_pem) = fixture_with_passkey("example.com");
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -478,7 +460,7 @@ mod tests {
         let (bytes, _, _) = fixture_with_passkey("example.com");
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -544,7 +526,7 @@ mod tests {
         let (bytes, _, _) = fixture_with_passkey("example.com");
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),
@@ -611,7 +593,7 @@ mod tests {
         let (bytes, _, _) = fixture_with_passkey("example.com");
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         crate::session::tests::unlock_fixture(
             &core,
             dir.path(),

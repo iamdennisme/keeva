@@ -46,7 +46,8 @@ class DropboxAppKeyDialog extends StatefulWidget {
 
 class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
   late SettingsProjectionView _settings;
-  late final StreamSubscription<void> _changes;
+  late final StreamSubscription<void> _settingsChanges;
+  late final StreamSubscription<void> _accessChanges;
   late final AppLifecycleListener _lifecycle;
   final _appKey = TextEditingController();
   final _appKeyFocus = FocusNode();
@@ -64,7 +65,8 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     super.initState();
     _settings = settingsProjection();
     _appKey.text = _settings.customDropboxAppKey ?? '';
-    _changes = widget.host.changes.listen((_) => _refresh());
+    _settingsChanges = widget.host.settingsChanges.listen((_) => _refresh());
+    _accessChanges = widget.host.accessChanges.listen((_) => _refresh());
     _lifecycle = AppLifecycleListener(onShow: _refresh, onResume: _refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
@@ -79,7 +81,8 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
   void dispose() {
     _appKey.dispose();
     _appKeyFocus.dispose();
-    _changes.cancel();
+    _settingsChanges.cancel();
+    _accessChanges.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -141,8 +144,6 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       );
       if (!mounted) return;
       await widget.host.run(reply);
-      if (!mounted) return;
-      await widget.host.notifyChanged();
       if (!mounted) return;
       final next = settingsProjection();
       KStatusToast.show(

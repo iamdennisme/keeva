@@ -208,12 +208,6 @@ impl Platform for FakePlatform {
     fn hide_window(&self) {
         self.inner.hide_window();
     }
-    fn open_settings_window(&self, section: Option<&str>) {
-        self.inner.open_settings_window(section);
-    }
-    fn close_secondary_windows(&self) {
-        self.inner.close_secondary_windows();
-    }
     fn request_application_termination(&self) {
         self.inner.request_application_termination();
     }

@@ -63,8 +63,7 @@ class _SpyHost extends EffectHost {
     };
   });
 
-  @override
-  Stream<void> get changes => Stream<void>.multi((sink) {
+  Stream<void> _trackedChanges() => Stream<void>.multi((sink) {
     changeListens++;
     final sub = syncChanges.stream.listen(
       sink.add,
@@ -76,6 +75,12 @@ class _SpyHost extends EffectHost {
       return sub.cancel();
     };
   });
+
+  @override
+  Stream<void> get accessChanges => _trackedChanges();
+
+  @override
+  Stream<void> get workspaceChanges => _trackedChanges();
 
   @override
   void dispose() {
@@ -107,6 +112,7 @@ class _Phase0MockApi implements RustLibApi {
   static final emptyReply = CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: const [],
   );
 
@@ -123,8 +129,8 @@ class _Phase0MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) {
-    activities.add(nowMs);
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) {
+    if (nowMs != null) activities.add(nowMs);
     return emptyReply;
   }
 
@@ -356,7 +362,7 @@ void main() {
 
         var phase = 0;
         mockApi.onRequestClose = (requestId, scope, unsubmitted) {
-          expect(scope, CloseScopeView.secondaryWindow);
+          expect(scope, CloseScopeView.window);
           if (phase == 0) {
             phase = 1;
             // Simulate save settling immediately before WaitForSave branch even begins awaiting.
@@ -365,6 +371,7 @@ void main() {
                 CommandResultView(
                   stateSeq: BigInt.zero,
                   changed: false,
+                  domains: const [],
                   events: [EventView.closeSaveSettled(requestId: requestId)],
                 ),
               );
@@ -378,15 +385,15 @@ void main() {
           host,
           navigator,
           'sec-req-1',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
         await t.pumpAndSettle();
         expect(approved, isTrue);
         expect(mockApi.closeRequests, [
-          ('sec-req-1', CloseScopeView.secondaryWindow, false),
-          ('sec-req-1', CloseScopeView.secondaryWindow, false),
+          ('sec-req-1', CloseScopeView.window, false),
+          ('sec-req-1', CloseScopeView.window, false),
         ]);
       },
     );
@@ -436,6 +443,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.closeSaveSettled(requestId: 'other-req')],
           ),
         );
@@ -449,6 +457,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.closeSaveSettled(requestId: 'req-match')],
           ),
         );
@@ -466,7 +475,7 @@ void main() {
         addTearDown(updatesB.close);
         final hostB = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => updatesB.stream,
           takeUiBootstrapFn: (_) => UiBootstrapView(
@@ -495,7 +504,7 @@ void main() {
           hostB,
           navB,
           'sec-cross-ok',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -510,6 +519,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.one,
             changed: true,
+            domains: UiDomainView.values,
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-ok'),
             ],
@@ -525,7 +535,7 @@ void main() {
           hostB,
           navB,
           'sec-cross-fail',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -537,6 +547,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.two,
             changed: true,
+            domains: UiDomainView.values,
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-fail'),
             ],
@@ -563,12 +574,13 @@ void main() {
 
         final hostB = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerBController.stream.map(
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -603,7 +615,7 @@ void main() {
           hostB,
           navB,
           'sec-unrelated',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         ).then((v) => approved = v);
@@ -638,7 +650,7 @@ void main() {
           hostB,
           navB,
           'sec-lost-wake',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -653,7 +665,7 @@ void main() {
           hostB,
           navB,
           'sec-cancel',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -700,7 +712,7 @@ void main() {
           calls++;
           if (calls == 1) {
             sawPreSubscribed =
-                spyHost.eventListens == 1 && spyHost.changeListens == 1;
+                spyHost.eventListens == 1 && spyHost.changeListens == 2;
             // Synchronous wake between requestClose and WaitForSave check.
             spyHost.syncChanges.add(null);
             return const CloseReplyView.waitForSave();
@@ -712,7 +724,7 @@ void main() {
           spyHost,
           nav,
           'sec-sync-lost',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -723,8 +735,8 @@ void main() {
         expect(calls, 2);
         expect(spyHost.eventListens, 1);
         expect(spyHost.eventCancels, 1);
-        expect(spyHost.changeListens, 1);
-        expect(spyHost.changeCancels, 1);
+        expect(spyHost.changeListens, 2);
+        expect(spyHost.changeCancels, 2);
       },
     );
 
@@ -735,12 +747,13 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -781,7 +794,7 @@ void main() {
           host,
           nav,
           'sec-busy-wait',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => allowRequest,
           hasUnsubmittedInput: () => false,
         );
@@ -804,7 +817,7 @@ void main() {
     );
 
     testWidgets(
-      'handleCloseRequestWithNavigator drives SecondaryWindow confirmation and Allow using direct NavigatorState',
+      'handleCloseRequestWithNavigator drives route confirmation and Allow using direct NavigatorState',
       (t) async {
         messenger.setMockStreamHandler(
           eventChannel,
@@ -840,21 +853,21 @@ void main() {
           host,
           capturedNav,
           'settings-route-1',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => true,
         );
         await t.pumpAndSettle();
 
         expect(find.byKey(const Key('close-confirmation')), findsOneWidget);
-        expect(find.text('放弃修改并关闭？'), findsOneWidget);
+        expect(find.text('放弃修改并关闭窗口？'), findsOneWidget);
         expect(find.text('放弃并关闭'), findsOneWidget);
         await t.tap(find.text('放弃并关闭'));
         await t.pumpAndSettle();
 
         expect(await pending, isTrue);
         expect(mockApi.closeRequests, [
-          ('settings-route-1', CloseScopeView.secondaryWindow, true),
+          ('settings-route-1', CloseScopeView.window, true),
         ]);
         expect(mockApi.closeDecisions, [
           ('settings-route-1', CloseDecisionView.discard),
@@ -869,12 +882,13 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),
@@ -894,7 +908,7 @@ void main() {
           host,
           null,
           'nav-null',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -930,7 +944,7 @@ void main() {
           host,
           routeNav,
           'nav-unmount',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -954,12 +968,13 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: UiDomainView.values,
               events: const [],
             ),
           ),

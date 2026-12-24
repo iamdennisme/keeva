@@ -18,6 +18,7 @@ pub struct WebPasskeyCreateView {
     pub rp_id: String,
     pub rp_name: String,
     pub origin_label: String,
+    pub origin_verified_by_browser: bool,
     pub username: String,
     pub user_display_name: Option<String>,
     pub prefill_title: String,
@@ -33,6 +34,10 @@ impl std::fmt::Debug for WebPasskeyCreateView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WebPasskeyCreateView")
             .field("phase", &self.phase)
+            .field(
+                "origin_verified_by_browser",
+                &self.origin_verified_by_browser,
+            )
             .field("candidate_count", &self.candidates.len())
             .field("can_save", &self.can_save)
             .field("block_reason", &self.block_reason)

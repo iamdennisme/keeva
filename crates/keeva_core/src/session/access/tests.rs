@@ -27,9 +27,9 @@ fn remote_vault(id: &str, source: VaultSource, reason: Option<UnavailableReason>
 
 #[test]
 fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let local = remote_vault(
         "local-1",
@@ -245,9 +245,9 @@ fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
             None,
         )
     };
-    let dir2 = tempfile::tempdir().unwrap();
+    let _dir2 = tempfile::tempdir().unwrap();
     let core2 = Core::new();
-    core2.start(dir2.path().to_owned());
+    core2.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     core2
         .recent()
         .unwrap()

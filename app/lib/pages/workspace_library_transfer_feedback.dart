@@ -138,11 +138,6 @@ commitVaultImport({required EffectHost host, required String session}) async {
     );
   }
   final issue = saveIssue(events);
-  if (issue == DraftSaveIssueView.readbackUnavailable ||
-      issue == DraftSaveIssueView.externalModification ||
-      issue == DraftSaveIssueView.outcomeUncertain) {
-    await host.notifyChanged();
-  }
   return (
     saved: false,
     successToast: null,

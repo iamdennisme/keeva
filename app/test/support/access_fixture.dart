@@ -21,21 +21,25 @@ import 'workspace_fixture.dart';
 final unchanged = CommandResultView(
   stateSeq: BigInt.zero,
   changed: false,
+  domains: const [],
   events: const [],
 );
 final changed = CommandResultView(
   stateSeq: BigInt.zero,
   changed: true,
+  domains: UiDomainView.values,
   events: const [],
 );
 
 CommandResultView commandResult({
   bool changed = false,
+  List<UiDomainView> domains = const [],
   List<EventView> events = const [],
   BigInt? stateSeq,
 }) => CommandResultView(
   stateSeq: stateSeq ?? BigInt.zero,
   changed: changed,
+  domains: domains,
   events: events,
 );
 
@@ -74,7 +78,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }) async => unchanged;
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       const DiagnosticStatusView(
         enabled: false,
         hasLogs: false,
@@ -93,7 +97,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   Future<void> crateApiDiagnosticsClearDiagnosticLogs() async {}
 
   @override
-  CommandResultView crateApiDiagnosticsExportDiagnosticLogs() => unchanged;
+  Future<CommandResultView> crateApiDiagnosticsExportDiagnosticLogs() async =>
+      unchanged;
 
   @override
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
@@ -108,6 +113,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   CommandResultView Function(WebTotpBindConfirmInput)? webTotpConfirm;
   CommandResultView Function(String session, String bindId)?
   webTotpReadbackRetry;
+  bool? canSaveWebTotpBindOverride;
+  bool Function(WebTotpBindConfirmInput input)? onCanSaveWebTotpBind;
 
   void resetWebTotp() {
     webTotpBind = null;
@@ -117,6 +124,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     webTotpReadbackRetries.clear();
     webTotpConfirm = null;
     webTotpReadbackRetry = null;
+    canSaveWebTotpBindOverride = null;
+    onCanSaveWebTotpBind = null;
   }
 
   @override
@@ -125,43 +134,15 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   @override
   bool crateApiAutofillAutofillCanSaveWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
-    final view = webTotpBind;
-    if (view == null ||
-        view.bindId != input.bindId ||
-        view.phase is! WebTotpBindPhaseView_PendingConfirm ||
-        !view.canSave) {
-      return false;
-    }
-    if (view.validUntilMs case final until?
-        when until.toInt() <= DateTime.now().millisecondsSinceEpoch) {
-      return false;
-    }
-    switch (input.target) {
-      case WebTotpBindTargetInput_Existing(:final entryId):
-        final entry = view.entries
-            .where((e) => e.entryId == entryId)
-            .firstOrNull;
-        if (entry == null) return false;
-        if ((view.crossSiteIframe || entry.requiresCrossSiteConfirm) &&
-            !input.crossSiteConfirmed) {
-          return false;
-        }
-        if (entry.requiresOverwriteConfirm && !input.overwriteConfirmed) {
-          return false;
-        }
-        return true;
-      case WebTotpBindTargetInput_NewLogin(:final title, :final url):
-        if (title.trim().isEmpty || url.trim().isEmpty) return false;
-        if (view.crossSiteIframe && !input.crossSiteConfirmed) return false;
-        return true;
-    }
-  }
+  }) =>
+      onCanSaveWebTotpBind?.call(input) ??
+      canSaveWebTotpBindOverride ??
+      (webTotpBind?.canSave ?? false);
 
   @override
-  CommandResultView crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
-  }) {
+  }) async {
     webTotpConfirmations.add(input);
     return webTotpConfirm?.call(input) ?? changed;
   }
@@ -183,20 +164,12 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
-  }) {
+  }) async {
     webTotpReadbackRetries.add((session: session, bindId: bindId));
     return webTotpReadbackRetry?.call(session, bindId) ?? changed;
-  }
-
-  int appearanceSyncs = 0;
-
-  @override
-  CommandResultView crateApiAutofillAutofillSyncAppearance() {
-    appearanceSyncs++;
-    return unchanged;
   }
 
   // Tests supply the Rust projection and resolution independently. Keep all
@@ -258,7 +231,6 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   bool hang = false;
   bool quick = false;
   bool paused = false;
-  int reschedules = 0;
   OpenErrorView? unlockError = OpenErrorView.wrongPassword;
   ColorStyleView settingsStyle = ColorStyleView.ocean;
   AppearanceModeView settingsMode = AppearanceModeView.system;
@@ -455,9 +427,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   @override
   Future<CommandResultView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
-    accessTimes.add(nowMs);
+    if (nowMs != null) accessTimes.add(nowMs);
     // Record the target and kind only. An assertion failure must not print credentials.
     intents.add(AccessIntent(kind: intent.kind, id: intent.id));
     switch (intent.kind) {
@@ -488,10 +460,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiAccessFileDropped({
+  Future<CommandResultView> crateApiAccessFileDropped({
     required String handle,
     DropContextView? context,
-  }) {
+  }) async {
     drops.add(handle);
     return unchanged;
   }
@@ -500,7 +472,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     quick = enabled;
     return changed;
@@ -603,23 +575,21 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
 
   @override
-  CommandResultView crateApiVaultRescheduleSettingsTimers() {
-    reschedules++;
-    return unchanged;
-  }
-
-  @override
-  CommandResultView crateApiSessionLock() {
+  Future<CommandResultView> crateApiSessionLock() async {
     phase = AccessPhase.locked;
     return commandResult(
       changed: true,
+      domains: const [
+        UiDomainView.access,
+        UiDomainView.workspace,
+        UiDomainView.autofill,
+      ],
       events: const [EventView.locked(reason: LockReasonView.manual)],
     );
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) =>
-      unchanged;
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) => unchanged;
 
   final activeCloseRequests = <String>{};
 
@@ -666,7 +636,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   );
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {}
@@ -675,9 +645,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => saveBlock;
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
-  }) {
+  }) async {
     reloaded.add(session);
     saveBlock = null;
     return crateApiSessionLock();
@@ -724,7 +694,11 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     if (remoteCreateReply != null) {
       return await remoteCreateReply!(trimmedName, normalizedDestination);
     }
-    return commandResult(changed: true, events: const [EventView.created()]);
+    return commandResult(
+      changed: true,
+      domains: const [UiDomainView.access],
+      events: const [EventView.created()],
+    );
   }
 
   SystemAutofillQueryResultView Function(SystemAutofillQueryView query)?
@@ -805,10 +779,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  SystemAutofillQueryResultView crateApiAutofillSystemAutofillQuery({
+  Future<SystemAutofillQueryResultView> crateApiAutofillSystemAutofillQuery({
     required SystemAutofillQueryView query,
-    required BigInt nowMs,
-  }) {
+    BigInt? nowMs,
+  }) async {
     systemAutofillQueries.add(query);
     if (onSystemAutofillQuery case final cb?) return cb(query);
     return const SystemAutofillQueryResultView.locked(hasTargetVault: false);

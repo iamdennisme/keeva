@@ -349,10 +349,10 @@ fn bank_card_and_server_keys_survive_keepassxc_edits() {
             Template::BankCard,
             &[
                 Field::plain("Keeva.Type", "bankCard"),
-                Field::plain("持卡人", "合成持卡人"),
-                Field::protected("卡号", "0000000000000000"),
-                Field::plain("有效期", "01/30"),
-                Field::protected("安全码", "000"),
+                Field::plain("Cardholder", "合成持卡人"),
+                Field::protected("CardNumber", "0000000000000000"),
+                Field::plain("ExpiryDate", "01/30"),
+                Field::protected("SecurityCode", "000"),
             ],
         ),
         (
@@ -360,9 +360,9 @@ fn bank_card_and_server_keys_survive_keepassxc_edits() {
             Template::Server,
             &[
                 Field::plain("Keeva.Type", "server"),
-                Field::plain("主机", "synthetic.invalid"),
-                Field::plain("端口", "8022"),
-                Field::protected("私钥", "synthetic test material"),
+                Field::plain("Host", "synthetic.invalid"),
+                Field::plain("Port", "8022"),
+                Field::protected("PrivateKey", "synthetic test material"),
             ],
         ),
     ];
@@ -410,6 +410,67 @@ fn bank_card_and_server_keys_survive_keepassxc_edits() {
                 "template field differs"
             );
         }
+    }
+}
+
+#[test]
+fn legacy_chinese_fields_round_trip_as_custom_fields() {
+    let client = KeePassXc::require();
+    client.import_kdbx41(
+        VAULT,
+        "",
+        r#"<Entry>
+        <String><Key>Title</Key><Value>LegacyCard</Value></String>
+        <String><Key>Keeva.Type</Key><Value>bankCard</Value></String>
+        <String><Key>持卡人</Key><Value>合成持卡人</Value></String>
+        <String><Key>卡号</Key><Value ProtectInMemory="True">0000000000000000</Value></String>
+        <String><Key>有效期</Key><Value>01/30</Value></String>
+        <String><Key>安全码</Key><Value ProtectInMemory="True">000</Value></String>
+        </Entry>"#,
+    );
+    let legacy: [Field; 5] = [
+        Field::plain("Keeva.Type", "bankCard"),
+        Field::plain("持卡人", "合成持卡人"),
+        Field::protected("卡号", "0000000000000000"),
+        Field::plain("有效期", "01/30"),
+        Field::protected("安全码", "000"),
+    ];
+    let mut host = TempVaultHost::new(&client);
+    let session = host.open(VAULT);
+    let id = entry_id(&host, &session, "LegacyCard", Some(Template::BankCard));
+    let edit = host.edit(&session, &id);
+    let edit = host.set_field(&edit.revision, fields::NOTES, "edited by Keeva");
+    host.save(&edit.revision);
+    host.lock();
+
+    let saved = client.read_vault(VAULT);
+    check_custom_fields(&client, &saved, "LegacyCard", &legacy);
+    client.edit(VAULT, "LegacyCard", &["--notes", "external edit"], None);
+
+    let session = host.open(VAULT);
+    let reopened = client.read_vault(VAULT);
+    check_custom_fields(&client, &reopened, "LegacyCard", &legacy);
+    let id = entry_id(&host, &session, "LegacyCard", Some(Template::BankCard));
+    let detail = host
+        .core
+        .workspace_entry(&session, &id)
+        .expect("read legacy card");
+    assert!(
+        detail.notes.as_deref() == Some("external edit"),
+        "external notes missing"
+    );
+    for field in &legacy[1..] {
+        assert!(
+            detail
+                .fields
+                .iter()
+                .any(|view| view.key == field.key && view.protected == field.protected),
+            "legacy custom field protection differs"
+        );
+        assert!(
+            host.field(&session, &id, field.key).as_str() == field.value,
+            "legacy custom field differs"
+        );
     }
 }
 

@@ -1,13 +1,10 @@
 import 'package:keeva/src/rust/api/remote.dart';
 
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:flutter/services.dart'
-    show EventChannel, FontLoader, MethodChannel;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart' show EventChannel, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/main.dart' show KeevaApp;
+import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -16,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../test/support/credentials_fixture.dart';
 import '../test/support/workspace_harness.dart';
+import 'shot_fonts.dart';
 
 const settingsWindowSize = Size(KWindow.settingsWidth, KWindow.settingsHeight);
 const minimumSettingsWindowSize = Size(
@@ -25,14 +23,7 @@ const minimumSettingsWindowSize = Size(
 
 // Flutter's headless macOS text theme requests this family. Load PingFang
 // under the same name so the production theme can render Chinese in screenshots.
-Future<void>? _font;
-Future<void> _loadWindowFont() async {
-  final bytes = await File(const String.fromEnvironment('FONT_HAN'))
-      .readAsBytes();
-  await (FontLoader(
-    '.AppleSystemUIFont',
-  )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-}
+Future<void> _loadWindowFont() => loadAppleSystemWindowFont();
 
 Future<GlobalKey> mountSettingsShot(
   WidgetTester tester,
@@ -69,14 +60,14 @@ Future<GlobalKey> mountSettingsShot(
     ..settingsPack = pack
     ..quick = biometricAvailable
     ..biometric = biometricAvailable
-        ? (mobile ? BiometricMethod.faceId : BiometricMethod.touchId)
+        ? (mobile ? BiometricMethod.fingerprint : BiometricMethod.touchId)
         : null;
   if (mobile) {
     final boundary = await mountWorkspace(
       tester,
       api,
       size: size,
-      inputPlatform: TargetPlatform.iOS,
+      inputPlatform: TargetPlatform.android,
       textScale: textScale,
       theme: keevaTheme(
         brightness: brightness,
@@ -95,7 +86,7 @@ Future<GlobalKey> mountSettingsShot(
     return boundary;
   }
 
-  await tester.runAsync(() => _font ??= _loadWindowFont());
+  await tester.runAsync(_loadWindowFont);
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = size;
@@ -122,6 +113,21 @@ Future<GlobalKey> mountSettingsShot(
   final host = EffectHost(platform, observeFileDrops: false);
   addTearDown(host.dispose);
   final boundary = GlobalKey();
+  final platformKind = defaultTargetPlatform == TargetPlatform.android
+      ? defaultTargetPlatform
+      : TargetPlatform.macOS;
+  final font = platformFontFamily(platformKind);
+  final fontFallback = platformFontFallback(platformKind);
+  final theme = keevaTheme(
+    brightness: brightness,
+    highContrast: highContrast,
+    style: style,
+    surfaceMaterial: KSurfaceMaterial.values.byName(material.name),
+    iconPack: KIconPack.values.byName(pack.name),
+    fontFamily: font,
+    fontFamilyFallback: fontFallback,
+    platform: platformKind,
+  );
   await tester.pumpWidget(
     RepaintBoundary(
       key: boundary,
@@ -130,7 +136,11 @@ Future<GlobalKey> mountSettingsShot(
           highContrast: highContrast,
           textScaler: TextScaler.linear(textScale),
         ),
-        child: KeevaApp.settings(host: host, platform: platform),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          home: AppSettingsPage(host: host, platform: platform),
+        ),
       ),
     ),
   );

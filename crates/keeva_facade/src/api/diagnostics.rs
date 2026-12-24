@@ -87,16 +87,16 @@ impl From<DiagnosticStatus> for DiagnosticStatusView {
     }
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn diagnostic_status() -> DiagnosticStatusView {
     core().diagnostic_status().into()
 }
 
 pub fn set_diagnostic_logging_enabled(enabled: bool) -> bool {
-    core().set_diagnostic_logging_enabled(enabled)
+    let ok = core().set_diagnostic_logging_enabled(enabled);
+    super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Diagnostics);
+    ok
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn export_diagnostic_logs() -> Result<CommandResultView, DiagnosticExportErrorView> {
     core()
         .export_diagnostic_logs()
@@ -105,7 +105,9 @@ pub fn export_diagnostic_logs() -> Result<CommandResultView, DiagnosticExportErr
 }
 
 pub fn clear_diagnostic_logs() -> Result<(), DiagnosticClearErrorView> {
-    core().clear_diagnostic_logs().map_err(Into::into)
+    let res = core().clear_diagnostic_logs().map_err(Into::into);
+    super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Diagnostics);
+    res
 }
 
 #[cfg(test)]
@@ -117,7 +119,9 @@ mod tests {
     fn status_toggle_export_and_clear_views_map_core_types() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         let initial: DiagnosticStatusView = core.diagnostic_status().into();
         assert!(!initial.enabled);
@@ -195,7 +199,9 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(std::sync::Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
         assert!(core.set_diagnostic_logging_enabled(true));
 
         let log_path = dir

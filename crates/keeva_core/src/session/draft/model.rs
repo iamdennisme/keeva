@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::{Error, attachments::Attachment, digest};
+use super::{Error, attachments::Attachment};
 use crate::{
     session::totp,
     template::{STANDARD_LABELS, STANDARD_NAMES},
@@ -277,26 +277,6 @@ impl Form {
             .iter()
             .find(|field| field.name.as_str() == fields::TITLE)
             .is_none_or(|field| field.value.trim().is_empty())
-    }
-
-    pub(super) fn fingerprint(
-        &self,
-        totp: &TotpEdit,
-        passkey: &PasskeyEdit,
-    ) -> Result<[u8; 32], Error> {
-        digest(&(
-            self.template,
-            self.group,
-            &self.fields,
-            &self.tags,
-            &self.saved_totp,
-            self.has_totp,
-            &self.saved_passkey,
-            &self.passkey,
-            &self.attachments,
-            totp,
-            passkey,
-        ))
     }
 
     pub(super) fn available_standard_fields(&self) -> Vec<StandardField> {

@@ -529,3 +529,54 @@ fn create_vault_path_normalizes_folder_and_rejects_unsafe_names() {
         );
     }
 }
+
+#[test]
+fn dropbox_api_arg_header_escapes_non_ascii_and_del_for_http_header_values() {
+    fn is_http_header_value_ascii(value: &str) -> bool {
+        value.is_ascii() && value.bytes().all(|b| (0x20..=0x7e).contains(&b))
+    }
+
+    let unicode_path = "/工作/保险库.kdbx";
+    let create_req = upload_create_request(
+        &connection(),
+        &secret(),
+        unicode_path,
+        Zeroizing::new(vec![1, 2, 3]),
+    )
+    .unwrap();
+    let create_arg = header(&create_req, "Dropbox-API-Arg").unwrap();
+    assert!(is_http_header_value_ascii(create_arg));
+    assert!(create_arg.contains("\\u"));
+    let parsed_create: serde_json::Value = serde_json::from_str(create_arg).unwrap();
+    assert_eq!(parsed_create["path"], unicode_path);
+
+    let unicode_source = VaultSource::Dropbox {
+        connection_id: "synthetic-dropbox".into(),
+        file_id: "id:synthetic-file".into(),
+        path_display: unicode_path.into(),
+    };
+    let upload_req = upload_request(
+        &connection(),
+        &secret(),
+        &unicode_source,
+        &RemoteVersion("synthetic-rev".into()),
+        Zeroizing::new(vec![1, 2, 3]),
+    )
+    .unwrap();
+    let upload_arg = header(&upload_req, "Dropbox-API-Arg").unwrap();
+    assert!(is_http_header_value_ascii(upload_arg));
+    let parsed_upload: serde_json::Value = serde_json::from_str(upload_arg).unwrap();
+    assert_eq!(parsed_upload["path"], "id:synthetic-file");
+
+    let download_req = download_request(&connection(), &secret(), &unicode_source).unwrap();
+    let download_arg = header(&download_req, "Dropbox-API-Arg").unwrap();
+    assert!(is_http_header_value_ascii(download_arg));
+    let parsed_download: serde_json::Value = serde_json::from_str(download_arg).unwrap();
+    assert_eq!(parsed_download["path"], "id:synthetic-file");
+
+    let escaped =
+        dropbox_api_arg_header(&serde_json::json!({"path": "/工作/\u{7f}🔑.kdbx"})).unwrap();
+    assert!(is_http_header_value_ascii(&escaped));
+    let decoded: serde_json::Value = serde_json::from_str(&escaped).unwrap();
+    assert_eq!(decoded["path"], "/工作/\u{7f}🔑.kdbx");
+}

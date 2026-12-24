@@ -4,10 +4,15 @@
 
 mod effect;
 mod platform;
+mod storage;
 mod types;
 
 pub use effect::{Effect, EffectClass, Outcome};
 pub use platform::{Platform, drive_effects, execute_effect};
+pub use storage::{
+    AppStorage, AppStorageWriteError, LogSlotStamp, MemoryAppStorage, log_slot_keys,
+    validate_storage_key,
+};
 pub use types::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, FileError, FileIdentity,
     FileRead, FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind,
@@ -40,8 +45,6 @@ pub const CAPABILITIES: &[&str] = &[
     "setStatusItem",
     "activateWindow",
     "hideWindow",
-    "openSettingsWindow",
-    "closeSecondaryWindows",
     "requestApplicationTermination",
     "openURL",
     "openWebAuth",

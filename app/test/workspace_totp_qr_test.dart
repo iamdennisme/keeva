@@ -192,6 +192,7 @@ void main() {
   CommandResultView imageRead(BigInt token) => CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: const [],
   );
 
@@ -491,6 +492,7 @@ void main() {
     api.totpRequest = (_) => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.totpSetup(status: failure),
         EventView.totpSetup(status: failure),
@@ -852,6 +854,7 @@ void main() {
       api.totpRequest = (_) => CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [EventView.totpSetup(status: failure)],
       );
       final revision = ValueNotifier<String>('fixture-revision-0');

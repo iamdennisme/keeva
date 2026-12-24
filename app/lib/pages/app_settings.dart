@@ -1,14 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart'
-    show LogicalKeyboardKey, MissingPluginException, PlatformException;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
-import '../host/close_flow.dart';
 import '../host/effect_host.dart';
 import '../platform/android_fill_bridge.dart';
 import '../platform/platform_channel.dart';
-import '../src/rust/api/close.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -17,7 +14,6 @@ import 'app_settings_coordinator.dart';
 import 'app_settings_detail_pane.dart';
 import 'app_settings_navigation.dart';
 import 'app_settings_sections.dart';
-import 'native_menu.dart';
 import 'remote_settings.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_library_settings.dart';
@@ -26,16 +22,12 @@ class AppSettingsPage extends StatefulWidget {
   const AppSettingsPage({
     super.key,
     required this.host,
-    this.standaloneWindow = false,
-    this.windowArguments,
     this.initialArgument,
     this.platform = const PlatformChannel(),
     this.androidFillBridge = const AndroidFillBridge(),
   });
 
   final EffectHost host;
-  final bool standaloneWindow;
-  final Stream<String>? windowArguments;
   final String? initialArgument;
   final PlatformChannel platform;
   final AndroidFillBridge androidFillBridge;
@@ -45,11 +37,8 @@ class AppSettingsPage extends StatefulWidget {
 }
 
 class AppSettingsPageState extends State<AppSettingsPage> {
-  static int _closeSeq = 0;
-
   late final AppSettingsCoordinator _coordinator;
   late final AppLifecycleListener _lifecycle;
-  StreamSubscription<String>? _windowArguments;
   final _leaveGuard = SettingsRouteLeaveGuard();
   bool _libraryBusy = false,
       _applicationBusy = false,
@@ -59,15 +48,18 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   GlobalKey<LibrarySettingsDetailState> _libraryKey = GlobalKey();
   SettingsCategory _selected = SettingsCategory.appearance;
   bool? _wasCompact, _scheduledCompact;
+  ModalRoute<dynamic>? _route;
   final _focus = SettingsFocusNodes();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
 
   @override
   void initState() {
     super.initState();
-    _windowArguments = widget.windowArguments?.listen((argument) {
-      if (argument == 'vault-general') _openVaultGeneral();
-      if (argument == 'vault-transfer') _openVaultTransfer();
-    });
     _coordinator = AppSettingsCoordinator(
       host: widget.host,
       onSessionChanged: _onSessionChanged,
@@ -77,15 +69,26 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       onResume: _coordinator.refresh,
       onShow: _coordinator.refresh,
     );
-    final initialCategory = switch (widget.initialArgument) {
-      'vault-general' => SettingsCategory.general,
-      'vault-transfer' => SettingsCategory.transfer,
-      _ => null,
-    };
+    final initialCategory = _categoryForArgument(widget.initialArgument);
     if (initialCategory != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openVaultCategory(initialCategory);
       });
+    }
+  }
+
+  SettingsCategory? _categoryForArgument(String? argument) =>
+      switch (argument) {
+        'vault-general' => SettingsCategory.general,
+        'vault-transfer' => SettingsCategory.transfer,
+        _ => null,
+      };
+
+  void openArgument(String? argument) {
+    if (!mounted) return;
+    final category = _categoryForArgument(argument);
+    if (category != null) {
+      _openVaultCategory(category);
     }
   }
 
@@ -106,7 +109,6 @@ class AppSettingsPageState extends State<AppSettingsPage> {
 
   @override
   void dispose() {
-    _windowArguments?.cancel();
     _coordinator
       ..removeListener(_onCoordinatorChanged)
       ..dispose();
@@ -129,14 +131,20 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       _coordinator.isBusy || _libraryBusy || _applicationBusy;
 
   bool get _modal {
-    if (ModalRoute.of(context)?.isCurrent != true) return true;
+    if (_route?.isCurrent != true) return true;
     final focus = FocusManager.instance.primaryFocus?.context;
-    return focus != null && MenuController.maybeOf(focus)?.isOpen == true;
+    return focus != null &&
+        focus.mounted &&
+        MenuController.maybeOf(focus)?.isOpen == true;
   }
 
   bool get _composing =>
       hasUnsubmittedInput &&
       focusedEditField?.controller.value.composing.isCollapsed == false;
+
+  bool get isBusy => mounted && _settingsBusy;
+
+  bool get isModal => mounted && _modal;
 
   bool get canRequestClose =>
       mounted && !_settingsBusy && !_modal && !_composing;
@@ -153,17 +161,6 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       _toast('请先打开并解锁密码库');
     }
   }
-
-  void _openVaultGeneral() => _openVaultCategory(SettingsCategory.general);
-
-  void _openVaultTransfer() => _openVaultCategory(SettingsCategory.transfer);
-
-  Future<void> _onMenuAction(String action) => switch (action) {
-    'vaultSettings' => Future<void>.sync(_openVaultGeneral),
-    'importVault' || 'exportVault' => Future<void>.sync(_openVaultTransfer),
-    'closeWindow' => _closeWindow(),
-    _ => Future<void>.value(),
-  };
 
   void _setLibraryBlurSuppressed(bool suppressed) =>
       _libraryKey.currentState?.setBlurCommitSuppressed(suppressed);
@@ -193,6 +190,8 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     }
   }
 
+  Future<void> leaveRoute() => _leaveRoute();
+
   Future<void> _leaveRoute() async {
     if (_leaveGuard.isLeaving) return;
     final nav = Navigator.of(context);
@@ -200,34 +199,30 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       routeCanPop: nav.canPop(),
       canRequestClose: () => canRequestClose,
       requestClose: () => runCloseRequest(() async {
-        final approved = await handleCloseRequestWithNavigator(
-          widget.host,
-          nav,
-          'settings-route-${++_closeSeq}',
-          CloseScopeView.secondaryWindow,
-          canRequestClose: () => canRequestClose,
-          hasUnsubmittedInput: () => hasUnsubmittedInput,
-        );
+        var approved = true;
+        if (hasUnsubmittedInput) {
+          final confirmed = await nav.push(
+            confirmationRoute<bool>(
+              context,
+              cancelled: false,
+              builder: (choose) => KConfirmation(
+                key: const Key('settings-leave-confirmation'),
+                title: '放弃修改并关闭？',
+                detail: '当前无法保存，未保存的修改将丢失',
+                cancel: '继续编辑',
+                onCancel: () => choose(false),
+                action: '放弃并关闭',
+                onAction: () => choose(true),
+                danger: true,
+              ),
+            ),
+          );
+          approved = confirmed == true;
+        }
         if (approved && mounted && nav.canPop()) nav.pop();
         return approved;
       }),
     );
-  }
-
-  Future<void> _closeWindow() async {
-    if (!canRequestClose) return;
-    await runCloseRequest(() async {
-      try {
-        await widget.platform.closeWindow();
-      } on MissingPluginException {
-        _toast('当前系统暂不支持关闭设置窗口，请使用窗口标题栏的关闭按钮');
-        return false;
-      } on PlatformException {
-        _toast('无法关闭设置窗口，请使用窗口标题栏的关闭按钮');
-        return false;
-      }
-      return false;
-    });
   }
 
   void _focusAfterLayout(FocusNode target) =>
@@ -290,7 +285,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final snapshot = _coordinator.snapshot;
-    final page = KWindowChrome.systemOverlay(
+    return KWindowChrome.systemOverlay(
       brightness: Theme.of(context).brightness,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -302,19 +297,6 @@ class AppSettingsPageState extends State<AppSettingsPage> {
           ),
         ),
       ),
-    );
-    if (!widget.standaloneWindow) return page;
-    return NativeMenuHost(
-      host: widget.host,
-      platform: widget.platform,
-      contextForMenu: () => NativeMenuContext(
-        window: 'settings',
-        modal: _modal,
-        busy: _settingsBusy,
-        session: snapshot.session,
-      ),
-      onAction: _onMenuAction,
-      child: page,
     );
   }
 
@@ -349,17 +331,11 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       },
       child: CallbackShortcuts(
         bindings: {
-          if (widget.standaloneWindow) ...{
-            const SingleActivator(LogicalKeyboardKey.escape): _closeWindow,
-            if (!hasSystemMenuBar(Theme.of(context).platform))
-              const SingleActivator(LogicalKeyboardKey.keyW, control: true):
-                  _closeWindow,
-          } else if (!_settingsBusy && (detailOnly || routeCanPop))
+          if (!_settingsBusy && (detailOnly || routeCanPop))
             const SingleActivator(LogicalKeyboardKey.escape): detailOnly
                 ? _returnToCategories
                 : _leaveRoute,
-          if (!widget.standaloneWindow &&
-              !_settingsBusy &&
+          if (!_settingsBusy &&
               routeCanPop &&
               !ui.touch &&
               !hasSystemMenuBar(Theme.of(context).platform))
@@ -398,7 +374,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
           visible: !detailOnly,
           child: FocusScope(
             node: _focus.navScope,
-            autofocus: widget.standaloneWindow || routeCanPop,
+            autofocus: routeCanPop,
             child: SettingsNavigationPane(
               compact: compact,
               selected: _selected,

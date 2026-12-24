@@ -471,7 +471,7 @@ fn leak_sentinel_and_unknown_domain_never_appear_in_retained_or_exported_logs() 
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
     let mut platform = FakePlatform::default();
-    core.start(dir.path().to_owned());
+    core.start(crate::support::dir_storage(dir.path()));
     assert!(core.set_diagnostic_logging_enabled(true));
 
     let markers = [

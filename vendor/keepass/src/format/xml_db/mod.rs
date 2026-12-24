@@ -13,8 +13,6 @@ mod protected;
 pub mod tags;
 pub mod times;
 pub mod timestamp;
-#[cfg(feature = "save_kdbx4")]
-mod allocation_charge;
 
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -42,24 +40,6 @@ pub fn parse_xml(
     inner_decryptor: &mut dyn Cipher,
 ) -> Result<crate::db::Database, ParseXmlError> {
     parse_xml_limited(data, header_attachments.to_vec(), inner_decryptor, None)
-}
-
-impl crate::db::Database {
-    /// Prospective pinned XML-deserialization/model-conversion capacity charge.
-    /// Callers must first validate XML/structural/binary bounds. Node allowances
-    /// cover DTO/model containers and growth; text covers decoding/copy overlap.
-    /// This is not allocator RSS, KDF or pre-decompression buffer accounting.
-    pub fn xml_read_allocation_charge(xml_bytes: usize, nodes: usize, binary_bytes: usize) -> Option<usize> {
-        use std::mem::size_of;
-        let node = size_of::<group::GroupOrEntry>()
-            .max(size_of::<crate::db::Entry>())
-            .max(size_of::<crate::db::Group>());
-        let per_node = node.checked_mul(4)?.checked_add(1024)?;
-        nodes.checked_mul(per_node)?
-            .checked_add(xml_bytes.checked_mul(8)?)?
-            .checked_add(binary_bytes.checked_mul(4)?)?
-            .checked_add(64 * 1024)
-    }
 }
 
 pub(crate) fn parse_xml_limited(
@@ -446,7 +426,7 @@ pub struct DeletedObject {
     deletion_time: Option<Timestamp>,
 }
 
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 #[cfg(test)]
 mod tests {
 
@@ -473,18 +453,6 @@ mod tests {
     #[derive(Serialize, Deserialize)]
     struct Test<T>(T);
 
-    #[test]
-    fn keeva_parse_charge_checks_layout_growth_and_overflow() {
-        use crate::db::Database;
-        let base = Database::xml_read_allocation_charge(0, 0, 0).unwrap();
-        assert_eq!(Database::xml_read_allocation_charge(4096, 0, 0).unwrap() - base, 4096 * 8);
-        assert_eq!(Database::xml_read_allocation_charge(0, 0, 4096).unwrap() - base, 4096 * 4);
-        assert!(Database::xml_read_allocation_charge(0, 1, 0).unwrap() > base + std::mem::size_of::<crate::db::Entry>());
-        for (xml, nodes, binaries) in [(usize::MAX, 0, 0), (0, usize::MAX, 0), (0, 0, usize::MAX)] {
-            assert!(Database::xml_read_allocation_charge(xml, nodes, binaries).is_none());
-        }
-    }
-
     #[cfg(feature = "save_kdbx4")]
     #[test]
     fn keeva_borrowed_sparse_attachments_preserve_current_history_and_source() {
@@ -509,7 +477,6 @@ mod tests {
         };
         assert_eq!(db.remove_unused_attachments(), 1);
         assert!(!db.has_dense_attachment_ids());
-        let before_charge = db.heap_allocation_charge().unwrap();
         let inner_key = vec![7; db.config.inner_cipher_config.get_key_size()];
         let cipher = || db.config.inner_cipher_config.get_cipher(&inner_key).unwrap();
         let legacy = to_xml_limited(&db, &mut *cipher(), Some(1 << 20)).unwrap();
@@ -522,14 +489,13 @@ mod tests {
             assert!(data.get() == legacy.1[index].get());
             assert_eq!(data.is_protected(), legacy.1[index].is_protected());
         }
-        assert_eq!(db.heap_allocation_charge().unwrap(), before_charge);
         assert_eq!(db.entry(id).unwrap().attachments["current"].id(), 2);
         assert_eq!(db.entry(id).unwrap().historical(0).unwrap().attachments["history-only"].id(), 1);
         assert!(matches!(to_xml_borrowed_limited(&db, &mut *cipher(), 1), Err(DatabaseSaveError::ResourceLimit)));
         drop(attachments);
         let mut output = Vec::new();
         db.save_kdbx4_limited(&mut output, crate::DatabaseKey::new().with_password("synthetic-only"),
-            Kdbx4SaveLimits { conversion_bytes: 1 << 20, xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 }).unwrap();
+            Kdbx4SaveLimits { xml_bytes: 1 << 20, payload_bytes: 1 << 20, compressed_bytes: 1 << 20 }).unwrap();
         let reopened = Database::parse(&output, crate::DatabaseKey::new().with_password("synthetic-only")).unwrap();
         let current = reopened.entry(id).unwrap();
         assert!(current.attachment_by_name("current").unwrap().data.get() == &vec![2; 8192]);

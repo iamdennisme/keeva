@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -101,7 +102,9 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
       groupId: groupId,
     );
     if (!withCustomFields) return draft;
-    final standard = draft.fields.where((field) => field.fixedName).toList();
+    final standard = draft.orderedFields
+        .where((field) => !field.isRemoved && field.fixedName)
+        .toList();
     return current = draftProjection(
       draft,
       fields: [
@@ -688,6 +691,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [
           EventView.save(
             event: SaveEventView.saved(
@@ -794,14 +798,20 @@ void main() {
     api.projectUpdate = (_, reply, change) => switch (change.kind) {
       DraftChangeKindView.undo => draftProjection(
         reply,
-        fields: [draftField('Title', 'Atlas 工作空间'), ...reply.fields.skip(1)],
+        fields: [
+          draftField('Title', 'Atlas 工作空间'),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(1),
+        ],
         canUndo: false,
         canRedo: true,
         dirty: false,
       ),
       DraftChangeKindView.redo => draftProjection(
         reply,
-        fields: [draftField('Title', '接受的草稿标题'), ...reply.fields.skip(1)],
+        fields: [
+          draftField('Title', '接受的草稿标题'),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(1),
+        ],
       ),
       _ => reply,
     };
@@ -953,38 +963,45 @@ void main() {
     expect(api.updates, hasLength(acceptedCount));
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
-  testWidgets('焦点字段的撤销快捷键保留另一字段的改动', (t) async {
-    await mountWorkspace(t, api, inputPlatform: TargetPlatform.windows);
-    await tapWorkspace(t, 'entry-synthetic');
-    await tapWorkspace(t, 'workspace-edit-entry');
-    final title = field('workspace-draft-title');
-    final username = find.descendant(
-      of: find.byWidgetPredicate(
-        (widget) => widget is KInputSurface && widget.semanticLabel == '用户名',
-      ),
-      matching: find.byType(EditableText),
-    );
-    await t.enterText(title, '第一版标题');
-    await t.pump(const Duration(milliseconds: 600));
-    await t.enterText(username, '保留账号');
-    await t.pump(const Duration(milliseconds: 600));
-    expect(
-      api.updates[0].change.editGroup,
-      isNot(api.updates[1].change.editGroup),
-    );
-    await t.enterText(title, '第二版标题');
-    await t.pump(const Duration(milliseconds: 600));
-    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await t.pumpAndSettle();
-    expect(t.widget<EditableText>(title).controller.text, '第一版标题');
-    expect(t.widget<EditableText>(username).controller.text, '保留账号');
-    expect(
-      api.updates.map((u) => u.change.kind),
-      isNot(contains(DraftChangeKindView.undo)),
-    );
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+  testWidgets(
+    '焦点字段的撤销快捷键保留另一字段的改动',
+    (t) async {
+      await mountWorkspace(t, api, inputPlatform: defaultTargetPlatform);
+      await tapWorkspace(t, 'entry-synthetic');
+      await tapWorkspace(t, 'workspace-edit-entry');
+      final title = field('workspace-draft-title');
+      final username = find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is KInputSurface && widget.semanticLabel == '用户名',
+        ),
+        matching: find.byType(EditableText),
+      );
+      await t.enterText(title, '第一版标题');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.enterText(username, '保留账号');
+      await t.pump(const Duration(milliseconds: 600));
+      expect(
+        api.updates[0].change.editGroup,
+        isNot(api.updates[1].change.editGroup),
+      );
+      await t.enterText(title, '第二版标题');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<EditableText>(title).controller.text, '第一版标题');
+      expect(t.widget<EditableText>(username).controller.text, '保留账号');
+      expect(
+        api.updates.map((u) => u.change.kind),
+        isNot(contains(DraftChangeKindView.undo)),
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('补回标准字段和行内添加自定义字段均使用 Rust 投影', (t) async {
     api.initialStandardFields = const [DraftStandardFieldView.notes];
@@ -999,9 +1016,9 @@ void main() {
       DraftChangeKindView.restoreField => draftProjection(
         reply,
         fields: [
-          ...reply.fields.take(4),
+          ...reply.orderedFields.where((f) => !f.isRemoved).take(4),
           restoredNotes,
-          ...reply.fields.skip(4),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(4),
         ],
         available: const [],
         removed: const [],
@@ -1152,7 +1169,10 @@ void main() {
     await t.enterText(finder, '未接受');
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(finder).controller.text, '未接受');
-    expect(api.current!.fields.first.value, '组合');
+    expect(
+      api.current!.orderedFields.where((f) => !f.isRemoved).first.value,
+      '组合',
+    );
     expect(shell.canRequestClose, isTrue);
     expect(shell.hasUnsubmittedInput, isTrue);
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
@@ -1483,7 +1503,12 @@ void main() {
       );
     }
     request.complete(
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      ),
     );
     await t.pumpAndSettle();
   });
@@ -1517,6 +1542,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [
           EventView.save(
             event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
@@ -1541,6 +1567,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.titleRequired),
@@ -1569,6 +1596,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(
@@ -1607,6 +1635,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(

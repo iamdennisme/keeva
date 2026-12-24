@@ -1,6 +1,5 @@
 import 'dart:async' show unawaited;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart'
     show KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
@@ -54,6 +53,9 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
   final _triggerFocus = FocusNode(debugLabel: 'vault-trigger');
   final Map<String, FocusNode> _infoFocus = {};
   final Map<String, FocusNode> _itemFocus = {};
+
+  @visibleForTesting
+  int get allocatedItemFocusCount => _itemFocus.length + _infoFocus.length;
 
   double _menuMax = KPopover.menuMax;
   OverlayEntry? _info;
@@ -145,7 +147,19 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
       } else if (ModalRoute.of(context)?.isCurrent != false) {
         _triggerFocus.requestFocus();
       }
+      if (!hasOpenOverlay) _disposeMenuFocusNodes();
     });
+  }
+
+  void _disposeMenuFocusNodes() {
+    for (final f in _itemFocus.values) {
+      f.dispose();
+    }
+    _itemFocus.clear();
+    for (final f in _infoFocus.values) {
+      f.dispose();
+    }
+    _infoFocus.clear();
   }
 
   void _focusCurrentItem() {
@@ -196,7 +210,7 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     anchor: anchor,
     beside: beside,
     groupId: _menu,
-    showReveal: usesDesktopWindows(defaultTargetPlatform),
+    showReveal: usesDesktopWindows(Theme.of(context).platform),
     forgetKey: Key('forget-${v.id}'),
     onForget: _enabled(AccessIntentKind.forgetRecent, v.id)
         ? () {
@@ -376,30 +390,32 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
       onClose: _menuClosed,
       width: width - 2 * KControlShared.menuInset,
       maxHeight: _menuMax,
-      menuChildren: [
-        Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onKeyEvent: _menuKey,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: '最近打开的密码库',
-            child: _vaultMenuContent(
-              ui,
-              maxListHeight: (_menuMax - vaultMenuChromeHeight(ui)).clamp(
-                KPopover.listMin,
-                KPopover.menuMax,
+      menuChildren: _menu.isOpen
+          ? [
+              Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _menuKey,
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  label: '最近打开的密码库',
+                  child: _vaultMenuContent(
+                    ui,
+                    maxListHeight: (_menuMax - vaultMenuChromeHeight(ui)).clamp(
+                      KPopover.listMin,
+                      KPopover.menuMax,
+                    ),
+                    useMenuHeadingKey: true,
+                    onSelectVault: _choose,
+                    onOpenFile: widget.onOpenSource,
+                    onCreateVault: widget.onCreateVault,
+                    onInfo: _toggleInfo,
+                  ),
+                ),
               ),
-              useMenuHeadingKey: true,
-              onSelectVault: _choose,
-              onOpenFile: widget.onOpenSource,
-              onCreateVault: widget.onCreateVault,
-              onInfo: _toggleInfo,
-            ),
-          ),
-        ),
-      ],
+            ]
+          : const [SizedBox.shrink()],
       builder: (context, controller) => VaultPickerTrigger(
         current: current,
         focusNode: _triggerFocus,

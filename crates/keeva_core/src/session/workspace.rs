@@ -6,21 +6,19 @@ use super::{
     ClipboardField, ClipboardSource, Core, Effect, OpenError, PendingUrl, Reply, State, TokenOwner,
     Unlocked,
 };
-use crate::storage::write_json;
 use crate::template::Template;
 use crate::url::website_address;
 pub use crate::view::{EntryGlyphKind, FieldRole, RemoveMenuKind};
 use crate::view::{bin, entry_detail, field_text};
+use crate::write_json;
 use crate::{EntryDetail, GroupNode};
 use keepass::Database;
 use keepass::db::{EntryRef, GroupId, fields};
+use keeva_platform::AppStorage;
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub(super) const FIELD_REVEAL_MS: i64 = 30_000;
 
@@ -44,14 +42,13 @@ pub enum Order {
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub(super) struct Library {
-    scope: Scope,
     #[serde(default)]
     recycled_group: bool,
     favorites: BTreeSet<String>,
 }
 
 pub(super) struct WorkspaceMetadata {
-    file: PathBuf,
+    storage: Arc<dyn AppStorage>,
     write_lock: Mutex<()>,
     libraries: Mutex<BTreeMap<String, Library>>,
     #[cfg(test)]
@@ -59,14 +56,15 @@ pub(super) struct WorkspaceMetadata {
 }
 
 impl WorkspaceMetadata {
-    pub(super) fn load(dir: PathBuf) -> Self {
-        let file = dir.join("workspace.json");
-        let libraries = fs::read(&file)
+    pub(super) fn load(storage: Arc<dyn AppStorage>) -> Self {
+        let libraries = storage
+            .read_bytes("workspace.json")
             .ok()
+            .flatten()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         Self {
-            file,
+            storage,
             write_lock: Mutex::new(()),
             libraries: Mutex::new(libraries),
             #[cfg(test)]
@@ -100,7 +98,7 @@ impl WorkspaceMetadata {
         {
             hook();
         }
-        write_json(&self.file, &candidate).map_err(|_| OpenError::Io)?;
+        write_json(&*self.storage, "workspace.json", &candidate).map_err(|_| OpenError::Io)?;
         *self.libraries.lock().unwrap_or_else(|e| e.into_inner()) = candidate;
         Ok(())
     }
@@ -195,15 +193,6 @@ pub(super) fn group_id(db: &Database, id: &str) -> Result<GroupId, OpenError> {
 
 pub(super) fn known_tags(unlocked: &mut Unlocked) -> &[String] {
     index::ensure(unlocked).known_tags()
-}
-
-// The saved tag identifier must not disclose the label to someone reading app preferences.
-fn tag_id(library: &str, tag: &str) -> String {
-    let mut hash = Sha256::new();
-    hash.update(b"Keeva/workspace/tag/v1");
-    hash.update(library.as_bytes());
-    hash.update(tag.as_bytes());
-    hex::encode(hash.finalize())
 }
 
 fn title_key(text: &str) -> String {
@@ -340,7 +329,7 @@ impl Core {
             Scope::Totp => Some(crate::StableSection::Totp),
             Scope::Recycle | Scope::Group(_) | Scope::Tag(_) => None,
         };
-        let (store, key, stored_scope, recycled_group) = self.with(|s| {
+        let (store, key, recycled_group) = self.with(|s| {
             let _ = unlocked(s, session)?;
             let data = self.local_data.get().ok_or(OpenError::StaleSession)?;
             let target = s.access.target.as_ref().ok_or(OpenError::StaleSession)?;
@@ -349,19 +338,14 @@ impl Core {
                 .as_mut()
                 .filter(|u| u.workspace == session)
                 .ok_or(OpenError::StaleSession)?;
-            let (stored_scope, recycled_group) =
-                index::ensure(u).scope_for_storage(&target.id, scope.clone())?;
-            Ok((
-                &data.workspace,
-                target.id.clone(),
-                stored_scope,
-                recycled_group,
-            ))
+            let recycled_group = index::ensure(u).validate_scope(&scope)?;
+            Ok((&data.workspace, target.id.clone(), recycled_group))
         })?;
-        store.update(&key, |p| {
-            p.scope = stored_scope;
-            p.recycled_group = recycled_group;
-        })?;
+        if store.read(&key).recycled_group != recycled_group {
+            store.update(&key, |p| {
+                p.recycled_group = recycled_group;
+            })?;
+        }
         self.with(|s| {
             if let Some(u) = s.unlocked.as_mut().filter(|u| u.workspace == session) {
                 u.active_scope = scope;
@@ -507,7 +491,7 @@ mod metadata_tests {
     fn favorites_and_scope_follow_a_vault_after_its_file_identity_changes() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
         let start = core.workspace_start(1).unwrap();
         let entry = core
@@ -563,7 +547,7 @@ mod metadata_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
         let start = core.workspace_start(1).unwrap();
         let page = core
@@ -624,7 +608,7 @@ mod metadata_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new();
-        core.start(dir.path().to_owned());
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
 
         let session = core.with(|s| s.unlocked.as_ref().unwrap().workspace.clone());
@@ -748,7 +732,7 @@ mod metadata_tests {
                 draft::Change::SetTags(vec![Zeroizing::new("urgent".into())]),
             )
             .unwrap();
-        assert_eq!(build_count(), 1);
+        assert_eq!(build_count(), 0);
         assert_eq!(
             second_tags
                 .form
@@ -810,7 +794,7 @@ mod metadata_tests {
                 draft::Change::SetTags(vec![Zeroizing::new("urgent".into())]),
             )
             .unwrap();
-        assert_eq!(build_count(), 2);
+        assert_eq!(build_count(), 1);
         assert_eq!(
             third_tags
                 .form

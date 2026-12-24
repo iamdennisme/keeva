@@ -38,13 +38,13 @@ pub fn create_vault_validated(
         .map_err(Into::into)
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn lock() -> CommandResultView {
     dispatch_reply(core().lock())
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn report_activity(now_ms: u64) -> CommandResultView {
+pub fn report_activity(now_ms: Option<u64>) -> CommandResultView {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     dispatch_reply(core().activity(now_ms))
 }
 
@@ -116,10 +116,6 @@ mod tests {
         assert_eq!(
             CloseScope::from(CloseScopeView::Process),
             CloseScope::Process
-        );
-        assert_eq!(
-            CloseScope::from(CloseScopeView::SecondaryWindow),
-            CloseScope::SecondaryWindow
         );
         assert!(Decision::from(CloseDecisionView::ContinueEditing) == Decision::Continue);
         assert!(Decision::from(CloseDecisionView::Discard) == Decision::Discard);

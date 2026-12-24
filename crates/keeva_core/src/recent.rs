@@ -2,11 +2,10 @@
 //! 文件身份与历史分开。历史最多五条；有效的快速解锁登记可以独立保留。
 
 use crate::remote::{RemoteVersion, VaultSource};
-use crate::storage::write_json;
+use crate::write_json;
+use keeva_platform::AppStorage;
 use std::collections::HashSet;
-use std::fs;
 use std::io;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_RECENT_VAULTS: usize = 5;
 
 const FILE_NAME: &str = "access-v2.json";
+const MAX_RECENT_BYTES: usize = 4 * 1024 * 1024;
 
 /// 最近列表条目不可用的原因（解锁页报错卡片据此选文案和可用操作）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,7 +216,7 @@ pub(crate) struct RemovedConnectionVaults {
 }
 
 pub struct RecentVaults {
-    dir: PathBuf,
+    storage: Arc<dyn AppStorage>,
     clock: Arc<dyn crate::Clock>,
     state: Mutex<State>,
 }
@@ -224,14 +224,17 @@ pub struct RecentVaults {
 impl RecentVaults {
     /// 加载当前格式。文件不存在时返回空列表；
     /// 文件损坏时返回空列表，并让第二个值为 true。
-    pub fn load_with_clock(dir: PathBuf, clock: Arc<dyn crate::Clock>) -> (Self, bool) {
+    pub fn load_with_clock(
+        storage: Arc<dyn AppStorage>,
+        clock: Arc<dyn crate::Clock>,
+    ) -> (Self, bool) {
         let empty = |complete| Stored {
             vaults: Vec::new(),
             registrations: Vec::new(),
             registrations_complete: complete,
         };
-        let (state, corrupted) = match fs::read(dir.join(FILE_NAME)) {
-            Ok(bytes) => match serde_json::from_slice::<Stored>(&bytes) {
+        let (state, corrupted) = match storage.read_bounded(FILE_NAME, MAX_RECENT_BYTES) {
+            Ok(Some(bytes)) => match serde_json::from_slice::<Stored>(&bytes) {
                 Ok(stored) if stored.valid() => {
                     let legacy = serde_json::from_slice::<serde_json::Value>(&bytes)
                         .ok()
@@ -242,7 +245,7 @@ impl RecentVaults {
                                 })
                             })
                         });
-                    if legacy && write_json(&dir.join(FILE_NAME), &stored).is_err() {
+                    if legacy && write_json(&*storage, FILE_NAME, &stored).is_err() {
                         (empty(false), true)
                     } else {
                         (stored, false)
@@ -250,12 +253,12 @@ impl RecentVaults {
                 }
                 _ => (empty(false), true),
             },
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (empty(true), false),
+            Ok(None) => (empty(true), false),
             Err(_) => (empty(false), true),
         };
         (
             Self {
-                dir,
+                storage,
                 clock,
                 state: Mutex::new(state),
             },
@@ -283,7 +286,7 @@ impl RecentVaults {
         let mut state = self.lock();
         let mut next = state.clone();
         let result = change(&mut next);
-        write_json(&self.dir.join(FILE_NAME), &next)?;
+        write_json(&*self.storage, FILE_NAME, &next)?;
         *state = next;
         Ok(result)
     }
@@ -470,22 +473,10 @@ impl RecentVaults {
 pub(crate) mod tests {
     use super::*;
     use crate::{ReadError, inspect_header};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use keeva_platform::MemoryAppStorage;
 
-    fn load_recent(dir: PathBuf) -> (RecentVaults, bool) {
-        RecentVaults::load_with_clock(dir, Arc::new(crate::SystemClock::default()))
-    }
-
-    pub(crate) fn temp_dir() -> PathBuf {
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "keeva-recent-{}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed),
-            uuid::Uuid::new_v4(),
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn load_recent(storage: Arc<MemoryAppStorage>) -> (RecentVaults, bool) {
+        RecentVaults::load_with_clock(storage, Arc::new(crate::SystemClock::default()))
     }
 
     fn vault(reference: &str) -> RecentVault {
@@ -519,37 +510,36 @@ pub(crate) mod tests {
 
     #[test]
     fn startup_selection_persists_and_incomplete_catalog_fails_closed() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         assert_eq!(recent.startup_selection(), None);
         recent.store_entry(vault("a"), true).unwrap();
         assert_eq!(recent.startup_selection().unwrap().id, "a");
-        let (reloaded, corrupted) = load_recent(dir.clone());
+        let (reloaded, corrupted) = load_recent(storage.clone());
         assert!(!corrupted);
         assert_eq!(reloaded.startup_selection().unwrap().id, "a");
-        fs::write(dir.join(FILE_NAME), br#"{"vaults":[]}"#).unwrap();
-        let (_, corrupted) = load_recent(dir.clone());
+        storage.seed_bytes(FILE_NAME, br#"{"vaults":[]}"#);
+        let (_, corrupted) = load_recent(storage);
         assert!(corrupted);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn legacy_local_source_is_persisted_before_startup_selection() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let old = br#"{"registrations_complete":true,"vaults":[{"id":"synthetic-id","reference":"synthetic-grant","display_name":null,"file_name":"synthetic.kdbx","directory":"/synthetic","kdbx_minor":1}],"registrations":[]}"#;
-        fs::write(dir.path().join(FILE_NAME), old).unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, old);
+        let (recent, corrupted) = load_recent(storage.clone());
         assert!(!corrupted);
         assert!(recent.startup_selection().is_some());
         let persisted: serde_json::Value =
-            serde_json::from_slice(&fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+            serde_json::from_slice(&storage.read_raw(FILE_NAME).unwrap()).unwrap();
         assert!(persisted["vaults"][0].get("source").is_some());
         assert!(persisted["vaults"][0].get("reference").is_none());
     }
 
     #[test]
     fn legacy_migration_preserves_identity_keys_and_nonempty_registrations() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let old = br#"{
             "registrations_complete":true,
             "vaults":[{
@@ -569,8 +559,8 @@ pub(crate) mod tests {
                 "quick_unlock":{"requires_password":false,"account":"synthetic-registered-quick","version":3}
             }]
         }"#;
-        fs::write(dir.path().join(FILE_NAME), old).unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, old);
+        let (recent, corrupted) = load_recent(storage.clone());
         assert!(!corrupted, "valid legacy catalog must migrate");
         assert!(
             recent.registrations_complete(),
@@ -648,7 +638,7 @@ pub(crate) mod tests {
                 }),
             "migration must retain independent quick credentials and version"
         );
-        let (reloaded, corrupted) = load_recent(dir.path().to_owned());
+        let (reloaded, corrupted) = load_recent(storage);
         assert!(!corrupted, "migrated catalog must reload");
         assert!(
             reloaded.all_entries() == recent.all_entries(),
@@ -658,7 +648,7 @@ pub(crate) mod tests {
 
     #[test]
     fn explicit_source_wins_and_damaged_source_never_falls_back() {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let mut record = serde_json::to_value(vault("synthetic-vault")).unwrap();
         record["reference"] = serde_json::json!("synthetic-legacy-grant");
         record["source"] = serde_json::json!({"kind":"web_dav","connection_id":"synthetic-connection","remote_path":"/synthetic.kdbx"});
@@ -667,12 +657,11 @@ pub(crate) mod tests {
                 "registrations_complete": true, "vaults": [record], "registrations": []
             })
         };
-        fs::write(
-            dir.path().join(FILE_NAME),
+        storage.seed_bytes(
+            FILE_NAME,
             serde_json::to_vec(&stored(record.clone())).unwrap(),
-        )
-        .unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
+        );
+        let (recent, corrupted) = load_recent(storage.clone());
         assert!(!corrupted);
         assert!(matches!(
             recent.startup_selection().unwrap().source,
@@ -684,49 +673,42 @@ pub(crate) mod tests {
             serde_json::json!({"kind":"unknown"}),
         ] {
             record["source"] = source;
-            fs::write(
-                dir.path().join(FILE_NAME),
+            storage.seed_bytes(
+                FILE_NAME,
                 serde_json::to_vec(&stored(record.clone())).unwrap(),
-            )
-            .unwrap();
-            let (recent, corrupted) = load_recent(dir.path().to_owned());
+            );
+            let (recent, corrupted) = load_recent(storage.clone());
             assert!(corrupted);
             assert!(recent.startup_selection().is_none());
             assert!(!recent.registrations_complete());
         }
         record.as_object_mut().unwrap().remove("source");
         record["reference"] = serde_json::json!("");
-        fs::write(
-            dir.path().join(FILE_NAME),
-            serde_json::to_vec(&stored(record)).unwrap(),
-        )
-        .unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, serde_json::to_vec(&stored(record)).unwrap());
+        let (recent, corrupted) = load_recent(storage);
         assert!(corrupted);
         assert!(recent.list().is_empty());
     }
 
-    #[cfg(unix)]
     #[test]
     fn failed_legacy_migration_does_not_publish_access_records() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let old = br#"{"registrations_complete":true,"vaults":[{"id":"synthetic-id","reference":"synthetic-grant","display_name":null,"file_name":"synthetic.kdbx","directory":"/synthetic","kdbx_minor":1}],"registrations":[]}"#;
-        fs::write(dir.path().join(FILE_NAME), old).unwrap();
-        let permissions = fs::metadata(dir.path()).unwrap().permissions();
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
-        fs::set_permissions(dir.path(), permissions).unwrap();
+        storage.seed_bytes(FILE_NAME, old);
+        storage.set_fail_next_write(Some(keeva_platform::AppStorageWriteError::NotPublished(
+            io::Error::new(io::ErrorKind::PermissionDenied, "injected"),
+        )));
+        let (recent, corrupted) = load_recent(storage.clone());
         assert!(corrupted);
         assert!(recent.startup_selection().is_none());
         assert!(!recent.registrations_complete());
-        assert!(fs::read(dir.path().join(FILE_NAME)).unwrap() == old);
+        assert!(storage.read_raw(FILE_NAME).as_deref() == Some(old.as_slice()));
     }
 
     #[test]
     fn removing_connection_retires_only_unretained_local_key_grants() {
-        let dir = tempfile::tempdir().unwrap();
-        let (recent, _) = load_recent(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         let mut remote = vault("synthetic-remote-registered");
         remote.source = VaultSource::WebDav {
             connection_id: "synthetic-connection".into(),
@@ -761,7 +743,7 @@ pub(crate) mod tests {
             removed.retired_refs.len() == 1 && removed.retired_refs[0] == "synthetic-exclusive-key"
         );
         assert!(removed.quick_unlock_accounts == ["synthetic-quick"]);
-        let (reloaded, corrupted) = load_recent(dir.path().to_owned());
+        let (reloaded, corrupted) = load_recent(storage);
         assert!(!corrupted);
         assert!(reloaded.all_entries().len() == 1);
         assert!(reloaded.startup_selection().unwrap() == local);
@@ -769,27 +751,25 @@ pub(crate) mod tests {
 
     #[test]
     fn missing_file_loads_empty_without_corruption() {
-        let dir = temp_dir();
-        let (recent, corrupted) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, corrupted) = load_recent(storage);
         assert!(recent.list().is_empty());
         assert!(!corrupted);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn record_deduplicates_by_id_and_moves_to_front() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage);
         recent.store_entry(vault("a"), true).unwrap();
         recent.store_entry(vault("b"), true).unwrap();
         assert!(recent.store_entry(vault("a"), true).unwrap().is_empty());
         assert_eq!(references(&recent), ["a", "b"]);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn unrelated_grants_at_the_same_path_do_not_share_identity() {
-        let (r, _) = load_recent(temp_dir());
+        let (r, _) = load_recent(Arc::new(MemoryAppStorage::new()));
         r.store_entry(vault("a"), true).unwrap();
         r.store_entry(vault("b"), true).unwrap();
         let mut again = vault("a");
@@ -808,20 +788,19 @@ pub(crate) mod tests {
 
     #[test]
     fn record_keeps_five_and_returns_evicted_reference() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage);
         for r in ["1", "2", "3", "4", "5"] {
             assert!(recent.store_entry(vault(r), true).unwrap().is_empty());
         }
         assert_eq!(recent.store_entry(vault("6"), true).unwrap(), ["1"]);
         assert_eq!(references(&recent), ["6", "5", "4", "3", "2"]);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn evicted_registration_retains_its_database_and_key_file_references() {
-        let dir = tempfile::tempdir().unwrap();
-        let (recent, _) = load_recent(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         let mut registered = vault("registered");
         registered.key_file = Some(crate::FileSelection {
             reference: "synthetic-key-grant".into(),
@@ -843,7 +822,7 @@ pub(crate) mod tests {
                     .is_empty()
             );
         }
-        let (reloaded, corrupt) = load_recent(dir.path().to_owned());
+        let (reloaded, corrupt) = load_recent(storage);
         assert!(!corrupt);
         assert!(!reloaded.list().contains(&registered));
         assert!(reloaded.all_entries().contains(&registered));
@@ -851,8 +830,8 @@ pub(crate) mod tests {
 
     #[test]
     fn removing_an_evicted_registration_returns_only_unretained_references() {
-        let dir = tempfile::tempdir().unwrap();
-        let (recent, _) = load_recent(dir.path().to_owned());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         let mut registered = vault("registered");
         registered.key_file = Some(crate::FileSelection {
             reference: "shared-key-grant".into(),
@@ -876,7 +855,7 @@ pub(crate) mod tests {
             recent.store_entry(registered, false).unwrap(),
             ["registered"]
         );
-        let (reloaded, corrupt) = load_recent(dir.path().to_owned());
+        let (reloaded, corrupt) = load_recent(storage);
         assert!(!corrupt);
         assert!(reloaded.registrations_complete());
         assert_eq!(reloaded.all_entries().len(), 1);
@@ -884,27 +863,26 @@ pub(crate) mod tests {
 
     #[test]
     fn forget_removes_entry_and_persists() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         recent.store_entry(vault("a"), true).unwrap();
         recent.store_entry(vault("b"), true).unwrap();
         assert!(recent.forget_id("a").unwrap());
         assert!(!recent.forget_id("a").unwrap());
         assert_eq!(references(&recent), ["b"]);
-        let (reloaded, _) = load_recent(dir.clone());
+        let (reloaded, _) = load_recent(storage);
         assert_eq!(references(&reloaded), ["b"]);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn mark_unavailable_persists_and_keeps_record() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         recent.store_entry(vault("a"), true).unwrap();
         recent
             .mark_unavailable("a", Some(UnavailableReason::PermissionDenied))
             .unwrap();
-        let (reloaded, _) = load_recent(dir.clone());
+        let (reloaded, _) = load_recent(storage.clone());
         assert_eq!(
             reloaded.list()[0].unavailable_reason,
             Some(UnavailableReason::PermissionDenied)
@@ -913,12 +891,11 @@ pub(crate) mod tests {
             .mark_unavailable("a", Some(UnavailableReason::NotFound))
             .unwrap();
         assert_eq!(
-            load_recent(dir.clone()).0.list()[0].unavailable_reason,
+            load_recent(storage).0.list()[0].unavailable_reason,
             Some(UnavailableReason::NotFound)
         );
         reloaded.mark_unavailable("a", None).unwrap();
         assert_eq!(reloaded.list()[0].unavailable_reason, None);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -937,44 +914,41 @@ pub(crate) mod tests {
 
     #[test]
     fn records_missing_a_stable_id_cannot_authorize_registry_cleanup() {
-        let dir = temp_dir();
+        let storage = Arc::new(MemoryAppStorage::new());
         let old = br#"{"vaults":[{"reference":"a","display_name":null,"file_name":"a.kdbx","directory":"/synthetic","kdbx_minor":1,"unavailable":true}],"registrations":[],"restore_last":true}"#;
-        fs::write(dir.join(FILE_NAME), old).unwrap();
-        let (recent, corrupted) = load_recent(dir.clone());
+        storage.seed_bytes(FILE_NAME, old);
+        let (recent, corrupted) = load_recent(storage);
         assert!(corrupted);
         assert!(recent.list().is_empty());
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn corrupted_file_loads_empty_and_reports_corruption() {
-        let dir = temp_dir();
-        fs::write(dir.join(FILE_NAME), b"{ not json").unwrap();
-        let (recent, corrupted) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(FILE_NAME, b"{ not json");
+        let (recent, corrupted) = load_recent(storage);
         assert!(recent.list().is_empty());
         assert!(corrupted);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn reload_keeps_order_and_leaves_no_temp_file() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage.clone());
         for r in ["a", "b", "c"] {
             recent.store_entry(vault(r), true).unwrap();
         }
-        let (reloaded, corrupted) = load_recent(dir.clone());
+        let (reloaded, corrupted) = load_recent(storage.clone());
         assert!(!corrupted);
         assert_eq!(reloaded.list(), recent.list());
         assert_eq!(references(&reloaded), ["c", "b", "a"]);
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
-        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(storage.list_keys().len(), 1);
     }
 
     #[test]
     fn concurrent_records_stay_within_limit() {
-        let dir = temp_dir();
-        let (recent, _) = load_recent(dir.clone());
+        let storage = Arc::new(MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage);
         let recent = std::sync::Arc::new(recent);
         let handles: Vec<_> = (0..8)
             .map(|i| {
@@ -985,7 +959,6 @@ pub(crate) mod tests {
         let evicted: usize = handles.into_iter().map(|h| h.join().unwrap().len()).sum();
         assert_eq!(recent.list().len(), MAX_RECENT_VAULTS);
         assert_eq!(evicted, 8 - MAX_RECENT_VAULTS);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     fn synthetic_kdbx() -> Vec<u8> {
@@ -1004,7 +977,6 @@ pub(crate) mod tests {
     #[test]
     fn inspect_header_returns_minor_version() {
         let mut bytes = synthetic_kdbx();
-        // 字节 8..12：次版本号 u16 LE，主版本号 u16 LE。
         bytes[8..12].copy_from_slice(&[1, 0, 4, 0]);
         assert_eq!(inspect_header(&bytes), Ok(1));
         bytes[8..12].copy_from_slice(&[0, 0, 4, 0]);
@@ -1022,7 +994,7 @@ pub(crate) mod tests {
 
     #[test]
     fn store_entry_uses_injected_clock_fallback_only_when_promoted_without_timestamp() {
-        use std::sync::atomic::AtomicU64;
+        use std::sync::atomic::{AtomicU64, Ordering};
 
         struct FakeClock(AtomicU64);
         impl crate::Clock for FakeClock {
@@ -1034,10 +1006,9 @@ pub(crate) mod tests {
             }
         }
 
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let clock = Arc::new(FakeClock(AtomicU64::new(1_700_000_123_000)));
-        let (recent, corrupted) =
-            RecentVaults::load_with_clock(dir.path().to_owned(), clock.clone());
+        let (recent, corrupted) = RecentVaults::load_with_clock(storage, clock.clone());
         assert!(!corrupted);
 
         let mut missing = vault("missing-ts");
@@ -1062,7 +1033,7 @@ pub(crate) mod tests {
     #[test]
     fn legacy_records_with_string_file_name_and_key_file_display_name_load_as_some_while_missing_names_persist_none()
      {
-        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(MemoryAppStorage::new());
         let legacy = br#"{
             "registrations_complete":true,
             "vaults":[{
@@ -1076,8 +1047,8 @@ pub(crate) mod tests {
             }],
             "registrations":[]
         }"#;
-        fs::write(dir.path().join(FILE_NAME), legacy).unwrap();
-        let (recent, corrupted) = load_recent(dir.path().to_owned());
+        storage.seed_bytes(FILE_NAME, legacy);
+        let (recent, corrupted) = load_recent(storage.clone());
         assert!(!corrupted);
         let first = recent.startup_selection().unwrap();
         assert_eq!(first.file_name.as_deref(), Some("legacy.kdbx"));
@@ -1100,7 +1071,7 @@ pub(crate) mod tests {
         });
         recent.store_entry(missing, true).unwrap();
 
-        let (reloaded, corrupted) = load_recent(dir.path().to_owned());
+        let (reloaded, corrupted) = load_recent(storage);
         assert!(!corrupted);
         let loaded = reloaded.startup_selection().unwrap();
         assert_eq!(loaded.id, "missing-names");

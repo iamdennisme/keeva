@@ -6,8 +6,7 @@ import 'package:keeva/host/close_bindings.dart';
 import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/host/window_presentation.dart';
-import 'package:keeva/main.dart'
-    show KeevaApp, bindMainWindow, bindSettingsWindow;
+import 'package:keeva/main.dart' show KeevaApp, bindMainWindow;
 import 'package:keeva/platform/android_fill_bridge.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/close.dart';
@@ -132,9 +131,6 @@ class _WaveE0Fixture extends AccessFixture {
 class _FakePlatform extends PlatformChannel {
   final presentationCalls = <Map<String, Object?>>[];
   Future<void> Function(Map<String, Object?> args)? onSetWindowPresentation;
-
-  @override
-  Stream<String> windowArguments() => const Stream.empty();
 
   @override
   Future<WindowInsets?> probeWindowInsets() async => WindowInsets.zero;
@@ -338,7 +334,7 @@ void main() {
           host2,
           capturedNav,
           'unmount-safe',
-          CloseScopeView.secondaryWindow,
+          CloseScopeView.window,
           canRequestClose: () => true,
           hasUnsubmittedInput: () => false,
         );
@@ -491,107 +487,6 @@ void main() {
         expect(find.text('生成密码'), findsOneWidget);
       },
     );
-
-    testWidgets(
-      'bindSettingsWindow accepts window and secondaryWindow, rejects process',
-      (t) async {
-        final platform = _FakePlatform();
-        final host = EffectHost(
-          platform,
-          windowId: 'settings',
-          observeSystemEvents: false,
-        );
-        addTearDown(host.dispose);
-        await t.pumpWidget(bindSettingsWindow(host, platform));
-        await t.pumpAndSettle();
-
-        const codec = StandardMethodCodec();
-        Future<Object?> sendClose(String scope) async {
-          Object? reply;
-          await messenger.handlePlatformMessage(
-            uiChannel.name,
-            codec.encodeMethodCall(
-              MethodCall('requestClose', {'id': 's-$scope', 'scope': scope}),
-            ),
-            (data) => reply = codec.decodeEnvelope(data!),
-          );
-          return reply;
-        }
-
-        expect(await sendClose('process'), isFalse);
-        expect(await sendClose('secondaryWindow'), isTrue);
-        expect(await sendClose('window'), isTrue);
-        expect(api.closeRequests, [
-          ('s-secondaryWindow', CloseScopeView.secondaryWindow, false),
-          ('s-window', CloseScopeView.secondaryWindow, false),
-        ]);
-      },
-    );
-
-    testWidgets(
-      'attachSettingsCloseHandler wraps handleCloseRequest in runCloseRequest when provided',
-      (t) async {
-        final platform = _FakePlatform();
-        final host = EffectHost(
-          platform,
-          windowId: 'settings',
-          observeSystemEvents: false,
-        );
-        addTearDown(host.dispose);
-        final navigator = GlobalKey<NavigatorState>();
-        final args = StreamController<String>();
-        final sub = platform.windowArguments().listen(args.add);
-        addTearDown(() async {
-          await sub.cancel();
-          unawaited(args.close());
-        });
-
-        await t.pumpWidget(
-          MaterialApp(
-            navigatorKey: navigator,
-            theme: keevaTheme(brightness: Brightness.light),
-            home: const Scaffold(body: Text('settings-host')),
-          ),
-        );
-
-        final trace = <String>[];
-        attachSettingsCloseHandler(
-          host: host,
-          platform: platform,
-          navigator: navigator,
-          argumentSubscription: sub,
-          arguments: args,
-          canRequestClose: () => true,
-          hasUnsubmittedInput: () => false,
-          runCloseRequest: (request) async {
-            trace.add('before');
-            try {
-              return await request();
-            } finally {
-              trace.add('after');
-            }
-          },
-        );
-
-        const codec = StandardMethodCodec();
-        Object? reply;
-        await messenger.handlePlatformMessage(
-          uiChannel.name,
-          codec.encodeMethodCall(
-            const MethodCall('requestClose', {
-              'id': 'req-wrapped',
-              'scope': 'window',
-            }),
-          ),
-          (data) => reply = codec.decodeEnvelope(data!),
-        );
-        expect(reply, isTrue);
-        expect(trace, ['before', 'after']);
-        expect(api.closeRequests, [
-          ('req-wrapped', CloseScopeView.secondaryWindow, false),
-        ]);
-      },
-    );
   });
 
   group('Desktop window presentation', () {
@@ -612,7 +507,6 @@ void main() {
         sync.sync(
           platform: platform,
           enabled: true,
-          settingsWindow: false,
           appearance: appearance,
           platformBrightness: Brightness.light,
           highContrast: false,
@@ -620,7 +514,6 @@ void main() {
         sync.sync(
           platform: platform,
           enabled: true,
-          settingsWindow: false,
           appearance: appearance,
           platformBrightness: Brightness.dark,
           highContrast: false,
@@ -639,7 +532,6 @@ void main() {
         sync.sync(
           platform: platform,
           enabled: false,
-          settingsWindow: true,
           appearance: appearance,
           platformBrightness: Brightness.dark,
           highContrast: false,
@@ -651,7 +543,6 @@ void main() {
         sync.sync(
           platform: platform,
           enabled: true,
-          settingsWindow: true,
           appearance: (
             style: KColorStyle.violet,
             mode: ThemeMode.dark,
@@ -662,18 +553,18 @@ void main() {
           highContrast: false,
         );
         expect(platform.presentationCalls.last, {
-          'title': '设置',
-          'initialWidth': KWindow.settingsWidth,
-          'initialHeight': KWindow.settingsHeight,
-          'minWidth': KWindow.settingsMinWidth,
-          'minHeight': KWindow.settingsMinHeight,
+          'title': 'Keeva',
+          'initialWidth': KWindow.width,
+          'initialHeight': KWindow.height,
+          'minWidth': KWindow.minWidth,
+          'minHeight': KWindow.minHeight,
           'backgroundArgb': KColors.violetDark.container.toARGB32(),
         });
       },
     );
 
     testWidgets(
-      'KeevaApp pushes main & settings presentation from KWindow/KColors on startup and theme changes',
+      'KeevaApp pushes main presentation from KWindow/KColors on startup and theme changes',
       (t) async {
         t.view
           ..devicePixelRatio = 1
@@ -731,7 +622,14 @@ void main() {
         });
 
         api.settingsStyle = ColorStyleView.violet;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: UiDomainView.values,
+            events: const [],
+          ),
+        );
         await t.pump();
         expect(platform.presentationCalls.last, {
           'title': 'Keeva',
@@ -755,37 +653,6 @@ void main() {
           platform.presentationCalls.last['backgroundArgb'],
           KColors.highContrastDark.container.toARGB32(),
         );
-
-        final settingsPlatform = _FakePlatform();
-        final settingsHost = EffectHost(
-          settingsPlatform,
-          windowId: 'settings',
-          observeSystemEvents: false,
-        );
-        addTearDown(settingsHost.dispose);
-        await t.pumpWidget(
-          MediaQuery(
-            data: MediaQueryData.fromView(t.view).copyWith(
-              platformBrightness: Brightness.light,
-              highContrast: false,
-            ),
-            child: KeevaApp.settings(
-              host: settingsHost,
-              platform: settingsPlatform,
-            ),
-          ),
-        );
-        await t.pump();
-        expect(settingsPlatform.presentationCalls, [
-          {
-            'title': '设置',
-            'initialWidth': KWindow.settingsWidth,
-            'initialHeight': KWindow.settingsHeight,
-            'minWidth': KWindow.settingsMinWidth,
-            'minHeight': KWindow.settingsMinHeight,
-            'backgroundArgb': KColors.violetLight.container.toARGB32(),
-          },
-        ]);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );

@@ -316,10 +316,9 @@ mod tests {
         db.save(&mut bytes, DatabaseKey::new().with_password(PASSWORD))
             .unwrap();
         let core = Core::new();
-        let dir = crate::recent::tests::temp_dir();
-        core.start(dir.clone());
-        unlock_fixture(&core, &dir, &bytes, PASSWORD, 0);
-        std::fs::remove_dir_all(dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
         let session = core.workspace_start(0).unwrap().session;
         let entry = format!("{session}/{}", entry_id.uuid());
         let other = format!("{session}/{}", other_id.uuid());
@@ -464,7 +463,7 @@ mod tests {
             .unwrap();
         let core = Core::new();
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().into());
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
         unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
         let session = core.workspace_start(0).unwrap().session;
         let entry = format!("{session}/{}", entry_id.uuid());
@@ -679,10 +678,9 @@ mod tests {
         db.save(&mut bytes, DatabaseKey::new().with_password(PASSWORD))
             .unwrap();
         let core = Core::new();
-        let dir = crate::recent::tests::temp_dir();
-        core.start(dir.clone());
-        unlock_fixture(&core, &dir, &bytes, PASSWORD, 0);
-        std::fs::remove_dir_all(dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
         let session = core.workspace_start(0).unwrap().session;
         let entry_ref = format!("{session}/{}", entry_id.uuid());
         let attachments = core

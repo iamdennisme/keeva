@@ -28,7 +28,7 @@ RUNS_ROOT = VERIFY_ROOT / "runs"
 EVIDENCE_ROOT = VERIFY_ROOT / "evidence"
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 REDACT_B64_RE = re.compile(
-    r"(--dart-define=(?:SYNTHETIC_VAULT_B64|COMPOUND_FIXTURE_B64)=)\S+"
+    r"(--dart-define=SYNTHETIC_VAULT_B64=)\S+"
 )
 DEFAULT_LATIN_FONT = "/System/Library/Fonts/SFNS.ttf"
 DEFAULT_HAN_GLOB = (
@@ -108,6 +108,15 @@ FEATURES: dict[str, dict[str, Any]] = {
         ],
         "cargo_tests": [
             ["-p", "keeva_core", "--test", "flow", "remote_sources"],
+        ],
+    },
+    "passkey": {
+        "shots": [],
+        "flutter_tests": [
+            "test/passkey_flow_test.dart",
+        ],
+        "cargo_tests": [
+            ["-p", "keeva_core", "--lib", "passkey"],
         ],
     },
 }
@@ -436,7 +445,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
         "--locked",
         "-q",
         "-p",
-        "keeva_platform",
+        "keeva_core",
         "--example",
         "synthetic_vault",
         "--",
@@ -636,7 +645,6 @@ def cmd_drive(args: argparse.Namespace) -> int:
         return 1
 
     synthetic_vault = ROOT / manifest["fixtures"]["synthetic_vault"]["path"]
-    compound_fixture = ROOT / manifest["fixtures"]["compound_fixture"]["path"]
 
     steps: list[dict[str, Any]] = []
     overall_ok = True
@@ -648,7 +656,6 @@ def cmd_drive(args: argparse.Namespace) -> int:
             "make",
             "test-ui",
             f"SYNTHETIC_VAULT={synthetic_vault}",
-            f"COMPOUND_FIXTURE={compound_fixture}",
         ]
         if cargo_args:
             ui_cmd.append(f"CARGO_ARGS={' '.join(cargo_args)}")

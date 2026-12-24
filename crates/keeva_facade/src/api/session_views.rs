@@ -8,15 +8,6 @@ use super::{
     workspace_transfer::{ExportFormatView, TransferFailureView},
 };
 
-/// Keychain 操作的失败代码。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeychainErrorView {
-    Cancelled,
-    NotFound,
-    Unavailable,
-    Failed,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickUnlockErrorView {
     Cancelled,

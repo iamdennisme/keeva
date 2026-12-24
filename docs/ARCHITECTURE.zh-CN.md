@@ -27,13 +27,14 @@ flowchart TD
 
 | 层级 | 目录 | 职责 | 禁止项 |
 | --- | --- | --- | --- |
-| Flutter 界面 | [`app/lib/`](../app/lib/) | 页面、导航与未提交输入 | 业务规则、密码库 IO、HTTPS 请求 |
-| Rust 门面 | [`crates/keeva_facade/`](../crates/keeva_facade/) | FRB 边界、`HostRuntime`、`LocalIpcServer`、系统 TLS（`rustls-platform-verifier`） | UI 状态、让 URL 或秘密跨越 Dart FFI |
-| Rust 核心 | [`crates/keeva_core/`](../crates/keeva_core/) | KDBX 4.0/4.1 编解码、业务规则、状态机、`epoch` 与 `generation` 撤销 | `unsafe` 代码、平台 `cfg` 分支、HTTP 或 FRB 依赖 |
-| 平台契约 | [`crates/keeva_platform/`](../crates/keeva_platform/) | 无状态原子操作、不透明令牌、跨端合约测试 | 有状态会话、直接网络调用 |
-| 原生宿主 | [`app/`](../app/) | 桌面薄 C-ABI 与 Android JNI 原生能力、钥匙串、截屏与自动填充 | 密码库解析、直连远端 HTTP |
+| Flutter 界面 | [`app/lib/`](../app/lib/) | 页面、导航、未提交输入与分域 `UiDomain` 订阅 | 业务规则、密码库 IO、HTTPS 请求 |
+| Rust 门面 | [`crates/keeva_facade/`](../crates/keeva_facade/) | 异步优先 FRB 边界、`HostRuntime`、`AppStorage`、`LocalIpcServer`、系统 TLS（`rustls-platform-verifier`） | UI 状态、让 URL 或秘密跨越 Dart FFI |
+| Rust 核心 | [`crates/keeva_core/`](../crates/keeva_core/) | 纯 `std` KDBX 4.0/4.1 编解码、业务规则、Android/Chrome 共用表单分类器、`KVSE\x01` 安全存储信封、`epoch` 与 `generation` 撤销 | `std::fs`、`unsafe` 代码、平台 `cfg` 分支、HTTP 或 FRB 依赖 |
+| 原生消息助手 | [`crates/keeva_native_host/`](../crates/keeva_native_host/) | 统一的桌面端 Chrome Native Messaging Helper，经本地 IPC 连接 `HostRuntime` | 解析密码库或持有持久化状态 |
+| 平台契约 | [`crates/keeva_platform/`](../crates/keeva_platform/) | 无状态原子操作、不透明令牌、中立钥匙串策略与跨端合约测试 | 有状态会话、直接网络调用 |
+| 原生宿主 | [`app/`](../app/) | 桌面薄 C-ABI 与 Android JNI 原生能力、钥匙串、截屏与自动填充 | 密码库解析、信封编解码、直连远端 HTTP |
 
-桌面端关闭主窗口时保持 Rust 会话已解锁，并释放主 Flutter 引擎降低内存占用；从托盘或 Dock 再次打开时重新挂载 UI。
+桌面端关闭主窗口时保持 Rust 会话已解锁，并释放主 Flutter 引擎降低内存占用；从托盘、Dock 或设置入口再次打开时在单引擎主窗口中重新挂载 UI（窗口位置与尺寸持久化在 Rust `AppStorage`）。
 
 静态与契约门禁由 [`tools/check_arch.py`](../tools/check_arch.py)、[`tools/check_ui.py`](../tools/check_ui.py)、[`tools/gen_tokens.py`](../tools/gen_tokens.py) 的 `--check` 模式和 [`crates/keeva_platform/tests/contract.rs`](../crates/keeva_platform/tests/contract.rs) 共同承担，校验分层边界、设计令牌、状态反馈组件、零跳测与各端能力一致性。
 
@@ -62,7 +63,7 @@ flowchart TD
 
 - 敏感剪贴板写入附带所有权令牌，定时清除只删除 Keeva 写入的内容；Linux 同步附加 `x-kde-passwordManagerHint`。
 - macOS 启用 `EnableSecureEventInput` 与 `NSWindow.sharingType = .none`；Android Release 启用 `FLAG_SECURE` 与 `android:allowBackup="false"`；Windows 启用 `WDA_EXCLUDEFROMCAPTURE`。
-- [`extensions/chrome/`](../extensions/chrome/) 通过 Native Messaging 与 Rust/WASM Noise 协议本地配对，提供两阶段只读释放、同源分步接力与 HTTPS 防降级保护。
+- [`extensions/chrome/`](../extensions/chrome/) 通过统一的 Rust Native Messaging Helper 与 Rust/WASM Noise 协议本地配对，复用编译进 WASM 的纯 Rust 表单分类器与协议常量，统一使用可清零的 WASM `rqrr` 解码二维码，提供两阶段只读释放、同源分步接力与 HTTPS 防降级保护。
 - Keeva 不发送遥测。诊断日志默认关闭，仅写本地文件，并按白名单脱敏。
 
 ### KDBX 与密钥文件
@@ -76,9 +77,9 @@ flowchart TD
 
 | 平台 | 最低基线 | 宿主与系统能力范围 |
 | --- | --- | --- |
-| macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、钥匙串、单帧屏幕扫码、托盘、Chrome 桥接、Distribution PKG |
-| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、独立设置引擎、Named Pipe IPC、Inno Setup 6.6+ |
-| Linux | `x64` 或 `arm64` 桌面端 | GTK3 C++ runner、C-ABI 桥接、`libsecret-1` 钥匙串、XDG Desktop Portal 屏幕扫码、托盘、独立设置引擎、Unix Domain Socket IPC、`.deb` 与 `.tar.gz` |
+| macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、Data Protection 钥匙串、单帧屏幕扫码、托盘、单引擎设置页、Rust Native Messaging Helper、Distribution PKG |
+| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Inno Setup 6.6+ |
+| Linux | `x64` 或 `arm64` 桌面端 | GTK3 C++ runner、C-ABI 桥接、`libsecret-1` 钥匙串、XDG Desktop Portal 屏幕扫码、托盘、单引擎设置页、Unix Domain Socket IPC、Rust Native Messaging Helper、`.deb` 与 `.tar.gz` |
 | Android | 12 / API 31+（`arm64-v8a`，16 KB 页对齐） | Kotlin 宿主、JNI 桥接、SAF IO、Keystore 生物识别、相机与相册扫码、`AutofillService`、`CredentialProviderService`（Android 14 / API 34+） |
 | Chrome | 桌面版 Chrome | Rust/WASM Noise 配对、两阶段只读填充、同源接力、网页扫码、WebAuthn 通行密钥选择界面 |
 
@@ -139,7 +140,7 @@ make test-interop
 make showcase && python3 -B tools/sync_website_assets.py
 ```
 
-在 Windows 11（`x64` 或 `arm64`）上，使用 `ctest --test-dir <build-dir> -C Release` 运行 C++/WinRT 原生测试，使用 `make package-windows` 打包安装器。全部代码生成（`make tokens`、`make icons`、`make frb`）、校验与打包目标见 [`Makefile`](../Makefile)。
+在 Windows 11（`x64` 或 `arm64`）上，使用 `make test-windows` 运行 C++/WinRT 原生测试，使用 `make package-windows` 打包安装器。全部代码生成（`make tokens`、`make icons`、`make frb`）、校验与打包目标见 [`Makefile`](../Makefile)。
 
 </details>
 
@@ -168,6 +169,7 @@ chmod 600 .signing.env
 | [`app/`](../app/) | 共享 Flutter 界面与 macOS、Android、Windows、Linux 原生宿主 |
 | [`crates/keeva_core/`](../crates/keeva_core/) | 业务规则、KDBX 编解码、状态机及 `epoch` 与 `generation` 撤销 |
 | [`crates/keeva_facade/`](../crates/keeva_facade/) | FRB 门面、`HostRuntime`、`LocalIpcServer` 与共享 HTTPS 传输 |
+| [`crates/keeva_native_host/`](../crates/keeva_native_host/) | 统一的桌面端 Chrome Native Messaging Helper 与本地 IPC 桥接 |
 | [`crates/keeva_platform/`](../crates/keeva_platform/) | 无状态平台操作、回执类型与跨端合约测试 |
 | [`extensions/chrome/`](../extensions/chrome/) | Chrome 自动填充扩展与 Rust/WASM Noise 配对模块 |
 | [`vendor/keepass/`](../vendor/keepass/) | 带解析上限与 OS 映射 Argon2id 内存补丁的 `keepass-rs` |

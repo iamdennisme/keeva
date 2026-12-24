@@ -93,7 +93,7 @@ def check_packages(output_dir: Path, arch: str, spec=None) -> None:
             raise ValueError('Control architecture mismatch')
         if f'Version: {spec.version_short}\n' not in control:
             raise ValueError('Control version mismatch')
-        for hook in ('./postinst', './postrm'):
+        for hook in ('./prerm', './postinst', './postrm'):
             if hook not in cnames or (cnames[hook].mode & 0o111) == 0:
                 raise ValueError(f'Missing executable maintainer script: {hook}')
 

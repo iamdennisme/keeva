@@ -270,14 +270,12 @@ pub fn workspace_transfer_status(
     Ok(core().workspace_transfer_status(&session)?.into())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_import_pick_file(
     session: String,
 ) -> Result<CommandResultView, TransferApiErrorView> {
     Ok(dispatch_reply(core().workspace_import_pick_file(&session)?))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_import_pick_key_file(
     session: String,
 ) -> Result<CommandResultView, TransferApiErrorView> {
@@ -316,7 +314,6 @@ pub fn workspace_commit_import(session: String) -> Result<CommandResultView, Tra
     ))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_export_vault(
     session: String,
     format: ExportFormatView,

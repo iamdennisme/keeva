@@ -394,25 +394,39 @@ def check_tokens_file(path, *, root=ROOT):
 
     col = data.get('colors', {})
     base_light = col.get('light', {})
-    variants = {'light': base_light}
+    base_dark = col.get('dark', {})
+    variants = {}
+    if base_light:
+        variants['light'] = base_light
+    if base_dark:
+        variants['dark'] = base_dark
     for style, modes in data.get('styles', {}).items():
         if style.startswith('_'):
             continue
         if 'light' in modes:
             variants[f'{style}Light'] = {**base_light, **modes['light']}
+        if 'dark' in modes:
+            variants[f'{style}Dark'] = {**base_dark, **modes['dark']}
     for name, palette in variants.items():
         if 'outline-strong' in palette and 'container-high' in palette:
             ratio = _wcag_contrast(palette['outline-strong'], palette['container-high'])
             if ratio < 3.0:
                 out.append(f'{rel}: {name}.outline-strong/{name}.container-high WCAG 对比度 {ratio:.2f} < 3.0')
 
-    hc_light = {**base_light, **col.get('highContrastLight', {})}
-    if 'error' in hc_light:
-        for bg_key in ('surface', 'container'):
-            if bg_key in hc_light:
-                ratio = _wcag_contrast(hc_light['error'], hc_light[bg_key])
-                if ratio < 7.0:
-                    out.append(f'{rel}: highContrastLight.error/{bg_key} WCAG 对比度 {ratio:.2f} < 7.0')
+    for hc_name, base in (('highContrastLight', base_light), ('highContrastDark', base_dark)):
+        if hc_name not in col:
+            continue
+        hc_palette = {**base, **col.get(hc_name, {})}
+        if 'outline-strong' in hc_palette and 'container-high' in hc_palette:
+            ratio = _wcag_contrast(hc_palette['outline-strong'], hc_palette['container-high'])
+            if ratio < 3.0:
+                out.append(f'{rel}: {hc_name}.outline-strong/{hc_name}.container-high WCAG 对比度 {ratio:.2f} < 3.0')
+        if 'error' in hc_palette:
+            for bg_key in ('surface', 'container'):
+                if bg_key in hc_palette:
+                    ratio = _wcag_contrast(hc_palette['error'], hc_palette[bg_key])
+                    if ratio < 7.0:
+                        out.append(f'{rel}: {hc_name}.error/{bg_key} WCAG 对比度 {ratio:.2f} < 7.0')
     return out
 
 
@@ -434,7 +448,7 @@ def check_glyphs_file(path, *, root=ROOT):
 
 def default_targets():
     targets = [ROOT / 'app/lib/main.dart']
-    for directory in (PAGES, UI, ROOT / 'app/lib/theme'):
+    for directory in (PAGES, UI, ROOT / 'app/lib/theme', ROOT / 'app/lib/host'):
         files = sorted(p for p in directory.rglob('*.dart') if not p.name.endswith('.g.dart'))
         if not files:
             sys.exit(f'{directory.relative_to(ROOT).as_posix()} 下没有 Dart 文件')

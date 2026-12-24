@@ -642,39 +642,137 @@ impl Core {
         });
         if let Some((op_id, readback)) = readback {
             let verified = readback.verify();
-            self.with(|state| {
-                if let Some(create) = state.creation.take_if(|create| {
+            let _persist_guard = self.disk_persist_guard();
+            let pending_persist = self.with(|state| {
+                let Some(create) = state.creation.take_if(|create| {
                     create.token == readback.token
                         && create.epoch == state.epoch
                         && matches!(create.phase, Phase::VerifyVault { .. })
-                }) {
-                    state.tokens.remove(readback.token);
-                    state.connections.remote.finish_create_connection();
-                    let key_file = readback.key.as_ref().map(BoundKey::saved);
-                    match verified {
-                        Ok((minor, kdf)) => {
-                            let file = selection(&readback.file, &readback.read);
-                            let fp = readback
-                                .read
-                                .identity
-                                .as_ref()
-                                .and_then(identity_fingerprint);
-                            let recorded_id = self.record_created(
+                }) else {
+                    self.diagnostics.record(DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::CreateVault,
+                        DiagnosticStage::LateReceipt,
+                        DiagnosticOutcome::Revoked,
+                        op_id,
+                    ));
+                    self.release_access_refs(
+                        state,
+                        references(&readback.file, readback.key.as_ref()),
+                        &mut reply,
+                    );
+                    return None;
+                };
+                state.tokens.remove(readback.token);
+                state.connections.remote.finish_create_connection();
+                let key_file = readback.key.as_ref().map(BoundKey::saved);
+                match verified {
+                    Ok((minor, kdf)) => {
+                        let file = crate::remote::SourceSelection::from(selection(
+                            &readback.file,
+                            &readback.read,
+                        ));
+                        let fp = readback
+                            .read
+                            .identity
+                            .as_ref()
+                            .and_then(identity_fingerprint);
+                        state.clear_inspected_remote();
+                        let Some(recent) = self.recent() else {
+                            state.issue(crate::AccessIssueKind::SaveFailed);
+                            self.diagnostics.record(
+                                DiagnosticEvent::new(
+                                    DiagnosticLevel::ERROR,
+                                    DiagnosticOp::CreateVault,
+                                    DiagnosticStage::RustVerify,
+                                    DiagnosticOutcome::Failed,
+                                    op_id,
+                                )
+                                .reason(Some(DiagnosticReason::RecentSaveFailed)),
+                            );
+                            reply.events.push(failure(OpenError::Io, key_file));
+                            self.release_access_refs(
                                 state,
-                                &file,
-                                CheckedHeader {
-                                    identity: readback.read.identity,
-                                    minor,
-                                    kdf: Some(kdf),
-                                    created: Some(CreatedMetadata {
-                                        name: create.name,
-                                        key_file: readback.key.as_ref().map(|key| key.file.clone()),
-                                    }),
-                                },
-                                now_ms,
+                                references(&readback.file, readback.key.as_ref()),
                                 &mut reply,
                             );
-                            if let Some(vault_id) = recorded_id {
+                            return None;
+                        };
+                        let (v, retry_resolved_auth) = Self::build_checked_record(
+                            state,
+                            recent,
+                            super::access::Inspect::Open,
+                            &file,
+                            None,
+                            CheckedHeader {
+                                identity: readback.read.identity.clone(),
+                                minor,
+                                kdf: Some(kdf),
+                                created: Some(CreatedMetadata {
+                                    name: create.name,
+                                    key_file: readback.key.as_ref().map(|key| key.file.clone()),
+                                }),
+                            },
+                            now_ms,
+                        );
+                        Some((
+                            state.epoch,
+                            recent,
+                            v,
+                            retry_resolved_auth,
+                            minor,
+                            kdf,
+                            fp,
+                            key_file,
+                        ))
+                    }
+                    Err(error) => {
+                        self.diagnostics.record(
+                            DiagnosticEvent::new(
+                                DiagnosticLevel::ERROR,
+                                DiagnosticOp::CreateVault,
+                                DiagnosticStage::RustVerify,
+                                DiagnosticOutcome::Failed,
+                                op_id,
+                            )
+                            .reason(Some(reason_from_open_error(error))),
+                        );
+                        reply.events.push(failure(error, key_file));
+                        self.release_access_refs(
+                            state,
+                            references(&readback.file, readback.key.as_ref()),
+                            &mut reply,
+                        );
+                        None
+                    }
+                }
+            });
+            if let Some((
+                observed_epoch,
+                recent,
+                v,
+                retry_resolved_auth,
+                minor,
+                kdf,
+                fp,
+                key_file,
+            )) = pending_persist
+            {
+                let store_result = recent.store_entry(v.clone(), true);
+                self.with(|state| {
+                    if !state.access.stopped && state.epoch == observed_epoch {
+                        match store_result {
+                            Ok(released) => {
+                                let vault_id = v.id.clone();
+                                self.commit_checked_record(
+                                    state,
+                                    super::access::Inspect::Open,
+                                    v,
+                                    retry_resolved_auth,
+                                    None,
+                                    released,
+                                    &mut reply,
+                                );
                                 self.diagnostics.record(
                                     DiagnosticEvent::new(
                                         DiagnosticLevel::INFO,
@@ -693,7 +791,9 @@ impl Core {
                                     }),
                                 );
                                 reply.events.push(Event::Created);
-                            } else {
+                            }
+                            Err(_) => {
+                                state.issue(crate::AccessIssueKind::SaveFailed);
                                 self.diagnostics.record(
                                     DiagnosticEvent::new(
                                         DiagnosticLevel::ERROR,
@@ -707,35 +807,25 @@ impl Core {
                                 reply.events.push(failure(OpenError::Io, key_file));
                             }
                         }
-                        Err(error) => {
-                            self.diagnostics.record(
-                                DiagnosticEvent::new(
-                                    DiagnosticLevel::ERROR,
-                                    DiagnosticOp::CreateVault,
-                                    DiagnosticStage::RustVerify,
-                                    DiagnosticOutcome::Failed,
-                                    op_id,
-                                )
-                                .reason(Some(reason_from_open_error(error))),
-                            );
-                            reply.events.push(failure(error, key_file));
+                    } else {
+                        self.diagnostics.record(DiagnosticEvent::new(
+                            DiagnosticLevel::WARN,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::LateReceipt,
+                            DiagnosticOutcome::Revoked,
+                            op_id,
+                        ));
+                        if let Ok(released) = store_result {
+                            self.release_access_refs(state, released, &mut reply);
                         }
                     }
-                } else {
-                    self.diagnostics.record(DiagnosticEvent::new(
-                        DiagnosticLevel::WARN,
-                        DiagnosticOp::CreateVault,
-                        DiagnosticStage::LateReceipt,
-                        DiagnosticOutcome::Revoked,
-                        op_id,
-                    ));
-                }
-                self.release_access_refs(
-                    state,
-                    references(&readback.file, readback.key.as_ref()),
-                    &mut reply,
-                );
-            });
+                    self.release_access_refs(
+                        state,
+                        references(&readback.file, readback.key.as_ref()),
+                        &mut reply,
+                    );
+                });
+            }
         }
         reply
     }

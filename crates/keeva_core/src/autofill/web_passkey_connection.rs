@@ -519,10 +519,14 @@ impl Connection {
             let session = open.workspace.clone();
             let block = super::super::passkey::write_block_reason(state, open);
             let vault = vault_parts(&state.access, state.unlocked.as_ref(), state.epoch);
-            match flow
-                .sessions
-                .prepare_create(&context, vault, &session, block, now)
-            {
+            match flow.sessions.prepare_create_with_cache(
+                &context,
+                vault,
+                &session,
+                block,
+                now,
+                state.system_fill.cache_mut(),
+            ) {
                 Ok(preview) => {
                     flow.preview = Some(preview);
                     dispatch.activate_window = true;
@@ -639,6 +643,7 @@ impl Connection {
                         rp_id: p.rp_id.clone(),
                         rp_name: p.rp_name.clone(),
                         origin_label: p.origin_label.clone(),
+                        origin_verified_by_browser: p.origin_verified_by_browser,
                         username: p.username.clone(),
                         user_display_name: p.user_display_name.clone(),
                         prefill_title: p.prefill_title.clone(),

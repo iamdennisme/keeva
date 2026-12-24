@@ -56,6 +56,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   var _policy = LibraryKeyFilePolicy.keep;
   LibraryKeyFile? _picked;
   DraftSaveIssueView? _preflightIssue;
+  CredentialErrorFieldView? _preflightField;
   DraftSaveIssueView? _submitIssueKind;
   String? _submitIssueMessage;
   bool _touchedCurrent = false;
@@ -101,8 +102,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
       return draftSaveIssueText(DraftSaveIssueView.currentCredentialRequired);
     }
     if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
-        _current.text.length >= _new.text.length &&
-        _current.text.length >= _confirmation.text.length) {
+        _preflightField == CredentialErrorFieldView.current) {
       return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
     }
     return null;
@@ -110,7 +110,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
 
   String? get _newError {
     if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
-        _currentError == null) {
+        _preflightField == CredentialErrorFieldView.new_) {
       return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
     }
     return null;
@@ -123,21 +123,27 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
         DraftSaveIssueView.credentialConfirmationMismatch,
       );
     }
+    if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
+        _preflightField == CredentialErrorFieldView.confirmation) {
+      return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
+    }
     return null;
   }
 
   DraftSaveIssueView? _evaluatePreflight() {
-    if (!_editable || widget.verifying) return null;
-    if (_needsKeyFile && _picked == null) {
-      return DraftSaveIssueView.credentialKeyFileFailed;
+    if (!_editable || widget.verifying) {
+      _preflightField = null;
+      return null;
     }
-    return widget.onValidate?.call(
+    final detail = widget.onValidate?.call(
       currentPassword: _current.text,
       newPassword: _new.text,
       confirmation: _confirmation.text,
       keyFilePolicy: _policy,
       pickedReference: _picked?.reference,
     );
+    _preflightField = detail?.field;
+    return detail?.issue;
   }
 
   @override
@@ -352,8 +358,13 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
       case DraftSaveIssueView.currentCredentialRequired:
         _focusAfterLayout(_currentFocus);
       case DraftSaveIssueView.emptyCredential:
-      case DraftSaveIssueView.credentialTooLong:
         _focusAfterLayout(_newFocus);
+      case DraftSaveIssueView.credentialTooLong:
+        _focusAfterLayout(switch (_preflightField) {
+          CredentialErrorFieldView.current => _currentFocus,
+          CredentialErrorFieldView.confirmation => _confirmationFocus,
+          _ => _newFocus,
+        });
       case DraftSaveIssueView.credentialConfirmationMismatch:
         _focusAfterLayout(_confirmationFocus);
       case DraftSaveIssueView.credentialKeyFileFailed:
@@ -377,6 +388,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
     final release = widget.onReleaseKeyFile;
     CredentialSaveResult result;
     DraftSaveIssueView? caughtIssue;
+    String? fallbackMessage;
     try {
       result = widget.verifying
           ? await widget.onVerify()
@@ -389,34 +401,36 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
             );
     } on DraftSaveIssueView catch (issue) {
       caughtIssue = issue;
-      result = (issue: draftSaveIssueText(issue), verify: false);
+      result = (issue: issue, verify: false);
     } on Exception {
-      result = (issue: '暂时无法确认是否保存成功', verify: true);
+      fallbackMessage = '暂时无法确认是否保存成功';
+      result = (issue: null, verify: true);
     }
+    final issueKind = result.issue ?? caughtIssue;
+    final hasError = issueKind != null || fallbackMessage != null;
     if (!mounted || widget.session != session) {
-      if (picked != null && result.issue != null && !result.verify) {
+      if (picked != null && hasError && !result.verify) {
         await release(picked.reference);
       }
       return;
     }
     final isCurrentRejected =
-        caughtIssue == DraftSaveIssueView.currentCredentialRejected ||
-        result.issue ==
-            draftSaveIssueText(DraftSaveIssueView.currentCredentialRejected);
-    if (result.verify || result.issue == null) {
+        issueKind == DraftSaveIssueView.currentCredentialRejected;
+    final issueMessage =
+        fallbackMessage ??
+        (issueKind != null ? draftSaveIssueText(issueKind) : null);
+    if (result.verify || !hasError) {
       _resetDraft();
     }
     _change(() {
       _saving = false;
-      _submitIssueKind = isCurrentRejected
-          ? DraftSaveIssueView.currentCredentialRejected
-          : caughtIssue;
-      _submitIssueMessage = result.issue;
+      _submitIssueKind = issueKind;
+      _submitIssueMessage = issueMessage;
       _preflightIssue = _evaluatePreflight();
     });
     if (isCurrentRejected) {
       _focusAfterLayout(_currentFocus);
-    } else if (result.issue == null && !result.verify) {
+    } else if (!hasError && !result.verify) {
       widget.onSaved();
       _focusAfterLayout(_currentFocus);
     }

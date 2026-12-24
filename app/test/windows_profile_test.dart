@@ -5,6 +5,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/main.dart';
+import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
@@ -36,14 +37,6 @@ void main() {
     }
     expect(usesDesktopWindows(TargetPlatform.windows), isTrue);
     expect(usesDesktopWindows(TargetPlatform.linux), isTrue);
-    for (final platform in TargetPlatform.values) {
-      expect(
-        usesSeparateSettingsWindow(platform),
-        platform == TargetPlatform.macOS ||
-            platform == TargetPlatform.windows ||
-            platform == TargetPlatform.linux,
-      );
-    }
   });
 
   final api = WorkspaceStructureFixture();
@@ -55,9 +48,7 @@ void main() {
     TargetPlatform.windows,
     TargetPlatform.linux,
   ]) {
-    testWidgets('$platform 设置使用独立窗口入口，锁定不再由 Dart 调用 closeSecondaryWindows', (
-      tester,
-    ) async {
+    testWidgets('$platform 设置在主窗口内打开，锁定后关闭设置页', (tester) async {
       api.resetStructure();
       api.phase = AccessPhase.unlocked;
       api.menuItems = const [
@@ -74,6 +65,7 @@ void main() {
         result: CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: const [],
         ),
       );
@@ -110,14 +102,11 @@ void main() {
       events.success({'event': 'menuSelected', 'item': 'R-settings'});
       await tester.pumpAndSettle();
 
-      final opens = calls.where((c) => c.method == 'openWindow').toList();
-      expect(opens, hasLength(1));
-      expect((opens.single.arguments as Map)['main'], 'settingsMain');
-      expect((opens.single.arguments as Map)['id'], 'settings');
+      expect(find.byType(AppSettingsPage), findsOneWidget);
 
       await host.run(lock());
       await tester.pumpAndSettle();
-      expect(calls.where((c) => c.method == 'closeSecondaryWindows'), isEmpty);
+      expect(find.byType(AppSettingsPage), findsNothing);
       expect(find.byType(UnlockPage), findsOneWidget);
     });
   }

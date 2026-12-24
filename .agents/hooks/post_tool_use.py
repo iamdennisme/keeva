@@ -19,7 +19,6 @@ TOKEN_FILES = frozenset({
     'extensions/chrome/brand.png',
     'app/lib/theme/tokens.g.dart',
     'app/lib/ui/glyphs.g.dart',
-    'app/macos/Runner/SettingsWindowTokens.g.swift',
     'extensions/chrome/ui_assets.g.js',
 })
 

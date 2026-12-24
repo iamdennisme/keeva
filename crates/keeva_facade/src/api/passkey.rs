@@ -12,39 +12,7 @@ use keeva_core::{
 use super::session::core;
 use super::ui::{CommandResultView, dispatch_reply};
 
-fn decode_b64url_32(input: &str) -> Option<[u8; 32]> {
-    let bytes = input.as_bytes();
-    if bytes.len() != 43 {
-        return None;
-    }
-    let mut vals = [0u8; 43];
-    for (dst, &b) in vals.iter_mut().zip(bytes.iter()) {
-        *dst = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'-' => 62,
-            b'_' => 63,
-            _ => return None,
-        };
-    }
-    if vals[42] & 0b11 != 0 {
-        return None;
-    }
-    let mut out = [0u8; 32];
-    let mut i = 0;
-    let mut o = 0;
-    while i < 40 {
-        out[o] = (vals[i] << 2) | (vals[i + 1] >> 4);
-        out[o + 1] = (vals[i + 1] << 4) | (vals[i + 2] >> 2);
-        out[o + 2] = (vals[i + 2] << 6) | vals[i + 3];
-        i += 4;
-        o += 3;
-    }
-    out[30] = (vals[40] << 2) | (vals[41] >> 4);
-    out[31] = (vals[41] << 4) | (vals[42] >> 2);
-    Some(out)
-}
+use keeva_core::passkey::decode_b64url_32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasskeyBlockReasonView {
@@ -437,6 +405,7 @@ pub struct WebPasskeyCreateView {
     pub rp_id: String,
     pub rp_name: String,
     pub origin_label: String,
+    pub origin_verified_by_browser: bool,
     pub username: String,
     pub user_display_name: Option<String>,
     pub prefill_title: String,
@@ -468,6 +437,7 @@ impl From<keeva_core::WebPasskeyCreateView> for WebPasskeyCreateView {
             rp_id: view.rp_id,
             rp_name: view.rp_name,
             origin_label: view.origin_label,
+            origin_verified_by_browser: view.origin_verified_by_browser,
             username: view.username,
             user_display_name: view.user_display_name,
             prefill_title: view.prefill_title,
@@ -486,7 +456,6 @@ pub fn autofill_web_passkey_create_view() -> Option<WebPasskeyCreateView> {
     core().web_passkey_create_view().map(Into::into)
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn autofill_confirm_web_passkey_create(input: PasskeyCreateConfirmInput) -> CommandResultView {
     dispatch_reply(core().confirm_web_passkey_create(input.into()))
 }
@@ -496,33 +465,33 @@ pub fn autofill_cancel_web_passkey_create(session_id: String) -> CommandResultVi
     dispatch_reply(core().cancel_web_passkey_create(&session_id))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_query_assert(
     request: PasskeyRequestContextView,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> PasskeyAssertQueryResultView {
     let Ok(context) = PasskeyRequestContext::try_from(request) else {
         return PasskeyAssertQueryResultView::Error {
             error: PasskeySessionErrorView::InvalidRequest,
         };
     };
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     core().passkey_query_assert(&context, now_ms).into()
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_prepare_create(
     request: PasskeyRequestContextView,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<PasskeyCreatePreviewView, PasskeySessionErrorView> {
     let context = PasskeyRequestContext::try_from(request)?;
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     Ok(core().passkey_prepare_create(&context, now_ms)?.into())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_confirm_create(
     confirm: PasskeyCreateConfirmInput,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<CommandResultView, PasskeySessionErrorView> {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     Ok(dispatch_reply(
         core().passkey_confirm_create(&confirm.into(), now_ms)?,
     ))
@@ -547,6 +516,7 @@ mod tests {
             rp_id: marker.into(),
             rp_name: marker.into(),
             origin_label: marker.into(),
+            origin_verified_by_browser: false,
             username: marker.into(),
             user_display_name: Some(marker.into()),
             prefill_title: marker.into(),
@@ -570,6 +540,7 @@ mod tests {
         assert_eq!(view.session_id, marker);
         assert_eq!(view.request_id, marker);
         assert_eq!(view.origin_label, marker);
+        assert!(!view.origin_verified_by_browser);
         assert_eq!(view.user_display_name.as_deref(), Some(marker));
         assert_eq!(view.candidates[0].entry_id, marker);
         assert!(view.candidates[0].has_existing_passkey);
@@ -583,6 +554,32 @@ mod tests {
         );
         assert!(!format!("{view:?}").contains(marker));
         assert!(!format!("{:?}", view.phase).contains(marker));
+    }
+
+    #[test]
+    fn web_passkey_view_forwards_browser_origin_verification_from_core() {
+        let make = |verified: bool| {
+            WebPasskeyCreateView::from(keeva_core::WebPasskeyCreateView {
+                session_id: "s".into(),
+                request_id: "r".into(),
+                session: "ws".into(),
+                rp_id: "example.invalid".into(),
+                rp_name: "Example".into(),
+                origin_label: "https://example.invalid".into(),
+                origin_verified_by_browser: verified,
+                username: "u".into(),
+                user_display_name: None,
+                prefill_title: "t".into(),
+                prefill_username: "u".into(),
+                prefill_url: "https://example.invalid".into(),
+                candidates: Vec::new(),
+                phase: keeva_core::WebPasskeyCreatePhase::PendingConfirm,
+                can_save: true,
+                block_reason: None,
+            })
+        };
+        assert!(make(true).origin_verified_by_browser);
+        assert!(!make(false).origin_verified_by_browser);
     }
 
     #[test]
@@ -667,13 +664,13 @@ mod tests {
             assert!(!debug.contains(secret));
         }
         assert_eq!(
-            passkey_query_assert(bad.clone(), 1_000),
+            passkey_query_assert(bad.clone(), Some(1_000)),
             PasskeyAssertQueryResultView::Error {
                 error: PasskeySessionErrorView::InvalidRequest,
             }
         );
         assert_eq!(
-            passkey_prepare_create(bad, 1_000),
+            passkey_prepare_create(bad, Some(1_000)),
             Err(PasskeySessionErrorView::InvalidRequest)
         );
     }

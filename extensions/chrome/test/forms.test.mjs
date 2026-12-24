@@ -1,13 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../forms.js';
-const { inspectForm, planFor, fallbackPlanFor, initialField } = globalThis.KeevaForms;
+import { inspectFormsWithWasm } from './helpers/wasm.mjs';
+
+const { editable, extractFieldInput, materializeForm, planFor, fallbackPlanFromRole, initialField, samePlan } = globalThis.KeevaForms;
 const field = (autocomplete, type = 'text', props = {}) => ({ autocomplete, type, ...props });
 const user = field('username');
 const password = field('current-password', 'password');
 const otp = field('one-time-code');
 
-test('six login layouts request editable credentials and ask separately for a code', () => {
+async function inspectForm(fields, context = '') {
+  const visible = fields.filter(editable);
+  const ctx = typeof context === 'string'
+    ? { path: context, controlLabels: [], ownerMeta: [] }
+    : context;
+  const reply = await inspectFormsWithWasm({
+    groups: [{ context: ctx, fields: visible.map(extractFieldInput) }],
+    fallbackField: null,
+  });
+  return materializeForm(visible, reply.groups[0]);
+}
+
+async function fallbackPlanFor(target) {
+  if (!target || !editable(target)) return null;
+  const reply = await inspectFormsWithWasm({ groups: [], fallbackField: extractFieldInput(target) });
+  return fallbackPlanFromRole(target, reply.fallback);
+}
+
+test('forms.js contains only thin DOM helpers and zero duplicated classifier word lists', () => {
+  assert.deepEqual(Object.keys(globalThis.KeevaForms).sort(), [
+    'editable',
+    'extractFieldInput',
+    'fallbackPlanFromRole',
+    'fieldHintText',
+    'initialField',
+    'materializeForm',
+    'planFor',
+    'samePlan',
+  ]);
+});
+
+test('six login layouts request editable credentials and ask separately for a code via real WASM', async () => {
   for (const [fields, expected] of [
     [[user, password], 'usernamePassword'],
     [[user, password, otp], 'usernamePassword'],
@@ -16,13 +49,13 @@ test('six login layouts request editable credentials and ask separately for a co
     [[otp], 'totp'],
     [[password, otp], 'password'],
   ]) {
-    const form = inspectForm(fields, 'Sign in');
+    const form = await inspectForm(fields, 'Sign in');
     assert.equal(planFor(form, fields[0]).fieldSet, expected);
     if (fields.includes(otp)) assert.equal(planFor(form, otp).fieldSet, 'totp');
   }
 });
 
-test('ordinary text, registration and change-password forms never expose an entry point', () => {
+test('ordinary text, registration and change-password forms never expose an entry point', async () => {
   for (const [fields, context] of [
     [[field(''), field('email', 'email')], 'Subscribe'],
     [[user, password], 'Create an account'],
@@ -30,10 +63,10 @@ test('ordinary text, registration and change-password forms never expose an entr
     [[password, field('', 'password')], 'Change password'],
     [[field('current-password', 'text')], 'Sign in'],
   ])
-    assert.deepEqual(inspectForm(fields, context), {});
+    assert.deepEqual(await inspectForm(fields, context), {});
 });
 
-test('baidu-style login with hidden password honeypot, off autocomplete, and unlabeled username is recognized', () => {
+test('baidu-style login with hidden password honeypot, off autocomplete, and unlabeled username is recognized', async () => {
   const honeypot = field('off', 'password', { hidden: true });
   const baiduUser = field('off', 'text', {
     name: 'userName',
@@ -45,148 +78,69 @@ test('baidu-style login with hidden password honeypot, off autocomplete, and unl
     id: 'TANGRAM__PSP_11__password',
     placeholder: '密码',
   });
-  const form = inspectForm([honeypot, baiduUser, baiduPass], '');
+  const form = await inspectForm([honeypot, baiduUser, baiduPass], {
+    path: '/v2/api/',
+    controlLabels: ['账号登录', '登录', '忘记密码', '立即注册'],
+    ownerMeta: ['TANGRAM__PSP_11__form'],
+  });
   assert.equal(form.username, baiduUser);
   assert.equal(form.password, baiduPass);
   assert.equal(planFor(form, baiduUser).fieldSet, 'usernamePassword');
 
   const unlabeledUser = field('nope', 'text', { name: 'acct_x1', id: 'f0' });
   const plainPass = field('false', 'password', { name: 'p0' });
-  const inferred = inspectForm([unlabeledUser, plainPass], '');
+  const inferred = await inspectForm([unlabeledUser, plainPass], '');
   assert.equal(inferred.username, unlabeledUser);
   assert.equal(inferred.password, plainPass);
 
   const searchBeforePass = field('', 'text', { name: 'search_query', placeholder: '搜索' });
-  const noSearch = inspectForm([searchBeforePass, plainPass], '');
+  const noSearch = await inspectForm([searchBeforePass, plainPass], '');
   assert.equal(noSearch.username, undefined);
   assert.equal(noSearch.password, plainPass);
 });
 
-test('split 6-cell OTP inputs produce a single totp plan targeting all cells', () => {
+test('split 6-cell OTP inputs produce a single totp plan targeting all cells', async () => {
   const cells = Array.from({ length: 6 }, (_, i) =>
     field('one-time-code', 'text', { id: `otp-${i}`, maxLength: 1 }),
   );
-  const form = inspectForm(cells, 'Sign in');
+  const form = await inspectForm(cells, 'Sign in');
   assert.equal(form.totp, cells[0]);
   assert.deepEqual(form.totpCells, cells);
   assert.deepEqual(planFor(form, cells[3]), { fieldSet: 'totp', targets: { totp: cells } });
 });
 
-test('read-only, disabled, and hidden fields cannot receive credentials', () => {
+test('read-only, disabled, and hidden fields cannot receive credentials', async () => {
   for (const prop of ['disabled', 'readOnly', 'hidden']) {
     const blocked = { ...user, [prop]: true };
-    const form = inspectForm([blocked, password], 'Sign in');
+    const form = await inspectForm([blocked, password], 'Sign in');
     assert.equal(planFor(form, password).fieldSet, 'password');
     assert.equal(planFor(form, blocked), null);
   }
 });
 
-test('a recognizable login can use common unannotated fields', () => {
+test('a recognizable login can use common unannotated fields', async () => {
   const email = field('', 'email');
   const pass = field('', 'password');
-  const form = inspectForm([email, pass], 'Log in');
+  const form = await inspectForm([email, pass], 'Log in');
   assert.equal(planFor(form, pass).fieldSet, 'usernamePassword');
-  assert.equal(initialField([inspectForm([{ ...user, value: 'fixture' }, password, otp])]), password);
+  assert.equal(initialField([await inspectForm([{ ...user, value: 'fixture' }, password, otp])]), password);
 });
 
-test('replacing a field or form owner while waiting invalidates a selection', () => {
-  const first = inspectForm([user, password]);
+test('replacing a field or form owner while waiting invalidates a selection', async () => {
+  const first = await inspectForm([user, password]);
   const snapshot = planFor(first, password);
-  assert.equal(globalThis.KeevaForms.samePlan(snapshot, planFor(first, user)), true);
-  const replaced = inspectForm([user, { ...password }]);
-  assert.equal(globalThis.KeevaForms.samePlan(snapshot, planFor(replaced, user)), false);
-  assert.equal(globalThis.KeevaForms.samePlan(snapshot, planFor(replaced, otp)), false);
+  assert.equal(samePlan(snapshot, planFor(first, user)), true);
+  const replaced = await inspectForm([user, { ...password }]);
+  assert.equal(samePlan(snapshot, planFor(replaced, user)), false);
+  assert.equal(samePlan(snapshot, planFor(replaced, otp)), false);
 });
 
-test('checkout and subscription fields on a login page cannot inherit its login role', () => {
-  assert.deepEqual(inspectForm([field('email', 'email')], '/login Subscribe to updates'), {});
-  assert.deepEqual(inspectForm([field('cc-number', 'text', { name: 'login' })], '/login'), {});
+test('checkout and subscription fields on a login page cannot inherit its login role', async () => {
+  assert.deepEqual(await inspectForm([field('email', 'email')], '/login Subscribe to updates'), {});
+  assert.deepEqual(await inspectForm([field('cc-number', 'text', { name: 'login' })], '/login'), {});
 });
 
-test('forms.js single-field classification matches real Rust WASM classify_field_role across rules', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const wasmBytes = await readFile(new URL('../crypto/noise.wasm', import.meta.url));
-  const { instance } = await WebAssembly.instantiate(wasmBytes, {
-    webcrypto: { fill_random: () => 0 },
-  });
-  const api = instance.exports;
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-
-  function wasmClassifyRole(fieldType, autocomplete, nameOrId, description) {
-    const parts = [fieldType, autocomplete, nameOrId, description].map((s) => encoder.encode(s));
-    const total = parts.reduce((sum, buf) => sum + 2 + buf.length, 0);
-    const inputPtr = api.noise_input();
-    const inputView = new DataView(api.memory.buffer, inputPtr, total);
-    const inputBytes = new Uint8Array(api.memory.buffer, inputPtr, total);
-    let offset = 0;
-    for (const buf of parts) {
-      inputView.setUint16(offset, buf.length, true);
-      offset += 2;
-      inputBytes.set(buf, offset);
-      offset += buf.length;
-    }
-    const outLen = api.classify_field_role(total);
-    assert.ok(outLen >= 0, `WASM classify_field_role failed with ${outLen}`);
-    if (outLen === 0) return null;
-    const outputPtr = api.noise_output();
-    return decoder.decode(new Uint8Array(api.memory.buffer, outputPtr, outLen));
-  }
-
-  const cases = [
-    ['text', 'username', '', ''],
-    ['text', 'section-primary webauthn username', '', ''],
-    ['email', 'on email', '', 'Sign in'],
-    ['email', '', '', 'Log in'],
-    ['email', '', '', ''],
-    ['tel', 'username', 'phone', ''],
-    ['text', '', 'login', 'Sign in'],
-    ['text', '', 'USER', '/login'],
-    ['text', '', 'email', '账号登录'],
-    ['text', '', 'firstName', 'Sign in'],
-    ['password', 'current-password', '', ''],
-    ['password', '', '', 'Sign in'],
-    ['password', '', '', '立即登入'],
-    ['password', '', '', ''],
-    ['password', 'one-time-code', '', 'Sign in'],
-    ['password', 'one-time-code', '', ''],
-    ['text', 'one-time-code', '', ''],
-    ['number', 'ONE-TIME-CODE', '', ''],
-    ['number', '', 'otp', 'Sign in'],
-    ['text', 'cc-number', 'login', '/login'],
-    ['text', 'given-name', 'username', 'Sign in'],
-    ['password', 'current-password', '', 'Sign up'],
-    ['password', 'current-password', '', 'Create an account'],
-    ['password', 'current-password', '', 'Change password'],
-    ['password', 'current-password', '', 'Forgot-your_password'],
-    ['email', 'username', 'user', '/login Subscribe to updates'],
-    ['text', 'one-time-code', '', 'Checkout'],
-    ['text', 'one-time-code', '', '忘记密码'],
-    ['text', 'username', '', '注册'],
-    ['text', 'off', 'app_otp app_totp XXXXXX', '/sessions/sudo Confirm access Verify'],
-    ['text', 'off', 'XXXXXX', '/settings/tokens Confirm access Verify'],
-    ['text', '', 'two_factor_code', ''],
-    ['text', '', '一次性密码', '/security'],
-    ['text', '', 'postal_code 000000', 'Confirm access Verify'],
-    ['text', '', 'captcha_code 图形验证码', 'Sign in Verify'],
-    ['text', '', 'promo_code', 'Verify'],
-    ['text', '', 'code', '/settings/profile Save'],
-    ['text', '', 'user_code', '/login Sign in'],
-  ];
-
-  for (const [type, autocomplete, nameOrId, description] of cases) {
-    const wasmRole = wasmClassifyRole(type, autocomplete, nameOrId, description);
-    const inspected = inspectForm([field(autocomplete, type, { name: nameOrId })], description);
-    const jsRole = ['username', 'password', 'totp'].find((role) => Boolean(inspected[role])) ?? null;
-    assert.equal(
-      jsRole,
-      wasmRole,
-      `parity mismatch for (${JSON.stringify({ type, autocomplete, nameOrId, description })}): js=${jsRole}, wasm=${wasmRole}`,
-    );
-  }
-});
-
-test('forms.js enforces DOM grouping and visibility host facts outside Rust classification', () => {
+test('forms.js enforces DOM grouping and visibility host facts outside Rust classification', async () => {
   const hiddenByInert = field('username', 'text', {
     closest: (selector) => (selector.includes('[inert]') ? {} : null),
   });
@@ -202,31 +156,31 @@ test('forms.js enforces DOM grouping and visibility host facts outside Rust clas
     getBoundingClientRect: () => ({ width: 120, height: 24 }),
     checkVisibility: () => true,
   });
-  const form = inspectForm([hiddenByInert, invisibleRect, invisibleStyle, visiblePass], 'Sign in');
+  const form = await inspectForm([hiddenByInert, invisibleRect, invisibleStyle, visiblePass], 'Sign in');
   assert.deepEqual(form, { password: visiblePass });
-  assert.deepEqual(inspectForm([visiblePass, { ...visiblePass }], 'Sign in'), {});
+  assert.deepEqual(await inspectForm([visiblePass, { ...visiblePass }], 'Sign in'), {});
 });
 
-test('formless password login with plain id=name username field plans usernamePassword fill', () => {
-  const user = field('', 'text', { id: 'name' });
-  const pass = field('', 'password', { id: 'password' });
+test('formless password login with plain id=name username field plans usernamePassword fill', async () => {
+  const u = field('', 'text', { id: 'name' });
+  const p = field('', 'password', { id: 'password' });
   const agree = field('', 'checkbox');
-  const form = inspectForm([user, pass, agree], '/nuke/account_copy.html');
-  assert.deepEqual(form, { username: user, password: pass });
-  assert.deepEqual(planFor(form, user), {
+  const form = await inspectForm([u, p, agree], '/nuke/account_copy.html');
+  assert.deepEqual(form, { username: u, password: p });
+  assert.deepEqual(planFor(form, u), {
     fieldSet: 'usernamePassword',
-    targets: { username: user, password: pass },
+    targets: { username: u, password: p },
   });
 });
 
-test('non-login verification OTP fields (including GitHub sudo mode) are recognized without false positives', () => {
+test('non-login verification OTP fields (including GitHub sudo mode) are recognized without false positives', async () => {
   const githubSudoAppOtp = field('off', 'text', {
     name: 'app_otp',
     id: 'app_totp',
     placeholder: 'XXXXXX',
     inputMode: 'numeric',
   });
-  const sudoForm = inspectForm([githubSudoAppOtp], '/sessions/sudo Confirm access Verify');
+  const sudoForm = await inspectForm([githubSudoAppOtp], '/sessions/sudo Confirm access Verify');
   assert.equal(sudoForm.totp, githubSudoAppOtp);
   assert.deepEqual(planFor(sudoForm, githubSudoAppOtp), {
     fieldSet: 'totp',
@@ -234,22 +188,21 @@ test('non-login verification OTP fields (including GitHub sudo mode) are recogni
   });
 
   const maskedOnly = field('off', 'text', { placeholder: 'XXXXXX', inputMode: 'numeric' });
-  const maskedForm = inspectForm([maskedOnly], '/settings/tokens Confirm access Verify /sessions/sudo');
+  const maskedForm = await inspectForm([maskedOnly], '/settings/tokens Confirm access Verify /sessions/sudo');
   assert.equal(maskedForm.totp, maskedOnly);
 
   const twoFactor = field('', 'text', { name: 'two_factor_code' });
-  assert.equal(inspectForm([twoFactor], '').totp, twoFactor);
+  assert.equal((await inspectForm([twoFactor], '')).totp, twoFactor);
 
   const cjkOtp = field('', 'text', { placeholder: '请输入一次性密码' });
-  assert.equal(inspectForm([cjkOtp], '/security/check').totp, cjkOtp);
+  assert.equal((await inspectForm([cjkOtp], '/security/check')).totp, cjkOtp);
 
   const labelOnly = field('off', 'text', {
     name: 'code',
     labels: [{ textContent: 'Authentication code' }],
   });
-  assert.equal(inspectForm([labelOnly], '/settings/security').totp, labelOnly);
+  assert.equal((await inspectForm([labelOnly], '/settings/security')).totp, labelOnly);
 
-  // Non-target inputs must stay unrecognized even in verify-like or generic contexts.
   for (const [candidate, description] of [
     [field('search', 'text', { name: 'q', placeholder: 'Search' }), '/search Verify'],
     [field('', 'text', { name: 'postal_code', placeholder: '000000' }), '/address Verify'],
@@ -263,29 +216,29 @@ test('non-login verification OTP fields (including GitHub sudo mode) are recogni
     [field('off', 'text', { name: 'app_otp', placeholder: 'XXXXXX' }), 'Change password'],
   ]) {
     assert.equal(
-      inspectForm([candidate], description).totp,
+      (await inspectForm([candidate], description)).totp,
       undefined,
       `unexpected totp for ${JSON.stringify({ candidate, description })}`,
     );
   }
 });
 
-test('fallbackPlanFor routes OTP-like inputs to totp instead of username while preserving ordinary fallback', () => {
+test('fallbackPlanFromRole via real WASM routes OTP-like inputs to totp instead of username', async () => {
   const sudoOtp = field('off', 'text', { name: 'app_otp', placeholder: 'XXXXXX', inputMode: 'numeric' });
-  assert.deepEqual(fallbackPlanFor(sudoOtp), { fieldSet: 'totp', targets: { totp: sudoOtp } });
+  assert.deepEqual(await fallbackPlanFor(sudoOtp), { fieldSet: 'totp', targets: { totp: sudoOtp } });
 
   const maskedOtp = field('off', 'text', { placeholder: 'XXXXXX' });
-  assert.deepEqual(fallbackPlanFor(maskedOtp), { fieldSet: 'totp', targets: { totp: maskedOtp } });
+  assert.deepEqual(await fallbackPlanFor(maskedOtp), { fieldSet: 'totp', targets: { totp: maskedOtp } });
 
   const numericSix = field('off', 'number', { maxLength: 6, inputMode: 'numeric' });
-  assert.deepEqual(fallbackPlanFor(numericSix), { fieldSet: 'totp', targets: { totp: numericSix } });
+  assert.deepEqual(await fallbackPlanFor(numericSix), { fieldSet: 'totp', targets: { totp: numericSix } });
 
   const passwordOtp = field('one-time-code', 'password');
-  assert.deepEqual(fallbackPlanFor(passwordOtp), { fieldSet: 'totp', targets: { totp: passwordOtp } });
+  assert.deepEqual(await fallbackPlanFor(passwordOtp), { fieldSet: 'totp', targets: { totp: passwordOtp } });
 
   const obscureText = field('', 'text', { name: 'x9a2', id: 'f0' });
-  assert.deepEqual(fallbackPlanFor(obscureText), { fieldSet: 'username', targets: { username: obscureText } });
+  assert.deepEqual(await fallbackPlanFor(obscureText), { fieldSet: 'username', targets: { username: obscureText } });
 
   const plainNumber = field('', 'number', { name: 'quantity' });
-  assert.equal(fallbackPlanFor(plainNumber), null);
+  assert.equal(await fallbackPlanFor(plainNumber), null);
 });

@@ -5,12 +5,10 @@ add_executable(${BINARY_NAME} WIN32
   "clipboard_store.cpp"
   "file_store.cpp"
   "flutter_window.cpp"
-  "held_windows.cpp"
   "main.cpp"
   "platform_channel.cpp"
   "rust_host.cpp"
   "screen_capture.cpp"
-  "secondary_window.cpp"
   "secure_store.cpp"
   "single_instance.cpp"
   "tray_icon.cpp"
@@ -47,7 +45,6 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   "shlwapi.lib"
   "uuid.lib"
   "windowscodecs.lib"
-  "wintrust.lib"
   "wtsapi32.lib"
 )
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

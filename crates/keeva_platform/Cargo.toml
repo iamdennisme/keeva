@@ -13,6 +13,3 @@ workspace = true
 [dependencies]
 serde.workspace = true
 zeroize.workspace = true
-
-[dev-dependencies]
-keepass = { workspace = true, features = ["save_kdbx4"] }

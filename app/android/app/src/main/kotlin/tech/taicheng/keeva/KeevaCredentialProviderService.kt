@@ -5,6 +5,7 @@ import android.os.CancellationSignal
 import android.os.OutcomeReceiver
 import androidx.annotation.RequiresApi
 import androidx.credentials.exceptions.ClearCredentialException
+import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.CreateCredentialUnsupportedException
 import androidx.credentials.exceptions.GetCredentialException
@@ -615,9 +616,7 @@ class KeevaCredentialProviderService : CredentialProviderService() {
             }
         }
         cancellationSignal.setOnCancelListener {
-            completeErrorOnMain(
-                CreateCredentialUnsupportedException(getString(R.string.credential_create_unsupported)),
-            )
+            completeErrorOnMain(CreateCredentialCancellationException())
         }
         val pkRequest = request as? BeginCreatePublicKeyCredentialRequest
         if (pkRequest == null) {
@@ -627,56 +626,109 @@ class KeevaCredentialProviderService : CredentialProviderService() {
             return
         }
         if (cancellationSignal.isCanceled) {
+            completeErrorOnMain(CreateCredentialCancellationException())
             return
         }
         val callingAppInfo = pkRequest.callingAppInfo
         val appId = callingAppInfo?.packageName?.trim()?.takeIf { it.isNotEmpty() }
         val apkCertSha256B64 = PasskeyProtocol.extractApkSigningCertSha256B64(callingAppInfo?.signingInfo)
         val clientDataHashB64 = PasskeyProtocol.encodeBytesB64Url(pkRequest.clientDataHash)
-        SystemAutofillNative.queryExecutor.execute {
-            if (cancellationSignal.isCanceled || completed.get()) return@execute
-            SystemAutofillNative.ensureLoaded(applicationContext)
-            AndroidPlatformHost.wakeNow()
-            val responseBuilder = BeginCreateCredentialResponse.Builder()
-            val error = processBeginCreatePasskeyWithBackend(
-                allowlistBackend = SystemAutofillNative,
-                passkeyBackend = SystemAutofillNative,
-                requestJson = pkRequest.requestJson,
-                clientDataHashB64 = clientDataHashB64,
-                appId = appId,
-                originResolver = { allowlistJson -> extractVerifiedOrigin(callingAppInfo, allowlistJson) },
-                apkCertSha256B64 = apkCertSha256B64,
-                nowMs = System.currentTimeMillis(),
-                sink = object : CreateCredentialResponseSink {
-                    override fun string(resId: Int): String = getString(resId)
-                    override fun addCreateEntry(
-                        accountName: String,
-                        description: String?,
-                        intentSpec: FillIntentSpec,
-                    ) {
-                        val pending = PendingIntent.getActivity(
-                            this@KeevaCredentialProviderService,
-                            intentSpec.requestCode,
-                            intentSpec.toIntent(this@KeevaCredentialProviderService),
-                            intentSpec.flags,
-                        )
-                        val builder = CreateEntry.Builder(accountName, pending)
-                        if (!description.isNullOrEmpty()) {
-                            builder.setDescription(description)
+        executeBeginCreateCredentialAsync(
+            queryExecutor = SystemAutofillNative.queryExecutor,
+            mainPoster = mainPoster,
+            prepareBackend = {
+                SystemAutofillNative.ensureLoaded(applicationContext)
+                AndroidPlatformHost.wakeNow()
+            },
+            isCancelled = { cancellationSignal.isCanceled || completed.get() },
+            work = {
+                val responseBuilder = BeginCreateCredentialResponse.Builder()
+                val error = processBeginCreatePasskeyWithBackend(
+                    allowlistBackend = SystemAutofillNative,
+                    passkeyBackend = SystemAutofillNative,
+                    requestJson = pkRequest.requestJson,
+                    clientDataHashB64 = clientDataHashB64,
+                    appId = appId,
+                    originResolver = { allowlistJson -> extractVerifiedOrigin(callingAppInfo, allowlistJson) },
+                    apkCertSha256B64 = apkCertSha256B64,
+                    nowMs = System.currentTimeMillis(),
+                    sink = object : CreateCredentialResponseSink {
+                        override fun string(resId: Int): String = getString(resId)
+                        override fun addCreateEntry(
+                            accountName: String,
+                            description: String?,
+                            intentSpec: FillIntentSpec,
+                        ) {
+                            val pending = PendingIntent.getActivity(
+                                this@KeevaCredentialProviderService,
+                                intentSpec.requestCode,
+                                intentSpec.toIntent(this@KeevaCredentialProviderService),
+                                intentSpec.flags,
+                            )
+                            val builder = CreateEntry.Builder(accountName, pending)
+                            if (!description.isNullOrEmpty()) {
+                                builder.setDescription(description)
+                            }
+                            responseBuilder.addCreateEntry(builder.build())
                         }
-                        responseBuilder.addCreateEntry(builder.build())
-                    }
-                },
-            )
-            mainPoster {
-                if (cancellationSignal.isCanceled) return@mainPoster
-                if (!completed.compareAndSet(false, true)) return@mainPoster
-                if (error != null) {
+                    },
+                )
+                if (error != null) Result.failure(error) else Result.success(responseBuilder.build())
+            },
+            deliverResult = { response ->
+                if (completed.compareAndSet(false, true)) {
+                    callback.onResult(response)
+                }
+            },
+            deliverError = { error ->
+                if (completed.compareAndSet(false, true)) {
                     callback.onError(error)
-                } else {
-                    callback.onResult(responseBuilder.build())
+                }
+            },
+        )
+    }
+
+    internal fun <R> executeBeginCreateCredentialAsync(
+        queryExecutor: Executor,
+        mainPoster: (Runnable) -> Unit,
+        prepareBackend: () -> Unit,
+        isCancelled: () -> Boolean,
+        work: () -> Result<R>,
+        deliverResult: (R) -> Unit,
+        deliverError: (CreateCredentialException) -> Unit,
+    ) {
+        fun postCancelled() {
+            mainPoster { deliverError(CreateCredentialCancellationException()) }
+        }
+        try {
+            queryExecutor.execute {
+                if (isCancelled()) {
+                    postCancelled()
+                    return@execute
+                }
+                prepareBackend()
+                if (isCancelled()) {
+                    postCancelled()
+                    return@execute
+                }
+                val outcome = work()
+                mainPoster {
+                    if (isCancelled()) {
+                        deliverError(CreateCredentialCancellationException())
+                        return@mainPoster
+                    }
+                    outcome.fold(
+                        onSuccess = deliverResult,
+                        onFailure = { err ->
+                            val ex = err as? CreateCredentialException
+                                ?: CreateCredentialCancellationException()
+                            deliverError(ex)
+                        },
+                    )
                 }
             }
+        } catch (_: RuntimeException) {
+            postCancelled()
         }
     }
 

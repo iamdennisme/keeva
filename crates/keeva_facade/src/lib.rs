@@ -16,6 +16,7 @@ mod android_platform_jni;
 #[cfg(target_os = "android")]
 mod android_tls;
 pub mod api;
+mod app_storage;
 #[cfg(not(target_os = "android"))]
 pub mod c_api;
 mod frb_generated;

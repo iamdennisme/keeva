@@ -261,11 +261,10 @@ pub(crate) fn unlock_fixture(
 }
 
 pub(crate) fn unlocked(now: u64) -> Core {
-    let dir = crate::recent::tests::temp_dir();
+    let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.clone());
-    unlock_fixture(&core, &dir, &fixture(), PASSWORD, now);
-    std::fs::remove_dir_all(dir).unwrap();
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+    unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, now);
     core
 }
 
@@ -293,16 +292,17 @@ fn activity_at_or_after_idle_deadline_locks_once() {
 
 #[test]
 fn stored_policies_apply_to_new_sessions() {
-    let dir = crate::recent::tests::temp_dir();
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
     let core = Core::new();
-    core.start(dir.clone());
+    core.start(storage.clone());
     assert!(core.set_idle_timeout(crate::IdleTimeout::OneMinute));
     assert!(core.set_clipboard_timeout(crate::ClipboardTimeout::FifteenSeconds));
     assert!(core.set_lock_on_screen_sleep(false));
 
     let reloaded = Core::new();
-    reloaded.start(dir.clone());
-    let unlocked = unlock_fixture(&reloaded, &dir, &fixture(), PASSWORD, 1000);
+    reloaded.start(storage);
+    let unlocked = unlock_fixture(&reloaded, dir.path(), &fixture(), PASSWORD, 1000);
     assert!(unlocked.effects.contains(&Effect::WakeAt { at_ms: 61_000 }));
     assert!(
         reloaded
@@ -326,16 +326,16 @@ fn stored_policies_apply_to_new_sessions() {
         reloaded.system_event(SystemEvent::WillSleep).events,
         vec![Event::Locked(LockReason::Sleep)]
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn failed_settings_write_does_not_change_runtime_policy() {
     let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
     let core = Core::new();
-    core.start(dir.path().into());
+    core.start(storage.clone());
     unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
-    std::fs::create_dir(dir.path().join("settings.json")).unwrap();
+    storage.set_file_is_dir("settings.json", true);
 
     assert!(!core.set_idle_timeout(crate::IdleTimeout::OneMinute));
     assert!(!core.set_clipboard_timeout(crate::ClipboardTimeout::FifteenSeconds));
@@ -361,9 +361,7 @@ fn failed_settings_write_does_not_change_runtime_policy() {
 
 #[test]
 fn settings_shorten_existing_deadlines_without_resetting_their_anchors() {
-    let dir = crate::recent::tests::temp_dir();
     let core = unlocked(0);
-    core.start(dir.clone());
     let token = write_token(copy_for_test(&core).unwrap());
     core.report(
         Outcome::ClipboardWritten {
@@ -397,7 +395,6 @@ fn settings_shorten_existing_deadlines_without_resetting_their_anchors() {
         core.activity(17_000).effects,
         vec![Effect::WakeAt { at_ms: 1_817_000 }]
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -469,9 +466,9 @@ fn clipboard_write_returning_after_lock_is_cleared_immediately() {
 
 #[test]
 fn token_registry_routes_and_releases_late_open_and_drop_references() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let opened = core.submit_access_at(AccessIntent::OpenFile, 0);
     let open_token = opened
@@ -569,7 +566,7 @@ fn token_registry_routes_and_releases_late_open_and_drop_references() {
 fn late_retired_creation_and_key_write_discard_grants_and_release_references() {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let creating = core.create_vault("SyntheticVault", PASSWORD, true);
     let create_token = creating
@@ -657,7 +654,7 @@ fn late_retired_creation_and_key_write_discard_grants_and_release_references() {
 fn diagnostic_export_survives_lock_and_retires_only_on_shutdown() {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     assert!(core.set_diagnostic_logging_enabled(true));
     unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 0);
 
@@ -719,9 +716,9 @@ fn diagnostic_export_survives_lock_and_retires_only_on_shutdown() {
 
 #[test]
 fn diagnostic_export_unclaimed_grant_discards_on_shutdown_and_rejects_duplicate_claim() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     assert!(core.set_diagnostic_logging_enabled(true));
 
     let started = core.export_diagnostic_logs().unwrap();
@@ -805,7 +802,7 @@ fn unowned_clipboard_write_clears_and_website_open_cleans_up_owner() {
 
     let dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     unlock_fixture(&core, dir.path(), &bytes, PASSWORD, 0);
     let start = core.workspace_start(0).unwrap();
     let entry = core
@@ -848,9 +845,9 @@ fn unowned_clipboard_write_clears_and_website_open_cleans_up_owner() {
 
 #[test]
 fn kept_claimed_connection_store_and_sweep_survive_lock() {
-    let dir = tempfile::tempdir().unwrap();
+    let _dir = tempfile::tempdir().unwrap();
     let core = Core::new();
-    let started = core.start(dir.path().to_owned());
+    let started = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let sweep_token = started
         .effects
         .iter()
@@ -924,7 +921,7 @@ fn settings_projection_aggregates_settings_and_quick_unlock_enablement() {
     let core = Core::with_config(CoreConfig {
         dropbox_client_id: Some("  synthetic-builtin-key  ".into()),
     });
-    let started = core.start(dir.path().to_owned());
+    let started = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let cap_token = started
         .effects
         .iter()
@@ -1170,7 +1167,7 @@ fn clock_current_wrappers_use_core_clock_while_preserving_explicit_now_apis() {
     });
     let dir = tempfile::tempdir().unwrap();
     let core = Core::with_config_and_clock(CoreConfig::default(), clock.clone());
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
 
     let mut db = Database::new();
     db.config.kdf_config = KdfConfig::Aes { rounds: 8 };
@@ -1376,23 +1373,16 @@ fn clock_current_wrappers_use_core_clock_while_preserving_explicit_now_apis() {
 }
 
 #[test]
-fn start_access_in_support_dir_joins_keeva_subdirectory_without_breaking_start() {
-    let support = tempfile::tempdir().unwrap();
-    assert!(app_data_dir_from_support(support.path()) == support.path().join("keeva"));
+fn app_data_dir_from_support_joins_keeva_subdirectory_without_breaking_start() {
+    let support = Path::new("/synthetic/support");
+    assert_eq!(app_data_dir_from_support(support), support.join("keeva"));
 
-    let via_support = Core::new();
-    let reply = via_support.start_access_in_support_dir(support.path().to_owned());
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let core = Core::new();
+    let reply = core.start(storage.clone());
     assert!(!reply.effects.is_empty());
-    assert!(via_support.set_color_style(crate::ColorStyle::Berry));
-    assert!(support.path().join("keeva").join("settings.json").exists());
-    assert!(!support.path().join("settings.json").exists());
-
-    let direct_dir = tempfile::tempdir().unwrap();
-    let direct = Core::new();
-    direct.start(direct_dir.path().to_owned());
-    assert!(direct.set_color_style(crate::ColorStyle::Ocean));
-    assert!(direct_dir.path().join("settings.json").exists());
-    assert!(!direct_dir.path().join("keeva").exists());
+    assert!(core.set_color_style(crate::ColorStyle::Berry));
+    assert!(storage.read_raw("settings.json").is_some());
 }
 
 #[test]
@@ -1421,63 +1411,40 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         window_id: w1,
         scope: s1,
         timeout_ms,
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
-        panic!("expected PromptWindow for secondary window");
+        panic!("expected PromptWindow for main termination");
     };
-    assert_eq!(w1, "settings");
-    assert_eq!(s1, crate::CloseScope::SecondaryWindow);
+    assert_eq!(w1, "main");
+    assert_eq!(s1, crate::CloseScope::Process);
     assert_eq!(timeout_ms, close::TERMINATION_STEP_TIMEOUT_MS);
 
-    clock.mono.store(15_000, Ordering::SeqCst);
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        hide_window_id,
-        request_id: r2,
-        next_window_id,
-        scope: s2,
-        ..
-    } = core.advance_close_coordination(&r1, true)
-    else {
-        panic!("expected HideAndPromptNext for main window");
-    };
-    assert_eq!(hide_window_id, "settings");
-    assert_eq!(next_window_id, "main");
-    assert_eq!(s2, crate::CloseScope::Process);
-
     clock.mono.store(
-        15_000 + close::TERMINATION_STEP_TIMEOUT_MS - 1,
+        10_000 + close::TERMINATION_STEP_TIMEOUT_MS - 1,
         Ordering::SeqCst,
     );
     assert_eq!(
-        core.timeout_close_coordination(&r2),
+        core.timeout_close_coordination(&r1),
         close::CloseCoordinationStep::NoOp
     );
 
     clock.mono.store(
-        15_000 + close::TERMINATION_STEP_TIMEOUT_MS,
+        10_000 + close::TERMINATION_STEP_TIMEOUT_MS,
         Ordering::SeqCst,
     );
     assert_eq!(
-        core.timeout_close_coordination(&r2),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        core.timeout_close_coordination(&r1),
+        close::CloseCoordinationStep::AbortTerminate
     );
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected PromptWindow for Window");
     };
     assert_eq!(
-        core.begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        ),
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination),
         close::CloseCoordinationStep::NoOp
     );
     assert_eq!(
@@ -1485,31 +1452,18 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         close::CloseCoordinationStep::StartQueuedTermination
     );
 
-    let close::CloseCoordinationStep::PromptWindow { request_id: r3, .. } = core
-        .begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        )
+    let close::CloseCoordinationStep::PromptWindow { request_id: r3, .. } =
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected PromptWindow for queued termination");
     };
-    let close::CloseCoordinationStep::HideAndPromptNext { request_id: r4, .. } =
-        core.advance_close_coordination(&r3, true)
-    else {
-        panic!("expected HideAndPromptNext for main commit");
-    };
     assert_eq!(
-        core.advance_close_coordination(&r4, true),
-        close::CloseCoordinationStep::CommitTerminate {
-            close_window_ids: vec!["gen".into()],
-        }
+        core.advance_close_coordination(&r3, true),
+        close::CloseCoordinationStep::CommitTerminate
     );
 
-    let close::CloseCoordinationStep::PromptWindow { request_id: r5, .. } = core
-        .begin_close_coordination(
-            close::CloseCoordinationKind::Termination,
-            vec!["gen".into()],
-        )
+    let close::CloseCoordinationStep::PromptWindow { request_id: r5, .. } =
+        core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected PromptWindow before shutdown");
     };
@@ -1523,7 +1477,7 @@ fn close_coordination_uses_core_monotonic_clock_and_resets_on_shutdown() {
         close::CloseCoordinationStep::NoOp
     );
     assert_eq!(
-        core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![]),
+        core.begin_close_coordination(close::CloseCoordinationKind::Window),
         close::CloseCoordinationStep::NoOp
     );
 }
@@ -1555,7 +1509,7 @@ fn unlocked_dirty_core(
 ) -> (Core, tempfile::TempDir, String, draft::Revision, Vec<u8>) {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::with_config_and_clock(CoreConfig::default(), clock);
-    core.start(dir.path().to_owned());
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let initial = fixture();
     unlock_fixture(&core, dir.path(), &initial, PASSWORD, 0);
     let session = core.workspace_start(1).unwrap().session;
@@ -1594,7 +1548,7 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
         window_id,
         scope,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1651,37 +1605,12 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
     assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_sec,
-        scope: s_sec,
-        ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
-    else {
-        panic!("expected Termination SecondaryWindow PromptWindow");
-    };
-    assert_eq!(s_sec, CloseScope::SecondaryWindow);
-    let close::CloseReply::Allow(sec_allow) =
-        core.request_close(r_sec.clone(), CloseScope::SecondaryWindow)
-    else {
-        panic!("expected secondary window close to allow with clean secondary input");
-    };
-    assert!(
-        !sec_allow
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::HideWindow))
-    );
-
-    clock.advance_by(1_000);
-    let close::CloseCoordinationStep::HideAndPromptNext {
         request_id: r_main,
         scope: s_main,
         ..
-    } = core.advance_close_coordination(&r_sec, true)
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
-        panic!("expected HideAndPromptNext for main Process step");
+        panic!("expected Termination Process PromptWindow");
     };
     assert_eq!(s_main, CloseScope::Process);
     assert!(matches!(
@@ -1707,10 +1636,10 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
         close::CloseCoordinationStep::NoOp
     );
     assert!(core.close_request_active(&r_main));
-    assert!(eq_step_abort_restore(
+    assert_eq!(
         core.timeout_close_coordination(&r_main),
-        &["settings"],
-    ));
+        close::CloseCoordinationStep::AbortTerminate
+    );
     assert!(!core.close_request_active(&r_main));
     assert!(matches!(
         core.choose_close(&r_main, close::Decision::Discard),
@@ -1722,45 +1651,6 @@ fn close_coordination_timeout_revokes_matching_pending_close_for_window_and_term
             .is_some_and(|d| d.dirty && d.revision == revision)
     );
     assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
-
-    let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_sec2, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
-    else {
-        panic!("expected Termination SecondaryWindow PromptWindow");
-    };
-    assert!(matches!(
-        core.request_close_with_input(r_sec2.clone(), CloseScope::SecondaryWindow, true),
-        close::CloseReply::Confirm { can_save: false }
-    ));
-    assert!(core.close_request_active(&r_sec2));
-    clock.advance_by(close::TERMINATION_STEP_TIMEOUT_MS);
-    assert_eq!(
-        core.timeout_close_coordination(&r_sec2),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec![],
-        }
-    );
-    assert!(!core.close_request_active(&r_sec2));
-    assert!(matches!(
-        core.choose_close(&r_sec2, close::Decision::Discard),
-        close::CloseReply::Cancel
-    ));
-    assert!(
-        core.resume_draft(&session)
-            .unwrap()
-            .is_some_and(|d| d.dirty && d.revision == revision)
-    );
-    assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
-}
-
-fn eq_step_abort_restore(step: close::CloseCoordinationStep, expected: &[&str]) -> bool {
-    step == close::CloseCoordinationStep::AbortTerminate {
-        restore_window_ids: expected.iter().map(|id| (*id).to_owned()).collect(),
-    }
 }
 
 #[test]
@@ -1820,7 +1710,7 @@ fn close_coordination_timeout_revokes_close_without_canceling_inflight_save() {
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1893,7 +1783,7 @@ fn close_coordination_timeout_revokes_close_without_canceling_inflight_save() {
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_shut, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow before shutdown");
     };
@@ -1913,7 +1803,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win1, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow");
     };
@@ -1946,7 +1836,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
 
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win2, ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected second Window PromptWindow");
     };
@@ -1979,19 +1869,10 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     );
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_t1, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+        request_id: r_t2, ..
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected Termination PromptWindow");
-    };
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        request_id: r_t2, ..
-    } = core.advance_close_coordination(&r_t1, true)
-    else {
-        panic!("expected HideAndPromptNext");
     };
     assert!(matches!(
         core.request_close(r_t2.clone(), CloseScope::Process),
@@ -1999,9 +1880,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     ));
     assert_eq!(
         core.advance_close_coordination(&r_t2, false),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        close::CloseCoordinationStep::AbortTerminate
     );
     assert!(matches!(
         core.choose_close(&r_t2, close::Decision::Discard),
@@ -2009,19 +1888,10 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     ));
 
     let close::CloseCoordinationStep::PromptWindow {
-        request_id: r_t3, ..
-    } = core.begin_close_coordination(
-        close::CloseCoordinationKind::Termination,
-        vec!["settings".into()],
-    )
+        request_id: r_t4, ..
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Termination)
     else {
         panic!("expected second Termination PromptWindow");
-    };
-    let close::CloseCoordinationStep::HideAndPromptNext {
-        request_id: r_t4, ..
-    } = core.advance_close_coordination(&r_t3, true)
-    else {
-        panic!("expected second HideAndPromptNext");
     };
     assert!(matches!(
         core.request_close(r_t4.clone(), CloseScope::Process),
@@ -2030,9 +1900,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     clock.advance_by(close::TERMINATION_STEP_TIMEOUT_MS);
     assert_eq!(
         core.advance_close_coordination(&r_t4, true),
-        close::CloseCoordinationStep::AbortTerminate {
-            restore_window_ids: vec!["settings".into()],
-        }
+        close::CloseCoordinationStep::AbortTerminate
     );
     assert!(matches!(
         core.choose_close(&r_t4, close::Decision::Discard),
@@ -2042,7 +1910,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_win_ok,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected timely Window PromptWindow");
     };
@@ -2073,7 +1941,7 @@ fn close_coordination_negative_and_late_advance_cancel_only_matching_pending_clo
     let close::CloseCoordinationStep::PromptWindow {
         request_id: r_other_win,
         ..
-    } = core.begin_close_coordination(close::CloseCoordinationKind::Window, vec![])
+    } = core.begin_close_coordination(close::CloseCoordinationKind::Window)
     else {
         panic!("expected Window PromptWindow with non-matching pending close");
     };
@@ -2102,8 +1970,9 @@ fn startup_sweep_suspends_missing_quick_unlock_until_password_unlock_reenrolls()
     std::fs::write(&vault_file, fixture()).unwrap();
 
     // First session: unlock with password and enable quick unlock.
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
     let first = Core::new();
-    let started = first.start(dir.path().to_owned());
+    let started = first.start(storage.clone());
     for effect in started.effects {
         match effect {
             Effect::BiometricCapability { token } => {
@@ -2150,7 +2019,7 @@ fn startup_sweep_suspends_missing_quick_unlock_until_password_unlock_reenrolls()
 
     // Second session (cold restart): RAM-only biometric entry is absent from KeychainList.
     let second = Core::new();
-    let restarted = second.start(dir.path().to_owned());
+    let restarted = second.start(storage);
     let mut read_token = None;
     let mut cap_token = None;
     let mut sweep_token = None;
@@ -2250,7 +2119,7 @@ fn startup_sweep_suspends_missing_quick_unlock_until_password_unlock_reenrolls()
         .find_map(|effect| match effect {
             Effect::KeychainPut {
                 token,
-                policy: KeychainPolicy::BiometryCurrentSet,
+                policy: KeychainPolicy::BiometricProtected,
                 ..
             } => Some(token),
             _ => None,

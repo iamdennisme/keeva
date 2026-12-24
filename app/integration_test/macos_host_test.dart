@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart' as access;
+import 'package:keeva/src/rust/api/diagnostics.dart' as diagnostics;
 import 'package:keeva/src/rust/api/ui.dart' as ui;
+import 'package:keeva/src/rust/api/vault.dart' as vault;
 
 import 'support/actions.dart';
 
@@ -46,5 +49,57 @@ void main() {
         ),
       ),
     );
+  }, skip: !Platform.isMacOS);
+
+  testWidgets('macOS 异步 FRB 与设置领域投影隔离', (t) async {
+    await initTestRustLib();
+    final initial = vault.settingsProjection();
+    addTearDown(() async {
+      await vault.setColorStyle(style: initial.colorStyle);
+      await vault.setIdleTimeout(timeout: initial.idleTimeout);
+    });
+
+    final host = EffectHost(
+      const PlatformChannel(),
+      windowId: 'integration-macos-settings',
+      observeFileDrops: false,
+    );
+    var accessCount = 0;
+    var workspaceCount = 0;
+    var settingsCount = 0;
+    var autofillCount = 0;
+    var diagnosticsCount = 0;
+    final subs = [
+      host.accessChanges.listen((_) => accessCount++),
+      host.workspaceChanges.listen((_) => workspaceCount++),
+      host.settingsChanges.listen((_) => settingsCount++),
+      host.autofillChanges.listen((_) => autofillCount++),
+      host.diagnosticsChanges.listen((_) => diagnosticsCount++),
+    ];
+    addTearDown(() async {
+      for (final sub in subs) {
+        await sub.cancel();
+      }
+      host.dispose();
+    });
+
+    final status = await diagnostics.diagnosticStatus();
+    expect(status.enabled, isA<bool>());
+
+    final nextStyle = initial.colorStyle == vault.ColorStyleView.violet
+        ? vault.ColorStyleView.ocean
+        : vault.ColorStyleView.violet;
+    final nextTimeout = initial.idleTimeout == vault.IdleTimeoutView.oneMinute
+        ? vault.IdleTimeoutView.fiveMinutes
+        : vault.IdleTimeoutView.oneMinute;
+    expect(await vault.setColorStyle(style: nextStyle), isTrue);
+    expect(await vault.setIdleTimeout(timeout: nextTimeout), isTrue);
+    await settle(t);
+
+    expect(settingsCount, greaterThanOrEqualTo(2));
+    expect(accessCount, 0);
+    expect(workspaceCount, 0);
+    expect(autofillCount, 0);
+    expect(diagnosticsCount, 0);
   }, skip: !Platform.isMacOS);
 }

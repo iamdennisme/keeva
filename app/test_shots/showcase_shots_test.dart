@@ -2,12 +2,10 @@
 // Uses strictly synthetic .example data and never requests revealed values.
 // Run via `make showcase` (or `make shots` with SHOTS_DIR set).
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart'
-    show EventChannel, FontLoader, MethodChannel, rootBundle;
+import 'package:flutter/services.dart' show EventChannel, MethodChannel;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
@@ -33,37 +31,16 @@ import '../test/support/workspace_harness.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_shell.dart';
 
-const _destination = String.fromEnvironment('SHOTS_DIR');
-const _latinFont = String.fromEnvironment('FONT_LATIN');
-const _hanFont = String.fromEnvironment('FONT_HAN');
+import 'shot_fonts.dart';
 
-Future<void> _loadFonts() async {
-  if (_latinFont.isEmpty || _hanFont.isEmpty) {
-    throw StateError('FONT_LATIN / FONT_HAN 未设置；请用 make showcase 运行。');
-  }
-  for (final (family, path) in [
-    ('ShotLatin', _latinFont),
-    ('ShotHan', _hanFont),
-    ('Menlo', '/System/Library/Fonts/Menlo.ttc'),
-  ]) {
-    final bytes = await File(path).readAsBytes();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  }
-  const latinDir = 'assets/fonts/misans_latin';
-  await (FontLoader(kBundledLatinFontFamily)
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Regular.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Medium.ttf'))
-        ..addFont(rootBundle.load('$latinDir/MiSansLatin_Semibold.ttf')))
-      .load();
-  const hanDir = 'assets/fonts/misans_10k';
-  await (FontLoader(kBundledFontFamily)
-        ..addFont(rootBundle.load('$hanDir/MiSans_Regular.ttf'))
-        ..addFont(rootBundle.load('$hanDir/MiSans_Medium.ttf'))
-        ..addFont(rootBundle.load('$hanDir/MiSans_Semibold.ttf')))
-      .load();
-}
+const _destination = String.fromEnvironment('SHOTS_DIR');
+
+Future<void> _loadFonts() => loadShotFonts(
+  includeMenlo: true,
+  includeBundledLatin: true,
+  includeBundledHan: true,
+  errorMessage: 'FONT_LATIN / FONT_HAN 未设置；请用 make showcase 运行。',
+);
 
 ThemeData _appearance(
   KColorStyle style,
@@ -423,7 +400,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
     required String connectionId,
     required String path,
     String? fileId,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) => _remote.crateApiRemoteOpenRemoteVault(
     connectionId: connectionId,
     path: path,

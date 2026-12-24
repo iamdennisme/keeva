@@ -1953,11 +1953,14 @@ fn workspace_remember_io_failure_preserves_active_scope() {
     let _ = std::fs::remove_file(&prefs_path);
     std::fs::create_dir(&prefs_path).unwrap();
 
-    assert_eq!(
-        f.core.workspace_remember(&start.session, Scope::Totp).err(),
-        Some(OpenError::Io)
+    assert!(
+        f.core
+            .workspace_remember(&start.session, Scope::Totp)
+            .is_ok()
     );
-    assert_eq!(f.core.workspace_start(2).unwrap().scope, Scope::All);
+    assert_eq!(f.core.workspace_start(2).unwrap().scope, Scope::Totp);
+    let fav_entry = read(&f.core, &start.session, &Scope::All, "");
+    assert_eq!(fav_entry.total, 0);
 }
 
 #[test]

@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PasskeyBroker } from '../passkey_broker.mjs';
 import { EncryptedConnection } from '../crypto/connection.mjs';
-import { MAX_NOISE_PLAINTEXT_BYTES } from '../protocol.mjs';
+import { initTestProtocol } from './helpers/wasm.mjs';
+
+const config = await initTestProtocol();
+const MAX_NOISE_PLAINTEXT_BYTES = config.MAX_NOISE_PLAINTEXT_BYTES;
 
 const id = n => Buffer.alloc(16, n).toString('base64url');
 const context = { tabId: 1, frameId: 0, documentId: 'doc', topDocumentId: 'doc',
@@ -163,4 +166,26 @@ test('passkey envelope cannot exceed the actual Noise plaintext budget', () => {
   const f = connection();
   assert.throws(() => f.instance.passkeyCreateBegin({ ...payload(4), requestJson: 'x'.repeat(MAX_NOISE_PLAINTEXT_BYTES) }));
   assert.equal(f.sent.length, 0); assert.equal(f.instance.pending.size, 0); f.instance.close();
+});
+
+test('broker attaches WASM-derived passkey error dispositions for every policy category', async () => {
+  const cases = [
+    ['excludedCredential', { disposition: 'reject', exception: 'InvalidStateError' }],
+    ['invalidOrigin', { disposition: 'reject', exception: 'SecurityError' }],
+    ['rpIdMismatch', { disposition: 'reject', exception: 'SecurityError' }],
+    ['saveFailed', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['readbackUncertain', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['saveBlocked', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['readOnly', { disposition: 'fallback' }],
+    ['offlineCache', { disposition: 'fallback' }],
+    ['draftActive', { disposition: 'fallback' }],
+    ['cancelled', { disposition: 'fallback' }],
+  ];
+  for (const [code, expected] of cases) {
+    const f = fixture(), p = port();
+    await f.broker.handle(p, { op: 'begin', kind: 'create', requestJson: '{}' });
+    f.completions.shift()({ type: 'error', code });
+    await flush();
+    assert.deepEqual(p.views.at(-1), { status: 'error', code, ...expected }, code);
+  }
 });

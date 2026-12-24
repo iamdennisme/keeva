@@ -4,11 +4,9 @@
 // not pixel baselines, and remain outside version control.
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
@@ -23,6 +21,8 @@ import 'package:material_ui/material_ui.dart';
 import '../test/support/remote_fixture.dart';
 import '../test/support/remote_harness.dart';
 
+import 'shot_fonts.dart';
+
 const _destination = String.fromEnvironment('SHOTS_DIR');
 const _modes = [
   ('light', Brightness.light, false),
@@ -32,27 +32,8 @@ const _modes = [
 ];
 const _surfaces = [('desktop', Size(1280, 800)), ('phone', Size(390, 844))];
 
-Future<void> _loadFonts() async {
-  for (final (family, path) in const [
-    ('ShotLatin', String.fromEnvironment('FONT_LATIN')),
-    ('ShotHan', String.fromEnvironment('FONT_HAN')),
-    ('Menlo', '/System/Library/Fonts/Menlo.ttc'),
-  ]) {
-    if (path.isEmpty) {
-      throw StateError('FONT_LATIN / FONT_HAN 未设置；请用 make shots 运行。');
-    }
-    final bytes = await File(path).readAsBytes();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  }
-  const dir = 'assets/fonts/misans_10k';
-  await (FontLoader(kBundledFontFamily)
-        ..addFont(rootBundle.load('$dir/MiSans_Regular.ttf'))
-        ..addFont(rootBundle.load('$dir/MiSans_Medium.ttf'))
-        ..addFont(rootBundle.load('$dir/MiSans_Semibold.ttf')))
-      .load();
-}
+Future<void> _loadFonts() =>
+    loadShotFonts(includeMenlo: true, includeBundledHan: true);
 
 ThemeData _appearance(
   KColorStyle style,
@@ -180,6 +161,24 @@ void main() {
           );
           await tapRemote(tester, 'more-${syntheticWebdav.id}');
           await _capture(tester, shell.boundary, 'manager-row-menu-$name');
+          api.resolveSubmitQueue.addAll([
+            remoteOutcome(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: syntheticWebdav.id,
+                browseFolder: '/',
+              ),
+            ),
+            remoteOutcome(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: syntheticWebdav.id,
+                browseFolder: '/团队',
+              ),
+            ),
+            remoteOutcome(
+              navigation: const RemoteSubmitNavigationView.close(),
+              needsAccessRefresh: true,
+            ),
+          ]);
           await tapRemote(tester, 'browse-${syntheticWebdav.id}');
           await tapRemote(tester, 'remote-entry-/团队');
           await _capture(tester, shell.boundary, 'browser-$name');
@@ -375,6 +374,14 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
+        api.resolveSubmitQueue.add(
+          remoteOutcome(
+            navigation: const RemoteSubmitNavigationView.browser(
+              connectionId: 'dav-synthetic',
+              browseFolder: '/',
+            ),
+          ),
+        );
         await tapRemote(tester, 'connection-dav-synthetic');
         await _capture(tester, single.boundary, 'picker-browse-direct-$suffix');
         await _unmount(tester);
@@ -415,6 +422,14 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
+        api.resolveSubmitQueue.add(
+          remoteOutcome(
+            navigation: const RemoteSubmitNavigationView.browser(
+              connectionId: 'dropbox-synthetic',
+              browseFolder: '/',
+            ),
+          ),
+        );
         await tapRemote(tester, 'connection-dropbox-synthetic');
         await _capture(
           tester,
@@ -439,6 +454,14 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
+        api.resolveSubmitQueue.add(
+          remoteOutcome(
+            navigation: const RemoteSubmitNavigationView.browser(
+              connectionId: 'dav-synthetic',
+              browseFolder: '/',
+            ),
+          ),
+        );
         await tapRemote(tester, 'connection-dav-synthetic');
         await _capture(
           tester,
@@ -522,6 +545,13 @@ void main() {
       'synthetic-credential',
     );
     await tester.ensureVisible(remoteKey('webdav-submit'));
+    api.resolveSubmitQueue.add(
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
+          error: RemoteErrorView.invalidUrl,
+        ),
+      ),
+    );
     await tester.tap(remoteKey('webdav-submit'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -549,6 +579,13 @@ void main() {
       theme: theme,
     );
     await tapRemote(tester, 'open');
+    api.resolveSubmitQueue.add(
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
+          error: RemoteErrorView.networkUnavailable,
+        ),
+      ),
+    );
     await tester.tap(remoteKey('connection-dav-synthetic'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

@@ -97,6 +97,7 @@ impl Core {
         if self.diagnostics.is_clearing() {
             return Err(DiagnosticExportError::Busy);
         }
+        let has_logs = self.diagnostics.has_logs_state();
         self.with(|state| {
             if state.access.stopped || !state.access.started {
                 return Err(DiagnosticExportError::Unavailable);
@@ -104,7 +105,7 @@ impl Core {
             if state.exports.pending_diagnostic.is_some() {
                 return Err(DiagnosticExportError::Busy);
             }
-            match self.diagnostics.has_logs_state() {
+            match has_logs {
                 Ok(true) => {}
                 Ok(false) => return Err(DiagnosticExportError::NoLogs),
                 Err(err) => return Err(DiagnosticExportError::File(err)),

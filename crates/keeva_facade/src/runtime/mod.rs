@@ -4,13 +4,14 @@
 
 pub(crate) mod close_driver;
 pub(crate) mod labels;
+pub(crate) mod secure_store;
 pub(crate) mod ui_hub;
 pub(crate) mod wake;
+pub(crate) mod window_bounds;
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::thread;
 
 use keeva_core::menu::Context as MenuContext;
@@ -19,29 +20,87 @@ use keeva_core::{
     MenuItemAction, Reply, SystemEvent,
 };
 use keeva_platform::{
-    Effect, EffectClass, FileError, KeychainPolicy, KeychainPromptKind, Outcome, Platform,
-    PlatformFailure, SystemErrorDetail,
+    AppStorage, Effect, EffectClass, KeychainPolicy, KeychainPromptKind, Outcome, Platform,
+    PlatformFailure,
 };
 
 use crate::api::session_conversions::map_reply_event;
 use crate::api::session_views::EventView;
 use crate::http::transport;
-use crate::local_ipc::LocalIpcServer;
+use crate::local_ipc::{LocalIpcServer, MAX_PENDING_EVENTS};
 use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
-use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiLaunchIntent, UiSink, UiSubscriptionHub};
+use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
 
 pub(crate) struct CommandResult {
     pub(crate) state_seq: u64,
     pub(crate) changed: bool,
+    pub(crate) domains: Vec<UiDomain>,
     pub(crate) events: Vec<EventView>,
 }
 
-fn map_events(events: Vec<Event>) -> (bool, bool, Vec<EventView>) {
+fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
+    if !out.contains(&domain) {
+        out.push(domain);
+    }
+}
+
+fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
+    match event {
+        Event::ConnectionsChanged
+        | Event::ConnectionAdded { .. }
+        | Event::ConnectionUpdated { .. }
+        | Event::RemoteReauthorized { .. }
+        | Event::RemoteVaultOpened { .. }
+        | Event::RemoteBrowseChanged
+        | Event::RemoteBrowseFailed(_)
+        | Event::DropboxAuthCancelled
+        | Event::ConnectionFailed(_) => push_domain(out, UiDomain::Access),
+        Event::AutofillChanged | Event::WebTotpBindChanged => {
+            push_domain(out, UiDomain::Autofill);
+        }
+        Event::AccessChanged
+        | Event::Unlocked
+        | Event::Locked(_)
+        | Event::RecentSaveFailed
+        | Event::Created
+        | Event::CreateFailed { .. }
+        | Event::QuickUnlockEnabled
+        | Event::QuickUnlockEnableFailed(_)
+        | Event::QuickUnlockDisabled
+        | Event::QuickUnlockFailed(_) => {
+            push_domain(out, UiDomain::Access);
+            if matches!(event, Event::Unlocked | Event::Locked(_)) {
+                push_domain(out, UiDomain::Workspace);
+                push_domain(out, UiDomain::Autofill);
+            }
+        }
+        Event::ImportChanged
+        | Event::ImportFailed(_)
+        | Event::VaultExported(_)
+        | Event::VaultExportFailed(_)
+        | Event::Save(_)
+        | Event::CloseSaveSettled { .. } => {
+            push_domain(out, UiDomain::Workspace);
+        }
+        Event::ClipboardCleared
+        | Event::ClipboardCopied(_)
+        | Event::ClipboardCopyFailed
+        | Event::WebsiteOpenFailed
+        | Event::AttachmentExported
+        | Event::AttachmentExportFailed(_)
+        | Event::AttachmentPicker(_)
+        | Event::TotpSetup(_) => {}
+    }
+}
+
+fn map_events(events: Vec<Event>, changed: bool) -> (bool, bool, Vec<UiDomain>, Vec<EventView>) {
     let mut has_lock = false;
     let mut has_unlock = false;
+    let mut domains = Vec::new();
     let mut mapped = Vec::with_capacity(events.len());
     for event in events {
+        event_domains(&event, &mut domains);
         if matches!(event, Event::Locked(_)) {
             has_lock = true;
         } else if matches!(event, Event::Unlocked) {
@@ -51,7 +110,10 @@ fn map_events(events: Vec<Event>) -> (bool, bool, Vec<EventView>) {
             mapped.push(view);
         }
     }
-    (has_lock, has_unlock, mapped)
+    if changed && domains.is_empty() {
+        domains.extend_from_slice(&UiDomain::ALL);
+    }
+    (has_lock, has_unlock, domains, mapped)
 }
 
 enum WorkItem {
@@ -59,22 +121,233 @@ enum WorkItem {
     Http(HttpTaskSpec),
 }
 
-enum IpcJob {
-    Message(LocalIpcEvent),
+struct IpcQueues {
+    senders: HashMap<String, mpsc::SyncSender<LocalIpcEvent>>,
 }
 
-struct IpcQueues {
-    senders: HashMap<String, mpsc::Sender<IpcJob>>,
+fn route_ipc_event<H>(
+    queues: &Arc<Mutex<IpcQueues>>,
+    event: LocalIpcEvent,
+    mut spawn_worker: impl FnMut(String, mpsc::Receiver<LocalIpcEvent>),
+    sync_dispatch: H,
+) where
+    H: FnOnce(LocalIpcEvent),
+{
+    match event {
+        LocalIpcEvent::Connected { .. } => sync_dispatch(event),
+        LocalIpcEvent::Disconnected { connection_id } => {
+            let tx = queues
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .senders
+                .remove(&connection_id);
+            if let Some(tx) = tx {
+                let _ = tx.send(LocalIpcEvent::Disconnected { connection_id });
+            } else {
+                sync_dispatch(LocalIpcEvent::Disconnected { connection_id });
+            }
+        }
+        msg @ LocalIpcEvent::Message { .. } => {
+            let LocalIpcEvent::Message {
+                ref connection_id, ..
+            } = msg
+            else {
+                unreachable!();
+            };
+            let conn_id = connection_id.clone();
+            let tx = {
+                let mut q = queues.lock().unwrap_or_else(|e| e.into_inner());
+                q.senders
+                    .entry(conn_id.clone())
+                    .or_insert_with(|| {
+                        let (tx, rx) = mpsc::sync_channel::<LocalIpcEvent>(MAX_PENDING_EVENTS);
+                        spawn_worker(conn_id, rx);
+                        tx
+                    })
+                    .clone()
+            };
+            let _ = tx.send(msg);
+        }
+    }
+}
+
+const SYNC_EFFECT_QUEUE_CAPACITY: usize = 256;
+
+struct SyncEffectJob {
+    effects: Vec<Effect>,
+    http_tasks: Vec<HttpTaskSpec>,
+    refresh_status: bool,
+}
+
+struct SyncEffectQueue {
+    jobs: VecDeque<SyncEffectJob>,
+    refresh_status_only: bool,
+    closed: bool,
+}
+
+enum NextSyncWork {
+    Job(SyncEffectJob),
+    RefreshStatus,
+}
+
+/// Bounded single-thread worker executing side effects queued from `submit_sync`.
+/// Preserves FIFO order, coalesces background status refreshes, and drains on shutdown.
+struct SyncEffectWorker {
+    shared: Arc<(Mutex<SyncEffectQueue>, Condvar)>,
+    thread: Mutex<Option<thread::JoinHandle<()>>>,
+}
+
+impl SyncEffectWorker {
+    fn new() -> Self {
+        Self {
+            shared: Arc::new((
+                Mutex::new(SyncEffectQueue {
+                    jobs: VecDeque::new(),
+                    refresh_status_only: false,
+                    closed: false,
+                }),
+                Condvar::new(),
+            )),
+            thread: Mutex::new(None),
+        }
+    }
+
+    fn ensure_started(&self, weak: std::sync::Weak<HostRuntime>) {
+        let mut handle_guard = self.thread.lock().unwrap_or_else(|e| e.into_inner());
+        if handle_guard.is_some() {
+            return;
+        }
+        let shared = Arc::clone(&self.shared);
+        let spawned = thread::Builder::new()
+            .name("keeva-eff".to_owned())
+            .spawn(move || {
+                let (lock, cv) = &*shared;
+                loop {
+                    let next = {
+                        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if let Some(job) = queue.jobs.pop_front() {
+                                cv.notify_all();
+                                break Some(NextSyncWork::Job(job));
+                            }
+                            if queue.refresh_status_only {
+                                queue.refresh_status_only = false;
+                                break Some(NextSyncWork::RefreshStatus);
+                            }
+                            if queue.closed {
+                                break None;
+                            }
+                            queue = cv.wait(queue).unwrap_or_else(|e| e.into_inner());
+                        }
+                    };
+                    let Some(work) = next else {
+                        return;
+                    };
+                    let Some(rt) = weak.upgrade() else {
+                        return;
+                    };
+                    match work {
+                        NextSyncWork::Job(job) => {
+                            rt.drain_work(job.effects, job.http_tasks);
+                            if job.refresh_status
+                                && !rt.stopped.load(Ordering::Acquire)
+                                && !rt.ui_hub.is_main_attached()
+                            {
+                                rt.refresh_background_status();
+                            }
+                        }
+                        NextSyncWork::RefreshStatus => {
+                            if !rt.stopped.load(Ordering::Acquire) {
+                                rt.refresh_background_status();
+                            }
+                        }
+                    }
+                }
+            });
+        if let Ok(handle) = spawned {
+            *handle_guard = Some(handle);
+        }
+    }
+
+    fn is_current_thread(&self) -> bool {
+        self.thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|handle| handle.thread().id() == thread::current().id())
+    }
+
+    fn enqueue_drain(&self, weak: std::sync::Weak<HostRuntime>, job: SyncEffectJob) -> bool {
+        let on_worker = self.is_current_thread();
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.closed {
+            return false;
+        }
+        if !on_worker {
+            while queue.jobs.len() >= SYNC_EFFECT_QUEUE_CAPACITY && !queue.closed {
+                queue = cv.wait(queue).unwrap_or_else(|e| e.into_inner());
+            }
+            if queue.closed {
+                return false;
+            }
+        }
+        queue.jobs.push_back(job);
+        drop(queue);
+        self.ensure_started(weak);
+        cv.notify_one();
+        true
+    }
+
+    fn enqueue_refresh_status(&self, weak: std::sync::Weak<HostRuntime>) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.closed {
+            return;
+        }
+        queue.refresh_status_only = true;
+        drop(queue);
+        self.ensure_started(weak);
+        cv.notify_one();
+    }
+
+    fn shutdown(&self) {
+        let (lock, cv) = &*self.shared;
+        {
+            let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+            queue.closed = true;
+            queue.refresh_status_only = false;
+            cv.notify_all();
+        }
+        if self.is_current_thread() {
+            return;
+        }
+        if let Some(handle) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for SyncEffectWorker {
+    fn drop(&mut self) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        queue.closed = true;
+        queue.refresh_status_only = false;
+        cv.notify_all();
+    }
 }
 
 pub(crate) struct HostRuntime {
     core: Arc<Core>,
     platform: Arc<dyn Platform>,
     close_callbacks: Arc<dyn CloseHostCallbacks>,
+    storage: Mutex<Option<Arc<dyn AppStorage>>>,
     locale: Mutex<String>,
     ipc: Arc<LocalIpcServer>,
     ipc_queues: Arc<Mutex<IpcQueues>>,
     wake: WakeScheduler,
+    sync_worker: SyncEffectWorker,
     ui_hub: UiSubscriptionHub,
     close_driver: CloseRuntimeDriver,
     stopped: AtomicBool,
@@ -157,9 +430,11 @@ impl HostRuntime {
             && !support_dir.is_empty()
             && !rt.support_dir_started.swap(true, Ordering::AcqRel)
         {
-            let reply = rt
-                .core
-                .start_access_in_support_dir(PathBuf::from(support_dir));
+            let storage: Arc<dyn AppStorage> = Arc::new(crate::app_storage::FsAppStorage::new(
+                keeva_core::app_data_dir_from_support(std::path::Path::new(&support_dir)),
+            ));
+            *rt.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&storage));
+            let reply = rt.core.start(storage);
             rt.submit_sync(reply);
             rt.refresh_background_status();
         }
@@ -203,12 +478,14 @@ impl HostRuntime {
             core,
             platform,
             close_callbacks,
+            storage: Mutex::new(None),
             locale: Mutex::new(locale),
             ipc,
             ipc_queues: Arc::new(Mutex::new(IpcQueues {
                 senders: HashMap::new(),
             })),
             wake,
+            sync_worker: SyncEffectWorker::new(),
             ui_hub: UiSubscriptionHub::new(),
             close_driver: CloseRuntimeDriver::new(),
             stopped: AtomicBool::new(false),
@@ -223,6 +500,29 @@ impl HostRuntime {
     #[allow(dead_code)]
     pub(crate) fn core(&self) -> &Core {
         &self.core
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub(crate) fn load_window_bounds(&self) -> Option<window_bounds::WindowBounds> {
+        let storage = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()?;
+        window_bounds::load_window_bounds(&*storage)
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub(crate) fn save_window_bounds(&self, bounds: window_bounds::WindowBounds) -> bool {
+        let Some(storage) = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        else {
+            return false;
+        };
+        window_bounds::save_window_bounds(&*storage, bounds)
     }
 
     pub(crate) fn locale(&self) -> String {
@@ -257,7 +557,7 @@ impl HostRuntime {
                 .core
                 .report_window_visibility(keeva_core::WindowVisibility::Hidden, true);
             self.submit_sync(reply);
-            self.refresh_background_status();
+            self.refresh_background_status_async();
         }
     }
 
@@ -303,6 +603,9 @@ impl HostRuntime {
             Some(MenuItemAction::Generator) => {
                 self.ui_hub.set_launch_intent(UiLaunchIntent::OpenGenerator);
             }
+            Some(MenuItemAction::AppSettings) => {
+                self.ui_hub.set_launch_intent(UiLaunchIntent::OpenSettings);
+            }
             _ => {}
         }
         let has_activate = exec
@@ -315,16 +618,16 @@ impl HostRuntime {
             .effects
             .iter()
             .any(|e| matches!(e, Effect::RequestApplicationTermination));
-        self.drive_reply_sync(exec.reply);
+        self.submit_sync(exec.reply);
         match command {
             Some(MenuItemAction::OpenMain | MenuItemAction::Generator) if !has_activate => {
                 self.platform.activate_window();
             }
             Some(MenuItemAction::AppSettings) => {
-                self.platform.open_settings_window(None);
+                self.platform.activate_window();
             }
             Some(MenuItemAction::Lock) => {
-                self.refresh_background_status();
+                self.refresh_background_status_async();
             }
             Some(MenuItemAction::Quit) if !has_terminate => {
                 self.platform.request_application_termination();
@@ -337,20 +640,14 @@ impl HostRuntime {
     pub(crate) fn begin_close_coordination(
         &self,
         kind: CloseCoordinationKind,
-        open_secondary_ids: Vec<String>,
     ) -> CloseCoordinationStep {
         let now_ms = now_wall_ms();
-        let step = self.close_driver.begin(
-            &self.core,
-            &*self.close_callbacks,
-            kind,
-            open_secondary_ids,
-            now_ms,
-            || self.shutdown(),
-        );
-        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. }
-        | CloseCoordinationStep::HideAndPromptNext { timeout_ms, .. } = &step
-        {
+        let step =
+            self.close_driver
+                .begin(&self.core, &*self.close_callbacks, kind, now_ms, || {
+                    self.shutdown()
+                });
+        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
         }
         step
@@ -371,9 +668,7 @@ impl HostRuntime {
             now_ms,
             || self.shutdown(),
         );
-        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. }
-        | CloseCoordinationStep::HideAndPromptNext { timeout_ms, .. } = &step
-        {
+        if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
         }
         step
@@ -387,64 +682,97 @@ impl HostRuntime {
         self.drive_reply_sync(snapshot.reply);
     }
 
+    pub(crate) fn refresh_background_status_async(&self) {
+        if self.stopped.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some(weak) = self.runtime_self.get() {
+            self.sync_worker.enqueue_refresh_status(weak.clone());
+        } else {
+            self.refresh_background_status();
+        }
+    }
+
+    pub(crate) fn publish_domain(&self, domain: UiDomain) -> u64 {
+        self.ui_hub.publish_domain(domain)
+    }
+
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
         let changed = reply.changed();
-        let (has_lock, has_unlock, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
+        let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
+        let state_seq = self
+            .ui_hub
+            .publish_with_domains(changed, domains.clone(), events.clone());
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
-        let state_seq = self.ui_hub.publish(changed, events.clone());
-        if has_lock {
-            self.platform.close_secondary_windows();
-        }
         if has_work {
-            let effects = reply.effects;
-            let http_tasks = reply.http_tasks;
-            if let Some(weak) = self.runtime_self.get()
-                && let Some(rt) = weak.upgrade()
+            if reply.http_tasks.is_empty()
+                && reply
+                    .effects
+                    .iter()
+                    .all(|effect| matches!(effect, Effect::WakeAt { .. }))
             {
-                let _ = thread::Builder::new()
-                    .name("keeva-eff".to_owned())
-                    .spawn(move || {
-                        rt.drain_work(effects, http_tasks);
-                        if (has_lock || has_unlock || changed) && !rt.ui_hub.is_main_attached() {
-                            rt.refresh_background_status();
-                        }
-                    });
+                for effect in reply.effects {
+                    if let Effect::WakeAt { at_ms } = effect {
+                        self.wake.schedule(at_ms);
+                    }
+                }
+                if refresh_status {
+                    self.refresh_background_status_async();
+                }
+            } else if let Some(weak) = self.runtime_self.get() {
+                let job = SyncEffectJob {
+                    effects: reply.effects,
+                    http_tasks: reply.http_tasks,
+                    refresh_status,
+                };
+                if !self.sync_worker.enqueue_drain(weak.clone(), job) {
+                    // Worker already closed; ignore non-cleanup work after shutdown starts.
+                }
             } else {
-                self.drain_work(effects, http_tasks);
+                self.drain_work(reply.effects, reply.http_tasks);
             }
-        } else if (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached() {
-            self.refresh_background_status();
+        } else if refresh_status {
+            self.refresh_background_status_async();
         }
         CommandResult {
             state_seq,
             changed,
+            domains,
             events,
         }
     }
 
     pub(crate) fn submit_and_wait(&self, reply: Reply) -> CommandResult {
-        let (changed, events, state_seq) = self.drive_reply_sync(reply);
+        let (changed, domains, events, state_seq) = self.drive_reply_sync(reply);
         CommandResult {
             state_seq,
             changed,
+            domains,
             events,
         }
     }
 
-    pub(crate) fn drive_reply_sync(&self, reply: Reply) -> (bool, Vec<EventView>, u64) {
+    pub(crate) fn drive_reply_sync(
+        &self,
+        reply: Reply,
+    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64) {
         let mut any_changed = reply.changed();
-        let (has_lock, has_unlock, mut all_events) = map_events(reply.events);
-        let mut last_seq = self.ui_hub.publish(any_changed, all_events.clone());
+        let (has_lock, has_unlock, mut all_domains, mut all_events) =
+            map_events(reply.events, any_changed);
+        let mut last_seq =
+            self.ui_hub
+                .publish_with_domains(any_changed, all_domains.clone(), all_events.clone());
         let mut should_refresh_status = any_changed || has_lock || has_unlock;
-        if has_lock {
-            self.platform.close_secondary_windows();
-        }
 
-        let (more_changed, more_events, more_seq, more_lock_or_unlock) =
+        let (more_changed, more_domains, more_events, more_seq, more_lock_or_unlock) =
             self.drain_work(reply.effects, reply.http_tasks);
         if more_changed {
             any_changed = true;
             should_refresh_status = true;
+        }
+        for d in more_domains {
+            push_domain(&mut all_domains, d);
         }
         if more_lock_or_unlock {
             should_refresh_status = true;
@@ -462,14 +790,14 @@ impl HostRuntime {
             let snapshot = self.core.menu_snapshot(background_menu_context());
             self.drain_work(snapshot.reply.effects, snapshot.reply.http_tasks);
         }
-        (any_changed, all_events, last_seq)
+        (any_changed, all_domains, all_events, last_seq)
     }
 
     fn drain_work(
         &self,
         initial_effects: Vec<Effect>,
         initial_http: Vec<HttpTaskSpec>,
-    ) -> (bool, Vec<EventView>, u64, bool) {
+    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64, bool) {
         let mut queue = VecDeque::new();
         for effect in initial_effects {
             queue.push_back(WorkItem::Effect(effect));
@@ -480,6 +808,7 @@ impl HostRuntime {
 
         let mut any_changed = false;
         let mut any_lock_or_unlock = false;
+        let mut all_domains = Vec::new();
         let mut all_events = Vec::new();
         let mut last_seq = self.ui_hub.current_seq();
 
@@ -497,6 +826,7 @@ impl HostRuntime {
                             &mut queue,
                             &mut any_changed,
                             &mut any_lock_or_unlock,
+                            &mut all_domains,
                             &mut all_events,
                             &mut last_seq,
                         );
@@ -516,6 +846,7 @@ impl HostRuntime {
                         &mut queue,
                         &mut any_changed,
                         &mut any_lock_or_unlock,
+                        &mut all_domains,
                         &mut all_events,
                         &mut last_seq,
                     );
@@ -548,20 +879,29 @@ impl HostRuntime {
                     &mut queue,
                     &mut any_changed,
                     &mut any_lock_or_unlock,
+                    &mut all_domains,
                     &mut all_events,
                     &mut last_seq,
                 );
             }
         }
-        (any_changed, all_events, last_seq, any_lock_or_unlock)
+        (
+            any_changed,
+            all_domains,
+            all_events,
+            last_seq,
+            any_lock_or_unlock,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn enqueue_followup(
         &self,
         reply: Reply,
         queue: &mut VecDeque<WorkItem>,
         any_changed: &mut bool,
         any_lock_or_unlock: &mut bool,
+        all_domains: &mut Vec<UiDomain>,
         all_events: &mut Vec<EventView>,
         last_seq: &mut u64,
     ) {
@@ -569,15 +909,17 @@ impl HostRuntime {
         if changed {
             *any_changed = true;
         }
-        let (has_lock, has_unlock, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
         }
-        if has_lock {
-            self.platform.close_secondary_windows();
+        for d in &domains {
+            push_domain(all_domains, *d);
         }
-        if changed || !events.is_empty() {
-            let seq = self.ui_hub.publish(changed, events.clone());
+        if changed || !domains.is_empty() || !events.is_empty() {
+            let seq = self
+                .ui_hub
+                .publish_with_domains(changed, domains, events.clone());
             if seq > *last_seq {
                 *last_seq = seq;
             }
@@ -699,15 +1041,29 @@ impl HostRuntime {
                 bytes,
             } => {
                 let prompt = match policy {
-                    KeychainPolicy::BiometryCurrentSet | KeychainPolicy::WindowsHello => {
-                        Some(KeychainPromptKind::Enroll)
-                    }
-                    KeychainPolicy::WhenUnlockedThisDeviceOnly => None,
+                    KeychainPolicy::BiometricProtected => Some(KeychainPromptKind::Enroll),
+                    KeychainPolicy::DeviceUnlocked => None,
                 };
-                let outcome = platform_result_to_outcome(
-                    self.platform.keychain_put(&account, &bytes, policy, prompt),
-                    |result| Outcome::KeychainStored { token, result },
-                );
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_put(
+                        &*storage,
+                        &*self.platform,
+                        &account,
+                        &bytes,
+                        policy,
+                        prompt,
+                    )
+                } else {
+                    self.platform.keychain_put(&account, &bytes, policy, prompt)
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainStored { token, result }
+                });
                 (Some(outcome), None)
             }
             Effect::KeychainGet {
@@ -716,10 +1072,58 @@ impl HostRuntime {
                 interactive,
             } => {
                 let prompt = interactive.then_some(KeychainPromptKind::Access);
-                let outcome = platform_result_to_outcome(
-                    self.platform.keychain_get(&account, interactive, prompt),
-                    |result| Outcome::KeychainRead { token, result },
-                );
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_get(
+                        &*storage,
+                        &*self.platform,
+                        &account,
+                        interactive,
+                        prompt,
+                    )
+                } else {
+                    self.platform.keychain_get(&account, interactive, prompt)
+                };
+                let outcome = platform_result_to_outcome(result, |result| Outcome::KeychainRead {
+                    token,
+                    result,
+                });
+                (Some(outcome), None)
+            }
+            Effect::KeychainDelete { token, account } => {
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_delete(&*storage, &*self.platform, &account)
+                } else {
+                    self.platform.keychain_delete(&account)
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainDeleted { token, result }
+                });
+                (Some(outcome), None)
+            }
+            Effect::KeychainList { token } => {
+                let storage = self
+                    .storage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                let result = if let Some(storage) = storage {
+                    secure_store::keychain_list(&*storage)
+                } else {
+                    self.platform.keychain_list()
+                };
+                let outcome = platform_result_to_outcome(result, |result| {
+                    Outcome::KeychainListed { token, result }
+                });
                 (Some(outcome), None)
             }
             Effect::ClipboardClearIfToken {
@@ -743,7 +1147,7 @@ impl HostRuntime {
             return;
         }
         let reply = self.core.report(Outcome::Woke, now_ms);
-        self.drive_reply_sync(reply);
+        self.submit_sync(reply);
         if let Some(deadline) =
             self.close_driver
                 .check_timeout(&self.core, &*self.close_callbacks, now_ms, || {
@@ -758,85 +1162,55 @@ impl HostRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return;
         }
-        match event {
-            LocalIpcEvent::Connected {
-                connection_id,
-                peer,
-            } => {
-                let reply = self.core.autofill_local_event(
-                    LocalIpcEvent::Connected {
-                        connection_id,
-                        peer,
-                    },
-                    now_wall_ms(),
-                );
-                self.drive_reply_sync(reply);
-            }
-            LocalIpcEvent::Disconnected { connection_id } => {
-                self.ipc_queues
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .senders
-                    .remove(&connection_id);
-                let reply = self.core.autofill_local_event(
-                    LocalIpcEvent::Disconnected { connection_id },
-                    now_wall_ms(),
-                );
-                self.drive_reply_sync(reply);
-            }
-            msg @ LocalIpcEvent::Message { .. } => {
-                let LocalIpcEvent::Message {
-                    ref connection_id, ..
-                } = msg
-                else {
-                    unreachable!();
-                };
-                let conn_id = connection_id.clone();
-                let tx = {
-                    let mut queues = self.ipc_queues.lock().unwrap_or_else(|e| e.into_inner());
-                    queues
-                        .senders
-                        .entry(conn_id.clone())
-                        .or_insert_with(|| {
-                            let (tx, rx) = mpsc::channel::<IpcJob>();
-                            if let Some(weak) = self.runtime_self.get() {
-                                let worker_weak = weak.clone();
-                                let q_ref = Arc::clone(&self.ipc_queues);
-                                let id_owned = conn_id.clone();
-                                let _ = thread::Builder::new()
-                                    .name(format!("keeva-ipc-disp-{id_owned}"))
-                                    .spawn(move || {
-                                        while let Ok(IpcJob::Message(ev)) = rx.recv() {
-                                            let Some(rt) = worker_weak.upgrade() else {
-                                                break;
-                                            };
-                                            if rt.stopped.load(Ordering::Acquire) {
-                                                break;
-                                            }
-                                            let reply =
-                                                rt.core.autofill_local_event(ev, now_wall_ms());
-                                            rt.drive_reply_sync(reply);
-                                        }
-                                        q_ref
-                                            .lock()
-                                            .unwrap_or_else(|e| e.into_inner())
-                                            .senders
-                                            .remove(&id_owned);
-                                    });
+        route_ipc_event(
+            &self.ipc_queues,
+            event,
+            |conn_id, rx| {
+                if let Some(weak) = self.runtime_self.get() {
+                    let worker_weak = weak.clone();
+                    let q_ref = Arc::clone(&self.ipc_queues);
+                    let _ = thread::Builder::new()
+                        .name(format!("keeva-ipc-disp-{conn_id}"))
+                        .spawn(move || {
+                            let mut saw_disconnect = false;
+                            while let Ok(ev) = rx.recv() {
+                                let Some(rt) = worker_weak.upgrade() else {
+                                    break;
+                                };
+                                if rt.stopped.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                let is_disconnect =
+                                    matches!(ev, LocalIpcEvent::Disconnected { .. });
+                                let reply = rt.core.autofill_local_event(ev, now_wall_ms());
+                                rt.drive_reply_sync(reply);
+                                if is_disconnect {
+                                    saw_disconnect = true;
+                                    break;
+                                }
                             }
-                            tx
-                        })
-                        .clone()
-                };
-                let _ = tx.send(IpcJob::Message(msg));
-            }
-        }
+                            if !saw_disconnect {
+                                q_ref
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .senders
+                                    .remove(&conn_id);
+                            }
+                        });
+                }
+            },
+            |ev| {
+                let reply = self.core.autofill_local_event(ev, now_wall_ms());
+                self.drive_reply_sync(reply);
+            },
+        );
     }
 
     pub(crate) fn shutdown(&self) {
         if self.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
+        self.sync_worker.shutdown();
         let reply = self.core.shutdown();
         self.drain_work(reply.effects, reply.http_tasks);
         self.ipc_queues
@@ -862,30 +1236,24 @@ fn effect_token(effect: &Effect) -> Option<u64> {
     }
 }
 
-#[allow(dead_code)]
-pub(crate) fn _check_error_types(_: FileError, _: Option<SystemErrorDetail>) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use keeva_core::LockReason;
     use keeva_platform::{
-        BiometricMethod, ClipboardClearResult, CreatedFile, FileIdentity, FileRead, FileSelection,
-        ImageReadError, KeychainError, PlatformResult, SaveGrant, StatusItem, WebAuthError,
+        BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
+        FileSelection, ImageReadError, KeychainError, PlatformResult, SaveGrant, StatusItem,
+        SystemErrorDetail, WebAuthError,
     };
     use zeroize::Zeroizing;
 
     #[derive(Default)]
     struct MockState {
         status_items: Vec<Option<StatusItem>>,
-        secondary_closed: usize,
         activated: usize,
-        settings_opened: usize,
         termination_requested: usize,
         prompted: Vec<(String, String, keeva_core::CloseScope)>,
-        hidden_sec: Vec<String>,
-        restored_sec: Vec<Vec<String>>,
-        committed: Vec<Vec<String>>,
+        committed: usize,
     }
 
     #[derive(Default)]
@@ -998,12 +1366,6 @@ mod tests {
             self.state.lock().unwrap().activated += 1;
         }
         fn hide_window(&self) {}
-        fn open_settings_window(&self, _: Option<&str>) {
-            self.state.lock().unwrap().settings_opened += 1;
-        }
-        fn close_secondary_windows(&self) {
-            self.state.lock().unwrap().secondary_closed += 1;
-        }
         fn request_application_termination(&self) {
             self.state.lock().unwrap().termination_requested += 1;
         }
@@ -1033,26 +1395,8 @@ mod tests {
                 scope,
             ));
         }
-        fn hide_secondary_window(&self, window_id: &str) {
-            self.state
-                .lock()
-                .unwrap()
-                .hidden_sec
-                .push(window_id.to_owned());
-        }
-        fn restore_secondary_windows(&self, window_ids: &[String]) {
-            self.state
-                .lock()
-                .unwrap()
-                .restored_sec
-                .push(window_ids.to_vec());
-        }
-        fn complete_termination(&self, close_window_ids: &[String]) {
-            self.state
-                .lock()
-                .unwrap()
-                .committed
-                .push(close_window_ids.to_vec());
+        fn complete_termination(&self) {
+            self.state.lock().unwrap().committed += 1;
         }
     }
 
@@ -1085,12 +1429,23 @@ mod tests {
             .reference
             .clone();
         rt.execute_status_action(&gen_ref);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().activated < 1 && std::time::Instant::now() < deadline {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(host.state.lock().unwrap().activated, 1);
 
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
         let b = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         assert_eq!(b.initial_intent, Some(UiLaunchIntent::OpenGenerator));
+        let status_before_detach = host.state.lock().unwrap().status_items.len();
         rt.detach_ui(MAIN_WINDOW_ID);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().status_items.len() <= status_before_detach
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
 
         let s_item = host
             .state
@@ -1109,18 +1464,18 @@ mod tests {
             .reference
             .clone();
         rt.execute_status_action(&settings_ref);
-        assert_eq!(host.state.lock().unwrap().settings_opened, 1);
+        assert_eq!(host.state.lock().unwrap().activated, 2);
 
         rt.submit_and_wait(Reply {
             effects: Vec::new(),
             http_tasks: Vec::new(),
             events: vec![Event::Locked(LockReason::ScreenLocked)],
         });
-        assert_eq!(host.state.lock().unwrap().secondary_closed, 1);
 
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
         let b2 = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         assert!(b2.is_reattach);
+        assert_eq!(b2.initial_intent, Some(UiLaunchIntent::OpenSettings));
         assert_eq!(b2.pending_notices.len(), 1);
         assert!(matches!(
             b2.pending_notices[0],
@@ -1142,7 +1497,7 @@ mod tests {
     }
 
     #[test]
-    fn close_driver_coordinates_secondary_and_main_termination() {
+    fn close_driver_coordinates_main_termination() {
         let host = Arc::new(MockHost::default());
         let rt = HostRuntime::new_for_test(
             Arc::new(Core::new()),
@@ -1150,8 +1505,7 @@ mod tests {
             host.clone(),
             "en-US".into(),
         );
-        let step1 = rt
-            .begin_close_coordination(CloseCoordinationKind::Termination, vec!["settings".into()]);
+        let step1 = rt.begin_close_coordination(CloseCoordinationKind::Termination);
         let CloseCoordinationStep::PromptWindow {
             request_id: r1,
             window_id: w1,
@@ -1160,24 +1514,10 @@ mod tests {
         else {
             panic!("expected PromptWindow");
         };
-        assert_eq!(w1, "settings");
+        assert_eq!(w1, "main");
         let step2 = rt.report_window_close_result(&r1, true);
-        let CloseCoordinationStep::HideAndPromptNext {
-            request_id: r2,
-            next_window_id: w2,
-            ..
-        } = step2
-        else {
-            panic!("expected HideAndPromptNext");
-        };
-        assert_eq!(w2, "main");
-        let step3 = rt.report_window_close_result(&r2, true);
-        assert!(matches!(
-            step3,
-            CloseCoordinationStep::CommitTerminate { .. }
-        ));
-        assert_eq!(host.state.lock().unwrap().hidden_sec, vec!["settings"]);
-        assert_eq!(host.state.lock().unwrap().committed.len(), 1);
+        assert!(matches!(step2, CloseCoordinationStep::CommitTerminate));
+        assert_eq!(host.state.lock().unwrap().committed, 1);
     }
 
     #[test]
@@ -1318,12 +1658,6 @@ mod tests {
             fn hide_window(&self) {
                 self.inner.hide_window()
             }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
-            }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()
             }
@@ -1355,7 +1689,7 @@ mod tests {
         let rt = HostRuntime::new_for_test(Arc::new(Core::new()), host, close, "zh-CN".into());
         let _ = rt
             .core()
-            .start_access_in_support_dir(PathBuf::from("/synthetic"));
+            .start(Arc::new(keeva_platform::MemoryAppStorage::new()));
         rt.report_system_event(SystemEvent::AppActivated);
         started_rx
             .recv_timeout(Duration::from_secs(2))
@@ -1574,12 +1908,6 @@ mod tests {
             fn hide_window(&self) {
                 self.inner.hide_window()
             }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
-            }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()
             }
@@ -1641,7 +1969,9 @@ mod tests {
         let rt = HostRuntime::new_for_test(Arc::clone(&core), host, close, "zh-CN".into());
 
         let dir = tempfile::tempdir().unwrap();
-        core.start(dir.path().to_owned());
+        core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
 
         // Override open-file selection to point at the synthetic vault reference.
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
@@ -1852,12 +2182,6 @@ mod tests {
             fn hide_window(&self) {
                 self.inner.hide_window()
             }
-            fn open_settings_window(&self, s: Option<&str>) {
-                self.inner.open_settings_window(s)
-            }
-            fn close_secondary_windows(&self) {
-                self.inner.close_secondary_windows()
-            }
             fn request_application_termination(&self) {
                 self.inner.request_application_termination()
             }
@@ -1896,7 +2220,9 @@ mod tests {
         let core = Arc::new(Core::new());
         let rt = HostRuntime::new_for_test(core.clone(), host.clone(), close, "en-US".into());
 
-        rt.submit_and_wait(core.start(dir.path().to_owned()));
+        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        ))));
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
         let pick_token = match pick_vault.effects.as_slice() {
             [Effect::PickOpenFile { token, .. }] => *token,
@@ -1944,5 +2270,591 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(core.access_view().biometric.is_none());
+    }
+
+    #[test]
+    fn settings_side_effects_emit_only_settings_domain_and_reschedule_wake() {
+        use keepass::config::KdfConfig;
+        use keepass::db::Database;
+        use keepass::{DatabaseKey, DatabaseVersion};
+        use keeva_core::AccessIntent;
+
+        let mut db = Database::new();
+        db.config.version = DatabaseVersion::KDB4(0);
+        db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+        let mut vault_bytes = Vec::new();
+        db.save(
+            &mut vault_bytes,
+            DatabaseKey::new().with_password("synthetic-pw"),
+        )
+        .unwrap();
+
+        struct VaultBytesHost {
+            inner: MockHost,
+            vault_bytes: Vec<u8>,
+        }
+        impl Platform for VaultBytesHost {
+            fn pick_open_file(
+                &self,
+                a: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(a)
+            }
+            fn pick_save_file(
+                &self,
+                n: &str,
+                a: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(n, a)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, r: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(r)
+            }
+            fn release_reference(&self, r: &str) {
+                self.inner.release_reference(r)
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, _: &str, _: u64) -> PlatformResult<FileRead, FileError> {
+                Ok(FileRead {
+                    bytes: Zeroizing::new(self.vault_bytes.clone()),
+                    identity: Some(FileIdentity {
+                        scope: "test".into(),
+                        value: "settings-vault".into(),
+                    }),
+                    writable: Some(true),
+                })
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                k: &str,
+                v: &[u8],
+                p: KeychainPolicy,
+                pr: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(k, v, p, pr)
+            }
+            fn keychain_get(
+                &self,
+                k: &str,
+                a: bool,
+                pr: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(k, a, pr)
+            }
+            fn keychain_delete(&self, k: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(k)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                None
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(m, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                e: bool,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, e, m, b)
+            }
+            fn pick_photo_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(m, b)
+            }
+            fn capture_camera_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(m, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(VaultBytesHost {
+            inner: MockHost::default(),
+            vault_bytes,
+        });
+        let close = Arc::new(MockHost::default());
+        let core = Arc::new(Core::new());
+        let rt = HostRuntime::new_for_test(core.clone(), host, close, "en-US".into());
+
+        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        ))));
+        let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
+        let pick_token = match pick_vault.effects.as_slice() {
+            [Effect::PickOpenFile { token, .. }] => *token,
+            other => panic!("unexpected pick effects: {other:?}"),
+        };
+        rt.submit_and_wait(core.report(
+            Outcome::OpenFilePicked {
+                token: pick_token,
+                result: Ok(Some(FileSelection {
+                    reference: "settings-ref".into(),
+                    display_name: Some("Settings.kdbx".into()),
+                    directory: None,
+                    writable: Some(true),
+                })),
+            },
+            2,
+        ));
+        let vault_id = core.access_view().target.expect("target").id;
+        rt.submit_and_wait(core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new("synthetic-pw".into()),
+            },
+            3,
+        ));
+
+        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen_clone = seen.clone();
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |update| {
+                seen_clone.lock().unwrap().push(update.domains);
+                true
+            }),
+        );
+        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
+        seen.lock().unwrap().clear();
+
+        // Appearance mutation triggers autofill appearance sync and emits only Settings.
+        assert!(core.set_color_style(keeva_core::ColorStyle::Violet));
+        #[cfg(not(target_os = "android"))]
+        rt.submit_and_wait(core.autofill_sync_appearance());
+        rt.publish_domain(UiDomain::Settings);
+
+        // Idle timeout mutation shortens active wake deadline and emits only Settings.
+        let _ = core.activity(10_000);
+        assert!(core.set_idle_timeout(keeva_core::IdleTimeout::OneMinute));
+        let reschedule = core.reschedule_settings_timers();
+        assert_eq!(reschedule.effects, vec![Effect::WakeAt { at_ms: 70_000 }]);
+        rt.submit_and_wait(reschedule);
+        rt.publish_domain(UiDomain::Settings);
+
+        let updates = seen.lock().unwrap().clone();
+        assert_eq!(
+            updates,
+            vec![vec![UiDomain::Settings], vec![UiDomain::Settings]]
+        );
+    }
+
+    #[test]
+    fn ipc_queue_enforces_bounded_backpressure() {
+        use std::time::Duration;
+        use zeroize::Zeroizing;
+
+        let queues = Arc::new(Mutex::new(IpcQueues {
+            senders: HashMap::new(),
+        }));
+        let (first_started_tx, first_started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let received = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let worker_handle = Arc::new(Mutex::new(None));
+
+        let spawn = |conn_id: String, rx: mpsc::Receiver<LocalIpcEvent>| {
+            let started = first_started_tx.clone();
+            let release = Arc::clone(&release_rx);
+            let recv_log = Arc::clone(&received);
+            let h = thread::spawn(move || {
+                let mut first = true;
+                while let Ok(ev) = rx.recv() {
+                    if let LocalIpcEvent::Message { bytes, .. } = ev {
+                        if first {
+                            first = false;
+                            let _ = started.send(());
+                            let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                        }
+                        recv_log.lock().unwrap().push(bytes[0]);
+                    }
+                }
+                let _ = conn_id;
+            });
+            *worker_handle.lock().unwrap() = Some(h);
+        };
+
+        // Message 0 is popped immediately by the worker and blocks on `release_rx`.
+        let mut spawn_opt = Some(spawn);
+        route_ipc_event(
+            &queues,
+            LocalIpcEvent::Message {
+                connection_id: "c1".into(),
+                bytes: Zeroizing::new(vec![0]),
+            },
+            |id, rx| {
+                if let Some(f) = spawn_opt.take() {
+                    f(id, rx);
+                }
+            },
+            |_| panic!("unexpected sync dispatch"),
+        );
+        first_started_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("worker started first message");
+
+        // Next MAX_PENDING_EVENTS messages fill the bounded channel without blocking.
+        for i in 1..=MAX_PENDING_EVENTS {
+            route_ipc_event(
+                &queues,
+                LocalIpcEvent::Message {
+                    connection_id: "c1".into(),
+                    bytes: Zeroizing::new(vec![i as u8]),
+                },
+                |_, _| panic!("worker already spawned"),
+                |_| panic!("unexpected sync dispatch"),
+            );
+        }
+
+        // Message MAX_PENDING_EVENTS + 1 must block until the worker consumes an item.
+        let queues_bg = Arc::clone(&queues);
+        let (overflow_done_tx, overflow_done_rx) = mpsc::channel();
+        let extra = (MAX_PENDING_EVENTS + 1) as u8;
+        let producer = thread::spawn(move || {
+            route_ipc_event(
+                &queues_bg,
+                LocalIpcEvent::Message {
+                    connection_id: "c1".into(),
+                    bytes: Zeroizing::new(vec![extra]),
+                },
+                |_, _| panic!("worker already spawned"),
+                |_| panic!("unexpected sync dispatch"),
+            );
+            let _ = overflow_done_tx.send(());
+        });
+
+        assert!(
+            overflow_done_rx
+                .recv_timeout(Duration::from_millis(60))
+                .is_err(),
+            "send beyond MAX_PENDING_EVENTS must block for backpressure"
+        );
+
+        release_tx.send(()).unwrap();
+        overflow_done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("blocked send must complete after worker consumes");
+        producer.join().unwrap();
+        queues.lock().unwrap().senders.clear();
+        if let Some(h) = worker_handle.lock().unwrap().take() {
+            h.join().unwrap();
+        }
+        let expected: Vec<u8> = (0..=extra).collect();
+        assert_eq!(*received.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn sync_worker_preserves_fifo_order_and_drains_on_shutdown() {
+        struct RecordingHost {
+            inner: MockHost,
+            seen: Mutex<Vec<String>>,
+        }
+        impl Platform for RecordingHost {
+            fn pick_open_file(
+                &self,
+                exts: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(exts)
+            }
+            fn pick_save_file(
+                &self,
+                name: &str,
+                exts: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(name, exts)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, p: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(p)
+            }
+            fn release_reference(&self, r: &str) {
+                self.seen.lock().unwrap().push(r.to_owned());
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, r: &str, m: u64) -> PlatformResult<FileRead, FileError> {
+                self.inner.read_file(r, m)
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                a: &str,
+                b: &[u8],
+                p: KeychainPolicy,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(a, b, p, k)
+            }
+            fn keychain_get(
+                &self,
+                a: &str,
+                i: bool,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(a, i, k)
+            }
+            fn keychain_delete(&self, a: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(a)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.inner.biometric_capability()
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(e, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                i: bool,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, i, e, b)
+            }
+            fn pick_photo_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(e, b)
+            }
+            fn capture_camera_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(e, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let host = Arc::new(RecordingHost {
+            inner: MockHost::default(),
+            seen: Mutex::new(Vec::new()),
+        });
+        let close = Arc::new(MockHost::default());
+        let rt =
+            HostRuntime::new_for_test(Arc::new(Core::new()), host.clone(), close, "en-US".into());
+        for i in 0..8 {
+            rt.submit_sync(Reply {
+                effects: vec![Effect::ReleaseReference {
+                    reference: format!("ref-{i}"),
+                }],
+                http_tasks: Vec::new(),
+                events: Vec::new(),
+            });
+        }
+        rt.shutdown();
+        let expected: Vec<String> = (0..8).map(|i| format!("ref-{i}")).collect();
+        assert_eq!(*host.seen.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn ipc_queue_delivers_messages_before_disconnected() {
+        use std::time::Duration;
+        use zeroize::Zeroizing;
+
+        let queues = Arc::new(Mutex::new(IpcQueues {
+            senders: HashMap::new(),
+        }));
+        let (first_started_tx, first_started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let worker_handle = Arc::new(Mutex::new(None));
+
+        let mut spawn_opt = Some(|_id: String, rx: mpsc::Receiver<LocalIpcEvent>| {
+            let started = first_started_tx.clone();
+            let release = Arc::clone(&release_rx);
+            let ev_log = Arc::clone(&log);
+            let h = thread::spawn(move || {
+                let mut first = true;
+                while let Ok(ev) = rx.recv() {
+                    match ev {
+                        LocalIpcEvent::Message { bytes, .. } => {
+                            if first {
+                                first = false;
+                                let _ = started.send(());
+                                let _ =
+                                    release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                            }
+                            ev_log.lock().unwrap().push(format!("msg:{}", bytes[0]));
+                        }
+                        LocalIpcEvent::Disconnected { .. } => {
+                            ev_log.lock().unwrap().push("disc".into());
+                            break;
+                        }
+                        LocalIpcEvent::Connected { .. } => {}
+                    }
+                }
+            });
+            *worker_handle.lock().unwrap() = Some(h);
+        });
+
+        for i in 0u8..=3 {
+            route_ipc_event(
+                &queues,
+                LocalIpcEvent::Message {
+                    connection_id: "c-order".into(),
+                    bytes: Zeroizing::new(vec![i]),
+                },
+                |id, rx| {
+                    if let Some(f) = spawn_opt.take() {
+                        f(id, rx);
+                    }
+                },
+                |_| panic!("unexpected sync dispatch"),
+            );
+            if i == 0 {
+                first_started_rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("worker started first message");
+            }
+        }
+
+        let sync_log = Arc::clone(&log);
+        route_ipc_event(
+            &queues,
+            LocalIpcEvent::Disconnected {
+                connection_id: "c-order".into(),
+            },
+            |_, _| panic!("worker already spawned"),
+            |_| sync_log.lock().unwrap().push("sync-disc".into()),
+        );
+        assert!(
+            log.lock().unwrap().is_empty(),
+            "Disconnected must wait behind queued Messages"
+        );
+        assert!(queues.lock().unwrap().senders.is_empty());
+
+        release_tx.send(()).unwrap();
+        if let Some(h) = worker_handle.lock().unwrap().take() {
+            h.join().unwrap();
+        }
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["msg:0", "msg:1", "msg:2", "msg:3", "disc"]
+        );
     }
 }

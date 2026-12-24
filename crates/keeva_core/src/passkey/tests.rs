@@ -383,7 +383,7 @@ fn draft_preserves_passkey_on_normal_edit_and_removes_with_undo_redo() {
 
     let core = Core::new();
     let dir = tempfile::tempdir().unwrap();
-    core.start(dir.path().into());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
     crate::session::tests::unlock_fixture(
         &core,
         dir.path(),

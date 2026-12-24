@@ -16,12 +16,12 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
+#include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
-#include "held_windows.h"
-#include "local_ipc_transport.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "theme_policy.h"
@@ -75,6 +75,7 @@ struct TempDir {
 class MockSecretBackend final : public SecretStoreBackend {
  public:
   std::map<std::string, std::string> store;
+  std::vector<std::string> extra_list_entries;
   bool fail_unavailable = false;
 
   FileResult<bool> Put(std::string_view account, std::string_view encoded_secret) override {
@@ -92,9 +93,7 @@ class MockSecretBackend final : public SecretStoreBackend {
 
   FileResult<bool> Delete(std::string_view account) override {
     if (fail_unavailable) return FileResult<bool>::Err("unavailable");
-    if (store.erase(std::string(account)) == 0) {
-      return FileResult<bool>::Err("notFound");
-    }
+    store.erase(std::string(account));
     return FileResult<bool>::Ok(true);
   }
 
@@ -102,6 +101,9 @@ class MockSecretBackend final : public SecretStoreBackend {
     if (fail_unavailable) return FileResult<std::vector<std::string>>::Err("unavailable");
     std::vector<std::string> keys;
     for (const auto& [k, _] : store) {
+      keys.push_back(k);
+    }
+    for (const auto& k : extra_list_entries) {
       keys.push_back(k);
     }
     return FileResult<std::vector<std::string>>::Ok(std::move(keys));
@@ -147,6 +149,23 @@ void TestFileStore() {
   CHECK(grant.ok());
   CHECK(grant.value->display_name == "sample.bin");
   CHECK(grant.value->directory == tmp.path);
+  CHECK(grant.value->destination_identity.has_value());
+  CHECK(grant.value->destination_identity->scope == "linux-dest");
+  CHECK(!grant.value->destination_identity->value.empty());
+
+  auto same_target_grant = grants.CreateGrant(tmp.path + "/./sample.bin");
+  CHECK(same_target_grant.ok());
+  CHECK(same_target_grant.value->destination_identity.has_value());
+  CHECK(same_target_grant.value->destination_identity->value ==
+        grant.value->destination_identity->value);
+  grants.DiscardGrant(same_target_grant.value->token);
+
+  auto other_target_grant = grants.CreateGrant(tmp.Child("other.bin"));
+  CHECK(other_target_grant.ok());
+  CHECK(other_target_grant.value->destination_identity.has_value());
+  CHECK(other_target_grant.value->destination_identity->value !=
+        grant.value->destination_identity->value);
+  grants.DiscardGrant(other_target_grant.value->token);
 
   const std::vector<uint8_t> v1 = {'v', '1', '-', 'd', 'a', 't', 'a'};
   auto created = WriteExclusiveNewFile(grants, grant.value->token, v1);
@@ -190,6 +209,19 @@ void TestFileStore() {
   CHECK(read_v2.ok());
   CHECK(read_v2.value->bytes == v2);
 
+  // Read-only (0400) file must refuse atomic replace with permissionDenied.
+  const std::string ro_target = tmp.Child("readonly.bin");
+  auto ro_grant = grants.CreateGrant(ro_target);
+  CHECK(ro_grant.ok());
+  CHECK(WriteExclusiveNewFile(grants, ro_grant.value->token, v1).ok());
+  CHECK(::chmod(ro_target.c_str(), 0400) == 0);
+  auto ro_replace = AtomicReplaceFile(ro_target, v2);
+  CHECK(!ro_replace.ok());
+  CHECK(ro_replace.error->code == "permissionDenied");
+  auto ro_read = ReadBoundedFile(ro_target, 64);
+  CHECK(ro_read.ok() && ro_read.value->bytes == v1);
+  CHECK(::chmod(ro_target.c_str(), 0600) == 0);
+
   // Dropped file handles reject symlinks and are single-use.
   DroppedFileHandles drops;
   CHECK(!drops.RegisterDrop(sym_file).ok());
@@ -213,31 +245,41 @@ void TestSecureStore() {
   auto* raw_mock = mock.get();
   LinuxSecureStore store(std::move(mock));
 
-  CHECK(store.BiometricCapability() == "unavailable");
+  CHECK(store.BiometricCapability().empty());
 
   const std::vector<uint8_t> secret = {1, 2, 3, 4, 5, 250, 255};
   // Unsupported policies must fail closed as unavailable.
-  CHECK(store.Put("acct1", secret, "biometryCurrentSet").error->code == "unavailable");
-  CHECK(store.Put("acct1", secret, "windowsHello").error->code == "unavailable");
+  CHECK(store.Put("acct1", secret, "biometricProtected").error->code == "unavailable");
+  CHECK(store.Put("acct1", secret, "unknownPolicy").error->code == "unavailable");
 
-  CHECK(store.Put("acct1", secret, "whenUnlockedThisDeviceOnly").ok());
+  CHECK(store.Put("acct1", secret, "deviceUnlocked").ok());
   auto got = store.Get("acct1");
   CHECK(got.ok() && *got.value == secret);
 
+  // Corrupt base64 fails cleanly.
+  raw_mock->store["corrupt"] = "not!valid!base64";
+  CHECK(store.Get("corrupt").error->code == "failed");
+  raw_mock->store.erase("corrupt");
+
+  // List skips empty and corrupt account entries.
+  raw_mock->extra_list_entries = {"", "bad\x01name", "has\nnewline", std::string(513, 'a')};
   auto list = store.List();
   CHECK(list.ok() && list.value->size() == 1 && (*list.value)[0] == "acct1");
+  raw_mock->extra_list_entries.clear();
 
+  // Delete is idempotent for missing items.
   CHECK(store.Delete("acct1").ok());
-  CHECK(store.Delete("acct1").error->code == "notFound");
+  CHECK(store.Delete("acct1").ok());
+  CHECK(store.Delete("never-existed").ok());
   CHECK(store.Get("acct1").error->code == "notFound");
 
   raw_mock->fail_unavailable = true;
-  CHECK(store.Put("acct2", secret, "whenUnlockedThisDeviceOnly").error->code == "unavailable");
+  CHECK(store.Put("acct2", secret, "deviceUnlocked").error->code == "unavailable");
   CHECK(store.List().error->code == "unavailable");
 
   // Real LibsecretBackend returns unavailable (never crashes or silently leaks) without D-Bus.
   auto real_store = LinuxSecureStore::CreateDefault();
-  CHECK(real_store->BiometricCapability() == "unavailable");
+  CHECK(real_store->BiometricCapability().empty());
   auto real_list = real_store->List();
   CHECK(!real_list.ok() || real_list.value.has_value());
 }
@@ -279,17 +321,100 @@ void TestClipboardAndScreenPng() {
   auto roundtrip = ProcessClipboardImageBytes(*png.value, 64, 4096);
   CHECK(roundtrip.ok() && roundtrip.value->size() > 8);
 
+  // Oversize encoded PNG must return tooLarge (both direct and via ProcessClipboardImageBytes).
+  auto png_too_large = EncodeBoundedPng(rgba.data(), 4, 4, 16, true, false, 64, 10);
+  CHECK(!png_too_large.ok() && png_too_large.error->code == "tooLarge");
+  auto proc_too_large = ProcessClipboardImageBytes(*png.value, 64, 10);
+  CHECK(!proc_too_large.ok() && proc_too_large.error->code == "tooLarge");
+
+  // Off-main-thread CapturedClipboardImage encoding and safe buffer wipe on teardown.
+  CapturedClipboardImage captured;
+  captured.width = 4;
+  captured.height = 4;
+  captured.stride_bytes = 16;
+  captured.has_alpha = true;
+  captured.pixels = rgba;
+  auto cap_png = EncodeCapturedClipboardImage(captured, false, 64, 4096);
+  CHECK(cap_png.ok() && cap_png.value->size() > 8);
+  auto cap_too_large = EncodeCapturedClipboardImage(captured, false, 64, 10);
+  CHECK(!cap_too_large.ok() && cap_too_large.error->code == "tooLarge");
+
+  // ClipboardPayload lifetime: detaching state clears secret and prevents UAF after owner drop.
+  auto state = std::make_shared<ClipboardState>();
+  std::string payload_token;
+  uint64_t payload_gen = 0;
+  {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    payload_token = state->tracker.RecordWrite("synthetic-payload-secret", true);
+    payload_gen = state->tracker.current_generation();
+  }
+  auto* payload = new ClipboardPayload{state, payload_gen};
+  CHECK(payload->IsConcealed());
+  CHECK(payload->ReadText().value_or("") == "synthetic-payload-secret");
+  state->Detach();
+  state.reset();  // Simulate LinuxClipboardStore destruction before clear_func fires.
+  CHECK(!payload->IsConcealed());
+  CHECK(!payload->ReadText().has_value());
+  payload->NotifyExternalClear();
+  delete payload;
+  CHECK(!payload_token.empty());
+
   auto dims = ComputeBoundedDimensions(2000, 1000, 500);
   CHECK(dims.has_value() && dims->first == 500 && dims->second == 250);
   CHECK(!ComputeBoundedDimensions(0, 100, 500).has_value());
 }
 
-void TestWebAuthAndTrayAndHeldWindows() {
+void TestWebAuthAndTray() {
   CHECK(IsValidCustomCallbackScheme("keeva"));
   CHECK(!IsValidCustomCallbackScheme("https"));
   CHECK(!IsValidCustomCallbackScheme("javascript"));
   CHECK(IsValidHttpsAuthUrl("https://auth.synthetic.invalid/oauth"));
   CHECK(!IsValidHttpsAuthUrl("http://auth.synthetic.invalid/oauth"));
+
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com"));
+  CHECK(IsValidHttpOrHttpsUrl("http://example.com:8080/path?q=1#frag"));
+  CHECK(IsValidHttpOrHttpsUrl("HTTPS://EXAMPLE.COM/login"));
+  CHECK(IsValidHttpOrHttpsUrl("http://[::1]:8080/api"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.invalid/@user?next=a@b#sec"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com:1/path"));
+  CHECK(IsValidHttpOrHttpsUrl("https://example.com:65535/path"));
+  std::string max_len_url = "https://example.invalid/";
+  max_len_url.append(16 * 1024 - 24, 'a');
+  CHECK(max_len_url.size() == size_t{16 * 1024});
+  CHECK(IsValidHttpOrHttpsUrl(max_len_url));
+  CHECK(!IsValidHttpOrHttpsUrl(max_len_url + "a"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user:pass@example.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@example.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com/a\\b"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:0/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:00/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:65536/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]:0/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]:65536/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1]extra/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:1:2/path"));
+  CHECK(!IsValidHttpOrHttpsUrl(""));
+  CHECK(!IsValidHttpOrHttpsUrl("file:///etc/passwd"));
+  CHECK(!IsValidHttpOrHttpsUrl("javascript:alert(1)"));
+  CHECK(!IsValidHttpOrHttpsUrl("data:text/html,<script>"));
+  CHECK(!IsValidHttpOrHttpsUrl("ftp://example.com"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://"));
+  CHECK(!IsValidHttpOrHttpsUrl("http://"));
+  CHECK(!IsValidHttpOrHttpsUrl("https:///path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://:8080/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://?query"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://#frag"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://user@:8080/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[]/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://[::1/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://evil.com\\@good.com"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com:abc/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://a:b:c/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://exa mple.com/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com\t/path"));
+  CHECK(!IsValidHttpOrHttpsUrl("https://example.com\r\n/path"));
+  CHECK(!IsValidHttpOrHttpsUrl(std::string_view("https://example.com\0ignored", 27)));
 
   const std::vector<std::string> args = {"--flag", "keeva://auth/dropbox?code=123"};
   CHECK(ExtractCallbackUriFromArgs(args).value_or("") == "keeva://auth/dropbox?code=123");
@@ -321,46 +446,9 @@ void TestWebAuthAndTrayAndHeldWindows() {
   CHECK(!pres.IsValid());
   // Calling IsAppIndicatorAvailable must not crash regardless of desktop environment.
   (void)TrayIconController::IsAppIndicatorAvailable();
-
-  HeldSecondaryWindows held;
-  const auto ordered = HeldSecondaryWindows::OrderedIds({"b", "a", "c"}, {"c", "x"});
-  CHECK(ordered.size() == 3 && ordered[0] == "c" && ordered[1] == "a" && ordered[2] == "b");
-  held.BeginPrompt("r1", "settings", 42, {true, false});
-  held.MarkHidden("settings", 42, {false, false});
-  auto restored = held.TakeRestoreState("settings", 42);
-  CHECK(restored.has_value() && restored->visible && !restored->minimized);
-  CHECK(!held.TakeRestoreState("settings", 42).has_value());
-}
-
-void TestLocalIpc() {
-  CHECK(ValidateLocalIpcEndpoint("ipc.sock"));
-  CHECK(!ValidateLocalIpcEndpoint("../escape"));
-  CHECK(!ValidateLocalIpcEndpoint("a/b"));
-
-  CHECK(IsHostLaunchCommand(
-      std::vector<uint8_t>{'{', '"', 'v', '"', ':', '1', ',', '"', 'k', 'i', 'n', 'd', '"', ':',
-                           '"', 'l', 'a', 'u', 'n', 'c', 'h', '"', '}'}));
-  CHECK(!IsHostLaunchCommand(std::vector<uint8_t>{'{', '}'}));
-  const auto status = EncodeHostStatusFrame("ready");
-  CHECK(std::string(status.begin(), status.end()) ==
-        "{\"v\":1,\"kind\":\"hostStatus\",\"reason\":\"ready\"}");
-
-  CHECK(VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/tmp/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost (deleted)",
-      LocalIpcPeerRole::kHelper, 1000, 1000));
-  CHECK(!VerifyPeerIdentityFields(
-      "/opt/keeva/keeva", "/opt/keeva/KeevaNativeMessagingHost",
-      LocalIpcPeerRole::kHelper, 1000, 1001));
-
-  TempDir tmp;
-  const auto sock_res = ResolveSocketPathInDir(tmp.path, "test.sock");
-  CHECK(sock_res.ok());
+  TrayIconController tray;
+  CHECK(tray.SetPresentation(std::nullopt));
+  tray.Remove();
 }
 
 void TestChromeGeometryAndThemePolicy() {
@@ -409,6 +497,56 @@ void TestChromeGeometryAndThemePolicy() {
         "{\"textScaleFactor\":0.5,\"alwaysUse24HourFormat\":false,\"platformBrightness\":\"light\"}");
 }
 
+void TestWindowBoundsAndHostAbi() {
+  // Compile-time verification against crates/keeva_facade/include/keeva_host.h.
+  static_assert(KEEVA_CLOSE_SCOPE_WINDOW == 0);
+  static_assert(KEEVA_CLOSE_SCOPE_PROCESS == 1);
+  static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
+  static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
+  static_assert(std::is_same_v<decltype(&keeva_host_begin_close_coordination), void (*)(uint32_t)>);
+  static_assert(std::is_same_v<
+                decltype(&keeva_host_load_window_bounds),
+                bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*)>);
+  static_assert(std::is_same_v<
+                decltype(&keeva_host_save_window_bounds),
+                void (*)(int32_t, int32_t, int32_t, int32_t, bool)>);
+  static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::complete_termination),
+                void (*)(void*)>);
+
+  const WorkAreaRect monitor{0, 28, 1920, 1052};
+  const WindowBounds inside{120, 80, 1280, 820, true};
+  CHECK(ClampWindowBoundsToWorkArea(inside, monitor) == inside);
+
+  const WindowBounds tiny{100, 100, 100, 120, false};
+  const WindowBounds tiny_clamped = ClampWindowBoundsToWorkArea(tiny, monitor);
+  CHECK(tiny_clamped.width == kMinWindowWidth);
+  CHECK(tiny_clamped.height == kMinWindowHeight);
+  CHECK(tiny_clamped.x == 100 && tiny_clamped.y == 100);
+  CHECK(!tiny_clamped.maximized);
+
+  const WindowBounds huge{500, 500, 3000, 2000, false};
+  const WindowBounds huge_clamped = ClampWindowBoundsToWorkArea(huge, monitor);
+  CHECK(huge_clamped.width == 1920 && huge_clamped.height == 1052);
+  CHECK(huge_clamped.x == 0 && huge_clamped.y == 28);
+
+  const WindowBounds offscreen{-200, 2000, 1120, 760, false};
+  const WindowBounds offscreen_clamped = ClampWindowBoundsToWorkArea(offscreen, monitor);
+  CHECK(offscreen_clamped.x == 0);
+  CHECK(offscreen_clamped.y == 28 + 1052 - 760);
+
+  const WindowBounds no_area{50, 60, 100, 100, true};
+  const WindowBounds no_area_clamped = ClampWindowBoundsToWorkArea(no_area, std::nullopt);
+  CHECK(no_area_clamped.width == kMinWindowWidth);
+  CHECK(no_area_clamped.height == kMinWindowHeight);
+  CHECK(no_area_clamped.x == 50 && no_area_clamped.y == 60 && no_area_clamped.maximized);
+
+  const WorkAreaRect small_monitor{10, 20, 200, 150};
+  const WindowBounds small_clamped = ClampWindowBoundsToWorkArea(inside, small_monitor);
+  CHECK(small_clamped.x == 10 && small_clamped.y == 20);
+  CHECK(small_clamped.width == 200 && small_clamped.height == 150);
+}
+
 }  // namespace
 
 int main() {
@@ -416,9 +554,10 @@ int main() {
   TestFileStore();
   TestSecureStore();
   TestClipboardAndScreenPng();
-  TestWebAuthAndTrayAndHeldWindows();
-  TestLocalIpc();
+  TestWebAuthAndTray();
+  // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestChromeGeometryAndThemePolicy();
+  TestWindowBoundsAndHostAbi();
   if (g_failures != 0) {
     std::fprintf(stderr, "Linux host tests failed: %d failure(s)\n", g_failures);
     return 1;

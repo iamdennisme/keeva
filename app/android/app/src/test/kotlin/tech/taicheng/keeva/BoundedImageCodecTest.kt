@@ -109,9 +109,15 @@ class BoundedImageCodecTest {
     @Test
     fun mobileImageCaptureReadsPhotoWithAllowDownscaleFalse() {
         var capturedAllowDownscale: Boolean? = null
+        var mainPosterCalls = 0
+        val workerThread = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "test-image-worker")
+        }
+        val callbackThread = java.util.concurrent.atomic.AtomicReference<String?>()
+        val done = java.util.concurrent.CountDownLatch(1)
         val service = AndroidImageCaptureService(
             context = android.content.ContextWrapper(null),
-            executor = DirectExecutorService(),
+            executor = workerThread,
             photoSourceLauncher = { cb ->
                 cb(
                     ImageStreamSource { _, _, _, allowDownscale ->
@@ -122,12 +128,26 @@ class BoundedImageCodecTest {
             },
             cameraPermissionLauncher = { cb -> cb(false) },
             cameraCaptureLauncher = { _, cb -> cb(0, null) },
-            mainPoster = { r -> r.run() },
+            mainPoster = { r ->
+                mainPosterCalls += 1
+                r.run()
+            },
         )
         var outcome: Result<ByteArray>? = null
-        service.pickPhotoImage(maxEdgePx = 4096, maxBytes = 1024L) { outcome = it }
-        assertEquals(false, capturedAllowDownscale)
-        assertEquals("tooLarge", (outcome!!.exceptionOrNull() as ImageReadException).code)
+        try {
+            service.pickPhotoImage(maxEdgePx = 4096, maxBytes = 1024L) {
+                callbackThread.set(Thread.currentThread().name)
+                outcome = it
+                done.countDown()
+            }
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(false, capturedAllowDownscale)
+            assertEquals("tooLarge", (outcome!!.exceptionOrNull() as ImageReadException).code)
+            assertEquals("test-image-worker", callbackThread.get())
+            assertEquals(0, mainPosterCalls)
+        } finally {
+            workerThread.shutdownNow()
+        }
     }
 
     @Test

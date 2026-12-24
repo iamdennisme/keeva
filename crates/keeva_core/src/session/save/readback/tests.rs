@@ -102,10 +102,10 @@ fn drive(
 }
 
 fn setup_unlocked_webdav(
-    dir: &std::path::Path,
+    _dir: &std::path::Path,
 ) -> (Core, MemWebDav, HashMap<String, Zeroizing<Vec<u8>>>, String) {
     let core = Core::new();
-    core.start(dir.to_owned());
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
     let transport = MemWebDav {
         etag: Arc::new(Mutex::new("v1".into())),
         body: Arc::new(Mutex::new(fixture())),

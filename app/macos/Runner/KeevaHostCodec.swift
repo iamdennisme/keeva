@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 
 enum KeevaHostOpStatus: UInt32, Equatable {
   case ok = 0
@@ -34,13 +35,11 @@ enum KeevaHostCloseKind: UInt32, Equatable {
 enum KeevaHostCloseScope: UInt32, Equatable {
   case window = 0
   case process = 1
-  case secondaryWindow = 2
 
   var wireName: String {
     switch self {
     case .window: return "window"
     case .process: return "process"
-    case .secondaryWindow: return "secondaryWindow"
     }
   }
 }
@@ -90,9 +89,18 @@ enum KeevaHostCodec {
 
   static func mapKeychainPolicyName(_ policyCode: UInt32) -> String? {
     switch policyCode {
-    case 0: return "biometryCurrentSet"
-    case 1: return "whenUnlockedThisDeviceOnly"
+    case 0: return "biometricProtected"
+    case 1: return "deviceUnlocked"
     default: return nil
+    }
+  }
+
+  static func biometricCapabilityName(available: Bool, biometryType: LABiometryType) -> String {
+    guard available else { return "" }
+    switch biometryType {
+    case .touchID: return "touchId"
+    case .faceID: return "faceId"
+    default: return ""
     }
   }
 
@@ -179,15 +187,72 @@ enum KeevaHostCodec {
   }
 
   static func validateExternalURL(_ address: String) -> URL? {
+    let maxURLBytes = 16 * 1024
     guard !address.isEmpty,
+          address.utf8.count <= maxURLBytes,
           !address.unicodeScalars.contains(where: {
-            CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+            $0.value < 0x20 ||
+              $0.value == 0x7F ||
+              CharacterSet.whitespacesAndNewlines.contains($0) ||
+              CharacterSet.controlCharacters.contains($0)
           }),
-          let url = URL(string: address),
+          let schemeRange = address.range(of: "://") else {
+      return nil
+    }
+    let rawScheme = address[..<schemeRange.lowerBound].lowercased()
+    guard rawScheme == "http" || rawScheme == "https" else {
+      return nil
+    }
+    let rest = address[schemeRange.upperBound...]
+    let authorityEnd = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? rest.endIndex
+    let authority = rest[..<authorityEnd]
+    guard !authority.isEmpty,
+          !authority.contains("@"),
+          !authority.contains("\\"),
+          !authority.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) else {
+      return nil
+    }
+    let portSlice: Substring?
+    if authority.first == "[" {
+      guard let close = authority.firstIndex(of: "]"),
+            authority.distance(from: authority.startIndex, to: close) > 1 else {
+        return nil
+      }
+      let tail = authority[authority.index(after: close)...]
+      if tail.isEmpty {
+        portSlice = nil
+      } else if tail.first == ":" {
+        portSlice = tail.dropFirst()
+      } else {
+        return nil
+      }
+    } else if let colon = authority.firstIndex(of: ":") {
+      guard colon > authority.startIndex else {
+        return nil
+      }
+      portSlice = authority[authority.index(after: colon)...]
+    } else {
+      portSlice = nil
+    }
+    if let portSlice, !portSlice.isEmpty {
+      guard portSlice.allSatisfy({ $0.isASCII && $0.isNumber }),
+            let port = UInt16(portSlice),
+            port >= 1 else {
+        return nil
+      }
+    }
+    guard let url = URL(string: address),
+          let components = URLComponents(string: address),
           let scheme = url.scheme?.lowercased(),
-          ["http", "https"].contains(scheme),
+          scheme == "http" || scheme == "https",
           let host = url.host,
-          !host.isEmpty else {
+          !host.isEmpty,
+          url.user == nil,
+          url.password == nil,
+          components.user == nil,
+          components.password == nil,
+          url.port.map({ (1...65535).contains($0) }) ?? true,
+          components.port.map({ (1...65535).contains($0) }) ?? true else {
       return nil
     }
     return url

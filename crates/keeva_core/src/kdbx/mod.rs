@@ -18,12 +18,43 @@ use keepass::{
 pub const MAX_DATABASE_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_PASSWORD_BYTES: usize = 4096;
 
-/// 当前只保留一个已解锁会话，`DECODE_GATE` 串行限制解码。
-/// 草稿与附件另有限额。本上限不计量进程常驻内存。
-pub(crate) const MAX_PARSE_BYTES: usize = 768 * 1024 * 1024;
+pub(crate) const MAX_ENTRIES: usize = 50_000;
+pub(crate) const MAX_GROUPS: usize = 10_000;
+pub(crate) const MAX_HISTORY_PER_ENTRY: usize = 500;
+pub(crate) const MAX_BINARIES: usize = payload::MAX_BINARIES;
+pub(crate) use payload::{MAX_BINARY_BYTES, MAX_PAYLOAD_BYTES, MAX_XML_BYTES};
 
 pub(crate) const DEFAULT_HISTORY_MAX_ITEMS: isize = 10;
 pub(crate) const DEFAULT_HISTORY_MAX_SIZE: isize = 6 * 1024 * 1024;
+
+/// Protocol-level byte and object count caps enforced before and after codec operations.
+pub(crate) fn check_database_limits(database: &Database) -> Result<(), CoreError> {
+    if database.num_entries() > MAX_ENTRIES
+        || database.num_groups() > MAX_GROUPS
+        || database.num_attachments() > MAX_BINARIES
+    {
+        return Err(CoreError::ResourceLimit);
+    }
+    let mut binary_bytes = 0_usize;
+    for attachment in database.iter_all_attachments() {
+        binary_bytes = binary_bytes
+            .checked_add(attachment.data.len())
+            .ok_or(CoreError::ResourceLimit)?;
+        if binary_bytes > MAX_BINARY_BYTES {
+            return Err(CoreError::ResourceLimit);
+        }
+    }
+    for entry in database.iter_all_entries() {
+        if entry
+            .history
+            .as_ref()
+            .is_some_and(|history| history.get_entries().len() > MAX_HISTORY_PER_ENTRY)
+        {
+            return Err(CoreError::ResourceLimit);
+        }
+    }
+    Ok(())
+}
 
 /// 新建库默认 KDF：Argon2id 64 MiB、3 轮、2 线程（KeePassXC 默认量级）。
 /// 读取预检同样接受该参数，见 preflight.rs。
@@ -91,9 +122,8 @@ fn create_keyed(
             &mut out,
             key,
             Kdbx4SaveLimits {
-                conversion_bytes: MAX_PARSE_BYTES,
-                xml_bytes: payload::MAX_XML_BYTES,
-                payload_bytes: payload::MAX_PAYLOAD_BYTES,
+                xml_bytes: MAX_XML_BYTES,
+                payload_bytes: MAX_PAYLOAD_BYTES,
                 compressed_bytes: MAX_DATABASE_BYTES,
             },
         )
@@ -105,10 +135,10 @@ pub(crate) fn save_kdbx4_limited_bytes(
     database: &Database,
     digest: &[u8; 32],
     canonical_keyfile: Option<&str>,
-    conversion_bytes: usize,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, writer::WriteError> {
+    check_database_limits(database).map_err(|_| writer::WriteError::ResourceLimit)?;
     let key = key_with_factors(digest, canonical_keyfile).map_err(writer::WriteError::Read)?;
-    let (bytes, _) = writer::encode(database, key, conversion_bytes)?;
+    let (bytes, _) = writer::encode(database, key)?;
     Ok(zeroize::Zeroizing::new(bytes))
 }
 
@@ -193,39 +223,18 @@ pub(crate) fn read_with_canonical_factors(
     read_with_canonical_factors_cached(encrypted, digest, keyfile, None).map(|(db, _)| db)
 }
 
-/// Parses KDBX 4.0/4.1 reusing a cached KDF output when provided. Callers holding a resident
-/// unlocked `Database` should migrate to [`read_with_canonical_factors_cached_within_budget`]
-/// so the resident model is charged against [`MAX_PARSE_BYTES`].
+/// Parses KDBX 4.0/4.1 reusing a cached KDF output when provided, enforcing protocol-level
+/// byte and object count caps.
 pub(crate) fn read_with_canonical_factors_cached(
     encrypted: &[u8],
     digest: &[u8; 32],
     keyfile: Option<&str>,
     cached: Option<&Kdbx4TransformedKey>,
 ) -> Result<(Database, Kdbx4TransformedKey), ReadError> {
-    read_with_canonical_factors_cached_within_budget(encrypted, digest, keyfile, cached, 0)
-}
-
-/// Parses KDBX 4.0/4.1 while charging `resident_charge` (from any coexisting unlocked
-/// `Database`) against [`MAX_PARSE_BYTES`].
-pub(crate) fn read_with_canonical_factors_cached_within_budget(
-    encrypted: &[u8],
-    digest: &[u8; 32],
-    keyfile: Option<&str>,
-    cached: Option<&Kdbx4TransformedKey>,
-    resident_charge: usize,
-) -> Result<(Database, Kdbx4TransformedKey), ReadError> {
     if encrypted.len() > MAX_DATABASE_BYTES {
         return Err(ReadError::TooLarge);
     }
-    let parse_budget = MAX_PARSE_BYTES
-        .checked_sub(resident_charge)
-        .ok_or(ReadError::ResourceLimit)?;
-    read_with_key_cached_within_budget(
-        encrypted,
-        key_with_factors(digest, keyfile)?,
-        cached,
-        parse_budget,
-    )
+    read_with_key_cached(encrypted, key_with_factors(digest, keyfile)?, cached)
 }
 
 fn key_with_factors(digest: &[u8; 32], keyfile: Option<&str>) -> Result<DatabaseKey, ReadError> {
@@ -242,32 +251,21 @@ fn add_keyfile(mut key: DatabaseKey, keyfile: Option<&str>) -> Result<DatabaseKe
 }
 
 fn read_with_key(encrypted: &[u8], key: DatabaseKey) -> Result<Database, ReadError> {
-    read_with_key_cached_within_budget(encrypted, key, None, MAX_PARSE_BYTES).map(|(db, _)| db)
+    read_with_key_cached(encrypted, key, None).map(|(db, _)| db)
 }
 
-fn read_with_key_cached_within_budget(
+fn read_with_key_cached(
     encrypted: &[u8],
     key: DatabaseKey,
     cached: Option<&Kdbx4TransformedKey>,
-    parse_budget: usize,
 ) -> Result<(Database, Kdbx4TransformedKey), ReadError> {
     let (database, kdf_key) = read_with_audit_cached(
         encrypted,
         key,
-        |data| {
-            if payload::assess(data, false)?.charge > parse_budget {
-                return Err(CoreError::ResourceLimit);
-            }
-            Ok(())
-        },
+        |data| payload::assess(data, false).map(|_| ()),
         cached,
     )?;
-    if database
-        .heap_allocation_charge()
-        .is_none_or(|charge| charge > parse_budget)
-    {
-        return Err(ReadError::ResourceLimit);
-    }
+    check_database_limits(&database)?;
     Ok((database, kdf_key))
 }
 
@@ -603,31 +601,46 @@ mod tests {
     }
 
     #[test]
-    fn resident_charge_bounds_read_within_max_parse_bytes() {
-        use sha2::{Digest, Sha256};
-
-        let bytes = fixture();
-        let digest: [u8; 32] = Sha256::digest(PASSWORD.as_bytes()).into();
+    fn database_limits_reject_oversized_entries_groups_and_history() {
+        let mut too_many_history = Database::new();
+        let id = too_many_history.root_mut().add_entry().id();
+        let snapshot = too_many_history.entry(id).unwrap().to_owned();
+        {
+            let mut entry = too_many_history.entry_mut(id).unwrap();
+            let history = entry.history.get_or_insert_default();
+            for _ in 0..=MAX_HISTORY_PER_ENTRY {
+                history.append_entry(snapshot.clone());
+            }
+        }
         assert_eq!(
-            read_with_canonical_factors_cached_within_budget(
-                &bytes,
-                &digest,
-                None,
-                None,
-                MAX_PARSE_BYTES - 1024,
-            )
-            .err(),
-            Some(ReadError::ResourceLimit)
+            ReadError::from(check_database_limits(&too_many_history).unwrap_err()),
+            ReadError::ResourceLimit
         );
-        let (db, _) = read_with_canonical_factors_cached_within_budget(
-            &bytes,
-            &digest,
-            None,
-            None,
-            MAX_PARSE_BYTES - 256 * 1024,
-        )
-        .expect("small synthetic fixture must fit remaining MAX_PARSE_BYTES budget");
-        assert_eq!(db.iter_all_entries().count(), 1);
+
+        let mut too_many_groups = Database::new();
+        {
+            let mut root = too_many_groups.root_mut();
+            for _ in 0..MAX_GROUPS {
+                let _ = root.add_group();
+            }
+        }
+        // Root + MAX_GROUPS exceeds MAX_GROUPS.
+        assert_eq!(
+            ReadError::from(check_database_limits(&too_many_groups).unwrap_err()),
+            ReadError::ResourceLimit
+        );
+
+        let mut too_many_entries = Database::new();
+        {
+            let mut root = too_many_entries.root_mut();
+            for _ in 0..=MAX_ENTRIES {
+                let _ = root.add_entry();
+            }
+        }
+        assert_eq!(
+            ReadError::from(check_database_limits(&too_many_entries).unwrap_err()),
+            ReadError::ResourceLimit
+        );
     }
 
     #[test]

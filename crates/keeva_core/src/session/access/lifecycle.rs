@@ -1,20 +1,16 @@
 use super::*;
 
 impl Core {
-    pub fn start(&self, path: PathBuf) -> Reply {
-        let mut reply = self.track_access(|| self.start_inner(path));
+    pub fn start(&self, storage: Arc<dyn AppStorage>) -> Reply {
+        let mut reply = self.track_access(|| self.start_inner(storage));
         if let Some(data) = self.local_data.get() {
-            reply.append(self.autofill_start(&data.directory));
+            reply.append(self.autofill_start(&data.storage));
         }
         reply
     }
 
-    pub fn start_access_in_support_dir(&self, support_dir: PathBuf) -> Reply {
-        self.start(app_data_dir_from_support(&support_dir))
-    }
-
-    fn start_inner(&self, path: PathBuf) -> Reply {
-        self.load_app_data(path);
+    fn start_inner(&self, storage: Arc<dyn AppStorage>) -> Reply {
+        self.load_app_data(storage);
         let Some(local) = self.local_data.get() else {
             return Reply::default();
         };
@@ -155,6 +151,9 @@ impl Core {
 
     pub fn set_quick_unlock(&self, id: &str, enabled: bool, _now_ms: u64) -> Reply {
         self.track_access(|| {
+            if !enabled {
+                return self.disable_enrollment(id);
+            }
             self.with(|s| {
                 let mut reply = Reply::default();
                 if s.access.stopped {
@@ -166,17 +165,13 @@ impl Core {
                 if v.id != id {
                     return reply;
                 }
-                if enabled {
-                    if s.access.biometric.is_none() || v.identity.is_none() {
-                        reply.events.push(Event::QuickUnlockEnableFailed(
-                            QuickUnlockError::NotAvailable,
-                        ));
-                        return reply;
-                    }
-                    self.begin_enrollment(s, &v, &mut reply);
-                } else {
-                    self.disable_enrollment(s, &v, &mut reply);
+                if s.access.biometric.is_none() || v.identity.is_none() {
+                    reply.events.push(Event::QuickUnlockEnableFailed(
+                        QuickUnlockError::NotAvailable,
+                    ));
+                    return reply;
                 }
+                self.begin_enrollment(s, &v, &mut reply);
                 reply
             })
         })
@@ -184,23 +179,23 @@ impl Core {
 }
 
 impl Core {
-    pub(in crate::session) fn begin_remote_open(&self, selection: SourceSelection) -> Reply {
-        self.track_access(|| {
-            self.with(|state| {
-                let mut reply = Reply::default();
-                state.access.issue = None;
-                self.leave_offline_selection(state);
-                let job = Job::new(
-                    state.epoch,
-                    self.diagnostics.next_op_id(),
-                    None,
-                    None,
-                    Task::Inspect(Inspect::Open),
-                );
-                state.begin(self, job, selection, &mut reply);
-                reply
-            })
-        })
+    pub(in crate::session) fn begin_remote_open_locked(
+        &self,
+        state: &mut State,
+        selection: SourceSelection,
+    ) -> Reply {
+        let mut reply = Reply::default();
+        state.access.issue = None;
+        self.leave_offline_selection(state);
+        let job = Job::new(
+            state.epoch,
+            self.diagnostics.next_op_id(),
+            None,
+            None,
+            Task::Inspect(Inspect::Open),
+        );
+        state.begin(self, job, selection, &mut reply);
+        reply
     }
 
     pub(in crate::session) fn leave_offline_selection(&self, state: &mut State) {

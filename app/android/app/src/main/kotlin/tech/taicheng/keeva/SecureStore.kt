@@ -3,15 +3,29 @@ package tech.taicheng.keeva
 import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
+import android.util.Log
 import androidx.fragment.app.FragmentActivity
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 import java.security.ProviderException
 import java.security.PublicKey
-import java.security.SecureRandom
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
@@ -24,8 +38,8 @@ internal class AndroidSecureStore internal constructor(
     workerExecutor: Executor = SecureStoreDefaults.readExecutor(),
     writeExecutor: Executor = workerExecutor,
     private val mainDispatcher: (() -> Unit) -> Unit = SecureStoreDefaults.mainDispatcher(),
-    private val random: SecureRandom = SecureRandom(),
     private val atomicMover: (Path, Path) -> Unit = SecureStoreDefaults.atomicMover(),
+    deliverOnMain: Boolean = true,
 ) : SecureStorePort {
     constructor(
         context: Context,
@@ -41,12 +55,14 @@ internal class AndroidSecureStore internal constructor(
         negativeButtonText = context.applicationContext.getString(R.string.secure_store_cancel),
         workerExecutor = SecureStoreDefaults.readExecutor(),
         writeExecutor = SecureStoreDefaults.writeExecutor(),
+        deliverOnMain = false,
     )
 
     private val runner = SecureStoreOperationRunner(
         readExecutor = workerExecutor,
         writeExecutor = writeExecutor,
         mainDispatcher = mainDispatcher,
+        deliverOnMain = deliverOnMain,
     )
 
     override fun put(
@@ -75,9 +91,9 @@ internal class AndroidSecureStore internal constructor(
     }
 
     private fun previousPolicy(account: String): String? {
-        val file = envelopeFile(account)
+        val file = dekFile(account)
         if (!file.exists()) return null
-        return KlssEnvelopeCodec.decode(file).policy
+        return runCatching { decodeDekRecord(file).policy }.getOrNull()
     }
 
     private fun startPut(
@@ -87,14 +103,14 @@ internal class AndroidSecureStore internal constructor(
         secret: SecretBuffer,
         op: SecureStoreOperationRunner.PendingOperation<Unit>,
     ) {
-        if (account.isEmpty()) {
+        if (account.isEmpty() || secret.size != DEK_BYTES) {
             throw SecureStoreException("invalidArgument")
         }
         when (policy) {
-            POLICY_BIOMETRY_CURRENT_SET -> startBiometricPut(account, policy, prompt, secret, op)
-            POLICY_DEVICE_BOUND -> {
+            POLICY_BIOMETRIC_PROTECTED -> startBiometricPut(account, policy, prompt, secret, op)
+            POLICY_DEVICE_UNLOCKED -> {
                 val policyChanged = previousPolicy(account) != policy
-                putDeviceBound(account, policy, policyChanged, secret, op)
+                putDeviceUnlocked(account, policyChanged, secret, op)
             }
             else -> throw SecureStoreException("unavailable")
         }
@@ -183,7 +199,13 @@ internal class AndroidSecureStore internal constructor(
                 return
             }
             val encoded = try {
-                KlssEnvelopeCodec.sealBiometricEnvelope(account, policy, plaintext, publicKey, random)
+                val wrappedKey = AndroidKeyStoreBackend.rsaEncrypt(publicKey, plaintext)
+                encodeDekRecord(
+                    policyByte = POLICY_BYTE_BIOMETRIC_PROTECTED,
+                    account = account,
+                    iv = ByteArray(0),
+                    wrappedKey = wrappedKey,
+                )
             } finally {
                 secret.releaseAfterCrypto()
             }
@@ -191,7 +213,7 @@ internal class AndroidSecureStore internal constructor(
                 op.settleCancelled()
                 return
             }
-            KlssEnvelopeCodec.writeAtomically(envelopeFile(account), encoded, atomicMover)
+            writeAtomically(dekFile(account), encoded, atomicMover)
             if (policyChanged) {
                 keyBackend.deleteKey(deviceAlias(account))
             }
@@ -205,9 +227,8 @@ internal class AndroidSecureStore internal constructor(
         }
     }
 
-    private fun putDeviceBound(
+    private fun putDeviceUnlocked(
         account: String,
-        policy: String,
         policyChanged: Boolean,
         secret: SecretBuffer,
         op: SecureStoreOperationRunner.PendingOperation<Unit>,
@@ -217,7 +238,7 @@ internal class AndroidSecureStore internal constructor(
             op.settleCancelled()
             return
         }
-        val aad = KlssEnvelopeCodec.buildAad(KlssEnvelopeCodec.ENVELOPE_VERSION_V2, account, policy)
+        val aad = buildRecordAad(POLICY_BYTE_DEVICE_UNLOCKED, account)
         val encrypted = try {
             keyBackend.encryptWithSymmetricKey(deviceAlias(account), plaintext, aad)
         } catch (e: Throwable) {
@@ -229,17 +250,13 @@ internal class AndroidSecureStore internal constructor(
             op.settleCancelled()
             return
         }
-        val encoded = KlssEnvelopeCodec.encode(
-            KlssEnvelope(
-                version = KlssEnvelopeCodec.ENVELOPE_VERSION_V2,
-                account = account,
-                policy = policy,
-                iv = encrypted.iv,
-                wrappedKey = ByteArray(0),
-                ciphertext = encrypted.ciphertext,
-            ),
+        val encoded = encodeDekRecord(
+            policyByte = POLICY_BYTE_DEVICE_UNLOCKED,
+            account = account,
+            iv = encrypted.iv,
+            wrappedKey = encrypted.ciphertext,
         )
-        KlssEnvelopeCodec.writeAtomically(envelopeFile(account), encoded, atomicMover)
+        writeAtomically(dekFile(account), encoded, atomicMover)
         if (policyChanged) {
             keyBackend.deleteKey(bioAlias(account))
         }
@@ -273,25 +290,25 @@ internal class AndroidSecureStore internal constructor(
             op.settle(Result.failure(SecureStoreException("invalidArgument")))
             return
         }
-        val file = envelopeFile(account)
+        val file = dekFile(account)
         if (!file.isFile) {
             op.settle(Result.failure(SecureStoreException("notFound")))
             return
         }
-        val envelope = KlssEnvelopeCodec.decode(file)
-        if (envelope.account != account) {
+        val record = decodeDekRecord(file)
+        if (record.account != account) {
             op.settle(Result.failure(SecureStoreException("notFound")))
             return
         }
-        when (envelope.policy) {
-            POLICY_BIOMETRY_CURRENT_SET -> {
+        when (record.policy) {
+            POLICY_BIOMETRIC_PROTECTED -> {
                 if (!interactive) {
                     op.settle(Result.failure(SecureStoreException("unavailable")))
                 } else {
-                    startBiometricGet(account, prompt, file, envelope, op)
+                    startBiometricGet(account, prompt, file, record, op)
                 }
             }
-            POLICY_DEVICE_BOUND -> op.settle(decryptDeviceBound(account, file, envelope))
+            POLICY_DEVICE_UNLOCKED -> op.settle(decryptDeviceUnlocked(account, file, record))
             else -> op.settle(Result.failure(SecureStoreException("unavailable")))
         }
     }
@@ -311,7 +328,7 @@ internal class AndroidSecureStore internal constructor(
         account: String,
         prompt: String,
         file: File,
-        envelope: KlssEnvelope,
+        record: DekRecord,
         op: SecureStoreOperationRunner.PendingOperation<ByteArray>,
     ) {
         val trimmedPrompt = validateBiometricPrompt(prompt)
@@ -335,7 +352,7 @@ internal class AndroidSecureStore internal constructor(
                 op = op,
             ) { authedCipher ->
                 runner.executeWorker(op) {
-                    op.settle(decryptBiometricEnvelope(account, file, envelope, authedCipher))
+                    op.settle(decryptBiometricDek(account, file, record, authedCipher))
                 }
             }
         }
@@ -401,6 +418,8 @@ internal class AndroidSecureStore internal constructor(
 
         private val lock = Any()
         private var state = State.ALIVE
+        val size: Int
+            get() = bytes.size
 
         fun wipeNow() {
             synchronized(lock) {
@@ -438,18 +457,23 @@ internal class AndroidSecureStore internal constructor(
         }
     }
 
-    private fun decryptDeviceBound(
+    private fun decryptDeviceUnlocked(
         account: String,
         file: File,
-        envelope: KlssEnvelope,
+        record: DekRecord,
     ): Result<ByteArray> = try {
-        val plaintext = keyBackend.decryptWithSymmetricKey(
+        val dek = keyBackend.decryptWithSymmetricKey(
             alias = deviceAlias(account),
-            iv = envelope.iv,
-            ciphertext = envelope.ciphertext,
-            aad = KlssEnvelopeCodec.aadFor(envelope),
+            iv = record.iv,
+            ciphertext = record.wrappedKey,
+            aad = buildRecordAad(record.policyByte, record.account),
         )
-        Result.success(plaintext)
+        if (dek.size != DEK_BYTES) {
+            dek.fill(0)
+            Result.failure(SecureStoreException("failed"))
+        } else {
+            Result.success(dek)
+        }
     } catch (e: KeyPermanentlyInvalidatedException) {
         purgeAccount(account, file)
         Result.failure(SecureStoreException("notFound", keystoreSystemError(e)))
@@ -466,13 +490,19 @@ internal class AndroidSecureStore internal constructor(
             Result.failure(SecureStoreException("notFound", keystoreSystemError(error)))
         }
 
-    private fun decryptBiometricEnvelope(
+    private fun decryptBiometricDek(
         account: String,
         file: File,
-        envelope: KlssEnvelope,
+        record: DekRecord,
         rsaCipher: Cipher,
     ): Result<ByteArray> = try {
-        Result.success(KlssEnvelopeCodec.unsealBiometricEnvelope(envelope, rsaCipher))
+        val dek = AndroidKeyStoreBackend.rsaDecrypt(rsaCipher, record.wrappedKey)
+        if (dek.size != DEK_BYTES) {
+            dek.fill(0)
+            Result.failure(SecureStoreException("failed"))
+        } else {
+            Result.success(dek)
+        }
     } catch (e: KeyPermanentlyInvalidatedException) {
         runCatching { purgeAccount(account, file) }
         Result.failure(SecureStoreException("notFound", keystoreSystemError(e)))
@@ -492,7 +522,7 @@ internal class AndroidSecureStore internal constructor(
             op.settle(
                 runStoreCatching {
                     if (account.isEmpty()) throw SecureStoreException("invalidArgument")
-                    purgeAccount(account, envelopeFile(account))
+                    purgeAccount(account, dekFile(account))
                 },
             )
         }
@@ -500,7 +530,7 @@ internal class AndroidSecureStore internal constructor(
 
     override fun list(callback: (Result<List<String>>) -> Unit) {
         runner.submit(callback = callback) { op ->
-            op.settle(runStoreCatching { KlssEnvelopeCodec.listAccounts(storeDir()) })
+            op.settle(runStoreCatching { listAccounts(storeDir()) })
         }
     }
 
@@ -547,8 +577,8 @@ internal class AndroidSecureStore internal constructor(
 
     private fun storeDir(): File = File(storageRootProvider(), STORE_SUBDIR)
 
-    private fun envelopeFile(account: String): File =
-        File(storeDir(), sha256Hex(account) + KlssEnvelopeCodec.ENVELOPE_EXTENSION)
+    private fun dekFile(account: String): File =
+        File(storeDir(), sha256Hex(account) + DEK_EXTENSION)
 
     private fun bioAlias(account: String): String =
         "$KEY_PREFIX_BIO${sha256Hex(account)}"
@@ -562,9 +592,21 @@ internal class AndroidSecureStore internal constructor(
     private fun mapUnexpectedFailure(t: Throwable): SecureStoreException =
         SecureStoreDefaults.mapUnexpectedFailure(t)
 
+    internal data class DekRecord(
+        val policyByte: Byte,
+        val policy: String,
+        val account: String,
+        val iv: ByteArray,
+        val wrappedKey: ByteArray,
+    )
+
     companion object {
-        internal const val POLICY_BIOMETRY_CURRENT_SET = "biometryCurrentSet"
-        internal const val POLICY_DEVICE_BOUND = "whenUnlockedThisDeviceOnly"
+        internal const val POLICY_BIOMETRIC_PROTECTED = "biometricProtected"
+        internal const val POLICY_DEVICE_UNLOCKED = "deviceUnlocked"
+        internal const val DEK_BYTES = 32
+        internal const val DEK_EXTENSION = ".dek"
+        internal const val POLICY_BYTE_BIOMETRIC_PROTECTED: Byte = 0x01
+        internal const val POLICY_BYTE_DEVICE_UNLOCKED: Byte = 0x02
         internal const val DOMAIN_ANDROID_BIOMETRIC = "android_biometric"
         internal const val DOMAIN_ANDROID_KEYSTORE = "android_keystore"
         internal const val KEYSTORE_CODE_INVALID_PARAMETER = 1
@@ -574,12 +616,200 @@ internal class AndroidSecureStore internal constructor(
         internal const val KEYSTORE_CODE_USER_NOT_AUTHENTICATED = 5
         internal const val KEYSTORE_CODE_KEY_MISSING = 6
         internal const val KEYSTORE_CODE_GENERAL_SECURITY = 7
+        private const val LOG_TAG = "KeevaSecureStore"
         private const val STORE_SUBDIR = "secure_store"
         private const val KEY_PREFIX_BIO = "keeva.v1.bio."
         private const val KEY_PREFIX_DEV = "keeva.v1.dev."
+        private const val MAX_ACCOUNT_BYTES = 64 * 1024
+        private const val MAX_DEK_RECORD_BYTES = 128 * 1024
+        private const val STREAM_BUFFER_BYTES = 4096
 
-        internal fun readAccountHeader(input: InputStream): String =
-            KlssEnvelopeCodec.readAccountHeader(input)
+        internal fun policyFromByte(policyByte: Byte): String? = when (policyByte) {
+            POLICY_BYTE_BIOMETRIC_PROTECTED -> POLICY_BIOMETRIC_PROTECTED
+            POLICY_BYTE_DEVICE_UNLOCKED -> POLICY_DEVICE_UNLOCKED
+            else -> null
+        }
+
+        internal fun buildRecordAad(policyByte: Byte, account: String): ByteArray {
+            val accountBytes = account.toByteArray(Charsets.UTF_8)
+            val out = ByteArrayOutputStream(1 + 4 + accountBytes.size)
+            DataOutputStream(out).use { dos ->
+                dos.writeByte(policyByte.toInt())
+                writeChunk(dos, accountBytes)
+            }
+            return out.toByteArray()
+        }
+
+        internal fun encodeDekRecord(
+            policyByte: Byte,
+            account: String,
+            iv: ByteArray,
+            wrappedKey: ByteArray,
+        ): ByteArray {
+            val accountBytes = account.toByteArray(Charsets.UTF_8)
+            val out = ByteArrayOutputStream(1 + 12 + accountBytes.size + iv.size + wrappedKey.size)
+            DataOutputStream(out).use { dos ->
+                dos.writeByte(policyByte.toInt())
+                writeChunk(dos, accountBytes)
+                writeChunk(dos, iv)
+                writeChunk(dos, wrappedKey)
+            }
+            return out.toByteArray()
+        }
+
+        internal fun decodeDekRecord(file: File): DekRecord {
+            if (!file.isFile) throw SecureStoreException("failed")
+            val fileLen = file.length()
+            if (fileLen <= 0L || fileLen > MAX_DEK_RECORD_BYTES) {
+                throw SecureStoreException("failed")
+            }
+            return FileInputStream(file).use { fis ->
+                val dis = DataInputStream(BufferedInputStream(fis, STREAM_BUFFER_BYTES))
+                try {
+                    val policyByte = dis.readUnsignedByte().toByte()
+                    val policy = policyFromByte(policyByte) ?: throw SecureStoreException("failed")
+                    var remaining = fileLen.toInt() - 1
+                    val accountBytes = readBoundedChunk(dis, minOf(remaining, 4 + MAX_ACCOUNT_BYTES))
+                    remaining -= 4 + accountBytes.size
+                    val account = decodeStrictUtf8(accountBytes)
+                    if (account.isEmpty()) throw SecureStoreException("failed")
+
+                    val iv = readBoundedChunk(dis, remaining)
+                    remaining -= 4 + iv.size
+                    val wrappedKey = readBoundedChunk(dis, remaining)
+                    if (dis.read() != -1) throw SecureStoreException("failed")
+                    DekRecord(
+                        policyByte = policyByte,
+                        policy = policy,
+                        account = account,
+                        iv = iv,
+                        wrappedKey = wrappedKey,
+                    )
+                } catch (_: EOFException) {
+                    throw SecureStoreException("failed")
+                }
+            }
+        }
+
+        internal fun listAccounts(dir: File): List<String> {
+            if (!dir.exists() || !dir.isDirectory) {
+                return emptyList()
+            }
+            val files = dir.listFiles { file ->
+                file.isFile && file.name.endsWith(DEK_EXTENSION)
+            } ?: throw IOException("failed to list secure store directory")
+            return files.mapNotNull { file ->
+                try {
+                    readAccountHeader(file)
+                } catch (_: NoSuchFileException) {
+                    if (file.exists()) {
+                        Log.w(LOG_TAG, "Skipping unreadable DEK record")
+                    }
+                    null
+                } catch (_: FileNotFoundException) {
+                    if (file.exists()) {
+                        Log.w(LOG_TAG, "Skipping unreadable DEK record")
+                    }
+                    null
+                } catch (_: SecureStoreException) {
+                    Log.w(LOG_TAG, "Skipping corrupt DEK record")
+                    null
+                } catch (e: IOException) {
+                    if (file.exists()) {
+                        Log.w(LOG_TAG, "Skipping unreadable DEK record: ${e.javaClass.simpleName}")
+                    }
+                    null
+                }
+            }.sorted()
+        }
+
+        internal fun readAccountHeader(file: File): String {
+            if (!file.isFile) throw SecureStoreException("failed")
+            return FileInputStream(file).use { fis ->
+                readAccountHeader(fis)
+            }
+        }
+
+        internal fun readAccountHeader(
+            input: InputStream,
+            maxAccountBytes: Int = MAX_ACCOUNT_BYTES,
+        ): String {
+            val dis = DataInputStream(input)
+            val prefix = ByteArray(1 + 4)
+            try {
+                dis.readFully(prefix)
+                if (policyFromByte(prefix[0]) == null) {
+                    throw SecureStoreException("failed")
+                }
+                val accountLen = ((prefix[1].toInt() and 0xFF) shl 24) or
+                    ((prefix[2].toInt() and 0xFF) shl 16) or
+                    ((prefix[3].toInt() and 0xFF) shl 8) or
+                    (prefix[4].toInt() and 0xFF)
+                if (accountLen <= 0 || accountLen > maxAccountBytes) {
+                    throw SecureStoreException("failed")
+                }
+                val accountBytes = ByteArray(accountLen)
+                dis.readFully(accountBytes)
+                val account = decodeStrictUtf8(accountBytes)
+                if (account.isEmpty()) throw SecureStoreException("failed")
+                return account
+            } catch (_: EOFException) {
+                throw SecureStoreException("failed")
+            }
+        }
+
+        private fun writeAtomically(
+            target: File,
+            data: ByteArray,
+            atomicMover: (Path, Path) -> Unit,
+        ) {
+            val parent = target.parentFile ?: throw IOException("missing parent directory")
+            if (!parent.exists() && !parent.mkdirs() && !parent.exists()) {
+                throw IOException("cannot create store directory")
+            }
+            val tmp = File(parent, "${target.name}.${UUID.randomUUID()}.tmp")
+            var moved = false
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    fos.write(data)
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                atomicMover(tmp.toPath(), target.toPath())
+                moved = true
+            } finally {
+                if (!moved) {
+                    tmp.delete()
+                }
+            }
+        }
+
+        private fun writeChunk(dos: DataOutputStream, bytes: ByteArray) {
+            dos.writeInt(bytes.size)
+            dos.write(bytes)
+        }
+
+        private fun readBoundedChunk(dis: DataInputStream, maxBytes: Int): ByteArray {
+            if (maxBytes < 4) throw SecureStoreException("failed")
+            val len = dis.readInt()
+            if (len < 0 || len > maxBytes - 4) {
+                throw SecureStoreException("failed")
+            }
+            val buf = ByteArray(len)
+            dis.readFully(buf)
+            return buf
+        }
+
+        private fun decodeStrictUtf8(bytes: ByteArray): String {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            return try {
+                decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: CharacterCodingException) {
+                throw SecureStoreException("failed")
+            }
+        }
 
         internal fun keystoreSystemError(t: Throwable?): Map<String, Any>? =
             AndroidKeyStoreBackend.keystoreSystemError(t)
@@ -587,7 +817,16 @@ internal class AndroidSecureStore internal constructor(
         internal fun mapUnexpectedSystemError(t: Throwable?): Map<String, Any>? =
             AndroidKeyStoreBackend.mapUnexpectedSystemError(t)
 
-        internal fun sha256Hex(input: String): String =
-            KlssEnvelopeCodec.sha256Hex(input)
+        internal fun sha256Hex(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(input.toByteArray(Charsets.UTF_8))
+            val hex = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                val value = b.toInt() and 0xff
+                hex.append(Character.forDigit(value ushr 4, 16))
+                hex.append(Character.forDigit(value and 0x0f, 16))
+            }
+            return hex.toString()
+        }
     }
 }
