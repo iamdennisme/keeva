@@ -50,10 +50,10 @@ flowchart TD
 - [x] **F7** (Wave 3, serial): Facade FRB API Cleanup, Dead API Deletion & Blocking Sync Offload
   - Scope: `crates/keeva_facade/src/api/**`, `crates/keeva_facade/src/runtime/{mod.rs,ui_hub.rs}`, `crates/keeva_facade/src/frb_generated.*`, `app/lib/src/rust/**`, minimal caller updates
   - Gate: `make check-rust && cargo test --locked -p keeva_facade && (cd app && flutter analyze && flutter test test/effect_host_test.dart test/workspace_library_credentials_test.dart)`
-- [ ] **F8** (Wave 4, parallel): Flutter Concurrency, Lifecycle, Domain-Routing, Perf & Boundary Fixes
+- [x] **F8** (Wave 4, parallel): Flutter Concurrency, Lifecycle, Domain-Routing, Perf & Boundary Fixes
   - Scope: `app/lib/**` (non-generated), targeted `app/test/*` regression tests (not `app/test/support/**` or `app/test_shots/**`)
   - Gate: `(cd app && flutter analyze && flutter test)`
-- [ ] **F9** (Wave 4, parallel): Interop, CI/Release, Secrets Sync, Makefile & Docs Alignment
+- [x] **F9** (Wave 4, parallel): Interop, CI/Release, Secrets Sync, Makefile & Docs Alignment
   - Scope: `tests/interop/**`, `tools/sync_github_secrets.py`, `tools/tests/test_check_sync_github_secrets.py`, `tools/android/check_16kb_alignment.py`, `tools/tests/test_check_android_16kb.py`, `.github/workflows/{ci,release}.yml`, `Makefile`, `docs/ARCHITECTURE*.md`
   - Gate: `python3 -B -m unittest discover -s tools/tests -p 'test_check_*.py' && cargo test --manifest-path tests/interop/Cargo.toml --no-run && ruby -ryaml -e 'YAML.load_file(".github/workflows/ci.yml"); YAML.load_file(".github/workflows/release.yml")'`
 - [ ] **F10** (Wave 5, serial): Flutter Test Overhaul, Real-Rust Flow Tests & Real-Window E2E (`verify-keeva`)
