@@ -2,8 +2,8 @@
 //! and buffering consumable notices while the main engine is destroyed.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::api::session_views::EventView;
 
@@ -55,9 +55,16 @@ pub(crate) struct UiBootstrap {
 }
 
 pub(crate) type UiSink = Box<dyn Fn(UiUpdate) -> bool + Send + Sync>;
+type SharedUiSink = Arc<dyn Fn(UiUpdate) -> bool + Send + Sync>;
+
+struct SinkEntry {
+    id: u64,
+    sink: SharedUiSink,
+}
 
 struct Inner {
-    sinks: HashMap<String, UiSink>,
+    next_sink_id: u64,
+    sinks: HashMap<String, SinkEntry>,
     pending_notices: VecDeque<EventView>,
     pending_intent: Option<UiLaunchIntent>,
     has_ever_attached_main: bool,
@@ -83,6 +90,7 @@ impl UiSubscriptionHub {
         Self {
             state_seq: AtomicU64::new(0),
             inner: Mutex::new(Inner {
+                next_sink_id: 1,
                 sinks: HashMap::new(),
                 pending_notices: VecDeque::new(),
                 pending_intent: None,
@@ -105,7 +113,15 @@ impl UiSubscriptionHub {
 
     pub(crate) fn attach(&self, window_id: String, sink: UiSink) {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        guard.sinks.insert(window_id, sink);
+        let id = guard.next_sink_id;
+        guard.next_sink_id = guard.next_sink_id.wrapping_add(1).max(1);
+        guard.sinks.insert(
+            window_id,
+            SinkEntry {
+                id,
+                sink: Arc::from(sink),
+            },
+        );
     }
 
     pub(crate) fn take_bootstrap(&self, window_id: &str) -> UiBootstrap {
@@ -141,9 +157,17 @@ impl UiSubscriptionHub {
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn set_launch_intent(&self, intent: UiLaunchIntent) {
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.sinks.contains_key(MAIN_WINDOW_ID) {
-            let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
+        let target = {
+            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = guard.sinks.get(MAIN_WINDOW_ID) {
+                let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
+                Some((seq, entry.id, Arc::clone(&entry.sink)))
+            } else {
+                guard.pending_intent = Some(intent);
+                None
+            }
+        };
+        if let Some((seq, id, sink)) = target {
             let update = UiUpdate {
                 state_seq: seq,
                 changed: false,
@@ -151,14 +175,15 @@ impl UiSubscriptionHub {
                 events: Vec::new(),
                 intent: Some(intent),
             };
-            if let Some(sink) = guard.sinks.get(MAIN_WINDOW_ID)
-                && !sink(update)
-            {
-                guard.sinks.remove(MAIN_WINDOW_ID);
-                guard.pending_intent = Some(intent);
+            if !sink(update) {
+                let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.sinks.get(MAIN_WINDOW_ID).is_some_and(|e| e.id == id) {
+                    guard.sinks.remove(MAIN_WINDOW_ID);
+                }
+                if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+                    guard.pending_intent = Some(intent);
+                }
             }
-        } else {
-            guard.pending_intent = Some(intent);
         }
     }
 
@@ -190,18 +215,25 @@ impl UiSubscriptionHub {
             "changed UI updates must declare at least one UiDomain"
         );
         let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
-            for event in &events {
-                if is_bufferable_notice(event) {
-                    if guard.pending_notices.len() >= MAX_PENDING_NOTICES {
-                        guard.pending_notices.pop_front();
+        let targets: Vec<(String, u64, SharedUiSink)> = {
+            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+                for event in &events {
+                    if is_bufferable_notice(event) {
+                        if guard.pending_notices.len() >= MAX_PENDING_NOTICES {
+                            guard.pending_notices.pop_front();
+                        }
+                        guard.pending_notices.push_back(event.clone());
                     }
-                    guard.pending_notices.push_back(event.clone());
                 }
             }
-        }
-        if !guard.sinks.is_empty() {
+            guard
+                .sinks
+                .iter()
+                .map(|(window_id, entry)| (window_id.clone(), entry.id, Arc::clone(&entry.sink)))
+                .collect()
+        };
+        if !targets.is_empty() {
             let update = UiUpdate {
                 state_seq: seq,
                 changed,
@@ -209,7 +241,20 @@ impl UiSubscriptionHub {
                 events,
                 intent: None,
             };
-            guard.sinks.retain(|_, sink| sink(update.clone()));
+            let mut failed = Vec::new();
+            for (window_id, id, sink) in targets {
+                if !sink(update.clone()) {
+                    failed.push((window_id, id));
+                }
+            }
+            if !failed.is_empty() {
+                let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                for (window_id, id) in failed {
+                    if guard.sinks.get(&window_id).is_some_and(|e| e.id == id) {
+                        guard.sinks.remove(&window_id);
+                    }
+                }
+            }
         }
         seq
     }
@@ -264,12 +309,24 @@ mod tests {
             }
         ));
         assert!(matches!(b2.pending_notices[1], EventView::ClipboardCleared));
+    }
 
-        hub.attach("settings".to_owned(), Box::new(|_| false));
-        let b3 = hub.take_bootstrap("settings");
-        assert!(!b3.is_reattach);
-        hub.publish(true, vec![]);
-        hub.detach("settings");
+    #[test]
+    fn sink_callback_may_reenter_hub_without_deadlock() {
+        let hub = Arc::new(UiSubscriptionHub::new());
+        let hub_in_sink = Arc::clone(&hub);
+        let saw_attached = Arc::new(Mutex::new(Vec::<bool>::new()));
+        let saw_ref = Arc::clone(&saw_attached);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |_| {
+                saw_ref.lock().unwrap().push(hub_in_sink.is_main_attached());
+                true
+            }),
+        );
+        hub.publish_domain(UiDomain::Access);
+        hub.set_launch_intent(UiLaunchIntent::OpenMain);
+        assert_eq!(*saw_attached.lock().unwrap(), vec![true, true]);
     }
 
     #[test]

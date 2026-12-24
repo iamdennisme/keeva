@@ -130,24 +130,10 @@ class _CredentialsRetryFixture extends CredentialsFixture {
     if (validateDetail?.call(change) case final error?) {
       throw error;
     }
-    try {
-      crateApiWorkspaceSaveWorkspaceValidateCredentials(
-        session: session,
-        change: change,
-      );
-    } on DraftSaveIssueView catch (issue) {
-      final field = switch (issue) {
-        DraftSaveIssueView.credentialConfirmationMismatch =>
-          CredentialErrorFieldView.confirmation,
-        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
-        DraftSaveIssueView.credentialKeyFileFailed =>
-          CredentialErrorFieldView.keyFile,
-        DraftSaveIssueView.currentCredentialRequired =>
-          CredentialErrorFieldView.current,
-        _ => CredentialErrorFieldView.general,
-      };
-      throw CredentialValidationErrorView(issue: issue, field: field);
-    }
+    super.crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail(
+      session: session,
+      change: change,
+    );
   }
 
   @override

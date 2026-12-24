@@ -101,56 +101,6 @@ impl MenuItemActionView {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatusTitleKindView {
-    NoVault,
-    Locked,
-    Unlocked,
-    UnlockedReadOnly,
-}
-
-impl From<menu::StatusTitleKind> for StatusTitleKindView {
-    fn from(value: menu::StatusTitleKind) -> Self {
-        match value {
-            menu::StatusTitleKind::NoVault => Self::NoVault,
-            menu::StatusTitleKind::Locked => Self::Locked,
-            menu::StatusTitleKind::Unlocked => Self::Unlocked,
-            menu::StatusTitleKind::UnlockedReadOnly => Self::UnlockedReadOnly,
-        }
-    }
-}
-
-#[cfg(test)]
-impl StatusTitleKindView {
-    pub(crate) fn parse_header(header: &str) -> (Option<Self>, Option<String>) {
-        if header == menu::StatusTitleKind::NoVault.key() {
-            return (Some(Self::NoVault), None);
-        }
-        if let Some(kind) = [
-            menu::StatusTitleKind::Locked,
-            menu::StatusTitleKind::Unlocked,
-            menu::StatusTitleKind::UnlockedReadOnly,
-        ]
-        .into_iter()
-        .find(|kind| kind.key() == header)
-        {
-            return (Some(kind.into()), None);
-        }
-        let Some((vault_name, suffix)) = header.rsplit_once(" · ") else {
-            return (None, None);
-        };
-        let kind = [
-            menu::StatusTitleKind::Locked,
-            menu::StatusTitleKind::Unlocked,
-            menu::StatusTitleKind::UnlockedReadOnly,
-        ]
-        .into_iter()
-        .find(|kind| kind.key() == suffix)
-        .map(Into::into);
-        (kind, kind.map(|_| vault_name.to_owned()))
-    }
-}
-
 pub struct MenuContextView {
     pub window: String,
     pub modal: bool,
@@ -267,6 +217,25 @@ mod tests {
     };
     use keeva_core::{AccessIntent, Core, FileIdentity, FileRead, FileSelection, Outcome};
 
+    fn parse_status_header(header: &str) -> (Option<menu::StatusTitleKind>, Option<String>) {
+        if header == menu::StatusTitleKind::NoVault.key() {
+            return (Some(menu::StatusTitleKind::NoVault), None);
+        }
+        let candidates = [
+            menu::StatusTitleKind::Locked,
+            menu::StatusTitleKind::Unlocked,
+            menu::StatusTitleKind::UnlockedReadOnly,
+        ];
+        if let Some(kind) = candidates.into_iter().find(|kind| kind.key() == header) {
+            return (Some(kind), None);
+        }
+        let Some((vault_name, suffix)) = header.rsplit_once(" · ") else {
+            return (None, None);
+        };
+        let kind = candidates.into_iter().find(|kind| kind.key() == suffix);
+        (kind, kind.map(|_| vault_name.to_owned()))
+    }
+
     #[test]
     fn semantic_menu_projection_and_status_item_preserve_enums_without_chinese() {
         let local = Core::new();
@@ -322,8 +291,8 @@ mod tests {
                     .reference
         );
         assert_eq!(
-            StatusTitleKindView::parse_header(&item.header),
-            (Some(StatusTitleKindView::NoVault), None)
+            parse_status_header(&item.header),
+            (Some(menu::StatusTitleKind::NoVault), None)
         );
         for action in &item.actions {
             let bound = raw_snapshot
@@ -475,9 +444,9 @@ mod tests {
             panic!("expected SetStatusItem effect");
         };
         assert_eq!(
-            StatusTitleKindView::parse_header(&ro_item.header),
+            parse_status_header(&ro_item.header),
             (
-                Some(StatusTitleKindView::UnlockedReadOnly),
+                Some(menu::StatusTitleKind::UnlockedReadOnly),
                 Some("work.kdbx".to_owned())
             )
         );
@@ -492,8 +461,8 @@ mod tests {
         );
         assert!(lock_action.enabled);
         assert_eq!(
-            StatusTitleKindView::parse_header("locked"),
-            (Some(StatusTitleKindView::Locked), None)
+            parse_status_header("locked"),
+            (Some(menu::StatusTitleKind::Locked), None)
         );
         assert_eq!(
             MenuItemActionView::from_core_id("importVault"),

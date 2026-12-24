@@ -255,14 +255,6 @@ class _FakeApi implements RustLibApi {
   CredentialValidationErrorView? nextValidationError;
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
-    required String session,
-    required CredentialChangeView change,
-  }) {
-    if (nextValidationIssue case final issue?) throw issue;
-  }
-
-  @override
   void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,

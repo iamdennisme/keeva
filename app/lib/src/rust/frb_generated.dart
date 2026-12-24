@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1360799530;
+  int get rustContentHash => 320861285;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -743,11 +743,6 @@ abstract class RustLibApi extends BaseApi {
     required String revision,
     required BigInt operation,
     required DraftChangeView change,
-  });
-
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
-    required String session,
-    required CredentialChangeView change,
   });
 
   void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
@@ -5490,41 +5485,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
-    required String session,
-    required CredentialChangeView change,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(session, serializer);
-          sse_encode_box_autoadd_credential_change_view(change, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 147,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_draft_save_issue_view,
-        ),
-        constMeta: kCrateApiWorkspaceSaveWorkspaceValidateCredentialsConstMeta,
-        argValues: [session, change],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiWorkspaceSaveWorkspaceValidateCredentialsConstMeta =>
-      const TaskConstMeta(
-        debugName: "workspace_validate_credentials",
-        argNames: ["session", "change"],
-      );
-
-  @override
   void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
@@ -5538,7 +5498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 148,
+            funcId: 147,
           )!;
         },
         codec: SseCodec(

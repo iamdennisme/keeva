@@ -323,14 +323,6 @@ pub struct CredentialValidationErrorView {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_validate_credentials(
-    session: String,
-    change: CredentialChangeView,
-) -> Result<(), DraftSaveIssueView> {
-    Ok(core().validate_credentials_change(&session, &change.try_into()?)?)
-}
-
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_validate_credentials_detail(
     session: String,
     change: CredentialChangeView,
@@ -339,7 +331,11 @@ pub fn workspace_validate_credentials_detail(
         .try_into()
         .map_err(|issue| CredentialValidationErrorView {
             issue,
-            field: CredentialErrorFieldView::General,
+            field: if issue == DraftSaveIssueView::CredentialKeyFileFailed {
+                CredentialErrorFieldView::KeyFile
+            } else {
+                CredentialErrorFieldView::General
+            },
         })?;
     core()
         .validate_credentials_change_detail(&session, &parsed)
@@ -574,7 +570,8 @@ mod tests {
     #[test]
     fn credential_change_mapping_and_preflight_delegate_to_core() {
         use super::{
-            CredentialChangeView, CredentialKeyFileChangeView, workspace_validate_credentials,
+            CredentialChangeView, CredentialErrorFieldView, CredentialKeyFileChangeView,
+            CredentialValidationErrorView, workspace_validate_credentials_detail,
         };
         use keeva_core::save::{CredentialChange, CredentialKeyFileChange};
 
@@ -623,8 +620,8 @@ mod tests {
         });
         assert!(matches!(missing_ref, Err(Issue::CredentialKeyFileFailed)));
 
-        assert!(matches!(
-            workspace_validate_credentials(
+        assert_eq!(
+            workspace_validate_credentials_detail(
                 "missing-session".into(),
                 CredentialChangeView {
                     current_password: "synthetic-current".into(),
@@ -634,11 +631,14 @@ mod tests {
                     picked_reference: None,
                 },
             ),
-            Err(Issue::CredentialKeyFileFailed)
-        ));
+            Err(CredentialValidationErrorView {
+                issue: Issue::CredentialKeyFileFailed,
+                field: CredentialErrorFieldView::KeyFile,
+            })
+        );
 
-        assert!(matches!(
-            workspace_validate_credentials(
+        assert_eq!(
+            workspace_validate_credentials_detail(
                 "missing-session".into(),
                 CredentialChangeView {
                     current_password: "synthetic-current".into(),
@@ -648,11 +648,14 @@ mod tests {
                     picked_reference: None,
                 },
             ),
-            Err(Issue::CredentialConfirmationMismatch)
-        ));
+            Err(CredentialValidationErrorView {
+                issue: Issue::CredentialConfirmationMismatch,
+                field: CredentialErrorFieldView::Confirmation,
+            })
+        );
 
-        assert!(matches!(
-            workspace_validate_credentials(
+        assert_eq!(
+            workspace_validate_credentials_detail(
                 "missing-session".into(),
                 CredentialChangeView {
                     current_password: "synthetic-current".into(),
@@ -662,11 +665,14 @@ mod tests {
                     picked_reference: None,
                 },
             ),
-            Err(Issue::EmptyCredential)
-        ));
+            Err(CredentialValidationErrorView {
+                issue: Issue::EmptyCredential,
+                field: CredentialErrorFieldView::New,
+            })
+        );
 
-        assert!(matches!(
-            workspace_validate_credentials(
+        assert_eq!(
+            workspace_validate_credentials_detail(
                 "missing-session".into(),
                 CredentialChangeView {
                     current_password: "synthetic-current".into(),
@@ -676,7 +682,63 @@ mod tests {
                     picked_reference: None,
                 },
             ),
-            Err(Issue::Expired)
-        ));
+            Err(CredentialValidationErrorView {
+                issue: Issue::Expired,
+                field: CredentialErrorFieldView::General,
+            })
+        );
+
+        // Multi-byte CJK password stays below MAX_PASSWORD_BYTES in chars but exceeds UTF-8 bytes.
+        let cjk_over = "密".repeat((keeva_core::MAX_PASSWORD_BYTES / 3) + 1);
+        assert!(cjk_over.chars().count() < keeva_core::MAX_PASSWORD_BYTES);
+        assert!(cjk_over.len() > keeva_core::MAX_PASSWORD_BYTES);
+        assert_eq!(
+            workspace_validate_credentials_detail(
+                "missing-session".into(),
+                CredentialChangeView {
+                    current_password: cjk_over.clone(),
+                    new_password: "synthetic-new".into(),
+                    confirmation: "synthetic-new".into(),
+                    key_file: CredentialKeyFileChangeView::Keep,
+                    picked_reference: None,
+                },
+            ),
+            Err(CredentialValidationErrorView {
+                issue: Issue::CredentialTooLong,
+                field: CredentialErrorFieldView::Current,
+            })
+        );
+        assert_eq!(
+            workspace_validate_credentials_detail(
+                "missing-session".into(),
+                CredentialChangeView {
+                    current_password: "synthetic-current".into(),
+                    new_password: cjk_over.clone(),
+                    confirmation: cjk_over.clone(),
+                    key_file: CredentialKeyFileChangeView::Keep,
+                    picked_reference: None,
+                },
+            ),
+            Err(CredentialValidationErrorView {
+                issue: Issue::CredentialTooLong,
+                field: CredentialErrorFieldView::New,
+            })
+        );
+        assert_eq!(
+            workspace_validate_credentials_detail(
+                "missing-session".into(),
+                CredentialChangeView {
+                    current_password: "synthetic-current".into(),
+                    new_password: "synthetic-new".into(),
+                    confirmation: cjk_over,
+                    key_file: CredentialKeyFileChangeView::Keep,
+                    picked_reference: None,
+                },
+            ),
+            Err(CredentialValidationErrorView {
+                issue: Issue::CredentialTooLong,
+                field: CredentialErrorFieldView::Confirmation,
+            })
+        );
     }
 }

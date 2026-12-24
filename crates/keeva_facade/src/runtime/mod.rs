@@ -11,7 +11,7 @@ pub(crate) mod window_bounds;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::thread;
 
 use keeva_core::menu::Context as MenuContext;
@@ -20,8 +20,8 @@ use keeva_core::{
     MenuItemAction, Reply, SystemEvent,
 };
 use keeva_platform::{
-    AppStorage, Effect, EffectClass, FileError, KeychainPolicy, KeychainPromptKind, Outcome,
-    Platform, PlatformFailure, SystemErrorDetail,
+    AppStorage, Effect, EffectClass, KeychainPolicy, KeychainPromptKind, Outcome, Platform,
+    PlatformFailure,
 };
 
 use crate::api::session_conversions::map_reply_event;
@@ -171,6 +171,173 @@ fn route_ipc_event<H>(
     }
 }
 
+const SYNC_EFFECT_QUEUE_CAPACITY: usize = 256;
+
+struct SyncEffectJob {
+    effects: Vec<Effect>,
+    http_tasks: Vec<HttpTaskSpec>,
+    refresh_status: bool,
+}
+
+struct SyncEffectQueue {
+    jobs: VecDeque<SyncEffectJob>,
+    refresh_status_only: bool,
+    closed: bool,
+}
+
+enum NextSyncWork {
+    Job(SyncEffectJob),
+    RefreshStatus,
+}
+
+/// Bounded single-thread worker executing side effects queued from `submit_sync`.
+/// Preserves FIFO order, coalesces background status refreshes, and drains on shutdown.
+struct SyncEffectWorker {
+    shared: Arc<(Mutex<SyncEffectQueue>, Condvar)>,
+    thread: Mutex<Option<thread::JoinHandle<()>>>,
+}
+
+impl SyncEffectWorker {
+    fn new() -> Self {
+        Self {
+            shared: Arc::new((
+                Mutex::new(SyncEffectQueue {
+                    jobs: VecDeque::new(),
+                    refresh_status_only: false,
+                    closed: false,
+                }),
+                Condvar::new(),
+            )),
+            thread: Mutex::new(None),
+        }
+    }
+
+    fn ensure_started(&self, weak: std::sync::Weak<HostRuntime>) {
+        let mut handle_guard = self.thread.lock().unwrap_or_else(|e| e.into_inner());
+        if handle_guard.is_some() {
+            return;
+        }
+        let shared = Arc::clone(&self.shared);
+        let spawned = thread::Builder::new()
+            .name("keeva-eff".to_owned())
+            .spawn(move || {
+                let (lock, cv) = &*shared;
+                loop {
+                    let next = {
+                        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if let Some(job) = queue.jobs.pop_front() {
+                                cv.notify_all();
+                                break Some(NextSyncWork::Job(job));
+                            }
+                            if queue.refresh_status_only {
+                                queue.refresh_status_only = false;
+                                break Some(NextSyncWork::RefreshStatus);
+                            }
+                            if queue.closed {
+                                break None;
+                            }
+                            queue = cv.wait(queue).unwrap_or_else(|e| e.into_inner());
+                        }
+                    };
+                    let Some(work) = next else {
+                        return;
+                    };
+                    let Some(rt) = weak.upgrade() else {
+                        return;
+                    };
+                    match work {
+                        NextSyncWork::Job(job) => {
+                            rt.drain_work(job.effects, job.http_tasks);
+                            if job.refresh_status
+                                && !rt.stopped.load(Ordering::Acquire)
+                                && !rt.ui_hub.is_main_attached()
+                            {
+                                rt.refresh_background_status();
+                            }
+                        }
+                        NextSyncWork::RefreshStatus => {
+                            if !rt.stopped.load(Ordering::Acquire) {
+                                rt.refresh_background_status();
+                            }
+                        }
+                    }
+                }
+            });
+        if let Ok(handle) = spawned {
+            *handle_guard = Some(handle);
+        }
+    }
+
+    fn is_current_thread(&self) -> bool {
+        self.thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|handle| handle.thread().id() == thread::current().id())
+    }
+
+    fn enqueue_drain(&self, weak: std::sync::Weak<HostRuntime>, job: SyncEffectJob) -> bool {
+        let on_worker = self.is_current_thread();
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.closed {
+            return false;
+        }
+        if !on_worker {
+            while queue.jobs.len() >= SYNC_EFFECT_QUEUE_CAPACITY && !queue.closed {
+                queue = cv.wait(queue).unwrap_or_else(|e| e.into_inner());
+            }
+            if queue.closed {
+                return false;
+            }
+        }
+        queue.jobs.push_back(job);
+        drop(queue);
+        self.ensure_started(weak);
+        cv.notify_one();
+        true
+    }
+
+    fn enqueue_refresh_status(&self, weak: std::sync::Weak<HostRuntime>) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.closed {
+            return;
+        }
+        queue.refresh_status_only = true;
+        drop(queue);
+        self.ensure_started(weak);
+        cv.notify_one();
+    }
+
+    fn shutdown(&self) {
+        let (lock, cv) = &*self.shared;
+        {
+            let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+            queue.closed = true;
+            queue.refresh_status_only = false;
+            cv.notify_all();
+        }
+        if self.is_current_thread() {
+            return;
+        }
+        if let Some(handle) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for SyncEffectWorker {
+    fn drop(&mut self) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        queue.closed = true;
+        queue.refresh_status_only = false;
+        cv.notify_all();
+    }
+}
+
 pub(crate) struct HostRuntime {
     core: Arc<Core>,
     platform: Arc<dyn Platform>,
@@ -180,6 +347,7 @@ pub(crate) struct HostRuntime {
     ipc: Arc<LocalIpcServer>,
     ipc_queues: Arc<Mutex<IpcQueues>>,
     wake: WakeScheduler,
+    sync_worker: SyncEffectWorker,
     ui_hub: UiSubscriptionHub,
     close_driver: CloseRuntimeDriver,
     stopped: AtomicBool,
@@ -317,6 +485,7 @@ impl HostRuntime {
                 senders: HashMap::new(),
             })),
             wake,
+            sync_worker: SyncEffectWorker::new(),
             ui_hub: UiSubscriptionHub::new(),
             close_driver: CloseRuntimeDriver::new(),
             stopped: AtomicBool::new(false),
@@ -517,14 +686,8 @@ impl HostRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return;
         }
-        if let Some(weak) = self.runtime_self.get()
-            && let Some(rt) = weak.upgrade()
-        {
-            let _ = thread::Builder::new()
-                .name("keeva-status".to_owned())
-                .spawn(move || {
-                    rt.refresh_background_status();
-                });
+        if let Some(weak) = self.runtime_self.get() {
+            self.sync_worker.enqueue_refresh_status(weak.clone());
         } else {
             self.refresh_background_status();
         }
@@ -537,29 +700,40 @@ impl HostRuntime {
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
         let changed = reply.changed();
         let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
-        let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
+        let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
         let state_seq = self
             .ui_hub
             .publish_with_domains(changed, domains.clone(), events.clone());
+        let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
         if has_work {
-            let effects = reply.effects;
-            let http_tasks = reply.http_tasks;
-            if let Some(weak) = self.runtime_self.get()
-                && let Some(rt) = weak.upgrade()
+            if reply.http_tasks.is_empty()
+                && reply
+                    .effects
+                    .iter()
+                    .all(|effect| matches!(effect, Effect::WakeAt { .. }))
             {
-                let _ = thread::Builder::new()
-                    .name("keeva-eff".to_owned())
-                    .spawn(move || {
-                        rt.drain_work(effects, http_tasks);
-                        if (has_lock || has_unlock || changed) && !rt.ui_hub.is_main_attached() {
-                            rt.refresh_background_status();
-                        }
-                    });
+                for effect in reply.effects {
+                    if let Effect::WakeAt { at_ms } = effect {
+                        self.wake.schedule(at_ms);
+                    }
+                }
+                if refresh_status {
+                    self.refresh_background_status_async();
+                }
+            } else if let Some(weak) = self.runtime_self.get() {
+                let job = SyncEffectJob {
+                    effects: reply.effects,
+                    http_tasks: reply.http_tasks,
+                    refresh_status,
+                };
+                if !self.sync_worker.enqueue_drain(weak.clone(), job) {
+                    // Worker already closed; ignore non-cleanup work after shutdown starts.
+                }
             } else {
-                self.drain_work(effects, http_tasks);
+                self.drain_work(reply.effects, reply.http_tasks);
             }
-        } else if (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached() {
-            self.refresh_background_status();
+        } else if refresh_status {
+            self.refresh_background_status_async();
         }
         CommandResult {
             state_seq,
@@ -1006,7 +1180,8 @@ impl HostRuntime {
                                 if rt.stopped.load(Ordering::Acquire) {
                                     break;
                                 }
-                                let is_disconnect = matches!(ev, LocalIpcEvent::Disconnected { .. });
+                                let is_disconnect =
+                                    matches!(ev, LocalIpcEvent::Disconnected { .. });
                                 let reply = rt.core.autofill_local_event(ev, now_wall_ms());
                                 rt.drive_reply_sync(reply);
                                 if is_disconnect {
@@ -1035,6 +1210,7 @@ impl HostRuntime {
         if self.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
+        self.sync_worker.shutdown();
         let reply = self.core.shutdown();
         self.drain_work(reply.effects, reply.http_tasks);
         self.ipc_queues
@@ -1060,16 +1236,14 @@ fn effect_token(effect: &Effect) -> Option<u64> {
     }
 }
 
-#[allow(dead_code)]
-pub(crate) fn _check_error_types(_: FileError, _: Option<SystemErrorDetail>) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use keeva_core::LockReason;
     use keeva_platform::{
-        BiometricMethod, ClipboardClearResult, CreatedFile, FileIdentity, FileRead, FileSelection,
-        ImageReadError, KeychainError, PlatformResult, SaveGrant, StatusItem, WebAuthError,
+        BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
+        FileSelection, ImageReadError, KeychainError, PlatformResult, SaveGrant, StatusItem,
+        SystemErrorDetail, WebAuthError,
     };
     use zeroize::Zeroizing;
 
@@ -2436,6 +2610,167 @@ mod tests {
     }
 
     #[test]
+    fn sync_worker_preserves_fifo_order_and_drains_on_shutdown() {
+        struct RecordingHost {
+            inner: MockHost,
+            seen: Mutex<Vec<String>>,
+        }
+        impl Platform for RecordingHost {
+            fn pick_open_file(
+                &self,
+                exts: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(exts)
+            }
+            fn pick_save_file(
+                &self,
+                name: &str,
+                exts: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(name, exts)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, p: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(p)
+            }
+            fn release_reference(&self, r: &str) {
+                self.seen.lock().unwrap().push(r.to_owned());
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, r: &str, m: u64) -> PlatformResult<FileRead, FileError> {
+                self.inner.read_file(r, m)
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                a: &str,
+                b: &[u8],
+                p: KeychainPolicy,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(a, b, p, k)
+            }
+            fn keychain_get(
+                &self,
+                a: &str,
+                i: bool,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(a, i, k)
+            }
+            fn keychain_delete(&self, a: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(a)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.inner.biometric_capability()
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(e, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                i: bool,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, i, e, b)
+            }
+            fn pick_photo_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(e, b)
+            }
+            fn capture_camera_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(e, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let host = Arc::new(RecordingHost {
+            inner: MockHost::default(),
+            seen: Mutex::new(Vec::new()),
+        });
+        let close = Arc::new(MockHost::default());
+        let rt =
+            HostRuntime::new_for_test(Arc::new(Core::new()), host.clone(), close, "en-US".into());
+        for i in 0..8 {
+            rt.submit_sync(Reply {
+                effects: vec![Effect::ReleaseReference {
+                    reference: format!("ref-{i}"),
+                }],
+                http_tasks: Vec::new(),
+                events: Vec::new(),
+            });
+        }
+        rt.shutdown();
+        let expected: Vec<String> = (0..8).map(|i| format!("ref-{i}")).collect();
+        assert_eq!(*host.seen.lock().unwrap(), expected);
+    }
+
+    #[test]
     fn ipc_queue_delivers_messages_before_disconnected() {
         use std::time::Duration;
         use zeroize::Zeroizing;
@@ -2461,7 +2796,8 @@ mod tests {
                             if first {
                                 first = false;
                                 let _ = started.send(());
-                                let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                                let _ =
+                                    release.lock().unwrap().recv_timeout(Duration::from_secs(5));
                             }
                             ev_log.lock().unwrap().push(format!("msg:{}", bytes[0]));
                         }

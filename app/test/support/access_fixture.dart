@@ -636,35 +636,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   );
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
-    required String session,
-    required CredentialChangeView change,
-  }) {}
-
-  @override
   void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
-  }) {
-    try {
-      crateApiWorkspaceSaveWorkspaceValidateCredentials(
-        session: session,
-        change: change,
-      );
-    } on DraftSaveIssueView catch (issue) {
-      final field = switch (issue) {
-        DraftSaveIssueView.credentialConfirmationMismatch =>
-          CredentialErrorFieldView.confirmation,
-        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
-        DraftSaveIssueView.credentialKeyFileFailed =>
-          CredentialErrorFieldView.keyFile,
-        DraftSaveIssueView.currentCredentialRequired =>
-          CredentialErrorFieldView.current,
-        _ => CredentialErrorFieldView.general,
-      };
-      throw CredentialValidationErrorView(issue: issue, field: field);
-    }
-  }
+  }) {}
 
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => saveBlock;

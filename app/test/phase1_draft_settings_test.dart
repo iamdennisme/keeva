@@ -572,15 +572,6 @@ class _Phase1MockApi implements RustLibApi {
   DraftSaveIssueView? nextValidateCredentialsError;
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
-    required String session,
-    required CredentialChangeView change,
-  }) {
-    credentialValidations.add((session, change));
-    if (nextValidateCredentialsError case final error?) throw error;
-  }
-
-  @override
   void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,

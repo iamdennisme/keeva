@@ -121,14 +121,6 @@ Future<CommandResultView> workspaceSaveLibrarySettings({
   confirmed: confirmed,
 );
 
-void workspaceValidateCredentials({
-  required String session,
-  required CredentialChangeView change,
-}) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceValidateCredentials(
-  session: session,
-  change: change,
-);
-
 void workspaceValidateCredentialsDetail({
   required String session,
   required CredentialChangeView change,

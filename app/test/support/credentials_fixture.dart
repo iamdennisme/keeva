@@ -135,7 +135,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  void crateApiWorkspaceSaveWorkspaceValidateCredentials({
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
     required String session,
     required CredentialChangeView change,
   }) {
@@ -147,12 +147,25 @@ class CredentialsFixture extends WorkspaceStructureFixture {
       hasNew: change.newPassword.isNotEmpty,
       matchesConfirmation: change.newPassword == change.confirmation,
     ));
-    if (nextValidationIssue case final issue?) {
-      nextValidationIssue = null;
-      throw issue;
-    }
-    if (validationIssueOverride case final issue?) {
-      throw issue;
+    final issue = switch (nextValidationIssue) {
+      final next? => (() {
+        nextValidationIssue = null;
+        return next;
+      })(),
+      null => validationIssueOverride,
+    };
+    if (issue != null) {
+      final field = switch (issue) {
+        DraftSaveIssueView.credentialConfirmationMismatch =>
+          CredentialErrorFieldView.confirmation,
+        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
+        DraftSaveIssueView.credentialKeyFileFailed =>
+          CredentialErrorFieldView.keyFile,
+        DraftSaveIssueView.currentCredentialRequired =>
+          CredentialErrorFieldView.current,
+        _ => CredentialErrorFieldView.general,
+      };
+      throw CredentialValidationErrorView(issue: issue, field: field);
     }
   }
 
