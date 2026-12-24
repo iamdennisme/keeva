@@ -63,8 +63,7 @@ class _SpyHost extends EffectHost {
     };
   });
 
-  @override
-  Stream<void> get changes => Stream<void>.multi((sink) {
+  Stream<void> _trackedChanges() => Stream<void>.multi((sink) {
     changeListens++;
     final sub = syncChanges.stream.listen(
       sink.add,
@@ -76,6 +75,12 @@ class _SpyHost extends EffectHost {
       return sub.cancel();
     };
   });
+
+  @override
+  Stream<void> get accessChanges => _trackedChanges();
+
+  @override
+  Stream<void> get workspaceChanges => _trackedChanges();
 
   @override
   void dispose() {
@@ -107,6 +112,7 @@ class _Phase0MockApi implements RustLibApi {
   static final emptyReply = CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: const [],
   );
 
@@ -123,8 +129,8 @@ class _Phase0MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) {
-    activities.add(nowMs);
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) {
+    if (nowMs != null) activities.add(nowMs);
     return emptyReply;
   }
 
@@ -365,6 +371,7 @@ void main() {
                 CommandResultView(
                   stateSeq: BigInt.zero,
                   changed: false,
+                  domains: const [],
                   events: [EventView.closeSaveSettled(requestId: requestId)],
                 ),
               );
@@ -436,6 +443,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.closeSaveSettled(requestId: 'other-req')],
           ),
         );
@@ -449,6 +457,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.closeSaveSettled(requestId: 'req-match')],
           ),
         );
@@ -510,6 +519,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.one,
             changed: true,
+            domains: const [],
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-ok'),
             ],
@@ -537,6 +547,7 @@ void main() {
           UiUpdateView(
             stateSeq: BigInt.two,
             changed: true,
+            domains: const [],
             events: const [
               EventView.closeSaveSettled(requestId: 'sec-cross-fail'),
             ],
@@ -569,6 +580,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: const [],
             ),
           ),
@@ -700,7 +712,7 @@ void main() {
           calls++;
           if (calls == 1) {
             sawPreSubscribed =
-                spyHost.eventListens == 1 && spyHost.changeListens == 1;
+                spyHost.eventListens == 1 && spyHost.changeListens == 2;
             // Synchronous wake between requestClose and WaitForSave check.
             spyHost.syncChanges.add(null);
             return const CloseReplyView.waitForSave();
@@ -723,8 +735,8 @@ void main() {
         expect(calls, 2);
         expect(spyHost.eventListens, 1);
         expect(spyHost.eventCancels, 1);
-        expect(spyHost.changeListens, 1);
-        expect(spyHost.changeCancels, 1);
+        expect(spyHost.changeListens, 2);
+        expect(spyHost.changeCancels, 2);
       },
     );
 
@@ -741,6 +753,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: const [],
             ),
           ),
@@ -875,6 +888,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: const [],
             ),
           ),
@@ -960,6 +974,7 @@ void main() {
             (_) => UiUpdateView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: const [],
             ),
           ),

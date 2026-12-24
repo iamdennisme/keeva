@@ -55,7 +55,8 @@ class EffectHost {
     Stream<ui.UiUpdateView> Function(String windowId)? attachUiFn,
     ui.UiBootstrapView Function(String windowId)? takeUiBootstrapFn,
     void Function(String windowId)? detachUiFn,
-  }) : _clock = clock ?? _now,
+    // ignore: prefer_initializing_formals
+  }) : _clock = clock,
        _detachUiFn = detachUiFn ?? _defaultDetachUi {
     final shouldAttach = attachUiFn != null || observeSystemEvents;
     if (shouldAttach) {
@@ -97,12 +98,16 @@ class EffectHost {
 
   final PlatformChannel _platform;
   final String windowId;
-  final BigInt Function() _clock;
+  final BigInt Function()? _clock;
   final void Function(String windowId) _detachUiFn;
 
   // Deliver events synchronously before the caller starts its next action.
   final _events = StreamController<EventView>.broadcast(sync: true);
-  final _changes = StreamController<void>.broadcast();
+  final _accessChanges = StreamController<void>.broadcast();
+  final _workspaceChanges = StreamController<void>.broadcast();
+  final _settingsChanges = StreamController<void>.broadcast();
+  final _autofillChanges = StreamController<void>.broadcast();
+  final _diagnosticsChanges = StreamController<void>.broadcast();
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
   final _accepted = <Future<List<EventView>>>{};
   final _disposers = <VoidCallback>[];
@@ -121,7 +126,11 @@ class EffectHost {
   bool _isReattach = false;
 
   Stream<EventView> get events => _events.stream;
-  Stream<void> get changes => _changes.stream;
+  Stream<void> get accessChanges => _accessChanges.stream;
+  Stream<void> get workspaceChanges => _workspaceChanges.stream;
+  Stream<void> get settingsChanges => _settingsChanges.stream;
+  Stream<void> get autofillChanges => _autofillChanges.stream;
+  Stream<void> get diagnosticsChanges => _diagnosticsChanges.stream;
   Stream<ui.UiLaunchIntentView> get intents => _intents.stream;
   BigInt get stateSeq => _stateSeq;
   ui.UiLaunchIntentView? get initialIntent => _initialIntent;
@@ -181,6 +190,33 @@ class EffectHost {
     return true;
   }
 
+  void _dispatchDomains(bool changed, List<ui.UiDomainView> domains) {
+    if (_disposed || (!changed && domains.isEmpty)) return;
+    if (domains.isEmpty) {
+      _accessChanges.add(null);
+      _workspaceChanges.add(null);
+      _settingsChanges.add(null);
+      _autofillChanges.add(null);
+      _diagnosticsChanges.add(null);
+      return;
+    }
+    for (final domain in domains) {
+      if (_disposed) return;
+      switch (domain) {
+        case ui.UiDomainView.access:
+          _accessChanges.add(null);
+        case ui.UiDomainView.workspace:
+          _workspaceChanges.add(null);
+        case ui.UiDomainView.settings:
+          _settingsChanges.add(null);
+        case ui.UiDomainView.autofill:
+          _autofillChanges.add(null);
+        case ui.UiDomainView.diagnostics:
+          _diagnosticsChanges.add(null);
+      }
+    }
+  }
+
   void _onUiUpdate(ui.UiUpdateView update) {
     if (_disposed) return;
     final fresh = _recordSeq(update.stateSeq);
@@ -188,18 +224,11 @@ class EffectHost {
       for (final event in update.events) {
         _events.add(event);
       }
-      if (!_disposed && update.changed) {
-        _changes.add(null);
-      }
+      _dispatchDomains(update.changed, update.domains);
     }
     if (!_disposed && update.intent != null) {
       _intents.add(update.intent!);
     }
-  }
-
-  Future<void> notifyChanged() async {
-    if (_disposed) return;
-    _changes.add(null);
   }
 
   Future<List<EventView>> run(FutureOr<ui.CommandResultView> response) {
@@ -216,16 +245,14 @@ class EffectHost {
       for (final event in result.events) {
         _events.add(event);
       }
-      if (!_disposed && result.changed) {
-        _changes.add(null);
-      }
+      _dispatchDomains(result.changed, result.domains);
     }
     return result.events;
   }
 
   Future<List<EventView>> submitAccessIntent(AccessIntent intent) => _disposed
       ? Future<List<EventView>>.value(const [])
-      : run(submitAccessAt(intent: intent, nowMs: _clock()));
+      : run(submitAccessAt(intent: intent, nowMs: _clock?.call()));
 
   Future<List<EventView>> openRemoteVaultAt({
     required String connectionId,
@@ -238,18 +265,19 @@ class EffectHost {
             connectionId: connectionId,
             path: path,
             fileId: fileId,
-            nowMs: _clock(),
+            nowMs: _clock?.call(),
           ),
         );
 
   /// Reports user activity at most once per second.
   Future<void> activity() async {
     if (_disposed) return;
-    final now = _clock();
+    final clock = _clock;
+    final now = clock != null ? clock() : _now();
     final last = _lastActivityMs;
     if (last != null && now >= last && now - last < _activityInterval) return;
     _lastActivityMs = now;
-    await run(reportActivity(nowMs: now));
+    await run(reportActivity(nowMs: clock?.call()));
   }
 
   Future<void> drain() async {
@@ -278,7 +306,11 @@ class EffectHost {
       _detachUiFn(windowId);
     }
     _events.close();
-    _changes.close();
+    _accessChanges.close();
+    _workspaceChanges.close();
+    _settingsChanges.close();
+    _autofillChanges.close();
+    _diagnosticsChanges.close();
     _intents.close();
   }
 }

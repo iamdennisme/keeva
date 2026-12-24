@@ -87,27 +87,9 @@ class DraftEditorController extends ChangeNotifier {
 
   GlobalKey? existingIdentityForField(String name) => _identities[name];
 
-  DraftOrderedFieldView? get titleField =>
-      _draft.orderedFields
-          .where(
-            (field) => field.role == FieldRoleView.title && !field.isRemoved,
-          )
-          .firstOrNull ??
-      _draft.fields
-          .where((field) => field.role == FieldRoleView.title)
-          .map(
-            (field) => DraftOrderedFieldView(
-              name: field.name,
-              role: field.role,
-              isRemoved: false,
-              value: field.value,
-              isProtected: field.isProtected,
-              isSecret: field.isSecret,
-              fixedName: field.fixedName,
-              templateFieldKind: field.templateFieldKind,
-            ),
-          )
-          .firstOrNull;
+  DraftOrderedFieldView? get titleField => _draft.orderedFields
+      .where((field) => field.role == FieldRoleView.title && !field.isRemoved)
+      .firstOrNull;
 
   String get _titleFieldName => titleField?.name ?? 'Title';
 

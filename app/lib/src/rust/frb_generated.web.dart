@@ -409,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CredentialChangeView dco_decode_credential_change_view(dynamic raw);
 
   @protected
+  CredentialErrorFieldView dco_decode_credential_error_field_view(dynamic raw);
+
+  @protected
   CredentialKeyFileChangeView dco_decode_credential_key_file_change_view(
     dynamic raw,
   );
@@ -420,6 +423,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CredentialSaveRequestView dco_decode_credential_save_request_view(
+    dynamic raw,
+  );
+
+  @protected
+  CredentialValidationErrorView dco_decode_credential_validation_error_view(
     dynamic raw,
   );
 
@@ -457,9 +465,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DraftChangeView dco_decode_draft_change_view(dynamic raw);
 
   @protected
-  DraftFieldView dco_decode_draft_field_view(dynamic raw);
-
-  @protected
   DraftGroupView dco_decode_draft_group_view(dynamic raw);
 
   @protected
@@ -470,9 +475,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DraftOrderedFieldView dco_decode_draft_ordered_field_view(dynamic raw);
-
-  @protected
-  DraftRemovedFieldView dco_decode_draft_removed_field_view(dynamic raw);
 
   @protected
   DraftSaveIssueView dco_decode_draft_save_issue_view(dynamic raw);
@@ -598,18 +600,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DraftAttachmentView> dco_decode_list_draft_attachment_view(dynamic raw);
 
   @protected
-  List<DraftFieldView> dco_decode_list_draft_field_view(dynamic raw);
-
-  @protected
   List<DraftGroupView> dco_decode_list_draft_group_view(dynamic raw);
 
   @protected
   List<DraftOrderedFieldView> dco_decode_list_draft_ordered_field_view(
-    dynamic raw,
-  );
-
-  @protected
-  List<DraftRemovedFieldView> dco_decode_list_draft_removed_field_view(
     dynamic raw,
   );
 
@@ -654,6 +648,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<SystemAutofillCandidateView>
   dco_decode_list_system_autofill_candidate_view(dynamic raw);
+
+  @protected
+  List<UiDomainView> dco_decode_list_ui_domain_view(dynamic raw);
 
   @protected
   List<VaultSummary> dco_decode_list_vault_summary(dynamic raw);
@@ -1084,6 +1081,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiBootstrapView dco_decode_ui_bootstrap_view(dynamic raw);
+
+  @protected
+  UiDomainView dco_decode_ui_domain_view(dynamic raw);
 
   @protected
   UiLaunchIntentView dco_decode_ui_launch_intent_view(dynamic raw);
@@ -1630,6 +1630,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CredentialErrorFieldView sse_decode_credential_error_field_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CredentialKeyFileChangeView sse_decode_credential_key_file_change_view(
     SseDeserializer deserializer,
   );
@@ -1641,6 +1646,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CredentialSaveRequestView sse_decode_credential_save_request_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CredentialValidationErrorView sse_decode_credential_validation_error_view(
     SseDeserializer deserializer,
   );
 
@@ -1688,9 +1698,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DraftChangeView sse_decode_draft_change_view(SseDeserializer deserializer);
 
   @protected
-  DraftFieldView sse_decode_draft_field_view(SseDeserializer deserializer);
-
-  @protected
   DraftGroupView sse_decode_draft_group_view(SseDeserializer deserializer);
 
   @protected
@@ -1703,11 +1710,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DraftOrderedFieldView sse_decode_draft_ordered_field_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DraftRemovedFieldView sse_decode_draft_removed_field_view(
     SseDeserializer deserializer,
   );
 
@@ -1871,22 +1873,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<DraftFieldView> sse_decode_list_draft_field_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<DraftGroupView> sse_decode_list_draft_group_view(
     SseDeserializer deserializer,
   );
 
   @protected
   List<DraftOrderedFieldView> sse_decode_list_draft_ordered_field_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<DraftRemovedFieldView> sse_decode_list_draft_removed_field_view(
     SseDeserializer deserializer,
   );
 
@@ -1943,6 +1935,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<SystemAutofillCandidateView>
   sse_decode_list_system_autofill_candidate_view(SseDeserializer deserializer);
+
+  @protected
+  List<UiDomainView> sse_decode_list_ui_domain_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<VaultSummary> sse_decode_list_vault_summary(
@@ -2483,6 +2480,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiBootstrapView sse_decode_ui_bootstrap_view(SseDeserializer deserializer);
+
+  @protected
+  UiDomainView sse_decode_ui_domain_view(SseDeserializer deserializer);
 
   @protected
   UiLaunchIntentView sse_decode_ui_launch_intent_view(
@@ -3174,6 +3174,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_credential_error_field_view(
+    CredentialErrorFieldView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_credential_key_file_change_view(
     CredentialKeyFileChangeView self,
     SseSerializer serializer,
@@ -3188,6 +3194,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_credential_save_request_view(
     CredentialSaveRequestView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_credential_validation_error_view(
+    CredentialValidationErrorView self,
     SseSerializer serializer,
   );
 
@@ -3246,12 +3258,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_draft_field_view(
-    DraftFieldView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_draft_group_view(
     DraftGroupView self,
     SseSerializer serializer,
@@ -3272,12 +3278,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_draft_ordered_field_view(
     DraftOrderedFieldView self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_draft_removed_field_view(
-    DraftRemovedFieldView self,
     SseSerializer serializer,
   );
 
@@ -3483,12 +3483,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_draft_field_view(
-    List<DraftFieldView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_draft_group_view(
     List<DraftGroupView> self,
     SseSerializer serializer,
@@ -3497,12 +3491,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_draft_ordered_field_view(
     List<DraftOrderedFieldView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_draft_removed_field_view(
-    List<DraftRemovedFieldView> self,
     SseSerializer serializer,
   );
 
@@ -3575,6 +3563,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_system_autofill_candidate_view(
     List<SystemAutofillCandidateView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ui_domain_view(
+    List<UiDomainView> self,
     SseSerializer serializer,
   );
 
@@ -4237,6 +4231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UiBootstrapView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_ui_domain_view(UiDomainView self, SseSerializer serializer);
 
   @protected
   void sse_encode_ui_launch_intent_view(

@@ -70,7 +70,7 @@ class _SettingsFixture extends AccessFixture {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) {
     pending = Completer<CommandResultView>();
     return pending!.future;

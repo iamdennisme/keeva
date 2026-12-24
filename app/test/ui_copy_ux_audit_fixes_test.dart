@@ -104,7 +104,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
   }
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() {
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async {
     diagnosticStatusCalls++;
     onDiagnosticStatusRead?.call();
     return diagnostics;
@@ -200,6 +200,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [EventView.dropboxAuthCancelled()],
     );
   }
@@ -214,6 +215,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [EventView.remoteBrowseFailed(error: error)],
       );
     }
@@ -231,6 +233,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: const [],
       events: [EventView.remoteBrowseChanged()],
     );
   }
@@ -656,6 +659,7 @@ void main() {
               passkeyConfirmCreateFn: (_, _) => CommandResultView(
                 stateSeq: BigInt.zero,
                 changed: false,
+                domains: const [],
                 events: const [],
               ),
               passkeyCancelCreateFn: (_) => cancelCreateCalls++,
@@ -1051,7 +1055,14 @@ void main() {
         );
 
         api.blockReasonOverride = DropboxAppKeyBlockReasonView.unavailable;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await t.pumpAndSettle();
         expect(
           t

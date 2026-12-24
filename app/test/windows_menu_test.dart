@@ -33,6 +33,7 @@ class WindowsMenuFixture extends WorkspaceStructureFixture {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: const [],
       ),
     );
@@ -263,6 +264,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),

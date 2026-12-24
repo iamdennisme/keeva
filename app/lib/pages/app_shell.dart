@@ -50,7 +50,8 @@ class AppShell extends StatefulWidget {
 
 class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final AppShellCoordinator _coordinator;
-  late final StreamSubscription<void> _updates;
+  late final StreamSubscription<void> _accessUpdates;
+  late final StreamSubscription<void> _autofillUpdates;
   late final StreamSubscription<EventView> _events;
   late final StreamSubscription<UiLaunchIntentView> _intents;
   GlobalKey<WorkspaceState> _workspaceKey = GlobalKey<WorkspaceState>();
@@ -87,19 +88,22 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       contextGetter: () => mounted ? context : null,
       canPresent: () => canRequestClose,
     );
-    _updates = widget.host.changes.listen((_) {
+    _accessUpdates = widget.host.accessChanges.listen((_) {
       if (!mounted) return;
       final lockedFromUnlocked = _coordinator.refreshAccess();
-      if (supportsBrowserAutofill(defaultTargetPlatform)) {
-        _pairing.refresh(autofillView().pairing);
-      }
-      _bind.schedule();
-      _passkey.schedule();
       if (lockedFromUnlocked) {
         _dismissLockedUi();
         _paintWhileHidden();
       }
       _nativeMenu.currentState?.queueRefresh();
+    });
+    _autofillUpdates = widget.host.autofillChanges.listen((_) {
+      if (!mounted) return;
+      if (supportsBrowserAutofill(defaultTargetPlatform)) {
+        _pairing.refresh(autofillView().pairing);
+      }
+      _bind.schedule();
+      _passkey.schedule();
     });
     _events = widget.host.events.listen(_onEvent);
     _intents = widget.host.intents.listen(_onLaunchIntent);
@@ -484,7 +488,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _bind.dispose();
     _passkey.dispose();
     _touchGeneratorFocus.dispose();
-    _updates.cancel();
+    _accessUpdates.cancel();
+    _autofillUpdates.cancel();
     _events.cancel();
     _intents.cancel();
     _coordinator.removeListener(_onCoordinatorChanged);

@@ -200,26 +200,6 @@ DraftView _newTotpDraft({required String title, required String username}) =>
       template: DraftTemplateView.login,
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
-      fields: [
-        DraftFieldView(
-          name: 'Title',
-          role: FieldRoleView.title,
-          value: title,
-          isProtected: false,
-          isSecret: false,
-          fixedName: true,
-          templateFieldKind: TemplateFieldKindView.title,
-        ),
-        DraftFieldView(
-          name: 'UserName',
-          role: FieldRoleView.username,
-          value: username,
-          isProtected: false,
-          isSecret: false,
-          fixedName: true,
-          templateFieldKind: TemplateFieldKindView.username,
-        ),
-      ],
       orderedFields: [
         DraftOrderedFieldView(
           name: 'Title',
@@ -250,7 +230,6 @@ DraftView _newTotpDraft({required String title, required String username}) =>
       canUndo: false,
       canRedo: false,
       availableStandardFields: const [],
-      removedFields: const [],
     );
 
 void main() {
@@ -315,13 +294,14 @@ void main() {
     expect(find.text('仅包含二次验证码，随时可点「编辑」补充密码和网址。'), findsOneWidget);
   });
 
-  testWidgets('只读库在二次验证码栏目隐藏添加、编辑、收藏与纯2FA提示', (t) async {
+  testWidgets('只读库在二次验证码栏目隐藏添加、编辑与纯2FA提示，仍保留可用本机收藏', (t) async {
     api.configure(writable: false);
     await mountWorkspace(t, api, size: const Size(1280, 800));
     expect(workspaceKey('workspace-add-totp'), findsNothing);
     await tapWorkspace(t, 'entry-npm');
     expect(workspaceKey('workspace-edit-entry'), findsNothing);
-    expect(workspaceKey('workspace-favorite'), findsNothing);
+    final favorite = t.widget<KIconAction>(workspaceKey('workspace-favorite'));
+    expect(favorite.onPressed, isNotNull);
     expect(workspaceKey('workspace-reader-totp-only-hint'), findsNothing);
 
     api.configure(writable: false, empty: true);

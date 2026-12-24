@@ -312,11 +312,12 @@ pub fn try_auto_quick_unlock(presentation: UnlockPresentationView) -> CommandRes
     dispatch_reply_wait(core().try_auto_quick_unlock(presentation.into()))
 }
 
-/// The host supplies the clock. Rust alone selects and revokes the access operation.
+/// The host may supply a clock for tests; otherwise Rust uses the wall clock.
 pub fn submit_access_at(
     intent: AccessIntent,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<CommandResultView, OpenErrorView> {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     Ok(dispatch_reply_wait(
         core().submit_access_intent_at(intent.try_into()?, now_ms)?,
     ))
@@ -396,7 +397,8 @@ impl From<AccessIntentKind> for domain::AccessActionKind {
     }
 }
 
-pub fn set_quick_unlock(id: String, enabled: bool, now_ms: u64) -> CommandResultView {
+pub fn set_quick_unlock(id: String, enabled: bool, now_ms: Option<u64>) -> CommandResultView {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     dispatch_reply_wait(core().set_quick_unlock(&id, enabled, now_ms))
 }
 
@@ -514,7 +516,7 @@ mod drop_context_tests {
                     id: None,
                     secret: None,
                 },
-                100_000
+                Some(100_000)
             ),
             Err(OpenErrorView::NoSuchItem)
         ));
@@ -525,7 +527,7 @@ mod drop_context_tests {
                     id: Some("synthetic-not-started-vault".into()),
                     secret: None,
                 },
-                100_000
+                Some(100_000)
             ),
             Err(OpenErrorView::StaleSession)
         ));

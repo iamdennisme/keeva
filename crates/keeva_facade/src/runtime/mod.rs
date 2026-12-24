@@ -29,20 +29,78 @@ use crate::api::session_views::EventView;
 use crate::http::transport;
 use crate::local_ipc::LocalIpcServer;
 use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
-use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiLaunchIntent, UiSink, UiSubscriptionHub};
+use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
 
 pub(crate) struct CommandResult {
     pub(crate) state_seq: u64,
     pub(crate) changed: bool,
+    pub(crate) domains: Vec<UiDomain>,
     pub(crate) events: Vec<EventView>,
 }
 
-fn map_events(events: Vec<Event>) -> (bool, bool, Vec<EventView>) {
+fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
+    if !out.contains(&domain) {
+        out.push(domain);
+    }
+}
+
+fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
+    match event {
+        Event::ConnectionsChanged
+        | Event::ConnectionAdded { .. }
+        | Event::ConnectionUpdated { .. }
+        | Event::RemoteReauthorized { .. }
+        | Event::RemoteVaultOpened { .. }
+        | Event::RemoteBrowseChanged
+        | Event::RemoteBrowseFailed(_)
+        | Event::DropboxAuthCancelled
+        | Event::ConnectionFailed(_) => push_domain(out, UiDomain::Access),
+        Event::AutofillChanged | Event::WebTotpBindChanged => {
+            push_domain(out, UiDomain::Autofill);
+        }
+        Event::AccessChanged
+        | Event::Unlocked
+        | Event::Locked(_)
+        | Event::RecentSaveFailed
+        | Event::Created
+        | Event::CreateFailed { .. }
+        | Event::QuickUnlockEnabled
+        | Event::QuickUnlockEnableFailed(_)
+        | Event::QuickUnlockDisabled
+        | Event::QuickUnlockFailed(_) => {
+            push_domain(out, UiDomain::Access);
+            if matches!(event, Event::Unlocked | Event::Locked(_)) {
+                push_domain(out, UiDomain::Workspace);
+                push_domain(out, UiDomain::Autofill);
+            }
+        }
+        Event::ImportChanged
+        | Event::ImportFailed(_)
+        | Event::VaultExported(_)
+        | Event::VaultExportFailed(_)
+        | Event::Save(_)
+        | Event::CloseSaveSettled { .. } => {
+            push_domain(out, UiDomain::Workspace);
+        }
+        Event::ClipboardCleared
+        | Event::ClipboardCopied(_)
+        | Event::ClipboardCopyFailed
+        | Event::WebsiteOpenFailed
+        | Event::AttachmentExported
+        | Event::AttachmentExportFailed(_)
+        | Event::AttachmentPicker(_)
+        | Event::TotpSetup(_) => {}
+    }
+}
+
+fn map_events(events: Vec<Event>, changed: bool) -> (bool, bool, Vec<UiDomain>, Vec<EventView>) {
     let mut has_lock = false;
     let mut has_unlock = false;
+    let mut domains = Vec::new();
     let mut mapped = Vec::with_capacity(events.len());
     for event in events {
+        event_domains(&event, &mut domains);
         if matches!(event, Event::Locked(_)) {
             has_lock = true;
         } else if matches!(event, Event::Unlocked) {
@@ -52,7 +110,10 @@ fn map_events(events: Vec<Event>) -> (bool, bool, Vec<EventView>) {
             mapped.push(view);
         }
     }
-    (has_lock, has_unlock, mapped)
+    if changed && domains.is_empty() {
+        domains.extend_from_slice(&UiDomain::ALL);
+    }
+    (has_lock, has_unlock, domains, mapped)
 }
 
 enum WorkItem {
@@ -427,11 +488,17 @@ impl HostRuntime {
         }
     }
 
+    pub(crate) fn publish_domain(&self, domain: UiDomain) -> u64 {
+        self.ui_hub.publish_domain(domain)
+    }
+
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
         let changed = reply.changed();
-        let (has_lock, has_unlock, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
-        let state_seq = self.ui_hub.publish(changed, events.clone());
+        let state_seq = self
+            .ui_hub
+            .publish_with_domains(changed, domains.clone(), events.clone());
         if has_work {
             let effects = reply.effects;
             let http_tasks = reply.http_tasks;
@@ -455,30 +522,41 @@ impl HostRuntime {
         CommandResult {
             state_seq,
             changed,
+            domains,
             events,
         }
     }
 
     pub(crate) fn submit_and_wait(&self, reply: Reply) -> CommandResult {
-        let (changed, events, state_seq) = self.drive_reply_sync(reply);
+        let (changed, domains, events, state_seq) = self.drive_reply_sync(reply);
         CommandResult {
             state_seq,
             changed,
+            domains,
             events,
         }
     }
 
-    pub(crate) fn drive_reply_sync(&self, reply: Reply) -> (bool, Vec<EventView>, u64) {
+    pub(crate) fn drive_reply_sync(
+        &self,
+        reply: Reply,
+    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64) {
         let mut any_changed = reply.changed();
-        let (has_lock, has_unlock, mut all_events) = map_events(reply.events);
-        let mut last_seq = self.ui_hub.publish(any_changed, all_events.clone());
+        let (has_lock, has_unlock, mut all_domains, mut all_events) =
+            map_events(reply.events, any_changed);
+        let mut last_seq =
+            self.ui_hub
+                .publish_with_domains(any_changed, all_domains.clone(), all_events.clone());
         let mut should_refresh_status = any_changed || has_lock || has_unlock;
 
-        let (more_changed, more_events, more_seq, more_lock_or_unlock) =
+        let (more_changed, more_domains, more_events, more_seq, more_lock_or_unlock) =
             self.drain_work(reply.effects, reply.http_tasks);
         if more_changed {
             any_changed = true;
             should_refresh_status = true;
+        }
+        for d in more_domains {
+            push_domain(&mut all_domains, d);
         }
         if more_lock_or_unlock {
             should_refresh_status = true;
@@ -496,14 +574,14 @@ impl HostRuntime {
             let snapshot = self.core.menu_snapshot(background_menu_context());
             self.drain_work(snapshot.reply.effects, snapshot.reply.http_tasks);
         }
-        (any_changed, all_events, last_seq)
+        (any_changed, all_domains, all_events, last_seq)
     }
 
     fn drain_work(
         &self,
         initial_effects: Vec<Effect>,
         initial_http: Vec<HttpTaskSpec>,
-    ) -> (bool, Vec<EventView>, u64, bool) {
+    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64, bool) {
         let mut queue = VecDeque::new();
         for effect in initial_effects {
             queue.push_back(WorkItem::Effect(effect));
@@ -514,6 +592,7 @@ impl HostRuntime {
 
         let mut any_changed = false;
         let mut any_lock_or_unlock = false;
+        let mut all_domains = Vec::new();
         let mut all_events = Vec::new();
         let mut last_seq = self.ui_hub.current_seq();
 
@@ -531,6 +610,7 @@ impl HostRuntime {
                             &mut queue,
                             &mut any_changed,
                             &mut any_lock_or_unlock,
+                            &mut all_domains,
                             &mut all_events,
                             &mut last_seq,
                         );
@@ -550,6 +630,7 @@ impl HostRuntime {
                         &mut queue,
                         &mut any_changed,
                         &mut any_lock_or_unlock,
+                        &mut all_domains,
                         &mut all_events,
                         &mut last_seq,
                     );
@@ -582,20 +663,29 @@ impl HostRuntime {
                     &mut queue,
                     &mut any_changed,
                     &mut any_lock_or_unlock,
+                    &mut all_domains,
                     &mut all_events,
                     &mut last_seq,
                 );
             }
         }
-        (any_changed, all_events, last_seq, any_lock_or_unlock)
+        (
+            any_changed,
+            all_domains,
+            all_events,
+            last_seq,
+            any_lock_or_unlock,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn enqueue_followup(
         &self,
         reply: Reply,
         queue: &mut VecDeque<WorkItem>,
         any_changed: &mut bool,
         any_lock_or_unlock: &mut bool,
+        all_domains: &mut Vec<UiDomain>,
         all_events: &mut Vec<EventView>,
         last_seq: &mut u64,
     ) {
@@ -603,12 +693,17 @@ impl HostRuntime {
         if changed {
             *any_changed = true;
         }
-        let (has_lock, has_unlock, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
         }
-        if changed || !events.is_empty() {
-            let seq = self.ui_hub.publish(changed, events.clone());
+        for d in &domains {
+            push_domain(all_domains, *d);
+        }
+        if changed || !domains.is_empty() || !events.is_empty() {
+            let seq = self
+                .ui_hub
+                .publish_with_domains(changed, domains, events.clone());
             if seq > *last_seq {
                 *last_seq = seq;
             }
@@ -1991,5 +2086,238 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(core.access_view().biometric.is_none());
+    }
+
+    #[test]
+    fn settings_side_effects_emit_only_settings_domain_and_reschedule_wake() {
+        use keepass::config::KdfConfig;
+        use keepass::db::Database;
+        use keepass::{DatabaseKey, DatabaseVersion};
+        use keeva_core::AccessIntent;
+
+        let mut db = Database::new();
+        db.config.version = DatabaseVersion::KDB4(0);
+        db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+        let mut vault_bytes = Vec::new();
+        db.save(
+            &mut vault_bytes,
+            DatabaseKey::new().with_password("synthetic-pw"),
+        )
+        .unwrap();
+
+        struct VaultBytesHost {
+            inner: MockHost,
+            vault_bytes: Vec<u8>,
+        }
+        impl Platform for VaultBytesHost {
+            fn pick_open_file(
+                &self,
+                a: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(a)
+            }
+            fn pick_save_file(
+                &self,
+                n: &str,
+                a: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(n, a)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, r: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(r)
+            }
+            fn release_reference(&self, r: &str) {
+                self.inner.release_reference(r)
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, _: &str, _: u64) -> PlatformResult<FileRead, FileError> {
+                Ok(FileRead {
+                    bytes: Zeroizing::new(self.vault_bytes.clone()),
+                    identity: Some(FileIdentity {
+                        scope: "test".into(),
+                        value: "settings-vault".into(),
+                    }),
+                    writable: Some(true),
+                })
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                k: &str,
+                v: &[u8],
+                p: KeychainPolicy,
+                pr: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(k, v, p, pr)
+            }
+            fn keychain_get(
+                &self,
+                k: &str,
+                a: bool,
+                pr: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(k, a, pr)
+            }
+            fn keychain_delete(&self, k: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(k)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                None
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(m, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                e: bool,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, e, m, b)
+            }
+            fn pick_photo_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(m, b)
+            }
+            fn capture_camera_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(m, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(VaultBytesHost {
+            inner: MockHost::default(),
+            vault_bytes,
+        });
+        let close = Arc::new(MockHost::default());
+        let core = Arc::new(Core::new());
+        let rt = HostRuntime::new_for_test(core.clone(), host, close, "en-US".into());
+
+        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        ))));
+        let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
+        let pick_token = match pick_vault.effects.as_slice() {
+            [Effect::PickOpenFile { token, .. }] => *token,
+            other => panic!("unexpected pick effects: {other:?}"),
+        };
+        rt.submit_and_wait(core.report(
+            Outcome::OpenFilePicked {
+                token: pick_token,
+                result: Ok(Some(FileSelection {
+                    reference: "settings-ref".into(),
+                    display_name: Some("Settings.kdbx".into()),
+                    directory: None,
+                    writable: Some(true),
+                })),
+            },
+            2,
+        ));
+        let vault_id = core.access_view().target.expect("target").id;
+        rt.submit_and_wait(core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new("synthetic-pw".into()),
+            },
+            3,
+        ));
+
+        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen_clone = seen.clone();
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |update| {
+                seen_clone.lock().unwrap().push(update.domains);
+                true
+            }),
+        );
+        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
+        seen.lock().unwrap().clear();
+
+        // Appearance mutation triggers autofill appearance sync and emits only Settings.
+        assert!(core.set_color_style(keeva_core::ColorStyle::Violet));
+        #[cfg(not(target_os = "android"))]
+        rt.submit_and_wait(core.autofill_sync_appearance());
+        rt.publish_domain(UiDomain::Settings);
+
+        // Idle timeout mutation shortens active wake deadline and emits only Settings.
+        let _ = core.activity(10_000);
+        assert!(core.set_idle_timeout(keeva_core::IdleTimeout::OneMinute));
+        let reschedule = core.reschedule_settings_timers();
+        assert_eq!(reschedule.effects, vec![Effect::WakeAt { at_ms: 70_000 }]);
+        rt.submit_and_wait(reschedule);
+        rt.publish_domain(UiDomain::Settings);
+
+        let updates = seen.lock().unwrap().clone();
+        assert_eq!(
+            updates,
+            vec![vec![UiDomain::Settings], vec![UiDomain::Settings]]
+        );
     }
 }

@@ -380,7 +380,8 @@ struct Accepted {
 
 #[derive(Clone, Serialize)]
 struct Payload {
-    initial_form: [u8; 32],
+    #[serde(skip)]
+    initial: Snapshot,
     form: Form,
     totp: TotpEdit,
     passkey: PasskeyEdit,
@@ -396,8 +397,14 @@ impl Payload {
         let totp = TotpEdit::Unchanged;
         let passkey = PasskeyEdit::Unchanged;
         let pair_bytes = pair_len(&form, &totp, &passkey)?;
+        let initial = Snapshot {
+            form: Shared::new(form.clone()),
+            totp: Shared::new(totp.clone()),
+            passkey: Shared::new(passkey.clone()),
+            pair_bytes,
+        };
         Ok(Self {
-            initial_form: form.fingerprint(&totp, &passkey)?,
+            initial,
             form,
             totp,
             passkey,
@@ -405,6 +412,12 @@ impl Payload {
             accepted: None,
             pair_bytes,
         })
+    }
+
+    fn is_dirty(&self) -> bool {
+        self.form != *self.initial.form
+            || self.totp != *self.initial.totp
+            || self.passkey != *self.initial.passkey
     }
 
     fn view(&self, binding: &Binding, session: &str, include_last_added: bool) -> View {
@@ -1008,8 +1021,7 @@ impl Store {
         let version = record.binding.version.checked_add(1).ok_or(Error::Limit)?;
         let binding = Binding {
             version,
-            dirty: payload.form.fingerprint(&payload.totp, &payload.passkey)?
-                != payload.initial_form,
+            dirty: payload.is_dirty(),
             ..record.binding.clone()
         };
         loop {

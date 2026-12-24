@@ -196,7 +196,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         api.phase = AccessPhase.locked;
-        await host.notifyChanged();
+        await host.run(changed);
         await tester.pumpAndSettle();
       } else {
         await tester.pumpAndSettle();

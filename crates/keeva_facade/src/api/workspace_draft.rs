@@ -36,32 +36,12 @@ pub enum TemplateFieldKindView {
     PrivateKey,
 }
 
-#[derive(Clone)]
-pub struct DraftFieldView {
-    pub name: String,
-    pub role: FieldRoleView,
-    pub value: String,
-    pub is_protected: bool,
-    pub is_secret: bool,
-    pub fixed_name: bool,
-    pub template_field_kind: Option<TemplateFieldKindView>,
-}
-
 #[derive(Clone, Copy)]
 pub enum DraftStandardFieldView {
     Username,
     Password,
     Url,
     Notes,
-}
-
-#[derive(Clone)]
-pub struct DraftRemovedFieldView {
-    pub name: String,
-    pub role: FieldRoleView,
-    pub fixed_name: bool,
-    pub index: u32,
-    pub template_field_kind: Option<TemplateFieldKindView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,7 +81,6 @@ pub struct DraftView {
     pub template: Option<DraftTemplateView>,
     pub glyph: EntryGlyphKindView,
     pub tone_slot: u8,
-    pub fields: Vec<DraftFieldView>,
     pub ordered_fields: Vec<DraftOrderedFieldView>,
     pub tags: Vec<String>,
     pub has_totp: bool,
@@ -112,7 +91,6 @@ pub struct DraftView {
     pub can_undo: bool,
     pub can_redo: bool,
     pub available_standard_fields: Vec<DraftStandardFieldView>,
-    pub removed_fields: Vec<DraftRemovedFieldView>,
     pub last_added_field: Option<String>,
 }
 
@@ -697,17 +675,18 @@ mod totp_view_tests {
                 && item.template_field_kind == Some(TemplateFieldKindView::Title)
                 && !item.is_secret
         }));
-        assert!(view.fields.iter().any(|f| {
-            f.name == "CardNumber"
-                && f.is_secret
-                && f.template_field_kind == Some(TemplateFieldKindView::CardNumber)
+        assert!(view.ordered_fields.iter().any(|item| {
+            item.name == "CardNumber"
+                && !item.is_removed
+                && item.is_secret
+                && item.template_field_kind == Some(TemplateFieldKindView::CardNumber)
         }));
-        assert_eq!(view.fields[0].role, FieldRoleView::Title);
-        assert_eq!(view.removed_fields[0].role, FieldRoleView::Custom);
-        assert_eq!(
-            view.removed_fields[0].template_field_kind,
-            Some(TemplateFieldKindView::Cardholder)
-        );
+        assert_eq!(view.ordered_fields[0].role, FieldRoleView::Title);
+        assert!(view.ordered_fields.iter().any(|item| {
+            item.is_removed
+                && item.role == FieldRoleView::Custom
+                && item.template_field_kind == Some(TemplateFieldKindView::Cardholder)
+        }));
         assert!(
             view.ordered_fields.last().map(|f| f.role) == Some(FieldRoleView::Notes),
             "Notes must sort last in ordered_fields"
@@ -762,9 +741,9 @@ mod totp_view_tests {
         assert_eq!(unprotected_pw.last_added_field, None);
         assert!(
             unprotected_pw
-                .fields
+                .ordered_fields
                 .iter()
-                .find(|f| f.role == FieldRoleView::Password)
+                .find(|f| f.role == FieldRoleView::Password && !f.is_removed)
                 .is_some_and(|f| !f.is_protected && f.is_secret)
         );
         test_core

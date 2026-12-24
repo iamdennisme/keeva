@@ -135,9 +135,10 @@ class _WriteFixture extends WorkspaceStructureFixture {
     };
     final builtFields = [
       for (final field in ['Title', ...fields, 'Notes'])
-        DraftFieldView(
+        DraftOrderedFieldView(
           name: field,
           role: fieldRoleForName(field),
+          isRemoved: false,
           value: '',
           isProtected: protected.contains(field),
           isSecret: protected.contains(field),
@@ -153,20 +154,7 @@ class _WriteFixture extends WorkspaceStructureFixture {
       template: template,
       glyph: glyph,
       toneSlot: draft.toneSlot,
-      fields: builtFields,
-      orderedFields: [
-        for (final f in builtFields)
-          DraftOrderedFieldView(
-            name: f.name,
-            role: f.role,
-            isRemoved: false,
-            value: f.value,
-            isProtected: f.isProtected,
-            isSecret: f.isSecret,
-            fixedName: f.fixedName,
-            templateFieldKind: f.templateFieldKind,
-          ),
-      ],
+      orderedFields: builtFields,
       tags: const [],
       hasTotp: false,
       supportsTotp: template == DraftTemplateView.login,
@@ -175,7 +163,6 @@ class _WriteFixture extends WorkspaceStructureFixture {
       canUndo: draft.canUndo,
       canRedo: draft.canRedo,
       availableStandardFields: draft.availableStandardFields,
-      removedFields: draft.removedFields,
       lastAddedField: draft.lastAddedField,
     );
   }

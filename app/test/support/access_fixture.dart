@@ -21,21 +21,25 @@ import 'workspace_fixture.dart';
 final unchanged = CommandResultView(
   stateSeq: BigInt.zero,
   changed: false,
+  domains: const [],
   events: const [],
 );
 final changed = CommandResultView(
   stateSeq: BigInt.zero,
   changed: true,
+  domains: const [],
   events: const [],
 );
 
 CommandResultView commandResult({
   bool changed = false,
+  List<UiDomainView> domains = const [],
   List<EventView> events = const [],
   BigInt? stateSeq,
 }) => CommandResultView(
   stateSeq: stateSeq ?? BigInt.zero,
   changed: changed,
+  domains: domains,
   events: events,
 );
 
@@ -74,7 +78,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }) async => unchanged;
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       const DiagnosticStatusView(
         enabled: false,
         hasLogs: false,
@@ -93,7 +97,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   Future<void> crateApiDiagnosticsClearDiagnosticLogs() async {}
 
   @override
-  CommandResultView crateApiDiagnosticsExportDiagnosticLogs() => unchanged;
+  Future<CommandResultView> crateApiDiagnosticsExportDiagnosticLogs() async =>
+      unchanged;
 
   @override
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
@@ -455,9 +460,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   @override
   Future<CommandResultView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
-    accessTimes.add(nowMs);
+    if (nowMs != null) accessTimes.add(nowMs);
     // Record the target and kind only. An assertion failure must not print credentials.
     intents.add(AccessIntent(kind: intent.kind, id: intent.id));
     switch (intent.kind) {
@@ -500,7 +505,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     quick = enabled;
     return changed;
@@ -618,8 +623,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) =>
-      unchanged;
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) => unchanged;
 
   final activeCloseRequests = <String>{};
 
@@ -670,6 +674,31 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     required String session,
     required CredentialChangeView change,
   }) {}
+
+  @override
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
+    required String session,
+    required CredentialChangeView change,
+  }) {
+    try {
+      crateApiWorkspaceSaveWorkspaceValidateCredentials(
+        session: session,
+        change: change,
+      );
+    } on DraftSaveIssueView catch (issue) {
+      final field = switch (issue) {
+        DraftSaveIssueView.credentialConfirmationMismatch =>
+          CredentialErrorFieldView.confirmation,
+        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
+        DraftSaveIssueView.credentialKeyFileFailed =>
+          CredentialErrorFieldView.keyFile,
+        DraftSaveIssueView.currentCredentialRequired =>
+          CredentialErrorFieldView.current,
+        _ => CredentialErrorFieldView.general,
+      };
+      throw CredentialValidationErrorView(issue: issue, field: field);
+    }
+  }
 
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => saveBlock;
@@ -805,10 +834,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  SystemAutofillQueryResultView crateApiAutofillSystemAutofillQuery({
+  Future<SystemAutofillQueryResultView> crateApiAutofillSystemAutofillQuery({
     required SystemAutofillQueryView query,
-    required BigInt nowMs,
-  }) {
+    BigInt? nowMs,
+  }) async {
     systemAutofillQueries.add(query);
     if (onSystemAutofillQuery case final cb?) return cb(query);
     return const SystemAutofillQueryResultView.locked(hasTargetVault: false);

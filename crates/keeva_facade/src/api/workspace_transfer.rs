@@ -316,7 +316,6 @@ pub fn workspace_commit_import(session: String) -> Result<CommandResultView, Tra
     ))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_export_vault(
     session: String,
     format: ExportFormatView,

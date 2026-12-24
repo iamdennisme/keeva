@@ -65,9 +65,9 @@ CommandResultView autofillDismissWebTotpBind({required String bindId}) =>
       bindId: bindId,
     );
 
-SystemAutofillQueryResultView systemAutofillQuery({
+Future<SystemAutofillQueryResultView> systemAutofillQuery({
   required SystemAutofillQueryView query,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiAutofillSystemAutofillQuery(
   query: query,
   nowMs: nowMs,

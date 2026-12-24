@@ -56,7 +56,6 @@ DraftView _draft({String id = 'd1', String? entryId}) => DraftView(
   groupId: 'root',
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
-  fields: const [],
   orderedFields: const [],
   tags: const [],
   hasTotp: false,
@@ -66,7 +65,6 @@ DraftView _draft({String id = 'd1', String? entryId}) => DraftView(
   canUndo: false,
   canRedo: false,
   availableStandardFields: const [],
-  removedFields: const [],
 );
 
 WorkspacePaneSnapshot _snapshot({

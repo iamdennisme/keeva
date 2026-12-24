@@ -190,12 +190,12 @@ class ReaderMediaFixture extends GeneratorFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceMediaWorkspaceExportAttachment({
+  Future<CommandResultView> crateApiWorkspaceMediaWorkspaceExportAttachment({
     required String session,
     required String entryId,
     required String attachmentId,
     String? versionId,
-  }) {
+  }) async {
     if (failExport) throw StateError('synthetic');
     exported.add((
       session: session,

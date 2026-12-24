@@ -263,7 +263,10 @@ void main() {
     await t.pumpAndSettle();
     await scrollTo(t, button);
     await tapWorkspace(t, 'workspace-draft-add-attachment');
-    expect(api.current!.fields.first.value, '合成修改仍保留');
+    expect(
+      api.current!.orderedFields.where((f) => !f.isRemoved).first.value,
+      '合成修改仍保留',
+    );
     expect(api.current!.attachments, isEmpty);
     expect(find.text('没有读取附件的权限'), findsOneWidget);
     expect(t.widget<KButton>(button).onPressed, isNotNull);

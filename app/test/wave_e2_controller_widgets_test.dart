@@ -126,6 +126,7 @@ class _ControllerMockApi implements RustLibApi {
   }) async => CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [
       EventView.save(
         event: SaveEventView.saved(
@@ -158,6 +159,7 @@ class _ControllerMockApi implements RustLibApi {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [
             EventView.save(
               event: SaveEventView.structureSaved(
@@ -179,7 +181,12 @@ class _ControllerMockApi implements RustLibApi {
       nextReloadError = null;
       throw error;
     }
-    return CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: false,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -232,7 +239,14 @@ void main() {
     expect(controller.start, isNotNull);
 
     final browseBefore = api.browseCalls;
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     expect(api.browseCalls, browseBefore);
     expect(historySettingsReloads, 0);
 
@@ -240,7 +254,14 @@ void main() {
     controller.listListenable.addListener(() => listNotifications++);
     api.saveBlock = SaveBlockKindView.externalModification;
     api.canUndo = false;
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     expect(listNotifications, 1);
   });
 
@@ -270,7 +291,6 @@ void main() {
       groupId: 'g-next',
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
-      fields: [],
       orderedFields: [],
       tags: ['added-in-draft'],
       hasTotp: false,
@@ -280,7 +300,6 @@ void main() {
       canUndo: false,
       canRedo: false,
       availableStandardFields: [],
-      removedFields: [],
     );
     await controller.saveDraft(draft, single: true);
     expect(controller.tags, const ['initial', 'added-in-draft']);
@@ -337,7 +356,6 @@ void main() {
         groupId: 'g-next',
         glyph: EntryGlyphKindView.key,
         toneSlot: 0,
-        fields: [],
         orderedFields: [],
         tags: [],
         hasTotp: false,
@@ -347,7 +365,6 @@ void main() {
         canUndo: false,
         canRedo: false,
         availableStandardFields: [],
-        removedFields: [],
       );
       await controller.saveDraft(draft, single: true);
       await t.pumpAndSettle();

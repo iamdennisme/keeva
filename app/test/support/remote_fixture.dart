@@ -120,7 +120,7 @@ class RemoteFixture extends AccessFixture {
   @override
   Future<CommandResultView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     final reply = await super.crateApiAccessSubmitAccessAt(
       intent: intent,
@@ -662,13 +662,13 @@ class RemoteFixture extends AccessFixture {
     required String connectionId,
     required String path,
     String? fileId,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     opens.add((
       connectionId: connectionId,
       path: path,
       fileId: fileId,
-      nowMs: nowMs,
+      nowMs: nowMs ?? BigInt.zero,
     ));
     if (openReply != null) return openReply!();
     recent = [

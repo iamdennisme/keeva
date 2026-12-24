@@ -18,7 +18,7 @@ import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
 part 'workspace_save.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 该保存错误是否提供「重试保存」。判定只在 Rust，UI 不按枚举自行推断。
 bool draftSaveIssueRetryable({required DraftSaveIssueView issue}) => RustLib
@@ -128,6 +128,15 @@ void workspaceValidateCredentials({
   change: change,
 );
 
+void workspaceValidateCredentialsDetail({
+  required String session,
+  required CredentialChangeView change,
+}) => RustLib.instance.api
+    .crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail(
+      session: session,
+      change: change,
+    );
+
 Future<CredentialSaveRequestView> workspaceChangeCredentials({
   required String session,
   required CredentialChangeView change,
@@ -213,6 +222,8 @@ class CredentialChangeView {
           pickedReference == other.pickedReference;
 }
 
+enum CredentialErrorFieldView { current, new_, confirmation, keyFile, general }
+
 enum CredentialKeyFileChangeView { keep, remove, replace }
 
 class CredentialKeyFileSelectionView {
@@ -255,6 +266,27 @@ class CredentialSaveRequestView {
           runtimeType == other.runtimeType &&
           reference == other.reference &&
           result == other.result;
+}
+
+class CredentialValidationErrorView implements FrbException {
+  final DraftSaveIssueView issue;
+  final CredentialErrorFieldView field;
+
+  const CredentialValidationErrorView({
+    required this.issue,
+    required this.field,
+  });
+
+  @override
+  int get hashCode => issue.hashCode ^ field.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CredentialValidationErrorView &&
+          runtimeType == other.runtimeType &&
+          issue == other.issue &&
+          field == other.field;
 }
 
 enum DraftSaveIssueView {

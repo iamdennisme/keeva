@@ -405,6 +405,7 @@ pub struct WebPasskeyCreateView {
     pub rp_id: String,
     pub rp_name: String,
     pub origin_label: String,
+    pub origin_verified_by_browser: bool,
     pub username: String,
     pub user_display_name: Option<String>,
     pub prefill_title: String,
@@ -436,6 +437,7 @@ impl From<keeva_core::WebPasskeyCreateView> for WebPasskeyCreateView {
             rp_id: view.rp_id,
             rp_name: view.rp_name,
             origin_label: view.origin_label,
+            origin_verified_by_browser: true,
             username: view.username,
             user_display_name: view.user_display_name,
             prefill_title: view.prefill_title,
@@ -464,33 +466,33 @@ pub fn autofill_cancel_web_passkey_create(session_id: String) -> CommandResultVi
     dispatch_reply(core().cancel_web_passkey_create(&session_id))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_query_assert(
     request: PasskeyRequestContextView,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> PasskeyAssertQueryResultView {
     let Ok(context) = PasskeyRequestContext::try_from(request) else {
         return PasskeyAssertQueryResultView::Error {
             error: PasskeySessionErrorView::InvalidRequest,
         };
     };
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     core().passkey_query_assert(&context, now_ms).into()
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_prepare_create(
     request: PasskeyRequestContextView,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<PasskeyCreatePreviewView, PasskeySessionErrorView> {
     let context = PasskeyRequestContext::try_from(request)?;
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     Ok(core().passkey_prepare_create(&context, now_ms)?.into())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn passkey_confirm_create(
     confirm: PasskeyCreateConfirmInput,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> Result<CommandResultView, PasskeySessionErrorView> {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     Ok(dispatch_reply(
         core().passkey_confirm_create(&confirm.into(), now_ms)?,
     ))
@@ -635,13 +637,13 @@ mod tests {
             assert!(!debug.contains(secret));
         }
         assert_eq!(
-            passkey_query_assert(bad.clone(), 1_000),
+            passkey_query_assert(bad.clone(), Some(1_000)),
             PasskeyAssertQueryResultView::Error {
                 error: PasskeySessionErrorView::InvalidRequest,
             }
         );
         assert_eq!(
-            passkey_prepare_create(bad, 1_000),
+            passkey_prepare_create(bad, Some(1_000)),
             Err(PasskeySessionErrorView::InvalidRequest)
         );
     }

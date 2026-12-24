@@ -86,7 +86,12 @@ class _DraftMockApi extends Fake implements RustLibApi {
     required String session,
   }) {
     totpCancelCount++;
-    return CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: false,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -126,7 +131,6 @@ DraftView _draftShell({
   DraftTemplateView? template = DraftTemplateView.login,
   bool hasTotp = false,
   bool supportsTotp = false,
-  List<DraftFieldView> fields = const [],
   List<DraftOrderedFieldView> orderedFields = const [],
   List<DraftStandardFieldView> availableStandardFields = const [],
   String? lastAddedField,
@@ -137,7 +141,6 @@ DraftView _draftShell({
   template: template,
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
-  fields: fields,
   orderedFields: orderedFields,
   tags: const [],
   hasTotp: hasTotp,
@@ -147,7 +150,6 @@ DraftView _draftShell({
   canUndo: false,
   canRedo: false,
   availableStandardFields: availableStandardFields,
-  removedFields: const [],
   lastAddedField: lastAddedField,
 );
 
@@ -650,20 +652,19 @@ void main() {
   });
 
   group('Structural migrations: DraftEditorController', () {
-    test('titleField fallback preserves isSecret and templateFieldKind; submitCustomField & addStandardField read lastAddedField', () {
+    test('titleField preserves isSecret and templateFieldKind; submitCustomField & addStandardField read lastAddedField', () {
       final initial = _draftShell(
-        fields: const [
-          DraftFieldView(
+        orderedFields: const [
+          DraftOrderedFieldView(
             name: 'Title',
             role: FieldRoleView.title,
+            isRemoved: false,
             value: 'Secret Title',
             isProtected: false,
             isSecret: true,
             fixedName: true,
             templateFieldKind: TemplateFieldKindView.title,
           ),
-        ],
-        orderedFields: const [
           DraftOrderedFieldView(
             name: 'PreExisting',
             role: FieldRoleView.custom,
@@ -911,26 +912,6 @@ void main() {
               template: DraftTemplateView.login,
               glyph: EntryGlyphKindView.key,
               toneSlot: 0,
-              fields: [
-                DraftFieldView(
-                  name: 'Title',
-                  role: FieldRoleView.title,
-                  value: title,
-                  isProtected: false,
-                  isSecret: false,
-                  fixedName: true,
-                  templateFieldKind: TemplateFieldKindView.title,
-                ),
-                const DraftFieldView(
-                  name: 'UserName',
-                  role: FieldRoleView.username,
-                  value: 'user',
-                  isProtected: false,
-                  isSecret: false,
-                  fixedName: true,
-                  templateFieldKind: TemplateFieldKindView.username,
-                ),
-              ],
               orderedFields: [
                 DraftOrderedFieldView(
                   name: 'Title',
@@ -961,7 +942,6 @@ void main() {
               canUndo: false,
               canRedo: false,
               availableStandardFields: const [],
-              removedFields: const [],
             );
 
         final currentDraft = ValueNotifier<DraftView>(
@@ -1151,17 +1131,6 @@ void main() {
         final draft = _draftShell(
           draftId: 'draft-totp-key',
           supportsTotp: true,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1276,26 +1245,6 @@ void main() {
           template: DraftTemplateView.login,
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-            DraftFieldView(
-              name: 'UserName',
-              role: FieldRoleView.username,
-              value: 'user',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.username,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1326,7 +1275,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: const [],
-          removedFields: const [],
         );
 
         final currentDraft = ValueNotifier<DraftView>(
@@ -1363,6 +1311,7 @@ void main() {
         api.nextAttachmentReply = CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: const [
             EventView.attachmentPicker(
               status: DraftAttachmentStatusView.readFailed(
@@ -1555,17 +1504,6 @@ void main() {
           template: DraftTemplateView.login,
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
-          fields: const [
-            DraftFieldView(
-              name: 'Title',
-              role: FieldRoleView.title,
-              value: 'Entry',
-              isProtected: false,
-              isSecret: false,
-              fixedName: true,
-              templateFieldKind: TemplateFieldKindView.title,
-            ),
-          ],
           orderedFields: const [
             DraftOrderedFieldView(
               name: 'Title',
@@ -1586,7 +1524,6 @@ void main() {
           canUndo: false,
           canRedo: false,
           availableStandardFields: const [],
-          removedFields: const [],
         );
 
         await t.pumpWidget(

@@ -232,7 +232,7 @@ fn submit(kind: AccessIntentKind, id: Option<&str>, secret: Option<&str>) {
             id: id.map(Into::into),
             secret: secret.map(Into::into),
         },
-        0,
+        Some(0),
     )
     .unwrap();
 }
@@ -417,7 +417,8 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         .unwrap_or_else(|err| panic!("begin_draft failed: {:?}", err.kind));
     assert!(draft.supports_totp);
     assert!(draft.entry_id.is_none());
-    assert!(draft.fields.iter().any(|field| field.is_secret
+    assert!(draft.ordered_fields.iter().any(|field| !field.is_removed
+        && field.is_secret
         && field.template_field_kind == Some(TemplateFieldKindView::Password)));
     workspace_discard_draft(workspace.session, draft.revision)
         .unwrap_or_else(|err| panic!("discard_draft failed: {:?}", err.kind));

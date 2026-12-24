@@ -99,6 +99,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: issue == null
@@ -223,6 +224,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.structureSaved(
@@ -268,6 +270,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.structureSaved(
@@ -314,6 +317,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.historyDeleted(

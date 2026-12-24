@@ -147,6 +147,7 @@ void main() {
         api.nextCopyReply = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [],
         );
         await t.tap(find.byKey(const Key('generator-copy')));
@@ -187,6 +188,7 @@ void main() {
         api.nextCopyReply = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: const [],
         );
         await t.tap(find.byKey(const Key('generator-copy')));

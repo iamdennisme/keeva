@@ -152,14 +152,14 @@ Existing test suites are incomplete for the refactored boundaries. Each wave mus
 
 ### W3-2: Async FRB endpoints, domain-scoped projections, and Flutter state-machine sinking
 
-- [ ] Depends on: W3-1.
-- [ ] Files: `crates/keeva_facade/src/api/*`, `crates/keeva_facade/src/runtime/ui_hub.rs`, `crates/keeva_facade/src/frb_generated.rs`, `app/lib/src/rust/**`, `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{autofill_picker,remote_sources_controller,workspace_library_credentials,workspace_view_panes,draft_editor_controller,workspace_draft_fields,web_passkey_create,app_settings_coordinator}.dart`.
-- [ ] Change: Move heavy endpoints off `#[frb(sync)]` (regenerate FRB via `make frb`). Replace untyped `EffectHost.changes` and manual `notifyChanged()` with domain-scoped projection streams (`Access`, `Workspace`, `Settings`, `Autofill`, `Diagnostics`). Remove doubled `DraftView` field lists and per-keystroke full-form JSON/SHA-256 hashing. Move `main.dart._sync()` side effects, `autofill_picker` two-phase passkey commit, `remote_sources_controller`, `close_flow`, credential error attribution, read-only favorite policy, `originVerifiedByBrowser`, and `nowMs` clock into Rust.
-- [ ] Visible result: Flutter holds only presentation, navigation, and unsubmitted text buffers.
-- [ ] Verification:
-  - [ ] Unit: Rust flow tests for settings side effects, passkey commit, credential field errors, and read-only favorites; updated Dart widget tests.
-  - [ ] Live/gate: `make check && make test`.
-  - [ ] Perf (P4): Synthetic 100 KiB notes + 64 fields keystroke latency and SSE byte volume before vs after.
+- [x] Depends on: W3-1.
+- [x] Files: `crates/keeva_facade/src/api/*`, `crates/keeva_facade/src/runtime/{ui_hub,mod}.rs`, `crates/keeva_facade/src/frb_generated.rs`, `app/lib/src/rust/**`, `app/lib/main.dart`, `app/lib/host/*`, `app/lib/pages/{autofill_picker,remote_sources_controller,workspace_library_credentials,workspace_view_panes,draft_editor_controller,workspace_draft_fields,web_passkey_create,app_settings_coordinator}.dart`.
+- [x] Change: Moved 8 real I/O/lookup/crypto/export FRB endpoints off `#[frb(sync)]` while keeping pure in-memory `BrowseIndex`/slice reads sync (Option A, regenerated FRB via `make frb`). Replaced untyped `EffectHost.changes` and manual `notifyChanged()` with 5 domain-scoped projection streams (`Access`, `Workspace`, `Settings`, `Autofill`, `Diagnostics`). Slimmed `DraftView` to single canonical `ordered_fields` and replaced per-keystroke full-form JSON/SHA-256 hashing with `#[serde(skip)] initial: Snapshot`. Moved `main.dart._sync()` side effects, `autofill_picker` two-phase passkey commit, `remote_sources_controller`, `close_flow`, CJK UTF-8 credential error field attribution, read-only favorite policy, `originVerifiedByBrowser`, and `nowMs` clock into Rust.
+- [x] Visible result: Flutter holds only presentation, navigation, and unsubmitted text buffers.
+- [x] Verification:
+  - [x] Unit: Rust flow tests for settings side effects & domain isolation (`settings_side_effects_emit_only_settings_domain_and_reschedule_wake`, `domain_scoped_publish_emits_only_target_domain`), CJK UTF-8 credential error attribution, read-only TOTP favorite, domain stream isolation in `effect_host_test.dart`, and updated Dart widget/shot/integration tests.
+  - [x] Live/gate: `make check && make test` (104 Python, 989 Rust, 1,271 Flutter, 0 analyze issues).
+  - [x] Perf (P4): `--release` 200 sequential single-char edits on 100 KiB notes + 64 custom fields + 20 attachments draft: `avg = 0.180 ms`, `p95 = 0.207 ms`; serialized `DraftView` field payload `212,384 B -> 106,192 B` (-50%).
 
 ### W3-3: Flutter UI bugs, structural perf fixes, and full visual/live verification
 

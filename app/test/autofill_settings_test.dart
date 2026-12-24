@@ -105,7 +105,7 @@ void main() {
         isNull,
       );
       api.view = _view(enabled: true, listening: true);
-      await host.notifyChanged();
+      await host.run(changed);
       await t.pumpAndSettle();
       api.replyView = _view(issue: AutofillIssueView.connection);
       await tapSettings(t, 'autofill-enabled');
@@ -149,7 +149,7 @@ void main() {
       final host = await open(t);
       expect(find.text('暂无已授权扩展'), findsOneWidget);
       api.view = _view(enabled: true, listening: true, clients: [first, other]);
-      await host.notifyChanged();
+      await host.run(changed);
       await t.pumpAndSettle();
       await tapSettings(t, 'autofill-revoke-$first');
       await choose(t, '取消');

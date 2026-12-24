@@ -58,7 +58,7 @@ Future<CommandResultView> workspaceCommitImport({required String session}) =>
       session: session,
     );
 
-CommandResultView workspaceExportVault({
+Future<CommandResultView> workspaceExportVault({
   required String session,
   required ExportFormatView format,
   String? currentPassword,

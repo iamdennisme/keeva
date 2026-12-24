@@ -19,10 +19,30 @@ pub(crate) enum UiLaunchIntent {
     OpenSettings,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum UiDomain {
+    Access,
+    Workspace,
+    Settings,
+    Autofill,
+    Diagnostics,
+}
+
+impl UiDomain {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Access,
+        Self::Workspace,
+        Self::Settings,
+        Self::Autofill,
+        Self::Diagnostics,
+    ];
+}
+
 #[derive(Clone)]
 pub(crate) struct UiUpdate {
     pub(crate) state_seq: u64,
     pub(crate) changed: bool,
+    pub(crate) domains: Vec<UiDomain>,
     pub(crate) events: Vec<EventView>,
     pub(crate) intent: Option<UiLaunchIntent>,
 }
@@ -127,6 +147,7 @@ impl UiSubscriptionHub {
             let update = UiUpdate {
                 state_seq: seq,
                 changed: false,
+                domains: Vec::new(),
                 events: Vec::new(),
                 intent: Some(intent),
             };
@@ -141,8 +162,27 @@ impl UiSubscriptionHub {
         }
     }
 
+    pub(crate) fn publish_domain(&self, domain: UiDomain) -> u64 {
+        self.publish_with_domains(true, vec![domain], Vec::new())
+    }
+
+    #[cfg(test)]
     pub(crate) fn publish(&self, changed: bool, events: Vec<EventView>) -> u64 {
-        if !changed && events.is_empty() {
+        let domains = if changed {
+            UiDomain::ALL.to_vec()
+        } else {
+            Vec::new()
+        };
+        self.publish_with_domains(changed, domains, events)
+    }
+
+    pub(crate) fn publish_with_domains(
+        &self,
+        changed: bool,
+        domains: Vec<UiDomain>,
+        events: Vec<EventView>,
+    ) -> u64 {
+        if !changed && domains.is_empty() && events.is_empty() {
             return self.current_seq();
         }
         let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
@@ -161,6 +201,7 @@ impl UiSubscriptionHub {
             let update = UiUpdate {
                 state_seq: seq,
                 changed,
+                domains,
                 events,
                 intent: None,
             };
@@ -225,5 +266,31 @@ mod tests {
         assert!(!b3.is_reattach);
         hub.publish(true, vec![]);
         hub.detach("settings");
+    }
+
+    #[test]
+    fn domain_scoped_publish_emits_only_target_domain() {
+        let hub = UiSubscriptionHub::new();
+        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen_ref = Arc::clone(&seen);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |u| {
+                seen_ref.lock().unwrap().push(u.domains);
+                true
+            }),
+        );
+        hub.publish_domain(UiDomain::Settings);
+        hub.publish_domain(UiDomain::Diagnostics);
+        hub.publish_domain(UiDomain::Workspace);
+        let recorded = seen.lock().unwrap().clone();
+        assert_eq!(
+            recorded,
+            vec![
+                vec![UiDomain::Settings],
+                vec![UiDomain::Diagnostics],
+                vec![UiDomain::Workspace],
+            ]
+        );
     }
 }

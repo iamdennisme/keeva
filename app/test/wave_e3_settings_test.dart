@@ -103,7 +103,8 @@ class _SettingsPageApi extends Fake implements RustLibApi {
       _projection(canToggleQuickUnlock: canToggleQuickUnlock);
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() => status;
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
+      status;
 
   @override
   AutofillView crateApiAutofillAutofillView() => const AutofillView(
@@ -143,11 +144,16 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   Future<CommandResultView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) =>
       onSetQuickUnlock?.call(id, enabled) ??
       Future.value(
-        CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: false,
+          domains: const [],
+          events: [],
+        ),
       );
 
   @override
@@ -268,6 +274,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -298,11 +305,48 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   }
 
   @override
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
+    required String session,
+    required CredentialChangeView change,
+  }) {
+    if (change.newPassword != change.confirmation) {
+      throw const CredentialValidationErrorView(
+        issue: DraftSaveIssueView.credentialConfirmationMismatch,
+        field: CredentialErrorFieldView.confirmation,
+      );
+    }
+    if (change.newPassword.isEmpty &&
+        change.keyFile == CredentialKeyFileChangeView.keep) {
+      throw const CredentialValidationErrorView(
+        issue: DraftSaveIssueView.emptyCredential,
+        field: CredentialErrorFieldView.new_,
+      );
+    }
+    if (change.keyFile == CredentialKeyFileChangeView.replace &&
+        change.pickedReference == null) {
+      throw const CredentialValidationErrorView(
+        issue: DraftSaveIssueView.credentialKeyFileFailed,
+        field: CredentialErrorFieldView.keyFile,
+      );
+    }
+    if (change.currentPassword.isEmpty) {
+      throw const CredentialValidationErrorView(
+        issue: DraftSaveIssueView.currentCredentialRequired,
+        field: CredentialErrorFieldView.current,
+      );
+    }
+  }
+
+  @override
   Future<CommandResultView>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
-  }) async =>
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+  }) async => CommandResultView(
+    stateSeq: BigInt.zero,
+    changed: false,
+    domains: const [],
+    events: [],
+  );
 
   @override
   CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
@@ -310,12 +354,22 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required BigInt reference,
   }) {
     clearedKeyFiles.add((session, reference));
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({required BigInt nowMs}) =>
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) =>
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   bool crateApiCloseCloseRequestActive({required String requestId}) => true;
@@ -328,6 +382,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -340,6 +395,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -367,6 +423,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
           result: CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [],
           ),
         )
@@ -1786,6 +1843,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.cancelled,
@@ -1799,6 +1857,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.busy,
@@ -1812,6 +1871,7 @@ void main() {
           pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.invalidated,

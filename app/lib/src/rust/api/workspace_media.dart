@@ -83,7 +83,7 @@ Future<WorkspaceAttachmentPreviewView?> workspaceAttachmentPreview({
   attachmentId: attachmentId,
 );
 
-CommandResultView workspaceExportAttachment({
+Future<CommandResultView> workspaceExportAttachment({
   required String session,
   required String entryId,
   String? versionId,

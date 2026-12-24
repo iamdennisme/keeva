@@ -161,10 +161,7 @@ Widget _buildStageContent({
     favorite: controller.selectionFavorite,
     hideRevealed: controller.hasPanel,
     onMedia: controller.openReaderMedia,
-    onFavorite:
-        controller.scope.kind == ScopeKindView.totp && !controller.canWrite
-        ? null
-        : () => unawaited(controller.favorite(selected)),
+    onFavorite: () => unawaited(controller.favorite(selected)),
     onBack: single
         ? () => controller.back(
             isDrawerOpen: scaffoldKey.currentState?.isDrawerOpen ?? false,

@@ -39,7 +39,7 @@ class WorkspaceMutationCoordinator {
   void attachHostListeners() {
     _store.searchFocus.addListener(_onSearchFocusChanged);
     _webTotpSavedUpdates = _store.host.events.listen(_onHostEvent);
-    _saveBlockUpdates = _store.host.changes.listen(_onHostChanged);
+    _saveBlockUpdates = _store.host.workspaceChanges.listen(_onHostChanged);
   }
 
   void _onHostChanged(void _) {
@@ -226,9 +226,9 @@ class WorkspaceMutationCoordinator {
 
   void openDraftFromTotp(DraftView draft) {
     panels.closeTotpSetup();
-    final titleEmpty = draft.fields
-        .where((field) => field.role == FieldRoleView.title)
-        .every((field) => field.value.trim().isEmpty);
+    final titleEmpty = draft.orderedFields
+        .where((field) => !field.isRemoved && field.role == FieldRoleView.title)
+        .every((field) => (field.value ?? '').trim().isEmpty);
     _store.draft = draft;
     _store.autofocusDraftTitle = titleEmpty;
     _store.onNotify();

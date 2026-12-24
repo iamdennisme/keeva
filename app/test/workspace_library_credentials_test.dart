@@ -81,6 +81,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
   bool retryBusy = false;
   String currentSession = 'fixture-session';
   final releasedSessions = <String>[];
+  CredentialValidationErrorView? Function(CredentialChangeView)? validateDetail;
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) {
@@ -118,6 +119,35 @@ class _CredentialsRetryFixture extends CredentialsFixture {
     retryBusy = false;
     currentSession = 'fixture-session';
     releasedSessions.clear();
+    validateDetail = null;
+  }
+
+  @override
+  void crateApiWorkspaceSaveWorkspaceValidateCredentialsDetail({
+    required String session,
+    required CredentialChangeView change,
+  }) {
+    if (validateDetail?.call(change) case final error?) {
+      throw error;
+    }
+    try {
+      crateApiWorkspaceSaveWorkspaceValidateCredentials(
+        session: session,
+        change: change,
+      );
+    } on DraftSaveIssueView catch (issue) {
+      final field = switch (issue) {
+        DraftSaveIssueView.credentialConfirmationMismatch =>
+          CredentialErrorFieldView.confirmation,
+        DraftSaveIssueView.emptyCredential => CredentialErrorFieldView.new_,
+        DraftSaveIssueView.credentialKeyFileFailed =>
+          CredentialErrorFieldView.keyFile,
+        DraftSaveIssueView.currentCredentialRequired =>
+          CredentialErrorFieldView.current,
+        _ => CredentialErrorFieldView.general,
+      };
+      throw CredentialValidationErrorView(issue: issue, field: field);
+    }
   }
 
   @override
@@ -156,7 +186,14 @@ void main() {
       keyFileName: name,
       canRevealInFileManager: false,
     );
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     final abbreviated = find.textContaining(RegExp(r'^.*….*\.keyx$'));
     expect(abbreviated, findsOneWidget);
@@ -503,7 +540,14 @@ void main() {
     final host = await _openCredentials(t, api);
     await _fill(t);
     api.pendingCredentialsReadback = BigInt.from(453);
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(settingsKey('library-current-password'), findsNothing);
     expect(
@@ -511,7 +555,14 @@ void main() {
       isNotNull,
     );
     api.pendingCredentialsReadback = null;
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     for (final name in ['current', 'new', 'confirm']) {
       expect(_password(t, name).controller.text.isEmpty, isTrue);
@@ -560,7 +611,14 @@ void main() {
     await tapSettings(t, 'library-credentials-save');
     expect(find.byType(KConfirmation), findsOneWidget);
     api.currentSession = 'another-synthetic-session';
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.released, [reference]);
     expect(api.releasedSessions, ['fixture-session']);
@@ -595,7 +653,14 @@ void main() {
     await t.pump();
     expect(api.submissions, hasLength(1));
     api.currentSession = 'another-synthetic-session';
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.released, isEmpty);
     barrier.complete();
@@ -629,5 +694,37 @@ void main() {
     );
     expect(api.submissions, isEmpty);
     expect(api.generationRequests, isZero);
+  });
+
+  testWidgets('凭据超长校验按 Rust 返回的字段归属当前主密码框', (t) async {
+    const cjkCurrent = '合成密';
+    const longerAsciiNew = 'synthetic-ascii-password-much-longer';
+    expect(longerAsciiNew.length, greaterThan(cjkCurrent.length));
+    api.validateDetail = (change) {
+      if (change.currentPassword == cjkCurrent) {
+        return const CredentialValidationErrorView(
+          issue: DraftSaveIssueView.credentialTooLong,
+          field: CredentialErrorFieldView.current,
+        );
+      }
+      return null;
+    };
+    await _openCredentials(t, api);
+    await _typePassword(t, 'current', cjkCurrent);
+    await _typePassword(t, 'new', longerAsciiNew);
+    await _typePassword(t, 'confirm', longerAsciiNew);
+    final issue = find.text('主密码超出长度限制，请缩短后重试');
+    expect(issue, findsOneWidget);
+    expect(_password(t, 'current').error, isTrue);
+    expect(_password(t, 'new').error, isFalse);
+    expect(_password(t, 'confirm').error, isFalse);
+    expect(
+      t.getTopLeft(issue).dy,
+      lessThan(t.getTopLeft(settingsKey('library-new-password')).dy),
+    );
+    expect(
+      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
+      isNull,
+    );
   });
 }

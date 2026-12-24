@@ -21,7 +21,7 @@ part 'diagnostics.freezed.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
-DiagnosticStatusView diagnosticStatus() =>
+Future<DiagnosticStatusView> diagnosticStatus() =>
     RustLib.instance.api.crateApiDiagnosticsDiagnosticStatus();
 
 Future<bool> setDiagnosticLoggingEnabled({required bool enabled}) => RustLib
@@ -29,7 +29,7 @@ Future<bool> setDiagnosticLoggingEnabled({required bool enabled}) => RustLib
     .api
     .crateApiDiagnosticsSetDiagnosticLoggingEnabled(enabled: enabled);
 
-CommandResultView exportDiagnosticLogs() =>
+Future<CommandResultView> exportDiagnosticLogs() =>
     RustLib.instance.api.crateApiDiagnosticsExportDiagnosticLogs();
 
 Future<void> clearDiagnosticLogs() =>

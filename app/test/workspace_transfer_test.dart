@@ -243,6 +243,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: const [EventView.importChanged()],
           );
         };
@@ -294,6 +295,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -307,7 +309,7 @@ void main() {
         var refreshed = 0;
         var changedNotifications = 0;
         final host = await mountTransfer(tester, onRefresh: () => refreshed++);
-        host.changes.listen((_) => changedNotifications++);
+        host.workspaceChanges.listen((_) => changedNotifications++);
 
         await tester.tap(keyed('transfer-import-pick'));
         await tester.pumpAndSettle();
@@ -343,6 +345,7 @@ void main() {
           CommandResultView(
             stateSeq: BigInt.zero,
             changed: true,
+            domains: const [UiDomainView.workspace],
             events: [
               EventView.save(
                 event: SaveEventView.importSaved(
@@ -410,6 +413,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -425,6 +429,7 @@ void main() {
             return CommandResultView(
               stateSeq: BigInt.zero,
               changed: false,
+              domains: const [],
               events: [EventView.importChanged()],
             );
           }
@@ -443,6 +448,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.importChanged()],
           );
         };
@@ -513,6 +519,7 @@ void main() {
         api.onExportVault = (_, _, _) => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [
             EventView.vaultExportFailed(
               error: TransferFailureView.file(FileErrorView.outcomeUncertain),
@@ -609,6 +616,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [EventView.vaultExported(format: ExportFormatView.csv)],
           );
         };
@@ -740,6 +748,7 @@ void main() {
         api.onCommitImport = (_) => CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [
             EventView.save(
               event: SaveEventView.failed(
@@ -980,6 +989,7 @@ void main() {
           return CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: const [EventView.importChanged()],
           );
         };
@@ -1002,7 +1012,14 @@ void main() {
         await tester
             .widget<AppSettingsPage>(find.byType(AppSettingsPage))
             .host
-            .notifyChanged();
+            .run(
+              CommandResultView(
+                stateSeq: BigInt.zero,
+                changed: true,
+                domains: const [],
+                events: const [],
+              ),
+            );
         await tester.pumpAndSettle();
         expect(state.canRequestClose, isTrue);
       },

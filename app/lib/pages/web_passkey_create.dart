@@ -127,7 +127,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     super.initState();
     _view = widget.initial;
     WidgetsBinding.instance.addObserver(this);
-    _updates = widget.host.changes.listen((_) {
+    _updates = widget.host.autofillChanges.listen((_) {
       if (mounted && !_closed && !_busy) _reload();
     });
   }
@@ -231,7 +231,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     rpId: _view.rpId,
     rpName: _view.rpName,
     originLabel: _view.originLabel,
-    originVerifiedByBrowser: true,
+    originVerifiedByBrowser: _view.originVerifiedByBrowser,
     username: _view.username,
     userDisplayName: _view.userDisplayName,
     prefillTitle: _view.prefillTitle,

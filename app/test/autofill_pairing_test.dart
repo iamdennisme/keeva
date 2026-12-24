@@ -87,7 +87,7 @@ void main() {
     expect(mainRoute.isCurrent, isTrue);
 
     api.pending = const AutofillPairingView(id: 'hidden-request');
-    await host.notifyChanged();
+    await host.run(changed);
     await t.idle();
     expect(mainRoute.isCurrent, isFalse);
     expect(api.decisions, isEmpty);
@@ -105,12 +105,12 @@ void main() {
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
     expect(find.byType(KConfirmation), findsOneWidget);
     api.pending = null;
-    await host.notifyChanged();
+    await host.run(changed);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
     expect(api.decisions, isEmpty);
     api.pending = const AutofillPairingView(id: 'synthetic-request-b');
-    await host.notifyChanged();
+    await host.run(changed);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsOneWidget);
     await t.tap(find.text('允许'));
@@ -123,7 +123,7 @@ void main() {
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
     final oldDialog = t.element(find.byType(KConfirmation));
     api.pending = const AutofillPairingView(id: 'replacement');
-    await host.notifyChanged();
+    await host.run(changed);
     await t.pumpAndSettle();
     expect(oldDialog.mounted, isFalse);
     expect(find.byType(KConfirmation), findsOneWidget);
@@ -152,7 +152,7 @@ void main() {
     );
     await t.pumpAndSettle();
     api.pending = const AutofillPairingView(id: 'deferred');
-    await host.notifyChanged();
+    await host.run(changed);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
     await t.tap(find.text('完成原任务'));
@@ -173,7 +173,7 @@ void main() {
     expect(workspaceKey('generator-close'), findsOneWidget);
 
     api.pending = const AutofillPairingView(id: 'after-generator');
-    await host.notifyChanged();
+    await host.run(changed);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
 

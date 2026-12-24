@@ -674,6 +674,7 @@ class _StructureTaskMockApi extends Fake implements RustLibApi {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [
             EventView.save(
               event: SaveEventView.structureSaved(

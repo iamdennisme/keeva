@@ -105,7 +105,7 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     if (_pending) {
       _countdown.update(_view.validUntilMs?.toInt(), notify: false);
     }
-    _updates = widget.host.changes.listen((_) {
+    _updates = widget.host.autofillChanges.listen((_) {
       if (!mounted || _closed || _busy) return;
       _reload();
     });

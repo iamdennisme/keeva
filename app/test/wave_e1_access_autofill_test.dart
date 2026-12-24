@@ -1441,6 +1441,7 @@ void main() {
                     return CommandResultView(
                       stateSeq: BigInt.zero,
                       changed: false,
+                      domains: const [],
                       events: [],
                     );
                   },

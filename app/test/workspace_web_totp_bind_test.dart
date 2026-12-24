@@ -280,6 +280,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: const [UiDomainView.workspace],
       events: [
         EventView.save(
           event: SaveEventView.saved(
@@ -325,6 +326,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: const [UiDomainView.workspace],
         events: [
           EventView.save(
             event: SaveEventView.webTotpSaved(
@@ -370,7 +372,12 @@ void main() {
     );
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await host.run(
-      CommandResultView(stateSeq: BigInt.zero, changed: true, events: []),
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: [],
+      ),
     );
     await t.pumpAndSettle();
     expect(find.text('已保存并填入验证码'), findsOneWidget);
@@ -475,6 +482,7 @@ void main() {
     api.webTotpConfirm = (_) => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.conflict),
@@ -570,7 +578,14 @@ void main() {
     expect(workspaceKey('generator-close'), findsOneWidget);
 
     api.webTotpBind = bind();
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-web-totp-bind'), findsNothing);
     final readsBeforeUnrelatedBuilds = api.bindReads;

@@ -101,7 +101,9 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
       groupId: groupId,
     );
     if (!withCustomFields) return draft;
-    final standard = draft.fields.where((field) => field.fixedName).toList();
+    final standard = draft.orderedFields
+        .where((field) => !field.isRemoved && field.fixedName)
+        .toList();
     return current = draftProjection(
       draft,
       fields: [
@@ -688,6 +690,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [
           EventView.save(
             event: SaveEventView.saved(
@@ -794,14 +797,20 @@ void main() {
     api.projectUpdate = (_, reply, change) => switch (change.kind) {
       DraftChangeKindView.undo => draftProjection(
         reply,
-        fields: [draftField('Title', 'Atlas 工作空间'), ...reply.fields.skip(1)],
+        fields: [
+          draftField('Title', 'Atlas 工作空间'),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(1),
+        ],
         canUndo: false,
         canRedo: true,
         dirty: false,
       ),
       DraftChangeKindView.redo => draftProjection(
         reply,
-        fields: [draftField('Title', '接受的草稿标题'), ...reply.fields.skip(1)],
+        fields: [
+          draftField('Title', '接受的草稿标题'),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(1),
+        ],
       ),
       _ => reply,
     };
@@ -999,9 +1008,9 @@ void main() {
       DraftChangeKindView.restoreField => draftProjection(
         reply,
         fields: [
-          ...reply.fields.take(4),
+          ...reply.orderedFields.where((f) => !f.isRemoved).take(4),
           restoredNotes,
-          ...reply.fields.skip(4),
+          ...reply.orderedFields.where((f) => !f.isRemoved).skip(4),
         ],
         available: const [],
         removed: const [],
@@ -1152,7 +1161,10 @@ void main() {
     await t.enterText(finder, '未接受');
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(finder).controller.text, '未接受');
-    expect(api.current!.fields.first.value, '组合');
+    expect(
+      api.current!.orderedFields.where((f) => !f.isRemoved).first.value,
+      '组合',
+    );
     expect(shell.canRequestClose, isTrue);
     expect(shell.hasUnsubmittedInput, isTrue);
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
@@ -1483,7 +1495,12 @@ void main() {
       );
     }
     request.complete(
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []),
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      ),
     );
     await t.pumpAndSettle();
   });
@@ -1517,6 +1534,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [
           EventView.save(
             event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
@@ -1541,6 +1559,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.titleRequired),
@@ -1569,6 +1588,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(
@@ -1607,6 +1627,7 @@ void main() {
     api.saveReply = (_) async => CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(

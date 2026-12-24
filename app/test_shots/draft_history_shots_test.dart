@@ -32,10 +32,13 @@ void main() {
           DraftChangeKindView.removeField => draftProjection(
             reply,
             removed: const [
-              DraftRemovedFieldView(
-                index: 2,
+              DraftOrderedFieldView(
+                removedIndex: 2,
                 name: 'Password',
                 role: FieldRoleView.password,
+                isRemoved: true,
+                isProtected: false,
+                isSecret: true,
                 fixedName: true,
                 templateFieldKind: TemplateFieldKindView.password,
               ),
@@ -48,7 +51,7 @@ void main() {
             canRedo: true,
             fields: [
               draftField('Title', 'Atlas 工作空间'),
-              ...reply.fields.skip(1),
+              ...reply.orderedFields.where((f) => !f.isRemoved).skip(1),
             ],
           ),
           _ => reply,

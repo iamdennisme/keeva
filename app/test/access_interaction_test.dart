@@ -291,6 +291,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: const [],
         events: const [EventView.created()],
       );
     };
@@ -346,6 +347,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: const [],
       ),
     );
@@ -645,6 +647,7 @@ void main() {
       return CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: const [],
         events: const [EventView.created()],
       );
     };
@@ -704,7 +707,14 @@ void main() {
     final initialSyncs = api.appearanceSyncs;
 
     Future<void> notify() async {
-      await appHost.notifyChanged();
+      await appHost.run(
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: true,
+          domains: const [],
+          events: const [],
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -742,13 +752,12 @@ void main() {
       expect(tokens().surfaceMaterial, KSurfaceMaterial.standard);
     }
     expect(api.reschedules, before);
-    // Six palette changes, one material change, and four icon pack changes.
-    expect(api.appearanceSyncs - initialSyncs, 11);
+    expect(api.appearanceSyncs, initialSyncs);
     expect(find.byKey(const Key('quick-unlock')), findsNothing);
 
     api.quick = true;
     await notify();
-    expect(api.appearanceSyncs - initialSyncs, 11);
+    expect(api.appearanceSyncs, initialSyncs);
     expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
     api
       ..paused = true
@@ -921,6 +930,7 @@ void main() {
       CommandResultView(
         stateSeq: BigInt.zero,
         changed: true,
+        domains: const [],
         events: [EventView.locked(reason: LockReasonView.idle)],
       ),
     );
@@ -1330,6 +1340,7 @@ void main() {
         return CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [],
         );
       };
@@ -1346,7 +1357,14 @@ void main() {
       ..phase = AccessPhase.locked
       ..autoQuickUnlockReady = false
       ..fail(AccessIssueKind.quick, quickError: QuickUnlockErrorView.cancelled);
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await tester.pump();
     await tester.pump();
     expect(api.autoQuickUnlockTries.length, 1);
@@ -1495,6 +1513,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: false,
+          domains: const [],
           events: [EventView.locked(reason: LockReasonView.screenLocked)],
         ),
       );
@@ -1522,6 +1541,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [EventView.locked(reason: reason)],
         ),
       );
@@ -1543,6 +1563,7 @@ void main() {
         CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [EventView.locked(reason: reason)],
         ),
       );

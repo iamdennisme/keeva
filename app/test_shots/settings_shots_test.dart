@@ -29,7 +29,7 @@ class _SettingsShotApi extends CredentialsFixture {
   );
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       DiagnosticStatusView(
         enabled: false,
         hasLogs: hasLogs,

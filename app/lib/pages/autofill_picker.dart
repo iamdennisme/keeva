@@ -35,17 +35,17 @@ class AutofillFlowPage extends StatefulWidget {
   final AndroidFillBridge bridge;
   final PendingSystemFillRequest request;
   final BigInt Function()? clock;
-  final PasskeyAssertQueryResultView Function(
+  final FutureOr<PasskeyAssertQueryResultView> Function(
     PasskeyRequestContextView request,
     BigInt nowMs,
   )?
   passkeyQueryAssertFn;
-  final PasskeyCreatePreviewView Function(
+  final FutureOr<PasskeyCreatePreviewView> Function(
     PasskeyRequestContextView request,
     BigInt nowMs,
   )?
   passkeyPrepareCreateFn;
-  final CommandResultView Function(
+  final FutureOr<CommandResultView> Function(
     PasskeyCreateConfirmInput confirm,
     BigInt nowMs,
   )?
@@ -64,7 +64,8 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   final _searchFocus = FocusNode(debugLabel: 'autofill-search');
 
   late AccessView _access;
-  late final StreamSubscription<void> _changes;
+  late final StreamSubscription<void> _accessChanges;
+  late final StreamSubscription<void> _autofillChanges;
   Timer? _searchDebounce;
   String? _targetLabel;
   List<SystemAutofillCandidateView> _candidates = const [];
@@ -93,9 +94,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   bool _isActiveGeneration(int generation) =>
       mounted && generation == _requestGeneration;
 
-  BigInt _nowMs() =>
-      widget.clock?.call() ??
-      BigInt.from(DateTime.now().millisecondsSinceEpoch);
+  BigInt? _nowMs() => widget.clock?.call();
 
   @override
   void initState() {
@@ -106,7 +105,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         widget.request.targetLabel ??
         widget.request.webDomain ??
         widget.request.appId;
-    _changes = widget.host.changes.listen((_) => _onHostChanged());
+    _accessChanges = widget.host.accessChanges.listen((_) => _onHostChanged());
+    _autofillChanges = widget.host.autofillChanges.listen(
+      (_) => _onHostChanged(),
+    );
     if (_access.phase == AccessPhase.unlocked) {
       final generation = _requestGeneration;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -179,7 +181,8 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     WidgetsBinding.instance.removeObserver(this);
     _requestGeneration++;
     _searchDebounce?.cancel();
-    unawaited(_changes.cancel());
+    unawaited(_accessChanges.cancel());
+    unawaited(_autofillChanges.cancel());
     _confirmation.dispose();
     _search.dispose();
     _searchFocus.dispose();
@@ -219,7 +222,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   Future<void> _onUnlocked(int generation) async {
     if (!_isActiveGeneration(generation)) return;
     if (_isPasskeyCreateMode) {
-      _preparePasskeyCreate(generation);
+      await _preparePasskeyCreate(generation);
       return;
     }
     if (_isPasskeyAssertMode) {
@@ -235,7 +238,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         );
         return;
       }
-      _queryPasskeyAssert(generation);
+      await _queryPasskeyAssert(generation);
       return;
     }
     final pendingToken = widget.request.pendingEntryToken;
@@ -246,15 +249,18 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       await _releaseCandidateToken(pendingToken, generation: generation);
       return;
     }
-    _runQuery(generation);
+    await _runQuery(generation);
   }
 
-  void _queryPasskeyAssert(int generation) {
+  Future<void> _queryPasskeyAssert(int generation) async {
     if (!_isActiveGeneration(generation)) return;
-    final queryFn =
-        widget.passkeyQueryAssertFn ??
-        (req, nowMs) => passkeyQueryAssert(request: req, nowMs: nowMs);
-    final result = queryFn(_passkeyContext(), _nowMs());
+    final queryFn = widget.passkeyQueryAssertFn;
+    final result = queryFn != null
+        ? await queryFn(
+            _passkeyContext(),
+            _nowMs() ?? BigInt.from(DateTime.now().millisecondsSinceEpoch),
+          )
+        : await passkeyQueryAssert(request: _passkeyContext(), nowMs: _nowMs());
     if (!_isActiveGeneration(generation)) return;
     switch (result) {
       case PasskeyAssertQueryResultView_Locked():
@@ -366,13 +372,19 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     }
   }
 
-  void _preparePasskeyCreate(int generation) {
+  Future<void> _preparePasskeyCreate(int generation) async {
     if (!_isActiveGeneration(generation)) return;
-    final prepareFn =
-        widget.passkeyPrepareCreateFn ??
-        (req, nowMs) => passkeyPrepareCreate(request: req, nowMs: nowMs);
+    final prepareFn = widget.passkeyPrepareCreateFn;
     try {
-      final preview = prepareFn(_passkeyContext(), _nowMs());
+      final preview = prepareFn != null
+          ? await prepareFn(
+              _passkeyContext(),
+              _nowMs() ?? BigInt.from(DateTime.now().millisecondsSinceEpoch),
+            )
+          : await passkeyPrepareCreate(
+              request: _passkeyContext(),
+              nowMs: _nowMs(),
+            );
       if (!_isActiveGeneration(generation)) return;
       setState(() {
         _passkeyCreate = preview;
@@ -405,19 +417,19 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       _saving = true;
       _passkeyError = null;
     });
-    final confirmFn =
-        widget.passkeyConfirmCreateFn ??
-        (confirm, nowMs) =>
-            passkeyConfirmCreate(confirm: confirm, nowMs: nowMs);
+    final confirmFn = widget.passkeyConfirmCreateFn;
     try {
-      final reply = confirmFn(
-        PasskeyCreateConfirmInput(
-          sessionId: preview.sessionId,
-          target: target,
-          overwriteConfirmed: overwriteConfirmed,
-        ),
-        _nowMs(),
+      final input = PasskeyCreateConfirmInput(
+        sessionId: preview.sessionId,
+        target: target,
+        overwriteConfirmed: overwriteConfirmed,
       );
+      final reply = confirmFn != null
+          ? await confirmFn(
+              input,
+              _nowMs() ?? BigInt.from(DateTime.now().millisecondsSinceEpoch),
+            )
+          : await passkeyConfirmCreate(confirm: input, nowMs: _nowMs());
       final events = await widget.host.run(reply);
       if (!_isActiveGeneration(generation)) return;
       final saved = events
@@ -486,10 +498,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     });
   }
 
-  void _runQuery([int? expectedGeneration]) {
+  Future<void> _runQuery([int? expectedGeneration]) async {
     final generation = expectedGeneration ?? _requestGeneration;
     if (!_isActiveGeneration(generation)) return;
-    final result = systemAutofillQuery(
+    final result = await systemAutofillQuery(
       query: widget.request.toQuery(search: _search.text),
       nowMs: _nowMs(),
     );
@@ -666,7 +678,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         return PasskeyCreatePendingView(
           rpId: widget.request.rpId ?? '',
           originLabel: widget.request.rawCallingOrigin ?? '',
-          originVerifiedByBrowser: widget.request.rawCallingOrigin != null,
+          originVerifiedByBrowser: false,
           appId: widget.request.appId,
           errorText: _passkeyError,
           onCancel: _cancel,
@@ -707,9 +719,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         rpId: result?.rpId ?? widget.request.rpId ?? '',
         originLabel:
             result?.originLabel ?? widget.request.rawCallingOrigin ?? '',
-        originVerifiedByBrowser:
-            result?.originVerifiedByBrowser ??
-            (widget.request.rawCallingOrigin != null),
+        originVerifiedByBrowser: result?.originVerifiedByBrowser ?? false,
         appId: result?.appId ?? widget.request.appId,
         items: result?.items ?? const [],
         busy: _busy,

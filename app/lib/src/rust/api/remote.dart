@@ -91,7 +91,7 @@ Future<CommandResultView> openRemoteVault({
   required String connectionId,
   required String path,
   String? fileId,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiRemoteOpenRemoteVault(
   connectionId: connectionId,
   path: path,

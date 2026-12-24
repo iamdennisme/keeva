@@ -22,7 +22,13 @@ class DiagnosticsSettings extends StatefulWidget {
 }
 
 class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
-  late DiagnosticStatusView _status;
+  DiagnosticStatusView _status = const DiagnosticStatusView(
+    enabled: false,
+    clearing: false,
+    exportInProgress: false,
+    canExport: false,
+    canClear: false,
+  );
   late final StreamSubscription<void> _changes;
   late final AppLifecycleListener _lifecycle;
   bool _exporting = false;
@@ -38,9 +44,14 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   @override
   void initState() {
     super.initState();
-    _status = diagnosticStatus();
-    _changes = widget.host.changes.listen((_) => _refresh());
-    _lifecycle = AppLifecycleListener(onShow: _refresh, onResume: _refresh);
+    _changes = widget.host.diagnosticsChanges.listen(
+      (_) => unawaited(_refresh()),
+    );
+    _lifecycle = AppLifecycleListener(
+      onShow: () => unawaited(_refresh()),
+      onResume: () => unawaited(_refresh()),
+    );
+    unawaited(_refresh());
   }
 
   @override
@@ -64,8 +75,13 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     widget.onBusyChanged(busy);
   }
 
-  void _refresh() {
-    if (mounted) setState(() => _status = diagnosticStatus());
+  Future<void> _refresh() async {
+    try {
+      final status = await diagnosticStatus();
+      if (mounted) setState(() => _status = status);
+    } on Object {
+      // Ignore transient status lookup failures during teardown.
+    }
   }
 
   void _showResult(String message, {required bool isError}) {
@@ -86,22 +102,20 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     var persisted = false;
     try {
       persisted = await setDiagnosticLoggingEnabled(enabled: enabled);
+      final status = await diagnosticStatus();
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      setState(() => _status = status);
       if (!persisted) {
         _showResult('无法更新记录日志开关，请稍后重试', isError: true);
       }
     } on Object {
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      unawaited(_refresh());
       _showResult('无法更新记录日志开关，请稍后重试', isError: true);
     } finally {
       _toggling = false;
       _syncBusy();
       if (mounted) setState(() {});
-    }
-    if (persisted && mounted) {
-      await widget.host.notifyChanged();
     }
   }
 
@@ -123,9 +137,11 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     });
     _syncBusy();
     try {
-      await widget.host.run(exportDiagnosticLogs());
+      await widget.host.run(await exportDiagnosticLogs());
       if (!mounted) return;
-      final status = diagnosticStatus();
+      final status = await diagnosticStatus();
+      if (!mounted) return;
+      setState(() => _status = status);
       final (feedback, isError) = switch (status.lastExport) {
         DiagnosticExportOutcomeView_Succeeded() => ('已导出诊断日志', false),
         DiagnosticExportOutcomeView_Cancelled() => (null, false),
@@ -141,18 +157,17 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
       }
     } on DiagnosticExportErrorView catch (error) {
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      unawaited(_refresh());
       _showResult(_exportError(error), isError: true);
     } on Object {
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      unawaited(_refresh());
       _showResult('导出诊断日志失败，请稍后重试', isError: true);
     } finally {
       _exporting = false;
       _syncBusy();
       if (mounted) {
         setState(() {});
-        unawaited(widget.host.notifyChanged());
       }
     }
   }
@@ -177,12 +192,13 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     _syncBusy();
     try {
       await clearDiagnosticLogs();
+      final status = await diagnosticStatus();
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      setState(() => _status = status);
       _showResult('已清除诊断日志', isError: false);
     } on DiagnosticClearErrorView catch (error) {
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      unawaited(_refresh());
       _showResult(
         error == DiagnosticClearErrorView.busy
             ? '正在处理日志，请稍后重试'
@@ -191,15 +207,13 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
       );
     } on Object {
       if (!mounted) return;
-      setState(() => _status = diagnosticStatus());
+      unawaited(_refresh());
       _showResult('未能清除全部诊断日志，部分文件可能已删除，请稍后重试', isError: true);
     } finally {
       _clearing = false;
       _syncBusy();
       if (mounted) {
         setState(() {});
-        // A failed clear can still have removed some of the retained files.
-        unawaited(widget.host.notifyChanged());
       }
     }
   }

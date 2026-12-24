@@ -478,14 +478,21 @@ impl Core {
             form.set_value(keepass::db::fields::TITLE, Zeroizing::new(title))?;
             form.set_value(keepass::db::fields::USERNAME, Zeroizing::new(username))?;
             form.set_totp_uri(uri, &mut totp_edit)?;
-            let initial_form = blank.fingerprint(
+            let blank_pair_bytes = super::pair_len(
+                &blank,
                 &super::TotpEdit::Unchanged,
                 &super::PasskeyEdit::Unchanged,
             )?;
+            let initial = super::Snapshot {
+                form: super::Shared::new(blank),
+                totp: super::Shared::new(super::TotpEdit::Unchanged),
+                passkey: super::Shared::new(super::PasskeyEdit::Unchanged),
+                pair_bytes: blank_pair_bytes,
+            };
             let pair_bytes =
                 super::pair_len(&form, &totp_edit, &super::PasskeyEdit::Unchanged)?;
             let mut payload = super::Payload {
-                initial_form,
+                initial,
                 form,
                 totp: totp_edit,
                 passkey: super::PasskeyEdit::Unchanged,

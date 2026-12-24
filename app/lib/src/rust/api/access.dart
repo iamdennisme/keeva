@@ -43,10 +43,10 @@ Future<CommandResultView> tryAutoQuickUnlock({
   presentation: presentation,
 );
 
-/// The host supplies the clock. Rust alone selects and revokes the access operation.
+/// The host may supply a clock for tests; otherwise Rust uses the wall clock.
 Future<CommandResultView> submitAccessAt({
   required AccessIntent intent,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiAccessSubmitAccessAt(
   intent: intent,
   nowMs: nowMs,
@@ -63,7 +63,7 @@ CommandResultView fileDropped({
 Future<CommandResultView> setQuickUnlock({
   required String id,
   required bool enabled,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiAccessSetQuickUnlock(
   id: id,
   enabled: enabled,

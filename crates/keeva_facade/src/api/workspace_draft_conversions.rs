@@ -1,9 +1,8 @@
 use super::workspace_draft::{
     DraftAttachmentStateView, DraftAttachmentView, DraftChangeKindView, DraftChangeView,
-    DraftFieldView, DraftIssueKindView, DraftIssueView, DraftOrderedFieldView,
-    DraftRemovedFieldView, DraftStandardFieldView, DraftTemplateView, DraftView,
-    TemplateFieldKindView, TotpPreviewView, TotpSetupErrorView, TotpSetupSourceView,
-    TotpSetupStatusView,
+    DraftIssueKindView, DraftIssueView, DraftOrderedFieldView, DraftStandardFieldView,
+    DraftTemplateView, DraftView, TemplateFieldKindView, TotpPreviewView, TotpSetupErrorView,
+    TotpSetupSourceView, TotpSetupStatusView,
 };
 use keeva_core::{
     Zeroizing,
@@ -117,29 +116,6 @@ fn project_ordered_fields(value: &draft::View) -> Vec<DraftOrderedFieldView> {
         .collect()
 }
 
-fn project_active_fields(
-    fields: Vec<draft::Field>,
-    template: Option<Template>,
-) -> Vec<DraftFieldView> {
-    fields
-        .into_iter()
-        .map(|field| {
-            let role = field.role().into();
-            let is_secret = field.is_secret();
-            let template_field_kind = field.template_field_kind(template).map(Into::into);
-            DraftFieldView {
-                name: field.name.to_string(),
-                role,
-                value: field.value.to_string(),
-                is_protected: field.protected,
-                is_secret,
-                fixed_name: field.fixed_name,
-                template_field_kind,
-            }
-        })
-        .collect()
-}
-
 fn project_attachments(attachments: Vec<draft::Attachment>) -> Vec<DraftAttachmentView> {
     attachments
         .into_iter()
@@ -154,26 +130,6 @@ fn project_attachments(attachments: Vec<draft::Attachment>) -> Vec<DraftAttachme
                     draft::AttachmentState::Replacement => DraftAttachmentStateView::Replacement,
                 },
                 slow_save_warning,
-            }
-        })
-        .collect()
-}
-
-fn project_removed_fields(
-    removed_fields: Vec<draft::RemovedField>,
-    template: Option<Template>,
-) -> Vec<DraftRemovedFieldView> {
-    removed_fields
-        .into_iter()
-        .map(|removed| {
-            let role = removed.role().into();
-            let template_field_kind = removed.template_field_kind(template).map(Into::into);
-            DraftRemovedFieldView {
-                name: removed.name.to_string(),
-                role,
-                fixed_name: removed.fixed_name,
-                index: removed.index as u32,
-                template_field_kind,
             }
         })
         .collect()
@@ -197,7 +153,6 @@ impl From<draft::View> for DraftView {
             template: template.map(Into::into),
             glyph,
             tone_slot,
-            fields: project_active_fields(form.fields, template),
             ordered_fields,
             tags: form.tags.into_iter().map(|tag| tag.to_string()).collect(),
             has_totp,
@@ -212,7 +167,6 @@ impl From<draft::View> for DraftView {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
-            removed_fields: project_removed_fields(value.removed_fields, template),
             last_added_field: value.last_added_field.map(|field| field.to_string()),
         }
     }

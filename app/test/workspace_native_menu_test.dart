@@ -320,13 +320,21 @@ void main() {
       result: CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: const [],
       ),
     );
     await t
         .widget<NativeMenuHost>(find.byType(NativeMenuHost))
         .host
-        .notifyChanged();
+        .run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
     await t.idle();
     expect(reports, isNotEmpty);
     expect(api.menuContexts.last.session, isNull);
@@ -404,6 +412,7 @@ void main() {
         result: CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [UiDomainView.access],
           events: [EventView.locked(reason: LockReasonView.switched)],
         ),
       );

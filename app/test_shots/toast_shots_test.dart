@@ -95,6 +95,7 @@ class _ToastShotFixture extends WorkspaceStructureFixture {
   }) => CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [copyEvent],
   );
 }

@@ -28,6 +28,7 @@ class _WaveE1MenuBindFixture implements RustLibApi {
   static final _unchanged = CommandResultView(
     stateSeq: BigInt.zero,
     changed: false,
+    domains: const [],
     events: [],
   );
 
@@ -76,7 +77,7 @@ class _WaveE1MenuBindFixture implements RustLibApi {
       );
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       const DiagnosticStatusView(
         enabled: false,
         hasLogs: false,
@@ -200,6 +201,7 @@ void main() {
           result: CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [],
           ),
         );
@@ -208,6 +210,7 @@ void main() {
           result: CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [],
           ),
         );
@@ -309,6 +312,7 @@ void main() {
           result: CommandResultView(
             stateSeq: BigInt.zero,
             changed: false,
+            domains: const [],
             events: [],
           ),
         );

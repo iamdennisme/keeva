@@ -67,6 +67,7 @@ WebPasskeyCreateView _create({
   rpId: 'beacon.example',
   rpName: 'Beacon',
   originLabel: 'https://accounts.beacon.example',
+  originVerifiedByBrowser: true,
   username: 'demo@beacon.example',
   userDisplayName: 'Demo',
   prefillTitle: title,

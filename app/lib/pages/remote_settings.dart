@@ -64,7 +64,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     super.initState();
     _settings = settingsProjection();
     _appKey.text = _settings.customDropboxAppKey ?? '';
-    _changes = widget.host.changes.listen((_) => _refresh());
+    _changes = widget.host.settingsChanges.listen((_) => _refresh());
     _lifecycle = AppLifecycleListener(onShow: _refresh, onResume: _refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
@@ -141,8 +141,6 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       );
       if (!mounted) return;
       await widget.host.run(reply);
-      if (!mounted) return;
-      await widget.host.notifyChanged();
       if (!mounted) return;
       final next = settingsProjection();
       KStatusToast.show(

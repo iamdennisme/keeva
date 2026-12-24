@@ -15,7 +15,6 @@ import 'pages/autofill_picker.dart';
 import 'pages/shared/access_visuals.dart';
 import 'platform/android_fill_bridge.dart';
 import 'platform/platform_channel.dart';
-import 'src/rust/api/autofill.dart' as autofill;
 import 'src/rust/api/vault.dart' as vault;
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
@@ -229,18 +228,9 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
     if (!mounted) return;
     final prefs = vault.settingsProjection();
     final next = readAppearance(prefs);
-    final updateTimers =
-        prefs.idleTimeout != _prefs.idleTimeout ||
-        prefs.clipboardTimeout != _prefs.clipboardTimeout;
     _prefs = prefs;
     if (next != _appearance) {
       setState(() => _appearance = next);
-      if (supportsBrowserAutofill(defaultTargetPlatform)) {
-        unawaited(widget.host.run(autofill.autofillSyncAppearance()));
-      }
-    }
-    if (updateTimers) {
-      unawaited(widget.host.run(vault.rescheduleSettingsTimers()));
     }
   }
 
@@ -258,7 +248,7 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
         unawaited(_insets.sync(widget.platform));
       },
     );
-    _changes = widget.host.changes.listen((_) => _sync());
+    _changes = widget.host.settingsChanges.listen((_) => _sync());
     unawaited(_insets.sync(widget.platform));
   }
 

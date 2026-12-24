@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/ui.dart';
@@ -12,7 +14,7 @@ class CsvExportConfirmationDialog extends StatefulWidget {
     required this.onClose,
   });
 
-  final CommandResultView? Function(
+  final FutureOr<CommandResultView?> Function(
     String password,
     ValueChanged<String> onInlineError,
   )
@@ -40,14 +42,14 @@ class _CsvExportConfirmationDialogState
     super.dispose();
   }
 
-  void _confirm() {
+  Future<void> _confirm() async {
     if (_closing) return;
-    final reply = widget.onSubmitPassword(_password.text, (message) {
+    final reply = await widget.onSubmitPassword(_password.text, (message) {
       if (!mounted) return;
       setState(() => _error = message);
       _passwordFocus.requestFocus();
     });
-    if (reply != null && mounted) {
+    if (reply != null && mounted && !_closing) {
       _closing = true;
       widget.onClose(reply);
     }

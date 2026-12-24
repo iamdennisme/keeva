@@ -40,7 +40,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   void initState() {
     super.initState();
     _view = autofillView();
-    _changes = widget.host.changes.listen((_) => _refresh());
+    _changes = widget.host.autofillChanges.listen((_) => _refresh());
     _events = widget.host.events.listen((_) => _refresh());
   }
 

@@ -56,6 +56,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   var _policy = LibraryKeyFilePolicy.keep;
   LibraryKeyFile? _picked;
   DraftSaveIssueView? _preflightIssue;
+  CredentialErrorFieldView? _preflightField;
   DraftSaveIssueView? _submitIssueKind;
   String? _submitIssueMessage;
   bool _touchedCurrent = false;
@@ -101,8 +102,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
       return draftSaveIssueText(DraftSaveIssueView.currentCredentialRequired);
     }
     if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
-        _current.text.length >= _new.text.length &&
-        _current.text.length >= _confirmation.text.length) {
+        _preflightField == CredentialErrorFieldView.current) {
       return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
     }
     return null;
@@ -110,7 +110,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
 
   String? get _newError {
     if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
-        _currentError == null) {
+        _preflightField == CredentialErrorFieldView.new_) {
       return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
     }
     return null;
@@ -123,21 +123,31 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
         DraftSaveIssueView.credentialConfirmationMismatch,
       );
     }
+    if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
+        _preflightField == CredentialErrorFieldView.confirmation) {
+      return draftSaveIssueText(DraftSaveIssueView.credentialTooLong);
+    }
     return null;
   }
 
   DraftSaveIssueView? _evaluatePreflight() {
-    if (!_editable || widget.verifying) return null;
+    if (!_editable || widget.verifying) {
+      _preflightField = null;
+      return null;
+    }
     if (_needsKeyFile && _picked == null) {
+      _preflightField = CredentialErrorFieldView.keyFile;
       return DraftSaveIssueView.credentialKeyFileFailed;
     }
-    return widget.onValidate?.call(
+    final detail = widget.onValidate?.call(
       currentPassword: _current.text,
       newPassword: _new.text,
       confirmation: _confirmation.text,
       keyFilePolicy: _policy,
       pickedReference: _picked?.reference,
     );
+    _preflightField = detail?.field;
+    return detail?.issue;
   }
 
   @override

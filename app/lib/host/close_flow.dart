@@ -148,7 +148,8 @@ class _CloseFlowRunner {
         _wake();
       }
     });
-    final changeSubscription = host.changes.listen((_) => _onHostChanged());
+    final accessSub = host.accessChanges.listen((_) => _onHostChanged());
+    final workspaceSub = host.workspaceChanges.listen((_) => _onHostChanged());
     try {
       var result = _request();
       while (!_cancelledByCore) {
@@ -182,7 +183,8 @@ class _CloseFlowRunner {
       _savingDialog = null;
       removeRouteSafely(activeSaving);
       unawaited(eventSubscription.cancel());
-      unawaited(changeSubscription.cancel());
+      unawaited(accessSub.cancel());
+      unawaited(workspaceSub.cancel());
     }
   }
 

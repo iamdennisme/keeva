@@ -4,11 +4,32 @@
 use keeva_core::Reply;
 
 use crate::frb_generated::StreamSink;
-use crate::runtime::ui_hub::{UiLaunchIntent, UiUpdate};
+use crate::runtime::ui_hub::{UiDomain, UiLaunchIntent, UiUpdate};
 use crate::runtime::{HostRuntime, shared_core};
 
 use super::session_conversions::map_reply_event;
 use super::session_views::EventView;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiDomainView {
+    Access,
+    Workspace,
+    Settings,
+    Autofill,
+    Diagnostics,
+}
+
+impl From<UiDomain> for UiDomainView {
+    fn from(value: UiDomain) -> Self {
+        match value {
+            UiDomain::Access => Self::Access,
+            UiDomain::Workspace => Self::Workspace,
+            UiDomain::Settings => Self::Settings,
+            UiDomain::Autofill => Self::Autofill,
+            UiDomain::Diagnostics => Self::Diagnostics,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiLaunchIntentView {
@@ -30,6 +51,7 @@ impl From<UiLaunchIntent> for UiLaunchIntentView {
 pub struct UiUpdateView {
     pub state_seq: u64,
     pub changed: bool,
+    pub domains: Vec<UiDomainView>,
     pub events: Vec<EventView>,
     pub intent: Option<UiLaunchIntentView>,
 }
@@ -39,6 +61,7 @@ impl From<UiUpdate> for UiUpdateView {
         Self {
             state_seq: value.state_seq,
             changed: value.changed,
+            domains: value.domains.into_iter().map(Into::into).collect(),
             events: value.events,
             intent: value.intent.map(Into::into),
         }
@@ -55,7 +78,14 @@ pub struct UiBootstrapView {
 pub struct CommandResultView {
     pub state_seq: u64,
     pub changed: bool,
+    pub domains: Vec<UiDomainView>,
     pub events: Vec<EventView>,
+}
+
+pub(crate) fn publish_domain(domain: UiDomain) {
+    if let Some(rt) = HostRuntime::global() {
+        rt.publish_domain(domain);
+    }
 }
 
 pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
@@ -64,12 +94,19 @@ pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
         CommandResultView {
             state_seq: res.state_seq,
             changed: res.changed,
+            domains: res.domains.into_iter().map(Into::into).collect(),
             events: res.events,
         }
     } else {
+        let changed = reply.changed();
         CommandResultView {
             state_seq: 0,
-            changed: reply.changed(),
+            changed,
+            domains: if changed {
+                UiDomain::ALL.into_iter().map(Into::into).collect()
+            } else {
+                Vec::new()
+            },
             events: reply
                 .events
                 .into_iter()
@@ -85,12 +122,19 @@ pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
         CommandResultView {
             state_seq: res.state_seq,
             changed: res.changed,
+            domains: res.domains.into_iter().map(Into::into).collect(),
             events: res.events,
         }
     } else {
+        let changed = reply.changed();
         CommandResultView {
             state_seq: 0,
-            changed: reply.changed(),
+            changed,
+            domains: if changed {
+                UiDomain::ALL.into_iter().map(Into::into).collect()
+            } else {
+                Vec::new()
+            },
             events: reply
                 .events
                 .into_iter()

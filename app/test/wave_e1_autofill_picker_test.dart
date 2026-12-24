@@ -49,10 +49,10 @@ class _WaveE1AutofillApi implements RustLibApi {
   );
 
   @override
-  SystemAutofillQueryResultView crateApiAutofillSystemAutofillQuery({
+  Future<SystemAutofillQueryResultView> crateApiAutofillSystemAutofillQuery({
     required SystemAutofillQueryView query,
-    required BigInt nowMs,
-  }) {
+    BigInt? nowMs,
+  }) async {
     queries.add(query);
     return onQuery?.call(query) ??
         const SystemAutofillQueryResultView.candidates(
@@ -68,7 +68,12 @@ class _WaveE1AutofillApi implements RustLibApi {
     required bool approved,
   }) {
     pairingDecisions.add((id, approved));
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -246,12 +251,26 @@ void main() {
         // Lock then unlock with showAppSearch == true.
         showSearch = true;
         api.phase = AccessPhase.locked;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('autofill-search')), findsNothing);
 
         api.phase = AccessPhase.unlocked;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('autofill-search')), findsOneWidget);
 
@@ -372,7 +391,14 @@ void main() {
         expect(find.byType(KConfirmation), findsOneWidget);
 
         api.phase = AccessPhase.locked;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await tester.pumpAndSettle();
 
         expect(find.byType(KConfirmation), findsNothing);

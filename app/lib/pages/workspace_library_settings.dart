@@ -368,9 +368,6 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       _retryEdit = null;
       if (mounted) showToast(context, '已保存密码库设置', tone: KToastTone.success);
     } on DraftSaveIssueView catch (issue) {
-      if (issue == DraftSaveIssueView.readbackUnavailable) {
-        await host.notifyChanged();
-      }
       if (!draftSaveIssueRetryable(issue: issue) ||
           issue == DraftSaveIssueView.readbackUnavailable) {
         _retryEdit = null;

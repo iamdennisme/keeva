@@ -622,7 +622,14 @@ void main() {
         });
 
         api.settingsStyle = ColorStyleView.violet;
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await t.pump();
         expect(platform.presentationCalls.last, {
           'title': 'Keeva',

@@ -268,12 +268,12 @@ impl std::fmt::Debug for SystemAutofillQueryResultView {
     }
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn system_autofill_query(
     query: SystemAutofillQueryView,
-    now_ms: u64,
+    now_ms: Option<u64>,
 ) -> SystemAutofillQueryResultView {
     let query: keeva_core::SystemFillQuery = query.into();
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     core().system_autofill_query(&query, now_ms).into()
 }
 
@@ -348,7 +348,7 @@ mod tests {
                 search: None,
                 require_username_and_password: true,
             },
-            1_000,
+            Some(1_000),
         );
         assert!(matches!(
             reply,

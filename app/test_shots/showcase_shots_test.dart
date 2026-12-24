@@ -423,7 +423,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
     required String connectionId,
     required String path,
     String? fileId,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) => _remote.crateApiRemoteOpenRemoteVault(
     connectionId: connectionId,
     path: path,

@@ -167,10 +167,15 @@ class _Phase1MockApi implements RustLibApi {
   @override
   Future<CommandResultView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async {
     return await onAccessIntent?.call(intent) ??
-        CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: false,
+          domains: const [],
+          events: [],
+        );
   }
 
   @override
@@ -187,7 +192,12 @@ class _Phase1MockApi implements RustLibApi {
     required String password,
   }) async =>
       await onAddWebdav?.call() ??
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   Future<CommandResultView> crateApiRemoteUpdateWebdavCredentials({
@@ -196,7 +206,12 @@ class _Phase1MockApi implements RustLibApi {
     required String password,
   }) async =>
       await onUpdateWebdav?.call() ??
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   Future<CommandResultView> crateApiRemoteBeginDropboxConnect() async {
@@ -204,7 +219,12 @@ class _Phase1MockApi implements RustLibApi {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
     return await onBeginDropbox?.call() ??
-        CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+        CommandResultView(
+          stateSeq: BigInt.zero,
+          changed: false,
+          domains: const [],
+          events: [],
+        );
   }
 
   @override
@@ -548,17 +568,27 @@ class _Phase1MockApi implements RustLibApi {
     required String folderPath,
   }) async =>
       await onBrowseFolder?.call(folderPath) ??
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   Future<CommandResultView> crateApiRemoteOpenRemoteVault({
     required String connectionId,
     required String path,
     String? fileId,
-    required BigInt nowMs,
+    BigInt? nowMs,
   }) async =>
       await onOpenRemoteVault?.call() ??
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   SettingsProjectionView crateApiVaultSettingsProjection() =>
@@ -616,6 +646,7 @@ class _Phase1MockApi implements RustLibApi {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: true,
+      domains: const [],
       events: [EventView.created()],
     );
   }
@@ -637,7 +668,12 @@ class _Phase1MockApi implements RustLibApi {
     if (failPairingDecision) throw StateError('synthetic');
     pairingDecisions.add((id, approved));
     pairing = null;
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -687,7 +723,12 @@ class _Phase1MockApi implements RustLibApi {
     required WebTotpBindConfirmInput input,
   }) {
     webTotpConfirmations.add(input);
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -696,7 +737,12 @@ class _Phase1MockApi implements RustLibApi {
   }) {
     webTotpCancels.add(bindId);
     webTotpBind = null;
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -820,10 +866,10 @@ class _Phase1MockApi implements RustLibApi {
   }) {}
 
   @override
-  SystemAutofillQueryResultView crateApiAutofillSystemAutofillQuery({
+  Future<SystemAutofillQueryResultView> crateApiAutofillSystemAutofillQuery({
     required SystemAutofillQueryView query,
-    required BigInt nowMs,
-  }) {
+    BigInt? nowMs,
+  }) async {
     autofillQueries.add(query);
     return onAutofillQuery?.call(query) ??
         const SystemAutofillQueryResultView.candidates(
@@ -841,6 +887,7 @@ class _Phase1MockApi implements RustLibApi {
     result: CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: [],
     ),
   );
@@ -851,7 +898,12 @@ class _Phase1MockApi implements RustLibApi {
   }) {
     webTotpCancels.add('dismiss:$bindId');
     webTotpBind = null;
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   @override
@@ -860,7 +912,12 @@ class _Phase1MockApi implements RustLibApi {
     required String bindId,
   }) {
     webTotpCancels.add('recheck:$bindId');
-    return CommandResultView(stateSeq: BigInt.zero, changed: true, events: []);
+    return CommandResultView(
+      stateSeq: BigInt.zero,
+      changed: true,
+      domains: const [],
+      events: [],
+    );
   }
 
   FutureOr<CommandResultView> Function(String id)? onDeleteConnection;
@@ -870,7 +927,12 @@ class _Phase1MockApi implements RustLibApi {
     required String connectionId,
   }) async =>
       await onDeleteConnection?.call(connectionId) ??
-      CommandResultView(stateSeq: BigInt.zero, changed: false, events: []);
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: false,
+        domains: const [],
+        events: [],
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -1343,6 +1405,7 @@ void main() {
         api.onAddWebdav = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [
             EventView.connectionsChanged(),
             EventView.connectionAdded(id: 'conn-b'),
@@ -1362,6 +1425,7 @@ void main() {
         api.onOpenRemoteVault = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
         );
         final outcome = await controller.openVault(
@@ -1400,6 +1464,7 @@ void main() {
         api.onUpdateWebdav = () => CommandResultView(
           stateSeq: BigInt.zero,
           changed: true,
+          domains: const [],
           events: [
             EventView.connectionsChanged(),
             EventView.connectionUpdated(id: 'conn-b'),
@@ -1443,6 +1508,7 @@ void main() {
             return CommandResultView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: [EventView.remoteBrowseChanged()],
             );
           };
@@ -1937,7 +2003,14 @@ void main() {
           phase: const WebTotpBindPhaseView.readbackUncertain(),
           canSave: view.canSave,
         );
-        await host.notifyChanged();
+        await host.run(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: true,
+            domains: const [],
+            events: const [],
+          ),
+        );
         await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('workspace-web-totp-retry-readback')));
         await t.pumpAndSettle();
@@ -1954,6 +2027,7 @@ void main() {
       api.onBeginDropbox = () => CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [EventView.dropboxAuthCancelled()],
       );
       final dropboxResult = await controller.connectDropbox();
@@ -1970,6 +2044,7 @@ void main() {
       api.onDeleteConnection = (_) => CommandResultView(
         stateSeq: BigInt.zero,
         changed: false,
+        domains: const [],
         events: [EventView.connectionFailed(error: RemoteErrorView.busy)],
       );
       final deleteResult = await controller.deleteConnectionById('conn-busy');

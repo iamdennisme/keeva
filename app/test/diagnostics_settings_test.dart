@@ -30,7 +30,7 @@ class _Api extends AccessFixture {
   final toggles = <bool>[];
 
   @override
-  DiagnosticStatusView crateApiDiagnosticsDiagnosticStatus() =>
+  Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       DiagnosticStatusView(
         enabled: enabled,
         hasLogs: hasLogs,
@@ -58,7 +58,7 @@ class _Api extends AccessFixture {
   }
 
   @override
-  CommandResultView crateApiDiagnosticsExportDiagnosticLogs() {
+  Future<CommandResultView> crateApiDiagnosticsExportDiagnosticLogs() async {
     exports++;
     if (exportError case final failure?) throw failure;
     return unchanged;

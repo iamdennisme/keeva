@@ -184,11 +184,11 @@ class TransferFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceExportVault({
+  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceExportVault({
     required String session,
     required ExportFormatView format,
     String? currentPassword,
-  }) {
+  }) async {
     exportCalls.add((
       session: session,
       format: format,

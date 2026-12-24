@@ -245,6 +245,7 @@ void main() {
             passkeyConfirmCreateFn: (_, _) => CommandResultView(
               stateSeq: BigInt.zero,
               changed: false,
+              domains: const [],
               events: [
                 EventView.save(
                   event: SaveEventView.failed(
@@ -295,6 +296,7 @@ void main() {
             passkeyConfirmCreateFn: (_, _) => CommandResultView(
               stateSeq: BigInt.zero,
               changed: true,
+              domains: const [],
               events: [
                 EventView.save(
                   event: SaveEventView.passkeyCreated(

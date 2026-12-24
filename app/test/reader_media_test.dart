@@ -55,6 +55,7 @@ class _ReaderFixture extends WorkspaceStructureFixture {
     return CommandResultView(
       stateSeq: BigInt.zero,
       changed: false,
+      domains: const [],
       events: copyEvents,
     );
   }

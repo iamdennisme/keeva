@@ -19,7 +19,6 @@ import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
 part 'passkey.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode_b64url_32`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
 
 WebPasskeyCreateView? autofillWebPasskeyCreateView() =>
@@ -36,25 +35,25 @@ CommandResultView autofillCancelWebPasskeyCreate({required String sessionId}) =>
       sessionId: sessionId,
     );
 
-PasskeyAssertQueryResultView passkeyQueryAssert({
+Future<PasskeyAssertQueryResultView> passkeyQueryAssert({
   required PasskeyRequestContextView request,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiPasskeyPasskeyQueryAssert(
   request: request,
   nowMs: nowMs,
 );
 
-PasskeyCreatePreviewView passkeyPrepareCreate({
+Future<PasskeyCreatePreviewView> passkeyPrepareCreate({
   required PasskeyRequestContextView request,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiPasskeyPasskeyPrepareCreate(
   request: request,
   nowMs: nowMs,
 );
 
-CommandResultView passkeyConfirmCreate({
+Future<CommandResultView> passkeyConfirmCreate({
   required PasskeyCreateConfirmInput confirm,
-  required BigInt nowMs,
+  BigInt? nowMs,
 }) => RustLib.instance.api.crateApiPasskeyPasskeyConfirmCreate(
   confirm: confirm,
   nowMs: nowMs,
@@ -359,6 +358,7 @@ class WebPasskeyCreateView {
   final String rpId;
   final String rpName;
   final String originLabel;
+  final bool originVerifiedByBrowser;
   final String username;
   final String? userDisplayName;
   final String prefillTitle;
@@ -376,6 +376,7 @@ class WebPasskeyCreateView {
     required this.rpId,
     required this.rpName,
     required this.originLabel,
+    required this.originVerifiedByBrowser,
     required this.username,
     this.userDisplayName,
     required this.prefillTitle,
@@ -395,6 +396,7 @@ class WebPasskeyCreateView {
       rpId.hashCode ^
       rpName.hashCode ^
       originLabel.hashCode ^
+      originVerifiedByBrowser.hashCode ^
       username.hashCode ^
       userDisplayName.hashCode ^
       prefillTitle.hashCode ^
@@ -416,6 +418,7 @@ class WebPasskeyCreateView {
           rpId == other.rpId &&
           rpName == other.rpName &&
           originLabel == other.originLabel &&
+          originVerifiedByBrowser == other.originVerifiedByBrowser &&
           username == other.username &&
           userDisplayName == other.userDisplayName &&
           prefillTitle == other.prefillTitle &&

@@ -44,7 +44,8 @@ pub fn lock() -> CommandResultView {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn report_activity(now_ms: u64) -> CommandResultView {
+pub fn report_activity(now_ms: Option<u64>) -> CommandResultView {
+    let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     dispatch_reply(core().activity(now_ms))
 }
 

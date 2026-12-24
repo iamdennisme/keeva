@@ -9,6 +9,7 @@ import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
+import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -72,7 +73,14 @@ void main() {
       readOnly: previous.readOnly,
       canRevealInFileManager: previous.canRevealInFileManager,
     );
-    await host.notifyChanged();
+    await host.run(
+      CommandResultView(
+        stateSeq: BigInt.zero,
+        changed: true,
+        domains: const [],
+        events: const [],
+      ),
+    );
     await t.pumpAndSettle();
     expect(api.workspaceQueries.length, greaterThan(queryCount));
     expect(api.workspaceQueries.last.query, 'atlas');

@@ -8,7 +8,7 @@ use super::workspace_structure::{
     StructureActionView, StructureDecisionView, StructureUndoDirectionView,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DraftSaveIssueView {
     Busy,
     Unavailable,
@@ -297,12 +297,58 @@ pub struct CredentialSaveRequestView {
     pub result: CommandResultView,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialErrorFieldView {
+    Current,
+    New,
+    Confirmation,
+    KeyFile,
+    General,
+}
+
+impl From<keeva_core::save::CredentialErrorField> for CredentialErrorFieldView {
+    fn from(value: keeva_core::save::CredentialErrorField) -> Self {
+        match value {
+            keeva_core::save::CredentialErrorField::Current => Self::Current,
+            keeva_core::save::CredentialErrorField::New => Self::New,
+            keeva_core::save::CredentialErrorField::Confirmation => Self::Confirmation,
+            keeva_core::save::CredentialErrorField::KeyFile => Self::KeyFile,
+            keeva_core::save::CredentialErrorField::General => Self::General,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CredentialValidationErrorView {
+    pub issue: DraftSaveIssueView,
+    pub field: CredentialErrorFieldView,
+}
+
 #[flutter_rust_bridge::frb(sync)]
 pub fn workspace_validate_credentials(
     session: String,
     change: CredentialChangeView,
 ) -> Result<(), DraftSaveIssueView> {
     Ok(core().validate_credentials_change(&session, &change.try_into()?)?)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn workspace_validate_credentials_detail(
+    session: String,
+    change: CredentialChangeView,
+) -> Result<(), CredentialValidationErrorView> {
+    let parsed = change
+        .try_into()
+        .map_err(|issue| CredentialValidationErrorView {
+            issue,
+            field: CredentialErrorFieldView::General,
+        })?;
+    core()
+        .validate_credentials_change_detail(&session, &parsed)
+        .map_err(|(err, field)| CredentialValidationErrorView {
+            issue: err.into(),
+            field: field.into(),
+        })
 }
 
 pub fn workspace_change_credentials(

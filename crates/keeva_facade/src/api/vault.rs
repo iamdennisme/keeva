@@ -246,35 +246,81 @@ pub fn set_custom_dropbox_app_key(
 
 /// 修改配色风格并保存。未初始化或保存失败时返回 false，保留原配色。
 pub fn set_color_style(style: ColorStyleView) -> bool {
-    core().set_color_style(style.into())
+    let ok = core().set_color_style(style.into());
+    if ok {
+        sync_appearance_side_effects();
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_appearance_mode(mode: AppearanceModeView) -> bool {
-    core().set_appearance_mode(mode.into())
+    let ok = core().set_appearance_mode(mode.into());
+    if ok {
+        sync_appearance_side_effects();
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_surface_material(material: SurfaceMaterialView) -> bool {
-    core().set_surface_material(material.into())
+    let ok = core().set_surface_material(material.into());
+    if ok {
+        sync_appearance_side_effects();
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_icon_pack(pack: IconPackView) -> bool {
-    core().set_icon_pack(pack.into())
+    let ok = core().set_icon_pack(pack.into());
+    if ok {
+        sync_appearance_side_effects();
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_unlock_landing(landing: UnlockLandingView) -> bool {
-    core().set_unlock_landing(landing.into())
+    let ok = core().set_unlock_landing(landing.into());
+    if ok {
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_idle_timeout(timeout: IdleTimeoutView) -> bool {
-    core().set_idle_timeout(timeout.into())
+    let ok = core().set_idle_timeout(timeout.into());
+    if ok {
+        let _ = dispatch_reply(core().reschedule_settings_timers());
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_lock_on_screen_sleep(enabled: bool) -> bool {
-    core().set_lock_on_screen_sleep(enabled)
+    let ok = core().set_lock_on_screen_sleep(enabled);
+    if ok {
+        let _ = dispatch_reply(core().reschedule_settings_timers());
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
 }
 
 pub fn set_clipboard_timeout(timeout: ClipboardTimeoutView) -> bool {
-    core().set_clipboard_timeout(timeout.into())
+    let ok = core().set_clipboard_timeout(timeout.into());
+    if ok {
+        let _ = dispatch_reply(core().reschedule_settings_timers());
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
+}
+
+fn sync_appearance_side_effects() {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = dispatch_reply(core().autofill_sync_appearance());
+    }
 }
 
 /// 重新安排超时设置变更后的唤醒期限。

@@ -64,9 +64,6 @@ class LibraryCredentialBridge {
       }
       return (issue: null, verify: false);
     } on DraftSaveIssueView catch (issue) {
-      if (issue == DraftSaveIssueView.readbackUnavailable) {
-        await host.notifyChanged();
-      }
       final verify =
           issue == DraftSaveIssueView.readbackUnavailable ||
           (retry && issue == DraftSaveIssueView.busy);
@@ -96,10 +93,10 @@ class LibraryCredentialBridge {
     onReleaseKeyFile: releaseKeyFile,
     validate: (change) {
       try {
-        workspaceValidateCredentials(session: session, change: change);
+        workspaceValidateCredentialsDetail(session: session, change: change);
         return null;
-      } on DraftSaveIssueView catch (issue) {
-        return issue;
+      } on CredentialValidationErrorView catch (error) {
+        return error;
       }
     },
     submit: (change) => finishSave(() async {
