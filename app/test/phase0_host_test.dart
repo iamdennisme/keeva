@@ -475,7 +475,7 @@ void main() {
         addTearDown(updatesB.close);
         final hostB = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => updatesB.stream,
           takeUiBootstrapFn: (_) => UiBootstrapView(
@@ -574,7 +574,7 @@ void main() {
 
         final hostB = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerBController.stream.map(
             (_) => UiUpdateView(
@@ -747,7 +747,7 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(
@@ -817,7 +817,7 @@ void main() {
     );
 
     testWidgets(
-      'handleCloseRequestWithNavigator drives SecondaryWindow confirmation and Allow using direct NavigatorState',
+      'handleCloseRequestWithNavigator drives route confirmation and Allow using direct NavigatorState',
       (t) async {
         messenger.setMockStreamHandler(
           eventChannel,
@@ -882,7 +882,7 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(
@@ -968,7 +968,7 @@ void main() {
         addTearDown(peerController.close);
         final host = EffectHost(
           const PlatformChannel(),
-          windowId: 'settings',
+          windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => peerController.stream.map(
             (_) => UiUpdateView(

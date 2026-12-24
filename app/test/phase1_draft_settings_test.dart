@@ -1787,7 +1787,7 @@ void main() {
   });
 
   group(
-    'Slice 6: AppSettingsCoordinator, pure sections, & SecondaryWindow close',
+    'Slice 6: AppSettingsCoordinator, pure sections, & settings route close',
     () {
       testWidgets(
         'AppSettingsCoordinator awaits all 7 preference setters with busy/mounted guards and surfaces failures',
@@ -1913,7 +1913,7 @@ void main() {
       );
 
       testWidgets(
-        'AppSettingsPageState consumes SettingsProjectionView quickUnlock flags, exposes canRequestClose/hasUnsubmittedInput, and routes pop via SecondaryWindow close with static _closeSeq',
+        'AppSettingsPageState consumes SettingsProjectionView quickUnlock flags, exposes canRequestClose/hasUnsubmittedInput, and guards pop with leave confirmation',
         (t) async {
           debugDefaultTargetPlatformOverride = TargetPlatform.android;
           addTearDown(() => debugDefaultTargetPlatformOverride = null);

@@ -110,6 +110,15 @@ FEATURES: dict[str, dict[str, Any]] = {
             ["-p", "keeva_core", "--test", "flow", "remote_sources"],
         ],
     },
+    "passkey": {
+        "shots": [],
+        "flutter_tests": [
+            "test/passkey_flow_test.dart",
+        ],
+        "cargo_tests": [
+            ["-p", "keeva_core", "--lib", "passkey"],
+        ],
+    },
 }
 
 
@@ -636,7 +645,6 @@ def cmd_drive(args: argparse.Namespace) -> int:
         return 1
 
     synthetic_vault = ROOT / manifest["fixtures"]["synthetic_vault"]["path"]
-    compound_fixture = ROOT / manifest["fixtures"]["compound_fixture"]["path"]
 
     steps: list[dict[str, Any]] = []
     overall_ok = True
@@ -648,7 +656,6 @@ def cmd_drive(args: argparse.Namespace) -> int:
             "make",
             "test-ui",
             f"SYNTHETIC_VAULT={synthetic_vault}",
-            f"COMPOUND_FIXTURE={compound_fixture}",
         ]
         if cargo_args:
             ui_cmd.append(f"CARGO_ARGS={' '.join(cargo_args)}")

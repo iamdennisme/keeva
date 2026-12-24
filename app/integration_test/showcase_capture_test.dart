@@ -650,7 +650,11 @@ void main() {
   final shots = IntegrationShotCapture(binding);
 
   testWidgets('真实 GPU 宣传图采集（macOS Metal / Android Vulkan）', (t) async {
-    if (!captureShotsEnabled) return;
+    expect(
+      captureShotsEnabled,
+      isTrue,
+      reason: 'Run screenshot capture explicitly with --dart-define=CAPTURE_SHOTS=true.',
+    );
 
     final api = _RealGpuShowcaseApi();
     RustLib.initMock(api: api);

@@ -287,7 +287,7 @@ void main() {
           await mountShell(
             t,
             size: size,
-            platform: mobile ? TargetPlatform.iOS : TargetPlatform.macOS,
+            platform: mobile ? TargetPlatform.android : TargetPlatform.macOS,
             phase: AccessPhase.unlocked,
             direction: direction,
             padding: padding,
@@ -516,6 +516,20 @@ void main() {
         '库凭据标题',
       );
     });
+
+    testWidgets('Linux 桌面最小窗口与 1.3 倍字号下背景全铺且不溢出', (t) async {
+      const size = Size(KWindow.minWidth, KWindow.minHeight);
+      await mountShell(
+        t,
+        size: size,
+        platform: TargetPlatform.linux,
+        phase: AccessPhase.unlocked,
+        textScale: 1.3,
+      );
+      expect(t.takeException(), isNull);
+      expectEdgeToEdge(t, find.byType(KAmbientCanvas), size, 'Linux 工作区背景');
+      expect(workspaceKey('workspace-new-entry').hitTestable(), findsOneWidget);
+    });
   });
 
   group('移动端状态栏与底部手势安全区及状态栏亮度', () {
@@ -527,7 +541,7 @@ void main() {
         await mountShell(
           t,
           size: mobileSize,
-          platform: TargetPlatform.iOS,
+          platform: TargetPlatform.android,
           phase: AccessPhase.locked,
           textScale: 1.3,
           brightness: brightness,
@@ -590,7 +604,7 @@ void main() {
       await mountShell(
         t,
         size: mobileSize,
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         phase: AccessPhase.unlocked,
         textScale: 1.3,
         padding: mobilePadding,
@@ -716,7 +730,7 @@ void main() {
       await mountShell(
         t,
         size: mobileSize,
-        platform: TargetPlatform.iOS,
+        platform: TargetPlatform.android,
         phase: AccessPhase.locked,
         padding: mobilePadding,
       );

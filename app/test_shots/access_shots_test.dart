@@ -147,7 +147,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             theme: _theme(b, hc, harmony: harmony, style: style).copyWith(
               platform: size.width < KBreakpoint.medium
-                  ? (harmony ? TargetPlatform.android : TargetPlatform.iOS)
+                  ? TargetPlatform.android
                   : (harmony ? TargetPlatform.windows : TargetPlatform.macOS),
             ),
             builder: (context, child) => MediaQuery(

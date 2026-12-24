@@ -370,8 +370,43 @@ void main() {
     expect(settingsKey('android-chrome-autofill-open-settings'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('其他平台隐藏自动填充分类', (tester) async {
+  testWidgets('不支持自动填充的平台隐藏自动填充分类', (tester) async {
     await mount(tester);
     expect(settingsKey('settings-category-autofill'), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.fuchsia));
+
+  testWidgets(
+    'Helper 运行中实时断开时展示未启动与错误提示，重连后恢复正常',
+    (t) async {
+      const client = 'client01-synthetic';
+      api.view = _view(enabled: true, listening: true, clients: [client]);
+      final host = await open(t);
+      expect(settingsKey('autofill-revoke-$client'), findsOneWidget);
+      expect(find.text('服务未启动'), findsNothing);
+
+      api.view = _view(
+        enabled: true,
+        listening: false,
+        clients: [client],
+        issue: AutofillIssueView.connection,
+      );
+      await host.run(changed);
+      await t.pumpAndSettle();
+      expect(find.text('服务未启动'), findsOneWidget);
+      expect(find.text('无法连接自动填充服务'), findsOneWidget);
+      expect(settingsKey('autofill-retry'), findsOneWidget);
+
+      api.replyView = _view(enabled: true, listening: true, clients: [client]);
+      await tapSettings(t, 'autofill-retry');
+      expect(api.calls, ['enable true']);
+      expect(find.text('服务未启动'), findsNothing);
+      expect(settingsKey('autofill-retry'), findsNothing);
+      expect(settingsKey('autofill-revoke-$client'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 }

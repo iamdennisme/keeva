@@ -60,7 +60,7 @@ Future<GlobalKey> mountSettingsShot(
     ..settingsPack = pack
     ..quick = biometricAvailable
     ..biometric = biometricAvailable
-        ? (mobile ? BiometricMethod.faceId : BiometricMethod.touchId)
+        ? (mobile ? BiometricMethod.fingerprint : BiometricMethod.touchId)
         : null;
   if (mobile) {
     final boundary = await mountWorkspace(
@@ -113,9 +113,7 @@ Future<GlobalKey> mountSettingsShot(
   final host = EffectHost(platform, observeFileDrops: false);
   addTearDown(host.dispose);
   final boundary = GlobalKey();
-  final platformKind =
-      defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.android
+  final platformKind = defaultTargetPlatform == TargetPlatform.android
       ? defaultTargetPlatform
       : TargetPlatform.macOS;
   final font = platformFontFamily(platformKind);

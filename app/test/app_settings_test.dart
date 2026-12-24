@@ -795,7 +795,7 @@ void main() {
       tester,
       pushSettings: true,
       size: const Size(390, 650),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
     );
     await select(tester, 'credentials');
     final field = keyed('library-current-password');
@@ -1006,7 +1006,7 @@ void main() {
     await pump(
       tester,
       size: const Size(600, 768),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
       textScale: 2,
     );
     expect(keyed('settings-category-sidebar'), findsOneWidget);
@@ -1241,7 +1241,7 @@ void main() {
     await pump(
       tester,
       size: const Size(390, 844),
-      platform: TargetPlatform.iOS,
+      platform: TargetPlatform.android,
     );
     expect(keyed('settings-category-list'), findsOneWidget);
     expect(keyed('settings-category-security'), findsOneWidget);

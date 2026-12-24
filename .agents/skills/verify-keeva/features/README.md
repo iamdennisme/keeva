@@ -43,3 +43,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Entry draft and structure](./entry-draft-and-structure.md) covers creating/editing entries from templates, attachments, group operations, move, recycle/restore, undo, and discard guards.
 - [Password generator and settings](./password-generator-and-settings.md) covers standalone/draft CSPRNG generation, appearance/security/autofill/diagnostics settings, and library credentials.
 - [Remote sources and offline cache](./remote-sources-and-offline-cache.md) covers unified local/remote picker, WebDAV connection form, Dropbox entry, directory browsing, re-authorization, and offline read-only cache.
+- [Passkey](./passkey.md) covers WebAuthn/passkey origin verification warnings, registration overwrite guards, save-before-complete gates, and `passkey_assert` candidate selection with confirmation.

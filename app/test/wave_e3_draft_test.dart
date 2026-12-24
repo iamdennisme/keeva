@@ -35,6 +35,7 @@ class _DraftMockApi extends Fake implements RustLibApi {
   TotpPreviewView Function(BigInt candidate)? totpRefresh;
   int totpCancelCount = 0;
   CommandResultView? nextAttachmentReply;
+  Completer<CommandResultView>? nextAttachmentCompleter;
 
   @override
   List<DraftGroupView> crateApiWorkspaceWorkspaceDraftGroups({
@@ -65,7 +66,9 @@ class _DraftMockApi extends Fake implements RustLibApi {
     required String session,
     required String revision,
     required BigInt operation,
-  }) async => nextAttachmentReply!;
+  }) async => nextAttachmentCompleter != null
+      ? nextAttachmentCompleter!.future
+      : nextAttachmentReply!;
 
   @override
   TotpPreviewView crateApiWorkspaceDraftWorkspacePreviewDraftTotpManual({
@@ -166,6 +169,7 @@ void main() {
     api.totpRefresh = null;
     api.totpCancelCount = 0;
     api.nextAttachmentReply = null;
+    api.nextAttachmentCompleter = null;
   });
 
   group('Red->Green: DraftTextState scope reset and sensitive dispose', () {
@@ -1307,37 +1311,44 @@ void main() {
         );
         await t.pumpAndSettle();
 
-        // 1) Attachment pick runs via Rust runtime; verify switching drafts cleanly stays non-busy.
-        api.nextAttachmentReply = CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: const [
-            EventView.attachmentPicker(
-              status: DraftAttachmentStatusView.readFailed(
-                error: FileErrorView.permissionDenied,
-              ),
-            ),
-          ],
-        );
+        // 1) In-flight attachment pick races draftId switch; stale failure must not mutate or leak onto new draft.
+        final attachmentCompleter = Completer<CommandResultView>();
+        api.nextAttachmentCompleter = attachmentCompleter;
         await t.ensureVisible(
           find.byKey(const Key('workspace-draft-add-attachment')),
         );
         await t.tap(find.byKey(const Key('workspace-draft-add-attachment')));
-        await t.pumpAndSettle();
-        expect(editorKey.currentState!.isBusy, isFalse);
+        await t.pump();
+        expect(editorKey.currentState!.isBusy, isTrue);
 
-        // Switch to draft-new cleanly.
+        // Switch to draft-new while pick is still in flight.
         currentDraft.value = makeDraft('draft-new', 'rev-new', dirty: true);
         await t.pumpAndSettle();
         expect(editorKey.currentState!.isBusy, isFalse);
 
-        // Complete unused completer cleanly.
+        // Late failure from old draft must be dropped cleanly.
+        attachmentCompleter.complete(
+          CommandResultView(
+            stateSeq: BigInt.zero,
+            changed: false,
+            domains: const [],
+            events: const [
+              EventView.attachmentPicker(
+                status: DraftAttachmentStatusView.readFailed(
+                  error: FileErrorView.permissionDenied,
+                ),
+              ),
+            ],
+          ),
+        );
         pickCompleter.complete({
           'reference': 'old-ref',
           'displayName': 'a.bin',
         });
         await t.pumpAndSettle();
+        api.nextAttachmentCompleter = null;
+        expect(find.byType(KStatusToast), findsNothing);
+        expect(editorKey.currentState!.isBusy, isFalse);
 
         // 2) Start save in draft-new-A, switch to draft-new-B, then fail old save with titleRequired.
         saveGate = Completer<void>();

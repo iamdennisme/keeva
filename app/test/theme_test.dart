@@ -12,7 +12,12 @@ double _contrast(Color a, Color b) {
 
 void main() {
   test('Apple 平台用系统字体，其他平台用随包西文 MiSansLatin 与中文回退 MiSans10k', () {
-    for (final p in TargetPlatform.values) {
+    for (final p in const [
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    ]) {
       final apple = p == TargetPlatform.macOS;
       expect(
         platformFontFamily(p),

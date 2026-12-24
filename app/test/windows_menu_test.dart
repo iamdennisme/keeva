@@ -303,7 +303,11 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
   }
 
-  for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+  for (final platform in [
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+    TargetPlatform.android,
+  ]) {
     testWidgets('$platform 独立工作区保留查找快捷键', (t) async {
       await mountStandalone(t, platform);
       await shortcut(t, LogicalKeyboardKey.keyF);

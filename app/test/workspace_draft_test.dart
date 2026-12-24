@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -962,38 +963,45 @@ void main() {
     expect(api.updates, hasLength(acceptedCount));
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
-  testWidgets('焦点字段的撤销快捷键保留另一字段的改动', (t) async {
-    await mountWorkspace(t, api, inputPlatform: TargetPlatform.windows);
-    await tapWorkspace(t, 'entry-synthetic');
-    await tapWorkspace(t, 'workspace-edit-entry');
-    final title = field('workspace-draft-title');
-    final username = find.descendant(
-      of: find.byWidgetPredicate(
-        (widget) => widget is KInputSurface && widget.semanticLabel == '用户名',
-      ),
-      matching: find.byType(EditableText),
-    );
-    await t.enterText(title, '第一版标题');
-    await t.pump(const Duration(milliseconds: 600));
-    await t.enterText(username, '保留账号');
-    await t.pump(const Duration(milliseconds: 600));
-    expect(
-      api.updates[0].change.editGroup,
-      isNot(api.updates[1].change.editGroup),
-    );
-    await t.enterText(title, '第二版标题');
-    await t.pump(const Duration(milliseconds: 600));
-    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await t.pumpAndSettle();
-    expect(t.widget<EditableText>(title).controller.text, '第一版标题');
-    expect(t.widget<EditableText>(username).controller.text, '保留账号');
-    expect(
-      api.updates.map((u) => u.change.kind),
-      isNot(contains(DraftChangeKindView.undo)),
-    );
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+  testWidgets(
+    '焦点字段的撤销快捷键保留另一字段的改动',
+    (t) async {
+      await mountWorkspace(t, api, inputPlatform: defaultTargetPlatform);
+      await tapWorkspace(t, 'entry-synthetic');
+      await tapWorkspace(t, 'workspace-edit-entry');
+      final title = field('workspace-draft-title');
+      final username = find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is KInputSurface && widget.semanticLabel == '用户名',
+        ),
+        matching: find.byType(EditableText),
+      );
+      await t.enterText(title, '第一版标题');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.enterText(username, '保留账号');
+      await t.pump(const Duration(milliseconds: 600));
+      expect(
+        api.updates[0].change.editGroup,
+        isNot(api.updates[1].change.editGroup),
+      );
+      await t.enterText(title, '第二版标题');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<EditableText>(title).controller.text, '第一版标题');
+      expect(t.widget<EditableText>(username).controller.text, '保留账号');
+      expect(
+        api.updates.map((u) => u.change.kind),
+        isNot(contains(DraftChangeKindView.undo)),
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('补回标准字段和行内添加自定义字段均使用 Rust 投影', (t) async {
     api.initialStandardFields = const [DraftStandardFieldView.notes];

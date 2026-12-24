@@ -64,12 +64,11 @@ void main() {
   }
 
   testWidgets('全页面真实集成截图巡检（仅合成库）', (t) async {
-    if (!captureShotsEnabled) {
-      // Keep `make test-ui` green when invoked without `flutter drive`.
-      await initTestRustLib();
-      expect(accessView().phase, isA<AccessPhase>());
-      return;
-    }
+    expect(
+      captureShotsEnabled,
+      isTrue,
+      reason: 'Run screenshot capture explicitly with --dart-define=CAPTURE_SHOTS=true.',
+    );
 
     await initTestRustLib();
     if (Platform.isAndroid) {

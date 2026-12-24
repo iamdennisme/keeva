@@ -46,6 +46,7 @@ void main() {
   final macOS = TargetPlatformVariant({
     TargetPlatform.macOS,
     TargetPlatform.windows,
+    TargetPlatform.linux,
   });
   Future<void> mount(WidgetTester tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

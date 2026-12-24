@@ -17,7 +17,7 @@ void main() {
       call,
     ) async {
       calls.add(call);
-      return call.method == 'openWindow' ? 100 : null;
+      return null;
     });
     addTearDown(() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

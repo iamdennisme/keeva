@@ -209,7 +209,7 @@ void main() {
   });
 
   testWidgets('移动端锁定时移除当前设置页', (t) async {
-    await setupMenu(t, platform: TargetPlatform.iOS);
+    await setupMenu(t, platform: TargetPlatform.android);
     final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await tapWorkspace(t, 'workspace-settings');
     expect(workspaceKey('settings-return'), findsOneWidget);

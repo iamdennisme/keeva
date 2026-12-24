@@ -233,7 +233,7 @@ test-ui: sync-macos-signing
 	$(_ensure_dropbox_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
-	cd $(DESKTOP) && $(FLUTTER) test integration_test -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
+	cd $(DESKTOP) && $(FLUTTER) test integration_test/macos_host_test.dart integration_test/real_rust_flow_test.dart -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
 
 # 打包现有签名应用。INSTALLER_IDENTITY 指定 Developer ID Installer 证书。
 # NOTARY_PROFILE 指定 notarytool 钥匙串配置。两者均留空时仅供本地验包。

@@ -3,6 +3,7 @@
 // enables, which intent the user submits, and layout at narrow width and 1.3x text.
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart' show EventChannel, LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
@@ -110,21 +111,30 @@ void main() {
       t,
       api,
       size: size,
-      inputPlatform: TargetPlatform.macOS,
+      inputPlatform: defaultTargetPlatform == TargetPlatform.android
+          ? TargetPlatform.macOS
+          : defaultTargetPlatform,
       textScale: textScale,
       settle: settle,
     );
   }
 
-  testWidgets('W-03 pendingConfirm 显示面板，保存在选定目标前不可用', (t) async {
-    await open(t, bind());
-    expect(workspaceKey('workspace-web-totp-bind'), findsOneWidget);
-    expect(
-      t.widget<KButton>(workspaceKey('workspace-web-totp-save')).onPressed,
-      isNull,
-    );
-    expect(api.webTotpConfirmations, isEmpty);
-  });
+  testWidgets(
+    'W-03 pendingConfirm 显示面板，保存在选定目标前不可用',
+    (t) async {
+      await open(t, bind());
+      expect(workspaceKey('workspace-web-totp-bind'), findsOneWidget);
+      expect(
+        t.widget<KButton>(workspaceKey('workspace-web-totp-save')).onPressed,
+        isNull,
+      );
+      expect(api.webTotpConfirmations, isEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('W-04 覆盖确认门禁：未勾选不可提交，勾选后提交 overwriteConfirmed', (t) async {
     api.onCanSaveWebTotpBind = (input) => input.overwriteConfirmed;

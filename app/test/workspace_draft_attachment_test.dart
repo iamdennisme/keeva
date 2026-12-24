@@ -49,7 +49,7 @@ void main() {
     await mountWorkspace(
       t,
       api,
-      inputPlatform: phone ? TargetPlatform.iOS : TargetPlatform.macOS,
+      inputPlatform: phone ? TargetPlatform.android : TargetPlatform.macOS,
       size: phone ? const Size(390, 844) : const Size(1280, 800),
     );
     await tapWorkspace(t, 'entry-synthetic');

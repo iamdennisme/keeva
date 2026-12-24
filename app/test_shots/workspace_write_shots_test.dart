@@ -115,17 +115,28 @@ class _WriteFixture extends WorkspaceStructureFixture {
     final fields = switch (template) {
       DraftTemplateView.login => const ['UserName', 'Password', 'URL'],
       DraftTemplateView.secureNote => const <String>[],
-      DraftTemplateView.bankCard => const ['持卡人', '卡号', '有效期', '安全码'],
-      DraftTemplateView.identity => const ['姓名', '证件号码', '出生日期'],
+      DraftTemplateView.bankCard => const [
+        'Cardholder',
+        'CardNumber',
+        'ExpiryDate',
+        'SecurityCode',
+      ],
+      DraftTemplateView.identity => const ['FullName', 'IdNumber', 'BirthDate'],
       DraftTemplateView.server => const [
         'UserName',
         'Password',
-        '主机',
-        '端口',
-        '私钥',
+        'Host',
+        'Port',
+        'PrivateKey',
       ],
     };
-    const protected = {'Password', '卡号', '安全码', '证件号码', '私钥'};
+    const protected = {
+      'Password',
+      'CardNumber',
+      'SecurityCode',
+      'IdNumber',
+      'PrivateKey',
+    };
     final glyph = switch (template) {
       DraftTemplateView.login => EntryGlyphKindView.key,
       DraftTemplateView.secureNote => EntryGlyphKindView.note,
@@ -176,16 +187,22 @@ class _WriteFixture extends WorkspaceStructureFixture {
     (_, 'Password') => TemplateFieldKindView.password,
     (_, 'URL') => TemplateFieldKindView.url,
     (_, 'Notes') => TemplateFieldKindView.notes,
-    (DraftTemplateView.bankCard, '持卡人') => TemplateFieldKindView.cardholder,
-    (DraftTemplateView.bankCard, '卡号') => TemplateFieldKindView.cardNumber,
-    (DraftTemplateView.bankCard, '有效期') => TemplateFieldKindView.expiryDate,
-    (DraftTemplateView.bankCard, '安全码') => TemplateFieldKindView.securityCode,
-    (DraftTemplateView.identity, '姓名') => TemplateFieldKindView.fullName,
-    (DraftTemplateView.identity, '证件号码') => TemplateFieldKindView.idNumber,
-    (DraftTemplateView.identity, '出生日期') => TemplateFieldKindView.birthDate,
-    (DraftTemplateView.server, '主机') => TemplateFieldKindView.host,
-    (DraftTemplateView.server, '端口') => TemplateFieldKindView.port,
-    (DraftTemplateView.server, '私钥') => TemplateFieldKindView.privateKey,
+    (DraftTemplateView.bankCard, 'Cardholder') =>
+      TemplateFieldKindView.cardholder,
+    (DraftTemplateView.bankCard, 'CardNumber') =>
+      TemplateFieldKindView.cardNumber,
+    (DraftTemplateView.bankCard, 'ExpiryDate') =>
+      TemplateFieldKindView.expiryDate,
+    (DraftTemplateView.bankCard, 'SecurityCode') =>
+      TemplateFieldKindView.securityCode,
+    (DraftTemplateView.identity, 'FullName') => TemplateFieldKindView.fullName,
+    (DraftTemplateView.identity, 'IdNumber') => TemplateFieldKindView.idNumber,
+    (DraftTemplateView.identity, 'BirthDate') =>
+      TemplateFieldKindView.birthDate,
+    (DraftTemplateView.server, 'Host') => TemplateFieldKindView.host,
+    (DraftTemplateView.server, 'Port') => TemplateFieldKindView.port,
+    (DraftTemplateView.server, 'PrivateKey') =>
+      TemplateFieldKindView.privateKey,
     _ => null,
   };
 }

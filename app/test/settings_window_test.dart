@@ -174,27 +174,35 @@ void main() {
     expect(find.byKey(const Key('library-settings-recycle')), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('主窗口设置页的 Esc 先收起菜单，再弹出设置路由且不关闭主窗口', (t) async {
-    unlockFixture();
-    final mounted = await mountMain(
-      t,
-      initialIntent: UiLaunchIntentView.openSettings,
-    );
-    await t.tap(find.byKey(const Key('settings-category-security')));
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('settings-clipboard-time')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('30 秒'));
-    await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await t.pumpAndSettle();
-    expect(find.text('15 秒'), findsNothing);
-    expect(find.byType(AppSettingsPage), findsOneWidget);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await t.pumpAndSettle();
-    expect(find.byType(AppSettingsPage), findsNothing);
-    expect(mounted.calls.where((c) => c.method == 'closeWindow'), isEmpty);
-  });
+  testWidgets(
+    '主窗口设置页的 Esc 先收起菜单，再弹出设置路由且不关闭主窗口',
+    (t) async {
+      unlockFixture();
+      final mounted = await mountMain(
+        t,
+        initialIntent: UiLaunchIntentView.openSettings,
+      );
+      await t.tap(find.byKey(const Key('settings-category-security')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const Key('settings-clipboard-time')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('30 秒'));
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('15 秒'), findsNothing);
+      expect(find.byType(AppSettingsPage), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(AppSettingsPage), findsNothing);
+      expect(mounted.calls.where((c) => c.method == 'closeWindow'), isEmpty);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('设置前台菜单上报 settings 路由状态，closeWindow 仅关闭设置页', (t) async {
     unlockFixture();

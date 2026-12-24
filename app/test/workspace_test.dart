@@ -476,38 +476,40 @@ void main() {
     expect(t.widget<EditableText>(input).controller.text, 'studio');
   });
 
-  testWidgets('缩窄再放大仍能继续阅读同一条目和查询', (t) async {
-    api.menuItems = const [
-      BoundMenuItemView(
-        visible: true,
-        id: 'search',
-        action: MenuItemActionView.search,
-        enabled: true,
-        reference: 'R-search',
-      ),
-    ];
-    api.menuResults['R-search'] = () =>
-        MenuResultView(command: MenuItemActionView.search, result: unchanged);
-    await mountWorkspace(t, api, inputPlatform: TargetPlatform.windows);
-    await searchWorkspace(t, 'atlas');
-    await tapWorkspace(t, 'entry-synthetic');
-    t.view.physicalSize = const Size(390, 844);
-    await t.pumpAndSettle();
-    expect(workspaceKey('reveal-Password'), findsOneWidget);
-    t.view.physicalSize = const Size(1280, 800);
-    await t.pumpAndSettle();
-    expect(workspaceKey('reveal-Password'), findsOneWidget);
-    final input = find.descendant(
-      of: workspaceKey('workspace-search'),
-      matching: find.byType(EditableText),
-    );
-    expect(t.widget<EditableText>(input).controller.text, 'atlas');
-    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await t.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await t.pumpAndSettle();
-    expect(t.widget<EditableText>(input).focusNode.hasFocus, isTrue);
-  });
+  for (final platform in const [TargetPlatform.windows, TargetPlatform.linux]) {
+    testWidgets('缩窄再放大仍能继续阅读同一条目和查询 ($platform)', (t) async {
+      api.menuItems = const [
+        BoundMenuItemView(
+          visible: true,
+          id: 'search',
+          action: MenuItemActionView.search,
+          enabled: true,
+          reference: 'R-search',
+        ),
+      ];
+      api.menuResults['R-search'] = () =>
+          MenuResultView(command: MenuItemActionView.search, result: unchanged);
+      await mountWorkspace(t, api, inputPlatform: platform);
+      await searchWorkspace(t, 'atlas');
+      await tapWorkspace(t, 'entry-synthetic');
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(workspaceKey('reveal-Password'), findsOneWidget);
+      t.view.physicalSize = const Size(1280, 800);
+      await t.pumpAndSettle();
+      expect(workspaceKey('reveal-Password'), findsOneWidget);
+      final input = find.descendant(
+        of: workspaceKey('workspace-search'),
+        matching: find.byType(EditableText),
+      );
+      expect(t.widget<EditableText>(input).controller.text, 'atlas');
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+    });
+  }
 
   testWidgets('锁定替换工作区，并清除刚显示的字段', (t) async {
     await mountWorkspace(t, api);

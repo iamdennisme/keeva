@@ -48,9 +48,7 @@ void main() {
     TargetPlatform.windows,
     TargetPlatform.linux,
   ]) {
-    testWidgets('$platform 设置使用独立窗口入口，锁定不再由 Dart 调用 closeSecondaryWindows', (
-      tester,
-    ) async {
+    testWidgets('$platform 设置在主窗口内打开，锁定后关闭设置页', (tester) async {
       api.resetStructure();
       api.phase = AccessPhase.unlocked;
       api.menuItems = const [

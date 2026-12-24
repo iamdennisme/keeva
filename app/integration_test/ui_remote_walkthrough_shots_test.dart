@@ -42,7 +42,11 @@ void main() {
   }
 
   testWidgets('远端来源报错真实宿主集成截图（仅合成 fixture）', (t) async {
-    if (!captureShotsEnabled) return;
+    expect(
+      captureShotsEnabled,
+      isTrue,
+      reason: 'Run screenshot capture explicitly with --dart-define=CAPTURE_SHOTS=true.',
+    );
 
     final api = RemoteFixture();
     api.resetRemote();
