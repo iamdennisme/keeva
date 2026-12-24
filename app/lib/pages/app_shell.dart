@@ -66,6 +66,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   GlobalKey<AppSettingsPageState>? _settingsPageKey;
   bool? _isCurrentRoute;
   bool _introPlayed = false;
+  bool _reportedLifecycleVisibility = false;
 
   @override
   void initState() {
@@ -117,15 +118,23 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _passkey.schedule();
     final initialIntent = widget.host.takeInitialIntent();
     final pendingNotices = widget.host.takePendingNotices();
-    if (initialIntent != null || pendingNotices.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_reportedLifecycleVisibility) {
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle != null) {
+          _reportLifecycleVisibility(lifecycle);
+        } else if (widget.host.isReattach) {
+          _reportVisibility(WindowVisibilityView.foreground);
+        }
+      }
+      if (initialIntent != null || pendingNotices.isNotEmpty) {
         for (final notice in pendingNotices) {
           _onEvent(notice);
         }
         if (initialIntent != null) _onLaunchIntent(initialIntent);
-      });
-    }
+      }
+    });
   }
 
   void _onLaunchIntent(UiLaunchIntentView intent) {
@@ -140,6 +149,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _reportLifecycleVisibility(state);
+  }
+
+  void _reportLifecycleVisibility(AppLifecycleState state) {
+    _reportedLifecycleVisibility = true;
     final visibility = switch (state) {
       AppLifecycleState.resumed => WindowVisibilityView.foreground,
       AppLifecycleState.inactive => WindowVisibilityView.inactive,
@@ -147,6 +161,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       AppLifecycleState.paused => WindowVisibilityView.hidden,
       AppLifecycleState.detached => WindowVisibilityView.detached,
     };
+    _reportVisibility(visibility);
+  }
+
+  void _reportVisibility(WindowVisibilityView visibility) {
     unawaited(
       widget.host.run(
         reportWindowVisibility(

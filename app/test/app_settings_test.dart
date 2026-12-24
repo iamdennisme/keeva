@@ -1095,6 +1095,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(row(tester).onChanged, isNotNull);
+    expect(find.textContaining('当前不可用（可关闭）'), findsOneWidget);
     await tester.tap(keyed('quick-unlock-switch'));
     await tester.pumpAndSettle();
     expect(api.disabled, ['a']);

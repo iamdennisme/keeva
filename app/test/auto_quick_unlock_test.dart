@@ -181,6 +181,89 @@ void main() {
         expect(inputs, greaterThanOrEqualTo(1));
       },
     );
+
+    testWidgets(
+      'hides quick-unlock button when biometrics become unavailable and restores it on recovery',
+      (tester) async {
+        final view = ValueNotifier<AccessView>(
+          AccessView(
+            biometric: BiometricMethod.touchId,
+            phase: AccessPhase.locked,
+            target: _vault,
+            recent: const [_vault],
+            actions: const [
+              AccessAction(kind: AccessIntentKind.openFile, enabled: true),
+              AccessAction(
+                kind: AccessIntentKind.unlockWithPassword,
+                id: 'synthetic-vault',
+                enabled: true,
+              ),
+              AccessAction(
+                kind: AccessIntentKind.quickUnlock,
+                id: 'synthetic-vault',
+                enabled: true,
+              ),
+            ],
+            autoQuickUnlockReady: false,
+          ),
+        );
+        addTearDown(view.dispose);
+
+        await tester.pumpWidget(
+          _app(
+            ValueListenableBuilder<AccessView>(
+              valueListenable: view,
+              builder: (_, current, _) =>
+                  UnlockPage(view: current, onIntent: (_) {}, onCreate: () {}),
+            ),
+            platform: TargetPlatform.macOS,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
+
+        view.value = const AccessView(
+          biometric: null,
+          phase: AccessPhase.locked,
+          target: _vault,
+          recent: [_vault],
+          actions: [
+            AccessAction(kind: AccessIntentKind.openFile, enabled: true),
+            AccessAction(
+              kind: AccessIntentKind.unlockWithPassword,
+              id: 'synthetic-vault',
+              enabled: true,
+            ),
+          ],
+          autoQuickUnlockReady: false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('quick-unlock')), findsNothing);
+
+        view.value = const AccessView(
+          biometric: BiometricMethod.touchId,
+          phase: AccessPhase.locked,
+          target: _vault,
+          recent: [_vault],
+          actions: [
+            AccessAction(kind: AccessIntentKind.openFile, enabled: true),
+            AccessAction(
+              kind: AccessIntentKind.unlockWithPassword,
+              id: 'synthetic-vault',
+              enabled: true,
+            ),
+            AccessAction(
+              kind: AccessIntentKind.quickUnlock,
+              id: 'synthetic-vault',
+              enabled: true,
+            ),
+          ],
+          autoQuickUnlockReady: false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
+      },
+    );
   });
 
   group('AppShell and AutofillFlowPage boundary reporting', () {
@@ -244,6 +327,58 @@ void main() {
       ]);
       expect(api.autoQuickUnlockTries, isEmpty);
     });
+
+    testWidgets(
+      'AppShell reports foreground visibility on isReattach even when lifecycleState is null',
+      (tester) async {
+        final platform = _FakePlatform();
+        final updates = StreamController<UiUpdateView>.broadcast();
+        addTearDown(updates.close);
+        final host = EffectHost(
+          platform,
+          attachUiFn: (_) => updates.stream,
+          takeUiBootstrapFn: (_) => UiBootstrapView(
+            stateSeq: BigInt.zero,
+            pendingNotices: const [],
+            isReattach: true,
+          ),
+          detachUiFn: (_) {},
+        );
+        addTearDown(host.dispose);
+
+        await tester.pumpWidget(_app(AppShell(host: host, platform: platform)));
+        await tester.pumpAndSettle();
+
+        expect(api.visibilityReports.map((entry) => entry.$1).toList(), const [
+          WindowVisibilityView.foreground,
+        ]);
+      },
+    );
+
+    testWidgets(
+      'AppShell reports initial lifecycle visibility on mount when lifecycleState is set',
+      (tester) async {
+        final previous = tester.binding.lifecycleState;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        addTearDown(() {
+          if (previous != null) {
+            tester.binding.handleAppLifecycleStateChanged(previous);
+          }
+        });
+        final platform = _FakePlatform();
+        final host = EffectHost(platform, observeSystemEvents: false);
+        addTearDown(host.dispose);
+
+        await tester.pumpWidget(_app(AppShell(host: host, platform: platform)));
+        await tester.pumpAndSettle();
+
+        expect(api.visibilityReports.map((entry) => entry.$1).toList(), const [
+          WindowVisibilityView.foreground,
+        ]);
+      },
+    );
 
     testWidgets(
       'AutofillFlowPage respects manual lock readiness, arms on new request, and reports cancel input',

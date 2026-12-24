@@ -745,6 +745,7 @@ class AndroidPlatformHost internal constructor(
         const val EVENT_DID_WAKE = 2
         const val EVENT_APP_ACTIVATED = 3
         const val EVENT_APP_DEACTIVATED = 4
+        const val EVENT_BIOMETRIC_ENVIRONMENT_CHANGED = 5
 
         private const val SAF_EXECUTOR_THREADS = 3
 
@@ -917,6 +918,7 @@ class AndroidPlatformHost internal constructor(
             "didWake" -> EVENT_DID_WAKE
             "appActivated" -> EVENT_APP_ACTIVATED
             "appDeactivated" -> EVENT_APP_DEACTIVATED
+            "biometricEnvironmentChanged" -> EVENT_BIOMETRIC_ENVIRONMENT_CHANGED
             else -> null
         }
 

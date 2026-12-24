@@ -658,6 +658,7 @@ pub extern "system" fn Java_tech_taicheng_keeva_AndroidPlatformHost_nativeReport
         2 => SystemEvent::DidWake,
         3 => SystemEvent::AppActivated,
         4 => SystemEvent::AppDeactivated,
+        5 => SystemEvent::BiometricEnvironmentChanged,
         _ => return,
     };
     if let Some(rt) = HostRuntime::global() {

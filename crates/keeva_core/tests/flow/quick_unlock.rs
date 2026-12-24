@@ -292,3 +292,76 @@ fn windows_hello_quick_unlock_enrolls_with_distinct_windows_hello_policy() {
     );
     assert_eq!(fixture.core.access_view().phase, AccessPhase::Unlocked);
 }
+
+#[test]
+fn clamshell_unavailability_hides_quick_unlock_and_restores_after_environment_recovery() {
+    use keeva_core::{BiometricMethod, SystemEvent};
+
+    let mut f = Fixture::new();
+    let id = enrolled(&mut f);
+    assert!(configured(&f, &id));
+
+    let lost = f
+        .core
+        .system_event(SystemEvent::BiometricEnvironmentChanged);
+    support::drive_with(&f.core, &mut f.platform, lost, 0, |effect| {
+        if let Effect::BiometricCapability { token } = effect {
+            Some(Outcome::BiometricCapability {
+                token: *token,
+                method: None,
+            })
+        } else {
+            None
+        }
+    });
+    assert!(f.core.access_view().biometric.is_none());
+    assert!(!configured(&f, &id));
+    assert!(!f.core.access_view().auto_quick_unlock_ready);
+    assert!(f.core.settings_projection().quick_unlock_configured);
+
+    let restored = f
+        .core
+        .system_event(SystemEvent::BiometricEnvironmentChanged);
+    support::drive_with(&f.core, &mut f.platform, restored, 0, |effect| {
+        if let Effect::BiometricCapability { token } = effect {
+            Some(Outcome::BiometricCapability {
+                token: *token,
+                method: Some(BiometricMethod::TouchId),
+            })
+        } else {
+            None
+        }
+    });
+    assert!(configured(&f, &id));
+    f.run(f.core.submit_access_at(AccessIntent::QuickUnlock(id), 0));
+    assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
+}
+
+#[test]
+fn cold_start_restart_arms_auto_quick_unlock_and_background_blocks_prompt() {
+    use keeva_core::{SystemEvent, UnlockPresentation};
+
+    let presentation = UnlockPresentation {
+        intro_done: true,
+        page_unobstructed: true,
+        has_password_draft: false,
+    };
+    let mut f = Fixture::new();
+    let _id = enrolled(&mut f);
+    f.restart();
+    assert!(f.core.access_view().auto_quick_unlock_ready);
+
+    f.run(f.core.system_event(SystemEvent::AppDeactivated));
+    assert!(!f.core.access_view().auto_quick_unlock_ready);
+    assert!(
+        f.core
+            .try_auto_quick_unlock(presentation)
+            .effects
+            .is_empty()
+    );
+
+    f.run(f.core.system_event(SystemEvent::AppActivated));
+    assert!(f.core.access_view().auto_quick_unlock_ready);
+    f.run(f.core.try_auto_quick_unlock(presentation));
+    assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
+}

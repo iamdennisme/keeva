@@ -176,6 +176,8 @@ class QuickUnlockSettingRow extends StatelessWidget {
     final name = fallbackVaultName(target.displayName, target.fileName);
     final subtitle = busy
         ? '正在更新…'
+        : configured && method == null
+        ? '$name · 当前不可用（可关闭）'
         : !configured && !unlocked
         ? '请先用主密码解锁「$name」'
         : !projection.canToggleQuickUnlock

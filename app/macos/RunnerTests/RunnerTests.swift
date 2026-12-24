@@ -1488,6 +1488,16 @@ final class RunnerTests: XCTestCase {
 
     let preserved = try await store.get(account, prompt: "")
     XCTAssertEqual(preserved, Data([1, 2, 3]))
+
+    let disconnected = SecureStore.Failure(laError: LAError(.biometryDisconnected))
+    XCTAssertEqual(disconnected.kind, .unavailable)
+    XCTAssertEqual(disconnected.systemError?.domain, .localAuthentication)
+    XCTAssertEqual(disconnected.systemError?.code, Int32(LAError.biometryDisconnected.rawValue))
+
+    let notPaired = SecureStore.Failure(laError: LAError(.biometryNotPaired))
+    XCTAssertEqual(notPaired.kind, .unavailable)
+    XCTAssertEqual(notPaired.systemError?.domain, .localAuthentication)
+    XCTAssertEqual(notPaired.systemError?.code, Int32(LAError.biometryNotPaired.rawValue))
   }
 
   func testKeychainPutCancelsInFlightEnrollmentAndBlocksLateSuccessBeforeWrite() async throws {

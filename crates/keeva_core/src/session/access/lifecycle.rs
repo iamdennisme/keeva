@@ -26,7 +26,6 @@ impl Core {
                 return None;
             }
             s.access.started = true;
-            s.quick.auto_unlock.on_start();
             if recent_corrupt {
                 self.record_recent_corrupt_on_start(s);
             }
@@ -45,6 +44,8 @@ impl Core {
             {
                 self.begin_startup_restore(s, v, &mut reply);
             }
+            // Arm after startup restore selection so its internal Switched lock does not disarm cold start.
+            s.quick.auto_unlock.on_start();
             if s.access.capability_query.is_none() {
                 s.refresh_capability(&mut reply);
             }

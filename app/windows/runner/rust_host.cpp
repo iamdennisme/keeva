@@ -1,5 +1,6 @@
 #include "rust_host.h"
 
+#include <dbt.h>
 #include <wtsapi32.h>
 
 #include <cstdio>
@@ -1281,8 +1282,21 @@ LRESULT AppHost::HandleHostMessage(HWND hwnd, UINT message, WPARAM wparam,
     case WM_WTSSESSION_CHANGE:
       if (wparam == WTS_SESSION_LOCK) {
         ReportSystemEvent(KEEVA_SYS_EVENT_SCREEN_LOCKED);
+      } else if (wparam == WTS_SESSION_UNLOCK || wparam == WTS_CONSOLE_CONNECT ||
+                 wparam == WTS_REMOTE_CONNECT) {
+        ReportSystemEvent(KEEVA_SYS_EVENT_BIOMETRIC_ENVIRONMENT_CHANGED);
       }
       return 0;
+
+    case WM_DISPLAYCHANGE:
+      ReportSystemEvent(KEEVA_SYS_EVENT_BIOMETRIC_ENVIRONMENT_CHANGED);
+      return 0;
+
+    case WM_DEVICECHANGE:
+      if (wparam == DBT_DEVNODES_CHANGED) {
+        ReportSystemEvent(KEEVA_SYS_EVENT_BIOMETRIC_ENVIRONMENT_CHANGED);
+      }
+      return TRUE;
 
     case WM_POWERBROADCAST:
       if (wparam == PBT_APMSUSPEND) {

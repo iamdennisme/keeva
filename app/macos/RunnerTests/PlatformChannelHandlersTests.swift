@@ -313,6 +313,7 @@ final class PlatformChannelHandlersTests: XCTestCase {
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 0)?.wireName, "window")
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 1)?.wireName, "process")
     XCTAssertEqual(KeevaHostCloseScope(rawValue: 2)?.wireName, "secondaryWindow")
+    XCTAssertEqual(KeevaHostSystemEvent.biometricEnvironmentChanged.rawValue, 5)
 
     XCTAssertNil(KeevaHostCodec.validateExternalURL("javascript:alert(1)"))
     XCTAssertNil(KeevaHostCodec.validateExternalURL("file:///synthetic"))

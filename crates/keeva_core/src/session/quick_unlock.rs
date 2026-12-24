@@ -168,6 +168,10 @@ impl Core {
                 unreachable!()
             };
             if let Err(e) = result {
+                if e == KeychainError::Unavailable {
+                    s.access.biometric = None;
+                    s.refresh_capability(&mut reply);
+                }
                 self.diagnostics.record(
                     DiagnosticEvent::new(
                         DiagnosticLevel::ERROR,
@@ -374,6 +378,10 @@ impl Core {
                 Some(None)
             }
             Err(e) => {
+                if e == KeychainError::Unavailable {
+                    s.access.biometric = None;
+                    s.refresh_capability(reply);
+                }
                 s.quick
                     .auto_unlock
                     .disarm_with_cooldown(self.clock.monotonic_ms());

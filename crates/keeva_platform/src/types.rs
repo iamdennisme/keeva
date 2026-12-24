@@ -293,6 +293,7 @@ pub enum SystemEvent {
     DidWake,
     AppActivated,
     AppDeactivated,
+    BiometricEnvironmentChanged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

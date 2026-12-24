@@ -63,8 +63,9 @@ impl Core {
         if s.access.stopped
             || s.phase() != AccessPhase::Locked
             || s.close_coordination_active()
+            || s.access.capability_query.is_some()
             || s.quick.auto_unlock.arm != AutoQuickArm::Armed
-            || s.quick.auto_unlock.visibility != WindowVisibility::Foreground
+            || !s.quick.auto_unlock.is_foreground_active()
             || s.quick.auto_unlock.is_suppressed(self.clock.monotonic_ms())
         {
             return false;
@@ -103,8 +104,9 @@ impl Core {
         let auto_quick_unlock_ready = available
             && phase == AccessPhase::Locked
             && !s.close_coordination_active()
+            && s.access.capability_query.is_none()
             && s.quick.auto_unlock.arm == AutoQuickArm::Armed
-            && s.quick.auto_unlock.visibility == WindowVisibility::Foreground
+            && s.quick.auto_unlock.is_foreground_active()
             && !s.quick.auto_unlock.is_suppressed(self.clock.monotonic_ms())
             && visible_target.is_some_and(|v| {
                 actions.iter().any(|a| {
@@ -206,7 +208,8 @@ impl Core {
         if s.access.key.is_some() {
             add(AccessActionKind::ClearKeyFile, usable);
         }
-        if !s.access.invalidated.contains(&v.id)
+        if s.access.biometric.is_some()
+            && !s.access.invalidated.contains(&v.id)
             && self.recent().and_then(|r| r.registration(&v.id)).is_some()
         {
             add(

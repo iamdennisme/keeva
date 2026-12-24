@@ -23,6 +23,7 @@ enum KeevaHostSystemEvent: UInt32, Equatable {
   case didWake = 2
   case appActivated = 3
   case appDeactivated = 4
+  case biometricEnvironmentChanged = 5
 }
 
 enum KeevaHostCloseKind: UInt32, Equatable {
