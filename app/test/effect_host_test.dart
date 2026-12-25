@@ -386,4 +386,46 @@ void main() {
     expect(noticesDone, isTrue);
     expect(accessChanges, 1);
   });
+
+  test('VaultEntriesUpdated emits on vaultEntriesChanges only and bumps zero domain streams', () async {
+    final hub = FakeUiPushHub();
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      hub.reset();
+      await platform.close();
+    });
+
+    final host = EffectHost(
+      platform,
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
+    );
+    addTearDown(host.dispose);
+
+    final notices = <GlobalNoticeView>[];
+    var vaultEntriesCount = 0;
+    var accessCount = 0;
+    var workspaceCount = 0;
+    var settingsCount = 0;
+    var autofillCount = 0;
+    var diagnosticsCount = 0;
+    host.notices.listen(notices.add);
+    host.vaultEntriesChanges.listen((_) => vaultEntriesCount++);
+    host.accessChanges.listen((_) => accessCount++);
+    host.workspaceChanges.listen((_) => workspaceCount++);
+    host.settingsChanges.listen((_) => settingsCount++);
+    host.autofillChanges.listen((_) => autofillCount++);
+    host.diagnosticsChanges.listen((_) => diagnosticsCount++);
+
+    hub.emitDelta(notices: const [GlobalNoticeView.vaultEntriesUpdated()]);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(vaultEntriesCount, 1);
+    expect(notices, isEmpty);
+    expect(accessCount, 0);
+    expect(workspaceCount, 0);
+    expect(settingsCount, 0);
+    expect(autofillCount, 0);
+    expect(diagnosticsCount, 0);
+  });
 }

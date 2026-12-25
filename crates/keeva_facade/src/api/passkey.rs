@@ -624,12 +624,10 @@ mod tests {
             .into(),
         );
         assert!(core_reply.effects.is_empty());
-        assert!(
-            core()
-                .cancel_web_passkey_create("synthetic-unowned-session")
-                .effects
-                .is_empty()
-        );
+        assert!(!core_reply.changed());
+        let cancel_reply = core().cancel_web_passkey_create("synthetic-unowned-session");
+        assert!(cancel_reply.effects.is_empty());
+        assert!(!cancel_reply.changed());
         let reply = autofill_confirm_web_passkey_create(PasskeyCreateConfirmInput {
             session_id: "synthetic-unowned-session".into(),
             target: PasskeyCreateTargetInput::NewLogin {

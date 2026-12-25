@@ -384,6 +384,7 @@ mod tests {
                 GlobalNoticeView::ConnectionFailed {
                     error: RemoteErrorView::NetworkUnavailable,
                 },
+                GlobalNoticeView::VaultEntriesUpdated,
             ],
         );
         hub.set_launch_intent(UiLaunchIntent::OpenGenerator);
@@ -407,6 +408,7 @@ mod tests {
                 assert!(*is_reattach);
                 assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenGenerator));
                 assert_eq!(revisions.access, 1);
+                assert!(!pending_notices.contains(&GlobalNoticeView::VaultEntriesUpdated));
                 assert_eq!(
                     pending_notices,
                     &vec![

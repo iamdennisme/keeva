@@ -425,6 +425,8 @@ mod remote_projection_tests {
 
     #[test]
     fn settings_projection_preserves_redirect_copy_and_role_glyph_remove_enums() {
+        let core_reply = core().copy_dropbox_redirect_uri();
+        assert!(!core_reply.changed());
         let reply = copy_dropbox_redirect_uri();
         assert!(reply.events.is_empty());
         assert_eq!(

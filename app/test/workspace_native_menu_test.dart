@@ -20,6 +20,7 @@ import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
+import 'package:keeva/src/rust/api/ui.dart' show GlobalNoticeView;
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -670,4 +671,59 @@ void main() {
     expect(api.menuContexts.length, greaterThan(afterPush));
     expect(api.menuContexts.last.modal, isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets(
+    '菜单 newVault 的 Switched 锁定仅保留一次 CreateVaultForm，后续非菜单 Switched 会重置表单',
+    (t) async {
+      api.menuItems = const [
+        BoundMenuItemView(
+          visible: true,
+          id: 'newVault',
+          action: MenuItemActionView.newVault,
+          enabled: true,
+          reference: 'R-new-switched',
+        ),
+      ];
+      api.menuResults['R-new-switched'] = () {
+        api.phase = AccessPhase.locked;
+        api.uiHub.bump(access: true);
+        api.uiHub.emitNotice(
+          const GlobalNoticeView.locked(reason: LockReasonView.switched),
+        );
+        return const MenuResultView(
+          action: 'newVault',
+          command: MenuItemActionView.newVault,
+        );
+      };
+      await setupMenu(t);
+      await select(t, await openItem(t, 'newVault'));
+      expect(workspaceKey('create-name'), findsOneWidget);
+
+      // One-shot token is already consumed; a second non-menu Switched lock must reset the form.
+      api.uiHub.emitNotice(
+        const GlobalNoticeView.locked(reason: LockReasonView.switched),
+      );
+      await t.pumpAndSettle();
+      expect(workspaceKey('create-name'), findsNothing);
+      expect(workspaceKey('password'), findsOneWidget);
+    },
+  );
+
+  testWidgets('非菜单 Switched 锁定在 CreateVaultForm 打开时会重置并关闭表单', (t) async {
+    await setupMenu(t);
+    final host = t.widget<AppShell>(find.byType(AppShell)).host;
+    api.recent = const [];
+    api.startup = null;
+    await host.run(api.crateApiSessionLock());
+    await t.pumpAndSettle();
+    await tapWorkspace(t, 'create');
+    expect(workspaceKey('create-name'), findsOneWidget);
+
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.locked(reason: LockReasonView.switched),
+    );
+    await t.pumpAndSettle();
+    expect(workspaceKey('create-name'), findsNothing);
+    expect(workspaceKey('create'), findsOneWidget);
+  });
 }

@@ -73,6 +73,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool? _isCurrentRoute;
   bool _introPlayed = false;
   bool _reportedLifecycleVisibility = false;
+  int _pendingMenuSwitchLocks = 0;
 
   @visibleForTesting
   bool get hasBrowserPresenters =>
@@ -349,10 +350,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           await widget.platform.closeWindow();
         }
       case MenuItemActionView.newVault:
-        _syncLockedTransition();
+        if (_syncLockedTransition()) _pendingMenuSwitchLocks++;
         _coordinator.openCreate();
       case MenuItemActionView.openVault:
-        _syncLockedTransition();
+        if (_syncLockedTransition()) _pendingMenuSwitchLocks++;
         _coordinator.prepareOpenVault();
         await _remoteSources();
       case MenuItemActionView.generator:
@@ -385,12 +386,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  void _syncLockedTransition() {
-    if (_coordinator.refreshAccess()) {
+  bool _syncLockedTransition() {
+    final lockedFromUnlocked = _coordinator.refreshAccess();
+    if (lockedFromUnlocked) {
       _introPlayed = true;
       _dismissLockedUi();
       _paintWhileHidden();
     }
+    return lockedFromUnlocked;
   }
 
   // A hidden macOS window keeps its last frame. Repaint the locked state now.
@@ -448,10 +451,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!mounted) return;
     switch (notice) {
       case GlobalNoticeView_Locked(:final reason):
-        KStatusToast.dismiss(context);
         final preserveSwitchForm =
-            reason == LockReasonView.switched &&
-            (_coordinator.creating || _coordinator.remoteTaskOpen);
+            reason == LockReasonView.switched && _pendingMenuSwitchLocks > 0;
+        if (preserveSwitchForm) {
+          _pendingMenuSwitchLocks--;
+        } else {
+          _pendingMenuSwitchLocks = 0;
+        }
+        KStatusToast.dismiss(context);
         _coordinator.handleLockedEvent(preserveSwitchForm: preserveSwitchForm);
         if (!preserveSwitchForm) _dismissLockedUi();
         _paintWhileHidden();
