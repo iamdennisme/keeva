@@ -19,7 +19,7 @@ import 'support/library_settings_harness.dart';
 import 'support/workspace_harness.dart';
 
 class _Api extends AccessFixture {
-  bool enabled = false, persist = true;
+  bool enabled = false, persist = true, exportInProgress = false;
   bool? hasLogs = false;
   bool? canExport;
   bool? canClear;
@@ -35,7 +35,7 @@ class _Api extends AccessFixture {
         enabled: enabled,
         hasLogs: hasLogs,
         clearing: false,
-        exportInProgress: false,
+        exportInProgress: exportInProgress,
         canExport: canExport ?? (hasLogs != false),
         canClear: canClear ?? (hasLogs != false),
         lastExport: exportOutcome,
@@ -78,6 +78,7 @@ void main() {
   setUp(() {
     api
       ..enabled = false
+      ..exportInProgress = false
       ..hasLogs = false
       ..canExport = null
       ..canClear = null
@@ -253,6 +254,71 @@ void main() {
       expect(toast.tone, expectError ? KToastTone.error : KToastTone.success);
     });
   }
+
+  testWidgets('export in progress suppresses premature indeterminate error toast', (
+    tester,
+  ) async {
+    api.hasLogs = true;
+    await open(tester, AccessPhase.welcome);
+    await tester.ensureVisible(settingsKey('diagnostics-export'));
+    await tester.pumpAndSettle();
+    api
+      ..exportInProgress = true
+      ..exportOutcome = null;
+    await tester.tap(settingsKey('diagnostics-export'));
+    await tester.pump();
+    await tester.pump();
+    expect(api.exports, 1);
+    expect(find.byType(KStatusToast), findsNothing);
+    expect(
+      tester.widget<KButton>(settingsKey('diagnostics-export')).busy,
+      isTrue,
+    );
+  });
+
+  testWidgets('cancelled export clears busy state without toast', (
+    tester,
+  ) async {
+    api.hasLogs = true;
+    await open(tester, AccessPhase.welcome);
+    await tester.ensureVisible(settingsKey('diagnostics-export'));
+    await tester.pumpAndSettle();
+    api
+      ..exportInProgress = false
+      ..exportOutcome = const DiagnosticExportOutcomeView.cancelled();
+    await tester.tap(settingsKey('diagnostics-export'));
+    await tester.pumpAndSettle();
+    expect(api.exports, 1);
+    expect(find.byType(KStatusToast), findsNothing);
+    expect(
+      tester.widget<KButton>(settingsKey('diagnostics-export')).busy,
+      isFalse,
+    );
+  });
+
+  testWidgets('succeeded export clears busy state and shows success toast', (
+    tester,
+  ) async {
+    api.hasLogs = true;
+    await open(tester, AccessPhase.welcome);
+    await tester.ensureVisible(settingsKey('diagnostics-export'));
+    await tester.pumpAndSettle();
+    api
+      ..exportInProgress = false
+      ..exportOutcome = const DiagnosticExportOutcomeView.succeeded();
+    await tester.tap(settingsKey('diagnostics-export'));
+    await tester.pumpAndSettle();
+    expect(api.exports, 1);
+    expect(
+      tester.widget<KButton>(settingsKey('diagnostics-export')).busy,
+      isFalse,
+    );
+    expect(find.text('已导出诊断日志'), findsOneWidget);
+    expect(
+      tester.widget<KStatusToast>(find.byType(KStatusToast)).tone,
+      KToastTone.success,
+    );
+  });
 
   testWidgets('clear starts on cancel; Enter and Escape preserve the logs', (
     tester,

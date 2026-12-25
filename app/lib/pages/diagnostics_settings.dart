@@ -171,6 +171,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
       if (statusGen == _diagGeneration) {
         setState(() => _status = status);
       }
+      if (status.exportInProgress) return;
       final (feedback, isError) = switch (status.lastExport) {
         DiagnosticExportOutcomeView_Succeeded() => ('已导出诊断日志', false),
         DiagnosticExportOutcomeView_Cancelled() => (null, false),
