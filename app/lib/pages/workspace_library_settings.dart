@@ -7,7 +7,6 @@ import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
-import 'draft_save_feedback.dart';
 import 'workspace_library_credential_bridge.dart';
 import 'workspace_library_credentials.dart';
 import 'workspace_library_credentials_views.dart';
@@ -385,19 +384,13 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
         setState(() => _showSaveBusy = true);
       }
     });
-    final host = widget.host;
     try {
-      final events = await host.run(
-        workspaceSaveLibrarySettings(
-          session: session,
-          reference: reference,
-          confirmed: confirmed,
-        ),
+      await workspaceSaveLibrarySettings(
+        session: session,
+        reference: reference,
+        confirmed: confirmed,
       );
       if (!mounted || widget.session != session) return;
-      if (saveResult(events) is! SaveEventView_LibrarySettingsSaved) {
-        throw saveIssue(events);
-      }
       _retryEdit = null;
       showToast(context, '已保存密码库设置', tone: KToastTone.success);
     } on DraftSaveIssueView catch (issue) {
@@ -469,7 +462,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     setState(() => _reloading = true);
     _busyChanged();
     try {
-      await widget.host.run(workspaceReloadAfterSaveBlock(session: session));
+      await workspaceReloadAfterSaveBlock(session: session);
     } on DraftSaveIssueView catch (issue) {
       if (mounted && widget.session == session) setState(() => _issue = issue);
     } on Object {

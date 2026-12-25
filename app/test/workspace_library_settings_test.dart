@@ -7,7 +7,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -103,7 +102,7 @@ class _SettingsFixture extends WorkspaceStructureFixture {
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
@@ -111,23 +110,26 @@ class _SettingsFixture extends WorkspaceStructureFixture {
     final issue = nextSettingsIssue;
     final previousPending = pendingSettingsReadback;
     if (failSave) throw StateError('synthetic');
-    final reply = await super.crateApiWorkspaceSaveWorkspaceSaveLibrarySettings(
-      session: session,
-      reference: reference,
-      confirmed: confirmed,
-    );
-    if (issue == DraftSaveIssueView.busy) {
-      pendingSettingsReadback = previousPending;
+    try {
+      await super.crateApiWorkspaceSaveWorkspaceSaveLibrarySettings(
+        session: session,
+        reference: reference,
+        confirmed: confirmed,
+      );
+      if (settingsEdits.isNotEmpty) {
+        final edit = settingsEdits.last;
+        name = edit.name ?? name;
+        enabled = edit.historyEnabled ?? enabled;
+        count = edit.historyMaxItems ?? count;
+        bytes = edit.historyMaxSize ?? bytes;
+        recycle = edit.recycleEnabled ?? recycle;
+      }
+    } on DraftSaveIssueView {
+      if (issue == DraftSaveIssueView.busy) {
+        pendingSettingsReadback = previousPending;
+      }
+      rethrow;
     }
-    if (issue == null && settingsEdits.isNotEmpty) {
-      final edit = settingsEdits.last;
-      name = edit.name ?? name;
-      enabled = edit.historyEnabled ?? enabled;
-      count = edit.historyMaxItems ?? count;
-      bytes = edit.historyMaxSize ?? bytes;
-      recycle = edit.recycleEnabled ?? recycle;
-    }
-    return reply;
   }
 }
 
