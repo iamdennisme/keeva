@@ -1,4 +1,4 @@
-//! Pure-UI FRB subscription and command result types.
+//! Pure-UI FRB subscription, push frame, and shared outcome types.
 //! Dart never executes effects, timers, local IPC, or system events.
 
 use keeva_core::Reply;
@@ -8,9 +8,8 @@ use crate::runtime::ui_hub::{DomainRevisions, UiDomain, UiLaunchIntent, UiPushFr
 use crate::runtime::{HostRuntime, shared_core};
 
 use super::remote::RemoteErrorView;
-use super::session_conversions::map_reply_event;
 use super::session_views::{
-    ClipboardFieldView, ClipboardSourceView, EventView, FileErrorView, LockReasonView,
+    ClipboardFieldView, ClipboardSourceView, FileErrorView, LockReasonView,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,10 +122,6 @@ impl From<UiPushFrame> for UiPushFrameView {
     }
 }
 
-pub struct CommandResultView {
-    pub events: Vec<EventView>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardCopyOutcomeView {
     Copied { clear_after_ms: u64 },
@@ -168,15 +163,6 @@ pub(crate) fn clipboard_copy_outcome_from_events(
             _ => None,
         })
         .unwrap_or(ClipboardCopyOutcomeView::Failed)
-}
-
-pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
-    CommandResultView {
-        events: dispatch_reply_events(reply)
-            .into_iter()
-            .filter_map(map_reply_event)
-            .collect(),
-    }
 }
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.

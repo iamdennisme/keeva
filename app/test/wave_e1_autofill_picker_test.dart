@@ -132,7 +132,6 @@ void main() {
         BuildContext? captured;
         AutofillPairingView? pending = const AutofillPairingView(id: 'req-1');
         final presenter = PairingConfirmationPresenter(
-          host: host,
           contextGetter: () => captured,
           canPresent: () => true,
           readPending: () => pending,

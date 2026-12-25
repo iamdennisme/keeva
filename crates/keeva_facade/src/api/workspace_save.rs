@@ -207,62 +207,6 @@ pub struct CredentialKeyFileSelectionView {
     pub display_name: Option<String>,
 }
 
-#[derive(Clone)]
-pub enum SaveEventView {
-    Failed {
-        issue: DraftSaveIssueView,
-    },
-    Saved {
-        entry_id: String,
-        group_id: String,
-        newly_created: bool,
-        group_changed: bool,
-        target_scope: BrowseScopeView,
-        clear_search: bool,
-        remember_scope: bool,
-    },
-    WebTotpSaved {
-        bind_id: String,
-        entry_id: String,
-        group_id: String,
-    },
-    PasskeyCreated {
-        session_id: String,
-        entry_id: String,
-        group_id: String,
-    },
-    StructureSaved {
-        reference: u64,
-        action: StructureActionView,
-        entry_id: Option<String>,
-        group_id: Option<String>,
-    },
-    HistoryDeleted {
-        entry_id: String,
-        version_id: String,
-    },
-    LibrarySettingsSaved {
-        reference: u64,
-    },
-    CredentialsSaved {
-        reference: u64,
-    },
-    ImportSaved {
-        reference: u64,
-        imported_entries: u64,
-        imported_groups: u64,
-        target_group_id: String,
-        target_group_name: String,
-    },
-    CredentialKeyFilePicked {
-        selection: CredentialKeyFileSelectionView,
-    },
-    CredentialKeyFileFailed {
-        issue: DraftSaveIssueView,
-    },
-    RecentSaveFailed,
-}
-
 pub fn workspace_save_draft(
     session: String,
     revision: String,
@@ -575,33 +519,44 @@ mod tests {
 
     #[test]
     fn web_totp_saved_event_keeps_bind_identity_and_plain_saved_stays_plain() {
-        use super::SaveEventView as View;
-        use keeva_core::save::Event;
-        let bound = View::from(Event::WebTotpSaved {
-            bind_id: "synthetic-bind".into(),
-            entry: "synthetic-entry".into(),
-            group: "synthetic-group".into(),
-        });
-        assert!(matches!(
-            bound,
-            View::WebTotpSaved { bind_id, entry_id, group_id }
-                if bind_id == "synthetic-bind"
-                    && entry_id == "synthetic-entry"
-                    && group_id == "synthetic-group"
-        ));
-        let passkey_created = View::from(Event::PasskeyCreated {
-            session_id: "synthetic-session".into(),
-            entry: "synthetic-entry".into(),
-            group: "synthetic-group".into(),
-        });
-        assert!(matches!(
+        use super::super::autofill::{WebTotpBindOutcomeView, web_totp_bind_outcome_from_events};
+        use super::super::passkey::{PasskeyCreateOutcomeView, passkey_create_outcome_from_events};
+        use super::{
+            CredentialKeyFileSelectionView, SavedDraftView, credential_key_file_from_events,
+            saved_draft_from_events,
+        };
+        use keeva_core::{Event as CoreEvent, save::Event};
+
+        let bound_events = || {
+            vec![CoreEvent::Save(Event::WebTotpSaved {
+                bind_id: "synthetic-bind".into(),
+                entry: "synthetic-entry".into(),
+                group: "synthetic-group".into(),
+            })]
+        };
+        assert_eq!(
+            web_totp_bind_outcome_from_events(bound_events()),
+            WebTotpBindOutcomeView::Saved
+        );
+        assert_eq!(
+            saved_draft_from_events(bound_events()),
+            Err(Issue::ReadbackUnavailable)
+        );
+
+        let passkey_created =
+            passkey_create_outcome_from_events(vec![CoreEvent::Save(Event::PasskeyCreated {
+                session_id: "synthetic-session".into(),
+                entry: "synthetic-entry".into(),
+                group: "synthetic-group".into(),
+            })]);
+        assert_eq!(
             passkey_created,
-            View::PasskeyCreated { session_id, entry_id, group_id }
-                if session_id == "synthetic-session"
-                    && entry_id == "synthetic-entry"
-                    && group_id == "synthetic-group"
-        ));
-        let plain = View::from(Event::Saved {
+            PasskeyCreateOutcomeView::Created {
+                session_id: "synthetic-session".into(),
+            }
+        );
+
+        let plain = saved_draft_from_events(vec![CoreEvent::Save(Event::Saved {
             entry: "synthetic-entry".into(),
             group: "synthetic-group".into(),
             newly_created: true,
@@ -609,10 +564,10 @@ mod tests {
             target_scope: keeva_core::workspace::Scope::Group("synthetic-group".into()),
             clear_search: true,
             remember_scope: true,
-        });
+        })]);
         assert!(matches!(
             plain,
-            View::Saved {
+            Ok(SavedDraftView {
                 entry_id,
                 group_id,
                 newly_created: true,
@@ -620,25 +575,24 @@ mod tests {
                 target_scope,
                 clear_search: true,
                 remember_scope: true,
-            } if entry_id == "synthetic-entry"
+            }) if entry_id == "synthetic-entry"
                 && group_id == "synthetic-group"
                 && target_scope.kind == super::super::workspace::ScopeKindView::Group
                 && target_scope.value.as_deref() == Some("synthetic-group")
         ));
-        let key_picked = View::from(Event::CredentialKeyFilePicked(
-            keeva_core::save::CredentialKeyFileSelection {
+
+        let key_picked = credential_key_file_from_events(vec![CoreEvent::Save(
+            Event::CredentialKeyFilePicked(keeva_core::save::CredentialKeyFileSelection {
                 reference: 9,
                 display_name: None,
-            },
-        ));
+            }),
+        )]);
         assert!(matches!(
             key_picked,
-            View::CredentialKeyFilePicked {
-                selection: super::CredentialKeyFileSelectionView {
-                    reference: 9,
-                    display_name: None,
-                }
-            }
+            Ok(Some(CredentialKeyFileSelectionView {
+                reference: 9,
+                display_name: None,
+            }))
         ));
     }
 

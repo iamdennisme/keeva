@@ -240,11 +240,9 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        _sync();
         unawaited(_insets.sync(widget.platform));
       },
       onShow: () {
-        _sync();
         unawaited(_insets.sync(widget.platform));
       },
     );

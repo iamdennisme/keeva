@@ -165,7 +165,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _browserAutofillPlatform = platform;
     if (supported && !wasSupported) {
       final pairing = PairingConfirmationPresenter(
-        host: widget.host,
         contextGetter: () => mounted ? context : null,
         canPresent: () => canRequestClose,
         readPending: () => autofillView().pairing,

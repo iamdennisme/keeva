@@ -1,7 +1,7 @@
 //! The unlock page sees stable vault IDs. The host alone transports system resources.
 use super::remote::{RemoteSubmitOutcomeView, VaultSourceKindView, resolve_remote_events};
 use super::session::{OpenErrorView, QuickUnlockErrorView, core};
-use super::ui::{dispatch_reply, dispatch_reply_wait_events};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
 use super::vault::UnavailableReasonView;
 use super::workspace_draft::TotpSetupStatusView;
 use keeva_core as domain;
@@ -293,17 +293,19 @@ pub fn access_view() -> AccessView {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn report_window_visibility(visibility: WindowVisibilityView, page_unobstructed: bool) {
-    let _ = dispatch_reply(core().report_window_visibility(visibility.into(), page_unobstructed));
+    let _ = dispatch_reply_events(
+        core().report_window_visibility(visibility.into(), page_unobstructed),
+    );
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn report_auto_quick_unlock_input() {
-    let _ = dispatch_reply(core().report_auto_quick_unlock_input());
+    let _ = dispatch_reply_events(core().report_auto_quick_unlock_input());
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn arm_auto_quick_unlock_for_autofill() {
-    let _ = dispatch_reply(core().arm_auto_quick_unlock_for_autofill());
+    let _ = dispatch_reply_events(core().arm_auto_quick_unlock_for_autofill());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

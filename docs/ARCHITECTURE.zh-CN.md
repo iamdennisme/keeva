@@ -27,7 +27,7 @@ flowchart TD
 
 | 层级 | 目录 | 职责 | 禁止项 |
 | --- | --- | --- | --- |
-| Flutter 界面 | [`app/lib/`](../app/lib/) | 页面、导航、未提交输入与分域 `UiDomain` 订阅 | 业务规则、密码库 IO、HTTPS 请求 |
+| Flutter 界面 | [`app/lib/`](../app/lib/) | 页面、导航、未提交输入、`DomainRevisions` 与 `GlobalNoticeView` 推流订阅 | 业务规则、密码库 IO、HTTPS 请求 |
 | Rust 门面 | [`crates/keeva_facade/`](../crates/keeva_facade/) | 异步优先 FRB 边界、`HostRuntime`、`AppStorage`、`LocalIpcServer`、系统 TLS（`rustls-platform-verifier`） | UI 状态、让 URL 或秘密跨越 Dart FFI |
 | Rust 核心 | [`crates/keeva_core/`](../crates/keeva_core/) | 纯 `std` KDBX 4.0/4.1 编解码、业务规则、Android/Chrome 共用表单分类器、`KVSE\x01` 安全存储信封、`epoch` 与 `generation` 撤销 | `std::fs`、`unsafe` 代码、平台 `cfg` 分支、HTTP 或 FRB 依赖 |
 | 原生消息助手 | [`crates/keeva_native_host/`](../crates/keeva_native_host/) | 统一的桌面端 Chrome Native Messaging Helper，经本地 IPC 连接 `HostRuntime` | 解析密码库或持有持久化状态 |
@@ -35,6 +35,8 @@ flowchart TD
 | 原生宿主 | [`app/`](../app/) | 桌面薄 C-ABI 与 Android JNI 原生能力、钥匙串、截屏与自动填充 | 密码库解析、信封编解码、直连远端 HTTP |
 
 桌面端关闭主窗口时保持 Rust 会话已解锁，并释放主 Flutter 引擎降低内存占用；从托盘、Dock 或设置入口再次打开时在单引擎主窗口中重新挂载 UI（窗口位置与尺寸持久化在 Rust `AppStorage`）。
+
+Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信。调用 `attach_ui` 会原子注册接收端并将 `UiPushFrame::Bootstrap` 作为第 0 帧发出，随后按五个领域（`access`、`workspace`、`settings`、`autofill`、`diagnostics`）推送单调递增的 `DomainRevisions`。全局通知与启动意图通过同一推流中的 `GlobalNoticeView` 和 `UiLaunchIntentView` 传递，各 FRB 命令直接返回强类型结果，不再传递无类型事件列表。
 
 静态与契约门禁由 [`tools/check_arch.py`](../tools/check_arch.py)、[`tools/check_ui.py`](../tools/check_ui.py)、[`tools/gen_tokens.py`](../tools/gen_tokens.py) 的 `--check` 模式和 [`crates/keeva_platform/tests/contract.rs`](../crates/keeva_platform/tests/contract.rs) 共同承担，校验分层边界、设计令牌、状态反馈组件、零跳测与各端能力一致性。
 

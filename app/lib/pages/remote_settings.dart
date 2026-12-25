@@ -48,7 +48,6 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
   late SettingsProjectionView _settings;
   late final StreamSubscription<void> _settingsChanges;
   late final StreamSubscription<void> _accessChanges;
-  late final AppLifecycleListener _lifecycle;
   final _appKey = TextEditingController();
   final _appKeyFocus = FocusNode();
   bool _saving = false;
@@ -67,7 +66,6 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     _appKey.text = _settings.customDropboxAppKey ?? '';
     _settingsChanges = widget.host.settingsChanges.listen((_) => _refresh());
     _accessChanges = widget.host.accessChanges.listen((_) => _refresh());
-    _lifecycle = AppLifecycleListener(onShow: _refresh, onResume: _refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _settings.canChangeDropboxAppKey &&
@@ -83,7 +81,6 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     _appKeyFocus.dispose();
     _settingsChanges.cancel();
     _accessChanges.cancel();
-    _lifecycle.dispose();
     super.dispose();
   }
 

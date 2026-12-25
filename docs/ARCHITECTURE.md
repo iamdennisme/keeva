@@ -27,7 +27,7 @@ Dependencies flow strictly downward. Replacing Flutter requires only a new UI co
 
 | Layer | Location | Owns | Never does |
 | --- | --- | --- | --- |
-| Flutter UI | [`app/lib/`](../app/lib/) | Presentation, navigation, unsubmitted input, domain-scoped `UiDomain` listeners | Business rules, vault IO, HTTPS requests |
+| Flutter UI | [`app/lib/`](../app/lib/) | Presentation, navigation, unsubmitted input, `DomainRevisions` and `GlobalNoticeView` stream listeners | Business rules, vault IO, HTTPS requests |
 | Rust Facade | [`crates/keeva_facade/`](../crates/keeva_facade/) | Async-first FRB boundary, `HostRuntime`, `AppStorage`, `LocalIpcServer`, OS-verified TLS (`rustls-platform-verifier`) | UI state, passing URLs or secrets across Dart FFI |
 | Rust Core | [`crates/keeva_core/`](../crates/keeva_core/) | Pure `std` KDBX 4.0 and 4.1 codec, business rules, shared Android/Chrome form classifier, `KVSE\x01` SecureStore envelope, `epoch` and `generation` revocation | `std::fs`, `unsafe` code, OS `cfg` branches, HTTP or FRB dependencies |
 | Native Host Helper | [`crates/keeva_native_host/`](../crates/keeva_native_host/) | Unified desktop Chrome Native Messaging Helper speaking framed local IPC to `HostRuntime` | Parsing vaults or holding persistent state |
@@ -35,6 +35,8 @@ Dependencies flow strictly downward. Replacing Flutter requires only a new UI co
 | Native Hosts | [`app/`](../app/) | Thin C-ABI (desktop) and JNI (Android) OS primitives, keyrings, screen capture, autofill | Vault parsing, codec envelopes, direct remote HTTP |
 
 On desktop, closing the main window keeps the Rust session unlocked while tearing down the main Flutter engine to lower memory usage. Reopening from the tray, Dock, or Settings intent attaches a fresh single-engine UI view to the live session (persisting window bounds in Rust `AppStorage`).
+
+Rust and Flutter communicate over a single push stream plus strongly typed command outcomes. Calling `attach_ui` atomically registers the sink and emits `UiPushFrame::Bootstrap` as frame 0, then pushes monotonic `DomainRevisions` across five domains (`access`, `workspace`, `settings`, `autofill`, `diagnostics`). Cross-domain notifications and launch intents travel through `GlobalNoticeView` and `UiLaunchIntentView` on the same stream, while each FRB command returns its own typed outcome instead of untyped event lists.
 
 Static and contract checks run through [`tools/check_arch.py`](../tools/check_arch.py), [`tools/check_ui.py`](../tools/check_ui.py), [`tools/gen_tokens.py`](../tools/gen_tokens.py) with `--check`, and [`crates/keeva_platform/tests/contract.rs`](../crates/keeva_platform/tests/contract.rs). They verify layer boundaries, design tokens, feedback primitives, zero skipped tests, and capability parity across platforms.
 

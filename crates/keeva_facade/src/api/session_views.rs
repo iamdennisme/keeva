@@ -1,13 +1,6 @@
 //! Shared session view types exposed across the FRB bridge.
 //! Core and KeePass types never appear in these definitions.
 
-use super::{
-    remote::RemoteErrorView,
-    workspace_draft::{DraftAttachmentStatusView, TotpSetupStatusView},
-    workspace_save::SaveEventView,
-    workspace_transfer::{ExportFormatView, TransferFailureView},
-};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickUnlockErrorView {
     Cancelled,
@@ -99,83 +92,6 @@ pub enum ClipboardFieldView {
     Totp,
     GeneratedPassword,
     Custom(String),
-}
-
-#[derive(Clone)]
-pub enum EventView {
-    ConnectionsChanged,
-    ConnectionAdded {
-        id: String,
-    },
-    ConnectionUpdated {
-        id: String,
-    },
-    ConnectionFailed {
-        error: RemoteErrorView,
-    },
-    RemoteBrowseChanged,
-    RemoteBrowseFailed {
-        error: RemoteErrorView,
-    },
-    RemoteReauthorized {
-        id: String,
-    },
-    RemoteVaultOpened {
-        id: String,
-    },
-    DropboxAuthCancelled,
-    Unlocked,
-    Locked {
-        reason: LockReasonView,
-    },
-    ClipboardCleared,
-    ClipboardCopied {
-        source: ClipboardSourceView,
-        field: ClipboardFieldView,
-        clear_after_ms: u64,
-    },
-    ClipboardCopyFailed,
-    WebsiteOpenFailed,
-    AttachmentExported,
-    AttachmentExportFailed {
-        error: FileErrorView,
-    },
-    ImportChanged,
-    ImportFailed {
-        error: TransferFailureView,
-    },
-    VaultExported {
-        format: ExportFormatView,
-    },
-    VaultExportFailed {
-        error: TransferFailureView,
-    },
-    AttachmentPicker {
-        status: DraftAttachmentStatusView,
-    },
-    TotpSetup {
-        status: TotpSetupStatusView,
-    },
-    Save {
-        event: SaveEventView,
-    },
-    CloseSaveSettled {
-        request_id: String,
-    },
-    RecentSaveFailed,
-    Created,
-    CreateFailed {
-        error: OpenErrorView,
-        key_file: Option<CreatedKeyFileStateView>,
-    },
-    QuickUnlockEnabled,
-    QuickUnlockEnableFailed {
-        error: QuickUnlockErrorView,
-    },
-    QuickUnlockDisabled,
-    QuickUnlockFailed {
-        error: QuickUnlockErrorView,
-    },
 }
 
 /// Destination input. Core owns path validation and exclusive creation.

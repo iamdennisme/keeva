@@ -2,13 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../host/effect_host.dart';
 import '../src/rust/api/autofill.dart';
 import '../ui/ui.dart';
 
 class PairingConfirmationPresenter {
   PairingConfirmationPresenter({
-    required EffectHost host,
     required this._contextGetter,
     required this._canPresent,
     required this._readPending,

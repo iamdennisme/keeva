@@ -464,7 +464,9 @@ pub enum PasskeyCreateOutcomeView {
     Unchanged,
 }
 
-fn passkey_create_outcome_from_events(events: Vec<keeva_core::Event>) -> PasskeyCreateOutcomeView {
+pub(crate) fn passkey_create_outcome_from_events(
+    events: Vec<keeva_core::Event>,
+) -> PasskeyCreateOutcomeView {
     let mut created = None;
     let mut last_failed = None;
     for event in events {

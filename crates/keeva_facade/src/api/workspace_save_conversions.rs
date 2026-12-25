@@ -1,6 +1,5 @@
 use super::workspace_save::{
-    CredentialChangeView, CredentialKeyFileChangeView, CredentialKeyFileSelectionView,
-    DraftSaveIssueView, SaveEventView,
+    CredentialChangeView, CredentialKeyFileChangeView, DraftSaveIssueView,
 };
 use keeva_core::{FileError, Zeroizing, save};
 
@@ -95,93 +94,6 @@ impl From<DraftSaveIssueView> for save::Error {
             DraftSaveIssueView::CredentialKeyFileFailed => Self::CredentialKeyFile,
             DraftSaveIssueView::CredentialSameFile => Self::CredentialSameFile,
             DraftSaveIssueView::AlreadyExists => Self::Publish(FileError::AlreadyExists),
-        }
-    }
-}
-
-impl From<save::Event> for SaveEventView {
-    fn from(event: save::Event) -> Self {
-        match event {
-            save::Event::Failed(issue) => Self::Failed {
-                issue: issue.into(),
-            },
-            save::Event::Saved {
-                entry,
-                group,
-                newly_created,
-                group_changed,
-                target_scope,
-                clear_search,
-                remember_scope,
-            } => Self::Saved {
-                entry_id: entry,
-                group_id: group,
-                newly_created,
-                group_changed,
-                target_scope: target_scope.into(),
-                clear_search,
-                remember_scope,
-            },
-            save::Event::WebTotpSaved {
-                bind_id,
-                entry,
-                group,
-            } => Self::WebTotpSaved {
-                bind_id,
-                entry_id: entry,
-                group_id: group,
-            },
-            save::Event::StructureSaved {
-                reference,
-                action,
-                entry,
-                group,
-            } => Self::StructureSaved {
-                reference,
-                action: action.into(),
-                entry_id: entry,
-                group_id: group,
-            },
-            save::Event::HistoryDeleted { entry, version } => Self::HistoryDeleted {
-                entry_id: entry,
-                version_id: version,
-            },
-            save::Event::LibrarySettingsSaved { reference } => {
-                Self::LibrarySettingsSaved { reference }
-            }
-            save::Event::CredentialsSaved { reference } => Self::CredentialsSaved { reference },
-            save::Event::ImportSaved {
-                reference,
-                imported_entries,
-                imported_groups,
-                target_group_id,
-                target_group_name,
-            } => Self::ImportSaved {
-                reference,
-                imported_entries,
-                imported_groups,
-                target_group_id,
-                target_group_name,
-            },
-            save::Event::CredentialKeyFilePicked(file) => Self::CredentialKeyFilePicked {
-                selection: CredentialKeyFileSelectionView {
-                    reference: file.reference,
-                    display_name: file.display_name,
-                },
-            },
-            save::Event::CredentialKeyFileFailed(issue) => Self::CredentialKeyFileFailed {
-                issue: issue.into(),
-            },
-            save::Event::PasskeyCreated {
-                session_id,
-                entry,
-                group,
-            } => Self::PasskeyCreated {
-                session_id,
-                entry_id: entry,
-                group_id: group,
-            },
-            save::Event::RecentSaveFailed => Self::RecentSaveFailed,
         }
     }
 }

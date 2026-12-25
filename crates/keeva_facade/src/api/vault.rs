@@ -2,7 +2,7 @@
 
 use super::session::core;
 use super::ui::{
-    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply,
+    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply_events,
     dispatch_reply_wait_events,
 };
 
@@ -295,7 +295,7 @@ pub fn set_unlock_landing(landing: UnlockLandingView) -> bool {
 pub fn set_idle_timeout(timeout: IdleTimeoutView) -> bool {
     let ok = core().set_idle_timeout(timeout.into());
     if ok {
-        let _ = dispatch_reply(core().reschedule_settings_timers());
+        let _ = dispatch_reply_events(core().reschedule_settings_timers());
         super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
     }
     ok
@@ -304,7 +304,7 @@ pub fn set_idle_timeout(timeout: IdleTimeoutView) -> bool {
 pub fn set_lock_on_screen_sleep(enabled: bool) -> bool {
     let ok = core().set_lock_on_screen_sleep(enabled);
     if ok {
-        let _ = dispatch_reply(core().reschedule_settings_timers());
+        let _ = dispatch_reply_events(core().reschedule_settings_timers());
         super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
     }
     ok
@@ -313,7 +313,7 @@ pub fn set_lock_on_screen_sleep(enabled: bool) -> bool {
 pub fn set_clipboard_timeout(timeout: ClipboardTimeoutView) -> bool {
     let ok = core().set_clipboard_timeout(timeout.into());
     if ok {
-        let _ = dispatch_reply(core().reschedule_settings_timers());
+        let _ = dispatch_reply_events(core().reschedule_settings_timers());
         super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
     }
     ok
@@ -322,7 +322,7 @@ pub fn set_clipboard_timeout(timeout: ClipboardTimeoutView) -> bool {
 fn sync_appearance_side_effects() {
     #[cfg(not(target_os = "android"))]
     {
-        let _ = dispatch_reply(core().autofill_sync_appearance());
+        let _ = dispatch_reply_events(core().autofill_sync_appearance());
     }
 }
 

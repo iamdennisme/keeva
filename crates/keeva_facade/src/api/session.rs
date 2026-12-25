@@ -7,7 +7,7 @@ use keeva_core::{Core, Zeroizing};
 
 pub use super::close::*;
 pub use super::session_views::*;
-use super::ui::{dispatch_reply, dispatch_reply_events, dispatch_reply_wait_events};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
 use crate::runtime::shared_core;
 
 pub(crate) fn core() -> &'static Core {
@@ -69,14 +69,15 @@ pub fn lock() {
 #[flutter_rust_bridge::frb(sync)]
 pub fn report_activity(now_ms: Option<u64>) {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
-    let _ = dispatch_reply(core().activity(now_ms));
+    let _ = dispatch_reply_events(core().activity(now_ms));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::api::remote::RemoteErrorView;
-    use crate::api::session_conversions::map_reply_event;
+    use crate::api::ui::GlobalNoticeView;
+    use crate::runtime::map_global_notice;
     use keeva_core::{
         CloseScope, CreateValidationError, Event, FileError,
         close::{CloseReply, Decision},
@@ -152,28 +153,23 @@ mod tests {
 
     #[test]
     fn remote_events_and_file_error_unexpected_map_without_loss() {
-        let mapped: Vec<_> = [
-            Event::ConnectionsChanged,
-            Event::ConnectionFailed(keeva_core::RemoteError::DropboxNotConfigured),
-            Event::DropboxAuthCancelled,
-            Event::CloseSaveSettled {
-                request_id: "close-req-1".into(),
-            },
-        ]
-        .into_iter()
-        .filter_map(map_reply_event)
-        .collect();
         assert!(matches!(
-            mapped.as_slice(),
-            [
-                EventView::ConnectionsChanged,
-                EventView::ConnectionFailed {
-                    error: RemoteErrorView::DropboxNotConfigured
-                },
-                EventView::DropboxAuthCancelled,
-                EventView::CloseSaveSettled { request_id },
-            ] if request_id == "close-req-1"
+            map_global_notice(&Event::ConnectionFailed(
+                keeva_core::RemoteError::DropboxNotConfigured
+            )),
+            Some(GlobalNoticeView::ConnectionFailed {
+                error: RemoteErrorView::DropboxNotConfigured
+            })
         ));
+        assert!(matches!(
+            map_global_notice(&Event::CloseSaveSettled {
+                request_id: "close-req-1".into(),
+            }),
+            Some(GlobalNoticeView::CloseSaveSettled { request_id })
+                if request_id == "close-req-1"
+        ));
+        assert_eq!(map_global_notice(&Event::ConnectionsChanged), None);
+        assert_eq!(map_global_notice(&Event::DropboxAuthCancelled), None);
         assert_eq!(
             FileError::from(FileErrorView::Unexpected),
             FileError::Unexpected

@@ -645,7 +645,6 @@ void main() {
 
         late BuildContext mountedContext;
         final presenter = PairingConfirmationPresenter(
-          host: host,
           contextGetter: () => mountedContext.mounted ? mountedContext : null,
           canPresent: () => true,
           readPending: () => autofillView().pairing,
@@ -683,7 +682,6 @@ void main() {
 
         late BuildContext mountedContext;
         final presenter = PairingConfirmationPresenter(
-          host: host,
           contextGetter: () => mountedContext.mounted ? mountedContext : null,
           canPresent: () => true,
           readPending: () => autofillView().pairing,

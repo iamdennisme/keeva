@@ -24,19 +24,12 @@ use keeva_platform::{
     PlatformFailure,
 };
 
-use crate::api::session_conversions::map_reply_event;
-use crate::api::session_views::EventView;
 use crate::api::ui::GlobalNoticeView;
 use crate::http::transport;
 use crate::local_ipc::{LocalIpcServer, MAX_PENDING_EVENTS};
 use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
 use ui_hub::{MAIN_WINDOW_ID, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
-
-pub(crate) struct CommandResult {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) events: Vec<EventView>,
-}
 
 fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
     if !out.contains(&domain) {
@@ -94,7 +87,7 @@ fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
     }
 }
 
-fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
+pub(crate) fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
     Some(match event {
         Event::Locked(reason) => GlobalNoticeView::Locked {
             reason: (*reason).into(),
@@ -246,7 +239,7 @@ enum NextSyncWork {
     RefreshStatus,
 }
 
-/// Bounded single-thread worker executing side effects queued from `submit_sync`.
+/// Bounded single-thread worker executing side effects queued from `submit_sync_events`.
 /// Preserves FIFO order, coalesces background status refreshes, and drains on shutdown.
 struct SyncEffectWorker {
     shared: Arc<(Mutex<SyncEffectQueue>, Condvar)>,
@@ -586,7 +579,7 @@ impl HostRuntime {
             ));
             *rt.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&storage));
             let reply = rt.core.start(storage);
-            rt.submit_sync(reply);
+            rt.submit_sync_events(reply);
             rt.refresh_background_status();
         }
         rt
@@ -703,7 +696,7 @@ impl HostRuntime {
             let reply = self
                 .core
                 .report_window_visibility(keeva_core::WindowVisibility::Hidden, true);
-            self.submit_sync(reply);
+            self.submit_sync_events(reply);
             self.refresh_background_status_async();
         }
     }
@@ -719,7 +712,7 @@ impl HostRuntime {
             return;
         }
         let reply = self.core.system_event(event);
-        self.submit_sync(reply);
+        self.submit_sync_events(reply);
         if matches!(event, SystemEvent::DidWake) {
             self.wake.wake_now();
         }
@@ -732,7 +725,7 @@ impl HostRuntime {
             return;
         }
         let reply = self.core.file_dropped(handle);
-        self.submit_sync(reply);
+        self.submit_sync_events(reply);
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -765,7 +758,7 @@ impl HostRuntime {
             .effects
             .iter()
             .any(|e| matches!(e, Effect::RequestApplicationTermination));
-        self.submit_sync(exec.reply);
+        self.submit_sync_events(exec.reply);
         match command {
             Some(MenuItemAction::OpenMain | MenuItemAction::Generator) if !has_activate => {
                 self.platform.activate_window();
@@ -826,7 +819,7 @@ impl HostRuntime {
             return;
         }
         let snapshot = self.core.menu_snapshot(background_menu_context());
-        self.drive_reply_sync(snapshot.reply);
+        self.drive_reply_events(snapshot.reply);
     }
 
     pub(crate) fn refresh_background_status_async(&self) {
@@ -883,36 +876,8 @@ impl HostRuntime {
         reply.events
     }
 
-    pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
-        CommandResult {
-            events: self
-                .submit_sync_events(reply)
-                .into_iter()
-                .filter_map(map_reply_event)
-                .collect(),
-        }
-    }
-
     pub(crate) fn submit_and_wait_events(&self, reply: Reply) -> Vec<Event> {
         self.drive_reply_events(reply)
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn submit_and_wait(&self, reply: Reply) -> CommandResult {
-        CommandResult {
-            events: self
-                .submit_and_wait_events(reply)
-                .into_iter()
-                .filter_map(map_reply_event)
-                .collect(),
-        }
-    }
-
-    pub(crate) fn drive_reply_sync(&self, reply: Reply) -> Vec<EventView> {
-        self.drive_reply_events(reply)
-            .into_iter()
-            .filter_map(map_reply_event)
-            .collect()
     }
 
     fn drive_reply_events(&self, reply: Reply) -> Vec<Event> {
@@ -1268,7 +1233,7 @@ impl HostRuntime {
             return;
         }
         let reply = self.core.report(Outcome::Woke, now_ms);
-        self.submit_sync(reply);
+        self.submit_sync_events(reply);
         if let Some(deadline) =
             self.close_driver
                 .check_timeout(&self.core, &*self.close_callbacks, now_ms, || {
@@ -1304,7 +1269,7 @@ impl HostRuntime {
                                 let is_disconnect =
                                     matches!(ev, LocalIpcEvent::Disconnected { .. });
                                 let reply = rt.core.autofill_local_event(ev, now_wall_ms());
-                                rt.drive_reply_sync(reply);
+                                rt.drive_reply_events(reply);
                                 if is_disconnect {
                                     saw_disconnect = true;
                                     break;
@@ -1322,7 +1287,7 @@ impl HostRuntime {
             },
             |ev| {
                 let reply = self.core.autofill_local_event(ev, now_wall_ms());
-                self.drive_reply_sync(reply);
+                self.drive_reply_events(reply);
             },
         );
     }
@@ -1599,7 +1564,7 @@ mod tests {
         rt.execute_status_action(&settings_ref);
         assert_eq!(host.state.lock().unwrap().activated, 2);
 
-        rt.submit_and_wait(Reply {
+        rt.submit_and_wait_events(Reply {
             effects: Vec::new(),
             http_tasks: Vec::new(),
             events: vec![Event::Locked(LockReason::ScreenLocked)],
@@ -1881,7 +1846,6 @@ mod tests {
 
     #[test]
     fn credential_key_file_pick_and_generate_return_selection_events_via_submit_and_wait() {
-        use crate::api::workspace_save::{CredentialKeyFileSelectionView, SaveEventView};
         use keepass::{
             Database, DatabaseKey,
             config::{DatabaseVersion, KdfConfig},
@@ -2140,7 +2104,7 @@ mod tests {
             },
             2,
         );
-        rt.submit_and_wait(inspect_reply);
+        rt.submit_and_wait_events(inspect_reply);
 
         let vault_id = core.access_view().target.expect("selected target").id;
         let unlock_reply = core.submit_access_at(
@@ -2150,38 +2114,30 @@ mod tests {
             },
             3,
         );
-        rt.submit_and_wait(unlock_reply);
+        rt.submit_and_wait_events(unlock_reply);
 
         let session = core.workspace_start(1).unwrap().session;
 
-        let pick_res = rt.submit_and_wait(core.pick_credential_key_file(&session).unwrap());
+        let pick_events =
+            rt.submit_and_wait_events(core.pick_credential_key_file(&session).unwrap());
         assert!(
-            pick_res.events.iter().any(|event| matches!(
+            pick_events.iter().any(|event| matches!(
                 event,
-                EventView::Save {
-                    event: SaveEventView::CredentialKeyFilePicked {
-                        selection: CredentialKeyFileSelectionView {
-                            reference,
-                            display_name: Some(name),
-                        },
-                    },
-                } if *reference > 0 && name == "existing.keyx"
+                keeva_core::Event::Save(keeva_core::save::Event::CredentialKeyFilePicked(selection))
+                    if selection.reference > 0
+                        && selection.display_name.as_deref() == Some("existing.keyx")
             )),
             "expected CredentialKeyFilePicked for existing.keyx"
         );
 
-        let gen_res = rt.submit_and_wait(core.generate_credential_key_file(&session).unwrap());
+        let gen_events =
+            rt.submit_and_wait_events(core.generate_credential_key_file(&session).unwrap());
         assert!(
-            gen_res.events.iter().any(|event| matches!(
+            gen_events.iter().any(|event| matches!(
                 event,
-                EventView::Save {
-                    event: SaveEventView::CredentialKeyFilePicked {
-                        selection: CredentialKeyFileSelectionView {
-                            reference,
-                            display_name: Some(name),
-                        },
-                    },
-                } if *reference > 0 && name == "SyntheticVault.keyx"
+                keeva_core::Event::Save(keeva_core::save::Event::CredentialKeyFilePicked(selection))
+                    if selection.reference > 0
+                        && selection.display_name.as_deref() == Some("SyntheticVault.keyx")
             )),
             "expected CredentialKeyFilePicked for SyntheticVault.keyx"
         );
@@ -2369,7 +2325,7 @@ mod tests {
         let core = Arc::new(Core::new());
         let rt = HostRuntime::new_for_test(core.clone(), host.clone(), close, "en-US".into());
 
-        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+        rt.submit_and_wait_events(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
             dir.path().to_owned(),
         ))));
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
@@ -2389,17 +2345,17 @@ mod tests {
             },
             2,
         );
-        rt.submit_and_wait(inspect);
+        rt.submit_and_wait_events(inspect);
         let vault_id = core.access_view().target.expect("target").id;
-        rt.submit_and_wait(core.submit_access_at(
+        rt.submit_and_wait_events(core.submit_access_at(
             AccessIntent::UnlockWithPassword {
                 id: vault_id.clone(),
                 secret: Zeroizing::new("synthetic-pw".into()),
             },
             3,
         ));
-        rt.submit_and_wait(core.set_quick_unlock(&vault_id, true, 4));
-        rt.submit_and_wait(core.lock());
+        rt.submit_and_wait_events(core.set_quick_unlock(&vault_id, true, 4));
+        rt.submit_and_wait_events(core.lock());
         core.arm_auto_quick_unlock_for_autofill();
         assert_eq!(
             core.access_view().biometric,
@@ -2597,7 +2553,7 @@ mod tests {
         let core = Arc::new(Core::new());
         let rt = HostRuntime::new_for_test(core.clone(), host.clone(), close, "en-US".into());
 
-        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+        rt.submit_and_wait_events(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
             dir.path().to_owned(),
         ))));
         let pick_token = match core
@@ -2608,7 +2564,7 @@ mod tests {
             [Effect::PickOpenFile { token, .. }] => *token,
             other => panic!("unexpected pick effects: {other:?}"),
         };
-        rt.submit_and_wait(core.report(
+        rt.submit_and_wait_events(core.report(
             Outcome::OpenFilePicked {
                 token: pick_token,
                 result: Ok(Some(FileSelection {
@@ -2621,15 +2577,15 @@ mod tests {
             2,
         ));
         let vault_id = core.access_view().target.expect("target").id;
-        rt.submit_and_wait(core.submit_access_at(
+        rt.submit_and_wait_events(core.submit_access_at(
             AccessIntent::UnlockWithPassword {
                 id: vault_id.clone(),
                 secret: Zeroizing::new("synthetic-pw".into()),
             },
             3,
         ));
-        rt.submit_and_wait(core.set_quick_unlock(&vault_id, true, 4));
-        rt.submit_and_wait(core.lock());
+        rt.submit_and_wait_events(core.set_quick_unlock(&vault_id, true, 4));
+        rt.submit_and_wait_events(core.lock());
 
         let seen = Arc::new(Mutex::new(Vec::<ui_hub::DomainRevisions>::new()));
         let seen_clone = seen.clone();
@@ -2857,7 +2813,7 @@ mod tests {
         let core = Arc::new(Core::new());
         let rt = HostRuntime::new_for_test(core.clone(), host, close, "en-US".into());
 
-        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+        rt.submit_and_wait_events(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
             dir.path().to_owned(),
         ))));
         let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
@@ -2865,7 +2821,7 @@ mod tests {
             [Effect::PickOpenFile { token, .. }] => *token,
             other => panic!("unexpected pick effects: {other:?}"),
         };
-        rt.submit_and_wait(core.report(
+        rt.submit_and_wait_events(core.report(
             Outcome::OpenFilePicked {
                 token: pick_token,
                 result: Ok(Some(FileSelection {
@@ -2878,7 +2834,7 @@ mod tests {
             2,
         ));
         let vault_id = core.access_view().target.expect("target").id;
-        rt.submit_and_wait(core.submit_access_at(
+        rt.submit_and_wait_events(core.submit_access_at(
             AccessIntent::UnlockWithPassword {
                 id: vault_id,
                 secret: Zeroizing::new("synthetic-pw".into()),
@@ -2910,7 +2866,7 @@ mod tests {
         // Appearance mutation triggers autofill appearance sync and emits only Settings.
         assert!(core.set_color_style(keeva_core::ColorStyle::Violet));
         #[cfg(not(target_os = "android"))]
-        rt.submit_and_wait(core.autofill_sync_appearance());
+        rt.submit_and_wait_events(core.autofill_sync_appearance());
         rt.publish_domain(UiDomain::Settings);
 
         // Idle timeout mutation shortens active wake deadline and emits only Settings.
@@ -2918,7 +2874,7 @@ mod tests {
         assert!(core.set_idle_timeout(keeva_core::IdleTimeout::OneMinute));
         let reschedule = core.reschedule_settings_timers();
         assert_eq!(reschedule.effects, vec![Effect::WakeAt { at_ms: 70_000 }]);
-        rt.submit_and_wait(reschedule);
+        rt.submit_and_wait_events(reschedule);
         rt.publish_domain(UiDomain::Settings);
 
         let updates = seen.lock().unwrap().clone();
@@ -2953,8 +2909,8 @@ mod tests {
             }),
         );
         rt.publish_domain(UiDomain::Settings);
-        assert!(rt.submit_sync(Reply::default()).events.is_empty());
-        assert!(rt.submit_and_wait(Reply::default()).events.is_empty());
+        assert!(rt.submit_sync_events(Reply::default()).is_empty());
+        assert!(rt.submit_and_wait_events(Reply::default()).is_empty());
         let recorded = frames.lock().unwrap().clone();
         assert_eq!(recorded.len(), 2, "expected bootstrap + 1 settings delta");
         match &recorded[1] {
@@ -2986,7 +2942,7 @@ mod tests {
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
         rt.detach_ui(MAIN_WINDOW_ID);
 
-        rt.submit_and_wait(Reply {
+        rt.submit_and_wait_events(Reply {
             effects: Vec::new(),
             http_tasks: Vec::new(),
             events: vec![
@@ -3091,7 +3047,7 @@ mod tests {
 
         let mut reply = core.copy_dropbox_redirect_uri();
         reply.events.push(Event::AttachmentExported);
-        rt.drive_reply_sync(reply);
+        rt.drive_reply_events(reply);
 
         let recorded = frames.lock().unwrap().clone();
         let mut all_notices = Vec::new();
@@ -3366,7 +3322,7 @@ mod tests {
         let rt =
             HostRuntime::new_for_test(Arc::new(Core::new()), host.clone(), close, "en-US".into());
         for i in 0..8 {
-            rt.submit_sync(Reply {
+            rt.submit_sync_events(Reply {
                 effects: vec![Effect::ReleaseReference {
                     reference: format!("ref-{i}"),
                 }],

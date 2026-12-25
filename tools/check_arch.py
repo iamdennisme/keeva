@@ -193,7 +193,8 @@ _LEGACY_DUAL_WINDOW_SYMBOLS = re.compile(
     r'|\bCloseScope\s*::\s*SecondaryWindow\b',
 )
 _LEGACY_COMM_V1_SYMBOLS = re.compile(
-    r'\b(?:state_seq|current_seq|take_ui_bootstrap|UiBootstrapView|UiUpdateView|UiDomainView|_seenSeqs|_seenSeqOrder|stateSeq)\b',
+    r'\b(?:state_seq|current_seq|take_ui_bootstrap|UiBootstrapView|UiUpdateView|UiDomainView|_seenSeqs|_seenSeqOrder|stateSeq|CommandResultView|EventView|SaveEventView|map_reply_event|dispatch_reply_wait)\b'
+    r'|\b(?:widget\s*\.\s*)?host\s*\.\s*run\s*\(',
 )
 _CHROME_CLASSIFIER_REGEX = re.compile(
     r'/(?:[^/\n\\]|\\.)*\b(?:passwd|passcode|one[-_]?time[-_]?code|2fa|mfa|signin|sign[-_]?in|auth[-_]?code)\b(?:[^/\n\\]|\\.)*/[a-z]*'
@@ -790,14 +791,14 @@ def check_source(relative, raw):
             )
             for match in _LEGACY_DUAL_WINDOW_SYMBOLS.finditer(prod_text):
                 report(match.start(), f'生产代码禁止残留已删除的双窗口设置符号 {match[0]}；设置页统一在主窗口内渲染')
-        if any(k in raw for k in ('state_seq', 'current_seq', 'take_ui_bootstrap', 'UiBootstrapView', 'UiUpdateView', 'UiDomainView', '_seenSeqs', '_seenSeqOrder', 'stateSeq')):
+        if any(k in raw for k in ('state_seq', 'current_seq', 'take_ui_bootstrap', 'UiBootstrapView', 'UiUpdateView', 'UiDomainView', '_seenSeqs', '_seenSeqOrder', 'stateSeq', 'CommandResultView', 'EventView', 'SaveEventView', 'map_reply_event', 'dispatch_reply_wait')) or ('host' in raw and 'run' in raw):
             prod_text = (
                 _production_rust(raw, strings=False)
                 if relative.endswith('.rs')
                 else mask(raw, cpp=relative.endswith(('.h', '.hpp', '.hxx', '.cpp', '.cc', '.cxx', '.c', '.m', '.mm')), strings=False)
             )
             for match in _LEGACY_COMM_V1_SYMBOLS.finditer(prod_text):
-                report(match.start(), f'生产代码禁止重新引入已删除的通信层 v1 符号 {match[0]}；统一使用 DomainRevisions + GlobalNoticeView 推流')
+                report(match.start(), f'生产代码禁止重新引入已删除的通信层 v1 符号 {match[0]}；统一使用 DomainRevisions + GlobalNoticeView 推流与类型化命令返回值')
 
     if relative.startswith('tools/tests/') and relative.endswith('.py') and ('skip' in raw or 'expectedFailure' in raw):
         py_code = _mask_python_code(raw)

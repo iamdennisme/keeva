@@ -824,6 +824,13 @@ class CheckArchTest(unittest.TestCase):
             'final _seenSeqs = {};\n'
             'final _seenSeqOrder = [];\n'
             'final stateSeq = 1;\n'
+            'struct CommandResultView {}\n'
+            'enum EventView {}\n'
+            'enum SaveEventView {}\n'
+            'fn map_reply_event() {}\n'
+            'fn dispatch_reply_wait() {}\n'
+            'await host.run(() => null);\n'
+            'await widget.host.run(() => null);\n'
         )
         for rel in (
             'crates/keeva_facade/src/runtime/ui_hub.rs',
@@ -831,7 +838,7 @@ class CheckArchTest(unittest.TestCase):
         ):
             with self.subTest(rel=rel):
                 probs = check_arch.check_source(rel, legacy_comm)
-                self.assertEqual(len(probs), 9, probs)
+                self.assertEqual(len(probs), 16, probs)
                 self.assertTrue(all('通信层 v1' in p for p in probs), probs)
         self.assertEqual(
             check_arch.check_source('app/lib/src/rust/api/ui.dart', legacy_comm),
