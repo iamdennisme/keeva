@@ -390,13 +390,13 @@ pub(crate) fn run_helper() -> c_int {
     let Ok(sock_path) = default_socket_path(DEFAULT_ENDPOINT) else {
         return 1;
     };
-    let mut stdin = std::io::stdin().lock();
-    let first = match read_frame(&mut stdin) {
+    let mut stdin_rd =
+        std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(libc::STDIN_FILENO) });
+    let first = match read_frame(&mut *stdin_rd) {
         Ok(Some(frame)) => frame,
         Ok(None) => return 0,
         Err(_) => return 1,
     };
-    drop(stdin);
 
     let outcome = run_bridge(
         first,

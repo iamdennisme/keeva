@@ -62,7 +62,13 @@ pub fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(), FileEr
             Err(_) => return Err(FileError::Io),
         }
     }
-    Ok(())
+    loop {
+        match writer.flush() {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(FileError::Io),
+        }
+    }
 }
 
 /// Writes an entire length-prefixed frame over a Unix fd within one total-frame deadline.
@@ -186,5 +192,70 @@ mod tests {
             Err(FileError::NotFound)
         );
         unsafe { libc::close(fds[0]) };
+    }
+
+    #[derive(Clone, Default)]
+    struct SharedBuf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for SharedBuf {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn write_frame_flushes_line_and_buf_writers_before_drop() {
+        let payload = br#"{"v":1,"kind":"hostStatus","reason":"ready"}"#;
+        let expected = encode_frame(payload).unwrap();
+
+        let line_sink = SharedBuf::default();
+        let mut line_writer = std::io::LineWriter::new(line_sink.clone());
+        write_frame(&mut line_writer, payload).unwrap();
+        assert_eq!(*line_sink.0.lock().unwrap(), expected.as_slice());
+
+        let buf_sink = SharedBuf::default();
+        let mut buf_writer = std::io::BufWriter::new(buf_sink.clone());
+        write_frame(&mut buf_writer, payload).unwrap();
+        assert_eq!(*buf_sink.0.lock().unwrap(), expected.as_slice());
+    }
+
+    #[test]
+    fn write_frame_retries_interrupted_flush_and_maps_flush_error() {
+        struct FlakyFlush {
+            written: Vec<u8>,
+            failures: std::collections::VecDeque<std::io::ErrorKind>,
+        }
+
+        impl Write for FlakyFlush {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.written.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                match self.failures.pop_front() {
+                    Some(kind) => Err(std::io::Error::from(kind)),
+                    None => Ok(()),
+                }
+            }
+        }
+
+        let mut retry_writer = FlakyFlush {
+            written: Vec::new(),
+            failures: std::collections::VecDeque::from([std::io::ErrorKind::Interrupted]),
+        };
+        write_frame(&mut retry_writer, b"ok").unwrap();
+        assert!(retry_writer.failures.is_empty());
+
+        let mut err_writer = FlakyFlush {
+            written: Vec::new(),
+            failures: std::collections::VecDeque::from([std::io::ErrorKind::BrokenPipe]),
+        };
+        assert_eq!(write_frame(&mut err_writer, b"bad"), Err(FileError::Io));
     }
 }
