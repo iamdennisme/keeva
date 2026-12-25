@@ -86,6 +86,13 @@
     },
     busy: { title: 'Keeva 正忙', button: ['重试', 'retry'] },
     denied: { title: '已阻止填充', text: 'Keeva 未允许此次填充请求', tone: 'error', icon: 'shieldAlert' },
+    classifierUnavailable: {
+      title: '表单识别组件不可用',
+      text: '请重新构建或重新加载 Keeva 扩展后重试',
+      tone: 'error',
+      icon: 'error',
+      button: ['重试', 'retry'],
+    },
     reloadRequired: {
       title: '请刷新当前页面',
       text: '此页面在扩展就绪前已打开，刷新后即可自动填充',

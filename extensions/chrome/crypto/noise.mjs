@@ -196,6 +196,9 @@ export async function inspectWebForms({ groups = [], fallbackField = null } = {}
         offset += chunk.bytes.length;
       }
     }
+    if (typeof api.inspect_web_forms !== 'function') {
+      throw new Error('WASM module missing inspect_web_forms export; rebuild noise.wasm');
+    }
     outLen = api.inspect_web_forms(total);
     if (outLen <= 0) return emptyInspection(groups.length);
     return JSON.parse(decodeUtf8.decode(new Uint8Array(api.memory.buffer, outputPtr, outLen)));

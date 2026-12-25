@@ -1195,7 +1195,9 @@ test('transient offline or cancelled classifyForms never poisons cache and retri
   page.mutate([{ type: 'attributes', target: page.password, attributeName: 'readonly' }]);
   await page.refresh();
   assert.equal(calls, 1);
-  assert.equal((await page.deliver({ op: 'describe' })).hasTotp, false);
+  const failedDesc = await page.deliver({ op: 'describe' });
+  assert.equal(failedDesc.hasTotp, false);
+  assert.equal(failedDesc.classifierFailed, true);
   assert.equal(calls, 2, 'offline classifyForms must not poison cache; describe must retry');
 
   mode = 'cancelled';

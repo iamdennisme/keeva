@@ -927,3 +927,60 @@ test('worker webTotpElement forwards inline status updates to originating docume
   assert.ok(sentToTab.some(x => x.message.action === 'webTotpStatus' && x.message.view.status === 'webTotpSaved' && x.options.documentId === 'doc-1'));
   assert.equal(sentToTab.filter(x => x.message.action === 'toast').at(-1).message.tone, 'success');
 });
+
+test('router reports classifierUnavailable instead of unsupported when frame classification fails', async () => {
+  const runtime = { id: 'extension', getURL: name => `chrome-extension://extension/${name}` };
+  const browser = {
+    runtime,
+    tabs: {
+      query: async () => [{ id: 12 }],
+      sendMessage: async (_tabId, msg) => (
+        msg.op === 'describe'
+          ? { supported: false, hasTotp: false, focused: false, classifierFailed: true }
+          : null
+      ),
+    },
+    webNavigation: {
+      getAllFrames: async () => [
+        { frameId: 0, documentId: 'doc-top', documentLifecycle: 'active', url: 'https://accounts.example/login' },
+      ],
+    },
+  };
+  const channel = { connect: async () => ({ status: 'ready' }) };
+  const router = createRouter(browser, {}, channel, async () => ({}));
+  const reply = await router.message(
+    { action: 'popup', op: 'open', contextKey: 'p-1' },
+    { id: 'extension', url: runtime.getURL('popup.html') },
+  );
+  assert.equal(reply.status, 'classifierUnavailable');
+  assert.equal(reply.canWebTotp, true);
+});
+
+test('router shortcut resolves target via chooseTarget and delivers shortcut message', async () => {
+  const runtime = { id: 'extension', getURL: name => `chrome-extension://extension/${name}` };
+  const delivered = [];
+  const browser = {
+    runtime,
+    tabs: {
+      query: async () => [{ id: 15 }],
+      sendMessage: async (tabId, msg, opts) => {
+        if (msg.op === 'describe') {
+          return { supported: true, hasTotp: false, focused: true };
+        }
+        delivered.push({ tabId, msg, opts });
+        return { ok: true };
+      },
+    },
+    webNavigation: {
+      getAllFrames: async () => [
+        { frameId: 0, documentId: 'doc-top', documentLifecycle: 'active', url: 'https://accounts.example/login' },
+      ],
+    },
+  };
+  const router = createRouter(browser, {}, {}, async () => ({}));
+  await router.shortcut(15);
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].tabId, 15);
+  assert.equal(delivered[0].msg.op, 'shortcut');
+  assert.equal(delivered[0].opts.documentId, 'doc-top');
+});

@@ -38,8 +38,8 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     return origin(top?.url);
   }
 
-  async function choose(tabId) {
-    if (!Number.isInteger(tabId)) return null;
+  async function chooseTarget(tabId) {
+    if (!Number.isInteger(tabId)) return { target: null, classifierFailed: false };
     const frames = ((await browser.webNavigation.getAllFrames({ tabId })) || []).filter(
       (frame) => frame.documentLifecycle === 'active' && /^https?:\/\//.test(frame.url),
     );
@@ -49,19 +49,22 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
       frames.find((frame) => frame.documentId === preferred),
       frames.find((frame) => frame.frameId === 0),
     ].filter(Boolean);
+    let classifierFailed = false;
     async function describe(frame) {
       const target = { tabId, frameId: frame.frameId, documentId: frame.documentId };
       const info = await deliver(target, { op: 'describe' }).catch(() => null);
+      if (info?.classifierFailed) classifierFailed = true;
       return info?.supported ? { target, focused: info.focused } : null;
     }
     const preferredFrames = new Set(options);
     for (const frame of preferredFrames) {
       const match = await describe(frame);
-      if (match) return match.target;
+      if (match) return { target: match.target, classifierFailed: false };
     }
     const remaining = frames.filter(frame => !preferredFrames.has(frame));
     const matches = await Promise.all(remaining.map(describe));
-    return (matches.find(match => match?.focused) || matches.find(Boolean))?.target ?? null;
+    const picked = (matches.find(match => match?.focused) || matches.find(Boolean))?.target ?? null;
+    return { target: picked, classifierFailed: !picked && classifierFailed };
   }
 
   async function chooseWebTotp(tabId, signal) {
@@ -141,13 +144,17 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     const opening = msg.op === 'open' || (!target && msg.op === 'retry');
     if (opening) {
       if (target) popups.delete(key);
-      target = await choose(tabId).catch(() => null);
+      const picked = await chooseTarget(tabId).catch(() => ({ target: null, classifierFailed: false }));
+      target = picked.target;
       if (!target) {
         const pageOrigin = await activePageOrigin(tabId).catch(() => null);
         const state = await channel.connect({ pair, ...(resetHost ? { resetHost: true } : {}),
           ...(launch ? { launch: true } : {}) });
         const view = state.status === 'ready'
-          ? { status: 'unsupported', canWebTotp: Boolean(pageOrigin) }
+          ? {
+              status: picked.classifierFailed ? 'classifierUnavailable' : 'unsupported',
+              canWebTotp: Boolean(pageOrigin),
+            }
           : connectionView(state, pair);
         return {
           ...view,
@@ -295,7 +302,7 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     navigate,
     scanTotp,
     async shortcut(tabId) {
-      const target = await choose(tabId ?? (await activeTab()));
+      const { target } = await chooseTarget(tabId ?? (await activeTab()));
       if (target) await deliver(target, { op: 'shortcut' });
     },
   };

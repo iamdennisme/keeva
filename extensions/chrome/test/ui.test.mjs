@@ -365,6 +365,10 @@ test('popup views never render a standalone QR scan button on ordinary, ready, o
   assert.ok(root.text.includes('当前页没有可填充的登录表单'));
   assert.ok(!root.text.includes('若页面有两步验证二维码'));
   assert.equal(Boolean(button('识别当前页二维码')), false);
+  menu.show({ status: 'classifierUnavailable', canWebTotp: true });
+  assert.ok(root.text.includes('表单识别组件不可用'));
+  assert.ok(Boolean(button('重试')));
+  assert.ok(!root.text.includes('当前页没有可填充的登录表单'));
   menu.show(ready());
   assert.equal(Boolean(button('识别当前页二维码')), false);
   assert.equal(root.descendants().filter(el => el.className?.includes('kl-footer-divider')).length, 0);

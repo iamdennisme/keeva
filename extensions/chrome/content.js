@@ -723,6 +723,7 @@
       supported: Boolean((trigger && !trigger.hidden) || fallback),
       hasTotp: webTotpFields(snapshot.groups).length > 0,
       focused: document.hasFocus() && (active === anchor || (Boolean(fallback) && active === focused)),
+      ...(snapshot.failed ? { classifierFailed: true } : {}),
     };
   }
 
