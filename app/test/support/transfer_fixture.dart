@@ -1,11 +1,7 @@
 import 'dart:async';
 
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
-import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_transfer.dart';
 
-import 'access_fixture.dart';
 import 'structure_fixture.dart';
 
 class TransferFixture extends WorkspaceStructureFixture {
@@ -33,14 +29,14 @@ class TransferFixture extends WorkspaceStructureFixture {
       >[];
   String? expectedExportPassword;
 
-  CommandResultView Function(String session)? onPickFile;
-  CommandResultView Function(String session)? onPickKeyFile;
-  CommandResultView Function(String session)? onClearKeyFile;
-  FutureOr<CommandResultView> Function(String session, String password)?
+  ImportStepOutcomeView Function(String session)? onPickFile;
+  ImportStepOutcomeView Function(String session)? onPickKeyFile;
+  void Function(String session)? onClearKeyFile;
+  FutureOr<ImportStepOutcomeView> Function(String session, String password)?
   onUnlockKdbx;
-  CommandResultView Function(String session)? onCancelImport;
-  FutureOr<CommandResultView> Function(String session)? onCommitImport;
-  CommandResultView Function(
+  void Function(String session)? onCancelImport;
+  FutureOr<ImportCommitOutcomeView> Function(String session)? onCommitImport;
+  VaultExportOutcomeView Function(
     String session,
     ExportFormatView format,
     String? password,
@@ -100,39 +96,40 @@ class TransferFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportPickFile({
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportPickFile({
     required String session,
   }) async {
     pickFileCalls.add(session);
     final res = onPickFile != null
         ? onPickFile!(session)
-        : commandResult(events: const [EventView.importChanged()]);
+        : const ImportStepOutcomeView.changed();
     uiHub.bump(workspace: true);
     return res;
   }
 
   @override
-  Future<CommandResultView>
+  Future<ImportStepOutcomeView>
   crateApiWorkspaceTransferWorkspaceImportPickKeyFile({
     required String session,
   }) async {
     pickKeyFileCalls.add(session);
     final res = onPickKeyFile != null
         ? onPickKeyFile!(session)
-        : commandResult(events: const [EventView.importChanged()]);
+        : const ImportStepOutcomeView.changed();
     uiHub.bump(workspace: true);
     return res;
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
+  void crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
     required String session,
   }) {
     clearKeyFileCalls.add(session);
     if (onClearKeyFile case final handler?) {
-      final res = handler(session);
+      handler(session);
       uiHub.bump(workspace: true);
-      return res;
+      return;
     }
     if (importPhase case ImportPhaseView_NeedsCredentials(
       :final fileName,
@@ -146,39 +143,39 @@ class TransferFixture extends WorkspaceStructureFixture {
       );
     }
     uiHub.bump(workspace: true);
-    return commandResult(events: const [EventView.importChanged()]);
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
     required String session,
     required String password,
   }) async {
     unlockKdbxCalls.add((session: session, hasPassword: password.isNotEmpty));
     final res = onUnlockKdbx != null
         ? await onUnlockKdbx!(session, password)
-        : commandResult(events: const [EventView.importChanged()]);
+        : const ImportStepOutcomeView.changed();
     uiHub.bump(workspace: true);
     return res;
   }
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportCancel({
+  void crateApiWorkspaceTransferWorkspaceImportCancel({
     required String session,
   }) {
     cancelCalls.add(session);
     if (onCancelImport case final handler?) {
-      final res = handler(session);
+      handler(session);
       uiHub.bump(workspace: true);
-      return res;
+      return;
     }
     importPhase = const ImportPhaseView.idle();
     uiHub.bump(workspace: true);
-    return commandResult(events: const [EventView.importChanged()]);
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceCommitImport({
+  Future<ImportCommitOutcomeView>
+  crateApiWorkspaceTransferWorkspaceCommitImport({
     required String session,
   }) async {
     commitCalls.add(session);
@@ -189,24 +186,14 @@ class TransferFixture extends WorkspaceStructureFixture {
     }
     importPhase = const ImportPhaseView.idle();
     uiHub.bump(workspace: true);
-    return commandResult(
-      events: [
-        EventView.save(
-          event: SaveEventView.importSaved(
-            reference: BigInt.from(101),
-            importedEntries: BigInt.from(3),
-            importedGroups: BigInt.from(1),
-            targetGroupId: 'imported-1',
-            targetGroupName: '导入 · 2026-12-10',
-          ),
-        ),
-        const EventView.importChanged(),
-      ],
+    return ImportCommitOutcomeView.saved(
+      importedEntries: BigInt.from(3),
+      targetGroupName: '导入 · 2026-12-10',
     );
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceExportVault({
+  Future<VaultExportOutcomeView> crateApiWorkspaceTransferWorkspaceExportVault({
     required String session,
     required ExportFormatView format,
     String? currentPassword,
@@ -221,7 +208,7 @@ class TransferFixture extends WorkspaceStructureFixture {
     ));
     final res = onExportVault != null
         ? onExportVault!(session, format, currentPassword)
-        : commandResult(events: [EventView.vaultExported(format: format)]);
+        : VaultExportOutcomeView.exported(format: format);
     uiHub.bump(workspace: true);
     return res;
   }

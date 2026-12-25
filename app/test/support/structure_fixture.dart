@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_media.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
@@ -84,7 +82,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
   }) => settingsCancelled.add(reference);
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
@@ -97,15 +95,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
         : null;
     nextSettingsIssue = null;
     uiHub.bump(workspace: true);
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: issue == null
-              ? SaveEventView.librarySettingsSaved(reference: reference)
-              : SaveEventView.failed(issue: issue),
-        ),
-      ],
-    );
+    if (issue != null) throw issue;
   }
 
   @override
@@ -210,7 +200,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
   }) => cancelled.add(reference);
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceCommitStructure({
+  Future<StructureSaveReceiptView>
+  crateApiWorkspaceSaveWorkspaceCommitStructure({
     required String session,
     required BigInt reference,
     required StructureDecisionView decision,
@@ -220,23 +211,16 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     undoAvailable = previews.last.kind == StructureIntentKindView.remove;
     if (undoAvailable) _simulateTrash();
     uiHub.bump(workspace: true);
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.structureSaved(
-            reference: reference,
-            action: switch (previews.last.kind) {
-              StructureIntentKindView.createGroup =>
-                StructureActionView.createGroup,
-              StructureIntentKindView.remove => StructureActionView.trash,
-              StructureIntentKindView.restore => StructureActionView.restore,
-              _ => StructureActionView.move,
-            },
-            entryId: 'synthetic',
-            groupId: decision.destination,
-          ),
-        ),
-      ],
+    return StructureSaveReceiptView(
+      reference: reference,
+      action: switch (previews.last.kind) {
+        StructureIntentKindView.createGroup => StructureActionView.createGroup,
+        StructureIntentKindView.remove => StructureActionView.trash,
+        StructureIntentKindView.restore => StructureActionView.restore,
+        _ => StructureActionView.move,
+      },
+      entryId: 'synthetic',
+      groupId: decision.destination,
     );
   }
 
@@ -250,7 +234,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceUndoStructure({
+  Future<StructureSaveReceiptView> crateApiWorkspaceSaveWorkspaceUndoStructure({
     required String session,
     required BigInt reference,
     required StructureUndoDirectionView direction,
@@ -264,17 +248,11 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
       browseReply = null;
     }
     uiHub.bump(workspace: true);
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.structureSaved(
-            reference: reference,
-            action: undoAvailable
-                ? StructureActionView.redo
-                : StructureActionView.undo,
-          ),
-        ),
-      ],
+    return StructureSaveReceiptView(
+      reference: reference,
+      action: undoAvailable
+          ? StructureActionView.redo
+          : StructureActionView.undo,
     );
   }
 
@@ -301,7 +279,7 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
       .toList();
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceDeleteHistory({
+  Future<void> crateApiWorkspaceSaveWorkspaceDeleteHistory({
     required String session,
     required String entryId,
     required String versionId,
@@ -309,15 +287,5 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
   }) async {
     deleted.add((entryId, versionId, confirmed));
     uiHub.bump(workspace: true);
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.historyDeleted(
-            entryId: entryId,
-            versionId: versionId,
-          ),
-        ),
-      ],
-    );
   }
 }

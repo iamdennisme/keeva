@@ -7,16 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
-
-import 'remote.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'session_views.freezed.dart';
 
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `EventView`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 @freezed
@@ -63,73 +56,6 @@ sealed class CreatedKeyFileStateView with _$CreatedKeyFileStateView {
       CreatedKeyFileStateView_Saved;
   const factory CreatedKeyFileStateView.uncertain({String? displayName}) =
       CreatedKeyFileStateView_Uncertain;
-}
-
-@freezed
-sealed class EventView with _$EventView {
-  const EventView._();
-
-  const factory EventView.connectionsChanged() = EventView_ConnectionsChanged;
-  const factory EventView.connectionAdded({required String id}) =
-      EventView_ConnectionAdded;
-  const factory EventView.connectionUpdated({required String id}) =
-      EventView_ConnectionUpdated;
-  const factory EventView.connectionFailed({required RemoteErrorView error}) =
-      EventView_ConnectionFailed;
-  const factory EventView.remoteBrowseChanged() = EventView_RemoteBrowseChanged;
-  const factory EventView.remoteBrowseFailed({required RemoteErrorView error}) =
-      EventView_RemoteBrowseFailed;
-  const factory EventView.remoteReauthorized({required String id}) =
-      EventView_RemoteReauthorized;
-  const factory EventView.remoteVaultOpened({required String id}) =
-      EventView_RemoteVaultOpened;
-  const factory EventView.dropboxAuthCancelled() =
-      EventView_DropboxAuthCancelled;
-  const factory EventView.unlocked() = EventView_Unlocked;
-  const factory EventView.locked({required LockReasonView reason}) =
-      EventView_Locked;
-  const factory EventView.clipboardCleared() = EventView_ClipboardCleared;
-  const factory EventView.clipboardCopied({
-    required ClipboardSourceView source,
-    required ClipboardFieldView field,
-    required BigInt clearAfterMs,
-  }) = EventView_ClipboardCopied;
-  const factory EventView.clipboardCopyFailed() = EventView_ClipboardCopyFailed;
-  const factory EventView.websiteOpenFailed() = EventView_WebsiteOpenFailed;
-  const factory EventView.attachmentExported() = EventView_AttachmentExported;
-  const factory EventView.attachmentExportFailed({
-    required FileErrorView error,
-  }) = EventView_AttachmentExportFailed;
-  const factory EventView.importChanged() = EventView_ImportChanged;
-  const factory EventView.importFailed({required TransferFailureView error}) =
-      EventView_ImportFailed;
-  const factory EventView.vaultExported({required ExportFormatView format}) =
-      EventView_VaultExported;
-  const factory EventView.vaultExportFailed({
-    required TransferFailureView error,
-  }) = EventView_VaultExportFailed;
-  const factory EventView.attachmentPicker({
-    required DraftAttachmentStatusView status,
-  }) = EventView_AttachmentPicker;
-  const factory EventView.totpSetup({required TotpSetupStatusView status}) =
-      EventView_TotpSetup;
-  const factory EventView.save({required SaveEventView event}) = EventView_Save;
-  const factory EventView.closeSaveSettled({required String requestId}) =
-      EventView_CloseSaveSettled;
-  const factory EventView.recentSaveFailed() = EventView_RecentSaveFailed;
-  const factory EventView.created() = EventView_Created;
-  const factory EventView.createFailed({
-    required OpenErrorView error,
-    CreatedKeyFileStateView? keyFile,
-  }) = EventView_CreateFailed;
-  const factory EventView.quickUnlockEnabled() = EventView_QuickUnlockEnabled;
-  const factory EventView.quickUnlockEnableFailed({
-    required QuickUnlockErrorView error,
-  }) = EventView_QuickUnlockEnableFailed;
-  const factory EventView.quickUnlockDisabled() = EventView_QuickUnlockDisabled;
-  const factory EventView.quickUnlockFailed({
-    required QuickUnlockErrorView error,
-  }) = EventView_QuickUnlockFailed;
 }
 
 enum FileErrorView {

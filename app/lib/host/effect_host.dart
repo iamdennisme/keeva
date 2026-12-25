@@ -8,7 +8,6 @@ import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart' as remote;
 import '../src/rust/api/session.dart';
-import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart' as ui;
 
 BigInt _now() => BigInt.from(DateTime.now().millisecondsSinceEpoch);
@@ -99,7 +98,6 @@ class EffectHost {
   final _diagnosticsChanges = StreamController<void>.broadcast();
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
   final _reattachments = StreamController<void>.broadcast();
-  final _accepted = <Future<List<EventView>>>{};
   final _inFlightDrops = <Future<FileDropOutcomeView>>{};
   final _disposers = <VoidCallback>[];
 
@@ -271,19 +269,6 @@ class EffectHost {
     }
   }
 
-  Future<List<EventView>> run(FutureOr<ui.CommandResultView> response) {
-    final task = _accept(response);
-    _accepted.add(task);
-    return task.whenComplete(() => _accepted.remove(task));
-  }
-
-  Future<List<EventView>> _accept(
-    FutureOr<ui.CommandResultView> response,
-  ) async {
-    final result = await response;
-    return result.events;
-  }
-
   Future<remote.RemoteSubmitOutcomeView> submitAccessIntent(
     AccessIntent intent,
   ) => _disposed
@@ -333,8 +318,8 @@ class EffectHost {
   }
 
   Future<void> drain() async {
-    while (_accepted.isNotEmpty || _inFlightDrops.isNotEmpty) {
-      await Future.wait([..._accepted, ..._inFlightDrops]);
+    while (_inFlightDrops.isNotEmpty) {
+      await Future.wait([..._inFlightDrops]);
     }
   }
 

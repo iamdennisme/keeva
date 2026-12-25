@@ -247,9 +247,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SaveBlockKindView dco_decode_box_autoadd_save_block_kind_view(dynamic raw);
 
   @protected
-  SaveEventView dco_decode_box_autoadd_save_event_view(dynamic raw);
-
-  @protected
   StructureDecisionView dco_decode_box_autoadd_structure_decision_view(
     dynamic raw,
   );
@@ -387,9 +384,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ColorStyleView dco_decode_color_style_view(dynamic raw);
 
   @protected
-  CommandResultView dco_decode_command_result_view(dynamic raw);
-
-  @protected
   ConnectionKindView dco_decode_connection_kind_view(dynamic raw);
 
   @protected
@@ -422,11 +416,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CredentialKeyFileSelectionView dco_decode_credential_key_file_selection_view(
-    dynamic raw,
-  );
-
-  @protected
-  CredentialSaveRequestView dco_decode_credential_save_request_view(
     dynamic raw,
   );
 
@@ -521,9 +510,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EntryTotpCodeView dco_decode_entry_totp_code_view(dynamic raw);
 
   @protected
-  EventView dco_decode_event_view(dynamic raw);
-
-  @protected
   ExportFormatView dco_decode_export_format_view(dynamic raw);
 
   @protected
@@ -575,6 +561,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IdleTimeoutView dco_decode_idle_timeout_view(dynamic raw);
 
   @protected
+  ImportCommitOutcomeView dco_decode_import_commit_outcome_view(dynamic raw);
+
+  @protected
   ImportFormatView dco_decode_import_format_view(dynamic raw);
 
   @protected
@@ -585,6 +574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportSourceHintView dco_decode_import_source_hint_view(dynamic raw);
+
+  @protected
+  ImportStepOutcomeView dco_decode_import_step_outcome_view(dynamic raw);
 
   @protected
   LibrarySettingsEditView dco_decode_library_settings_edit_view(dynamic raw);
@@ -632,9 +624,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EntryTotpCodeView> dco_decode_list_entry_totp_code_view(dynamic raw);
-
-  @protected
-  List<EventView> dco_decode_list_event_view(dynamic raw);
 
   @protected
   List<FieldViewDto> dco_decode_list_field_view_dto(dynamic raw);
@@ -738,6 +727,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CreatedKeyFileStateView?
   dco_decode_opt_box_autoadd_created_key_file_state_view(dynamic raw);
+
+  @protected
+  CredentialKeyFileSelectionView?
+  dco_decode_opt_box_autoadd_credential_key_file_selection_view(dynamic raw);
 
   @protected
   DiagnosticExportOutcomeView?
@@ -974,7 +967,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SaveBlockKindView dco_decode_save_block_kind_view(dynamic raw);
 
   @protected
-  SaveEventView dco_decode_save_event_view(dynamic raw);
+  SavedDraftView dco_decode_saved_draft_view(dynamic raw);
 
   @protected
   ScopeKindView dco_decode_scope_kind_view(dynamic raw);
@@ -1029,6 +1022,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StructurePreviewView dco_decode_structure_preview_view(dynamic raw);
+
+  @protected
+  StructureSaveReceiptView dco_decode_structure_save_receipt_view(dynamic raw);
 
   @protected
   StructureUndoDirectionView dco_decode_structure_undo_direction_view(
@@ -1126,6 +1122,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnlockPresentationView dco_decode_unlock_presentation_view(dynamic raw);
+
+  @protected
+  VaultExportOutcomeView dco_decode_vault_export_outcome_view(dynamic raw);
 
   @protected
   VaultSourceKindView dco_decode_vault_source_kind_view(dynamic raw);
@@ -1449,11 +1448,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  SaveEventView sse_decode_box_autoadd_save_event_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   StructureDecisionView sse_decode_box_autoadd_structure_decision_view(
     SseDeserializer deserializer,
   );
@@ -1627,11 +1621,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ColorStyleView sse_decode_color_style_view(SseDeserializer deserializer);
 
   @protected
-  CommandResultView sse_decode_command_result_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   ConnectionKindView sse_decode_connection_kind_view(
     SseDeserializer deserializer,
   );
@@ -1678,11 +1667,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CredentialKeyFileSelectionView sse_decode_credential_key_file_selection_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  CredentialSaveRequestView sse_decode_credential_save_request_view(
     SseDeserializer deserializer,
   );
 
@@ -1805,9 +1789,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  EventView sse_decode_event_view(SseDeserializer deserializer);
-
-  @protected
   ExportFormatView sse_decode_export_format_view(SseDeserializer deserializer);
 
   @protected
@@ -1869,6 +1850,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IdleTimeoutView sse_decode_idle_timeout_view(SseDeserializer deserializer);
 
   @protected
+  ImportCommitOutcomeView sse_decode_import_commit_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ImportFormatView sse_decode_import_format_view(SseDeserializer deserializer);
 
   @protected
@@ -1881,6 +1867,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportSourceHintView sse_decode_import_source_hint_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImportStepOutcomeView sse_decode_import_step_outcome_view(
     SseDeserializer deserializer,
   );
 
@@ -1946,9 +1937,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EntryTotpCodeView> sse_decode_list_entry_totp_code_view(
     SseDeserializer deserializer,
   );
-
-  @protected
-  List<EventView> sse_decode_list_event_view(SseDeserializer deserializer);
 
   @protected
   List<FieldViewDto> sse_decode_list_field_view_dto(
@@ -2074,6 +2062,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CreatedKeyFileStateView?
   sse_decode_opt_box_autoadd_created_key_file_state_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CredentialKeyFileSelectionView?
+  sse_decode_opt_box_autoadd_credential_key_file_selection_view(
     SseDeserializer deserializer,
   );
 
@@ -2368,7 +2362,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  SaveEventView sse_decode_save_event_view(SseDeserializer deserializer);
+  SavedDraftView sse_decode_saved_draft_view(SseDeserializer deserializer);
 
   @protected
   ScopeKindView sse_decode_scope_kind_view(SseDeserializer deserializer);
@@ -2443,6 +2437,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StructurePreviewView sse_decode_structure_preview_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  StructureSaveReceiptView sse_decode_structure_save_receipt_view(
     SseDeserializer deserializer,
   );
 
@@ -2572,6 +2571,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnlockPresentationView sse_decode_unlock_presentation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VaultExportOutcomeView sse_decode_vault_export_outcome_view(
     SseDeserializer deserializer,
   );
 
@@ -2983,12 +2987,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_save_event_view(
-    SaveEventView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_structure_decision_view(
     StructureDecisionView self,
     SseSerializer serializer,
@@ -3208,12 +3206,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_command_result_view(
-    CommandResultView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_connection_kind_view(
     ConnectionKindView self,
     SseSerializer serializer,
@@ -3270,12 +3262,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_credential_key_file_selection_view(
     CredentialKeyFileSelectionView self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_credential_save_request_view(
-    CredentialSaveRequestView self,
     SseSerializer serializer,
   );
 
@@ -3433,9 +3419,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_event_view(EventView self, SseSerializer serializer);
-
-  @protected
   void sse_encode_export_format_view(
     ExportFormatView self,
     SseSerializer serializer,
@@ -3514,6 +3497,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_import_commit_outcome_view(
+    ImportCommitOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_import_format_view(
     ImportFormatView self,
     SseSerializer serializer,
@@ -3534,6 +3523,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_import_source_hint_view(
     ImportSourceHintView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_import_step_outcome_view(
+    ImportStepOutcomeView self,
     SseSerializer serializer,
   );
 
@@ -3609,12 +3604,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_entry_totp_code_view(
     List<EntryTotpCodeView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_event_view(
-    List<EventView> self,
     SseSerializer serializer,
   );
 
@@ -3780,6 +3769,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_created_key_file_state_view(
     CreatedKeyFileStateView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_credential_key_file_selection_view(
+    CredentialKeyFileSelectionView? self,
     SseSerializer serializer,
   );
 
@@ -4135,7 +4130,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_save_event_view(SaveEventView self, SseSerializer serializer);
+  void sse_encode_saved_draft_view(
+    SavedDraftView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_scope_kind_view(ScopeKindView self, SseSerializer serializer);
@@ -4224,6 +4222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_structure_preview_view(
     StructurePreviewView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_structure_save_receipt_view(
+    StructureSaveReceiptView self,
     SseSerializer serializer,
   );
 
@@ -4380,6 +4384,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_unlock_presentation_view(
     UnlockPresentationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_vault_export_outcome_view(
+    VaultExportOutcomeView self,
     SseSerializer serializer,
   );
 

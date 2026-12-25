@@ -7,19 +7,13 @@ import '../frb_generated.dart';
 import 'autofill.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
-import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
 import 'workspace.dart';
-import 'workspace_draft.dart';
 import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
-part 'workspace_save.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `credential_key_file_from_events`, `credentials_saved_from_events`, `history_deleted_from_events`, `last_save_event`, `library_settings_saved_from_events`, `save_issue_from_event`, `saved_draft_from_events`, `structure_receipt_from_events`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SaveEventView`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 该保存错误是否提供「重试保存」。判定只在 Rust，UI 不按枚举自行推断。
 bool draftSaveIssueRetryable({required DraftSaveIssueView issue}) => RustLib
@@ -35,11 +29,10 @@ bool draftSaveIssueBlocksSave({required DraftSaveIssueView issue}) => RustLib
 SaveBlockKindView? saveBlockKind() =>
     RustLib.instance.api.crateApiWorkspaceSaveSaveBlockKind();
 
-Future<CommandResultView> workspaceReloadAfterSaveBlock({
-  required String session,
-}) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock(
-  session: session,
-);
+Future<void> workspaceReloadAfterSaveBlock({required String session}) => RustLib
+    .instance
+    .api
+    .crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock(session: session);
 
 /// Retry only the authenticated readback of one unresolved web TOTP bind.
 /// Core never writes again. A wrong bind id returns `Expired`.
@@ -51,7 +44,7 @@ Future<WebTotpBindOutcomeView> workspaceRetryWebTotpReadback({
   bindId: bindId,
 );
 
-Future<CommandResultView> workspaceSaveDraft({
+Future<SavedDraftView> workspaceSaveDraft({
   required String session,
   required String revision,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceSaveDraft(
@@ -59,7 +52,7 @@ Future<CommandResultView> workspaceSaveDraft({
   revision: revision,
 );
 
-Future<CommandResultView> workspaceCommitStructure({
+Future<StructureSaveReceiptView> workspaceCommitStructure({
   required String session,
   required BigInt reference,
   required StructureDecisionView decision,
@@ -69,7 +62,7 @@ Future<CommandResultView> workspaceCommitStructure({
   decision: decision,
 );
 
-Future<CommandResultView> workspaceDeleteHistory({
+Future<void> workspaceDeleteHistory({
   required String session,
   required String entryId,
   required String versionId,
@@ -81,7 +74,7 @@ Future<CommandResultView> workspaceDeleteHistory({
   confirmed: confirmed,
 );
 
-Future<CommandResultView> workspaceUndoStructure({
+Future<StructureSaveReceiptView> workspaceUndoStructure({
   required String session,
   required BigInt reference,
   required StructureUndoDirectionView direction,
@@ -112,7 +105,7 @@ void workspaceCancelLibrarySettings({
   reference: reference,
 );
 
-Future<CommandResultView> workspaceSaveLibrarySettings({
+Future<void> workspaceSaveLibrarySettings({
   required String session,
   required BigInt reference,
   required bool confirmed,
@@ -131,7 +124,7 @@ void workspaceValidateCredentialsDetail({
       change: change,
     );
 
-Future<CredentialSaveRequestView> workspaceChangeCredentials({
+Future<void> workspaceChangeCredentials({
   required String session,
   required CredentialChangeView change,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceChangeCredentials(
@@ -139,7 +132,7 @@ Future<CredentialSaveRequestView> workspaceChangeCredentials({
   change: change,
 );
 
-Future<CommandResultView> workspaceRetryCredentialsReadback({
+Future<void> workspaceRetryCredentialsReadback({
   required String session,
   required BigInt reference,
 }) =>
@@ -148,13 +141,13 @@ Future<CommandResultView> workspaceRetryCredentialsReadback({
       reference: reference,
     );
 
-Future<CommandResultView> workspacePickCredentialKeyFile({
+Future<CredentialKeyFileSelectionView?> workspacePickCredentialKeyFile({
   required String session,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspacePickCredentialKeyFile(
   session: session,
 );
 
-Future<CommandResultView> workspaceGenerateCredentialKeyFile({
+Future<CredentialKeyFileSelectionView?> workspaceGenerateCredentialKeyFile({
   required String session,
 }) => RustLib.instance.api
     .crateApiWorkspaceSaveWorkspaceGenerateCredentialKeyFile(session: session);
@@ -173,7 +166,7 @@ String formatHistorySizeMib({required PlatformInt64 bytes}) => RustLib
 PlatformInt64 parseHistorySizeMib({required String text}) =>
     RustLib.instance.api.crateApiWorkspaceSaveParseHistorySizeMib(text: text);
 
-CommandResultView workspaceClearCredentialKeyFile({
+void workspaceClearCredentialKeyFile({
   required String session,
   required BigInt reference,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile(
@@ -239,27 +232,6 @@ class CredentialKeyFileSelectionView {
           runtimeType == other.runtimeType &&
           reference == other.reference &&
           displayName == other.displayName;
-}
-
-class CredentialSaveRequestView {
-  final BigInt reference;
-  final CommandResultView result;
-
-  const CredentialSaveRequestView({
-    required this.reference,
-    required this.result,
-  });
-
-  @override
-  int get hashCode => reference.hashCode ^ result.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is CredentialSaveRequestView &&
-          runtimeType == other.runtimeType &&
-          reference == other.reference &&
-          result == other.result;
 }
 
 class CredentialValidationErrorView implements FrbException {
@@ -418,59 +390,76 @@ class LibrarySettingsView {
 
 enum SaveBlockKindView { externalModification, conflict, outcomeUncertain }
 
-@freezed
-sealed class SaveEventView with _$SaveEventView {
-  const SaveEventView._();
+class SavedDraftView {
+  final String entryId;
+  final String groupId;
+  final bool newlyCreated;
+  final bool groupChanged;
+  final BrowseScopeView targetScope;
+  final bool clearSearch;
+  final bool rememberScope;
 
-  const factory SaveEventView.failed({required DraftSaveIssueView issue}) =
-      SaveEventView_Failed;
-  const factory SaveEventView.saved({
-    required String entryId,
-    required String groupId,
-    required bool newlyCreated,
-    required bool groupChanged,
-    required BrowseScopeView targetScope,
-    required bool clearSearch,
-    required bool rememberScope,
-  }) = SaveEventView_Saved;
-  const factory SaveEventView.webTotpSaved({
-    required String bindId,
-    required String entryId,
-    required String groupId,
-  }) = SaveEventView_WebTotpSaved;
-  const factory SaveEventView.passkeyCreated({
-    required String sessionId,
-    required String entryId,
-    required String groupId,
-  }) = SaveEventView_PasskeyCreated;
-  const factory SaveEventView.structureSaved({
-    required BigInt reference,
-    required StructureActionView action,
-    String? entryId,
-    String? groupId,
-  }) = SaveEventView_StructureSaved;
-  const factory SaveEventView.historyDeleted({
-    required String entryId,
-    required String versionId,
-  }) = SaveEventView_HistoryDeleted;
-  const factory SaveEventView.librarySettingsSaved({
-    required BigInt reference,
-  }) = SaveEventView_LibrarySettingsSaved;
-  const factory SaveEventView.credentialsSaved({required BigInt reference}) =
-      SaveEventView_CredentialsSaved;
-  const factory SaveEventView.importSaved({
-    required BigInt reference,
-    required BigInt importedEntries,
-    required BigInt importedGroups,
-    required String targetGroupId,
-    required String targetGroupName,
-  }) = SaveEventView_ImportSaved;
-  const factory SaveEventView.credentialKeyFilePicked({
-    required CredentialKeyFileSelectionView selection,
-  }) = SaveEventView_CredentialKeyFilePicked;
-  const factory SaveEventView.credentialKeyFileFailed({
-    required DraftSaveIssueView issue,
-  }) = SaveEventView_CredentialKeyFileFailed;
-  const factory SaveEventView.recentSaveFailed() =
-      SaveEventView_RecentSaveFailed;
+  const SavedDraftView({
+    required this.entryId,
+    required this.groupId,
+    required this.newlyCreated,
+    required this.groupChanged,
+    required this.targetScope,
+    required this.clearSearch,
+    required this.rememberScope,
+  });
+
+  @override
+  int get hashCode =>
+      entryId.hashCode ^
+      groupId.hashCode ^
+      newlyCreated.hashCode ^
+      groupChanged.hashCode ^
+      targetScope.hashCode ^
+      clearSearch.hashCode ^
+      rememberScope.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SavedDraftView &&
+          runtimeType == other.runtimeType &&
+          entryId == other.entryId &&
+          groupId == other.groupId &&
+          newlyCreated == other.newlyCreated &&
+          groupChanged == other.groupChanged &&
+          targetScope == other.targetScope &&
+          clearSearch == other.clearSearch &&
+          rememberScope == other.rememberScope;
+}
+
+class StructureSaveReceiptView {
+  final BigInt reference;
+  final StructureActionView action;
+  final String? entryId;
+  final String? groupId;
+
+  const StructureSaveReceiptView({
+    required this.reference,
+    required this.action,
+    this.entryId,
+    this.groupId,
+  });
+
+  @override
+  int get hashCode =>
+      reference.hashCode ^
+      action.hashCode ^
+      entryId.hashCode ^
+      groupId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StructureSaveReceiptView &&
+          runtimeType == other.runtimeType &&
+          reference == other.reference &&
+          action == other.action &&
+          entryId == other.entryId &&
+          groupId == other.groupId;
 }

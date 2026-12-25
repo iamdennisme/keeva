@@ -8,40 +8,36 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
 import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
 import 'workspace_save.dart';
-import 'workspace_structure.dart';
 part 'workspace_transfer.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `import_commit_outcome_from_events`, `import_step_outcome_from_events`, `vault_export_outcome_from_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 TransferStatusView workspaceTransferStatus({required String session}) => RustLib
     .instance
     .api
     .crateApiWorkspaceTransferWorkspaceTransferStatus(session: session);
 
-Future<CommandResultView> workspaceImportPickFile({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickFile(
-      session: session,
-    );
+Future<ImportStepOutcomeView> workspaceImportPickFile({
+  required String session,
+}) => RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickFile(
+  session: session,
+);
 
-Future<CommandResultView> workspaceImportPickKeyFile({
+Future<ImportStepOutcomeView> workspaceImportPickKeyFile({
   required String session,
 }) => RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportPickKeyFile(
   session: session,
 );
 
-CommandResultView workspaceImportClearKeyFile({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportClearKeyFile(
-      session: session,
-    );
+void workspaceImportClearKeyFile({required String session}) => RustLib
+    .instance
+    .api
+    .crateApiWorkspaceTransferWorkspaceImportClearKeyFile(session: session);
 
-Future<CommandResultView> workspaceImportUnlockKdbx({
+Future<ImportStepOutcomeView> workspaceImportUnlockKdbx({
   required String session,
   required String password,
 }) => RustLib.instance.api.crateApiWorkspaceTransferWorkspaceImportUnlockKdbx(
@@ -49,17 +45,16 @@ Future<CommandResultView> workspaceImportUnlockKdbx({
   password: password,
 );
 
-CommandResultView workspaceImportCancel({required String session}) => RustLib
-    .instance
-    .api
+void workspaceImportCancel({required String session}) => RustLib.instance.api
     .crateApiWorkspaceTransferWorkspaceImportCancel(session: session);
 
-Future<CommandResultView> workspaceCommitImport({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceTransferWorkspaceCommitImport(
-      session: session,
-    );
+Future<ImportCommitOutcomeView> workspaceCommitImport({
+  required String session,
+}) => RustLib.instance.api.crateApiWorkspaceTransferWorkspaceCommitImport(
+  session: session,
+);
 
-Future<CommandResultView> workspaceExportVault({
+Future<VaultExportOutcomeView> workspaceExportVault({
   required String session,
   required ExportFormatView format,
   String? currentPassword,
@@ -72,6 +67,19 @@ Future<CommandResultView> workspaceExportVault({
 enum ExportFormatView { kdbx, csv }
 
 enum ExportPhaseView { idle, choosing, preparing, writing }
+
+@freezed
+sealed class ImportCommitOutcomeView with _$ImportCommitOutcomeView {
+  const ImportCommitOutcomeView._();
+
+  const factory ImportCommitOutcomeView.saved({
+    required BigInt importedEntries,
+    required String targetGroupName,
+  }) = ImportCommitOutcomeView_Saved;
+  const factory ImportCommitOutcomeView.failed({
+    required DraftSaveIssueView issue,
+  }) = ImportCommitOutcomeView_Failed;
+}
 
 enum ImportFormatView { csv, bitwardenJson, kdbx }
 
@@ -146,6 +154,16 @@ enum ImportSourceHintView {
   kdbx,
 }
 
+@freezed
+sealed class ImportStepOutcomeView with _$ImportStepOutcomeView {
+  const ImportStepOutcomeView._();
+
+  const factory ImportStepOutcomeView.changed() = ImportStepOutcomeView_Changed;
+  const factory ImportStepOutcomeView.failed({
+    required TransferFailureView error,
+  }) = ImportStepOutcomeView_Failed;
+}
+
 enum TransferApiErrorView {
   stale,
   busy,
@@ -214,4 +232,18 @@ class TransferStatusView {
           canImport == other.canImport &&
           canExport == other.canExport &&
           exportBusy == other.exportBusy;
+}
+
+@freezed
+sealed class VaultExportOutcomeView with _$VaultExportOutcomeView {
+  const VaultExportOutcomeView._();
+
+  const factory VaultExportOutcomeView.exported({
+    required ExportFormatView format,
+  }) = VaultExportOutcomeView_Exported;
+  const factory VaultExportOutcomeView.cancelled() =
+      VaultExportOutcomeView_Cancelled;
+  const factory VaultExportOutcomeView.failed({
+    required TransferFailureView error,
+  }) = VaultExportOutcomeView_Failed;
 }

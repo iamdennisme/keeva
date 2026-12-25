@@ -54,9 +54,6 @@ VaultSummary remoteVault({
   canRevealInFileManager: false,
 );
 
-CommandResultView remoteEvents(List<EventView> events) =>
-    commandResult(events: events);
-
 RemoteSubmitOutcomeView remoteOutcome({
   RemoteSubmitNavigationView navigation =
       const RemoteSubmitNavigationView.unchanged(),

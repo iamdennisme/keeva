@@ -12,6 +12,300 @@ part of 'workspace_transfer.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
+mixin _$ImportCommitOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportCommitOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'ImportCommitOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $ImportCommitOutcomeViewCopyWith<$Res>  {
+$ImportCommitOutcomeViewCopyWith(ImportCommitOutcomeView _, $Res Function(ImportCommitOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [ImportCommitOutcomeView].
+extension ImportCommitOutcomeViewPatterns on ImportCommitOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ImportCommitOutcomeView_Saved value)?  saved,TResult Function( ImportCommitOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved() when saved != null:
+return saved(_that);case ImportCommitOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ImportCommitOutcomeView_Saved value)  saved,required TResult Function( ImportCommitOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved():
+return saved(_that);case ImportCommitOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ImportCommitOutcomeView_Saved value)?  saved,TResult? Function( ImportCommitOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved() when saved != null:
+return saved(_that);case ImportCommitOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( BigInt importedEntries,  String targetGroupName)?  saved,TResult Function( DraftSaveIssueView issue)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved() when saved != null:
+return saved(_that.importedEntries,_that.targetGroupName);case ImportCommitOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( BigInt importedEntries,  String targetGroupName)  saved,required TResult Function( DraftSaveIssueView issue)  failed,}) {final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved():
+return saved(_that.importedEntries,_that.targetGroupName);case ImportCommitOutcomeView_Failed():
+return failed(_that.issue);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( BigInt importedEntries,  String targetGroupName)?  saved,TResult? Function( DraftSaveIssueView issue)?  failed,}) {final _that = this;
+switch (_that) {
+case ImportCommitOutcomeView_Saved() when saved != null:
+return saved(_that.importedEntries,_that.targetGroupName);case ImportCommitOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class ImportCommitOutcomeView_Saved extends ImportCommitOutcomeView {
+  const ImportCommitOutcomeView_Saved({required this.importedEntries, required this.targetGroupName}): super._();
+  
+
+ final  BigInt importedEntries;
+ final  String targetGroupName;
+
+/// Create a copy of ImportCommitOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ImportCommitOutcomeView_SavedCopyWith<ImportCommitOutcomeView_Saved> get copyWith => _$ImportCommitOutcomeView_SavedCopyWithImpl<ImportCommitOutcomeView_Saved>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportCommitOutcomeView_Saved&&(identical(other.importedEntries, importedEntries) || other.importedEntries == importedEntries)&&(identical(other.targetGroupName, targetGroupName) || other.targetGroupName == targetGroupName));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,importedEntries,targetGroupName);
+
+@override
+String toString() {
+  return 'ImportCommitOutcomeView.saved(importedEntries: $importedEntries, targetGroupName: $targetGroupName)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ImportCommitOutcomeView_SavedCopyWith<$Res> implements $ImportCommitOutcomeViewCopyWith<$Res> {
+  factory $ImportCommitOutcomeView_SavedCopyWith(ImportCommitOutcomeView_Saved value, $Res Function(ImportCommitOutcomeView_Saved) _then) = _$ImportCommitOutcomeView_SavedCopyWithImpl;
+@useResult
+$Res call({
+ BigInt importedEntries, String targetGroupName
+});
+
+
+
+
+}
+/// @nodoc
+class _$ImportCommitOutcomeView_SavedCopyWithImpl<$Res>
+    implements $ImportCommitOutcomeView_SavedCopyWith<$Res> {
+  _$ImportCommitOutcomeView_SavedCopyWithImpl(this._self, this._then);
+
+  final ImportCommitOutcomeView_Saved _self;
+  final $Res Function(ImportCommitOutcomeView_Saved) _then;
+
+/// Create a copy of ImportCommitOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? importedEntries = null,Object? targetGroupName = null,}) {
+  return _then(ImportCommitOutcomeView_Saved(
+importedEntries: null == importedEntries ? _self.importedEntries : importedEntries // ignore: cast_nullable_to_non_nullable
+as BigInt,targetGroupName: null == targetGroupName ? _self.targetGroupName : targetGroupName // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ImportCommitOutcomeView_Failed extends ImportCommitOutcomeView {
+  const ImportCommitOutcomeView_Failed({required this.issue}): super._();
+  
+
+ final  DraftSaveIssueView issue;
+
+/// Create a copy of ImportCommitOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ImportCommitOutcomeView_FailedCopyWith<ImportCommitOutcomeView_Failed> get copyWith => _$ImportCommitOutcomeView_FailedCopyWithImpl<ImportCommitOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportCommitOutcomeView_Failed&&(identical(other.issue, issue) || other.issue == issue));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,issue);
+
+@override
+String toString() {
+  return 'ImportCommitOutcomeView.failed(issue: $issue)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ImportCommitOutcomeView_FailedCopyWith<$Res> implements $ImportCommitOutcomeViewCopyWith<$Res> {
+  factory $ImportCommitOutcomeView_FailedCopyWith(ImportCommitOutcomeView_Failed value, $Res Function(ImportCommitOutcomeView_Failed) _then) = _$ImportCommitOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ DraftSaveIssueView issue
+});
+
+
+
+
+}
+/// @nodoc
+class _$ImportCommitOutcomeView_FailedCopyWithImpl<$Res>
+    implements $ImportCommitOutcomeView_FailedCopyWith<$Res> {
+  _$ImportCommitOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final ImportCommitOutcomeView_Failed _self;
+  final $Res Function(ImportCommitOutcomeView_Failed) _then;
+
+/// Create a copy of ImportCommitOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? issue = null,}) {
+  return _then(ImportCommitOutcomeView_Failed(
+issue: null == issue ? _self.issue : issue // ignore: cast_nullable_to_non_nullable
+as DraftSaveIssueView,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$ImportPhaseView {
 
 
@@ -478,6 +772,273 @@ String toString() {
 
 
 /// @nodoc
+mixin _$ImportStepOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportStepOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'ImportStepOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $ImportStepOutcomeViewCopyWith<$Res>  {
+$ImportStepOutcomeViewCopyWith(ImportStepOutcomeView _, $Res Function(ImportStepOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [ImportStepOutcomeView].
+extension ImportStepOutcomeViewPatterns on ImportStepOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ImportStepOutcomeView_Changed value)?  changed,TResult Function( ImportStepOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed() when changed != null:
+return changed(_that);case ImportStepOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ImportStepOutcomeView_Changed value)  changed,required TResult Function( ImportStepOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed():
+return changed(_that);case ImportStepOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ImportStepOutcomeView_Changed value)?  changed,TResult? Function( ImportStepOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed() when changed != null:
+return changed(_that);case ImportStepOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  changed,TResult Function( TransferFailureView error)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed() when changed != null:
+return changed();case ImportStepOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  changed,required TResult Function( TransferFailureView error)  failed,}) {final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed():
+return changed();case ImportStepOutcomeView_Failed():
+return failed(_that.error);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  changed,TResult? Function( TransferFailureView error)?  failed,}) {final _that = this;
+switch (_that) {
+case ImportStepOutcomeView_Changed() when changed != null:
+return changed();case ImportStepOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class ImportStepOutcomeView_Changed extends ImportStepOutcomeView {
+  const ImportStepOutcomeView_Changed(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportStepOutcomeView_Changed);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'ImportStepOutcomeView.changed()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ImportStepOutcomeView_Failed extends ImportStepOutcomeView {
+  const ImportStepOutcomeView_Failed({required this.error}): super._();
+  
+
+ final  TransferFailureView error;
+
+/// Create a copy of ImportStepOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ImportStepOutcomeView_FailedCopyWith<ImportStepOutcomeView_Failed> get copyWith => _$ImportStepOutcomeView_FailedCopyWithImpl<ImportStepOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImportStepOutcomeView_Failed&&(identical(other.error, error) || other.error == error));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,error);
+
+@override
+String toString() {
+  return 'ImportStepOutcomeView.failed(error: $error)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ImportStepOutcomeView_FailedCopyWith<$Res> implements $ImportStepOutcomeViewCopyWith<$Res> {
+  factory $ImportStepOutcomeView_FailedCopyWith(ImportStepOutcomeView_Failed value, $Res Function(ImportStepOutcomeView_Failed) _then) = _$ImportStepOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ TransferFailureView error
+});
+
+
+$TransferFailureViewCopyWith<$Res> get error;
+
+}
+/// @nodoc
+class _$ImportStepOutcomeView_FailedCopyWithImpl<$Res>
+    implements $ImportStepOutcomeView_FailedCopyWith<$Res> {
+  _$ImportStepOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final ImportStepOutcomeView_Failed _self;
+  final $Res Function(ImportStepOutcomeView_Failed) _then;
+
+/// Create a copy of ImportStepOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+  return _then(ImportStepOutcomeView_Failed(
+error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as TransferFailureView,
+  ));
+}
+
+/// Create a copy of ImportStepOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$TransferFailureViewCopyWith<$Res> get error {
+  
+  return $TransferFailureViewCopyWith<$Res>(_self.error, (value) {
+    return _then(_self.copyWith(error: value));
+  });
+}
+}
+
+/// @nodoc
 mixin _$TransferFailureView {
 
  Enum get field0;
@@ -767,6 +1328,345 @@ as FileErrorView,
 }
 
 
+}
+
+/// @nodoc
+mixin _$VaultExportOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VaultExportOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'VaultExportOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $VaultExportOutcomeViewCopyWith<$Res>  {
+$VaultExportOutcomeViewCopyWith(VaultExportOutcomeView _, $Res Function(VaultExportOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [VaultExportOutcomeView].
+extension VaultExportOutcomeViewPatterns on VaultExportOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( VaultExportOutcomeView_Exported value)?  exported,TResult Function( VaultExportOutcomeView_Cancelled value)?  cancelled,TResult Function( VaultExportOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported() when exported != null:
+return exported(_that);case VaultExportOutcomeView_Cancelled() when cancelled != null:
+return cancelled(_that);case VaultExportOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( VaultExportOutcomeView_Exported value)  exported,required TResult Function( VaultExportOutcomeView_Cancelled value)  cancelled,required TResult Function( VaultExportOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported():
+return exported(_that);case VaultExportOutcomeView_Cancelled():
+return cancelled(_that);case VaultExportOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( VaultExportOutcomeView_Exported value)?  exported,TResult? Function( VaultExportOutcomeView_Cancelled value)?  cancelled,TResult? Function( VaultExportOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported() when exported != null:
+return exported(_that);case VaultExportOutcomeView_Cancelled() when cancelled != null:
+return cancelled(_that);case VaultExportOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ExportFormatView format)?  exported,TResult Function()?  cancelled,TResult Function( TransferFailureView error)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported() when exported != null:
+return exported(_that.format);case VaultExportOutcomeView_Cancelled() when cancelled != null:
+return cancelled();case VaultExportOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ExportFormatView format)  exported,required TResult Function()  cancelled,required TResult Function( TransferFailureView error)  failed,}) {final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported():
+return exported(_that.format);case VaultExportOutcomeView_Cancelled():
+return cancelled();case VaultExportOutcomeView_Failed():
+return failed(_that.error);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ExportFormatView format)?  exported,TResult? Function()?  cancelled,TResult? Function( TransferFailureView error)?  failed,}) {final _that = this;
+switch (_that) {
+case VaultExportOutcomeView_Exported() when exported != null:
+return exported(_that.format);case VaultExportOutcomeView_Cancelled() when cancelled != null:
+return cancelled();case VaultExportOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class VaultExportOutcomeView_Exported extends VaultExportOutcomeView {
+  const VaultExportOutcomeView_Exported({required this.format}): super._();
+  
+
+ final  ExportFormatView format;
+
+/// Create a copy of VaultExportOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$VaultExportOutcomeView_ExportedCopyWith<VaultExportOutcomeView_Exported> get copyWith => _$VaultExportOutcomeView_ExportedCopyWithImpl<VaultExportOutcomeView_Exported>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VaultExportOutcomeView_Exported&&(identical(other.format, format) || other.format == format));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,format);
+
+@override
+String toString() {
+  return 'VaultExportOutcomeView.exported(format: $format)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $VaultExportOutcomeView_ExportedCopyWith<$Res> implements $VaultExportOutcomeViewCopyWith<$Res> {
+  factory $VaultExportOutcomeView_ExportedCopyWith(VaultExportOutcomeView_Exported value, $Res Function(VaultExportOutcomeView_Exported) _then) = _$VaultExportOutcomeView_ExportedCopyWithImpl;
+@useResult
+$Res call({
+ ExportFormatView format
+});
+
+
+
+
+}
+/// @nodoc
+class _$VaultExportOutcomeView_ExportedCopyWithImpl<$Res>
+    implements $VaultExportOutcomeView_ExportedCopyWith<$Res> {
+  _$VaultExportOutcomeView_ExportedCopyWithImpl(this._self, this._then);
+
+  final VaultExportOutcomeView_Exported _self;
+  final $Res Function(VaultExportOutcomeView_Exported) _then;
+
+/// Create a copy of VaultExportOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? format = null,}) {
+  return _then(VaultExportOutcomeView_Exported(
+format: null == format ? _self.format : format // ignore: cast_nullable_to_non_nullable
+as ExportFormatView,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class VaultExportOutcomeView_Cancelled extends VaultExportOutcomeView {
+  const VaultExportOutcomeView_Cancelled(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VaultExportOutcomeView_Cancelled);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'VaultExportOutcomeView.cancelled()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class VaultExportOutcomeView_Failed extends VaultExportOutcomeView {
+  const VaultExportOutcomeView_Failed({required this.error}): super._();
+  
+
+ final  TransferFailureView error;
+
+/// Create a copy of VaultExportOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$VaultExportOutcomeView_FailedCopyWith<VaultExportOutcomeView_Failed> get copyWith => _$VaultExportOutcomeView_FailedCopyWithImpl<VaultExportOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VaultExportOutcomeView_Failed&&(identical(other.error, error) || other.error == error));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,error);
+
+@override
+String toString() {
+  return 'VaultExportOutcomeView.failed(error: $error)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $VaultExportOutcomeView_FailedCopyWith<$Res> implements $VaultExportOutcomeViewCopyWith<$Res> {
+  factory $VaultExportOutcomeView_FailedCopyWith(VaultExportOutcomeView_Failed value, $Res Function(VaultExportOutcomeView_Failed) _then) = _$VaultExportOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ TransferFailureView error
+});
+
+
+$TransferFailureViewCopyWith<$Res> get error;
+
+}
+/// @nodoc
+class _$VaultExportOutcomeView_FailedCopyWithImpl<$Res>
+    implements $VaultExportOutcomeView_FailedCopyWith<$Res> {
+  _$VaultExportOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final VaultExportOutcomeView_Failed _self;
+  final $Res Function(VaultExportOutcomeView_Failed) _then;
+
+/// Create a copy of VaultExportOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+  return _then(VaultExportOutcomeView_Failed(
+error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as TransferFailureView,
+  ));
+}
+
+/// Create a copy of VaultExportOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$TransferFailureViewCopyWith<$Res> get error {
+  
+  return $TransferFailureViewCopyWith<$Res>(_self.error, (value) {
+    return _then(_self.copyWith(error: value));
+  });
+}
 }
 
 // dart format on

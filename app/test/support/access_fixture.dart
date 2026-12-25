@@ -20,12 +20,6 @@ import 'package:keeva/src/rust/frb_generated.dart';
 import 'ui_push_fixture.dart';
 import 'workspace_fixture.dart';
 
-const unchanged = CommandResultView(events: []);
-const changed = CommandResultView(events: []);
-
-CommandResultView commandResult({List<EventView> events = const []}) =>
-    CommandResultView(events: events);
-
 class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   @override
   AutofillView crateApiAutofillAutofillView() => const AutofillView(
@@ -655,15 +649,12 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() => saveBlock;
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<void> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
   }) async {
     reloaded.add(session);
     saveBlock = null;
     await crateApiSessionLock();
-    return commandResult(
-      events: const [EventView.locked(reason: LockReasonView.manual)],
-    );
   }
 
   @override

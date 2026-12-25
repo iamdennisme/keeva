@@ -463,22 +463,21 @@ abstract class RustLibApi extends BaseApi {
     required BigInt reference,
   });
 
-  Future<CredentialSaveRequestView>
-  crateApiWorkspaceSaveWorkspaceChangeCredentials({
+  Future<void> crateApiWorkspaceSaveWorkspaceChangeCredentials({
     required String session,
     required CredentialChangeView change,
   });
 
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   });
 
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceCommitImport({
-    required String session,
-  });
+  Future<ImportCommitOutcomeView>
+  crateApiWorkspaceTransferWorkspaceCommitImport({required String session});
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceCommitStructure({
+  Future<StructureSaveReceiptView>
+  crateApiWorkspaceSaveWorkspaceCommitStructure({
     required String session,
     required BigInt reference,
     required StructureDecisionView decision,
@@ -508,7 +507,7 @@ abstract class RustLibApi extends BaseApi {
     required bool replace,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceDeleteHistory({
+  Future<void> crateApiWorkspaceSaveWorkspaceDeleteHistory({
     required String session,
     required String entryId,
     required String versionId,
@@ -536,7 +535,7 @@ abstract class RustLibApi extends BaseApi {
     required String attachmentId,
   });
 
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceExportVault({
+  Future<VaultExportOutcomeView> crateApiWorkspaceTransferWorkspaceExportVault({
     required String session,
     required ExportFormatView format,
     String? currentPassword,
@@ -555,7 +554,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt candidateId,
   });
 
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspaceGenerateCredentialKeyFile({
     required String session,
   });
@@ -590,24 +589,24 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportCancel({
+  void crateApiWorkspaceTransferWorkspaceImportCancel({
     required String session,
   });
 
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
+  void crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
     required String session,
   });
 
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportPickFile({
-    required String session,
-  });
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportPickFile({required String session});
 
-  Future<CommandResultView>
+  Future<ImportStepOutcomeView>
   crateApiWorkspaceTransferWorkspaceImportPickKeyFile({
     required String session,
   });
 
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
     required String session,
     required String password,
   });
@@ -621,7 +620,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
   });
@@ -666,7 +665,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt candidate,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<void> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
   });
 
@@ -679,8 +678,7 @@ abstract class RustLibApi extends BaseApi {
     required String session,
   });
 
-  Future<CommandResultView>
-  crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
+  Future<void> crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
     required String session,
     required BigInt reference,
   });
@@ -697,12 +695,12 @@ abstract class RustLibApi extends BaseApi {
     required String key,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveDraft({
+  Future<SavedDraftView> crateApiWorkspaceSaveWorkspaceSaveDraft({
     required String session,
     required String revision,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
@@ -725,7 +723,7 @@ abstract class RustLibApi extends BaseApi {
     required String session,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceUndoStructure({
+  Future<StructureSaveReceiptView> crateApiWorkspaceSaveWorkspaceUndoStructure({
     required String session,
     required BigInt reference,
     required StructureUndoDirectionView direction,
@@ -3662,8 +3660,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CredentialSaveRequestView>
-  crateApiWorkspaceSaveWorkspaceChangeCredentials({
+  Future<void> crateApiWorkspaceSaveWorkspaceChangeCredentials({
     required String session,
     required CredentialChangeView change,
   }) {
@@ -3681,7 +3678,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_credential_save_request_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceChangeCredentialsConstMeta,
@@ -3698,7 +3695,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   }) {
@@ -3711,7 +3708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta:
@@ -3730,9 +3727,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceCommitImport({
-    required String session,
-  }) {
+  Future<ImportCommitOutcomeView>
+  crateApiWorkspaceTransferWorkspaceCommitImport({required String session}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3746,7 +3742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_import_commit_outcome_view,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta: kCrateApiWorkspaceTransferWorkspaceCommitImportConstMeta,
@@ -3763,7 +3759,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceCommitStructure({
+  Future<StructureSaveReceiptView>
+  crateApiWorkspaceSaveWorkspaceCommitStructure({
     required String session,
     required BigInt reference,
     required StructureDecisionView decision,
@@ -3783,7 +3780,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_structure_save_receipt_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceCommitStructureConstMeta,
@@ -3946,7 +3943,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceDeleteHistory({
+  Future<void> crateApiWorkspaceSaveWorkspaceDeleteHistory({
     required String session,
     required String entryId,
     required String versionId,
@@ -3968,7 +3965,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceDeleteHistoryConstMeta,
@@ -4124,7 +4121,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceExportVault({
+  Future<VaultExportOutcomeView> crateApiWorkspaceTransferWorkspaceExportVault({
     required String session,
     required ExportFormatView format,
     String? currentPassword,
@@ -4144,7 +4141,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_vault_export_outcome_view,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta: kCrateApiWorkspaceTransferWorkspaceExportVaultConstMeta,
@@ -4237,7 +4234,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspaceGenerateCredentialKeyFile({
     required String session,
   }) {
@@ -4254,7 +4251,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_credential_key_file_selection_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta:
@@ -4454,7 +4452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportCancel({
+  void crateApiWorkspaceTransferWorkspaceImportCancel({
     required String session,
   }) {
     return handler.executeSync(
@@ -4469,7 +4467,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           )!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta: kCrateApiWorkspaceTransferWorkspaceImportCancelConstMeta,
@@ -4486,7 +4484,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
+  void crateApiWorkspaceTransferWorkspaceImportClearKeyFile({
     required String session,
   }) {
     return handler.executeSync(
@@ -4501,7 +4499,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           )!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta:
@@ -4520,9 +4518,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportPickFile({
-    required String session,
-  }) {
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportPickFile({required String session}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4536,7 +4533,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_import_step_outcome_view,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta: kCrateApiWorkspaceTransferWorkspaceImportPickFileConstMeta,
@@ -4554,7 +4551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<ImportStepOutcomeView>
   crateApiWorkspaceTransferWorkspaceImportPickKeyFile({
     required String session,
   }) {
@@ -4571,7 +4568,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_import_step_outcome_view,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta:
@@ -4590,7 +4587,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
+  Future<ImportStepOutcomeView>
+  crateApiWorkspaceTransferWorkspaceImportUnlockKdbx({
     required String session,
     required String password,
   }) {
@@ -4608,7 +4606,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_import_step_outcome_view,
           decodeErrorData: sse_decode_transfer_api_error_view,
         ),
         constMeta: kCrateApiWorkspaceTransferWorkspaceImportUnlockKdbxConstMeta,
@@ -4692,7 +4690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
   }) {
@@ -4709,7 +4707,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_credential_key_file_selection_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta:
@@ -4985,7 +4984,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<void> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
   }) {
     return handler.executeNormal(
@@ -5001,7 +5000,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceReloadAfterSaveBlockConstMeta,
@@ -5086,8 +5085,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
-  crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
+  Future<void> crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
     required String session,
     required BigInt reference,
   }) {
@@ -5105,7 +5103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta:
@@ -5197,7 +5195,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveDraft({
+  Future<SavedDraftView> crateApiWorkspaceSaveWorkspaceSaveDraft({
     required String session,
     required String revision,
   }) {
@@ -5215,7 +5213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_saved_draft_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceSaveDraftConstMeta,
@@ -5232,7 +5230,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
@@ -5252,7 +5250,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceSaveLibrarySettingsConstMeta,
@@ -5406,7 +5404,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceUndoStructure({
+  Future<StructureSaveReceiptView> crateApiWorkspaceSaveWorkspaceUndoStructure({
     required String session,
     required BigInt reference,
     required StructureUndoDirectionView direction,
@@ -5426,7 +5424,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_structure_save_receipt_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceUndoStructureConstMeta,
@@ -5963,12 +5961,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SaveEventView dco_decode_box_autoadd_save_event_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_save_event_view(raw);
-  }
-
-  @protected
   StructureDecisionView dco_decode_box_autoadd_structure_decision_view(
     dynamic raw,
   ) {
@@ -6325,15 +6317,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  CommandResultView dco_decode_command_result_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return CommandResultView(events: dco_decode_list_event_view(arr[0]));
-  }
-
-  @protected
   ConnectionKindView dco_decode_connection_kind_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ConnectionKindView.values[raw as int];
@@ -6453,20 +6436,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CredentialKeyFileSelectionView(
       reference: dco_decode_u_64(arr[0]),
       displayName: dco_decode_opt_String(arr[1]),
-    );
-  }
-
-  @protected
-  CredentialSaveRequestView dco_decode_credential_save_request_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return CredentialSaveRequestView(
-      reference: dco_decode_u_64(arr[0]),
-      result: dco_decode_command_result_view(arr[1]),
     );
   }
 
@@ -6825,110 +6794,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  EventView dco_decode_event_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return EventView_ConnectionsChanged();
-      case 1:
-        return EventView_ConnectionAdded(id: dco_decode_String(raw[1]));
-      case 2:
-        return EventView_ConnectionUpdated(id: dco_decode_String(raw[1]));
-      case 3:
-        return EventView_ConnectionFailed(
-          error: dco_decode_remote_error_view(raw[1]),
-        );
-      case 4:
-        return EventView_RemoteBrowseChanged();
-      case 5:
-        return EventView_RemoteBrowseFailed(
-          error: dco_decode_remote_error_view(raw[1]),
-        );
-      case 6:
-        return EventView_RemoteReauthorized(id: dco_decode_String(raw[1]));
-      case 7:
-        return EventView_RemoteVaultOpened(id: dco_decode_String(raw[1]));
-      case 8:
-        return EventView_DropboxAuthCancelled();
-      case 9:
-        return EventView_Unlocked();
-      case 10:
-        return EventView_Locked(reason: dco_decode_lock_reason_view(raw[1]));
-      case 11:
-        return EventView_ClipboardCleared();
-      case 12:
-        return EventView_ClipboardCopied(
-          source: dco_decode_clipboard_source_view(raw[1]),
-          field: dco_decode_box_autoadd_clipboard_field_view(raw[2]),
-          clearAfterMs: dco_decode_u_64(raw[3]),
-        );
-      case 13:
-        return EventView_ClipboardCopyFailed();
-      case 14:
-        return EventView_WebsiteOpenFailed();
-      case 15:
-        return EventView_AttachmentExported();
-      case 16:
-        return EventView_AttachmentExportFailed(
-          error: dco_decode_file_error_view(raw[1]),
-        );
-      case 17:
-        return EventView_ImportChanged();
-      case 18:
-        return EventView_ImportFailed(
-          error: dco_decode_box_autoadd_transfer_failure_view(raw[1]),
-        );
-      case 19:
-        return EventView_VaultExported(
-          format: dco_decode_export_format_view(raw[1]),
-        );
-      case 20:
-        return EventView_VaultExportFailed(
-          error: dco_decode_box_autoadd_transfer_failure_view(raw[1]),
-        );
-      case 21:
-        return EventView_AttachmentPicker(
-          status: dco_decode_box_autoadd_draft_attachment_status_view(raw[1]),
-        );
-      case 22:
-        return EventView_TotpSetup(
-          status: dco_decode_box_autoadd_totp_setup_status_view(raw[1]),
-        );
-      case 23:
-        return EventView_Save(
-          event: dco_decode_box_autoadd_save_event_view(raw[1]),
-        );
-      case 24:
-        return EventView_CloseSaveSettled(requestId: dco_decode_String(raw[1]));
-      case 25:
-        return EventView_RecentSaveFailed();
-      case 26:
-        return EventView_Created();
-      case 27:
-        return EventView_CreateFailed(
-          error: dco_decode_open_error_view(raw[1]),
-          keyFile: dco_decode_opt_box_autoadd_created_key_file_state_view(
-            raw[2],
-          ),
-        );
-      case 28:
-        return EventView_QuickUnlockEnabled();
-      case 29:
-        return EventView_QuickUnlockEnableFailed(
-          error: dco_decode_quick_unlock_error_view(raw[1]),
-        );
-      case 30:
-        return EventView_QuickUnlockDisabled();
-      case 31:
-        return EventView_QuickUnlockFailed(
-          error: dco_decode_quick_unlock_error_view(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
   ExportFormatView dco_decode_export_format_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ExportFormatView.values[raw as int];
@@ -7119,6 +6984,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ImportCommitOutcomeView dco_decode_import_commit_outcome_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return ImportCommitOutcomeView_Saved(
+          importedEntries: dco_decode_u_64(raw[1]),
+          targetGroupName: dco_decode_String(raw[2]),
+        );
+      case 1:
+        return ImportCommitOutcomeView_Failed(
+          issue: dco_decode_draft_save_issue_view(raw[1]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
   ImportFormatView dco_decode_import_format_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ImportFormatView.values[raw as int];
@@ -7174,6 +7057,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ImportSourceHintView dco_decode_import_source_hint_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ImportSourceHintView.values[raw as int];
+  }
+
+  @protected
+  ImportStepOutcomeView dco_decode_import_step_outcome_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return ImportStepOutcomeView_Changed();
+      case 1:
+        return ImportStepOutcomeView_Failed(
+          error: dco_decode_box_autoadd_transfer_failure_view(raw[1]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -7295,12 +7193,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<EntryTotpCodeView> dco_decode_list_entry_totp_code_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_entry_totp_code_view).toList();
-  }
-
-  @protected
-  List<EventView> dco_decode_list_event_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_event_view).toList();
   }
 
   @protected
@@ -7536,6 +7428,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return raw == null
         ? null
         : dco_decode_box_autoadd_created_key_file_state_view(raw);
+  }
+
+  @protected
+  CredentialKeyFileSelectionView?
+  dco_decode_opt_box_autoadd_credential_key_file_selection_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_credential_key_file_selection_view(raw);
   }
 
   @protected
@@ -8207,78 +8108,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SaveEventView dco_decode_save_event_view(dynamic raw) {
+  SavedDraftView dco_decode_saved_draft_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return SaveEventView_Failed(
-          issue: dco_decode_draft_save_issue_view(raw[1]),
-        );
-      case 1:
-        return SaveEventView_Saved(
-          entryId: dco_decode_String(raw[1]),
-          groupId: dco_decode_String(raw[2]),
-          newlyCreated: dco_decode_bool(raw[3]),
-          groupChanged: dco_decode_bool(raw[4]),
-          targetScope: dco_decode_box_autoadd_browse_scope_view(raw[5]),
-          clearSearch: dco_decode_bool(raw[6]),
-          rememberScope: dco_decode_bool(raw[7]),
-        );
-      case 2:
-        return SaveEventView_WebTotpSaved(
-          bindId: dco_decode_String(raw[1]),
-          entryId: dco_decode_String(raw[2]),
-          groupId: dco_decode_String(raw[3]),
-        );
-      case 3:
-        return SaveEventView_PasskeyCreated(
-          sessionId: dco_decode_String(raw[1]),
-          entryId: dco_decode_String(raw[2]),
-          groupId: dco_decode_String(raw[3]),
-        );
-      case 4:
-        return SaveEventView_StructureSaved(
-          reference: dco_decode_u_64(raw[1]),
-          action: dco_decode_structure_action_view(raw[2]),
-          entryId: dco_decode_opt_String(raw[3]),
-          groupId: dco_decode_opt_String(raw[4]),
-        );
-      case 5:
-        return SaveEventView_HistoryDeleted(
-          entryId: dco_decode_String(raw[1]),
-          versionId: dco_decode_String(raw[2]),
-        );
-      case 6:
-        return SaveEventView_LibrarySettingsSaved(
-          reference: dco_decode_u_64(raw[1]),
-        );
-      case 7:
-        return SaveEventView_CredentialsSaved(
-          reference: dco_decode_u_64(raw[1]),
-        );
-      case 8:
-        return SaveEventView_ImportSaved(
-          reference: dco_decode_u_64(raw[1]),
-          importedEntries: dco_decode_u_64(raw[2]),
-          importedGroups: dco_decode_u_64(raw[3]),
-          targetGroupId: dco_decode_String(raw[4]),
-          targetGroupName: dco_decode_String(raw[5]),
-        );
-      case 9:
-        return SaveEventView_CredentialKeyFilePicked(
-          selection: dco_decode_box_autoadd_credential_key_file_selection_view(
-            raw[1],
-          ),
-        );
-      case 10:
-        return SaveEventView_CredentialKeyFileFailed(
-          issue: dco_decode_draft_save_issue_view(raw[1]),
-        );
-      case 11:
-        return SaveEventView_RecentSaveFailed();
-      default:
-        throw Exception("unreachable");
-    }
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return SavedDraftView(
+      entryId: dco_decode_String(arr[0]),
+      groupId: dco_decode_String(arr[1]),
+      newlyCreated: dco_decode_bool(arr[2]),
+      groupChanged: dco_decode_bool(arr[3]),
+      targetScope: dco_decode_browse_scope_view(arr[4]),
+      clearSearch: dco_decode_bool(arr[5]),
+      rememberScope: dco_decode_bool(arr[6]),
+    );
   }
 
   @protected
@@ -8471,6 +8314,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       fixedDestination:
           dco_decode_opt_box_autoadd_structure_destination_choice_view(arr[5]),
       name: dco_decode_opt_String(arr[6]),
+    );
+  }
+
+  @protected
+  StructureSaveReceiptView dco_decode_structure_save_receipt_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return StructureSaveReceiptView(
+      reference: dco_decode_u_64(arr[0]),
+      action: dco_decode_structure_action_view(arr[1]),
+      entryId: dco_decode_opt_String(arr[2]),
+      groupId: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -8783,6 +8640,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       pageUnobstructed: dco_decode_bool(arr[1]),
       hasPasswordDraft: dco_decode_bool(arr[2]),
     );
+  }
+
+  @protected
+  VaultExportOutcomeView dco_decode_vault_export_outcome_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return VaultExportOutcomeView_Exported(
+          format: dco_decode_export_format_view(raw[1]),
+        );
+      case 1:
+        return VaultExportOutcomeView_Cancelled();
+      case 2:
+        return VaultExportOutcomeView_Failed(
+          error: dco_decode_box_autoadd_transfer_failure_view(raw[1]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -9604,14 +9480,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SaveEventView sse_decode_box_autoadd_save_event_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_save_event_view(deserializer));
-  }
-
-  @protected
   StructureDecisionView sse_decode_box_autoadd_structure_decision_view(
     SseDeserializer deserializer,
   ) {
@@ -10032,15 +9900,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  CommandResultView sse_decode_command_result_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_events = sse_decode_list_event_view(deserializer);
-    return CommandResultView(events: var_events);
-  }
-
-  @protected
   ConnectionKindView sse_decode_connection_kind_view(
     SseDeserializer deserializer,
   ) {
@@ -10188,19 +10047,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CredentialKeyFileSelectionView(
       reference: var_reference,
       displayName: var_displayName,
-    );
-  }
-
-  @protected
-  CredentialSaveRequestView sse_decode_credential_save_request_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_reference = sse_decode_u_64(deserializer);
-    var var_result = sse_decode_command_result_view(deserializer);
-    return CredentialSaveRequestView(
-      reference: var_reference,
-      result: var_result,
     );
   }
 
@@ -10641,120 +10487,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  EventView sse_decode_event_view(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        return EventView_ConnectionsChanged();
-      case 1:
-        var var_id = sse_decode_String(deserializer);
-        return EventView_ConnectionAdded(id: var_id);
-      case 2:
-        var var_id = sse_decode_String(deserializer);
-        return EventView_ConnectionUpdated(id: var_id);
-      case 3:
-        var var_error = sse_decode_remote_error_view(deserializer);
-        return EventView_ConnectionFailed(error: var_error);
-      case 4:
-        return EventView_RemoteBrowseChanged();
-      case 5:
-        var var_error = sse_decode_remote_error_view(deserializer);
-        return EventView_RemoteBrowseFailed(error: var_error);
-      case 6:
-        var var_id = sse_decode_String(deserializer);
-        return EventView_RemoteReauthorized(id: var_id);
-      case 7:
-        var var_id = sse_decode_String(deserializer);
-        return EventView_RemoteVaultOpened(id: var_id);
-      case 8:
-        return EventView_DropboxAuthCancelled();
-      case 9:
-        return EventView_Unlocked();
-      case 10:
-        var var_reason = sse_decode_lock_reason_view(deserializer);
-        return EventView_Locked(reason: var_reason);
-      case 11:
-        return EventView_ClipboardCleared();
-      case 12:
-        var var_source = sse_decode_clipboard_source_view(deserializer);
-        var var_field = sse_decode_box_autoadd_clipboard_field_view(
-          deserializer,
-        );
-        var var_clearAfterMs = sse_decode_u_64(deserializer);
-        return EventView_ClipboardCopied(
-          source: var_source,
-          field: var_field,
-          clearAfterMs: var_clearAfterMs,
-        );
-      case 13:
-        return EventView_ClipboardCopyFailed();
-      case 14:
-        return EventView_WebsiteOpenFailed();
-      case 15:
-        return EventView_AttachmentExported();
-      case 16:
-        var var_error = sse_decode_file_error_view(deserializer);
-        return EventView_AttachmentExportFailed(error: var_error);
-      case 17:
-        return EventView_ImportChanged();
-      case 18:
-        var var_error = sse_decode_box_autoadd_transfer_failure_view(
-          deserializer,
-        );
-        return EventView_ImportFailed(error: var_error);
-      case 19:
-        var var_format = sse_decode_export_format_view(deserializer);
-        return EventView_VaultExported(format: var_format);
-      case 20:
-        var var_error = sse_decode_box_autoadd_transfer_failure_view(
-          deserializer,
-        );
-        return EventView_VaultExportFailed(error: var_error);
-      case 21:
-        var var_status = sse_decode_box_autoadd_draft_attachment_status_view(
-          deserializer,
-        );
-        return EventView_AttachmentPicker(status: var_status);
-      case 22:
-        var var_status = sse_decode_box_autoadd_totp_setup_status_view(
-          deserializer,
-        );
-        return EventView_TotpSetup(status: var_status);
-      case 23:
-        var var_event = sse_decode_box_autoadd_save_event_view(deserializer);
-        return EventView_Save(event: var_event);
-      case 24:
-        var var_requestId = sse_decode_String(deserializer);
-        return EventView_CloseSaveSettled(requestId: var_requestId);
-      case 25:
-        return EventView_RecentSaveFailed();
-      case 26:
-        return EventView_Created();
-      case 27:
-        var var_error = sse_decode_open_error_view(deserializer);
-        var var_keyFile =
-            sse_decode_opt_box_autoadd_created_key_file_state_view(
-              deserializer,
-            );
-        return EventView_CreateFailed(error: var_error, keyFile: var_keyFile);
-      case 28:
-        return EventView_QuickUnlockEnabled();
-      case 29:
-        var var_error = sse_decode_quick_unlock_error_view(deserializer);
-        return EventView_QuickUnlockEnableFailed(error: var_error);
-      case 30:
-        return EventView_QuickUnlockDisabled();
-      case 31:
-        var var_error = sse_decode_quick_unlock_error_view(deserializer);
-        return EventView_QuickUnlockFailed(error: var_error);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
   ExportFormatView sse_decode_export_format_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -10980,6 +10712,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ImportCommitOutcomeView sse_decode_import_commit_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_importedEntries = sse_decode_u_64(deserializer);
+        var var_targetGroupName = sse_decode_String(deserializer);
+        return ImportCommitOutcomeView_Saved(
+          importedEntries: var_importedEntries,
+          targetGroupName: var_targetGroupName,
+        );
+      case 1:
+        var var_issue = sse_decode_draft_save_issue_view(deserializer);
+        return ImportCommitOutcomeView_Failed(issue: var_issue);
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
   ImportFormatView sse_decode_import_format_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -11057,6 +10812,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return ImportSourceHintView.values[inner];
+  }
+
+  @protected
+  ImportStepOutcomeView sse_decode_import_step_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        return ImportStepOutcomeView_Changed();
+      case 1:
+        var var_error = sse_decode_box_autoadd_transfer_failure_view(
+          deserializer,
+        );
+        return ImportStepOutcomeView_Failed(error: var_error);
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -11254,18 +11029,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <EntryTotpCodeView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_entry_totp_code_view(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<EventView> sse_decode_list_event_view(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <EventView>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_event_view(deserializer));
     }
     return ans_;
   }
@@ -11632,6 +11395,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_created_key_file_state_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CredentialKeyFileSelectionView?
+  sse_decode_opt_box_autoadd_credential_key_file_selection_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_credential_key_file_selection_view(
+        deserializer,
+      ));
     } else {
       return null;
     }
@@ -12566,102 +12345,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SaveEventView sse_decode_save_event_view(SseDeserializer deserializer) {
+  SavedDraftView sse_decode_saved_draft_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_issue = sse_decode_draft_save_issue_view(deserializer);
-        return SaveEventView_Failed(issue: var_issue);
-      case 1:
-        var var_entryId = sse_decode_String(deserializer);
-        var var_groupId = sse_decode_String(deserializer);
-        var var_newlyCreated = sse_decode_bool(deserializer);
-        var var_groupChanged = sse_decode_bool(deserializer);
-        var var_targetScope = sse_decode_box_autoadd_browse_scope_view(
-          deserializer,
-        );
-        var var_clearSearch = sse_decode_bool(deserializer);
-        var var_rememberScope = sse_decode_bool(deserializer);
-        return SaveEventView_Saved(
-          entryId: var_entryId,
-          groupId: var_groupId,
-          newlyCreated: var_newlyCreated,
-          groupChanged: var_groupChanged,
-          targetScope: var_targetScope,
-          clearSearch: var_clearSearch,
-          rememberScope: var_rememberScope,
-        );
-      case 2:
-        var var_bindId = sse_decode_String(deserializer);
-        var var_entryId = sse_decode_String(deserializer);
-        var var_groupId = sse_decode_String(deserializer);
-        return SaveEventView_WebTotpSaved(
-          bindId: var_bindId,
-          entryId: var_entryId,
-          groupId: var_groupId,
-        );
-      case 3:
-        var var_sessionId = sse_decode_String(deserializer);
-        var var_entryId = sse_decode_String(deserializer);
-        var var_groupId = sse_decode_String(deserializer);
-        return SaveEventView_PasskeyCreated(
-          sessionId: var_sessionId,
-          entryId: var_entryId,
-          groupId: var_groupId,
-        );
-      case 4:
-        var var_reference = sse_decode_u_64(deserializer);
-        var var_action = sse_decode_structure_action_view(deserializer);
-        var var_entryId = sse_decode_opt_String(deserializer);
-        var var_groupId = sse_decode_opt_String(deserializer);
-        return SaveEventView_StructureSaved(
-          reference: var_reference,
-          action: var_action,
-          entryId: var_entryId,
-          groupId: var_groupId,
-        );
-      case 5:
-        var var_entryId = sse_decode_String(deserializer);
-        var var_versionId = sse_decode_String(deserializer);
-        return SaveEventView_HistoryDeleted(
-          entryId: var_entryId,
-          versionId: var_versionId,
-        );
-      case 6:
-        var var_reference = sse_decode_u_64(deserializer);
-        return SaveEventView_LibrarySettingsSaved(reference: var_reference);
-      case 7:
-        var var_reference = sse_decode_u_64(deserializer);
-        return SaveEventView_CredentialsSaved(reference: var_reference);
-      case 8:
-        var var_reference = sse_decode_u_64(deserializer);
-        var var_importedEntries = sse_decode_u_64(deserializer);
-        var var_importedGroups = sse_decode_u_64(deserializer);
-        var var_targetGroupId = sse_decode_String(deserializer);
-        var var_targetGroupName = sse_decode_String(deserializer);
-        return SaveEventView_ImportSaved(
-          reference: var_reference,
-          importedEntries: var_importedEntries,
-          importedGroups: var_importedGroups,
-          targetGroupId: var_targetGroupId,
-          targetGroupName: var_targetGroupName,
-        );
-      case 9:
-        var var_selection =
-            sse_decode_box_autoadd_credential_key_file_selection_view(
-              deserializer,
-            );
-        return SaveEventView_CredentialKeyFilePicked(selection: var_selection);
-      case 10:
-        var var_issue = sse_decode_draft_save_issue_view(deserializer);
-        return SaveEventView_CredentialKeyFileFailed(issue: var_issue);
-      case 11:
-        return SaveEventView_RecentSaveFailed();
-      default:
-        throw UnimplementedError('');
-    }
+    var var_entryId = sse_decode_String(deserializer);
+    var var_groupId = sse_decode_String(deserializer);
+    var var_newlyCreated = sse_decode_bool(deserializer);
+    var var_groupChanged = sse_decode_bool(deserializer);
+    var var_targetScope = sse_decode_browse_scope_view(deserializer);
+    var var_clearSearch = sse_decode_bool(deserializer);
+    var var_rememberScope = sse_decode_bool(deserializer);
+    return SavedDraftView(
+      entryId: var_entryId,
+      groupId: var_groupId,
+      newlyCreated: var_newlyCreated,
+      groupChanged: var_groupChanged,
+      targetScope: var_targetScope,
+      clearSearch: var_clearSearch,
+      rememberScope: var_rememberScope,
+    );
   }
 
   @protected
@@ -12903,6 +12604,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       destination: var_destination,
       fixedDestination: var_fixedDestination,
       name: var_name,
+    );
+  }
+
+  @protected
+  StructureSaveReceiptView sse_decode_structure_save_receipt_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_reference = sse_decode_u_64(deserializer);
+    var var_action = sse_decode_structure_action_view(deserializer);
+    var var_entryId = sse_decode_opt_String(deserializer);
+    var var_groupId = sse_decode_opt_String(deserializer);
+    return StructureSaveReceiptView(
+      reference: var_reference,
+      action: var_action,
+      entryId: var_entryId,
+      groupId: var_groupId,
     );
   }
 
@@ -13305,6 +13023,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       pageUnobstructed: var_pageUnobstructed,
       hasPasswordDraft: var_hasPasswordDraft,
     );
+  }
+
+  @protected
+  VaultExportOutcomeView sse_decode_vault_export_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_format = sse_decode_export_format_view(deserializer);
+        return VaultExportOutcomeView_Exported(format: var_format);
+      case 1:
+        return VaultExportOutcomeView_Cancelled();
+      case 2:
+        var var_error = sse_decode_box_autoadd_transfer_failure_view(
+          deserializer,
+        );
+        return VaultExportOutcomeView_Failed(error: var_error);
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -14234,15 +13975,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_save_event_view(
-    SaveEventView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_save_event_view(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_structure_decision_view(
     StructureDecisionView self,
     SseSerializer serializer,
@@ -14648,15 +14380,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_command_result_view(
-    CommandResultView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_event_view(self.events, serializer);
-  }
-
-  @protected
   void sse_encode_connection_kind_view(
     ConnectionKindView self,
     SseSerializer serializer,
@@ -14783,16 +14506,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.reference, serializer);
     sse_encode_opt_String(self.displayName, serializer);
-  }
-
-  @protected
-  void sse_encode_credential_save_request_view(
-    CredentialSaveRequestView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.reference, serializer);
-    sse_encode_command_result_view(self.result, serializer);
   }
 
   @protected
@@ -15150,106 +14863,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_event_view(EventView self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case EventView_ConnectionsChanged():
-        sse_encode_i_32(0, serializer);
-      case EventView_ConnectionAdded(id: final id):
-        sse_encode_i_32(1, serializer);
-        sse_encode_String(id, serializer);
-      case EventView_ConnectionUpdated(id: final id):
-        sse_encode_i_32(2, serializer);
-        sse_encode_String(id, serializer);
-      case EventView_ConnectionFailed(error: final error):
-        sse_encode_i_32(3, serializer);
-        sse_encode_remote_error_view(error, serializer);
-      case EventView_RemoteBrowseChanged():
-        sse_encode_i_32(4, serializer);
-      case EventView_RemoteBrowseFailed(error: final error):
-        sse_encode_i_32(5, serializer);
-        sse_encode_remote_error_view(error, serializer);
-      case EventView_RemoteReauthorized(id: final id):
-        sse_encode_i_32(6, serializer);
-        sse_encode_String(id, serializer);
-      case EventView_RemoteVaultOpened(id: final id):
-        sse_encode_i_32(7, serializer);
-        sse_encode_String(id, serializer);
-      case EventView_DropboxAuthCancelled():
-        sse_encode_i_32(8, serializer);
-      case EventView_Unlocked():
-        sse_encode_i_32(9, serializer);
-      case EventView_Locked(reason: final reason):
-        sse_encode_i_32(10, serializer);
-        sse_encode_lock_reason_view(reason, serializer);
-      case EventView_ClipboardCleared():
-        sse_encode_i_32(11, serializer);
-      case EventView_ClipboardCopied(
-        source: final source,
-        field: final field,
-        clearAfterMs: final clearAfterMs,
-      ):
-        sse_encode_i_32(12, serializer);
-        sse_encode_clipboard_source_view(source, serializer);
-        sse_encode_box_autoadd_clipboard_field_view(field, serializer);
-        sse_encode_u_64(clearAfterMs, serializer);
-      case EventView_ClipboardCopyFailed():
-        sse_encode_i_32(13, serializer);
-      case EventView_WebsiteOpenFailed():
-        sse_encode_i_32(14, serializer);
-      case EventView_AttachmentExported():
-        sse_encode_i_32(15, serializer);
-      case EventView_AttachmentExportFailed(error: final error):
-        sse_encode_i_32(16, serializer);
-        sse_encode_file_error_view(error, serializer);
-      case EventView_ImportChanged():
-        sse_encode_i_32(17, serializer);
-      case EventView_ImportFailed(error: final error):
-        sse_encode_i_32(18, serializer);
-        sse_encode_box_autoadd_transfer_failure_view(error, serializer);
-      case EventView_VaultExported(format: final format):
-        sse_encode_i_32(19, serializer);
-        sse_encode_export_format_view(format, serializer);
-      case EventView_VaultExportFailed(error: final error):
-        sse_encode_i_32(20, serializer);
-        sse_encode_box_autoadd_transfer_failure_view(error, serializer);
-      case EventView_AttachmentPicker(status: final status):
-        sse_encode_i_32(21, serializer);
-        sse_encode_box_autoadd_draft_attachment_status_view(status, serializer);
-      case EventView_TotpSetup(status: final status):
-        sse_encode_i_32(22, serializer);
-        sse_encode_box_autoadd_totp_setup_status_view(status, serializer);
-      case EventView_Save(event: final event):
-        sse_encode_i_32(23, serializer);
-        sse_encode_box_autoadd_save_event_view(event, serializer);
-      case EventView_CloseSaveSettled(requestId: final requestId):
-        sse_encode_i_32(24, serializer);
-        sse_encode_String(requestId, serializer);
-      case EventView_RecentSaveFailed():
-        sse_encode_i_32(25, serializer);
-      case EventView_Created():
-        sse_encode_i_32(26, serializer);
-      case EventView_CreateFailed(error: final error, keyFile: final keyFile):
-        sse_encode_i_32(27, serializer);
-        sse_encode_open_error_view(error, serializer);
-        sse_encode_opt_box_autoadd_created_key_file_state_view(
-          keyFile,
-          serializer,
-        );
-      case EventView_QuickUnlockEnabled():
-        sse_encode_i_32(28, serializer);
-      case EventView_QuickUnlockEnableFailed(error: final error):
-        sse_encode_i_32(29, serializer);
-        sse_encode_quick_unlock_error_view(error, serializer);
-      case EventView_QuickUnlockDisabled():
-        sse_encode_i_32(30, serializer);
-      case EventView_QuickUnlockFailed(error: final error):
-        sse_encode_i_32(31, serializer);
-        sse_encode_quick_unlock_error_view(error, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_export_format_view(
     ExportFormatView self,
     SseSerializer serializer,
@@ -15449,6 +15062,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_import_commit_outcome_view(
+    ImportCommitOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case ImportCommitOutcomeView_Saved(
+        importedEntries: final importedEntries,
+        targetGroupName: final targetGroupName,
+      ):
+        sse_encode_i_32(0, serializer);
+        sse_encode_u_64(importedEntries, serializer);
+        sse_encode_String(targetGroupName, serializer);
+      case ImportCommitOutcomeView_Failed(issue: final issue):
+        sse_encode_i_32(1, serializer);
+        sse_encode_draft_save_issue_view(issue, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_import_format_view(
     ImportFormatView self,
     SseSerializer serializer,
@@ -15516,6 +15149,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_import_step_outcome_view(
+    ImportStepOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case ImportStepOutcomeView_Changed():
+        sse_encode_i_32(0, serializer);
+      case ImportStepOutcomeView_Failed(error: final error):
+        sse_encode_i_32(1, serializer);
+        sse_encode_box_autoadd_transfer_failure_view(error, serializer);
+    }
   }
 
   @protected
@@ -15674,18 +15322,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_entry_totp_code_view(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_event_view(
-    List<EventView> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_event_view(item, serializer);
     }
   }
 
@@ -16027,6 +15663,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_created_key_file_state_view(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_credential_key_file_selection_view(
+    CredentialKeyFileSelectionView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_credential_key_file_selection_view(
+        self,
+        serializer,
+      );
     }
   }
 
@@ -16871,99 +16523,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_save_event_view(
-    SaveEventView self,
+  void sse_encode_saved_draft_view(
+    SavedDraftView self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case SaveEventView_Failed(issue: final issue):
-        sse_encode_i_32(0, serializer);
-        sse_encode_draft_save_issue_view(issue, serializer);
-      case SaveEventView_Saved(
-        entryId: final entryId,
-        groupId: final groupId,
-        newlyCreated: final newlyCreated,
-        groupChanged: final groupChanged,
-        targetScope: final targetScope,
-        clearSearch: final clearSearch,
-        rememberScope: final rememberScope,
-      ):
-        sse_encode_i_32(1, serializer);
-        sse_encode_String(entryId, serializer);
-        sse_encode_String(groupId, serializer);
-        sse_encode_bool(newlyCreated, serializer);
-        sse_encode_bool(groupChanged, serializer);
-        sse_encode_box_autoadd_browse_scope_view(targetScope, serializer);
-        sse_encode_bool(clearSearch, serializer);
-        sse_encode_bool(rememberScope, serializer);
-      case SaveEventView_WebTotpSaved(
-        bindId: final bindId,
-        entryId: final entryId,
-        groupId: final groupId,
-      ):
-        sse_encode_i_32(2, serializer);
-        sse_encode_String(bindId, serializer);
-        sse_encode_String(entryId, serializer);
-        sse_encode_String(groupId, serializer);
-      case SaveEventView_PasskeyCreated(
-        sessionId: final sessionId,
-        entryId: final entryId,
-        groupId: final groupId,
-      ):
-        sse_encode_i_32(3, serializer);
-        sse_encode_String(sessionId, serializer);
-        sse_encode_String(entryId, serializer);
-        sse_encode_String(groupId, serializer);
-      case SaveEventView_StructureSaved(
-        reference: final reference,
-        action: final action,
-        entryId: final entryId,
-        groupId: final groupId,
-      ):
-        sse_encode_i_32(4, serializer);
-        sse_encode_u_64(reference, serializer);
-        sse_encode_structure_action_view(action, serializer);
-        sse_encode_opt_String(entryId, serializer);
-        sse_encode_opt_String(groupId, serializer);
-      case SaveEventView_HistoryDeleted(
-        entryId: final entryId,
-        versionId: final versionId,
-      ):
-        sse_encode_i_32(5, serializer);
-        sse_encode_String(entryId, serializer);
-        sse_encode_String(versionId, serializer);
-      case SaveEventView_LibrarySettingsSaved(reference: final reference):
-        sse_encode_i_32(6, serializer);
-        sse_encode_u_64(reference, serializer);
-      case SaveEventView_CredentialsSaved(reference: final reference):
-        sse_encode_i_32(7, serializer);
-        sse_encode_u_64(reference, serializer);
-      case SaveEventView_ImportSaved(
-        reference: final reference,
-        importedEntries: final importedEntries,
-        importedGroups: final importedGroups,
-        targetGroupId: final targetGroupId,
-        targetGroupName: final targetGroupName,
-      ):
-        sse_encode_i_32(8, serializer);
-        sse_encode_u_64(reference, serializer);
-        sse_encode_u_64(importedEntries, serializer);
-        sse_encode_u_64(importedGroups, serializer);
-        sse_encode_String(targetGroupId, serializer);
-        sse_encode_String(targetGroupName, serializer);
-      case SaveEventView_CredentialKeyFilePicked(selection: final selection):
-        sse_encode_i_32(9, serializer);
-        sse_encode_box_autoadd_credential_key_file_selection_view(
-          selection,
-          serializer,
-        );
-      case SaveEventView_CredentialKeyFileFailed(issue: final issue):
-        sse_encode_i_32(10, serializer);
-        sse_encode_draft_save_issue_view(issue, serializer);
-      case SaveEventView_RecentSaveFailed():
-        sse_encode_i_32(11, serializer);
-    }
+    sse_encode_String(self.entryId, serializer);
+    sse_encode_String(self.groupId, serializer);
+    sse_encode_bool(self.newlyCreated, serializer);
+    sse_encode_bool(self.groupChanged, serializer);
+    sse_encode_browse_scope_view(self.targetScope, serializer);
+    sse_encode_bool(self.clearSearch, serializer);
+    sse_encode_bool(self.rememberScope, serializer);
   }
 
   @protected
@@ -17154,6 +16725,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       serializer,
     );
     sse_encode_opt_String(self.name, serializer);
+  }
+
+  @protected
+  void sse_encode_structure_save_receipt_view(
+    StructureSaveReceiptView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.reference, serializer);
+    sse_encode_structure_action_view(self.action, serializer);
+    sse_encode_opt_String(self.entryId, serializer);
+    sse_encode_opt_String(self.groupId, serializer);
   }
 
   @protected
@@ -17485,6 +17068,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.introDone, serializer);
     sse_encode_bool(self.pageUnobstructed, serializer);
     sse_encode_bool(self.hasPasswordDraft, serializer);
+  }
+
+  @protected
+  void sse_encode_vault_export_outcome_view(
+    VaultExportOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case VaultExportOutcomeView_Exported(format: final format):
+        sse_encode_i_32(0, serializer);
+        sse_encode_export_format_view(format, serializer);
+      case VaultExportOutcomeView_Cancelled():
+        sse_encode_i_32(1, serializer);
+      case VaultExportOutcomeView_Failed(error: final error):
+        sse_encode_i_32(2, serializer);
+        sse_encode_box_autoadd_transfer_failure_view(error, serializer);
+    }
   }
 
   @protected

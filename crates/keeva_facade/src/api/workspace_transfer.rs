@@ -5,7 +5,75 @@ use keeva_core::{
 };
 
 use super::session::{FileErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
+use super::workspace_save::{DraftSaveIssueView, last_save_event, save_issue_from_event};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportStepOutcomeView {
+    Changed,
+    Failed { error: TransferFailureView },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportCommitOutcomeView {
+    Saved {
+        imported_entries: u64,
+        target_group_name: String,
+    },
+    Failed {
+        issue: DraftSaveIssueView,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultExportOutcomeView {
+    Exported { format: ExportFormatView },
+    Cancelled,
+    Failed { error: TransferFailureView },
+}
+
+fn import_step_outcome_from_events(events: Vec<keeva_core::Event>) -> ImportStepOutcomeView {
+    events
+        .into_iter()
+        .find_map(|event| match event {
+            keeva_core::Event::ImportFailed(error) => Some(ImportStepOutcomeView::Failed {
+                error: error.into(),
+            }),
+            _ => None,
+        })
+        .unwrap_or(ImportStepOutcomeView::Changed)
+}
+
+fn import_commit_outcome_from_events(events: Vec<keeva_core::Event>) -> ImportCommitOutcomeView {
+    match last_save_event(events) {
+        Some(keeva_core::save::Event::ImportSaved {
+            imported_entries,
+            target_group_name,
+            ..
+        }) => ImportCommitOutcomeView::Saved {
+            imported_entries,
+            target_group_name,
+        },
+        other => ImportCommitOutcomeView::Failed {
+            issue: save_issue_from_event(other),
+        },
+    }
+}
+
+fn vault_export_outcome_from_events(events: Vec<keeva_core::Event>) -> VaultExportOutcomeView {
+    events
+        .into_iter()
+        .find_map(|event| match event {
+            keeva_core::Event::VaultExported(format) => Some(VaultExportOutcomeView::Exported {
+                format: format.into(),
+            }),
+            keeva_core::Event::VaultExportFailed(error) => Some(VaultExportOutcomeView::Failed {
+                error: error.into(),
+            }),
+            _ => None,
+        })
+        .unwrap_or(VaultExportOutcomeView::Cancelled)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportFormatView {
@@ -272,45 +340,47 @@ pub fn workspace_transfer_status(
 
 pub fn workspace_import_pick_file(
     session: String,
-) -> Result<CommandResultView, TransferApiErrorView> {
-    Ok(dispatch_reply(core().workspace_import_pick_file(&session)?))
+) -> Result<ImportStepOutcomeView, TransferApiErrorView> {
+    Ok(import_step_outcome_from_events(dispatch_reply_wait_events(
+        core().workspace_import_pick_file(&session)?,
+    )))
 }
 
 pub fn workspace_import_pick_key_file(
     session: String,
-) -> Result<CommandResultView, TransferApiErrorView> {
-    Ok(dispatch_reply(
+) -> Result<ImportStepOutcomeView, TransferApiErrorView> {
+    Ok(import_step_outcome_from_events(dispatch_reply_wait_events(
         core().workspace_import_pick_key_file(&session)?,
-    ))
+    )))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_import_clear_key_file(
-    session: String,
-) -> Result<CommandResultView, TransferApiErrorView> {
-    Ok(dispatch_reply(
-        core().workspace_import_clear_key_file(&session)?,
-    ))
+pub fn workspace_import_clear_key_file(session: String) -> Result<(), TransferApiErrorView> {
+    dispatch_reply_events(core().workspace_import_clear_key_file(&session)?);
+    Ok(())
 }
 
 pub fn workspace_import_unlock_kdbx(
     session: String,
     password: String,
-) -> Result<CommandResultView, TransferApiErrorView> {
+) -> Result<ImportStepOutcomeView, TransferApiErrorView> {
     let password = Zeroizing::new(password);
-    Ok(dispatch_reply_wait(
+    Ok(import_step_outcome_from_events(dispatch_reply_wait_events(
         core().workspace_import_unlock_kdbx(&session, password)?,
-    ))
+    )))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_import_cancel(session: String) -> Result<CommandResultView, TransferApiErrorView> {
-    Ok(dispatch_reply(core().workspace_import_cancel(&session)?))
+pub fn workspace_import_cancel(session: String) -> Result<(), TransferApiErrorView> {
+    dispatch_reply_events(core().workspace_import_cancel(&session)?);
+    Ok(())
 }
 
-pub fn workspace_commit_import(session: String) -> Result<CommandResultView, TransferApiErrorView> {
-    Ok(dispatch_reply_wait(
-        core().workspace_commit_import(&session)?,
+pub fn workspace_commit_import(
+    session: String,
+) -> Result<ImportCommitOutcomeView, TransferApiErrorView> {
+    Ok(import_commit_outcome_from_events(
+        dispatch_reply_wait_events(core().workspace_commit_import(&session)?),
     ))
 }
 
@@ -318,13 +388,15 @@ pub fn workspace_export_vault(
     session: String,
     format: ExportFormatView,
     current_password: Option<String>,
-) -> Result<CommandResultView, TransferApiErrorView> {
+) -> Result<VaultExportOutcomeView, TransferApiErrorView> {
     let current_password = current_password.map(Zeroizing::new);
-    Ok(dispatch_reply(core().workspace_export_vault(
-        &session,
-        format.into(),
-        current_password,
-    )?))
+    Ok(vault_export_outcome_from_events(
+        dispatch_reply_wait_events(core().workspace_export_vault(
+            &session,
+            format.into(),
+            current_password,
+        )?),
+    ))
 }
 
 #[cfg(test)]
@@ -370,6 +442,80 @@ mod tests {
         assert_eq!(
             workspace_export_vault("missing-session".into(), ExportFormatView::Kdbx, None).err(),
             Some(TransferApiErrorView::Stale)
+        );
+    }
+
+    #[test]
+    fn transfer_outcome_helpers_fold_events_cleanly() {
+        use keeva_core::{Event, save};
+
+        assert_eq!(
+            import_step_outcome_from_events(vec![Event::ImportChanged]),
+            ImportStepOutcomeView::Changed
+        );
+        assert_eq!(
+            import_step_outcome_from_events(vec![]),
+            ImportStepOutcomeView::Changed
+        );
+        assert_eq!(
+            import_step_outcome_from_events(vec![
+                Event::ImportFailed(TransferFailure::Transfer(TransferError::WrongPassword)),
+                Event::ImportChanged,
+            ]),
+            ImportStepOutcomeView::Failed {
+                error: TransferFailureView::Transfer(TransferErrorView::WrongPassword),
+            }
+        );
+
+        assert_eq!(
+            import_commit_outcome_from_events(vec![
+                Event::Save(save::Event::ImportSaved {
+                    reference: 5,
+                    imported_entries: 12,
+                    imported_groups: 2,
+                    target_group_id: "g-import".into(),
+                    target_group_name: "Imported".into(),
+                }),
+                Event::ImportChanged,
+                Event::Save(save::Event::RecentSaveFailed),
+            ]),
+            ImportCommitOutcomeView::Saved {
+                imported_entries: 12,
+                target_group_name: "Imported".into(),
+            }
+        );
+        assert_eq!(
+            import_commit_outcome_from_events(vec![Event::Save(save::Event::Failed(
+                save::Error::Conflict
+            ))]),
+            ImportCommitOutcomeView::Failed {
+                issue: DraftSaveIssueView::Conflict,
+            }
+        );
+        assert_eq!(
+            import_commit_outcome_from_events(vec![Event::ImportChanged]),
+            ImportCommitOutcomeView::Failed {
+                issue: DraftSaveIssueView::ReadbackUnavailable,
+            }
+        );
+
+        assert_eq!(
+            vault_export_outcome_from_events(vec![Event::VaultExported(ExportFormat::Csv)]),
+            VaultExportOutcomeView::Exported {
+                format: ExportFormatView::Csv,
+            }
+        );
+        assert_eq!(
+            vault_export_outcome_from_events(vec![Event::VaultExportFailed(
+                TransferFailure::File(FileError::PermissionDenied)
+            )]),
+            VaultExportOutcomeView::Failed {
+                error: TransferFailureView::File(FileErrorView::PermissionDenied),
+            }
+        );
+        assert_eq!(
+            vault_export_outcome_from_events(vec![]),
+            VaultExportOutcomeView::Cancelled
         );
     }
 }

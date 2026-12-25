@@ -21,7 +21,7 @@
 //!   `workspace_preview_structure`, `workspace_structure_destinations`,
 //!   `workspace_cancel_structure_preview`, `workspace_transfer_status`.
 //! - UI lifecycle / close coordination: `detach_ui`, `request_close`, `decide_close`.
-//! - Non-blocking `dispatch_reply` commands (side effects queued on `SyncEffectWorker`):
+//! - Non-blocking `dispatch_reply_events` commands (side effects queued on `SyncEffectWorker`):
 //!   `report_window_visibility`, `report_auto_quick_unlock_input`,
 //!   `arm_auto_quick_unlock_for_autofill`, `autofill_{cancel,dismiss}_web_totp_bind`,
 //!   `menu_snapshot`, `menu_execute`, `autofill_cancel_web_passkey_create`,

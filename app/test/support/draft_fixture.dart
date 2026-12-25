@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -27,7 +26,7 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   DraftAttachmentStatusView? Function()? attachmentRequest;
   DraftAttachmentStatusView? Function(bool)? attachmentDecision;
   List<DraftAttachmentView> initialAttachments = const [];
-  Future<CommandResultView> Function(String revision)? saveReply;
+  Future<SavedDraftView> Function(String revision)? saveReply;
   List<DraftStandardFieldView> initialStandardFields = const [];
   DraftView Function(DraftView, DraftView, DraftChangeView)? projectUpdate;
   bool rejectNext = false;
@@ -274,12 +273,26 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveDraft({
+  Future<SavedDraftView> crateApiWorkspaceSaveWorkspaceSaveDraft({
     required String session,
     required String revision,
   }) async {
     saved.add(revision);
-    return await saveReply!(revision);
+    final res = saveReply != null
+        ? await saveReply!(revision)
+        : SavedDraftView(
+            entryId: current?.entryId ?? 'synthetic',
+            groupId: current?.groupId ?? 'work',
+            newlyCreated: current?.entryId == null,
+            groupChanged: false,
+            targetScope: BrowseScopeView(
+              kind: ScopeKindView.group,
+              value: current?.groupId ?? 'work',
+            ),
+            clearSearch: false,
+            rememberScope: false,
+          );
+    return res;
   }
 
   // 与 Rust 门面一致：规则的唯一执行点在 keeva_facade 的单元测试里。

@@ -1,10 +1,7 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 
-import 'access_fixture.dart';
 import 'structure_fixture.dart';
 
 class CredentialsFixture extends WorkspaceStructureFixture {
@@ -51,70 +48,37 @@ class CredentialsFixture extends WorkspaceStructureFixture {
     nextGenerationIssue = null;
   }
 
-  CommandResultView _outcome(DraftSaveIssueView? issue) => commandResult(
-    events: [
-      EventView.save(
-        event: issue == null
-            ? SaveEventView.credentialsSaved(reference: submission)
-            : SaveEventView.failed(issue: issue),
-      ),
-    ],
-  );
-
   @override
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
   }) async {
     final issue = nextPickerIssue;
     nextPickerIssue = null;
-    return commandResult(
-      events: [
-        if (issue != null)
-          EventView.save(
-            event: SaveEventView.credentialKeyFileFailed(issue: issue),
-          )
-        else if (picks.isNotEmpty)
-          EventView.save(
-            event: SaveEventView.credentialKeyFilePicked(
-              selection: picks.removeAt(0),
-            ),
-          ),
-      ],
-    );
+    if (issue != null) throw issue;
+    if (picks.isNotEmpty) return picks.removeAt(0);
+    return null;
   }
 
   @override
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspaceGenerateCredentialKeyFile({
     required String session,
   }) async {
     generationRequests++;
     final issue = nextGenerationIssue;
     nextGenerationIssue = null;
-    return commandResult(
-      events: [
-        if (issue != null)
-          EventView.save(
-            event: SaveEventView.credentialKeyFileFailed(issue: issue),
-          )
-        else if (generated.isNotEmpty)
-          EventView.save(
-            event: SaveEventView.credentialKeyFilePicked(
-              selection: generated.removeAt(0),
-            ),
-          ),
-      ],
-    );
+    if (issue != null) throw issue;
+    if (generated.isNotEmpty) return generated.removeAt(0);
+    return null;
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   }) {
     released.add(reference);
-    return unchanged;
   }
 
   @override
@@ -170,8 +134,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   }
 
   @override
-  Future<CredentialSaveRequestView>
-  crateApiWorkspaceSaveWorkspaceChangeCredentials({
+  Future<void> crateApiWorkspaceSaveWorkspaceChangeCredentials({
     required String session,
     required CredentialChangeView change,
   }) async {
@@ -195,21 +158,16 @@ class CredentialsFixture extends WorkspaceStructureFixture {
         : null;
     nextSaveIssue = null;
     uiHub.bump(workspace: true);
-    return CredentialSaveRequestView(
-      reference: submission,
-      result: _outcome(issue),
-    );
+    if (issue != null) throw issue;
   }
 
   @override
-  Future<CommandResultView>
-  crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
+  Future<void> crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
     required String session,
     required BigInt reference,
   }) async {
     verifications.add(reference);
     pendingCredentialsReadback = null;
     uiHub.bump(workspace: true);
-    return _outcome(null);
   }
 }

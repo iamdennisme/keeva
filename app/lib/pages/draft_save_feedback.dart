@@ -50,18 +50,6 @@ String draftSaveIssueText(DraftSaveIssueView issue) => switch (issue) {
   DraftSaveIssueView.credentialSameFile => '密码库文件不能用作密钥文件，请选择其他文件',
 };
 
-SaveEventView? saveResult(List<EventView> events) => events
-    .whereType<EventView_Save>()
-    .map((event) => event.event)
-    .where((event) => event is! SaveEventView_RecentSaveFailed)
-    .lastOrNull;
-
-DraftSaveIssueView saveIssue(List<EventView> events) =>
-    switch (saveResult(events)) {
-      SaveEventView_Failed(:final issue) => issue,
-      _ => DraftSaveIssueView.readbackUnavailable,
-    };
-
 String? draftAttachmentErrorText(DraftAttachmentStatusView? status) =>
     switch (status) {
       DraftAttachmentStatusView_ReadFailed(:final error) => switch (error) {

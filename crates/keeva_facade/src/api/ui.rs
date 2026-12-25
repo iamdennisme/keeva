@@ -179,15 +179,6 @@ pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
     }
 }
 
-pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
-    CommandResultView {
-        events: dispatch_reply_wait_events(reply)
-            .into_iter()
-            .filter_map(map_reply_event)
-            .collect(),
-    }
-}
-
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
 /// Atomically emits `UiPushFrameView::Bootstrap` as frame #0.
 /// Idempotent across engine destroy/recreate cycles.

@@ -10,15 +10,10 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
 import 'remote.dart';
 import 'session_views.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'ui.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `clipboard_copy_outcome_from_events`, `dispatch_reply_events`, `dispatch_reply_wait_events`, `dispatch_reply_wait`, `dispatch_reply`, `publish_domain`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CommandResultView`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
@@ -40,22 +35,6 @@ sealed class ClipboardCopyOutcomeView with _$ClipboardCopyOutcomeView {
   }) = ClipboardCopyOutcomeView_Copied;
   const factory ClipboardCopyOutcomeView.failed() =
       ClipboardCopyOutcomeView_Failed;
-}
-
-class CommandResultView {
-  final List<EventView> events;
-
-  const CommandResultView({required this.events});
-
-  @override
-  int get hashCode => events.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is CommandResultView &&
-          runtimeType == other.runtimeType &&
-          events == other.events;
 }
 
 class DomainRevisionsView {
