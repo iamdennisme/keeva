@@ -42,8 +42,10 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   final _leaveGuard = SettingsRouteLeaveGuard();
   bool _libraryBusy = false,
       _applicationBusy = false,
+      _controlsBusy = false,
       _compactDetail = false,
       _pointerLeaveSuppressed = false;
+  Timer? _controlsBusyTimer;
   LibrarySettingsSection? _librarySection;
   GlobalKey<LibrarySettingsDetailState> _libraryKey = GlobalKey();
   SettingsCategory _selected = SettingsCategory.appearance;
@@ -93,7 +95,9 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   }
 
   void _onCoordinatorChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _syncControlsBusy();
+    setState(() {});
   }
 
   void _onSessionChanged() {
@@ -109,6 +113,8 @@ class AppSettingsPageState extends State<AppSettingsPage> {
 
   @override
   void dispose() {
+    _controlsBusyTimer?.cancel();
+    _controlsBusyTimer = null;
     _coordinator
       ..removeListener(_onCoordinatorChanged)
       ..dispose();
@@ -124,11 +130,33 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   void _preferenceFailed() => _toast('无法保存此设置，已恢复原值，请稍后重试');
 
   void _applicationBusyChanged(bool value) {
-    if (mounted) setState(() => _applicationBusy = value);
+    if (!mounted) return;
+    _applicationBusy = value;
+    _syncControlsBusy();
+    setState(() {});
+  }
+
+  void _syncControlsBusy() {
+    if (!_busyForControls) {
+      _controlsBusyTimer?.cancel();
+      _controlsBusyTimer = null;
+      _controlsBusy = false;
+      return;
+    }
+    if (_controlsBusy || _controlsBusyTimer != null) return;
+    _controlsBusyTimer = Timer(KDurations.feedback, () {
+      _controlsBusyTimer = null;
+      if (mounted && _busyForControls && !_controlsBusy) {
+        setState(() => _controlsBusy = true);
+      }
+    });
   }
 
   bool get _settingsBusy =>
       _coordinator.isBusy || _libraryBusy || _applicationBusy;
+
+  bool get _busyForControls =>
+      _coordinator.isUpdatingQuickUnlock || _libraryBusy || _applicationBusy;
 
   bool get _modal {
     if (_route?.isCurrent != true) return true;
@@ -378,7 +406,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
             child: SettingsNavigationPane(
               compact: compact,
               selected: _selected,
-              busy: _settingsBusy,
+              busy: _controlsBusy,
               canLeaveRoute: routeCanPop,
               projection: snapshot.projection,
               diagnostics: snapshot.diagnostics,
@@ -401,7 +429,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
             compact: compact,
             showBack: detailOnly,
             canLeaveRoute: routeCanPop,
-            busy: _settingsBusy,
+            busy: _controlsBusy,
             selected: _selected,
             titleFocusNode: _focus.detailHeading,
             backFocusNode: _focus.backFocus,
@@ -418,7 +446,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
                     coordinator: _coordinator,
                     host: widget.host,
                     androidBridge: widget.androidFillBridge,
-                    busy: _settingsBusy,
+                    busy: _controlsBusy,
                     onPreferenceFailure: _preferenceFailed,
                     onOpenDropboxAppKey: () => unawaited(_openDropboxAppKey()),
                     onApplicationBusyChanged: _applicationBusyChanged,
@@ -437,7 +465,10 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               onOpenCredentials: () =>
                   _openCategory(SettingsCategory.credentials),
               onBusyChanged: (busy) {
-                if (mounted) setState(() => _libraryBusy = busy);
+                if (!mounted) return;
+                _libraryBusy = busy;
+                _syncControlsBusy();
+                setState(() {});
               },
             ),
           ),

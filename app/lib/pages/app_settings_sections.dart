@@ -289,6 +289,7 @@ class ClipboardTimeoutSettingRow extends StatelessWidget {
 Widget buildPreferenceSettingsSection({
   required SettingsCategory category,
   required bool compact,
+  required bool busy,
   required AppSettingsSnapshot snapshot,
   required AppSettingsCoordinator coordinator,
   required VoidCallback onFailure,
@@ -298,7 +299,7 @@ Widget buildPreferenceSettingsSection({
     SettingsCategory.appearance => AppearanceSettingsSection(
       projection: projection,
       compact: compact,
-      busy: coordinator.isSavingPreference,
+      busy: busy,
       onColorStyle: (v) =>
           unawaited(coordinator.changeColorStyle(v, onFailure: onFailure)),
       onAppearanceMode: (v) =>
@@ -314,7 +315,7 @@ Widget buildPreferenceSettingsSection({
       projection: projection,
       access: snapshot.access,
       quickUnlockBusy: coordinator.isUpdatingQuickUnlock,
-      preferencesBusy: coordinator.isSavingPreference,
+      preferencesBusy: busy,
       onToggleQuickUnlock: (v) => unawaited(coordinator.toggleQuickUnlock(v)),
       onIdleTimeout: (v) =>
           unawaited(coordinator.changeIdleTimeout(v, onFailure: onFailure)),
@@ -345,6 +346,7 @@ Widget buildApplicationSettingsSection({
   SettingsCategory.security => buildPreferenceSettingsSection(
     category: category,
     compact: compact,
+    busy: busy,
     snapshot: snapshot,
     coordinator: coordinator,
     onFailure: onPreferenceFailure,

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/session_views.dart';
+import '../theme/theme.dart';
 import '../ui/ui.dart';
 
 class DiagnosticsSettings extends StatefulWidget {
@@ -34,14 +35,17 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   late final AppLifecycleListener _lifecycle;
   bool _exporting = false;
   bool _toggling = false;
+  bool _showToggleBusy = false;
   bool _clearing = false;
   bool _reportedBusy = false;
+  Timer? _toggleBusyTimer;
   int _diagGeneration = 0;
   final _clearFocus = FocusNode();
   final _recordingFocus = FocusNode();
   final _confirmation = KConfirmationController();
 
   bool get _busy => _exporting || _toggling || _clearing;
+  bool get _visualBusy => _exporting || _clearing || _showToggleBusy;
 
   @override
   void initState() {
@@ -58,6 +62,8 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
 
   @override
   void dispose() {
+    _toggleBusyTimer?.cancel();
+    _toggleBusyTimer = null;
     if (_reportedBusy) {
       _reportedBusy = false;
       final onBusyChanged = widget.onBusyChanged;
@@ -103,10 +109,15 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
 
   Future<void> _toggle(bool enabled) async {
     if (_busy) return;
-    setState(() {
-      _toggling = true;
-    });
+    _toggling = true;
     _syncBusy();
+    _toggleBusyTimer?.cancel();
+    _toggleBusyTimer = Timer(KDurations.feedback, () {
+      _toggleBusyTimer = null;
+      if (mounted && _toggling && !_showToggleBusy) {
+        setState(() => _showToggleBusy = true);
+      }
+    });
     var persisted = false;
     try {
       persisted = await setDiagnosticLoggingEnabled(enabled: enabled);
@@ -124,9 +135,13 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
       unawaited(_refresh());
       _showResult('无法更新记录日志开关，请稍后重试', isError: true);
     } finally {
+      _toggleBusyTimer?.cancel();
+      _toggleBusyTimer = null;
       _toggling = false;
+      final wasShowing = _showToggleBusy;
+      _showToggleBusy = false;
       _syncBusy();
-      if (mounted) setState(() {});
+      if (mounted && wasShowing) setState(() {});
     }
   }
 
@@ -237,8 +252,8 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final canExport = !_busy && _status.canExport;
-    final canClear = !_busy && _status.canClear;
+    final canExport = !_visualBusy && _status.canExport;
+    final canClear = !_visualBusy && _status.canClear;
     final retainedTitle = _status.clearing || _clearing
         ? '正在清除…'
         : switch (_status.hasLogs) {
@@ -261,7 +276,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                 title: '记录日志',
                 subtitle: '仅存本机，不含密码与路径',
                 value: _status.enabled,
-                onChanged: _busy || externalBusy ? null : _toggle,
+                onChanged: _visualBusy || externalBusy ? null : _toggle,
               ),
               SettingsActionRow(
                 title: retainedTitle,
@@ -278,7 +293,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                       key: const Key('diagnostics-retry'),
                       kind: KButtonKind.tonal,
                       capsule: true,
-                      onPressed: _busy ? null : _refresh,
+                      onPressed: _visualBusy ? null : _refresh,
                     ),
                   KButton(
                     '导出…',

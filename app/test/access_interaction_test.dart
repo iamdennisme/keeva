@@ -679,6 +679,7 @@ void main() {
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.debugShowCheckedModeBanner, isFalse);
     expect(app.title, 'Keeva');
+    expect(app.themeAnimationDuration, Duration.zero);
   });
 
   testWidgets('设置窗口通知后，主窗口重读外观及唤醒时刻', (tester) async {

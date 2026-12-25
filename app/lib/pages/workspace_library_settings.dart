@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/workspace_save.dart';
+import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'draft_save_feedback.dart';
@@ -62,8 +63,12 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
   FocusNode? _origin;
   DraftSaveIssueView? _issue;
   LibrarySettingsEditView? _retryEdit;
-  bool _reloadingConfirm = false, _saving = false, _reloading = false;
+  bool _reloadingConfirm = false,
+      _saving = false,
+      _showSaveBusy = false,
+      _reloading = false;
   bool _reportedBusy = false, _credentialBusy = false, _transferBusy = false;
+  Timer? _saveBusyTimer;
   int _blurCommitSuppressionDepth = 0;
   String? _credentialIssue;
   late bool _credentialsMounted =
@@ -83,6 +88,20 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       widget.writable &&
       widget.saveBlock == null &&
       !_busy &&
+      widget.settings.pendingSettingsReadback == null &&
+      widget.settings.pendingCredentialsReadback == null;
+
+  bool get _visualBusy =>
+      _showSaveBusy ||
+      _reloading ||
+      _preview != null ||
+      _credentialBusy ||
+      _transferBusy;
+
+  bool get _visualEditable =>
+      widget.writable &&
+      widget.saveBlock == null &&
+      !_visualBusy &&
       widget.settings.pendingSettingsReadback == null &&
       widget.settings.pendingCredentialsReadback == null;
 
@@ -177,7 +196,10 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       _retryEdit = null;
       _credentialIssue = null;
       _reloadingConfirm = false;
+      _saveBusyTimer?.cancel();
+      _saveBusyTimer = null;
       _saving = false;
+      _showSaveBusy = false;
       _reloading = false;
       _credentialBusy = false;
       _transferBusy = false;
@@ -356,6 +378,13 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       _issue = null;
     });
     _busyChanged();
+    _saveBusyTimer?.cancel();
+    _saveBusyTimer = Timer(KDurations.feedback, () {
+      _saveBusyTimer = null;
+      if (mounted && _saving && !_showSaveBusy) {
+        setState(() => _showSaveBusy = true);
+      }
+    });
     final host = widget.host;
     try {
       final events = await host.run(
@@ -383,10 +412,14 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       _retryEdit = null;
       showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
     } finally {
+      _saveBusyTimer?.cancel();
+      _saveBusyTimer = null;
+      _saving = false;
+      _showSaveBusy = false;
       if (mounted && widget.session == session) {
         widget.onRefresh();
-        setState(() => _saving = false);
         _busyChanged();
+        setState(() {});
       }
     }
   }
@@ -454,6 +487,8 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
 
   @override
   void dispose() {
+    _saveBusyTimer?.cancel();
+    _saveBusyTimer = null;
     _confirmation.dispose();
     if (_preview case final preview?) {
       try {
@@ -480,7 +515,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     fileName: widget.fileName,
     nameController: _inputs[_Field.name]!,
     nameFocusNode: _focus[_Field.name]!,
-    editable: _editable,
+    editable: _visualEditable,
     recycleEnabled: widget.settings.recycleEnabled,
     onNameSubmitted: () => _submitField(_Field.name, refocus: true),
     onNameChanged: _onInputChanged,
@@ -490,7 +525,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
 
   Widget _buildHistory(BuildContext context) => LibraryHistorySection(
     historyEnabled: widget.settings.historyEnabled,
-    editable: _editable,
+    editable: _visualEditable,
     historySwitchFocus: _historySwitch,
     countController: _inputs[_Field.count]!,
     sizeController: _inputs[_Field.size]!,
@@ -522,7 +557,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     final showCredentials =
         widget.section == LibrarySettingsSection.credentials;
     final hasFeedback =
-        _saving ||
+        _showSaveBusy ||
         (!widget.writable && widget.saveBlock == null) ||
         widget.saveBlock != null ||
         (!showCredentials && settings.pendingCredentialsReadback != null) ||
@@ -542,7 +577,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
           widget.active &&
           widget.writable &&
           widget.saveBlock == null &&
-          !_saving &&
+          !_showSaveBusy &&
           pending == null &&
           _preview == null,
       keyFileName: widget.keyFileName,
@@ -555,11 +590,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       credentials: _credentialCallbacks(),
       feedbackPanel: hasFeedback
           ? LibrarySettingsFeedbackPanel(
-              saving: _saving,
+              saving: _showSaveBusy,
               reloading: _reloading,
               writable: widget.writable,
-              editable: _editable,
-              busy: _busy,
+              editable: _visualEditable,
+              busy: _visualBusy,
               showCredentials: showCredentials,
               hasRetryEdit: _retryEdit != null,
               saveBlock: widget.saveBlock,

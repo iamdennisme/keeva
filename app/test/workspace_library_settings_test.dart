@@ -9,6 +9,7 @@ import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
+import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart'
@@ -433,7 +434,7 @@ void main() {
     expect(find.text('未设置名称'), findsOneWidget);
   });
 
-  testWidgets('保存库设置进行中显示加载指示器，完成后消失', (t) async {
+  testWidgets('保存库设置快速完成时不闪灰，超过反馈阈值后显示加载指示器并在完成后消失', (t) async {
     await mountLibrarySettings(t, api);
     api.librarySettingsSaveGate = Completer<void>();
     await t.ensureVisible(field('name'));
@@ -441,6 +442,15 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pump();
     await t.pump(const Duration(milliseconds: 50));
+    expect(
+      settingsKey('workspace-library-settings-saving-spinner'),
+      findsNothing,
+    );
+    expect(
+      t.widget<KSwitchRow>(settingsKey('library-settings-recycle')).onChanged,
+      isNotNull,
+    );
+    await t.pump(KDurations.feedback);
     expect(
       settingsKey('workspace-library-settings-saving-spinner'),
       findsOneWidget,

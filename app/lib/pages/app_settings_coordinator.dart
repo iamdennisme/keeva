@@ -171,7 +171,6 @@ class AppSettingsCoordinator extends ChangeNotifier {
   }) async {
     if (_disposed || _savingPreference) return;
     _savingPreference = true;
-    notifyListeners();
     var persisted = false;
     var failed = false;
     try {

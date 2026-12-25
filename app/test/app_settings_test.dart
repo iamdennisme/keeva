@@ -48,6 +48,7 @@ class _FakeApi implements RustLibApi {
   bool canChangeDropboxAppKey = true;
   DropboxSupportErrorView? dropboxError;
   Completer<void>? dropboxSaveGate;
+  Completer<void>? prefSaveGate;
   final dropboxCalls = <String?>[];
   List<ConnectionSummaryView> connections = [];
   int beginAuthCalls = 0;
@@ -155,6 +156,7 @@ class _FakeApi implements RustLibApi {
     required ColorStyleView style,
   }) async {
     saved.add(style);
+    if (prefSaveGate case final gate?) await gate.future;
     if (writeSucceeds) this.style = style;
     return writeSucceeds;
   }
@@ -572,6 +574,7 @@ void main() {
       ..pack = IconPackView.mingcute
       ..screenLockWrites = 0
       ..screenLock = true
+      ..prefSaveGate = null
       ..writeSucceeds = true
       ..idle = IdleTimeoutView.fiveMinutes
       ..clipboard = ClipboardTimeoutView.thirtySeconds
@@ -1669,5 +1672,38 @@ void main() {
       await tester.tap(keyed('settings-back'));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('外观偏好保存期间保持控件可用不闪灰，但阻止并发写入与关闭', (tester) async {
+    api.style = ColorStyleView.violet;
+    final gate = Completer<void>();
+    api.prefSaveGate = gate;
+    await pump(tester);
+
+    final ocean = keyed('settings-palette-ocean');
+    final violet = keyed('settings-palette-violet');
+    final berry = keyed('settings-palette-berry');
+    final page = tester.state<AppSettingsPageState>(
+      find.byType(AppSettingsPage),
+    );
+
+    await tester.tap(ocean);
+    await tester.pump();
+
+    expect(tester.widget<KChoice>(ocean).onPressed, isNotNull);
+    expect(tester.widget<KChoice>(violet).onPressed, isNotNull);
+    expect(page.isBusy, isTrue);
+    expect(page.canRequestClose, isFalse);
+
+    await tester.tap(berry);
+    await tester.pump();
+    expect(api.saved, [ColorStyleView.ocean]);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<KChoice>(ocean).selected, isTrue);
+    expect(page.isBusy, isFalse);
+    expect(page.canRequestClose, isTrue);
   });
 }

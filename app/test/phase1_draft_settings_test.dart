@@ -959,13 +959,23 @@ void main() {
           isNotNull,
         );
 
-        // Awaited setDiagnosticLoggingEnabled keeps busy while in-flight and prevents duplicate calls.
+        // Awaited setDiagnosticLoggingEnabled keeps busy while in-flight, avoids immediate flash, and prevents duplicate calls.
         final toggleCompleter = Completer<bool>();
         api.setDiagnosticCompleter = toggleCompleter;
         await t.tap(find.byKey(const Key('diagnostics-enabled')));
         await t.pump();
         expect(api.setDiagnosticCalls, [true]);
         expect(busyHistory, [true]);
+        expect(
+          t
+              .widget<KSwitchRow>(find.byKey(const Key('diagnostics-enabled')))
+              .onChanged,
+          isNotNull,
+        );
+        await t.tap(find.byKey(const Key('diagnostics-enabled')));
+        await t.pump();
+        expect(api.setDiagnosticCalls, [true]);
+        await t.pump(KDurations.feedback);
         expect(
           t
               .widget<KSwitchRow>(find.byKey(const Key('diagnostics-enabled')))
