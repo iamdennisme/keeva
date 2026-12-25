@@ -33,6 +33,8 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 Stream<UiPushFrameView> _peerDeltaStream(Stream<void> source) {
   var rev = BigInt.zero;
   return source.map((_) {
@@ -60,7 +62,6 @@ class _SpyHost extends EffectHost {
   _SpyHost(super.platform) : super(observeSystemEvents: false);
 
   final syncChanges = StreamController<void>.broadcast(sync: true);
-  final syncEvents = StreamController<EventView>.broadcast(sync: true);
   final syncNotices = StreamController<GlobalNoticeView>.broadcast(sync: true);
   int eventListens = 0;
   int eventCancels = 0;
@@ -81,9 +82,6 @@ class _SpyHost extends EffectHost {
           return sub.cancel();
         };
       });
-
-  @override
-  Stream<EventView> get events => syncEvents.stream;
 
   Stream<void> _trackedChanges() => Stream<void>.multi((sink) {
     changeListens++;
@@ -107,13 +105,13 @@ class _SpyHost extends EffectHost {
   @override
   void dispose() {
     unawaited(syncChanges.close());
-    unawaited(syncEvents.close());
     unawaited(syncNotices.close());
     super.dispose();
   }
 }
 
 class _Phase0MockApi implements RustLibApi {
+  final uiHub = FakeUiPushHub();
   final activities = <BigInt>[];
   final activeCloseRequests = <String>{};
   final closeRequests = <(String, CloseScopeView, bool?)>[];
@@ -132,14 +130,10 @@ class _Phase0MockApi implements RustLibApi {
   MenuResultView Function(String reference, MenuContextView context)?
   onMenuExecute;
 
-  static final emptyReply = CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: const [],
-  );
+  static const emptyReply = CommandResultView(events: []);
 
   void reset() {
+    uiHub.reset();
     activities.clear();
     activeCloseRequests.clear();
     closeRequests.clear();
@@ -152,9 +146,15 @@ class _Phase0MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) {
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
+  @override
+  void crateApiSessionReportActivity({BigInt? nowMs}) {
     if (nowMs != null) activities.add(nowMs);
-    return emptyReply;
   }
 
   @override
@@ -212,8 +212,7 @@ class _Phase0MockApi implements RustLibApi {
     required MenuContextView context,
   }) {
     menuContexts.add(context);
-    return onMenuSnapshot?.call(context) ??
-        MenuSnapshotView(items: const [], result: emptyReply);
+    return onMenuSnapshot?.call(context) ?? const MenuSnapshotView(items: []);
   }
 
   @override
@@ -222,8 +221,7 @@ class _Phase0MockApi implements RustLibApi {
     required MenuContextView context,
   }) {
     menuContexts.add(context);
-    return onMenuExecute?.call(reference, context) ??
-        MenuResultView(result: emptyReply);
+    return onMenuExecute?.call(reference, context) ?? const MenuResultView();
   }
 
   @override
@@ -363,7 +361,7 @@ void main() {
 
   group('close_flow Phase 0 seams', () {
     testWidgets(
-      'subscribes to host.events before requestClose so early CloseSaveSettled is never lost',
+      'subscribes to host.notices before requestClose so early CloseSaveSettled is never lost',
       (t) async {
         messenger.setMockStreamHandler(
           eventChannel,
@@ -372,6 +370,8 @@ void main() {
         final host = EffectHost(
           const PlatformChannel(),
           observeSystemEvents: false,
+          attachUiFn: mockApi.uiHub.attach,
+          detachUiFn: mockApi.uiHub.detach,
         );
         addTearDown(host.dispose);
         final navigator = GlobalKey<NavigatorState>();
@@ -390,18 +390,13 @@ void main() {
             phase = 1;
             // Simulate save settling immediately before WaitForSave branch even begins awaiting.
             scheduleMicrotask(() {
-              host.run(
-                CommandResultView(
-                  stateSeq: BigInt.zero,
-                  changed: false,
-                  domains: const [],
-                  events: [EventView.closeSaveSettled(requestId: requestId)],
-                ),
+              mockApi.uiHub.emitNotice(
+                GlobalNoticeView.closeSaveSettled(requestId: requestId),
               );
             });
             return const CloseReplyView.waitForSave();
           }
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return const CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
         };
 
         final approved = await handleCloseRequest(
@@ -431,6 +426,8 @@ void main() {
         final host = EffectHost(
           const PlatformChannel(),
           observeSystemEvents: false,
+          attachUiFn: mockApi.uiHub.attach,
+          detachUiFn: mockApi.uiHub.detach,
         );
         addTearDown(host.dispose);
         final navigator = GlobalKey<NavigatorState>();
@@ -444,7 +441,7 @@ void main() {
 
         var allow = false;
         mockApi.onRequestClose = (_, _, _) => allow
-            ? CloseReplyView.allow(result: _Phase0MockApi.emptyReply)
+            ? const CloseReplyView.allow(result: _Phase0MockApi.emptyReply)
             : const CloseReplyView.waitForSave();
 
         bool? result;
@@ -462,13 +459,8 @@ void main() {
         expect(mockApi.closeRequests, hasLength(1));
 
         // Wrong requestId does not settle.
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [EventView.closeSaveSettled(requestId: 'other-req')],
-          ),
+        mockApi.uiHub.emitNotice(
+          const GlobalNoticeView.closeSaveSettled(requestId: 'other-req'),
         );
         await t.pump();
         expect(result, isNull);
@@ -476,13 +468,8 @@ void main() {
 
         // Matching requestId settles WaitForSave and triggers single resume request.
         allow = true;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [EventView.closeSaveSettled(requestId: 'req-match')],
-          ),
+        mockApi.uiHub.emitNotice(
+          const GlobalNoticeView.closeSaveSettled(requestId: 'req-match'),
         );
         await t.pumpAndSettle();
         expect(await future, isTrue);
@@ -1047,8 +1034,8 @@ void main() {
         };
         addTearDown(() => debugPrint = previousPrint);
 
-        mockApi.onMenuSnapshot = (_) => MenuSnapshotView(
-          items: const [
+        mockApi.onMenuSnapshot = (_) => const MenuSnapshotView(
+          items: [
             BoundMenuItemView(
               visible: true,
               id: 'copy',
@@ -1057,12 +1044,9 @@ void main() {
               reference: 'ref-copy',
             ),
           ],
-          result: _Phase0MockApi.emptyReply,
         );
-        mockApi.onMenuExecute = (_, _) => MenuResultView(
-          action: 'textSelectAll',
-          result: _Phase0MockApi.emptyReply,
-        );
+        mockApi.onMenuExecute = (_, _) =>
+            const MenuResultView(action: 'textSelectAll');
 
         final host = EffectHost(
           const PlatformChannel(),

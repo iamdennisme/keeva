@@ -346,13 +346,8 @@ void main() {
       await tapWorkspace(tester, 'workspace-settings');
       await tapSettings(tester, 'settings-category-advanced');
       await tapSettings(tester, 'diagnostics-clear');
-      final host = tester
-          .widget<AppSettingsPage>(
-            find.byType(AppSettingsPage, skipOffstage: false),
-          )
-          .host;
       api.phase = AccessPhase.locked;
-      await host.run(changed);
+      api.uiHub.bumpAll();
       await tester.pumpAndSettle();
       expect(find.byType(KConfirmation), findsNothing);
       expect(api.clears, 0);

@@ -17,7 +17,10 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _WaveE1AutofillApi implements RustLibApi {
+  final uiHub = FakeUiPushHub();
   AccessPhase phase = AccessPhase.unlocked;
   SystemAutofillQueryResultView Function(SystemAutofillQueryView query)?
   onQuery;
@@ -63,17 +66,20 @@ class _WaveE1AutofillApi implements RustLibApi {
   }
 
   @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
+  @override
   Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   }) async {
     pairingDecisions.add((id, approved));
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: const [UiDomainView.autofill],
-      events: [],
-    );
+    uiHub.bump(autofill: true);
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -183,6 +189,8 @@ void main() {
       final host = EffectHost(
         const _StubPlatform(),
         observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
       );
       addTearDown(host.dispose);
 
@@ -238,7 +246,7 @@ void main() {
 
         final req = ValueNotifier<PendingSystemFillRequest>(requestA);
         addTearDown(req.dispose);
-        final host = await mountFlow(tester, requestNotifier: req);
+        await mountFlow(tester, requestNotifier: req);
 
         // showAppSearch == false hides search input.
         expect(find.byKey(const Key('autofill-search')), findsNothing);
@@ -251,26 +259,12 @@ void main() {
         // Lock then unlock with showAppSearch == true.
         showSearch = true;
         api.phase = AccessPhase.locked;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        api.uiHub.bumpAll();
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('autofill-search')), findsNothing);
 
         api.phase = AccessPhase.unlocked;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        api.uiHub.bumpAll();
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('autofill-search')), findsOneWidget);
 
@@ -375,7 +369,7 @@ void main() {
 
         final req = ValueNotifier<PendingSystemFillRequest>(authRequest);
         addTearDown(req.dispose);
-        final host = await mountFlow(
+        await mountFlow(
           tester,
           requestNotifier: req,
           onBridge: (call) async {
@@ -391,14 +385,7 @@ void main() {
         expect(find.byType(KConfirmation), findsOneWidget);
 
         api.phase = AccessPhase.locked;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        api.uiHub.bumpAll();
         await tester.pumpAndSettle();
 
         expect(find.byType(KConfirmation), findsNothing);

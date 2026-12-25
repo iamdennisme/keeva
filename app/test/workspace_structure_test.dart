@@ -12,7 +12,6 @@ import 'package:keeva/pages/workspace_structure.dart'
 import 'package:keeva/src/rust/api/vault.dart'
     show GroupNodeView, RemoveMenuKindView;
 import 'package:keeva/src/rust/api/menu.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
@@ -393,15 +392,8 @@ void main() {
         reference: 'R-structure-undo',
       ),
     ];
-    api.menuResults['R-structure-undo'] = () => MenuResultView(
-      command: MenuItemActionView.undo,
-      result: CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      ),
-    );
+    api.menuResults['R-structure-undo'] = () =>
+        const MenuResultView(command: MenuItemActionView.undo);
     await mountWorkspace(t, api, inputPlatform: TargetPlatform.windows);
     await rightClick(t, 'entry-synthetic');
     await tapWorkspace(t, 'workspace-entry-remove');

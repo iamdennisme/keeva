@@ -52,12 +52,24 @@ class _ReaderFixture extends WorkspaceStructureFixture {
       versionId: versionId,
       key: key,
     );
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: copyEvents,
-    );
+    for (final event in copyEvents) {
+      if (event case EventView_ClipboardCopied(
+        :final source,
+        :final field,
+        :final clearAfterMs,
+      )) {
+        uiHub.emitNotice(
+          GlobalNoticeView.clipboardCopied(
+            source: source,
+            field: field,
+            clearAfterMs: clearAfterMs,
+          ),
+        );
+      } else if (event is EventView_ClipboardCopyFailed) {
+        uiHub.emitNotice(const GlobalNoticeView.clipboardCopyFailed());
+      }
+    }
+    return CommandResultView(events: copyEvents);
   }
 
   @override

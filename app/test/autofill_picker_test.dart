@@ -130,7 +130,12 @@ void main() {
       );
     });
 
-    final host = EffectHost(_Platform(), observeSystemEvents: false);
+    final host = EffectHost(
+      _Platform(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -150,7 +155,7 @@ void main() {
       bridgeCalls: bridgeCalls,
       setPhase: (AccessPhase phase) {
         api.phase = phase;
-        host.run(changed);
+        api.uiHub.bump(access: true);
       },
     );
   }
@@ -1461,14 +1466,7 @@ void main() {
         expect(wireReply, isNull);
 
         // Complete EffectHost task < 150ms -> still waits for final frame before acking true.
-        pendingHostReply.complete(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        );
+        pendingHostReply.complete(const CommandResultView(events: []));
         await hostTask;
         await tester.idle();
         expect(wireReply, isNull);
@@ -1541,14 +1539,7 @@ void main() {
         expect(codec.decodeEnvelope(wireReply!), isFalse);
 
         // Complete the synthetic in-flight task while still inside FakeAsync.
-        stuckReply.complete(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        );
+        stuckReply.complete(const CommandResultView(events: []));
         await stuckTask;
       },
     );

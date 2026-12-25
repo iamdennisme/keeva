@@ -141,12 +141,7 @@ void main() {
         await t.pumpWidget(wrapPanel(host));
         await t.pumpAndSettle();
 
-        api.nextCopyReply = () => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: [],
-        );
+        api.nextCopyReply = () => const CommandResultView(events: []);
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pumpAndSettle();
         expect(find.text('复制失败，请重试'), findsOneWidget);
@@ -182,12 +177,7 @@ void main() {
         await t.pumpWidget(wrapPanel(host));
         await t.pumpAndSettle();
 
-        api.nextCopyReply = () => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: const [],
-        );
+        api.nextCopyReply = () => const CommandResultView(events: []);
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pump();
         await t.tap(find.byKey(const Key('generator-regenerate')));

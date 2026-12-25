@@ -34,9 +34,6 @@ void main() {
   );
 
   CommandResultView failedWith(DraftSaveIssueView issue) => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
     events: [EventView.save(event: SaveEventView.failed(issue: issue))],
   );
 
@@ -79,18 +76,18 @@ void main() {
         await t.pumpAndSettle();
 
         api.saveBlock = SaveBlockKindView.externalModification;
-        api.saveReply = (_) async => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: const [
-            EventView.save(
-              event: SaveEventView.failed(
-                issue: DraftSaveIssueView.externalModification,
+        api.saveReply = (_) async {
+          api.uiHub.bumpAll();
+          return const CommandResultView(
+            events: [
+              EventView.save(
+                event: SaveEventView.failed(
+                  issue: DraftSaveIssueView.externalModification,
+                ),
               ),
-            ),
-          ],
-        );
+            ],
+          );
+        };
         await tapWorkspace(t, 'workspace-draft-save');
         await t.pumpAndSettle();
         await capture(t, boundary, 'external-modification-$surface-$name');

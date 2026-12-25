@@ -52,7 +52,12 @@ void main() {
       ..devicePixelRatio = 1
       ..physicalSize = size;
     addTearDown(tester.view.reset);
-    final host = EffectHost(platform, observeSystemEvents: false);
+    final host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -240,12 +245,7 @@ void main() {
       (tester) async {
         api.onPickFile = (_) {
           api.importPhase = const ImportPhaseView.choosing();
-          return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: const [EventView.importChanged()],
-          );
+          return CommandResultView(events: const [EventView.importChanged()]);
         };
 
         final busyChanges = <bool>[];
@@ -292,12 +292,7 @@ void main() {
             ),
             targetGroupName: '导入 · 2026-12-10',
           );
-          return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [EventView.importChanged()],
-          );
+          return CommandResultView(events: [EventView.importChanged()]);
         };
 
         final commitCompleter = Completer<CommandResultView>();
@@ -343,9 +338,6 @@ void main() {
         api.importPhase = const ImportPhaseView.idle();
         commitCompleter.complete(
           CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: const [UiDomainView.workspace],
             events: [
               EventView.save(
                 event: SaveEventView.importSaved(
@@ -410,12 +402,7 @@ void main() {
             hasKeyFile: true,
             keyFileName: 'external.keyx',
           );
-          return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [EventView.importChanged()],
-          );
+          return CommandResultView(events: [EventView.importChanged()]);
         };
         api.onUnlockKdbx = (_, password) {
           if (password != 'synthetic-secret') {
@@ -426,12 +413,7 @@ void main() {
                 TransferErrorView.wrongPassword,
               ),
             );
-            return CommandResultView(
-              stateSeq: BigInt.zero,
-              changed: false,
-              domains: const [],
-              events: [EventView.importChanged()],
-            );
+            return CommandResultView(events: [EventView.importChanged()]);
           }
           api.importPhase = ImportPhaseView.ready(
             fileName: 'external.kdbx',
@@ -445,12 +427,7 @@ void main() {
             ),
             targetGroupName: '导入 KDBX',
           );
-          return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [EventView.importChanged()],
-          );
+          return CommandResultView(events: [EventView.importChanged()]);
         };
 
         await mountTransfer(tester);
@@ -516,10 +493,7 @@ void main() {
         expect(api.exportCalls.single.hasPassword, isFalse);
         expect(find.text('已导出 KDBX 副本'), findsOneWidget);
 
-        api.onExportVault = (_, _, _) => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
+        api.onExportVault = (_, _, _) => const CommandResultView(
           events: [
             EventView.vaultExportFailed(
               error: TransferFailureView.file(FileErrorView.outcomeUncertain),
@@ -614,9 +588,6 @@ void main() {
             throw TransferApiErrorView.wrongPassword;
           }
           return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
             events: [EventView.vaultExported(format: ExportFormatView.csv)],
           );
         };
@@ -745,10 +716,7 @@ void main() {
           ),
           targetGroupName: '导入',
         );
-        api.onCommitImport = (_) => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
+        api.onCommitImport = (_) => const CommandResultView(
           events: [
             EventView.save(
               event: SaveEventView.failed(
@@ -870,7 +838,12 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
-      final host = EffectHost(platform, observeSystemEvents: false);
+      final host = EffectHost(
+        platform,
+        observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
       addTearDown(host.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -986,12 +959,7 @@ void main() {
       (tester) async {
         api.onPickFile = (_) {
           api.importPhase = const ImportPhaseView.choosing();
-          return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: const [EventView.importChanged()],
-          );
+          return CommandResultView(events: const [EventView.importChanged()]);
         };
 
         await mountSettingsPage(
@@ -1009,17 +977,7 @@ void main() {
         expect(state.canRequestClose, isFalse);
 
         api.importPhase = const ImportPhaseView.idle();
-        await tester
-            .widget<AppSettingsPage>(find.byType(AppSettingsPage))
-            .host
-            .run(
-              CommandResultView(
-                stateSeq: BigInt.zero,
-                changed: true,
-                domains: UiDomainView.values,
-                events: const [],
-              ),
-            );
+        api.uiHub.bumpAll();
         await tester.pumpAndSettle();
         expect(state.canRequestClose, isTrue);
       },

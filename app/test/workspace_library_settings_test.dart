@@ -354,17 +354,10 @@ void main() {
   });
 
   testWidgets('锁定时撤销待确认的裁剪，关闭原会话对话框', (t) async {
-    final host = await mountLibrarySettings(t, api, section: 'general');
+    await mountLibrarySettings(t, api, section: 'general');
     await submit(t, 'history-count', '1');
     api.phase = AccessPhase.locked;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(api.settingsCancelled, [BigInt.from(85)]);
     expect(api.settingsCommits, isEmpty);

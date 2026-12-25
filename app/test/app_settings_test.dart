@@ -33,7 +33,10 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _FakeApi implements RustLibApi {
+  final uiHub = FakeUiPushHub();
   ColorStyleView style = ColorStyleView.ocean;
   AppearanceModeView mode = AppearanceModeView.system;
   SurfaceMaterialView material = SurfaceMaterialView.liquid;
@@ -58,6 +61,13 @@ class _FakeApi implements RustLibApi {
   final activeCloseRequests = <String>{};
 
   @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
+  @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() =>
       List.of(connections);
 
@@ -67,12 +77,8 @@ class _FakeApi implements RustLibApi {
   }) async {
     reauthorizedIds.add(connectionId);
     if (authReply case final pending?) return pending.future;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [EventView.connectionsChanged()],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: [EventView.connectionsChanged()]);
   }
 
   @override
@@ -84,12 +90,8 @@ class _FakeApi implements RustLibApi {
       for (final item in connections)
         if (item.id != connectionId) item,
     ];
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [EventView.connectionsChanged()],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: [EventView.connectionsChanged()]);
   }
 
   final saved = <ColorStyleView>[];
@@ -143,12 +145,8 @@ class _FakeApi implements RustLibApi {
     final trimmed = appKey?.trim() ?? '';
     customDropboxAppKey = trimmed;
     dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -355,14 +353,7 @@ class _FakeApi implements RustLibApi {
       return const CloseReplyView.confirm(canSave: false);
     }
     activeCloseRequests.remove(requestId);
-    return CloseReplyView.allow(
-      result: CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      ),
-    );
+    return const CloseReplyView.allow(result: CommandResultView(events: []));
   }
 
   @override
@@ -372,14 +363,7 @@ class _FakeApi implements RustLibApi {
   }) {
     activeCloseRequests.remove(requestId);
     return decision == CloseDecisionView.discard
-        ? CloseReplyView.allow(
-            result: CommandResultView(
-              stateSeq: BigInt.zero,
-              changed: false,
-              domains: const [],
-              events: [],
-            ),
-          )
+        ? const CloseReplyView.allow(result: CommandResultView(events: []))
         : const CloseReplyView.cancel();
   }
 
@@ -393,48 +377,25 @@ class _FakeApi implements RustLibApi {
       this.enabled.add(nowMs);
       final event = enableEvent;
       if (event == null) return Completer<CommandResultView>().future;
-      return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: [event],
-      );
+      uiHub.bumpAll();
+      return CommandResultView(events: [event]);
     }
     disabled.add(id);
     configured = false;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [EventView.quickUnlockDisabled()],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: [EventView.quickUnlockDisabled()]);
   }
 
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
-  }) => MenuSnapshotView(
-    items: [],
-    result: CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    ),
-  );
+  }) => const MenuSnapshotView(items: []);
 
   @override
   MenuResultView crateApiMenuMenuExecute({
     required String reference,
     required MenuContextView context,
-  }) => MenuResultView(
-    result: CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    ),
-  );
+  }) => const MenuResultView();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -506,6 +467,8 @@ void main() {
     final host = EffectHost(
       const PlatformChannel(),
       observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
     );
     addTearDown(host.dispose);
     if (onSettingsChanged != null) {
@@ -543,6 +506,7 @@ void main() {
   }
 
   setUp(() {
+    api.uiHub.reset();
     api
       ..unlocked = null
       ..workspaceReads = 0
@@ -733,20 +697,10 @@ void main() {
 
   testWidgets('解锁时读取库设置，换会话和锁定时返回外观', (tester) async {
     await pump(tester);
-    final host = tester
-        .widget<AppSettingsPage>(find.byType(AppSettingsPage))
-        .host;
     expect(api.workspaceReads, 0);
     expect(api.settingsReads, isEmpty);
     api.unlocked = true;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    api.uiHub.bump(access: true);
     await tester.pumpAndSettle();
     expect(api.settingsReads, ['session-a']);
     await select(tester, 'credentials');
@@ -757,14 +711,7 @@ void main() {
     );
     await select(tester, 'general');
     api.session = 'session-b';
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    api.uiHub.bump(access: true);
     await tester.pumpAndSettle();
     expect(keyed('settings-detail-appearance'), findsOneWidget);
     expect(api.settingsReads.last, 'session-b');
@@ -772,14 +719,7 @@ void main() {
     expect(tester.widget<KInputSurface>(field).controller.text.isEmpty, isTrue);
     final reads = api.workspaceReads;
     api.unlocked = false;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    api.uiHub.bump(access: true);
     await tester.pumpAndSettle();
     expect(api.workspaceReads, reads);
     expect(keyed('settings-detail-appearance'), findsOneWidget);
@@ -1571,17 +1511,7 @@ void main() {
         canClear: false,
       )
       ..customDropboxAppKey = 'custom-key-1';
-    final host = tester
-        .widget<AppSettingsPage>(find.byType(AppSettingsPage))
-        .host;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await tester.pumpAndSettle();
     expect(find.text('日志已开启 · 自定义 Dropbox App Key'), findsOneWidget);
 
@@ -1593,14 +1523,7 @@ void main() {
       canExport: true,
       canClear: true,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await tester.pumpAndSettle();
     expect(find.text('日志已开启 · 已有日志 · 自定义 Dropbox App Key'), findsOneWidget);
 

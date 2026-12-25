@@ -290,24 +290,24 @@ void main() {
   testWidgets('W-09a 草稿保存后同条目详情立即刷新', (t) async {
     await mountWithEntry(t);
     final before = api.totpReads.length;
-    api.saveReply = (_) async => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: const [UiDomainView.workspace],
-      events: [
-        EventView.save(
-          event: SaveEventView.saved(
-            entryId: 'synthetic',
-            groupId: 'work',
-            newlyCreated: false,
-            groupChanged: false,
-            targetScope: BrowseScopeView(kind: ScopeKindView.all),
-            clearSearch: false,
-            rememberScope: false,
+    api.saveReply = (_) async {
+      api.uiHub.bump(workspace: true);
+      return const CommandResultView(
+        events: [
+          EventView.save(
+            event: SaveEventView.saved(
+              entryId: 'synthetic',
+              groupId: 'work',
+              newlyCreated: false,
+              groupChanged: false,
+              targetScope: BrowseScopeView(kind: ScopeKindView.all),
+              clearSearch: false,
+              rememberScope: false,
+            ),
           ),
-        ),
-      ],
-    );
+        ],
+      );
+    };
     await tapWorkspace(t, 'workspace-edit-entry');
     // The save button stays disabled until the draft is dirty.
     await t.enterText(
@@ -327,7 +327,12 @@ void main() {
 
   testWidgets('W-09b 网页绑定保存后同条目详情立即刷新', (t) async {
     const platform = PlatformChannel();
-    final host = EffectHost(platform, observeSystemEvents: false);
+    final host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await mountWithEntry(t, host: host);
     final before = api.totpReads.length;
@@ -339,10 +344,8 @@ void main() {
           filled: true,
         ),
       );
-      return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: const [UiDomainView.workspace],
+      api.uiHub.bump(workspace: true, autofill: true);
+      return const CommandResultView(
         events: [
           EventView.save(
             event: SaveEventView.webTotpSaved(
@@ -356,14 +359,7 @@ void main() {
     };
     api.webTotpBind = bind();
     // Domain change refreshes the shell's cached pending bind.
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: const [UiDomainView.autofill],
-        events: const [],
-      ),
-    );
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     await tapWorkspace(t, 'workspace-web-totp-target-synthetic');
     await tapWorkspace(t, 'workspace-web-totp-save');
@@ -393,15 +389,7 @@ void main() {
         filled: true,
       ),
     );
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(find.text('已保存并填入验证码'), findsOneWidget);
   });
@@ -502,10 +490,7 @@ void main() {
   });
 
   testWidgets('W-12 保存失败显示弹窗内 KNotice，面板保持待确认并保留输入', (t) async {
-    api.webTotpConfirm = (_) => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
+    api.webTotpConfirm = (_) => const CommandResultView(
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.conflict),
@@ -574,7 +559,12 @@ void main() {
       MockStreamHandler.inline(onListen: (_, _) {}),
     );
     const platform = PlatformChannel();
-    final host = EffectHost(platform, observeSystemEvents: false);
+    final host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     final scale = ValueNotifier<double>(1.0);
     addTearDown(scale.dispose);
@@ -601,14 +591,7 @@ void main() {
     expect(workspaceKey('generator-close'), findsOneWidget);
 
     api.webTotpBind = bind();
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-web-totp-bind'), findsNothing);
     final readsBeforeUnrelatedBuilds = api.bindReads;

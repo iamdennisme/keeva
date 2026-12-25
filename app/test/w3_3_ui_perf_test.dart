@@ -28,14 +28,12 @@ import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/totp.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/ui_push_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
@@ -64,15 +62,7 @@ class _PerfFixture extends WorkspaceStructureFixture {
   }) {
     menuSnapshotCalls++;
     final snapshot = super.crateApiMenuMenuSnapshot(context: context);
-    return MenuSnapshotView(
-      items: snapshot.items,
-      result: CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: const [],
-      ),
-    );
+    return MenuSnapshotView(items: snapshot.items);
   }
 
   @override
@@ -676,10 +666,8 @@ void main() {
             reference: 'R-newEntry',
           ),
         ];
-        api.menuResults['R-newEntry'] = () => MenuResultView(
-          command: MenuItemActionView.newEntry,
-          result: unchanged,
-        );
+        api.menuResults['R-newEntry'] = () =>
+            const MenuResultView(command: MenuItemActionView.newEntry);
 
         await t.pumpWidget(
           _app(

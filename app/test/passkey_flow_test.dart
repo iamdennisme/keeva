@@ -242,10 +242,7 @@ void main() {
             clock: () => BigInt.from(1000),
             passkeyPrepareCreateFn: (_, _) =>
                 _preview(originVerifiedByBrowser: true, candidates: const []),
-            passkeyConfirmCreateFn: (_, _) => CommandResultView(
-              stateSeq: BigInt.zero,
-              changed: false,
-              domains: const [],
+            passkeyConfirmCreateFn: (_, _) => const CommandResultView(
               events: [
                 EventView.save(
                   event: SaveEventView.failed(
@@ -293,10 +290,7 @@ void main() {
             clock: () => BigInt.from(1000),
             passkeyPrepareCreateFn: (_, _) =>
                 _preview(originVerifiedByBrowser: true, candidates: const []),
-            passkeyConfirmCreateFn: (_, _) => CommandResultView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
+            passkeyConfirmCreateFn: (_, _) => const CommandResultView(
               events: [
                 EventView.save(
                   event: SaveEventView.passkeyCreated(

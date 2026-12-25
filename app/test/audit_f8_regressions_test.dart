@@ -357,7 +357,12 @@ void main() {
   testWidgets('AutofillSettings makes 0 autofillView FFI calls on Android', (
     t,
   ) async {
-    final host = EffectHost(const _NoopPlatform(), observeSystemEvents: false);
+    final host = EffectHost(
+      const _NoopPlatform(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await t.pumpWidget(
       MaterialApp(
@@ -375,14 +380,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.one,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(api.autofillViewCalls, 0);
   });
@@ -681,11 +679,8 @@ void main() {
       );
       addTearDown(host.dispose);
       var closed = false;
-      api.onCancelBind = (_) => CommandResultView(
-        stateSeq: BigInt.one,
-        changed: false,
-        domains: const [],
-        events: const [
+      api.onCancelBind = (_) => const CommandResultView(
+        events: [
           EventView.save(
             event: SaveEventView.failed(issue: DraftSaveIssueView.busy),
           ),

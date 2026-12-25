@@ -16,8 +16,8 @@ import 'package:keeva/pages/workspace_reader_reveals.dart';
 import 'package:keeva/pages/workspace_totp_list.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
+import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -661,9 +661,9 @@ void main() {
       RemoteErrorView.networkUnavailable,
       RemoteErrorView.authExpired,
     ]) {
-      showShellEventToast(
+      showShellNoticeToast(
         captured,
-        EventView.connectionFailed(error: error),
+        GlobalNoticeView.connectionFailed(error: error),
         remoteTaskOpen: false,
         showCopyToast: false,
         showingRecovery: true,

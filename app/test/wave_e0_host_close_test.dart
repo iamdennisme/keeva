@@ -310,7 +310,12 @@ void main() {
 
         // Unmounting Navigator while WaitForSave saving dialog is open safely avoids removeRoute crash.
         api.resetWave();
-        final host2 = EffectHost(_FakePlatform(), observeSystemEvents: false);
+        final host2 = EffectHost(
+          _FakePlatform(),
+          observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host2.dispose);
         NavigatorState? capturedNav;
         await t.pumpWidget(
@@ -345,12 +350,8 @@ void main() {
 
         await t.pumpWidget(const SizedBox.shrink());
         expect(capturedNav!.mounted, isFalse);
-        await host2.run(
-          commandResult(
-            events: const [
-              EventView.closeSaveSettled(requestId: 'unmount-safe'),
-            ],
-          ),
+        api.uiHub.emitNotice(
+          const GlobalNoticeView.closeSaveSettled(requestId: 'unmount-safe'),
         );
         await t.pump();
         expect(await waitFuture, isTrue);
@@ -637,7 +638,14 @@ void main() {
         messenger.setMockMethodCallHandler(uiChannel, (_) async => null);
 
         final platform = _FakePlatform();
-        final host = EffectHost(platform, observeSystemEvents: false);
+        final hub = FakeUiPushHub();
+        addTearDown(hub.reset);
+        final host = EffectHost(
+          platform,
+          observeSystemEvents: false,
+          attachUiFn: hub.attach,
+          detachUiFn: hub.detach,
+        );
         addTearDown(host.dispose);
 
         await t.pumpWidget(
@@ -682,14 +690,7 @@ void main() {
         });
 
         api.settingsStyle = ColorStyleView.violet;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        hub.bumpAll();
         await t.pump();
         expect(platform.presentationCalls.last, {
           'title': 'Keeva',

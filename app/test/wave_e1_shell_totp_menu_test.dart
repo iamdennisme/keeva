@@ -16,7 +16,6 @@ import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -24,13 +23,17 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _WaveE1MenuBindFixture implements RustLibApi {
-  static final _unchanged = CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: [],
-  );
+  final uiHub = FakeUiPushHub();
+
+  @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
 
   List<BoundMenuItemView> menuItems = const [];
   final Map<String, MenuResultView Function()> menuResults = {};
@@ -101,13 +104,13 @@ class _WaveE1MenuBindFixture implements RustLibApi {
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
-  }) => MenuSnapshotView(items: menuItems, result: _unchanged);
+  }) => MenuSnapshotView(items: menuItems);
 
   @override
   MenuResultView crateApiMenuMenuExecute({
     required String reference,
     required MenuContextView context,
-  }) => menuResults[reference]?.call() ?? MenuResultView(result: _unchanged);
+  }) => menuResults[reference]?.call() ?? const MenuResultView();
 
   @override
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
@@ -196,24 +199,10 @@ void main() {
             reference: 'R-lock',
           ),
         ];
-        api.menuResults['R-settings'] = () => MenuResultView(
-          command: MenuItemActionView.appSettings,
-          result: CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        );
-        api.menuResults['R-lock'] = () => MenuResultView(
-          command: MenuItemActionView.lock,
-          result: CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        );
+        api.menuResults['R-settings'] = () =>
+            const MenuResultView(command: MenuItemActionView.appSettings);
+        api.menuResults['R-lock'] = () =>
+            const MenuResultView(command: MenuItemActionView.lock);
 
         final host = EffectHost(
           const PlatformChannel(),
@@ -307,15 +296,8 @@ void main() {
             reference: 'R-open-settings',
           ),
         ];
-        api.menuResults['R-open-settings'] = () => MenuResultView(
-          command: MenuItemActionView.appSettings,
-          result: CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        );
+        api.menuResults['R-open-settings'] = () =>
+            const MenuResultView(command: MenuItemActionView.appSettings);
 
         final host = EffectHost(
           const PlatformChannel(),
@@ -556,7 +538,7 @@ void main() {
     );
   });
 
-  group('showShellEventToast ConnectionFailed vs RemoteBrowseFailed', () {
+  group('showShellNoticeToast ConnectionFailed vs RemoteBrowseFailed', () {
     testWidgets(
       'ConnectionFailed network/auth shows error toast only when !remoteTaskOpen; RemoteBrowseFailed keeps suppression',
       (t) async {
@@ -579,18 +561,18 @@ void main() {
           RemoteErrorView.networkUnavailable,
           RemoteErrorView.authExpired,
         ]) {
-          showShellEventToast(
+          showShellNoticeToast(
             captured,
-            EventView.connectionFailed(error: error),
+            GlobalNoticeView.connectionFailed(error: error),
             remoteTaskOpen: true,
             showCopyToast: false,
           );
           await t.pump();
           expect(find.byType(KStatusToast), findsNothing);
 
-          showShellEventToast(
+          showShellNoticeToast(
             captured,
-            EventView.connectionFailed(error: error),
+            GlobalNoticeView.connectionFailed(error: error),
             remoteTaskOpen: false,
             showCopyToast: false,
           );
@@ -606,9 +588,9 @@ void main() {
           RemoteErrorView.networkUnavailable,
           RemoteErrorView.authExpired,
         ]) {
-          showShellEventToast(
+          showShellNoticeToast(
             captured,
-            EventView.remoteBrowseFailed(error: error),
+            GlobalNoticeView.remoteBrowseFailed(error: error),
             remoteTaskOpen: false,
             showCopyToast: false,
           );
@@ -616,18 +598,22 @@ void main() {
           expect(find.byType(KStatusToast), findsNothing);
         }
 
-        showShellEventToast(
+        showShellNoticeToast(
           captured,
-          const EventView.remoteBrowseFailed(error: RemoteErrorView.tooLarge),
+          const GlobalNoticeView.remoteBrowseFailed(
+            error: RemoteErrorView.tooLarge,
+          ),
           remoteTaskOpen: true,
           showCopyToast: false,
         );
         await t.pump();
         expect(find.byType(KStatusToast), findsNothing);
 
-        showShellEventToast(
+        showShellNoticeToast(
           captured,
-          const EventView.remoteBrowseFailed(error: RemoteErrorView.tooLarge),
+          const GlobalNoticeView.remoteBrowseFailed(
+            error: RemoteErrorView.tooLarge,
+          ),
           remoteTaskOpen: false,
           showCopyToast: false,
         );

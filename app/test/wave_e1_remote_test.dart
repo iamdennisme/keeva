@@ -585,12 +585,7 @@ void main() {
       ];
       api.startup = syntheticRemoteVault.id;
       api.fail(AccessIssueKind.unavailable);
-      api.openReply = () => CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: [],
-      );
+      api.openReply = () => const CommandResultView(events: []);
       await controller.openVault(
         const RemoteEntryView(
           path: '/a.kdbx',
@@ -666,6 +661,8 @@ void main() {
       final host = EffectHost(
         const RemoteTestPlatform(),
         observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
       );
       addTearDown(host.dispose);
       final controller = RemoteSourcesController(host: host);
@@ -684,14 +681,8 @@ void main() {
       expect(controller.connection?.id, syntheticDropbox.id);
 
       api.dropboxEnabled = false;
-      await host.run(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: const [],
-        ),
-      );
+      api.uiHub.bumpAll();
+      await pumpEventQueue();
       expect(controller.connections.map((c) => c.id), [syntheticWebdav.id]);
       expect(controller.connection, isNull);
     });

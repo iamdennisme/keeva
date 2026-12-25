@@ -41,13 +41,19 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _Phase1MockApi implements RustLibApi {
-  static final emptyReply = CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: [],
-  );
+  static const emptyReply = CommandResultView(events: []);
+
+  final uiHub = FakeUiPushHub();
+
+  @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
 
   SettingsProjectionView settings = const SettingsProjectionView(
     unlockLanding: UnlockLandingView.all,
@@ -284,9 +290,6 @@ class _Phase1MockApi implements RustLibApi {
     copyRedirectCalls++;
     return copyRedirectReply ??
         CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
           events: [
             EventView.clipboardCopied(
               source: ClipboardSourceView.entry,
@@ -366,12 +369,8 @@ class _Phase1MockApi implements RustLibApi {
       busy: false,
       clientIds: autofill.clientIds,
     );
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -392,12 +391,8 @@ class _Phase1MockApi implements RustLibApi {
           if (other != id) other,
       ],
     );
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -554,16 +549,16 @@ class _Phase1MockApi implements RustLibApi {
     required String session,
     required BigInt reference,
     required bool confirmed,
-  }) async => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: true,
-    domains: UiDomainView.values,
-    events: [
-      EventView.save(
-        event: SaveEventView.librarySettingsSaved(reference: reference),
-      ),
-    ],
-  );
+  }) async {
+    uiHub.bumpAll();
+    return CommandResultView(
+      events: [
+        EventView.save(
+          event: SaveEventView.librarySettingsSaved(reference: reference),
+        ),
+      ],
+    );
+  }
 
   @override
   StrengthView crateApiVaultPasswordStrength({required String password}) =>
@@ -601,12 +596,10 @@ class _Phase1MockApi implements RustLibApi {
     required CredentialChangeView change,
   }) async {
     credentialChanges.add((session, change));
+    uiHub.bumpAll();
     return CredentialSaveRequestView(
       reference: BigInt.from(99),
       result: CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
         events: [
           EventView.save(
             event: SaveEventView.credentialsSaved(reference: BigInt.from(99)),
@@ -649,7 +642,7 @@ class _Phase1MockApi implements RustLibApi {
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
-  }) => MenuSnapshotView(items: const [], result: emptyReply);
+  }) => const MenuSnapshotView(items: []);
 
   Future<bool> _runPrefSetter(String name, void Function() apply) async {
     prefSetterCalls.add(name);
@@ -875,10 +868,7 @@ void main() {
         expect(find.text('已复制回调地址'), findsOneWidget);
 
         // Copy failure event must show failure feedback, not false success.
-        api.copyRedirectReply = CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
+        api.copyRedirectReply = const CommandResultView(
           events: [EventView.clipboardCopyFailed()],
         );
         await t.tap(find.byKey(const Key('dropbox-copy-redirect')));
@@ -1040,6 +1030,8 @@ void main() {
         final host = EffectHost(
           const PlatformChannel(),
           observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
         );
         addTearDown(host.dispose);
         final busyHistory = <bool>[];
@@ -1071,14 +1063,8 @@ void main() {
               .onChanged,
           isNull,
         );
-        enableCompleter.complete(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: [],
-          ),
-        );
+        api.uiHub.bumpAll();
+        enableCompleter.complete(const CommandResultView(events: []));
         await t.pumpAndSettle();
         expect(busyHistory, [true, false]);
 
@@ -1747,9 +1733,6 @@ void main() {
         final pickedFuture = bridge.selectKeyFile(pickedCompleter.future);
         pickedCompleter.complete(
           CommandResultView(
-            stateSeq: BigInt.from(1),
-            changed: false,
-            domains: const [],
             events: [
               EventView.save(
                 event: SaveEventView.credentialKeyFilePicked(
@@ -1770,11 +1753,8 @@ void main() {
         final failedCompleter = Completer<CommandResultView>();
         final failedFuture = bridge.selectKeyFile(failedCompleter.future);
         failedCompleter.complete(
-          CommandResultView(
-            stateSeq: BigInt.from(2),
-            changed: false,
-            domains: const [],
-            events: const [
+          const CommandResultView(
+            events: [
               EventView.save(
                 event: SaveEventView.credentialKeyFileFailed(
                   issue: DraftSaveIssueView.credentialSameFile,

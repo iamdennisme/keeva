@@ -6,11 +6,9 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_settings.dart';
-import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -63,7 +61,6 @@ void main() {
     await mountWorkspace(t, api);
     await searchWorkspace(t, 'atlas');
     final queryCount = api.workspaceQueries.length;
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     final previous = api.target!;
     api.target = VaultSummary(
       sourceKind: VaultSourceKindView.local,
@@ -74,14 +71,7 @@ void main() {
       readOnly: previous.readOnly,
       canRevealInFileManager: previous.canRevealInFileManager,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(api.workspaceQueries.length, greaterThan(queryCount));
     expect(api.workspaceQueries.last.query, 'atlas');
@@ -488,7 +478,7 @@ void main() {
         ),
       ];
       api.menuResults['R-search'] = () =>
-          MenuResultView(command: MenuItemActionView.search, result: unchanged);
+          const MenuResultView(command: MenuItemActionView.search);
       await mountWorkspace(t, api, inputPlatform: platform);
       await searchWorkspace(t, 'atlas');
       await tapWorkspace(t, 'entry-synthetic');

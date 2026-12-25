@@ -411,7 +411,12 @@ void main() {
       'AutofillFlowPage respects manual lock readiness, arms on new request, and reports cancel input',
       (tester) async {
         final platform = _FakePlatform();
-        final host = EffectHost(platform, observeSystemEvents: false);
+        final host = EffectHost(
+          platform,
+          observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
         final bridge = _FakeAndroidFillBridge();
         final request = ValueNotifier<PendingSystemFillRequest>(
@@ -432,13 +437,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // After a manual lock Rust leaves autoQuickUnlockReady=false, so autofill must not auto-prompt.
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: [EventView.locked(reason: LockReasonView.manual)],
-          ),
+        api.uiHub.bumpAll();
+        api.uiHub.emitNotice(
+          const GlobalNoticeView.locked(reason: LockReasonView.manual),
         );
         await _pumpFrames(tester);
         expect(api.autoQuickUnlockTries, isEmpty);
@@ -472,29 +473,42 @@ void main() {
     );
   });
 
-  group('EffectHost event ordering', () {
+  group('EffectHost notice ordering', () {
     testWidgets(
-      'delivers CommandResultView events synchronously before awaiting next frame',
+      'delivers GlobalNoticeView synchronously from UiPushFrameView',
       (tester) async {
         final platform = _FakePlatform();
-        final host = EffectHost(platform, observeSystemEvents: false);
+        final frames = StreamController<UiPushFrameView>.broadcast(sync: true);
+        addTearDown(frames.close);
+        final host = EffectHost(
+          platform,
+          observeSystemEvents: false,
+          attachUiFn: (_) => frames.stream,
+          detachUiFn: (_) {},
+        );
         addTearDown(host.dispose);
 
-        final received = <EventView>[];
-        final sub = host.events.listen(received.add);
+        final received = <GlobalNoticeView>[];
+        final sub = host.notices.listen(received.add);
         addTearDown(sub.cancel);
 
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [EventView.locked(reason: LockReasonView.manual)],
+        frames.add(
+          UiPushFrameView.delta(
+            revisions: DomainRevisionsView(
+              access: BigInt.zero,
+              workspace: BigInt.zero,
+              settings: BigInt.zero,
+              autofill: BigInt.zero,
+              diagnostics: BigInt.zero,
+            ),
+            notices: const [
+              GlobalNoticeView.locked(reason: LockReasonView.manual),
+            ],
           ),
         );
 
         expect(received, const [
-          EventView.locked(reason: LockReasonView.manual),
+          GlobalNoticeView.locked(reason: LockReasonView.manual),
         ]);
       },
     );

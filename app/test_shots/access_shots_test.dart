@@ -166,7 +166,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         api.phase = AccessPhase.locked;
-        await host.run(changed);
+        api.uiHub.bump(access: true);
         await tester.pumpAndSettle();
       } else {
         await tester.pumpAndSettle();
