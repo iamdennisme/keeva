@@ -229,7 +229,7 @@ class WebdavFormView extends StatelessWidget {
     padding: const EdgeInsets.all(KSpace.md),
     decoration: kCornerDecoration(
       color: ui.colors.container,
-      borderRadius: BorderRadius.circular(KRadius.standardCard),
+      borderRadius: BorderRadius.circular(KRadius.liquidCard),
       side: BorderSide(color: ui.colors.outline, width: KStroke.border),
     ),
     child: Row(
@@ -268,7 +268,7 @@ class WebdavFormView extends StatelessWidget {
             padding: const EdgeInsets.all(KSpace.lg),
             decoration: kCornerDecoration(
               color: ui.colors.container,
-              borderRadius: BorderRadius.circular(KRadius.standardCard),
+              borderRadius: BorderRadius.circular(KRadius.liquidCard),
               side: BorderSide(color: ui.colors.outline, width: KStroke.border),
             ),
             child: fields,
