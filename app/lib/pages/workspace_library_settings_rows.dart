@@ -256,29 +256,24 @@ class LibraryHistoryLimitRow extends StatelessWidget {
         overflowSpacing: KSpace.xs,
         children: [
           Text(label, style: ui.style(ui.settingsRowTitle)),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: KSpace.historyUnitGap,
-            children: [
-              SizedBox(
-                width: KControlShared.numberFieldWidth,
-                child: KInputSurface(
-                  key: Key('library-settings-$fieldKey'),
-                  controller: controller,
-                  focusNode: focusNode,
-                  semanticLabel: '$label（$unit）',
-                  enabled: editable,
-                  hint: '不限',
-                  textAlign: TextAlign.end,
-                  keyboardType: TextInputType.numberWithOptions(
-                    decimal: decimal,
-                  ),
-                  onSubmitted: (_) => onSubmitted(),
-                  onChanged: (_) => onChanged(),
+          SizedBox(
+            width: KControlShared.numberFieldWidth + KSpace.xl,
+            child: KInputSurface(
+              key: Key('library-settings-$fieldKey'),
+              controller: controller,
+              focusNode: focusNode,
+              semanticLabel: '$label（$unit）',
+              enabled: editable,
+              pill: true,
+              compact: true,
+              hint: '不限',
+              textAlign: TextAlign.end,
+              keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+              trailing: Padding(
+                padding: const EdgeInsets.only(
+                  left: KSpace.xs,
+                  right: KSpace.xs,
                 ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: KSpace.xl),
                 child: Text(
                   unit,
                   maxLines: 1,
@@ -289,7 +284,9 @@ class LibraryHistoryLimitRow extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
+              onSubmitted: (_) => onSubmitted(),
+              onChanged: (_) => onChanged(),
+            ),
           ),
         ],
       ),

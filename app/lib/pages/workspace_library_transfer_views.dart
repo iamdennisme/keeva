@@ -147,13 +147,18 @@ class TransferImportSection extends StatelessWidget {
         content = SettingsActionRow(
           compact: compact,
           title: '本地文件',
-          subtitle: 'CSV、Bitwarden JSON、KDBX',
           actions: [
+            const KStatusChip(
+              label: 'CSV · JSON · KDBX',
+              tone: KStatusTone.neutral,
+              pill: true,
+            ),
             KButton(
               '选择…',
               key: const Key('transfer-import-pick'),
               focusNode: pickFocusNode,
               kind: KButtonKind.tonal,
+              layout: KButtonLayout.compact,
               capsule: true,
               busy: busy,
               onPressed: canImport && !busy ? onPickFile : null,
@@ -213,12 +218,17 @@ class TransferExportSection extends StatelessWidget {
           SettingsActionRow(
             compact: compact,
             title: '加密 KDBX 副本',
-            subtitle: '含回收站、附件和历史版本',
             actions: [
+              const KStatusChip(
+                label: 'KDBX',
+                tone: KStatusTone.neutral,
+                pill: true,
+              ),
               KButton(
                 '导出…',
                 key: const Key('transfer-export-kdbx'),
                 kind: KButtonKind.neutral,
+                layout: KButtonLayout.compact,
                 capsule: true,
                 busy: kdbxBusy,
                 onPressed: enabled ? onExportKdbx : null,
@@ -228,13 +238,18 @@ class TransferExportSection extends StatelessWidget {
           SettingsActionRow(
             compact: compact,
             title: '明文 CSV',
-            subtitle: '不加密，仅含条目',
             actions: [
+              const KStatusChip(
+                label: 'CSV',
+                tone: KStatusTone.warning,
+                pill: true,
+              ),
               KButton(
                 '导出…',
                 key: const Key('transfer-export-csv'),
                 focusNode: exportCsvFocusNode,
                 kind: KButtonKind.neutral,
+                layout: KButtonLayout.compact,
                 capsule: true,
                 busy: csvBusy,
                 onPressed: enabled ? onExportCsv : null,

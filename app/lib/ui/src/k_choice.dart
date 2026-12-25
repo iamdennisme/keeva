@@ -397,13 +397,14 @@ class KSelectRow<T extends Object> extends StatelessWidget {
           padding: compact ? EdgeInsets.zero : ui.settingsRowPadding,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final triggerStyle = (compact || useSheet)
+              final triggerStyle = (compact || useSheet || !ui.touch)
                   ? KSelectionTriggerStyle.compactField
                   : KSelectionTriggerStyle.field;
               final enabled = onChanged != null;
               final control = useSheet
                   ? KSelectionTrigger(
                       style: triggerStyle,
+                      pill: !useSheet,
                       label: valueLabel,
                       semanticLabel: '$title，$valueLabel',
                       muted: !enabled,
@@ -423,6 +424,7 @@ class KSelectRow<T extends Object> extends StatelessWidget {
                       builder: (context, controller, focus) =>
                           KSelectionTrigger(
                             style: triggerStyle,
+                            pill: true,
                             focusNode: focus,
                             open: controller.isOpen,
                             label: valueLabel,

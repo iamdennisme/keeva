@@ -158,7 +158,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
             key: const Key('autofill-enabled'),
             focusNode: _enabledFocus,
             fill: Colors.transparent,
-            title: '启用浏览器自动填充',
+            title: '浏览器自动填充',
             subtitle: status,
             value: view.enabled,
             onChanged: busy
@@ -417,6 +417,7 @@ class _AuthorizedBrowserRowState extends State<_AuthorizedBrowserRow> {
           key: ValueKey('autofill-revoke-$id'),
           focusNode: _revokeFocus,
           kind: KButtonKind.neutral,
+          layout: KButtonLayout.compact,
           capsule: true,
           onPressed: onRevoke == null
               ? null

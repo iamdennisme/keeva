@@ -125,7 +125,6 @@ class UnlockLandingSettingSection extends StatelessWidget {
           key: const Key('settings-unlock-landing'),
           fill: Colors.transparent,
           title: '解锁后默认打开',
-          subtitle: '仅影响本机，上次停留仅记录全部、收藏或二次验证码',
           value: value,
           options: kUnlockLandingOptions,
           onChanged: busy ? null : onChanged,

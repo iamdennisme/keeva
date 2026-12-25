@@ -223,7 +223,7 @@ void main() {
       expect(settingsKey('settings-category-autofill'), findsOneWidget);
       await tapSettings(tester, 'settings-category-autofill');
       expect(find.text('Chrome 扩展'), findsOneWidget);
-      expect(find.text('启用浏览器自动填充'), findsOneWidget);
+      expect(find.text('浏览器自动填充'), findsOneWidget);
       expect(find.text('已授权浏览器'), findsNothing);
       expect(find.byType(SettingsNote), findsNothing);
       api.replyView = _view(enabled: true, listening: true);

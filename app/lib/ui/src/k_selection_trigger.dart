@@ -98,6 +98,7 @@ class KSelectionTrigger extends StatelessWidget {
     this.style = KSelectionTriggerStyle.picker,
     this.wrapLabel = false,
     this.fullWidth = false,
+    this.pill = false,
     this.semanticLabel,
     this.leadingGlyph,
     this.leadingTone,
@@ -112,7 +113,7 @@ class KSelectionTrigger extends StatelessWidget {
   final String? tooltip;
   final VoidCallback? onPressed;
   final KSelectionTriggerStyle style;
-  final bool open, muted, wrapLabel, fullWidth;
+  final bool open, muted, wrapLabel, fullWidth, pill;
   final IdentityGlyph? leadingGlyph;
   final KStatusTone? leadingTone;
 
@@ -231,8 +232,10 @@ class KSelectionTrigger extends StatelessWidget {
         minHeight: switch (style) {
           KSelectionTriggerStyle.picker ||
           KSelectionTriggerStyle.title => ui.actionExtent,
-          KSelectionTriggerStyle.field => ui.fieldExtent,
-          KSelectionTriggerStyle.compactField => KControlShared.selectFace,
+          KSelectionTriggerStyle.field =>
+            pill ? KControlShared.circleFace : ui.fieldExtent,
+          KSelectionTriggerStyle.compactField =>
+            pill ? KControlShared.circleFace : KControlShared.selectFace,
         },
       ),
       child: Padding(
@@ -323,6 +326,12 @@ class KSelectionTrigger extends StatelessWidget {
               ? c.hover
               : Colors.transparent
         : switch ((fieldStyle, tinted, liquidTrigger)) {
+            (true, _, _) when pill =>
+              open
+                  ? c.primaryContainer
+                  : muted
+                  ? c.container
+                  : c.containerHigh,
             (true, _, _) => open ? c.containerHigh : c.surface,
             (_, true, _) => c.primaryContainer,
             (_, _, true) => (ui.dark ? c.containerHigh : c.surface).withValues(
@@ -344,7 +353,7 @@ class KSelectionTrigger extends StatelessWidget {
       hovered: titleStyle ? false : hovered && !liquidTrigger,
       pressed: pressed,
       focusRing: ring,
-      cornerRadius: titleStyle || liquidTrigger
+      cornerRadius: titleStyle || liquidTrigger || pill
           ? KRadius.pill
           : fieldStyle && ui.liquid
           ? KRadius.liquidField
@@ -380,7 +389,13 @@ class KSelectionTrigger extends StatelessWidget {
         style == KSelectionTriggerStyle.compactField;
     final liquidTrigger = !fieldStyle && !titleStyle && ui.liquid;
     final side = fieldStyle
-        ? BorderSide(color: ui.liquid ? c.outline : c.outlineStrong)
+        ? pill
+              ? BorderSide(
+                  color: MediaQuery.highContrastOf(context)
+                      ? c.outlineStrong
+                      : c.outline,
+                )
+              : BorderSide(color: ui.liquid ? c.outline : c.outlineStrong)
         : liquidTrigger
         ? BorderSide(
             color: c.outline.withValues(alpha: KStateOpacity.tonalFill),

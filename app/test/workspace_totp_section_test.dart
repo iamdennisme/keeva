@@ -678,7 +678,7 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('解锁后默认打开'), findsOneWidget);
-    expect(find.text('仅影响本机，上次停留仅记录全部、收藏或二次验证码'), findsOneWidget);
+    expect(find.text('仅影响本机，上次停留仅记录全部、收藏或二次验证码'), findsNothing);
     final selectRow = workspaceKey('settings-unlock-landing');
     expect(selectRow, findsOneWidget);
     final trigger = find.descendant(

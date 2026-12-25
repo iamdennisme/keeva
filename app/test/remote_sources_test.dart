@@ -1692,7 +1692,12 @@ void main() {
       await tester.pumpAndSettle();
       await tapRemote(tester, 'app-settings');
       await tapRemote(tester, 'settings-category-advanced');
-      expect(find.text('未配置，暂无法授权 Dropbox'), findsOneWidget);
+      expect(
+        tester
+            .widget<KStatusChip>(remoteKey('settings-dropbox-app-key-status'))
+            .label,
+        '未配置',
+      );
       await tapRemote(tester, 'settings-dropbox-app-key-open');
       expect(remoteKey('dropbox-app-key-dialog'), findsOneWidget);
       expect(

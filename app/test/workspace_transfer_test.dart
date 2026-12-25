@@ -792,11 +792,11 @@ void main() {
         await mountTransfer(tester);
         expect(find.byType(SettingsActionRow), findsNWidgets(3));
         expect(find.text('本地文件'), findsOneWidget);
-        expect(find.text('CSV、Bitwarden JSON、KDBX'), findsOneWidget);
+        expect(find.text('CSV · JSON · KDBX'), findsOneWidget);
         expect(find.text('加密 KDBX 副本'), findsOneWidget);
-        expect(find.text('含回收站、附件和历史版本'), findsOneWidget);
+        expect(find.text('KDBX'), findsOneWidget);
         expect(find.text('明文 CSV'), findsOneWidget);
-        expect(find.text('不加密，仅含条目'), findsOneWidget);
+        expect(find.text('CSV'), findsOneWidget);
 
         final pickBtn = tester.widget<KButton>(keyed('transfer-import-pick'));
         final kdbxBtn = tester.widget<KButton>(keyed('transfer-export-kdbx'));

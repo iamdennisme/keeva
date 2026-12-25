@@ -33,7 +33,7 @@ const kClipboardOptions = {
 const kUnlockLandingOptions = {
   UnlockLandingView.all: '全部',
   UnlockLandingView.totp: '二次验证码',
-  UnlockLandingView.lastSection: '上次停留的栏目',
+  UnlockLandingView.lastSection: '上次停留',
 };
 
 enum SettingsCategory {

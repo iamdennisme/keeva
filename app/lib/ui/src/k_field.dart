@@ -103,6 +103,8 @@ class KInputSurface extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.grow = false,
     this.pill = false,
+    this.compact = false,
+    this.quiet = false,
     this.readOnly = false,
     this.inlineTextRole,
     this.contextMenuBuilder,
@@ -118,7 +120,7 @@ class KInputSurface extends StatefulWidget {
   final ValueChanged<String>? onChanged, onSubmitted;
 
   /// 非遮挡字段随内容增高，最少显示一行。
-  final bool grow, pill;
+  final bool grow, pill, compact, quiet;
 
   /// 与显示文字共用行高，不给文字增加边框或内边距。
   final KTypeRole? inlineTextRole;
@@ -212,6 +214,7 @@ class _KInputSurfaceState extends State<KInputSurface> {
   _KSecureInputScopeState? _secureInput;
   FocusNode? _own;
   FocusNode get _focus => widget.focusNode ?? (_own ??= FocusNode());
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -293,12 +296,19 @@ class _KInputSurfaceState extends State<KInputSurface> {
       color: widget.enabled ? c.onSurface : ui.disabled,
     );
     final growing = widget.grow && !widget.obscure;
-    final extent = inline ? ui.line(role) : ui.fieldExtent;
-    final borderExtra = width - KStroke.border;
-    final outline = Border.all(color: color, width: width);
+    final extent = inline
+        ? ui.line(role)
+        : widget.compact
+        ? KControlShared.circleFace
+        : ui.fieldExtent;
+    final quietIdle = widget.quiet && !focused && !_hovered && !widget.error;
+    final borderExtra = quietIdle ? 0.0 : width - KStroke.border;
+    final outline = quietIdle
+        ? Border.all(color: Colors.transparent, width: KStroke.border)
+        : Border.all(color: color, width: width);
     final liquidPill = widget.pill && ui.liquid && !inline;
     final radius = BorderRadius.circular(
-      liquidPill
+      widget.pill && !inline
           ? KRadius.pill
           : ui.liquid && !inline
           ? KRadius.liquidField
@@ -332,8 +342,10 @@ class _KInputSurfaceState extends State<KInputSurface> {
                       stops: const [0, KLiquid.searchSheenStop],
                     )
                   : null,
-              color: liquidPill && widget.enabled
+              color: liquidPill && widget.enabled && !quietIdle
                   ? null
+                  : quietIdle
+                  ? Colors.transparent
                   : focused
                   ? focusedFill
                   : widget.enabled
@@ -348,9 +360,10 @@ class _KInputSurfaceState extends State<KInputSurface> {
           : EdgeInsetsDirectional.only(
               start: m.fieldPadH - borderExtra,
               top: growing ? m.fieldPadV - borderExtra : 0,
-              end:
-                  (widget.trailing != null ? KSpace.xs : m.fieldPadH) -
-                  borderExtra,
+              end: quietIdle
+                  ? 0
+                  : (widget.trailing != null ? KSpace.xs : m.fieldPadH) -
+                        borderExtra,
               bottom: growing ? m.fieldPadV - borderExtra : 0,
             ),
       child: Row(
@@ -425,7 +438,8 @@ class _KInputSurfaceState extends State<KInputSurface> {
         ],
       ),
     );
-    final blurPill = liquidPill && !KGlassSurface.isNestedBlur(context);
+    final blurPill =
+        liquidPill && !widget.quiet && !KGlassSurface.isNestedBlur(context);
     final surface = widget.pill && !inline
         ? ClipRRect(
             borderRadius: radius,
@@ -440,6 +454,17 @@ class _KInputSurfaceState extends State<KInputSurface> {
                 : field,
           )
         : field;
+    final hoveredSurface = widget.quiet
+        ? MouseRegion(
+            onEnter: (_) {
+              if (!_hovered) setState(() => _hovered = true);
+            },
+            onExit: (_) {
+              if (_hovered) setState(() => _hovered = false);
+            },
+            child: surface,
+          )
+        : surface;
 
     if (inline) {
       return Stack(
@@ -484,7 +509,7 @@ class _KInputSurfaceState extends State<KInputSurface> {
               ]
             : null,
       ),
-      child: surface,
+      child: hoveredSurface,
     );
   }
 

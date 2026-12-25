@@ -216,23 +216,31 @@ class DropboxAppKeySettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = (projection.customDropboxAppKey ?? '').isNotEmpty
+    final isCustom = (projection.customDropboxAppKey ?? '').isNotEmpty;
+    final configured = isCustom || projection.hasBuiltinDropboxAppKey;
+    final summary = isCustom
         ? '自定义'
         : projection.hasBuiltinDropboxAppKey
         ? '内置'
-        : '未配置，暂无法授权 Dropbox';
+        : '未配置';
     return SettingsSection(
       title: '远端连接',
       child: SettingsRows(
         children: [
           SettingsActionRow(
             title: 'Dropbox App Key',
-            subtitle: summary,
             actions: [
+              KStatusChip(
+                key: const Key('settings-dropbox-app-key-status'),
+                label: summary,
+                tone: configured ? KStatusTone.neutral : KStatusTone.warning,
+                pill: true,
+              ),
               KButton(
                 '配置…',
                 key: const Key('settings-dropbox-app-key-open'),
                 kind: KButtonKind.neutral,
+                layout: KButtonLayout.compact,
                 capsule: true,
                 onPressed: busy ? null : onOpenDropboxAppKey,
               ),

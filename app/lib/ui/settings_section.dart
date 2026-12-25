@@ -17,10 +17,16 @@ void restoreSettingsFocus(BuildContext context, List<FocusNode> targets) {
 }
 
 class SettingsSection extends StatelessWidget {
-  const SettingsSection({super.key, required this.title, required this.child});
+  const SettingsSection({
+    super.key,
+    required this.title,
+    required this.child,
+    this.footer,
+  });
 
   final String title;
   final Widget child;
+  final String? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +46,21 @@ class SettingsSection extends StatelessWidget {
         ),
         const SizedBox(height: KSpace.sm),
         child,
+        if (footer case final note?)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: KSpace.xs,
+              left: KSpace.md,
+              right: KSpace.md,
+            ),
+            child: Text(
+              note,
+              style: ui.style(
+                ui.type.caption,
+                color: ui.colors.onSurfaceVariant,
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -150,6 +171,7 @@ class SettingsActionRow extends StatelessWidget {
           compact ?? (MediaQuery.sizeOf(context).width < KBreakpoint.medium);
       final wrappedActions = Wrap(
         alignment: stackCompact ? WrapAlignment.start : WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
         spacing: KSpace.sm,
         runSpacing: KSpace.sm,
         children: actions,

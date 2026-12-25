@@ -36,11 +36,16 @@ void main() {
             matching: find.byType(SettingsActionRow),
           ),
         );
+        final chip = tester.widget<KStatusChip>(
+          remoteKey('settings-dropbox-app-key-status'),
+        );
+        expect(row.subtitle, isNull);
+        expect(chip.label, configuration.summary);
         expect(
-          row.subtitle,
+          chip.tone,
           configuration.builtin || configuration.custom.isNotEmpty
-              ? configuration.summary
-              : '未配置，暂无法授权 Dropbox',
+              ? KStatusTone.neutral
+              : KStatusTone.warning,
         );
 
         await tapRemote(tester, 'settings-dropbox-app-key-open');

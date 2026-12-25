@@ -393,7 +393,7 @@ void main() {
     expect(find.text('诊断日志'), findsOneWidget);
     expect(find.text('本地记录'), findsNothing);
     expect(find.text('已保留的日志'), findsNothing);
-    expect(find.text('仅存本机，不含密码与路径'), findsOneWidget);
+    expect(find.text('诊断日志仅存本机，不含密码与路径。'), findsOneWidget);
     expect(find.byType(SettingsActionRow), findsAtLeastNWidgets(2));
 
     final exportBtn = tester.widget<KButton>(settingsKey('diagnostics-export'));

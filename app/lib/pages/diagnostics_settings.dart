@@ -268,6 +268,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
       children: [
         SettingsSection(
           title: '诊断日志',
+          footer: '诊断日志仅存本机，不含密码与路径。',
           child: SettingsRows(
             children: [
               KSwitchRow(
@@ -275,7 +276,6 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                 focusNode: _recordingFocus,
                 fill: Colors.transparent,
                 title: '记录日志',
-                subtitle: '仅存本机，不含密码与路径',
                 value: _status.enabled,
                 onChanged: _visualBusy || externalBusy ? null : _toggle,
               ),
@@ -293,6 +293,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                       '重试',
                       key: const Key('diagnostics-retry'),
                       kind: KButtonKind.tonal,
+                      layout: KButtonLayout.compact,
                       capsule: true,
                       onPressed: _visualBusy ? null : _refresh,
                     ),
@@ -300,6 +301,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                     '导出…',
                     key: const Key('diagnostics-export'),
                     kind: KButtonKind.neutral,
+                    layout: KButtonLayout.compact,
                     capsule: true,
                     busy: _exporting || _status.exportInProgress,
                     onPressed: canExport ? _export : null,
@@ -309,6 +311,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                     key: const Key('diagnostics-clear'),
                     focusNode: _clearFocus,
                     kind: KButtonKind.danger,
+                    layout: KButtonLayout.compact,
                     capsule: true,
                     busy: _clearing || _status.clearing,
                     onPressed: canClear ? _clear : null,

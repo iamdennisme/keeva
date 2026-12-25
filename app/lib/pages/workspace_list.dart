@@ -169,7 +169,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     if (query.isNotEmpty) {
       return KEmptyState(
         title: _emptyMessage(query),
-        subtitle: isTotp ? '换个名称、账号或网址关键词试试。' : null,
         action: KButton(
           '清除搜索',
           key: const Key('workspace-empty-clear-search'),
@@ -182,9 +181,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
       final canAdd = model.canWrite && actions.onBeginNewTotp != null;
       return KEmptyState(
         title: '还没有二次验证码',
-        subtitle: model.canWrite
-            ? '扫码、导入图片或粘贴密钥即可添加，也可以在现有登录条目中开启。'
-            : '当前密码库为只读，无法新增条目。',
+        subtitle: model.canWrite ? null : '当前密码库为只读，无法新增条目。',
         iconFill: ui.colors.tealC,
         icon: IdentityGlyphIcon(
           IdentityGlyph.timer,
