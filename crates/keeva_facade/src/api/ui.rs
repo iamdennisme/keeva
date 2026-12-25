@@ -217,6 +217,7 @@ pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
 /// Idempotent across engine destroy/recreate cycles.
 pub fn attach_ui(window_id: String, sink: StreamSink<UiPushFrameView>) {
     let Some(rt) = HostRuntime::global() else {
+        // Only reachable in headless Rust tests without an initialized HostRuntime.
         let _ = shared_core();
         let _ = sink.add(UiPushFrameView::Bootstrap {
             revisions: DomainRevisionsView::default(),

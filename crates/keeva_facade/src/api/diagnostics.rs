@@ -484,27 +484,32 @@ mod tests {
             "zh-CN".into(),
         );
         let seen_for_sink = std::sync::Arc::clone(&seen_domains);
-        let prev_diag = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let prev_for_sink = std::sync::Arc::clone(&prev_diag);
+        let prev_revs = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::runtime::ui_hub::DomainRevisions::default(),
+        ));
+        let prev_for_sink = std::sync::Arc::clone(&prev_revs);
         rt.attach_ui(
             "main".into(),
             Box::new(move |frame| {
                 let revs = match frame {
                     crate::runtime::ui_hub::UiPushFrame::Bootstrap { revisions, .. } => {
-                        prev_for_sink
-                            .store(revisions.diagnostics, std::sync::atomic::Ordering::SeqCst);
+                        *prev_for_sink.lock().unwrap() = revisions;
                         return true;
                     }
                     crate::runtime::ui_hub::UiPushFrame::Delta { revisions, .. } => revisions,
                 };
-                let prev =
-                    prev_for_sink.swap(revs.diagnostics, std::sync::atomic::Ordering::SeqCst);
-                if revs.diagnostics > prev {
+                let mut prev = prev_for_sink.lock().unwrap();
+                assert_eq!(revs.access, prev.access, "unexpected access bump");
+                assert_eq!(revs.workspace, prev.workspace, "unexpected workspace bump");
+                assert_eq!(revs.settings, prev.settings, "unexpected settings bump");
+                assert_eq!(revs.autofill, prev.autofill, "unexpected autofill bump");
+                if revs.diagnostics > prev.diagnostics {
                     seen_for_sink
                         .lock()
                         .unwrap()
                         .push(vec![UiDomain::Diagnostics]);
                 }
+                *prev = revs;
                 true
             }),
         );

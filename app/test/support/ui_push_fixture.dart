@@ -11,6 +11,7 @@ class _SinkEntry {
 
 class FakeUiPushHub {
   static const mainWindowId = 'main';
+  static const maxPendingNotices = 16;
 
   BigInt _access = BigInt.zero;
   BigInt _workspace = BigInt.zero;
@@ -140,6 +141,9 @@ class FakeUiPushHub {
 
   void emitNotice(GlobalNoticeView notice) {
     if (!isMainAttached && _isBufferable(notice)) {
+      if (_pendingNotices.length >= maxPendingNotices) {
+        _pendingNotices.removeAt(0);
+      }
       _pendingNotices.add(notice);
     }
     _broadcastDelta(notices: [notice]);

@@ -80,6 +80,9 @@ pub(crate) enum UiPushFrame {
     },
 }
 
+/// Callback invoked with pushed UI frames.
+/// Sinks must not call `attach`, `publish_*`, or `set_launch_intent` reentrantly;
+/// read-only queries (`is_main_attached`) and `detach` are safe because `inner` is unlocked.
 pub(crate) type UiSink = Box<dyn Fn(UiPushFrame) -> bool + Send + Sync>;
 type SharedUiSink = Arc<dyn Fn(UiPushFrame) -> bool + Send + Sync>;
 
@@ -101,6 +104,9 @@ struct Inner {
 pub(crate) struct UiSubscriptionHub {
     // Kept temporarily in PR-1 for CommandResult.state_seq compatibility.
     state_seq: AtomicU64,
+    // Serializes all "main" attach/publish/intent sends and rollbacks.
+    // Strict lock order: main_send_lock -> inner (drop inner before invoking sink).
+    main_send_lock: Mutex<()>,
     inner: Mutex<Inner>,
 }
 
@@ -129,6 +135,7 @@ impl UiSubscriptionHub {
     pub(crate) fn new() -> Self {
         Self {
             state_seq: AtomicU64::new(0),
+            main_send_lock: Mutex::new(()),
             inner: Mutex::new(Inner {
                 next_sink_id: 1,
                 revisions: DomainRevisions::default(),
@@ -150,15 +157,23 @@ impl UiSubscriptionHub {
 
     pub(crate) fn attach(&self, window_id: String, sink: UiSink) {
         let sink: SharedUiSink = Arc::from(sink);
+        let is_main = window_id == MAIN_WINDOW_ID;
+        let _main_guard = is_main.then(|| {
+            self.main_send_lock
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+        });
         let send_lock = Arc::new(Mutex::new(()));
-        // Lock brand-new per-sink mutex before registering so Bootstrap is always frame #0.
-        let send_guard = send_lock.lock().unwrap_or_else(|e| e.into_inner());
+        // For secondary windows, lock the brand-new per-sink mutex before registering
+        // so Bootstrap is always frame #0. For main, _main_guard serializes all sends.
+        let secondary_guard =
+            (!is_main).then(|| send_lock.lock().unwrap_or_else(|e| e.into_inner()));
         let (id, revisions, is_reattach, initial_intent, pending_notices) = {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let id = guard.next_sink_id;
             guard.next_sink_id = guard.next_sink_id.wrapping_add(1).max(1);
             let revisions = guard.revisions;
-            let (is_reattach, initial_intent, pending_notices) = if window_id == MAIN_WINDOW_ID {
+            let (is_reattach, initial_intent, pending_notices) = if is_main {
                 let is_reattach = guard.has_ever_attached_main;
                 guard.has_ever_attached_main = true;
                 (
@@ -185,13 +200,13 @@ impl UiSubscriptionHub {
             pending_notices: pending_notices.clone(),
             is_reattach,
         });
-        drop(send_guard);
+        drop(secondary_guard);
         if !ok {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             if guard.sinks.get(&window_id).is_some_and(|e| e.id == id) {
                 guard.sinks.remove(&window_id);
             }
-            if window_id == MAIN_WINDOW_ID && !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+            if is_main && !guard.sinks.contains_key(MAIN_WINDOW_ID) {
                 if guard.pending_intent.is_none() {
                     guard.pending_intent = initial_intent;
                 }
@@ -216,51 +231,35 @@ impl UiSubscriptionHub {
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn set_launch_intent(&self, intent: UiLaunchIntent) {
-        let mut target = {
+        let _main_guard = self
+            .main_send_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let main_target = {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let revisions = guard.revisions;
             if let Some(entry) = guard.sinks.get(MAIN_WINDOW_ID) {
-                Some((
-                    revisions,
-                    entry.id,
-                    Arc::clone(&entry.sink),
-                    Arc::clone(&entry.send_lock),
-                ))
+                Some((revisions, entry.id, Arc::clone(&entry.sink)))
             } else {
                 guard.pending_intent = Some(intent);
                 None
             }
         };
-        while let Some((revisions, id, sink, send_lock)) = target {
-            let send_guard = send_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((revisions, id, sink)) = main_target {
             let ok = sink(UiPushFrame::Delta {
                 revisions,
                 notices: Vec::new(),
                 intent: Some(intent),
             });
-            drop(send_guard);
-            if ok {
-                break;
-            }
-            target = {
+            if !ok {
                 let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.sinks.get(MAIN_WINDOW_ID).is_some_and(|e| e.id == id) {
                     guard.sinks.remove(MAIN_WINDOW_ID);
                 }
-                if let Some(current) = guard.sinks.get(MAIN_WINDOW_ID) {
-                    Some((
-                        guard.revisions,
-                        current.id,
-                        Arc::clone(&current.sink),
-                        Arc::clone(&current.send_lock),
-                    ))
-                } else {
-                    if guard.pending_intent.is_none() {
-                        guard.pending_intent = Some(intent);
-                    }
-                    None
+                if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+                    guard.pending_intent = Some(intent);
                 }
-            };
+            }
         }
     }
 
@@ -277,16 +276,24 @@ impl UiSubscriptionHub {
             return 0;
         }
         let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
-        let (revisions, targets) = {
+        let main_guard = self
+            .main_send_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let (revisions, main_target, secondary_targets) = {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             guard.revisions.bump_many(domains);
             let revisions = guard.revisions;
-            if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+            let main_target = if let Some(entry) = guard.sinks.get(MAIN_WINDOW_ID) {
+                Some((entry.id, Arc::clone(&entry.sink)))
+            } else {
                 push_pending_notices(&mut guard.pending_notices, &notices);
-            }
-            let targets: Vec<(String, u64, SharedUiSink, Arc<Mutex<()>>)> = guard
+                None
+            };
+            let secondary_targets: Vec<(String, u64, SharedUiSink, Arc<Mutex<()>>)> = guard
                 .sinks
                 .iter()
+                .filter(|(window_id, _)| window_id.as_str() != MAIN_WINDOW_ID)
                 .map(|(window_id, entry)| {
                     (
                         window_id.clone(),
@@ -296,11 +303,28 @@ impl UiSubscriptionHub {
                     )
                 })
                 .collect();
-            (revisions, targets)
+            (revisions, main_target, secondary_targets)
         };
-        if !targets.is_empty() {
+        if let Some((id, sink)) = main_target {
+            let ok = sink(UiPushFrame::Delta {
+                revisions,
+                notices: notices.clone(),
+                intent: None,
+            });
+            if !ok {
+                let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.sinks.get(MAIN_WINDOW_ID).is_some_and(|e| e.id == id) {
+                    guard.sinks.remove(MAIN_WINDOW_ID);
+                }
+                if !guard.sinks.contains_key(MAIN_WINDOW_ID) {
+                    push_pending_notices(&mut guard.pending_notices, &notices);
+                }
+            }
+        }
+        drop(main_guard);
+        if !secondary_targets.is_empty() {
             let mut failed = Vec::new();
-            for (window_id, id, sink, send_lock) in targets {
+            for (window_id, id, sink, send_lock) in secondary_targets {
                 let send_guard = send_lock.lock().unwrap_or_else(|e| e.into_inner());
                 let ok = sink(UiPushFrame::Delta {
                     revisions,
@@ -313,65 +337,11 @@ impl UiSubscriptionHub {
                 }
             }
             if !failed.is_empty() {
-                let mut retry_main = {
-                    let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-                    let mut main_failed = false;
-                    for (window_id, id) in failed {
-                        if guard.sinks.get(&window_id).is_some_and(|e| e.id == id) {
-                            guard.sinks.remove(&window_id);
-                        }
-                        if window_id == MAIN_WINDOW_ID {
-                            main_failed = true;
-                        }
+                let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                for (window_id, id) in failed {
+                    if guard.sinks.get(&window_id).is_some_and(|e| e.id == id) {
+                        guard.sinks.remove(&window_id);
                     }
-                    if main_failed && !notices.is_empty() {
-                        if let Some(current) = guard.sinks.get(MAIN_WINDOW_ID) {
-                            Some((
-                                guard.revisions,
-                                current.id,
-                                Arc::clone(&current.sink),
-                                Arc::clone(&current.send_lock),
-                            ))
-                        } else {
-                            push_pending_notices(&mut guard.pending_notices, &notices);
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                };
-                while let Some((r_revs, r_id, r_sink, r_lock)) = retry_main {
-                    let r_guard = r_lock.lock().unwrap_or_else(|e| e.into_inner());
-                    let r_ok = r_sink(UiPushFrame::Delta {
-                        revisions: r_revs,
-                        notices: notices.clone(),
-                        intent: None,
-                    });
-                    drop(r_guard);
-                    if r_ok {
-                        break;
-                    }
-                    retry_main = {
-                        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-                        if guard
-                            .sinks
-                            .get(MAIN_WINDOW_ID)
-                            .is_some_and(|e| e.id == r_id)
-                        {
-                            guard.sinks.remove(MAIN_WINDOW_ID);
-                        }
-                        if let Some(current) = guard.sinks.get(MAIN_WINDOW_ID) {
-                            Some((
-                                guard.revisions,
-                                current.id,
-                                Arc::clone(&current.sink),
-                                Arc::clone(&current.send_lock),
-                            ))
-                        } else {
-                            push_pending_notices(&mut guard.pending_notices, &notices);
-                            None
-                        }
-                    };
                 }
             }
         }
@@ -802,5 +772,209 @@ mod tests {
             max_access.load(Ordering::Acquire),
             TOTAL_ACCESS_BUMPS as u64
         );
+    }
+
+    #[test]
+    fn concurrent_attach_during_failed_bootstrap_preserves_intent_notices_and_reattach() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let hub = Arc::new(UiSubscriptionHub::new());
+        hub.publish_domains_and_notices(
+            &[UiDomain::Access],
+            vec![GlobalNoticeView::ClipboardCleared],
+        );
+        hub.set_launch_intent(UiLaunchIntent::OpenSettings);
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let sink_c_entered = Arc::new(AtomicBool::new(false));
+
+        let hub_a = Arc::clone(&hub);
+        let release_a = Arc::clone(&release_rx);
+        let thread_a = thread::spawn(move || {
+            hub_a.attach(
+                MAIN_WINDOW_ID.to_owned(),
+                Box::new(move |frame| {
+                    assert!(matches!(frame, UiPushFrame::Bootstrap { .. }));
+                    started_tx.send(()).unwrap();
+                    release_a.lock().unwrap().recv().unwrap();
+                    false
+                }),
+            );
+        });
+
+        started_rx.recv().unwrap();
+
+        let hub_c = Arc::clone(&hub);
+        let sink_c_entered_ref = Arc::clone(&sink_c_entered);
+        let frames_c = Arc::new(Mutex::new(Vec::<UiPushFrame>::new()));
+        let frames_c_ref = Arc::clone(&frames_c);
+        let (c_started_tx, c_started_rx) = mpsc::channel();
+        let thread_c = thread::spawn(move || {
+            c_started_tx.send(()).unwrap();
+            hub_c.attach(
+                MAIN_WINDOW_ID.to_owned(),
+                Box::new(move |frame| {
+                    sink_c_entered_ref.store(true, Ordering::Release);
+                    frames_c_ref.lock().unwrap().push(frame);
+                    true
+                }),
+            );
+        });
+
+        c_started_rx.recv().unwrap();
+        thread::sleep(Duration::from_millis(20));
+        assert!(
+            !sink_c_entered.load(Ordering::Acquire),
+            "sinkC must wait for sinkA Bootstrap rollback under main_send_lock"
+        );
+
+        release_tx.send(()).unwrap();
+        thread_a.join().unwrap();
+        thread_c.join().unwrap();
+
+        assert!(hub.is_main_attached());
+        match frames_c
+            .lock()
+            .unwrap()
+            .first()
+            .expect("sinkC bootstrap frame")
+        {
+            UiPushFrame::Bootstrap {
+                revisions,
+                initial_intent,
+                pending_notices,
+                is_reattach,
+            } => {
+                assert!(!is_reattach);
+                assert_eq!(revisions.access, 1);
+                assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenSettings));
+                assert_eq!(pending_notices, &vec![GlobalNoticeView::ClipboardCleared]);
+            }
+            UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
+    }
+
+    #[test]
+    fn concurrent_publish_and_intent_failure_preserves_fifo_order_and_latest_intent() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let hub = Arc::new(UiSubscriptionHub::new());
+        let n1 = GlobalNoticeView::Locked {
+            reason: LockReasonView::Idle,
+        };
+        let n2 = GlobalNoticeView::ClipboardCleared;
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let release_a = Arc::clone(&release_rx);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |frame| match frame {
+                UiPushFrame::Bootstrap { .. } => true,
+                UiPushFrame::Delta { .. } => {
+                    started_tx.send(()).unwrap();
+                    release_a.lock().unwrap().recv().unwrap();
+                    false
+                }
+            }),
+        );
+
+        let hub_1 = Arc::clone(&hub);
+        let n1_send = n1.clone();
+        let t1 = thread::spawn(move || {
+            hub_1.publish_domains_and_notices(&[UiDomain::Access], vec![n1_send]);
+        });
+
+        started_rx.recv().unwrap();
+
+        let (t2_started_tx, t2_started_rx) = mpsc::channel();
+        let hub_2 = Arc::clone(&hub);
+        let n2_send = n2.clone();
+        let t2 = thread::spawn(move || {
+            t2_started_tx.send(()).unwrap();
+            hub_2.publish_domains_and_notices(&[UiDomain::Access], vec![n2_send]);
+        });
+
+        t2_started_rx.recv().unwrap();
+        thread::sleep(Duration::from_millis(20));
+        release_tx.send(()).unwrap();
+        t1.join().unwrap();
+        t2.join().unwrap();
+
+        let frames_c = Arc::new(Mutex::new(Vec::<UiPushFrame>::new()));
+        let frames_c_ref = Arc::clone(&frames_c);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |frame| {
+                frames_c_ref.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames_c.lock().unwrap().first().expect("sinkC bootstrap") {
+            UiPushFrame::Bootstrap {
+                pending_notices, ..
+            } => {
+                assert_eq!(pending_notices, &vec![n1, n2]);
+            }
+            UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
+
+        // Verify a newer launch intent is never overwritten by an older failing send.
+        let (intent_started_tx, intent_started_rx) = mpsc::channel();
+        let (intent_release_tx, intent_release_rx) = mpsc::channel();
+        let intent_release_rx = Arc::new(Mutex::new(intent_release_rx));
+        let intent_release_a = Arc::clone(&intent_release_rx);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |frame| match frame {
+                UiPushFrame::Bootstrap { .. } => true,
+                UiPushFrame::Delta { .. } => {
+                    intent_started_tx.send(()).unwrap();
+                    intent_release_a.lock().unwrap().recv().unwrap();
+                    false
+                }
+            }),
+        );
+
+        let hub_i1 = Arc::clone(&hub);
+        let ti1 = thread::spawn(move || {
+            hub_i1.set_launch_intent(UiLaunchIntent::OpenGenerator);
+        });
+
+        intent_started_rx.recv().unwrap();
+
+        let (ti2_started_tx, ti2_started_rx) = mpsc::channel();
+        let hub_i2 = Arc::clone(&hub);
+        let ti2 = thread::spawn(move || {
+            ti2_started_tx.send(()).unwrap();
+            hub_i2.set_launch_intent(UiLaunchIntent::OpenSettings);
+        });
+
+        ti2_started_rx.recv().unwrap();
+        thread::sleep(Duration::from_millis(20));
+        intent_release_tx.send(()).unwrap();
+        ti1.join().unwrap();
+        ti2.join().unwrap();
+
+        let frames_c2 = Arc::new(Mutex::new(Vec::<UiPushFrame>::new()));
+        let frames_c2_ref = Arc::clone(&frames_c2);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |frame| {
+                frames_c2_ref.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames_c2.lock().unwrap().first().expect("sinkC2 bootstrap") {
+            UiPushFrame::Bootstrap { initial_intent, .. } => {
+                assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenSettings));
+            }
+            UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
     }
 }

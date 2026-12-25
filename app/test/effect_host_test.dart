@@ -357,6 +357,85 @@ void main() {
     expect(detached, isTrue);
   });
 
+  // Legacy !_attached regression test; PR-2 deletes this alongside _seenSeqs.
+  test('empty no-op CommandResultView never poisons stateSeq for subsequent CommandResultView', () async {
+    final platform = _DropPlatform();
+    addTearDown(platform.close);
+    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
+
+    var settingsChanges = 0;
+    host.settingsChanges.listen((_) => settingsChanges++);
+
+    await host.run(
+      commandResult(
+        stateSeq: BigInt.from(11),
+        changed: false,
+        domains: const [],
+        events: const [],
+      ),
+    );
+    await host.run(
+      commandResult(
+        stateSeq: BigInt.from(11),
+        changed: true,
+        domains: const [UiDomainView.settings],
+        events: const [],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(settingsChanges, 1);
+    expect(host.stateSeq, BigInt.from(11));
+  });
+
+  test('disposing EffectHost from synchronous events listener mid-batch does not throw', () async {
+    final hub = FakeUiPushHub();
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      hub.reset();
+      await platform.close();
+    });
+
+    final attachedHost = EffectHost(
+      platform,
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
+    );
+    final attachedSeen = <EventView>[];
+    attachedHost.events.listen((event) {
+      attachedSeen.add(event);
+      attachedHost.dispose();
+    });
+    await attachedHost.run(
+      commandResult(events: const [EventView.created(), EventView.unlocked()]),
+    );
+    expect(attachedSeen, const [EventView.created()]);
+
+    final legacyHost = EffectHost(platform, observeSystemEvents: false);
+    final legacySeen = <EventView>[];
+    final legacyNotices = <GlobalNoticeView>[];
+    var legacyChanges = 0;
+    legacyHost.events.listen((event) {
+      legacySeen.add(event);
+      legacyHost.dispose();
+    });
+    legacyHost.notices.listen(legacyNotices.add);
+    legacyHost.accessChanges.listen((_) => legacyChanges++);
+    await legacyHost.run(
+      commandResult(
+        stateSeq: BigInt.from(12),
+        changed: true,
+        domains: const [UiDomainView.access],
+        events: const [EventView.clipboardCleared(), EventView.created()],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(legacySeen, const [EventView.clipboardCleared()]);
+    expect(legacyNotices, isEmpty);
+    expect(legacyChanges, 0);
+  });
+
   test('asserts when changed=true omits explicit UiDomainView targets on unattached legacy path', () async {
     final platform = _DropPlatform();
     addTearDown(platform.close);

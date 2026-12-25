@@ -143,6 +143,7 @@ class EffectHost {
   _DropRegistration? _dropRegistration;
   bool _attached = false;
   bool _disposed = false;
+  int _syncDispatchDepth = 0;
   BigInt? _lastActivityMs;
   BigInt _stateSeq = BigInt.zero;
   BigInt _seenAccess = BigInt.zero;
@@ -226,6 +227,37 @@ class EffectHost {
     return true;
   }
 
+  void _emitEventSync(EventView event) {
+    if (_disposed) return;
+    _syncDispatchDepth++;
+    try {
+      _events.add(event);
+    } finally {
+      _syncDispatchDepth--;
+      if (_disposed && _syncDispatchDepth == 0) {
+        _closeSyncControllers();
+      }
+    }
+  }
+
+  void _emitNoticeSync(ui.GlobalNoticeView notice) {
+    if (_disposed) return;
+    _syncDispatchDepth++;
+    try {
+      _notices.add(notice);
+    } finally {
+      _syncDispatchDepth--;
+      if (_disposed && _syncDispatchDepth == 0) {
+        _closeSyncControllers();
+      }
+    }
+  }
+
+  void _closeSyncControllers() {
+    if (!_events.isClosed) _events.close();
+    if (!_notices.isClosed) _notices.close();
+  }
+
   void _dispatchDomains(bool changed, List<ui.UiDomainView> domains) {
     if (_disposed) return;
     assert(
@@ -299,7 +331,7 @@ class EffectHost {
           if (_pendingNoticesConsumed) {
             for (final notice in pendingNotices) {
               if (_disposed) return;
-              _notices.add(notice);
+              _emitNoticeSync(notice);
             }
           } else {
             _pendingNotices = [..._pendingNotices, ...pendingNotices];
@@ -313,7 +345,7 @@ class EffectHost {
         _applyRevisions(revisions);
         for (final notice in notices) {
           if (_disposed) return;
-          _notices.add(notice);
+          _emitNoticeSync(notice);
         }
         if (!_disposed && intent != null) {
           _intents.add(intent);
@@ -336,8 +368,9 @@ class EffectHost {
       // Push stream is the sole driver of *Changes and _notices when attached.
       // Forward only non-global events on the legacy _events stream until PR-2.
       for (final event in result.events) {
+        if (_disposed) return result.events;
         if (eventToGlobalNotice(event) == null) {
-          _events.add(event);
+          _emitEventSync(event);
         }
       }
       return result.events;
@@ -346,13 +379,16 @@ class EffectHost {
         result.changed || result.domains.isNotEmpty || result.events.isNotEmpty;
     if (hasPayload && _recordSeq(result.stateSeq)) {
       for (final event in result.events) {
-        _events.add(event);
+        if (_disposed) return result.events;
+        _emitEventSync(event);
         final notice = eventToGlobalNotice(event);
         if (notice != null && !_disposed) {
-          _notices.add(notice);
+          _emitNoticeSync(notice);
         }
       }
-      _dispatchDomains(result.changed, result.domains);
+      if (!_disposed) {
+        _dispatchDomains(result.changed, result.domains);
+      }
     }
     return result.events;
   }
@@ -412,8 +448,9 @@ class EffectHost {
       _attached = false;
       _detachUiFn(windowId);
     }
-    _events.close();
-    _notices.close();
+    if (_syncDispatchDepth == 0) {
+      _closeSyncControllers();
+    }
     _accessChanges.close();
     _workspaceChanges.close();
     _settingsChanges.close();
