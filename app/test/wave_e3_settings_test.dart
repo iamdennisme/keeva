@@ -270,20 +270,13 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
   }) async {
     saveCalls += 1;
     uiHub.bumpAll();
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.librarySettingsSaved(reference: reference),
-        ),
-      ],
-    );
   }
 
   DraftSaveIssueView? nextValidationIssue;
@@ -304,19 +297,18 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView>
+  Future<CredentialKeyFileSelectionView?>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
-  }) async => const CommandResultView(events: []);
+  }) async => null;
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   }) {
     clearedKeyFiles.add((session, reference));
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override

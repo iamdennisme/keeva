@@ -30,7 +30,6 @@ import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -44,8 +43,6 @@ import 'package:material_ui/material_ui.dart';
 import 'support/ui_push_fixture.dart';
 
 class _Phase1MockApi implements RustLibApi {
-  static const emptyReply = CommandResultView(events: []);
-
   final uiHub = FakeUiPushHub();
 
   @override
@@ -531,19 +528,12 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
+  Future<void> crateApiWorkspaceSaveWorkspaceSaveLibrarySettings({
     required String session,
     required BigInt reference,
     required bool confirmed,
   }) async {
     uiHub.bumpAll();
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.librarySettingsSaved(reference: reference),
-        ),
-      ],
-    );
   }
 
   @override
@@ -576,23 +566,12 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  Future<CredentialSaveRequestView>
-  crateApiWorkspaceSaveWorkspaceChangeCredentials({
+  Future<void> crateApiWorkspaceSaveWorkspaceChangeCredentials({
     required String session,
     required CredentialChangeView change,
   }) async {
     credentialChanges.add((session, change));
     uiHub.bumpAll();
-    return CredentialSaveRequestView(
-      reference: BigInt.from(99),
-      result: CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.credentialsSaved(reference: BigInt.from(99)),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -1713,20 +1692,12 @@ void main() {
           toastContext: () => captured!,
         );
 
-        final pickedCompleter = Completer<CommandResultView>();
+        final pickedCompleter = Completer<CredentialKeyFileSelectionView?>();
         final pickedFuture = bridge.selectKeyFile(pickedCompleter.future);
         pickedCompleter.complete(
-          CommandResultView(
-            events: [
-              EventView.save(
-                event: SaveEventView.credentialKeyFilePicked(
-                  selection: CredentialKeyFileSelectionView(
-                    reference: BigInt.from(77),
-                    displayName: 'synthetic.keyx',
-                  ),
-                ),
-              ),
-            ],
+          CredentialKeyFileSelectionView(
+            reference: BigInt.from(77),
+            displayName: 'synthetic.keyx',
           ),
         );
         final picked = await pickedFuture;
@@ -1734,27 +1705,17 @@ void main() {
         expect(picked!.reference, BigInt.from(77));
         expect(picked.name, 'synthetic.keyx');
 
-        final failedCompleter = Completer<CommandResultView>();
+        final failedCompleter = Completer<CredentialKeyFileSelectionView?>();
         final failedFuture = bridge.selectKeyFile(failedCompleter.future);
-        failedCompleter.complete(
-          const CommandResultView(
-            events: [
-              EventView.save(
-                event: SaveEventView.credentialKeyFileFailed(
-                  issue: DraftSaveIssueView.credentialSameFile,
-                ),
-              ),
-            ],
-          ),
-        );
+        failedCompleter.completeError(DraftSaveIssueView.credentialSameFile);
         await expectLater(
           failedFuture,
           throwsA(DraftSaveIssueView.credentialSameFile),
         );
 
-        final cancelCompleter = Completer<CommandResultView>();
+        final cancelCompleter = Completer<CredentialKeyFileSelectionView?>();
         final cancelFuture = bridge.selectKeyFile(cancelCompleter.future);
-        cancelCompleter.complete(_Phase1MockApi.emptyReply);
+        cancelCompleter.complete(null);
         expect(await cancelFuture, isNull);
       },
     );

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/ui.dart';
+import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -14,12 +14,12 @@ class CsvExportConfirmationDialog extends StatefulWidget {
     required this.onClose,
   });
 
-  final FutureOr<CommandResultView?> Function(
+  final FutureOr<VaultExportOutcomeView?> Function(
     String password,
     ValueChanged<String> onInlineError,
   )
   onSubmitPassword;
-  final ValueChanged<CommandResultView?> onClose;
+  final ValueChanged<VaultExportOutcomeView?> onClose;
 
   @override
   State<CsvExportConfirmationDialog> createState() =>
@@ -46,7 +46,7 @@ class _CsvExportConfirmationDialogState
   Future<void> _confirm() async {
     if (_closing || _submitting) return;
     setState(() => _submitting = true);
-    CommandResultView? reply;
+    VaultExportOutcomeView? reply;
     try {
       reply = await widget.onSubmitPassword(_password.text, (message) {
         if (!mounted) return;

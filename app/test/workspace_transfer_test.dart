@@ -12,7 +12,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_transfer.dart';
@@ -245,7 +244,7 @@ void main() {
       (tester) async {
         api.onPickFile = (_) {
           api.importPhase = const ImportPhaseView.choosing();
-          return CommandResultView(events: const [EventView.importChanged()]);
+          return const ImportStepOutcomeView.changed();
         };
 
         final busyChanges = <bool>[];
@@ -292,10 +291,10 @@ void main() {
             ),
             targetGroupName: '导入 · 2026-12-10',
           );
-          return CommandResultView(events: [EventView.importChanged()]);
+          return const ImportStepOutcomeView.changed();
         };
 
-        final commitCompleter = Completer<CommandResultView>();
+        final commitCompleter = Completer<ImportCommitOutcomeView>();
         api.onCommitImport = (_) {
           api.importPhase = const ImportPhaseView.saving();
           return commitCompleter.future;
@@ -337,19 +336,9 @@ void main() {
 
         api.importPhase = const ImportPhaseView.idle();
         commitCompleter.complete(
-          CommandResultView(
-            events: [
-              EventView.save(
-                event: SaveEventView.importSaved(
-                  reference: BigInt.from(42),
-                  importedEntries: BigInt.from(12),
-                  importedGroups: BigInt.from(3),
-                  targetGroupId: 'grp-imported',
-                  targetGroupName: '导入 · 2026-12-10',
-                ),
-              ),
-              const EventView.importChanged(),
-            ],
+          ImportCommitOutcomeView.saved(
+            importedEntries: BigInt.from(12),
+            targetGroupName: '导入 · 2026-12-10',
           ),
         );
         await tester.pumpAndSettle();
@@ -402,7 +391,7 @@ void main() {
             hasKeyFile: true,
             keyFileName: 'external.keyx',
           );
-          return CommandResultView(events: [EventView.importChanged()]);
+          return const ImportStepOutcomeView.changed();
         };
         api.onUnlockKdbx = (_, password) {
           if (password != 'synthetic-secret') {
@@ -413,7 +402,7 @@ void main() {
                 TransferErrorView.wrongPassword,
               ),
             );
-            return CommandResultView(events: [EventView.importChanged()]);
+            return const ImportStepOutcomeView.changed();
           }
           api.importPhase = ImportPhaseView.ready(
             fileName: 'external.kdbx',
@@ -427,7 +416,7 @@ void main() {
             ),
             targetGroupName: '导入 KDBX',
           );
-          return CommandResultView(events: [EventView.importChanged()]);
+          return const ImportStepOutcomeView.changed();
         };
 
         await mountTransfer(tester);
@@ -493,12 +482,8 @@ void main() {
         expect(api.exportCalls.single.hasPassword, isFalse);
         expect(find.text('已导出 KDBX 副本'), findsOneWidget);
 
-        api.onExportVault = (_, _, _) => const CommandResultView(
-          events: [
-            EventView.vaultExportFailed(
-              error: TransferFailureView.file(FileErrorView.outcomeUncertain),
-            ),
-          ],
+        api.onExportVault = (_, _, _) => const VaultExportOutcomeView.failed(
+          error: TransferFailureView.file(FileErrorView.outcomeUncertain),
         );
         await tester.tap(keyed('transfer-export-kdbx'));
         await tester.pumpAndSettle();
@@ -587,8 +572,8 @@ void main() {
           if (password != 'synthetic-master') {
             throw TransferApiErrorView.wrongPassword;
           }
-          return CommandResultView(
-            events: [EventView.vaultExported(format: ExportFormatView.csv)],
+          return const VaultExportOutcomeView.exported(
+            format: ExportFormatView.csv,
           );
         };
 
@@ -716,14 +701,8 @@ void main() {
           ),
           targetGroupName: '导入',
         );
-        api.onCommitImport = (_) => const CommandResultView(
-          events: [
-            EventView.save(
-              event: SaveEventView.failed(
-                issue: DraftSaveIssueView.writeFailed,
-              ),
-            ),
-          ],
+        api.onCommitImport = (_) => const ImportCommitOutcomeView.failed(
+          issue: DraftSaveIssueView.writeFailed,
         );
         await mountTransfer(tester);
         await tester.tap(keyed('transfer-import-confirm'));
@@ -959,7 +938,7 @@ void main() {
       (tester) async {
         api.onPickFile = (_) {
           api.importPhase = const ImportPhaseView.choosing();
-          return CommandResultView(events: const [EventView.importChanged()]);
+          return const ImportStepOutcomeView.changed();
         };
 
         await mountSettingsPage(
