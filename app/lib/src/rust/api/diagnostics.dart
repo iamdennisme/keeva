@@ -19,6 +19,7 @@ import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
 part 'diagnostics.freezed.dart';
 
+// These functions are ignored because they are not marked as `pub`: `export_diagnostic_logs_with`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 Future<DiagnosticStatusView> diagnosticStatus() =>

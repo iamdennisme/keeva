@@ -81,7 +81,7 @@ void main() {
   late EffectHost host;
 
   EffectHost testHost(PlatformChannel platform) {
-    final host = EffectHost(platform);
+    final host = EffectHost(platform, observeSystemEvents: false);
     addTearDown(host.dispose);
     return host;
   }
@@ -90,6 +90,7 @@ void main() {
     WidgetTester tester,
     List<VaultSummary> recent, {
     bool settle = true,
+    bool observeSystemEvents = false,
   }) async {
     api
       ..recent = recent
@@ -103,7 +104,7 @@ void main() {
       MockStreamHandler.inline(onListen: (_, _) {}),
     );
     const platform = PlatformChannel();
-    host = EffectHost(platform);
+    host = EffectHost(platform, observeSystemEvents: observeSystemEvents);
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -693,7 +694,7 @@ void main() {
       const MethodChannel('keeva/ui'),
       (_) async => null,
     );
-    final appHost = EffectHost(platform);
+    final appHost = EffectHost(platform, observeSystemEvents: false);
     addTearDown(appHost.dispose);
     addTearDown(() {
       api.settingsStyle = ColorStyleView.ocean;
@@ -1172,7 +1173,7 @@ void main() {
   });
 
   testWidgets('拖入文件：签发引用后把检查意图交给 Rust', (tester) async {
-    await pump(tester, [_v('a')]);
+    await pump(tester, [_v('a')], observeSystemEvents: true);
     final calls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('keeva/ui'),
@@ -1932,7 +1933,7 @@ void main() {
         MockStreamHandler.inline(onListen: (_, _) {}),
       );
       const channel = PlatformChannel();
-      final testEffectHost = EffectHost(channel);
+      final testEffectHost = EffectHost(channel, observeSystemEvents: false);
       addTearDown(testEffectHost.dispose);
       await tester.pumpWidget(
         MaterialApp(

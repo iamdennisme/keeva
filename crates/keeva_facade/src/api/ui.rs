@@ -4,11 +4,14 @@
 use keeva_core::Reply;
 
 use crate::frb_generated::StreamSink;
-use crate::runtime::ui_hub::{UiDomain, UiLaunchIntent, UiUpdate};
+use crate::runtime::ui_hub::{DomainRevisions, UiDomain, UiLaunchIntent, UiPushFrame};
 use crate::runtime::{HostRuntime, shared_core};
 
+use super::remote::RemoteErrorView;
 use super::session_conversions::map_reply_event;
-use super::session_views::EventView;
+use super::session_views::{
+    ClipboardFieldView, ClipboardSourceView, EventView, FileErrorView, LockReasonView,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiDomainView {
@@ -48,31 +51,96 @@ impl From<UiLaunchIntent> for UiLaunchIntentView {
     }
 }
 
-pub struct UiUpdateView {
-    pub state_seq: u64,
-    pub changed: bool,
-    pub domains: Vec<UiDomainView>,
-    pub events: Vec<EventView>,
-    pub intent: Option<UiLaunchIntentView>,
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DomainRevisionsView {
+    pub access: u64,
+    pub workspace: u64,
+    pub settings: u64,
+    pub autofill: u64,
+    pub diagnostics: u64,
 }
 
-impl From<UiUpdate> for UiUpdateView {
-    fn from(value: UiUpdate) -> Self {
+impl From<DomainRevisions> for DomainRevisionsView {
+    fn from(value: DomainRevisions) -> Self {
         Self {
-            state_seq: value.state_seq,
-            changed: value.changed,
-            domains: value.domains.into_iter().map(Into::into).collect(),
-            events: value.events,
-            intent: value.intent.map(Into::into),
+            access: value.access,
+            workspace: value.workspace,
+            settings: value.settings,
+            autofill: value.autofill,
+            diagnostics: value.diagnostics,
         }
     }
 }
 
-pub struct UiBootstrapView {
-    pub state_seq: u64,
-    pub initial_intent: Option<UiLaunchIntentView>,
-    pub pending_notices: Vec<EventView>,
-    pub is_reattach: bool,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlobalNoticeView {
+    Locked {
+        reason: LockReasonView,
+    },
+    ClipboardCopied {
+        source: ClipboardSourceView,
+        field: ClipboardFieldView,
+        clear_after_ms: u64,
+    },
+    ClipboardCopyFailed,
+    ClipboardCleared,
+    WebsiteOpenFailed,
+    AttachmentExported,
+    AttachmentExportFailed {
+        error: FileErrorView,
+    },
+    RecentSaveFailed,
+    ConnectionFailed {
+        error: RemoteErrorView,
+    },
+    RemoteBrowseFailed {
+        error: RemoteErrorView,
+    },
+    CloseSaveSettled {
+        request_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UiPushFrameView {
+    Bootstrap {
+        revisions: DomainRevisionsView,
+        initial_intent: Option<UiLaunchIntentView>,
+        pending_notices: Vec<GlobalNoticeView>,
+        is_reattach: bool,
+    },
+    Delta {
+        revisions: DomainRevisionsView,
+        notices: Vec<GlobalNoticeView>,
+        intent: Option<UiLaunchIntentView>,
+    },
+}
+
+impl From<UiPushFrame> for UiPushFrameView {
+    fn from(value: UiPushFrame) -> Self {
+        match value {
+            UiPushFrame::Bootstrap {
+                revisions,
+                initial_intent,
+                pending_notices,
+                is_reattach,
+            } => Self::Bootstrap {
+                revisions: revisions.into(),
+                initial_intent: initial_intent.map(Into::into),
+                pending_notices,
+                is_reattach,
+            },
+            UiPushFrame::Delta {
+                revisions,
+                notices,
+                intent,
+            } => Self::Delta {
+                revisions: revisions.into(),
+                notices,
+                intent: intent.map(Into::into),
+            },
+        }
+    }
 }
 
 pub struct CommandResultView {
@@ -145,38 +213,23 @@ pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
 }
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
+/// Atomically emits `UiPushFrameView::Bootstrap` as frame #0.
 /// Idempotent across engine destroy/recreate cycles.
-pub fn attach_ui(window_id: String, sink: StreamSink<UiUpdateView>) {
+pub fn attach_ui(window_id: String, sink: StreamSink<UiPushFrameView>) {
     let Some(rt) = HostRuntime::global() else {
         let _ = shared_core();
+        let _ = sink.add(UiPushFrameView::Bootstrap {
+            revisions: DomainRevisionsView::default(),
+            initial_intent: None,
+            pending_notices: Vec::new(),
+            is_reattach: false,
+        });
         return;
     };
     rt.attach_ui(
         window_id,
-        Box::new(move |update| sink.add(update.into()).is_ok()),
+        Box::new(move |frame| sink.add(frame.into()).is_ok()),
     );
-}
-
-/// Synchronously consumes buffered notices, launch intent, and reattach flag for a window.
-/// Call immediately after `attach_ui` so no events are missed between detach and attach.
-#[flutter_rust_bridge::frb(sync)]
-pub fn take_ui_bootstrap(window_id: String) -> UiBootstrapView {
-    let Some(rt) = HostRuntime::global() else {
-        let _ = shared_core();
-        return UiBootstrapView {
-            state_seq: 0,
-            initial_intent: None,
-            pending_notices: Vec::new(),
-            is_reattach: false,
-        };
-    };
-    let bootstrap = rt.take_ui_bootstrap(&window_id);
-    UiBootstrapView {
-        state_seq: bootstrap.state_seq,
-        initial_intent: bootstrap.initial_intent.map(Into::into),
-        pending_notices: bootstrap.pending_notices,
-        is_reattach: bootstrap.is_reattach,
-    }
 }
 
 /// Detaches a Flutter engine UI sink synchronously during `windowWillClose`.

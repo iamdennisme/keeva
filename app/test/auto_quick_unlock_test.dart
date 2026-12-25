@@ -18,6 +18,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/ui_push_fixture.dart';
 
 const _vault = VaultSummary(
   id: 'synthetic-vault',
@@ -363,17 +364,12 @@ void main() {
       'AppShell reports foreground visibility on isReattach even when lifecycleState is null',
       (tester) async {
         final platform = _FakePlatform();
-        final updates = StreamController<UiUpdateView>.broadcast();
-        addTearDown(updates.close);
+        final hub = FakeUiPushHub()..setPending(isReattach: true);
+        addTearDown(hub.reset);
         final host = EffectHost(
           platform,
-          attachUiFn: (_) => updates.stream,
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: true,
-          ),
-          detachUiFn: (_) {},
+          attachUiFn: hub.attach,
+          detachUiFn: hub.detach,
         );
         addTearDown(host.dispose);
 

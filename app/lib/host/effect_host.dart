@@ -11,6 +11,38 @@ import '../src/rust/api/remote.dart' as remote;
 import '../src/rust/api/session.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart' as ui;
+import '../src/rust/api/workspace_save.dart'
+    show SaveEventView_RecentSaveFailed;
+
+ui.GlobalNoticeView? eventToGlobalNotice(EventView event) => switch (event) {
+  EventView_Locked(:final reason) => ui.GlobalNoticeView.locked(reason: reason),
+  EventView_ClipboardCopied(:final source, :final field, :final clearAfterMs) =>
+    ui.GlobalNoticeView.clipboardCopied(
+      source: source,
+      field: field,
+      clearAfterMs: clearAfterMs,
+    ),
+  EventView_ClipboardCopyFailed() =>
+    const ui.GlobalNoticeView.clipboardCopyFailed(),
+  EventView_ClipboardCleared() => const ui.GlobalNoticeView.clipboardCleared(),
+  EventView_WebsiteOpenFailed() =>
+    const ui.GlobalNoticeView.websiteOpenFailed(),
+  EventView_AttachmentExported() =>
+    const ui.GlobalNoticeView.attachmentExported(),
+  EventView_AttachmentExportFailed(:final error) =>
+    ui.GlobalNoticeView.attachmentExportFailed(error: error),
+  EventView_RecentSaveFailed() ||
+  EventView_Save(
+    event: SaveEventView_RecentSaveFailed(),
+  ) => const ui.GlobalNoticeView.recentSaveFailed(),
+  EventView_ConnectionFailed(:final error) =>
+    ui.GlobalNoticeView.connectionFailed(error: error),
+  EventView_RemoteBrowseFailed(:final error) =>
+    ui.GlobalNoticeView.remoteBrowseFailed(error: error),
+  EventView_CloseSaveSettled(:final requestId) =>
+    ui.GlobalNoticeView.closeSaveSettled(requestId: requestId),
+  _ => null,
+};
 
 BigInt _now() => BigInt.from(DateTime.now().millisecondsSinceEpoch);
 
@@ -52,8 +84,7 @@ class EffectHost {
     bool observeSystemEvents = true,
     bool observeFileDrops = true,
     BigInt Function()? clock,
-    Stream<ui.UiUpdateView> Function(String windowId)? attachUiFn,
-    ui.UiBootstrapView Function(String windowId)? takeUiBootstrapFn,
+    Stream<ui.UiPushFrameView> Function(String windowId)? attachUiFn,
     void Function(String windowId)? detachUiFn,
     // ignore: prefer_initializing_formals
   }) : _clock = clock,
@@ -61,16 +92,10 @@ class EffectHost {
     final shouldAttach = attachUiFn != null || observeSystemEvents;
     if (shouldAttach) {
       final attach = attachUiFn ?? _defaultAttachUi;
-      final takeBootstrap = takeUiBootstrapFn ?? _defaultTakeUiBootstrap;
-      // Subscribe first so no updates are dropped between attach and bootstrap drain.
+      // Atomic attach emits UiPushFrameView.bootstrap as frame #0.
       _attached = true;
       _uiSub = attach(windowId)
-          .listen(_onUiUpdate, onError: _streamError('ui'));
-      final bootstrap = takeBootstrap(windowId);
-      _stateSeq = bootstrap.stateSeq;
-      _initialIntent = bootstrap.initialIntent;
-      _pendingNotices = List<EventView>.of(bootstrap.pendingNotices);
-      _isReattach = bootstrap.isReattach;
+          .listen(_onPushFrame, onError: _streamError('ui'));
     }
     if (observeSystemEvents && observeFileDrops) {
       _drops = _platform.fileDrops().listen((file) {
@@ -84,11 +109,8 @@ class EffectHost {
     }
   }
 
-  static Stream<ui.UiUpdateView> _defaultAttachUi(String windowId) =>
+  static Stream<ui.UiPushFrameView> _defaultAttachUi(String windowId) =>
       ui.attachUi(windowId: windowId);
-
-  static ui.UiBootstrapView _defaultTakeUiBootstrap(String windowId) =>
-      ui.takeUiBootstrap(windowId: windowId);
 
   static void _defaultDetachUi(String windowId) =>
       ui.detachUi(windowId: windowId);
@@ -101,49 +123,63 @@ class EffectHost {
   final BigInt Function()? _clock;
   final void Function(String windowId) _detachUiFn;
 
-  // Deliver events synchronously before the caller starts its next action.
+  // Deliver events and notices synchronously before the caller starts its next action.
   final _events = StreamController<EventView>.broadcast(sync: true);
+  final _notices = StreamController<ui.GlobalNoticeView>.broadcast(sync: true);
   final _accessChanges = StreamController<void>.broadcast();
   final _workspaceChanges = StreamController<void>.broadcast();
   final _settingsChanges = StreamController<void>.broadcast();
   final _autofillChanges = StreamController<void>.broadcast();
   final _diagnosticsChanges = StreamController<void>.broadcast();
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
+  final _reattachments = StreamController<void>.broadcast();
   final _accepted = <Future<List<EventView>>>{};
   final _disposers = <VoidCallback>[];
   final _seenSeqs = HashSet<BigInt>();
   final _seenSeqOrder = Queue<BigInt>();
 
-  StreamSubscription<ui.UiUpdateView>? _uiSub;
+  StreamSubscription<ui.UiPushFrameView>? _uiSub;
   StreamSubscription<DroppedFile>? _drops;
   _DropRegistration? _dropRegistration;
   bool _attached = false;
   bool _disposed = false;
   BigInt? _lastActivityMs;
   BigInt _stateSeq = BigInt.zero;
+  BigInt _seenAccess = BigInt.zero;
+  BigInt _seenWorkspace = BigInt.zero;
+  BigInt _seenSettings = BigInt.zero;
+  BigInt _seenAutofill = BigInt.zero;
+  BigInt _seenDiagnostics = BigInt.zero;
   ui.UiLaunchIntentView? _initialIntent;
-  List<EventView> _pendingNotices = const [];
+  bool _initialIntentConsumed = false;
+  List<ui.GlobalNoticeView> _pendingNotices = const [];
+  bool _pendingNoticesConsumed = false;
   bool _isReattach = false;
 
   Stream<EventView> get events => _events.stream;
+  Stream<ui.GlobalNoticeView> get notices => _notices.stream;
   Stream<void> get accessChanges => _accessChanges.stream;
   Stream<void> get workspaceChanges => _workspaceChanges.stream;
   Stream<void> get settingsChanges => _settingsChanges.stream;
   Stream<void> get autofillChanges => _autofillChanges.stream;
   Stream<void> get diagnosticsChanges => _diagnosticsChanges.stream;
   Stream<ui.UiLaunchIntentView> get intents => _intents.stream;
+  Stream<void> get reattachments => _reattachments.stream;
   BigInt get stateSeq => _stateSeq;
   ui.UiLaunchIntentView? get initialIntent => _initialIntent;
-  List<EventView> get pendingNotices => List.unmodifiable(_pendingNotices);
+  List<ui.GlobalNoticeView> get pendingNotices =>
+      List.unmodifiable(_pendingNotices);
   bool get isReattach => _isReattach;
 
   ui.UiLaunchIntentView? takeInitialIntent() {
+    _initialIntentConsumed = true;
     final intent = _initialIntent;
     _initialIntent = null;
     return intent;
   }
 
-  List<EventView> takePendingNotices() {
+  List<ui.GlobalNoticeView> takePendingNotices() {
+    _pendingNoticesConsumed = true;
     if (_pendingNotices.isEmpty) return const [];
     final notices = _pendingNotices;
     _pendingNotices = const [];
@@ -214,18 +250,74 @@ class EffectHost {
     }
   }
 
-  void _onUiUpdate(ui.UiUpdateView update) {
+  void _applyRevisions(ui.DomainRevisionsView incoming) {
     if (_disposed) return;
-    final hasPayload =
-        update.changed || update.domains.isNotEmpty || update.events.isNotEmpty;
-    if (hasPayload && _recordSeq(update.stateSeq)) {
-      for (final event in update.events) {
-        _events.add(event);
-      }
-      _dispatchDomains(update.changed, update.domains);
+    if (incoming.access > _seenAccess) {
+      _seenAccess = incoming.access;
+      _accessChanges.add(null);
     }
-    if (!_disposed && update.intent != null) {
-      _intents.add(update.intent!);
+    if (!_disposed && incoming.workspace > _seenWorkspace) {
+      _seenWorkspace = incoming.workspace;
+      _workspaceChanges.add(null);
+    }
+    if (!_disposed && incoming.settings > _seenSettings) {
+      _seenSettings = incoming.settings;
+      _settingsChanges.add(null);
+    }
+    if (!_disposed && incoming.autofill > _seenAutofill) {
+      _seenAutofill = incoming.autofill;
+      _autofillChanges.add(null);
+    }
+    if (!_disposed && incoming.diagnostics > _seenDiagnostics) {
+      _seenDiagnostics = incoming.diagnostics;
+      _diagnosticsChanges.add(null);
+    }
+  }
+
+  void _onPushFrame(ui.UiPushFrameView frame) {
+    if (_disposed) return;
+    switch (frame) {
+      case ui.UiPushFrameView_Bootstrap(
+        :final revisions,
+        :final initialIntent,
+        :final pendingNotices,
+        :final isReattach,
+      ):
+        _applyRevisions(revisions);
+        _isReattach = isReattach;
+        if (isReattach && !_disposed) {
+          _reattachments.add(null);
+        }
+        if (!_disposed && initialIntent != null) {
+          if (_initialIntentConsumed) {
+            _intents.add(initialIntent);
+          } else {
+            _initialIntent = initialIntent;
+          }
+        }
+        if (!_disposed && pendingNotices.isNotEmpty) {
+          if (_pendingNoticesConsumed) {
+            for (final notice in pendingNotices) {
+              if (_disposed) return;
+              _notices.add(notice);
+            }
+          } else {
+            _pendingNotices = [..._pendingNotices, ...pendingNotices];
+          }
+        }
+      case ui.UiPushFrameView_Delta(
+        :final revisions,
+        :final notices,
+        :final intent,
+      ):
+        _applyRevisions(revisions);
+        for (final notice in notices) {
+          if (_disposed) return;
+          _notices.add(notice);
+        }
+        if (!_disposed && intent != null) {
+          _intents.add(intent);
+        }
     }
   }
 
@@ -239,11 +331,26 @@ class EffectHost {
     FutureOr<ui.CommandResultView> response,
   ) async {
     final result = await response;
+    if (_disposed) return result.events;
+    if (_attached) {
+      // Push stream is the sole driver of *Changes and _notices when attached.
+      // Forward only non-global events on the legacy _events stream until PR-2.
+      for (final event in result.events) {
+        if (eventToGlobalNotice(event) == null) {
+          _events.add(event);
+        }
+      }
+      return result.events;
+    }
     final hasPayload =
         result.changed || result.domains.isNotEmpty || result.events.isNotEmpty;
-    if (!_disposed && hasPayload && _recordSeq(result.stateSeq)) {
+    if (hasPayload && _recordSeq(result.stateSeq)) {
       for (final event in result.events) {
         _events.add(event);
+        final notice = eventToGlobalNotice(event);
+        if (notice != null && !_disposed) {
+          _notices.add(notice);
+        }
       }
       _dispatchDomains(result.changed, result.domains);
     }
@@ -306,11 +413,13 @@ class EffectHost {
       _detachUiFn(windowId);
     }
     _events.close();
+    _notices.close();
     _accessChanges.close();
     _workspaceChanges.close();
     _settingsChanges.close();
     _autofillChanges.close();
     _diagnosticsChanges.close();
     _intents.close();
+    _reattachments.close();
   }
 }

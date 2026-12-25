@@ -484,10 +484,27 @@ mod tests {
             "zh-CN".into(),
         );
         let seen_for_sink = std::sync::Arc::clone(&seen_domains);
+        let prev_diag = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let prev_for_sink = std::sync::Arc::clone(&prev_diag);
         rt.attach_ui(
             "main".into(),
-            Box::new(move |update| {
-                seen_for_sink.lock().unwrap().push(update.domains);
+            Box::new(move |frame| {
+                let revs = match frame {
+                    crate::runtime::ui_hub::UiPushFrame::Bootstrap { revisions, .. } => {
+                        prev_for_sink
+                            .store(revisions.diagnostics, std::sync::atomic::Ordering::SeqCst);
+                        return true;
+                    }
+                    crate::runtime::ui_hub::UiPushFrame::Delta { revisions, .. } => revisions,
+                };
+                let prev =
+                    prev_for_sink.swap(revs.diagnostics, std::sync::atomic::Ordering::SeqCst);
+                if revs.diagnostics > prev {
+                    seen_for_sink
+                        .lock()
+                        .unwrap()
+                        .push(vec![UiDomain::Diagnostics]);
+                }
                 true
             }),
         );

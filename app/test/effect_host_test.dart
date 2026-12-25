@@ -9,6 +9,7 @@ import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 
 import 'support/access_fixture.dart';
+import 'support/ui_push_fixture.dart';
 
 class _DropPlatform extends PlatformChannel {
   final drops = StreamController<DroppedFile>.broadcast();
@@ -19,246 +20,251 @@ class _DropPlatform extends PlatformChannel {
   Future<void> close() => drops.close();
 }
 
+DomainRevisionsView _revs({
+  int access = 0,
+  int workspace = 0,
+  int settings = 0,
+  int autofill = 0,
+  int diagnostics = 0,
+}) => DomainRevisionsView(
+  access: BigInt.from(access),
+  workspace: BigInt.from(workspace),
+  settings: BigInt.from(settings),
+  autofill: BigInt.from(autofill),
+  diagnostics: BigInt.from(diagnostics),
+);
+
 void main() {
   final api = AccessFixture();
   RustLib.initMock(api: api);
 
   setUp(() {
     api.drops.clear();
+    api.activityTimes.clear();
   });
 
-  test(
-    'subscribes before taking bootstrap and exposes initial state',
-    () async {
-      final calls = <String>[];
-      final updates = StreamController<UiUpdateView>.broadcast();
-      final platform = _DropPlatform();
-      addTearDown(() async {
-        await updates.close();
-        await platform.close();
-      });
-
-      final host = EffectHost(
-        platform,
-        windowId: 'main',
-        attachUiFn: (id) {
-          calls.add('attach:$id');
-          return updates.stream;
-        },
-        takeUiBootstrapFn: (id) {
-          calls.add('bootstrap:$id');
-          return UiBootstrapView(
-            stateSeq: BigInt.from(4),
-            initialIntent: UiLaunchIntentView.openGenerator,
-            pendingNotices: const [
-              EventView.locked(reason: LockReasonView.idle),
-              EventView.clipboardCleared(),
-            ],
-            isReattach: true,
-          );
-        },
-        detachUiFn: (id) => calls.add('detach:$id'),
+  test('atomic attach delivers Bootstrap first and drains once', () async {
+    final hub = FakeUiPushHub()
+      ..setPending(
+        initialIntent: UiLaunchIntentView.openGenerator,
+        pendingNotices: const [
+          GlobalNoticeView.locked(reason: LockReasonView.idle),
+          GlobalNoticeView.clipboardCleared(),
+        ],
+        isReattach: true,
       );
-
-      expect(calls, ['attach:main', 'bootstrap:main']);
-      expect(host.stateSeq, BigInt.from(4));
-      expect(host.isReattach, isTrue);
-      expect(host.initialIntent, UiLaunchIntentView.openGenerator);
-      expect(host.pendingNotices, hasLength(2));
-      expect(host.takeInitialIntent(), UiLaunchIntentView.openGenerator);
-      expect(host.takeInitialIntent(), isNull);
-      expect(host.takePendingNotices(), hasLength(2));
-      expect(host.takePendingNotices(), isEmpty);
-
-      host.dispose();
-      expect(calls, ['attach:main', 'bootstrap:main', 'detach:main']);
-      host.dispose();
-      expect(calls.where((c) => c == 'detach:main'), hasLength(1));
-    },
-  );
-
-  test('forwards pushed UiUpdateView events, changes, and intents', () async {
-    final updates = StreamController<UiUpdateView>.broadcast();
     final platform = _DropPlatform();
     addTearDown(() async {
-      await updates.close();
+      hub.reset();
       await platform.close();
     });
 
     final host = EffectHost(
       platform,
-      attachUiFn: (_) => updates.stream,
-      takeUiBootstrapFn: (_) => UiBootstrapView(
-        stateSeq: BigInt.zero,
-        pendingNotices: const [],
-        isReattach: false,
-      ),
-      detachUiFn: (_) {},
-    );
-    addTearDown(host.dispose);
-
-    final events = <EventView>[];
-    final intents = <UiLaunchIntentView>[];
-    var changes = 0;
-    host.events.listen(events.add);
-    host.intents.listen(intents.add);
-    host.accessChanges.listen((_) => changes++);
-
-    updates.add(
-      UiUpdateView(
-        stateSeq: BigInt.from(10),
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [EventView.unlocked()],
-        intent: UiLaunchIntentView.openMain,
-      ),
+      windowId: 'main',
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
     );
     await Future<void>.delayed(Duration.zero);
 
-    expect(host.stateSeq, BigInt.from(10));
-    expect(events, const [EventView.unlocked()]);
-    expect(changes, 1);
-    expect(intents, const [UiLaunchIntentView.openMain]);
+    expect(hub.calls, ['attach:main']);
+    expect(host.isReattach, isTrue);
+    expect(host.initialIntent, UiLaunchIntentView.openGenerator);
+    expect(host.pendingNotices, hasLength(2));
+    expect(host.takeInitialIntent(), UiLaunchIntentView.openGenerator);
+    expect(host.takeInitialIntent(), isNull);
+    expect(host.takePendingNotices(), hasLength(2));
+    expect(host.takePendingNotices(), isEmpty);
+
+    host.dispose();
+    expect(hub.calls, ['attach:main', 'detach:main']);
+    host.dispose();
+    expect(hub.calls.where((c) => c == 'detach:main'), hasLength(1));
+  });
+
+  test('async Bootstrap after take calls delivers via notices, intents, and reattachments streams', () async {
+    final hub = FakeUiPushHub()
+      ..setPending(
+        initialIntent: UiLaunchIntentView.openSettings,
+        pendingNotices: const [GlobalNoticeView.clipboardCleared()],
+        isReattach: true,
+      );
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      hub.reset();
+      await platform.close();
+    });
+
+    final host = EffectHost(
+      platform,
+      attachUiFn: (id) => hub.attach(id, autoBootstrap: false),
+      detachUiFn: hub.detach,
+    );
+    addTearDown(host.dispose);
+
+    final notices = <GlobalNoticeView>[];
+    final intents = <UiLaunchIntentView>[];
+    var reattachments = 0;
+    host.notices.listen(notices.add);
+    host.intents.listen(intents.add);
+    host.reattachments.listen((_) => reattachments++);
+
+    expect(host.takeInitialIntent(), isNull);
+    expect(host.takePendingNotices(), isEmpty);
+
+    hub.flushBootstrap();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(host.isReattach, isTrue);
+    expect(reattachments, 1);
+    expect(intents, const [UiLaunchIntentView.openSettings]);
+    expect(notices, const [GlobalNoticeView.clipboardCleared()]);
   });
 
   test(
-    'deduplicates CommandResultView and UiUpdateView with same stateSeq',
+    'ignores out-of-order and duplicate DomainRevisions and isolates domains',
     () async {
-      final updates = StreamController<UiUpdateView>.broadcast();
+      final hub = FakeUiPushHub();
       final platform = _DropPlatform();
       addTearDown(() async {
-        await updates.close();
+        hub.reset();
         await platform.close();
       });
 
       final host = EffectHost(
         platform,
-        attachUiFn: (_) => updates.stream,
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
-        detachUiFn: (_) {},
+        attachUiFn: hub.attach,
+        detachUiFn: hub.detach,
       );
       addTearDown(host.dispose);
 
-      final events = <EventView>[];
-      var changes = 0;
-      host.events.listen(events.add);
-      host.accessChanges.listen((_) => changes++);
+      var accessCount = 0;
+      var workspaceCount = 0;
+      var settingsCount = 0;
+      var autofillCount = 0;
+      var diagnosticsCount = 0;
+      host.accessChanges.listen((_) => accessCount++);
+      host.workspaceChanges.listen((_) => workspaceCount++);
+      host.settingsChanges.listen((_) => settingsCount++);
+      host.autofillChanges.listen((_) => autofillCount++);
+      host.diagnosticsChanges.listen((_) => diagnosticsCount++);
 
-      // Command resolves first with seq 7, then push arrives with seq 7.
-      final returned = await host.run(
-        commandResult(
-          stateSeq: BigInt.from(7),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.clipboardCleared()],
-        ),
-      );
-      updates.add(
-        UiUpdateView(
-          stateSeq: BigInt.from(7),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.clipboardCleared()],
-        ),
-      );
+      hub.emitDelta(revisions: _revs(settings: 3));
+      hub.emitDelta(revisions: _revs(settings: 2));
+      hub.emitDelta(revisions: _revs(settings: 3));
+      hub.emitDelta(revisions: _revs(settings: 3, access: 1));
       await Future<void>.delayed(Duration.zero);
 
-      expect(returned, const [EventView.clipboardCleared()]);
-      expect(events, const [EventView.clipboardCleared()]);
-      expect(changes, 1);
-
-      // Push arrives first with seq 8, then command resolves with seq 8.
-      updates.add(
-        UiUpdateView(
-          stateSeq: BigInt.from(8),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.unlocked()],
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      final returned2 = await host.run(
-        commandResult(
-          stateSeq: BigInt.from(8),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.unlocked()],
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-
-      expect(returned2, const [EventView.unlocked()]);
-      expect(events, const [
-        EventView.clipboardCleared(),
-        EventView.unlocked(),
-      ]);
-      expect(changes, 2);
+      expect(settingsCount, 1);
+      expect(accessCount, 1);
+      expect(workspaceCount, 0);
+      expect(autofillCount, 0);
+      expect(diagnosticsCount, 0);
     },
   );
 
-  test('empty no-op CommandResultView never poisons stateSeq for subsequent UiUpdateView', () async {
-    final updates = StreamController<UiUpdateView>.broadcast();
+  test('when attached, push stream is sole driver of notices and domain changes while non-global events pass through', () async {
+    final hub = FakeUiPushHub();
     final platform = _DropPlatform();
     addTearDown(() async {
-      await updates.close();
+      hub.reset();
       await platform.close();
     });
 
     final host = EffectHost(
       platform,
-      attachUiFn: (_) => updates.stream,
-      takeUiBootstrapFn: (_) => UiBootstrapView(
-        stateSeq: BigInt.zero,
-        pendingNotices: const [],
-        isReattach: false,
-      ),
-      detachUiFn: (_) {},
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
     );
     addTearDown(host.dispose);
 
-    var settingsChanges = 0;
-    host.settingsChanges.listen((_) => settingsChanges++);
+    final notices = <GlobalNoticeView>[];
+    final events = <EventView>[];
+    var accessChanges = 0;
+    host.notices.listen(notices.add);
+    host.events.listen(events.add);
+    host.accessChanges.listen((_) => accessChanges++);
 
-    await host.run(
-      commandResult(
-        stateSeq: BigInt.from(11),
-        changed: false,
-        domains: const [],
-        events: const [],
-      ),
+    hub.emitDelta(
+      revisions: _revs(access: 1),
+      notices: const [GlobalNoticeView.locked(reason: LockReasonView.idle)],
     );
-    updates.add(
-      UiUpdateView(
-        stateSeq: BigInt.from(11),
+    final returned = await host.run(
+      commandResult(
+        stateSeq: BigInt.from(7),
         changed: true,
-        domains: const [UiDomainView.settings],
-        events: const [],
+        domains: const [UiDomainView.access],
+        events: const [
+          EventView.locked(reason: LockReasonView.idle),
+          EventView.created(),
+        ],
       ),
     );
     await Future<void>.delayed(Duration.zero);
 
-    expect(settingsChanges, 1);
-    expect(host.stateSeq, BigInt.from(11));
+    expect(returned, const [
+      EventView.locked(reason: LockReasonView.idle),
+      EventView.created(),
+    ]);
+    expect(notices, const [
+      GlobalNoticeView.locked(reason: LockReasonView.idle),
+    ]);
+    expect(events, const [EventView.created()]);
+    expect(accessChanges, 1);
   });
+
+  test(
+    'unattached legacy path deduplicates stateSeq and bridges global notices',
+    () async {
+      final platform = _DropPlatform();
+      addTearDown(platform.close);
+      final host = EffectHost(platform, observeSystemEvents: false);
+      addTearDown(host.dispose);
+
+      final events = <EventView>[];
+      final notices = <GlobalNoticeView>[];
+      var changes = 0;
+      host.events.listen(events.add);
+      host.notices.listen(notices.add);
+      host.accessChanges.listen((_) => changes++);
+
+      await host.run(
+        commandResult(
+          stateSeq: BigInt.from(7),
+          changed: true,
+          domains: const [UiDomainView.access],
+          events: const [EventView.clipboardCleared()],
+        ),
+      );
+      await host.run(
+        commandResult(
+          stateSeq: BigInt.from(7),
+          changed: true,
+          domains: const [UiDomainView.access],
+          events: const [EventView.clipboardCleared()],
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, const [EventView.clipboardCleared()]);
+      expect(notices, const [GlobalNoticeView.clipboardCleared()]);
+      expect(changes, 1);
+    },
+  );
 
   test(
     'routes file drops with active drop context and clears on release',
     () async {
       final platform = _DropPlatform();
-      addTearDown(platform.close);
+      final hub = FakeUiPushHub();
+      addTearDown(() async {
+        hub.reset();
+        await platform.close();
+      });
       final host = EffectHost(
         platform,
-        attachUiFn: (_) => const Stream.empty(),
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
-        detachUiFn: (_) {},
+        attachUiFn: hub.attach,
+        detachUiFn: hub.detach,
       );
       addTearDown(host.dispose);
 
@@ -310,6 +316,7 @@ void main() {
     now = BigInt.from(6000);
     await host.activity();
     await host.drain();
+    expect(api.activityTimes, [BigInt.from(5000), BigInt.from(6000)]);
     expect(events, 0);
   });
 
@@ -324,82 +331,48 @@ void main() {
     expect(detached, isFalse);
   });
 
-  test('isolates domain-scoped UiUpdateView notifications', () async {
-    final updates = StreamController<UiUpdateView>.broadcast();
+  test('survives attachUi stream errors and close cleanly', () async {
+    final controller = StreamController<UiPushFrameView>();
     final platform = _DropPlatform();
-    addTearDown(() async {
-      await updates.close();
-      await platform.close();
-    });
+    addTearDown(platform.close);
+    var detached = false;
 
     final host = EffectHost(
       platform,
-      attachUiFn: (_) => updates.stream,
-      takeUiBootstrapFn: (_) => UiBootstrapView(
-        stateSeq: BigInt.zero,
-        pendingNotices: const [],
-        isReattach: false,
-      ),
-      detachUiFn: (_) {},
+      attachUiFn: (_) => controller.stream,
+      detachUiFn: (_) => detached = true,
     );
-    addTearDown(host.dispose);
 
-    var accessCount = 0;
-    var workspaceCount = 0;
-    var settingsCount = 0;
-    var autofillCount = 0;
-    var diagnosticsCount = 0;
-    host.accessChanges.listen((_) => accessCount++);
-    host.workspaceChanges.listen((_) => workspaceCount++);
-    host.settingsChanges.listen((_) => settingsCount++);
-    host.autofillChanges.listen((_) => autofillCount++);
-    host.diagnosticsChanges.listen((_) => diagnosticsCount++);
+    final events = <EventView>[];
+    host.events.listen(events.add);
 
-    updates.add(
-      UiUpdateView(
-        stateSeq: BigInt.from(20),
-        changed: true,
-        domains: const [UiDomainView.settings],
-        events: const [],
-      ),
-    );
+    controller.addError(StateError('synthetic stream failure'));
+    await controller.close();
     await Future<void>.delayed(Duration.zero);
 
-    expect(settingsCount, 1);
-    expect(accessCount, 0);
-    expect(workspaceCount, 0);
-    expect(autofillCount, 0);
-    expect(diagnosticsCount, 0);
+    await host.run(commandResult(events: const [EventView.created()]));
+    expect(events, const [EventView.created()]);
+
+    host.dispose();
+    expect(detached, isTrue);
   });
 
-  test(
-    'asserts when changed=true omits explicit UiDomainView targets',
-    () async {
-      final platform = _DropPlatform();
-      addTearDown(platform.close);
-      final host = EffectHost(
-        platform,
-        attachUiFn: (_) => const Stream.empty(),
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
-        detachUiFn: (_) {},
-      );
-      addTearDown(host.dispose);
+  test('asserts when changed=true omits explicit UiDomainView targets on unattached legacy path', () async {
+    final platform = _DropPlatform();
+    addTearDown(platform.close);
+    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
 
-      await expectLater(
-        host.run(
-          CommandResultView(
-            stateSeq: BigInt.from(99),
-            changed: true,
-            domains: const [],
-            events: const [],
-          ),
+    await expectLater(
+      host.run(
+        CommandResultView(
+          stateSeq: BigInt.from(99),
+          changed: true,
+          domains: const [],
+          events: const [],
         ),
-        throwsA(isA<AssertionError>()),
-      );
-    },
-  );
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+  });
 }

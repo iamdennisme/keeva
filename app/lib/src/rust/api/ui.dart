@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
 import 'remote.dart';
 import 'session_views.dart';
@@ -15,19 +16,16 @@ import 'workspace_draft.dart';
 import 'workspace_save.dart';
 import 'workspace_structure.dart';
 import 'workspace_transfer.dart';
+part 'ui.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `dispatch_reply_wait`, `dispatch_reply`, `publish_domain`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
+/// Atomically emits `UiPushFrameView::Bootstrap` as frame #0.
 /// Idempotent across engine destroy/recreate cycles.
-Stream<UiUpdateView> attachUi({required String windowId}) =>
+Stream<UiPushFrameView> attachUi({required String windowId}) =>
     RustLib.instance.api.crateApiUiAttachUi(windowId: windowId);
-
-/// Synchronously consumes buffered notices, launch intent, and reattach flag for a window.
-/// Call immediately after `attach_ui` so no events are missed between detach and attach.
-UiBootstrapView takeUiBootstrap({required String windowId}) =>
-    RustLib.instance.api.crateApiUiTakeUiBootstrap(windowId: windowId);
 
 /// Detaches a Flutter engine UI sink synchronously during `windowWillClose`.
 void detachUi({required String windowId}) =>
@@ -61,72 +59,95 @@ class CommandResultView {
           events == other.events;
 }
 
-class UiBootstrapView {
-  final BigInt stateSeq;
-  final UiLaunchIntentView? initialIntent;
-  final List<EventView> pendingNotices;
-  final bool isReattach;
+class DomainRevisionsView {
+  final BigInt access;
+  final BigInt workspace;
+  final BigInt settings;
+  final BigInt autofill;
+  final BigInt diagnostics;
 
-  const UiBootstrapView({
-    required this.stateSeq,
-    this.initialIntent,
-    required this.pendingNotices,
-    required this.isReattach,
+  const DomainRevisionsView({
+    required this.access,
+    required this.workspace,
+    required this.settings,
+    required this.autofill,
+    required this.diagnostics,
   });
+
+  static Future<DomainRevisionsView> default_() =>
+      RustLib.instance.api.crateApiUiDomainRevisionsViewDefault();
 
   @override
   int get hashCode =>
-      stateSeq.hashCode ^
-      initialIntent.hashCode ^
-      pendingNotices.hashCode ^
-      isReattach.hashCode;
+      access.hashCode ^
+      workspace.hashCode ^
+      settings.hashCode ^
+      autofill.hashCode ^
+      diagnostics.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is UiBootstrapView &&
+      other is DomainRevisionsView &&
           runtimeType == other.runtimeType &&
-          stateSeq == other.stateSeq &&
-          initialIntent == other.initialIntent &&
-          pendingNotices == other.pendingNotices &&
-          isReattach == other.isReattach;
+          access == other.access &&
+          workspace == other.workspace &&
+          settings == other.settings &&
+          autofill == other.autofill &&
+          diagnostics == other.diagnostics;
+}
+
+@freezed
+sealed class GlobalNoticeView with _$GlobalNoticeView {
+  const GlobalNoticeView._();
+
+  const factory GlobalNoticeView.locked({required LockReasonView reason}) =
+      GlobalNoticeView_Locked;
+  const factory GlobalNoticeView.clipboardCopied({
+    required ClipboardSourceView source,
+    required ClipboardFieldView field,
+    required BigInt clearAfterMs,
+  }) = GlobalNoticeView_ClipboardCopied;
+  const factory GlobalNoticeView.clipboardCopyFailed() =
+      GlobalNoticeView_ClipboardCopyFailed;
+  const factory GlobalNoticeView.clipboardCleared() =
+      GlobalNoticeView_ClipboardCleared;
+  const factory GlobalNoticeView.websiteOpenFailed() =
+      GlobalNoticeView_WebsiteOpenFailed;
+  const factory GlobalNoticeView.attachmentExported() =
+      GlobalNoticeView_AttachmentExported;
+  const factory GlobalNoticeView.attachmentExportFailed({
+    required FileErrorView error,
+  }) = GlobalNoticeView_AttachmentExportFailed;
+  const factory GlobalNoticeView.recentSaveFailed() =
+      GlobalNoticeView_RecentSaveFailed;
+  const factory GlobalNoticeView.connectionFailed({
+    required RemoteErrorView error,
+  }) = GlobalNoticeView_ConnectionFailed;
+  const factory GlobalNoticeView.remoteBrowseFailed({
+    required RemoteErrorView error,
+  }) = GlobalNoticeView_RemoteBrowseFailed;
+  const factory GlobalNoticeView.closeSaveSettled({required String requestId}) =
+      GlobalNoticeView_CloseSaveSettled;
 }
 
 enum UiDomainView { access, workspace, settings, autofill, diagnostics }
 
 enum UiLaunchIntentView { openMain, openGenerator, openSettings }
 
-class UiUpdateView {
-  final BigInt stateSeq;
-  final bool changed;
-  final List<UiDomainView> domains;
-  final List<EventView> events;
-  final UiLaunchIntentView? intent;
+@freezed
+sealed class UiPushFrameView with _$UiPushFrameView {
+  const UiPushFrameView._();
 
-  const UiUpdateView({
-    required this.stateSeq,
-    required this.changed,
-    required this.domains,
-    required this.events,
-    this.intent,
-  });
-
-  @override
-  int get hashCode =>
-      stateSeq.hashCode ^
-      changed.hashCode ^
-      domains.hashCode ^
-      events.hashCode ^
-      intent.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is UiUpdateView &&
-          runtimeType == other.runtimeType &&
-          stateSeq == other.stateSeq &&
-          changed == other.changed &&
-          domains == other.domains &&
-          events == other.events &&
-          intent == other.intent;
+  const factory UiPushFrameView.bootstrap({
+    required DomainRevisionsView revisions,
+    UiLaunchIntentView? initialIntent,
+    required List<GlobalNoticeView> pendingNotices,
+    required bool isReattach,
+  }) = UiPushFrameView_Bootstrap;
+  const factory UiPushFrameView.delta({
+    required DomainRevisionsView revisions,
+    required List<GlobalNoticeView> notices,
+    UiLaunchIntentView? intent,
+  }) = UiPushFrameView_Delta;
 }

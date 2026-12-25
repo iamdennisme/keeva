@@ -36,6 +36,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/ui_push_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 
@@ -187,19 +188,14 @@ void main() {
   testWidgets('re-lock sets skipSplashHold true on UnlockPage', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final updates = StreamController<UiUpdateView>.broadcast();
-    addTearDown(updates.close);
+    final hub = FakeUiPushHub();
+    addTearDown(hub.reset);
     api.phase = AccessPhase.locked;
     final host = EffectHost(
       const _NoopPlatform(),
       observeSystemEvents: false,
-      attachUiFn: (_) => updates.stream,
-      takeUiBootstrapFn: (_) => UiBootstrapView(
-        stateSeq: BigInt.zero,
-        pendingNotices: const [],
-        isReattach: false,
-      ),
-      detachUiFn: (_) {},
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
     );
     addTearDown(host.dispose);
 
@@ -216,26 +212,12 @@ void main() {
 
     // Unlock then re-lock.
     api.phase = AccessPhase.unlocked;
-    updates.add(
-      UiUpdateView(
-        stateSeq: BigInt.from(1),
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    hub.bump(access: true);
     await t.pump();
     expect(find.byType(UnlockPage), findsNothing);
 
     api.phase = AccessPhase.locked;
-    updates.add(
-      UiUpdateView(
-        stateSeq: BigInt.from(2),
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    hub.bump(access: true);
     await t.pump();
     expect(
       t.widget<UnlockPage>(find.byType(UnlockPage)).skipSplashHold,
@@ -623,18 +605,13 @@ void main() {
   testWidgets(
     'P6: Android AppShell instantiates 0 browser presenters and skips autofillView()',
     (t) async {
-      final updates = StreamController<UiUpdateView>.broadcast();
-      addTearDown(updates.close);
+      final hub = FakeUiPushHub();
+      addTearDown(hub.reset);
       final host = EffectHost(
         const _NoopPlatform(),
         observeSystemEvents: false,
-        attachUiFn: (_) => updates.stream,
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
-        detachUiFn: (_) {},
+        attachUiFn: hub.attach,
+        detachUiFn: hub.detach,
       );
       addTearDown(host.dispose);
 
@@ -654,14 +631,7 @@ void main() {
       expect(shellKey.currentState!.hasBrowserPresenters, isFalse);
       expect(api.autofillViewCalls, 0);
 
-      updates.add(
-        UiUpdateView(
-          stateSeq: BigInt.from(1),
-          changed: true,
-          domains: const [UiDomainView.autofill],
-          events: const [],
-        ),
-      );
+      hub.bump(autofill: true);
       await t.pumpAndSettle();
       expect(api.autofillViewCalls, 0);
     },

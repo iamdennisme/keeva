@@ -40,7 +40,11 @@ Future<({EffectHost host, GlobalKey boundary})> mountRemoteShell(
   api.startup = api.recent.firstOrNull?.id;
   if (unlocked) api.phase = AccessPhase.unlocked;
   const platform = RemoteTestPlatform();
-  final host = EffectHost(platform, clock: () => BigInt.from(424242));
+  final host = EffectHost(
+    platform,
+    observeSystemEvents: false,
+    clock: () => BigInt.from(424242),
+  );
   addTearDown(host.dispose);
   final boundary = GlobalKey();
   await tester.pumpWidget(

@@ -9,6 +9,7 @@ import 'package:keeva/host/window_presentation.dart';
 import 'package:keeva/main.dart' show KeevaApp, bindMainWindow;
 import 'package:keeva/platform/android_fill_bridge.dart';
 import 'package:keeva/platform/platform_channel.dart';
+import 'package:keeva/src/rust/api/access.dart' show WindowVisibilityView;
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
@@ -20,6 +21,7 @@ import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/ui_push_fixture.dart';
 
 class _WaveE0Fixture extends AccessFixture {
   final closeRequests = <(String, CloseScopeView, bool?)>[];
@@ -362,15 +364,15 @@ void main() {
       (t) async {
         final platform = _FakePlatform();
         var detached = false;
+        final hub = FakeUiPushHub();
+        addTearDown(hub.reset);
         final host = EffectHost(
           platform,
-          attachUiFn: (_) => const Stream.empty(),
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
-          detachUiFn: (_) => detached = true,
+          attachUiFn: hub.attach,
+          detachUiFn: (id) {
+            detached = true;
+            hub.detach(id);
+          },
           observeFileDrops: false,
         );
         await t.pumpWidget(bindMainWindow(host, platform));
@@ -461,18 +463,17 @@ void main() {
         messenger.setMockMethodCallHandler(uiChannel, (_) async => null);
 
         final platform = _FakePlatform();
-        final updates = StreamController<UiUpdateView>.broadcast();
-        addTearDown(updates.close);
+        final hub = FakeUiPushHub()
+          ..setPending(
+            initialIntent: UiLaunchIntentView.openGenerator,
+            pendingNotices: const [GlobalNoticeView.clipboardCleared()],
+            isReattach: true,
+          );
+        addTearDown(hub.reset);
         final host = EffectHost(
           platform,
-          attachUiFn: (_) => updates.stream,
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.from(3),
-            initialIntent: UiLaunchIntentView.openGenerator,
-            pendingNotices: const [EventView.clipboardCleared()],
-            isReattach: true,
-          ),
-          detachUiFn: (_) {},
+          attachUiFn: hub.attach,
+          detachUiFn: hub.detach,
           observeFileDrops: false,
         );
         addTearDown(host.dispose);
@@ -485,6 +486,65 @@ void main() {
         expect(host.takeInitialIntent(), isNull);
         expect(host.takePendingNotices(), isEmpty);
         expect(find.text('生成密码'), findsOneWidget);
+        expect(find.text('剪贴板已清除'), findsOneWidget);
+        expect(api.visibilityReports.map((e) => e.$1).toList(), const [
+          WindowVisibilityView.foreground,
+        ]);
+      },
+    );
+
+    testWidgets(
+      'async Bootstrap arriving after AppShell.initState delivers toast, intent, and foreground visibility once',
+      (t) async {
+        api.visibilityReports.clear();
+        t.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1280, 800);
+        addTearDown(t.view.reset);
+        messenger.setMockStreamHandler(
+          const EventChannel('keeva/ui/events'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
+        messenger.setMockMethodCallHandler(uiChannel, (_) async => null);
+
+        final platform = _FakePlatform();
+        final hub = FakeUiPushHub()
+          ..setPending(
+            initialIntent: UiLaunchIntentView.openGenerator,
+            pendingNotices: const [GlobalNoticeView.clipboardCleared()],
+            isReattach: true,
+          );
+        addTearDown(hub.reset);
+        final host = EffectHost(
+          platform,
+          attachUiFn: (id) => hub.attach(id, autoBootstrap: false),
+          detachUiFn: hub.detach,
+          observeFileDrops: false,
+        );
+        addTearDown(host.dispose);
+
+        var noticeCount = 0;
+        final sub = host.notices.listen((n) {
+          if (n is GlobalNoticeView_ClipboardCleared) noticeCount++;
+        });
+        addTearDown(sub.cancel);
+
+        await t.pumpWidget(KeevaApp(host: host, platform: platform));
+        await t.pump();
+        expect(host.isReattach, isFalse);
+
+        // Deliver Bootstrap AFTER AppShell.initState() has already consumed initial empty state.
+        hub.flushBootstrap();
+        await t.pump();
+        await t.pump();
+
+        expect(host.isReattach, isTrue);
+        expect(noticeCount, 1);
+        expect(find.text('生成密码'), findsOneWidget);
+        expect(find.text('剪贴板已清除'), findsOneWidget);
+        expect(api.visibilityReports.map((e) => e.$1).toList(), const [
+          WindowVisibilityView.foreground,
+        ]);
       },
     );
   });

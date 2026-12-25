@@ -15,6 +15,7 @@ import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 
 import 'support/access_fixture.dart';
+import 'support/ui_push_fixture.dart';
 
 class _SettingsFixture extends AccessFixture {
   late MenuContextView menuContext;
@@ -115,18 +116,13 @@ void main() {
         null,
       );
     });
-    final uiUpdates = StreamController<UiUpdateView>.broadcast();
-    addTearDown(uiUpdates.close);
+    final hub = FakeUiPushHub()..setPending(initialIntent: initialIntent);
+    addTearDown(hub.reset);
     final host = EffectHost(
       platform,
       observeSystemEvents: false,
-      attachUiFn: (_) => uiUpdates.stream,
-      takeUiBootstrapFn: (_) => UiBootstrapView(
-        stateSeq: BigInt.zero,
-        initialIntent: initialIntent,
-        pendingNotices: const [],
-        isReattach: false,
-      ),
+      attachUiFn: hub.attach,
+      detachUiFn: hub.detach,
     );
     addTearDown(host.dispose);
     await t.pumpWidget(bindMainWindow(host, platform));

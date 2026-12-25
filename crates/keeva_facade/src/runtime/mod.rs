@@ -26,10 +26,11 @@ use keeva_platform::{
 
 use crate::api::session_conversions::map_reply_event;
 use crate::api::session_views::EventView;
+use crate::api::ui::GlobalNoticeView;
 use crate::http::transport;
 use crate::local_ipc::{LocalIpcServer, MAX_PENDING_EVENTS};
 use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
-use ui_hub::{MAIN_WINDOW_ID, UiBootstrap, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
+use ui_hub::{MAIN_WINDOW_ID, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
 
 pub(crate) struct CommandResult {
@@ -75,6 +76,7 @@ fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
                 push_domain(out, UiDomain::Autofill);
             }
         }
+        Event::Save(keeva_core::save::Event::RecentSaveFailed) => {}
         Event::ImportChanged
         | Event::ImportFailed(_)
         | Event::VaultExported(_)
@@ -94,13 +96,80 @@ fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
     }
 }
 
-fn map_events(events: Vec<Event>, changed: bool) -> (bool, bool, Vec<UiDomain>, Vec<EventView>) {
+fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
+    Some(match event {
+        Event::Locked(reason) => GlobalNoticeView::Locked {
+            reason: (*reason).into(),
+        },
+        Event::ClipboardCopied(info) => GlobalNoticeView::ClipboardCopied {
+            source: info.source.into(),
+            field: match &info.field {
+                keeva_core::ClipboardField::Username => {
+                    crate::api::session_views::ClipboardFieldView::Username
+                }
+                keeva_core::ClipboardField::Password => {
+                    crate::api::session_views::ClipboardFieldView::Password
+                }
+                keeva_core::ClipboardField::Url => {
+                    crate::api::session_views::ClipboardFieldView::Url
+                }
+                keeva_core::ClipboardField::Notes => {
+                    crate::api::session_views::ClipboardFieldView::Notes
+                }
+                keeva_core::ClipboardField::Totp => {
+                    crate::api::session_views::ClipboardFieldView::Totp
+                }
+                keeva_core::ClipboardField::GeneratedPassword => {
+                    crate::api::session_views::ClipboardFieldView::GeneratedPassword
+                }
+                keeva_core::ClipboardField::Custom(name) => {
+                    crate::api::session_views::ClipboardFieldView::Custom(name.clone())
+                }
+            },
+            clear_after_ms: info.clear_after_ms,
+        },
+        Event::ClipboardCopyFailed => GlobalNoticeView::ClipboardCopyFailed,
+        Event::ClipboardCleared => GlobalNoticeView::ClipboardCleared,
+        Event::WebsiteOpenFailed => GlobalNoticeView::WebsiteOpenFailed,
+        Event::AttachmentExported => GlobalNoticeView::AttachmentExported,
+        Event::AttachmentExportFailed(error) => GlobalNoticeView::AttachmentExportFailed {
+            error: (*error).into(),
+        },
+        Event::RecentSaveFailed | Event::Save(keeva_core::save::Event::RecentSaveFailed) => {
+            GlobalNoticeView::RecentSaveFailed
+        }
+        Event::ConnectionFailed(error) => GlobalNoticeView::ConnectionFailed {
+            error: (*error).into(),
+        },
+        Event::RemoteBrowseFailed(error) => GlobalNoticeView::RemoteBrowseFailed {
+            error: (*error).into(),
+        },
+        Event::CloseSaveSettled { request_id } => GlobalNoticeView::CloseSaveSettled {
+            request_id: request_id.clone(),
+        },
+        _ => return None,
+    })
+}
+
+fn map_events(
+    events: Vec<Event>,
+) -> (
+    bool,
+    bool,
+    Vec<UiDomain>,
+    Vec<GlobalNoticeView>,
+    Vec<EventView>,
+) {
     let mut has_lock = false;
     let mut has_unlock = false;
     let mut domains = Vec::new();
+    let mut notices = Vec::new();
     let mut mapped = Vec::with_capacity(events.len());
     for event in events {
         event_domains(&event, &mut domains);
+        if let Some(notice) = map_global_notice(&event) {
+            notices.push(notice);
+        }
         if matches!(event, Event::Locked(_)) {
             has_lock = true;
         } else if matches!(event, Event::Unlocked) {
@@ -110,10 +179,7 @@ fn map_events(events: Vec<Event>, changed: bool) -> (bool, bool, Vec<UiDomain>, 
             mapped.push(view);
         }
     }
-    if changed && domains.is_empty() {
-        domains.extend_from_slice(&UiDomain::ALL);
-    }
-    (has_lock, has_unlock, domains, mapped)
+    (has_lock, has_unlock, domains, notices, mapped)
 }
 
 enum WorkItem {
@@ -641,10 +707,6 @@ impl HostRuntime {
         self.ui_hub.attach(window_id, sink);
     }
 
-    pub(crate) fn take_ui_bootstrap(&self, window_id: &str) -> UiBootstrap {
-        self.ui_hub.take_bootstrap(window_id)
-    }
-
     pub(crate) fn detach_ui(&self, window_id: &str) {
         self.ui_hub.detach(window_id);
         if window_id == MAIN_WINDOW_ID && !self.stopped.load(Ordering::Acquire) {
@@ -794,11 +856,9 @@ impl HostRuntime {
 
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
         let changed = reply.changed();
-        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
+        let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
         let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
-        let state_seq = self
-            .ui_hub
-            .publish_with_domains(changed, domains.clone(), events.clone());
+        let state_seq = self.ui_hub.publish_domains_and_notices(&domains, notices);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
         if has_work {
             if reply.http_tasks.is_empty()
@@ -853,11 +913,11 @@ impl HostRuntime {
         reply: Reply,
     ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64) {
         let mut any_changed = reply.changed();
-        let (has_lock, has_unlock, mut all_domains, mut all_events) =
-            map_events(reply.events, any_changed);
-        let mut last_seq =
-            self.ui_hub
-                .publish_with_domains(any_changed, all_domains.clone(), all_events.clone());
+        let (has_lock, has_unlock, mut all_domains, notices, mut all_events) =
+            map_events(reply.events);
+        let mut last_seq = self
+            .ui_hub
+            .publish_domains_and_notices(&all_domains, notices);
         let mut should_refresh_status = any_changed || has_lock || has_unlock;
 
         let (more_changed, more_domains, more_events, more_seq, more_lock_or_unlock) =
@@ -1004,22 +1064,20 @@ impl HostRuntime {
         if changed {
             *any_changed = true;
         }
-        let (has_lock, has_unlock, domains, events) = map_events(reply.events, changed);
+        let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
         }
         for d in &domains {
             push_domain(all_domains, *d);
         }
-        if changed || !domains.is_empty() || !events.is_empty() {
-            let seq = self
-                .ui_hub
-                .publish_with_domains(changed, domains, events.clone());
+        if !domains.is_empty() || !notices.is_empty() {
+            let seq = self.ui_hub.publish_domains_and_notices(&domains, notices);
             if seq > *last_seq {
                 *last_seq = seq;
             }
-            all_events.extend(events);
         }
+        all_events.extend(events);
         for effect in reply.effects {
             queue.push_back(WorkItem::Effect(effect));
         }
@@ -1530,9 +1588,21 @@ mod tests {
         }
         assert_eq!(host.state.lock().unwrap().activated, 1);
 
-        rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
-        let b = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
-        assert_eq!(b.initial_intent, Some(UiLaunchIntent::OpenGenerator));
+        let frames1 = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let frames1_sink = Arc::clone(&frames1);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                frames1_sink.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames1.lock().unwrap().first().expect("bootstrap 1") {
+            ui_hub::UiPushFrame::Bootstrap { initial_intent, .. } => {
+                assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenGenerator));
+            }
+            ui_hub::UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
         let status_before_detach = host.state.lock().unwrap().status_items.len();
         rt.detach_ui(MAIN_WINDOW_ID);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -1567,17 +1637,33 @@ mod tests {
             events: vec![Event::Locked(LockReason::ScreenLocked)],
         });
 
-        rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
-        let b2 = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
-        assert!(b2.is_reattach);
-        assert_eq!(b2.initial_intent, Some(UiLaunchIntent::OpenSettings));
-        assert_eq!(b2.pending_notices.len(), 1);
-        assert!(matches!(
-            b2.pending_notices[0],
-            EventView::Locked {
-                reason: crate::api::session_views::LockReasonView::ScreenLocked
+        let frames2 = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let frames2_sink = Arc::clone(&frames2);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                frames2_sink.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames2.lock().unwrap().first().expect("bootstrap 2") {
+            ui_hub::UiPushFrame::Bootstrap {
+                is_reattach,
+                initial_intent,
+                pending_notices,
+                ..
+            } => {
+                assert!(*is_reattach);
+                assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenSettings));
+                assert_eq!(
+                    pending_notices,
+                    &vec![GlobalNoticeView::Locked {
+                        reason: crate::api::session_views::LockReasonView::ScreenLocked,
+                    }]
+                );
             }
-        ));
+            ui_hub::UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
 
         rt.shutdown();
         assert!(
@@ -2354,7 +2440,6 @@ mod tests {
         assert!(core.access_view().auto_quick_unlock_ready);
 
         rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
-        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         rt.detach_ui(MAIN_WINDOW_ID);
         assert!(!core.access_view().auto_quick_unlock_ready);
 
@@ -2578,16 +2663,17 @@ mod tests {
         rt.submit_and_wait(core.set_quick_unlock(&vault_id, true, 4));
         rt.submit_and_wait(core.lock());
 
-        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen = Arc::new(Mutex::new(Vec::<ui_hub::DomainRevisions>::new()));
         let seen_clone = seen.clone();
         rt.attach_ui(
             MAIN_WINDOW_ID.into(),
-            Box::new(move |update| {
-                seen_clone.lock().unwrap().push(update.domains);
+            Box::new(move |frame| {
+                if let ui_hub::UiPushFrame::Delta { revisions, .. } = frame {
+                    seen_clone.lock().unwrap().push(revisions);
+                }
                 true
             }),
         );
-        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
         seen.lock().unwrap().clear();
 
         let wait_for = |pred: &dyn Fn() -> bool| {
@@ -2606,30 +2692,22 @@ mod tests {
         };
 
         // Clamshell lost -> Access push, biometric None, QuickUnlock present but disabled.
+        let base_access = seen.lock().unwrap().last().map(|r| r.access).unwrap_or(0);
         host.available.store(false, Ordering::SeqCst);
         rt.report_system_event(SystemEvent::BiometricEnvironmentChanged);
         wait_for(&|| core.access_view().biometric.is_none());
         assert_eq!(quick_enabled(), Some(false));
         assert!(!core.access_view().auto_quick_unlock_ready);
-        wait_for(&|| {
-            seen.lock()
-                .unwrap()
-                .iter()
-                .any(|d| d.contains(&UiDomain::Access))
-        });
+        wait_for(&|| seen.lock().unwrap().iter().any(|r| r.access > base_access));
 
         // Recover via AppActivated -> Access push, biometric TouchId, QuickUnlock enabled.
+        let prev_access = seen.lock().unwrap().last().map(|r| r.access).unwrap_or(0);
         seen.lock().unwrap().clear();
         host.available.store(true, Ordering::SeqCst);
         rt.report_system_event(SystemEvent::AppActivated);
         wait_for(&|| core.access_view().biometric == Some(BiometricMethod::TouchId));
         assert_eq!(quick_enabled(), Some(true));
-        wait_for(&|| {
-            seen.lock()
-                .unwrap()
-                .iter()
-                .any(|d| d.contains(&UiDomain::Access))
-        });
+        wait_for(&|| seen.lock().unwrap().iter().any(|r| r.access > prev_access));
 
         // Lose again, recover via DidWake -> QuickUnlock enabled.
         host.available.store(false, Ordering::SeqCst);
@@ -2840,16 +2918,25 @@ mod tests {
             3,
         ));
 
-        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen = Arc::new(Mutex::new(Vec::<ui_hub::DomainRevisions>::new()));
         let seen_clone = seen.clone();
+        let initial_revs = Arc::new(Mutex::new(ui_hub::DomainRevisions::default()));
+        let initial_clone = initial_revs.clone();
         rt.attach_ui(
             MAIN_WINDOW_ID.into(),
-            Box::new(move |update| {
-                seen_clone.lock().unwrap().push(update.domains);
+            Box::new(move |frame| {
+                match frame {
+                    ui_hub::UiPushFrame::Bootstrap { revisions, .. } => {
+                        *initial_clone.lock().unwrap() = revisions;
+                    }
+                    ui_hub::UiPushFrame::Delta { revisions, .. } => {
+                        seen_clone.lock().unwrap().push(revisions);
+                    }
+                }
                 true
             }),
         );
-        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
+        let base = *initial_revs.lock().unwrap();
         seen.lock().unwrap().clear();
 
         // Appearance mutation triggers autofill appearance sync and emits only Settings.
@@ -2869,7 +2956,16 @@ mod tests {
         let updates = seen.lock().unwrap().clone();
         assert_eq!(
             updates,
-            vec![vec![UiDomain::Settings], vec![UiDomain::Settings]]
+            vec![
+                ui_hub::DomainRevisions {
+                    settings: base.settings + 1,
+                    ..base
+                },
+                ui_hub::DomainRevisions {
+                    settings: base.settings + 2,
+                    ..base
+                },
+            ]
         );
     }
 
@@ -2883,6 +2979,143 @@ mod tests {
         assert!(seq > 0);
         assert_eq!(rt.submit_sync(Reply::default()).state_seq, 0);
         assert_eq!(rt.submit_and_wait(Reply::default()).state_seq, 0);
+    }
+
+    #[test]
+    fn detach_reattach_buffers_both_recent_save_failed_variants_and_intent() {
+        let core = Arc::new(Core::new());
+        let host = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(core, host.clone(), host, "zh-CN".into());
+
+        rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
+        rt.detach_ui(MAIN_WINDOW_ID);
+
+        rt.submit_and_wait(Reply {
+            effects: Vec::new(),
+            http_tasks: Vec::new(),
+            events: vec![
+                Event::Locked(LockReason::Idle),
+                Event::ClipboardCleared,
+                Event::RecentSaveFailed,
+                Event::Save(keeva_core::save::Event::RecentSaveFailed),
+                Event::ConnectionFailed(keeva_core::RemoteError::NetworkUnavailable),
+            ],
+        });
+        rt.ui_hub.set_launch_intent(UiLaunchIntent::OpenGenerator);
+
+        let frames = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let rec = Arc::clone(&frames);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                rec.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames.lock().unwrap().first().expect("reattach bootstrap") {
+            ui_hub::UiPushFrame::Bootstrap {
+                revisions,
+                initial_intent,
+                pending_notices,
+                is_reattach,
+            } => {
+                assert!(*is_reattach);
+                assert_eq!(*initial_intent, Some(UiLaunchIntent::OpenGenerator));
+                assert_eq!(revisions.access, 1);
+                assert_eq!(revisions.workspace, 1);
+                assert_eq!(revisions.autofill, 1);
+                assert_eq!(
+                    pending_notices,
+                    &vec![
+                        GlobalNoticeView::Locked {
+                            reason: crate::api::session_views::LockReasonView::Idle,
+                        },
+                        GlobalNoticeView::ClipboardCleared,
+                        GlobalNoticeView::RecentSaveFailed,
+                        GlobalNoticeView::RecentSaveFailed,
+                        GlobalNoticeView::ConnectionFailed {
+                            error: crate::api::remote::RemoteErrorView::NetworkUnavailable,
+                        },
+                    ]
+                );
+            }
+            ui_hub::UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
+
+        // Verify Event::Save(RecentSaveFailed) alone does not bump workspace or any domain.
+        let mut save_recent_domains = Vec::new();
+        event_domains(
+            &Event::Save(keeva_core::save::Event::RecentSaveFailed),
+            &mut save_recent_domains,
+        );
+        assert!(save_recent_domains.is_empty());
+
+        // Second reattach has empty pending_notices and None intent.
+        rt.detach_ui(MAIN_WINDOW_ID);
+        let frames2 = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let rec2 = Arc::clone(&frames2);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                rec2.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        match frames2.lock().unwrap().first().expect("second bootstrap") {
+            ui_hub::UiPushFrame::Bootstrap {
+                initial_intent,
+                pending_notices,
+                is_reattach,
+                ..
+            } => {
+                assert!(*is_reattach);
+                assert!(initial_intent.is_none());
+                assert!(pending_notices.is_empty());
+            }
+            ui_hub::UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
+        }
+    }
+
+    #[test]
+    fn multistep_command_emits_each_global_notice_once_and_clipboard_bumps_zero_domains() {
+        let core = Arc::new(Core::new());
+        let host = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(Arc::clone(&core), host.clone(), host, "zh-CN".into());
+
+        let frames = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let rec = Arc::clone(&frames);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                rec.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        frames.lock().unwrap().clear();
+
+        let mut reply = core.copy_dropbox_redirect_uri();
+        reply.events.push(Event::AttachmentExported);
+        rt.drive_reply_sync(reply);
+
+        let recorded = frames.lock().unwrap().clone();
+        let mut all_notices = Vec::new();
+        for frame in &recorded {
+            match frame {
+                ui_hub::UiPushFrame::Delta {
+                    revisions, notices, ..
+                } => {
+                    assert_eq!(*revisions, ui_hub::DomainRevisions::default());
+                    all_notices.extend(notices.iter().cloned());
+                }
+                ui_hub::UiPushFrame::Bootstrap { .. } => panic!("unexpected bootstrap"),
+            }
+        }
+        assert_eq!(all_notices.len(), 2);
+        assert_eq!(all_notices[0], GlobalNoticeView::AttachmentExported);
+        assert!(matches!(
+            all_notices[1],
+            GlobalNoticeView::ClipboardCopied { .. }
+        ));
     }
 
     #[test]

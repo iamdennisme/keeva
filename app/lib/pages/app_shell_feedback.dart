@@ -4,8 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/workspace_save.dart'
-    show SaveEventView_RecentSaveFailed;
+import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -62,15 +61,15 @@ List<Widget> buildShellGeneratorOverlay({
   ),
 ];
 
-void showShellEventToast(
+void showShellNoticeToast(
   BuildContext context,
-  EventView event, {
+  GlobalNoticeView notice, {
   required bool remoteTaskOpen,
   required bool showCopyToast,
   bool showingRecovery = false,
 }) {
-  switch (event) {
-    case EventView_ClipboardCopied(
+  switch (notice) {
+    case GlobalNoticeView_ClipboardCopied(
       :final source,
       :final field,
       :final clearAfterMs,
@@ -83,11 +82,11 @@ void showShellEventToast(
           clearAfter: Duration(milliseconds: clearAfterMs.toInt()),
         );
       }
-    case EventView_ClipboardCopyFailed():
+    case GlobalNoticeView_ClipboardCopyFailed():
       KStatusToast.show(context, '复制失败，请重试', tone: KToastTone.error);
-    case EventView_AttachmentExported():
+    case GlobalNoticeView_AttachmentExported():
       KStatusToast.show(context, '附件已保存', tone: KToastTone.success);
-    case EventView_AttachmentExportFailed(:final error):
+    case GlobalNoticeView_AttachmentExportFailed(:final error):
       final message = switch (error) {
         FileErrorView.alreadyExists => '文件已存在，请更换文件名',
         FileErrorView.unsupported => '当前位置不支持保存',
@@ -97,22 +96,21 @@ void showShellEventToast(
         _ => '附件保存失败，请检查目标位置后重试',
       };
       KStatusToast.show(context, message, tone: KToastTone.error);
-    case EventView_WebsiteOpenFailed():
+    case GlobalNoticeView_WebsiteOpenFailed():
       KStatusToast.show(
         context,
         '无法打开网址，请检查网址格式或默认浏览器设置',
         tone: KToastTone.error,
       );
-    case EventView_ClipboardCleared():
+    case GlobalNoticeView_ClipboardCleared():
       KStatusToast.show(context, '剪贴板已清除', tone: KToastTone.success);
-    case EventView_RecentSaveFailed() ||
-        EventView_Save(event: SaveEventView_RecentSaveFailed()):
+    case GlobalNoticeView_RecentSaveFailed():
       KStatusToast.show(
         context,
         '无法更新最近打开的密码库列表，不影响当前密码库内容',
         tone: KToastTone.error,
       );
-    case EventView_ConnectionFailed(:final error):
+    case GlobalNoticeView_ConnectionFailed(:final error):
       final redundantWithRecovery =
           showingRecovery &&
           (error == RemoteErrorView.networkUnavailable ||
@@ -120,13 +118,31 @@ void showShellEventToast(
       if (!remoteTaskOpen && !redundantWithRecovery) {
         showToast(context, remoteErrorText(error), tone: KToastTone.error);
       }
-    case EventView_RemoteBrowseFailed(:final error):
+    case GlobalNoticeView_RemoteBrowseFailed(:final error):
       if (!remoteTaskOpen &&
           error != RemoteErrorView.authExpired &&
           error != RemoteErrorView.networkUnavailable) {
         showToast(context, remoteErrorText(error), tone: KToastTone.error);
       }
-    default:
+    case GlobalNoticeView_Locked() || GlobalNoticeView_CloseSaveSettled():
       break;
   }
+}
+
+void showShellEventToast(
+  BuildContext context,
+  EventView event, {
+  required bool remoteTaskOpen,
+  required bool showCopyToast,
+  bool showingRecovery = false,
+}) {
+  final notice = eventToGlobalNotice(event);
+  if (notice == null) return;
+  showShellNoticeToast(
+    context,
+    notice,
+    remoteTaskOpen: remoteTaskOpen,
+    showCopyToast: showCopyToast,
+    showingRecovery: showingRecovery,
+  );
 }

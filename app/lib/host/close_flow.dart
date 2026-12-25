@@ -142,8 +142,8 @@ class _CloseFlowRunner {
 
   Future<bool> run() async {
     if (!canRequestClose()) return false;
-    final eventSubscription = host.events.listen((event) {
-      if (event case EventView_CloseSaveSettled(:final requestId)
+    final noticeSubscription = host.notices.listen((notice) {
+      if (notice case GlobalNoticeView_CloseSaveSettled(:final requestId)
           when requestId == id) {
         _wake();
       }
@@ -182,7 +182,7 @@ class _CloseFlowRunner {
       final activeSaving = _savingDialog;
       _savingDialog = null;
       removeRouteSafely(activeSaving);
-      unawaited(eventSubscription.cancel());
+      unawaited(noticeSubscription.cancel());
       unawaited(accessSub.cancel());
       unawaited(workspaceSub.cancel());
     }

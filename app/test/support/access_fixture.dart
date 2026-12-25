@@ -16,6 +16,7 @@ import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 
+import 'ui_push_fixture.dart';
 import 'workspace_fixture.dart';
 
 final unchanged = CommandResultView(
@@ -52,20 +53,29 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     clientIds: [],
   );
 
-  @override
-  Stream<UiUpdateView> crateApiUiAttachUi({required String windowId}) =>
-      const Stream.empty();
+  FakeUiPushHub? uiPushHub;
 
   @override
-  UiBootstrapView crateApiUiTakeUiBootstrap({required String windowId}) =>
-      UiBootstrapView(
-        stateSeq: BigInt.zero,
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) {
+    if (uiPushHub case final hub?) return hub.attach(windowId);
+    return Stream<UiPushFrameView>.value(
+      UiPushFrameView.bootstrap(
+        revisions: DomainRevisionsView(
+          access: BigInt.zero,
+          workspace: BigInt.zero,
+          settings: BigInt.zero,
+          autofill: BigInt.zero,
+          diagnostics: BigInt.zero,
+        ),
         pendingNotices: const [],
         isReattach: false,
-      );
+      ),
+    );
+  }
 
   @override
-  void crateApiUiDetachUi({required String windowId}) {}
+  void crateApiUiDetachUi({required String windowId}) =>
+      uiPushHub?.detach(windowId);
 
   @override
   Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
@@ -588,8 +598,13 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     );
   }
 
+  final activityTimes = <BigInt?>[];
+
   @override
-  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) => unchanged;
+  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) {
+    activityTimes.add(nowMs);
+    return unchanged;
+  }
 
   final activeCloseRequests = <String>{};
 

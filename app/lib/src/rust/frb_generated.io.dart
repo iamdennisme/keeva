@@ -43,7 +43,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
-  RustStreamSink<UiUpdateView> dco_decode_StreamSink_ui_update_view_Sse(
+  RustStreamSink<UiPushFrameView> dco_decode_StreamSink_ui_push_frame_view_Sse(
     dynamic raw,
   );
 
@@ -157,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DiagnosticExportOutcomeView
   dco_decode_box_autoadd_diagnostic_export_outcome_view(dynamic raw);
+
+  @protected
+  DomainRevisionsView dco_decode_box_autoadd_domain_revisions_view(dynamic raw);
 
   @protected
   DraftAttachmentStatusView dco_decode_box_autoadd_draft_attachment_status_view(
@@ -446,6 +449,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiagnosticStatusView dco_decode_diagnostic_status_view(dynamic raw);
 
   @protected
+  DomainRevisionsView dco_decode_domain_revisions_view(dynamic raw);
+
+  @protected
   DraftAttachmentStateView dco_decode_draft_attachment_state_view(dynamic raw);
 
   @protected
@@ -540,6 +546,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GeneratorSeparatorView dco_decode_generator_separator_view(dynamic raw);
 
   @protected
+  GlobalNoticeView dco_decode_global_notice_view(dynamic raw);
+
+  @protected
   GroupNodeView dco_decode_group_node_view(dynamic raw);
 
   @protected
@@ -618,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FieldViewDto> dco_decode_list_field_view_dto(dynamic raw);
+
+  @protected
+  List<GlobalNoticeView> dco_decode_list_global_notice_view(dynamic raw);
 
   @protected
   List<GroupNodeView> dco_decode_list_group_node_view(dynamic raw);
@@ -1078,16 +1090,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_u_8(dynamic raw);
 
   @protected
-  UiBootstrapView dco_decode_ui_bootstrap_view(dynamic raw);
-
-  @protected
   UiDomainView dco_decode_ui_domain_view(dynamic raw);
 
   @protected
   UiLaunchIntentView dco_decode_ui_launch_intent_view(dynamic raw);
 
   @protected
-  UiUpdateView dco_decode_ui_update_view(dynamic raw);
+  UiPushFrameView dco_decode_ui_push_frame_view(dynamic raw);
 
   @protected
   UnavailableReasonView dco_decode_unavailable_reason_view(dynamic raw);
@@ -1162,7 +1171,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
-  RustStreamSink<UiUpdateView> sse_decode_StreamSink_ui_update_view_Sse(
+  RustStreamSink<UiPushFrameView> sse_decode_StreamSink_ui_push_frame_view_Sse(
     SseDeserializer deserializer,
   );
 
@@ -1304,6 +1313,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DiagnosticExportOutcomeView
   sse_decode_box_autoadd_diagnostic_export_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DomainRevisionsView sse_decode_box_autoadd_domain_revisions_view(
     SseDeserializer deserializer,
   );
 
@@ -1673,6 +1687,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DomainRevisionsView sse_decode_domain_revisions_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DraftAttachmentStateView sse_decode_draft_attachment_state_view(
     SseDeserializer deserializer,
   );
@@ -1797,6 +1816,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GlobalNoticeView sse_decode_global_notice_view(SseDeserializer deserializer);
+
+  @protected
   GroupNodeView sse_decode_group_node_view(SseDeserializer deserializer);
 
   @protected
@@ -1895,6 +1917,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FieldViewDto> sse_decode_list_field_view_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GlobalNoticeView> sse_decode_list_global_notice_view(
     SseDeserializer deserializer,
   );
 
@@ -2477,9 +2504,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
-  UiBootstrapView sse_decode_ui_bootstrap_view(SseDeserializer deserializer);
-
-  @protected
   UiDomainView sse_decode_ui_domain_view(SseDeserializer deserializer);
 
   @protected
@@ -2488,7 +2512,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  UiUpdateView sse_decode_ui_update_view(SseDeserializer deserializer);
+  UiPushFrameView sse_decode_ui_push_frame_view(SseDeserializer deserializer);
 
   @protected
   UnavailableReasonView sse_decode_unavailable_reason_view(
@@ -2596,8 +2620,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_StreamSink_ui_update_view_Sse(
-    RustStreamSink<UiUpdateView> self,
+  void sse_encode_StreamSink_ui_push_frame_view_Sse(
+    RustStreamSink<UiPushFrameView> self,
     SseSerializer serializer,
   );
 
@@ -2769,6 +2793,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_diagnostic_export_outcome_view(
     DiagnosticExportOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_domain_revisions_view(
+    DomainRevisionsView self,
     SseSerializer serializer,
   );
 
@@ -3226,6 +3256,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_domain_revisions_view(
+    DomainRevisionsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_draft_attachment_state_view(
     DraftAttachmentStateView self,
     SseSerializer serializer,
@@ -3388,6 +3424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_global_notice_view(
+    GlobalNoticeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_group_node_view(GroupNodeView self, SseSerializer serializer);
 
   @protected
@@ -3513,6 +3555,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_field_view_dto(
     List<FieldViewDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_global_notice_view(
+    List<GlobalNoticeView> self,
     SseSerializer serializer,
   );
 
@@ -4225,12 +4273,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
-  void sse_encode_ui_bootstrap_view(
-    UiBootstrapView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_ui_domain_view(UiDomainView self, SseSerializer serializer);
 
   @protected
@@ -4240,7 +4282,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_ui_update_view(UiUpdateView self, SseSerializer serializer);
+  void sse_encode_ui_push_frame_view(
+    UiPushFrameView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_unavailable_reason_view(

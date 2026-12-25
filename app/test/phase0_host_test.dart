@@ -33,6 +33,23 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+Stream<UiPushFrameView> _peerDeltaStream(Stream<void> source) {
+  var rev = BigInt.zero;
+  return source.map((_) {
+    rev += BigInt.one;
+    return UiPushFrameView.delta(
+      revisions: DomainRevisionsView(
+        access: rev,
+        workspace: rev,
+        settings: rev,
+        autofill: rev,
+        diagnostics: rev,
+      ),
+      notices: const [],
+    );
+  });
+}
+
 class _PeerPlatform extends PlatformChannel {
   const _PeerPlatform({this.peerChanges, this.onNotifyPeer});
   final Stream<void>? peerChanges;
@@ -44,24 +61,29 @@ class _SpyHost extends EffectHost {
 
   final syncChanges = StreamController<void>.broadcast(sync: true);
   final syncEvents = StreamController<EventView>.broadcast(sync: true);
+  final syncNotices = StreamController<GlobalNoticeView>.broadcast(sync: true);
   int eventListens = 0;
   int eventCancels = 0;
   int changeListens = 0;
   int changeCancels = 0;
 
   @override
-  Stream<EventView> get events => Stream<EventView>.multi((sink) {
-    eventListens++;
-    final sub = syncEvents.stream.listen(
-      sink.add,
-      onError: sink.addError,
-      onDone: sink.close,
-    );
-    sink.onCancel = () {
-      eventCancels++;
-      return sub.cancel();
-    };
-  });
+  Stream<GlobalNoticeView> get notices =>
+      Stream<GlobalNoticeView>.multi((sink) {
+        eventListens++;
+        final sub = syncNotices.stream.listen(
+          sink.add,
+          onError: sink.addError,
+          onDone: sink.close,
+        );
+        sink.onCancel = () {
+          eventCancels++;
+          return sub.cancel();
+        };
+      });
+
+  @override
+  Stream<EventView> get events => syncEvents.stream;
 
   Stream<void> _trackedChanges() => Stream<void>.multi((sink) {
     changeListens++;
@@ -86,6 +108,7 @@ class _SpyHost extends EffectHost {
   void dispose() {
     unawaited(syncChanges.close());
     unawaited(syncEvents.close());
+    unawaited(syncNotices.close());
     super.dispose();
   }
 }
@@ -471,18 +494,13 @@ void main() {
     testWidgets(
       'cross-Host WaitForSave wakes on peer host.changes for both Allow and Cancel without CloseSaveSettled on hostB',
       (t) async {
-        final updatesB = StreamController<UiUpdateView>.broadcast();
+        final updatesB = StreamController<UiPushFrameView>.broadcast();
         addTearDown(updatesB.close);
         final hostB = EffectHost(
           const PlatformChannel(),
           windowId: 'peer',
           observeFileDrops: false,
           attachUiFn: (_) => updatesB.stream,
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
           detachUiFn: (_) {},
         );
         addTearDown(hostB.dispose);
@@ -516,12 +534,16 @@ void main() {
         );
         // Host A finishes save with changed: true (CloseSaveSettled only on hostA).
         updatesB.add(
-          UiUpdateView(
-            stateSeq: BigInt.one,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [
-              EventView.closeSaveSettled(requestId: 'sec-cross-ok'),
+          UiPushFrameView.delta(
+            revisions: DomainRevisionsView(
+              access: BigInt.one,
+              workspace: BigInt.one,
+              settings: BigInt.one,
+              autofill: BigInt.one,
+              diagnostics: BigInt.one,
+            ),
+            notices: const [
+              GlobalNoticeView.closeSaveSettled(requestId: 'sec-cross-ok'),
             ],
           ),
         );
@@ -544,12 +566,16 @@ void main() {
 
         settledOutcome = const CloseReplyView.cancel();
         updatesB.add(
-          UiUpdateView(
-            stateSeq: BigInt.two,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [
-              EventView.closeSaveSettled(requestId: 'sec-cross-fail'),
+          UiPushFrameView.delta(
+            revisions: DomainRevisionsView(
+              access: BigInt.two,
+              workspace: BigInt.two,
+              settings: BigInt.two,
+              autofill: BigInt.two,
+              diagnostics: BigInt.two,
+            ),
+            notices: const [
+              GlobalNoticeView.closeSaveSettled(requestId: 'sec-cross-fail'),
             ],
           ),
         );
@@ -576,19 +602,7 @@ void main() {
           const PlatformChannel(),
           windowId: 'peer',
           observeFileDrops: false,
-          attachUiFn: (_) => peerBController.stream.map(
-            (_) => UiUpdateView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
-              events: const [],
-            ),
-          ),
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
+          attachUiFn: (_) => _peerDeltaStream(peerBController.stream),
           detachUiFn: (_) {},
         );
         addTearDown(hostB.dispose);
@@ -749,19 +763,7 @@ void main() {
           const PlatformChannel(),
           windowId: 'peer',
           observeFileDrops: false,
-          attachUiFn: (_) => peerController.stream.map(
-            (_) => UiUpdateView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
-              events: const [],
-            ),
-          ),
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
+          attachUiFn: (_) => _peerDeltaStream(peerController.stream),
           detachUiFn: (_) {},
         );
         addTearDown(host.dispose);
@@ -884,19 +886,7 @@ void main() {
           const PlatformChannel(),
           windowId: 'peer',
           observeFileDrops: false,
-          attachUiFn: (_) => peerController.stream.map(
-            (_) => UiUpdateView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
-              events: const [],
-            ),
-          ),
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
+          attachUiFn: (_) => _peerDeltaStream(peerController.stream),
           detachUiFn: (_) {},
         );
         addTearDown(host.dispose);
@@ -970,19 +960,7 @@ void main() {
           const PlatformChannel(),
           windowId: 'peer',
           observeFileDrops: false,
-          attachUiFn: (_) => peerController.stream.map(
-            (_) => UiUpdateView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
-              events: const [],
-            ),
-          ),
-          takeUiBootstrapFn: (_) => UiBootstrapView(
-            stateSeq: BigInt.zero,
-            pendingNotices: const [],
-            isReattach: false,
-          ),
+          attachUiFn: (_) => _peerDeltaStream(peerController.stream),
           detachUiFn: (_) {},
         );
         addTearDown(host.dispose);

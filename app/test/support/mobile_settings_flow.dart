@@ -25,7 +25,7 @@ Future<void> checkMobileSettingsReturn(
     MockStreamHandler.inline(onListen: (_, _) {}),
   );
   const platform = PlatformChannel();
-  final host = EffectHost(platform);
+  final host = EffectHost(platform, observeSystemEvents: false);
   addTearDown(host.dispose);
   const row = VaultSummary(
     sourceKind: VaultSourceKindView.local,

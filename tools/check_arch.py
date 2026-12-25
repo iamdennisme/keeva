@@ -86,7 +86,6 @@ FRB_SYNC_ALLOWLIST = frozenset({
     'resolve_remote_submit',
     'save_block_kind',
     'settings_projection',
-    'take_ui_bootstrap',
     'workspace_attachments',
     'workspace_begin_draft',
     'workspace_begin_draft_from_totp_candidate',

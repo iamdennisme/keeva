@@ -44,6 +44,8 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _SettingsPageApi extends Fake implements RustLibApi {
   DiagnosticStatusView status = const DiagnosticStatusView(
     enabled: false,
@@ -1684,17 +1686,14 @@ void main() {
 
           final messenger = t.binding.defaultBinaryMessenger;
           const platform = PlatformChannel();
+          final hub = FakeUiPushHub()
+            ..setPending(initialIntent: UiLaunchIntentView.openSettings);
+          addTearDown(hub.reset);
           final host = EffectHost(
             platform,
             observeSystemEvents: false,
-            attachUiFn: (_) => const Stream.empty(),
-            detachUiFn: (_) {},
-            takeUiBootstrapFn: (_) => UiBootstrapView(
-              stateSeq: BigInt.zero,
-              initialIntent: UiLaunchIntentView.openSettings,
-              pendingNotices: const [],
-              isReattach: false,
-            ),
+            attachUiFn: hub.attach,
+            detachUiFn: hub.detach,
           );
           addTearDown(host.dispose);
 

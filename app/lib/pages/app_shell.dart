@@ -12,7 +12,12 @@ import '../src/rust/api/passkey.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart' show CommandResultView, UiLaunchIntentView;
+import '../src/rust/api/ui.dart'
+    show
+        CommandResultView,
+        GlobalNoticeView,
+        GlobalNoticeView_Locked,
+        UiLaunchIntentView;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -53,7 +58,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final StreamSubscription<void> _accessUpdates;
   StreamSubscription<void>? _autofillUpdates;
   late final StreamSubscription<EventView> _events;
+  late final StreamSubscription<GlobalNoticeView> _notices;
   late final StreamSubscription<UiLaunchIntentView> _intents;
+  late final StreamSubscription<void> _reattachments;
   GlobalKey<WorkspaceState> _workspaceKey = GlobalKey<WorkspaceState>();
   (String?, Key)? _workspaceIdentity;
   final _nativeMenu = GlobalKey<NativeMenuHostState>();
@@ -88,7 +95,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _nativeMenu.currentState?.queueRefresh();
     });
     _events = widget.host.events.listen(_onEvent);
+    _notices = widget.host.notices.listen(_onNotice);
     _intents = widget.host.intents.listen(_onLaunchIntent);
+    _reattachments = widget.host.reattachments.listen((_) => _onReattach());
     _coordinator.refreshAccess();
     final initialIntent = widget.host.takeInitialIntent();
     final pendingNotices = widget.host.takePendingNotices();
@@ -99,16 +108,27 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (lifecycle != null) {
           _reportLifecycleVisibility(lifecycle);
         } else if (widget.host.isReattach) {
+          _reportedLifecycleVisibility = true;
           _reportVisibility(WindowVisibilityView.foreground);
         }
       }
       if (initialIntent != null || pendingNotices.isNotEmpty) {
         for (final notice in pendingNotices) {
-          _onEvent(notice);
+          _onNotice(notice);
         }
         if (initialIntent != null) _onLaunchIntent(initialIntent);
       }
     });
+  }
+
+  void _onReattach() {
+    if (!mounted) return;
+    if (!_reportedLifecycleVisibility &&
+        WidgetsBinding.instance.lifecycleState == null) {
+      _reportedLifecycleVisibility = true;
+      _reportVisibility(WindowVisibilityView.foreground);
+    }
+    setState(() {});
   }
 
   void _onLaunchIntent(UiLaunchIntentView intent) {
@@ -432,7 +452,15 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _coordinator.handleCreatedEvent();
       case EventView_CreateFailed(:final error, :final keyFile):
         _coordinator.handleCreateFailedEvent(error, keyFile);
-      case EventView_Locked(:final reason):
+      default:
+        break;
+    }
+  }
+
+  void _onNotice(GlobalNoticeView notice) {
+    if (!mounted) return;
+    switch (notice) {
+      case GlobalNoticeView_Locked(:final reason):
         KStatusToast.dismiss(context);
         _coordinator.handleLockedEvent();
         _dismissLockedUi();
@@ -441,9 +469,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         final message = lockReasonText(reason);
         if (message != null) KStatusToast.show(context, message);
       default:
-        showShellEventToast(
+        showShellNoticeToast(
           context,
-          event,
+          notice,
           remoteTaskOpen: _coordinator.remoteTaskOpen,
           showCopyToast: _coordinator.shouldShowCopyToast(_activeWorkspace),
           showingRecovery:
@@ -525,7 +553,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _touchGeneratorFocus.dispose();
     _accessUpdates.cancel();
     _events.cancel();
+    _notices.cancel();
     _intents.cancel();
+    _reattachments.cancel();
     _coordinator.removeListener(_onCoordinatorChanged);
     _coordinator.dispose();
     super.dispose();

@@ -59,7 +59,6 @@ class _DelayedTotpHost extends EffectHost {
     super.observeSystemEvents = false,
     super.observeFileDrops = false,
     super.attachUiFn,
-    super.takeUiBootstrapFn,
     super.detachUiFn,
   }) : super(platform);
 
@@ -131,11 +130,6 @@ void main() {
         observeSystemEvents: true,
         observeFileDrops: true,
         attachUiFn: (_) => const Stream.empty(),
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
         detachUiFn: (_) {},
       )..pendingReads.addAll(pending);
       delayedHost = rebuilt;
@@ -204,13 +198,6 @@ void main() {
       observeSystemEvents: nativeDrops,
       observeFileDrops: nativeDrops,
       attachUiFn: nativeDrops ? (_) => const Stream.empty() : null,
-      takeUiBootstrapFn: nativeDrops
-          ? (_) => UiBootstrapView(
-              stateSeq: BigInt.zero,
-              pendingNotices: const [],
-              isReattach: false,
-            )
-          : null,
       detachUiFn: nativeDrops ? (_) {} : null,
     );
     hostInstance.pendingReads.addAll(reports.values);
@@ -635,11 +622,6 @@ void main() {
         observeSystemEvents: true,
         observeFileDrops: true,
         attachUiFn: (_) => const Stream.empty(),
-        takeUiBootstrapFn: (_) => UiBootstrapView(
-          stateSeq: BigInt.zero,
-          pendingNotices: const [],
-          isReattach: false,
-        ),
         detachUiFn: (_) {},
       );
       hostInstance.pendingReads.addAll([first, second]);

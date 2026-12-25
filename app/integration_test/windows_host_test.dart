@@ -14,14 +14,21 @@ void main() {
 
   testWidgets('Windows 真实宿主边界：FRB 挂载、keeva/ui 内边距与 unsupported 边界', (t) async {
     await initTestRustLib();
-    final sub = ui.attachUi(windowId: 'integration-windows').listen((_) {});
+    final frame = await ui.attachUi(windowId: 'integration-windows').first;
     try {
-      final bootstrap = ui.takeUiBootstrap(windowId: 'integration-windows');
-      expect(bootstrap.stateSeq, greaterThanOrEqualTo(BigInt.zero));
+      expect(frame, isA<ui.UiPushFrameView_Bootstrap>());
+      final bootstrap = frame as ui.UiPushFrameView_Bootstrap;
+      expect(bootstrap.revisions.access, greaterThanOrEqualTo(BigInt.zero));
+      expect(bootstrap.revisions.workspace, greaterThanOrEqualTo(BigInt.zero));
+      expect(bootstrap.revisions.settings, greaterThanOrEqualTo(BigInt.zero));
+      expect(bootstrap.revisions.autofill, greaterThanOrEqualTo(BigInt.zero));
+      expect(
+        bootstrap.revisions.diagnostics,
+        greaterThanOrEqualTo(BigInt.zero),
+      );
       expect(access.accessView().phase, isA<access.AccessPhase>());
     } finally {
       ui.detachUi(windowId: 'integration-windows');
-      await sub.cancel();
     }
 
     const channel = PlatformChannel();

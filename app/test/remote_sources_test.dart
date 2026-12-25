@@ -993,7 +993,11 @@ void main() {
 
   test('host forwards remote identities and uses its injected clock', () async {
     const platform = RemoteTestPlatform();
-    final host = EffectHost(platform, clock: () => BigInt.from(424242));
+    final host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      clock: () => BigInt.from(424242),
+    );
     addTearDown(host.dispose);
     await host.submitAccessIntent(
       const AccessIntent(kind: AccessIntentKind.retry, id: 'remote-synthetic'),
