@@ -35,40 +35,33 @@ Future<void> _openImagePreview(WidgetTester t, Finder ready) async {
 }
 
 class _ReaderFixture extends WorkspaceStructureFixture {
-  List<EventView> copyEvents = const [];
+  ClipboardCopyOutcomeView copyOutcome =
+      const ClipboardCopyOutcomeView.failed();
   bool largeAttachment = false;
 
   @override
-  CommandResultView crateApiWorkspaceMediaWorkspaceHistoryCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceMediaWorkspaceHistoryCopy({
     required String session,
     required String entryId,
     required String versionId,
     required String key,
-  }) {
-    super.crateApiWorkspaceMediaWorkspaceHistoryCopy(
+  }) async {
+    copied.add((
       session: session,
-      entryId: entryId,
-      versionId: versionId,
+      entry: entryId,
+      version: versionId,
       key: key,
-    );
-    for (final event in copyEvents) {
-      if (event case EventView_ClipboardCopied(
-        :final source,
-        :final field,
-        :final clearAfterMs,
-      )) {
-        uiHub.emitNotice(
-          GlobalNoticeView.clipboardCopied(
-            source: source,
-            field: field,
-            clearAfterMs: clearAfterMs,
-          ),
-        );
-      } else if (event is EventView_ClipboardCopyFailed) {
-        uiHub.emitNotice(const GlobalNoticeView.clipboardCopyFailed());
-      }
+    ));
+    if (copyOutcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
+          source: ClipboardSourceView.history,
+          field: clipboardFieldForKey(key),
+          clearAfterMs: clearAfterMs,
+        ),
+      );
     }
-    return CommandResultView(events: copyEvents);
+    return copyOutcome;
   }
 
   @override
@@ -102,7 +95,7 @@ void main() {
       ..resetReaderMedia()
       ..totpReply = null
       ..largeAttachment = false
-      ..copyEvents = const [];
+      ..copyOutcome = const ClipboardCopyOutcomeView.failed();
   });
 
   Finder versionField(String control) => find.descendant(
@@ -213,13 +206,9 @@ void main() {
     await t.pump();
     expect(t.widget<KIconAction>(copy).glyph, Glyph.copy);
     await t.pump(KDurations.repeatGuard);
-    api.copyEvents = [
-      EventView.clipboardCopied(
-        source: ClipboardSourceView.history,
-        field: const ClipboardFieldView.password(),
-        clearAfterMs: BigInt.from(15000),
-      ),
-    ];
+    api.copyOutcome = ClipboardCopyOutcomeView.copied(
+      clearAfterMs: BigInt.from(15000),
+    );
     await t.tap(copy);
     await t.pump();
     expect(t.widget<KIconAction>(copy).glyph, Glyph.check);

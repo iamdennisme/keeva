@@ -434,11 +434,7 @@ class DraftEditorController extends ChangeNotifier {
     DraftView? draft,
     String? error,
   })
-  resolveAttachmentEvents(List<EventView> events) {
-    final status = events
-        .whereType<EventView_AttachmentPicker>()
-        .lastOrNull
-        ?.status;
+  resolveAttachmentStatus(DraftAttachmentStatusView? status) {
     if (status
         case final DraftAttachmentStatusView_ConfirmReplacement decision) {
       _attachmentDecision = decision;

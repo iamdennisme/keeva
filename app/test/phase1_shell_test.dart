@@ -322,7 +322,7 @@ class _Phase1MockApi implements RustLibApi {
   );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
+  Future<void> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   }) async {
@@ -330,7 +330,6 @@ class _Phase1MockApi implements RustLibApi {
     pairingDecisions.add((id, approved));
     pairing = null;
     uiHub.bump(autofill: true);
-    return const CommandResultView(events: []);
   }
 
   @override
@@ -345,22 +344,19 @@ class _Phase1MockApi implements RustLibApi {
   }) => canSaveWebTotpBindOverride ?? (webTotpBind?.canSave ?? false);
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<WebTotpBindOutcomeView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
   }) async {
     webTotpConfirmations.add(input);
     uiHub.bump(autofill: true);
-    return const CommandResultView(events: []);
+    return const WebTotpBindOutcomeView.saved();
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillCancelWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillCancelWebTotpBind({required String bindId}) {
     webTotpCancels.add(bindId);
     webTotpBind = null;
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override
@@ -503,23 +499,21 @@ class _Phase1MockApi implements RustLibApi {
   }) => const MenuSnapshotView(items: []);
 
   @override
-  CommandResultView crateApiAutofillAutofillDismissWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillDismissWebTotpBind({required String bindId}) {
     webTotpCancels.add('dismiss:$bindId');
     webTotpBind = null;
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<WebTotpBindOutcomeView>
+  crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
   }) async {
     webTotpCancels.add('recheck:$bindId');
     uiHub.bump(autofill: true);
-    return const CommandResultView(events: []);
+    return const WebTotpBindOutcomeView.saved();
   }
 
   FutureOr<DeleteConnectionOutcomeView> Function(String id)? onDeleteConnection;

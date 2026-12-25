@@ -43,9 +43,7 @@ void main() {
             ),
           );
           await tapWorkspace(t, 'entry-synthetic');
-          api.copyEvent = EventView.clipboardCopied(
-            source: ClipboardSourceView.entry,
-            field: const ClipboardFieldView.password(),
+          api.copyOutcome = ClipboardCopyOutcomeView.copied(
             clearAfterMs: BigInt.from(30000),
           );
           await tapWorkspace(t, 'copy-Password');
@@ -61,7 +59,7 @@ void main() {
           );
           await capture(t, boundary, 'copy-$name', prefix: 'toast-');
 
-          api.copyEvent = const EventView.clipboardCopyFailed();
+          api.copyOutcome = const ClipboardCopyOutcomeView.failed();
           await tapWorkspace(t, 'copy-Password');
           expect(
             find.descendant(of: toast, matching: find.text('复制失败，请重试')),
@@ -85,30 +83,27 @@ void main() {
 }
 
 class _ToastShotFixture extends WorkspaceStructureFixture {
-  late EventView copyEvent;
+  late ClipboardCopyOutcomeView copyOutcome;
 
   @override
-  CommandResultView crateApiWorkspaceWorkspaceCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceWorkspaceCopy({
     required String session,
     required String id,
     required String key,
-  }) {
-    final event = copyEvent;
-    if (event case EventView_ClipboardCopied(
-      :final source,
-      :final field,
-      :final clearAfterMs,
-    )) {
-      uiHub.emitNotice(
-        GlobalNoticeView.clipboardCopied(
-          source: source,
-          field: field,
-          clearAfterMs: clearAfterMs,
-        ),
-      );
-    } else if (event is EventView_ClipboardCopyFailed) {
-      uiHub.emitNotice(const GlobalNoticeView.clipboardCopyFailed());
+  }) async {
+    final outcome = copyOutcome;
+    switch (outcome) {
+      case ClipboardCopyOutcomeView_Copied(:final clearAfterMs):
+        uiHub.emitNotice(
+          GlobalNoticeView.clipboardCopied(
+            source: ClipboardSourceView.entry,
+            field: const ClipboardFieldView.password(),
+            clearAfterMs: clearAfterMs,
+          ),
+        );
+      case ClipboardCopyOutcomeView_Failed():
+        uiHub.emitNotice(const GlobalNoticeView.clipboardCopyFailed());
     }
-    return CommandResultView(events: [event]);
+    return outcome;
   }
 }

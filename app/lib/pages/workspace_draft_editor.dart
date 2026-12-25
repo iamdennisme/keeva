@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -259,12 +258,12 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
 
   Future<void> _runAttachment(
     DraftEditorController controller,
-    FutureOr<CommandResultView> Function() request,
+    FutureOr<DraftAttachmentStatusView?> Function() request,
   ) async {
     try {
-      final events = await widget.host.run(request());
+      final status = await request();
       if (!_isCurrent(controller)) return;
-      final res = controller.resolveAttachmentEvents(events);
+      final res = controller.resolveAttachmentStatus(status);
       if (res.decision case final decision?) {
         _openPrompt(
           (_) => buildAttachmentReplaceDialog(

@@ -15,7 +15,6 @@ import 'package:keeva/pages/workspace_totp_setup.dart';
 import 'package:keeva/pages/workspace_totp_setup_views.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -34,8 +33,8 @@ class _DraftMockApi extends Fake implements RustLibApi {
   TotpPreviewView Function()? totpPreview;
   TotpPreviewView Function(BigInt candidate)? totpRefresh;
   int totpCancelCount = 0;
-  CommandResultView? nextAttachmentReply;
-  Completer<CommandResultView>? nextAttachmentCompleter;
+  DraftAttachmentStatusView? nextAttachmentReply;
+  Completer<DraftAttachmentStatusView?>? nextAttachmentCompleter;
 
   @override
   List<DraftGroupView> crateApiWorkspaceWorkspaceDraftGroups({
@@ -62,13 +61,14 @@ class _DraftMockApi extends Fake implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<DraftAttachmentStatusView?>
+  crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
   }) async => nextAttachmentCompleter != null
       ? nextAttachmentCompleter!.future
-      : nextAttachmentReply!;
+      : nextAttachmentReply;
 
   @override
   TotpPreviewView crateApiWorkspaceDraftWorkspacePreviewDraftTotpManual({
@@ -85,11 +85,10 @@ class _DraftMockApi extends Fake implements RustLibApi {
   }) => totpRefresh!(candidate);
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
+  void crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
     required String session,
   }) {
     totpCancelCount++;
-    return const CommandResultView(events: []);
   }
 
   @override
@@ -1307,7 +1306,7 @@ void main() {
         await t.pumpAndSettle();
 
         // 1) In-flight attachment pick races draftId switch; stale failure must not mutate or leak onto new draft.
-        final attachmentCompleter = Completer<CommandResultView>();
+        final attachmentCompleter = Completer<DraftAttachmentStatusView?>();
         api.nextAttachmentCompleter = attachmentCompleter;
         await t.ensureVisible(
           find.byKey(const Key('workspace-draft-add-attachment')),
@@ -1323,14 +1322,8 @@ void main() {
 
         // Late failure from old draft must be dropped cleanly.
         attachmentCompleter.complete(
-          const CommandResultView(
-            events: [
-              EventView.attachmentPicker(
-                status: DraftAttachmentStatusView.readFailed(
-                  error: FileErrorView.permissionDenied,
-                ),
-              ),
-            ],
+          const DraftAttachmentStatusView.readFailed(
+            error: FileErrorView.permissionDenied,
           ),
         );
         pickCompleter.complete({

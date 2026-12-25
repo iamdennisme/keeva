@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/access.dart';
 import '../src/rust/api/session_views.dart';
+import '../src/rust/api/ui.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_structure.dart';
@@ -101,7 +102,7 @@ class WorkspaceListActions {
   final void Function(BrowseScopeView scope, {bool drill}) onNavigateScope;
   final VoidCallback onBeginNewEntry;
   final VoidCallback? onBeginNewTotp;
-  final Future<List<EventView>> Function(String entryId)? onCopyTotp;
+  final Future<ClipboardCopyOutcomeView> Function(String entryId)? onCopyTotp;
   final ValueChanged<StructureRequest> onOpenStructure;
   final void Function(BigInt reference, StructureUndoDirectionView direction)
   onSubmitUndo;

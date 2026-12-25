@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/glyphs.dart';
@@ -21,7 +20,7 @@ const selectedFile = {
   'displayName': '合成交接清单_v2.txt',
 };
 
-CommandResultView pickAttachment() => attachmentReply();
+DraftAttachmentStatusView? pickAttachment() => attachmentReply();
 
 void main() {
   final api = WorkspaceDraftFixture();

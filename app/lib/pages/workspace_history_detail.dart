@@ -163,13 +163,11 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
           versionId: widget.version.id,
           key: key,
         ),
-        onCopy: (key) => widget.host.run(
-          workspaceHistoryCopy(
-            session: widget.session,
-            entryId: widget.entryId,
-            versionId: widget.version.id,
-            key: key,
-          ),
+        onCopy: (key) => workspaceHistoryCopy(
+          session: widget.session,
+          entryId: widget.entryId,
+          versionId: widget.version.id,
+          key: key,
         ),
       ),
       if (_attachments.isNotEmpty) ...[

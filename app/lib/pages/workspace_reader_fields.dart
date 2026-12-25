@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/session_views.dart';
+import '../src/rust/api/ui.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
@@ -35,7 +36,7 @@ class ReaderFieldList extends StatefulWidget {
   final List<FieldViewDto> fields;
   final Widget? heading;
   final RevealedFieldView Function(String) onReveal;
-  final Future<List<EventView>> Function(String) onCopy;
+  final Future<ClipboardCopyOutcomeView> Function(String) onCopy;
   final VoidCallback? onWebsite;
   final bool safeNote, hideRevealed, includeTitle;
   final DateTime Function()? clock;
@@ -288,7 +289,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
   }
 }
 
-/// Copy button with transient check feedback driven by Rust's clipboard event.
+/// Copy button with transient check feedback driven by Rust's clipboard outcome.
 class ReaderCopyAction extends StatefulWidget {
   const ReaderCopyAction({
     super.key,
@@ -299,7 +300,7 @@ class ReaderCopyAction extends StatefulWidget {
 
   final Key actionKey;
   final String label;
-  final Future<List<EventView>> Function() onCopy;
+  final Future<ClipboardCopyOutcomeView> Function() onCopy;
 
   @override
   State<ReaderCopyAction> createState() => _ReaderCopyActionState();
@@ -310,15 +311,19 @@ class _ReaderCopyActionState extends State<ReaderCopyAction> {
 
   Future<void> _copy() async {
     try {
-      final events = await widget.onCopy();
+      final outcome = await widget.onCopy();
       if (!mounted) return;
       _feedback?.cancel();
       setState(() {
-        _feedback = events.any((event) => event is EventView_ClipboardCopied)
-            ? Timer(KDurations.fieldCopied, () {
-                if (mounted) setState(() => _feedback = null);
-              })
-            : null;
+        _feedback = switch (outcome) {
+          ClipboardCopyOutcomeView_Copied() => Timer(
+            KDurations.fieldCopied,
+            () {
+              if (mounted) setState(() => _feedback = null);
+            },
+          ),
+          ClipboardCopyOutcomeView_Failed() => null,
+        };
       });
     } on OpenErrorView catch (error) {
       if (!mounted) return;

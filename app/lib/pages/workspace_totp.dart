@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/totp.dart';
+import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -21,7 +22,7 @@ class TotpRow extends StatefulWidget {
   });
 
   final TotpCodeView code;
-  final Future<List<EventView>> Function() onCopy;
+  final Future<ClipboardCopyOutcomeView> Function() onCopy;
   final VoidCallback? onRefresh;
   final int Function()? nowMs;
   final DateTime Function()? clock;
@@ -246,9 +247,8 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
             onRefresh: () {
               if (mounted) setState(_read);
             },
-            onCopy: () => widget.host.run(
-              workspaceCopyTotp(session: widget.session, id: widget.entryId),
-            ),
+            onCopy: () =>
+                workspaceCopyTotp(session: widget.session, id: widget.entryId),
           ),
         ...widget.attachments,
       ]),

@@ -98,7 +98,7 @@ Future<void> _testFieldListLifecycleAndGuard(WidgetTester t) async {
           deadlineMs: now.millisecondsSinceEpoch + 5000,
         );
       },
-      onCopy: (_) async => const [],
+      onCopy: (_) async => const ClipboardCopyOutcomeView.failed(),
     ),
   );
 
@@ -161,7 +161,7 @@ Future<void> _testNotesExpandCollapseCache(WidgetTester t) async {
               ),
             ],
             onReveal: (_) => const RevealedFieldView(value: '', deadlineMs: 0),
-            onCopy: (_) async => const [],
+            onCopy: (_) async => const ClipboardCopyOutcomeView.failed(),
           ),
         ),
       ),
@@ -226,7 +226,7 @@ Future<void> _testTotpRowClockAndLifecycle(WidgetTester t) async {
           validUntilMs: now.millisecondsSinceEpoch + 2500,
         ),
         clock: () => now,
-        onCopy: () async => const [],
+        onCopy: () async => const ClipboardCopyOutcomeView.failed(),
         onRefresh: () => refreshes++,
       ),
     ),
@@ -265,7 +265,7 @@ Future<void> _testFieldListIdentityClearsReveal(WidgetTester t) async {
         value: 'secret-$entryId',
         deadlineMs: DateTime.now().millisecondsSinceEpoch + 30000,
       ),
-      onCopy: (_) async => const [],
+      onCopy: (_) async => const ClipboardCopyOutcomeView.failed(),
     ),
   );
 

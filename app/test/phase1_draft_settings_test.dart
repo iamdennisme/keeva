@@ -103,10 +103,10 @@ class _Phase1MockApi implements RustLibApi {
     busy: false,
     clientIds: [],
   );
-  Completer<CommandResultView>? autofillSetEnabledCompleter;
+  Completer<void>? autofillSetEnabledCompleter;
   Object? autofillSetEnabledError;
   final autofillSetEnabledCalls = <bool>[];
-  Completer<CommandResultView>? autofillRevokeCompleter;
+  Completer<void>? autofillRevokeCompleter;
   Object? autofillRevokeError;
   final autofillRevokeCalls = <String>[];
 
@@ -344,7 +344,7 @@ class _Phase1MockApi implements RustLibApi {
   AutofillView crateApiAutofillAutofillView() => autofill;
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
+  Future<void> crateApiAutofillAutofillSetEnabled({
     required bool enabled,
   }) async {
     autofillSetEnabledCalls.add(enabled);
@@ -359,11 +359,10 @@ class _Phase1MockApi implements RustLibApi {
       clientIds: autofill.clientIds,
     );
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillRevokeClient({
+  Future<void> crateApiAutofillAutofillRevokeClient({
     required String id,
   }) async {
     autofillRevokeCalls.add(id);
@@ -381,7 +380,6 @@ class _Phase1MockApi implements RustLibApi {
       ],
     );
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override
@@ -416,11 +414,10 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
+  void crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
     required String session,
   }) {
     totpCancelledSessions.add(session);
-    return emptyReply;
   }
 
   @override
@@ -1038,7 +1035,7 @@ void main() {
         await t.pumpAndSettle();
 
         // Pending autofillSetEnabled holds busy and ignores repeat taps.
-        final enableCompleter = Completer<CommandResultView>();
+        final enableCompleter = Completer<void>();
         api.autofillSetEnabledCompleter = enableCompleter;
         await t.tap(find.byKey(const Key('autofill-enabled')));
         await t.pump();
@@ -1051,7 +1048,7 @@ void main() {
           isNull,
         );
         api.uiHub.bumpAll();
-        enableCompleter.complete(const CommandResultView(events: []));
+        enableCompleter.complete();
         await t.pumpAndSettle();
         expect(busyHistory, [true, false]);
 
@@ -1072,12 +1069,12 @@ void main() {
         expect(find.text('更新自动填充设置失败'), findsOneWidget);
 
         // Unmount while autofillSetEnabled is pending does not throw.
-        final unmountCompleter = Completer<CommandResultView>();
+        final unmountCompleter = Completer<void>();
         api.autofillSetEnabledCompleter = unmountCompleter;
         await t.tap(find.byKey(const Key('autofill-enabled')));
         await t.pump();
         await t.pumpWidget(const SizedBox.shrink());
-        unmountCompleter.complete(_Phase1MockApi.emptyReply);
+        unmountCompleter.complete();
         await t.pumpAndSettle();
         expect(busyHistory.last, isFalse);
         expect(t.takeException(), isNull);

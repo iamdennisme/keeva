@@ -52,42 +52,105 @@ class _DropPlatform extends PlatformChannel {
   Stream<DroppedFile> fileDrops() => drops;
 }
 
-class _DelayedTotpHost extends EffectHost {
-  _DelayedTotpHost({
-    PlatformChannel platform = const PlatformChannel(),
-    super.observeSystemEvents = false,
-    super.observeFileDrops = false,
-    super.attachUiFn,
-    super.detachUiFn,
-  }) : super(platform);
-
-  final pendingReads = <Completer<CommandResultView>>[];
+class _DelayedTotpFixture extends WorkspaceDraftFixture {
+  final pendingReads = <Completer<TotpSetupStatusView>>[];
   bool expectRead = false;
   var _nextRead = 0;
 
-  @override
-  Future<List<EventView>> run(FutureOr<CommandResultView> response) {
+  Future<TotpSetupStatusView> _maybeDelay(
+    Future<TotpSetupStatusView> Function() fallback,
+  ) {
+    final result = fallback();
     if (expectRead && _nextRead < pendingReads.length) {
       expectRead = false;
-      final completer = pendingReads[_nextRead++];
-      return super.run(completer.future);
+      return pendingReads[_nextRead++].future;
     }
-    return super.run(response);
+    return result;
   }
+
+  @override
+  void resetDraft() {
+    pendingReads.clear();
+    expectRead = false;
+    _nextRead = 0;
+    super.resetDraft();
+  }
+
+  @override
+  Future<TotpSetupStatusView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
+    required String session,
+    String? revision,
+  }) => _maybeDelay(
+    () => super.crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage(
+      session: session,
+      revision: revision,
+    ),
+  );
+
+  @override
+  Future<TotpSetupStatusView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage({
+    required String session,
+    String? revision,
+  }) => _maybeDelay(
+    () => super.crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage(
+      session: session,
+      revision: revision,
+    ),
+  );
+
+  @override
+  Future<TotpSetupStatusView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
+    required String session,
+    String? revision,
+    int? displayId,
+  }) => _maybeDelay(
+    () => super.crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture(
+      session: session,
+      revision: revision,
+      displayId: displayId,
+    ),
+  );
+
+  @override
+  Future<TotpSetupStatusView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
+    required String session,
+    String? revision,
+  }) => _maybeDelay(
+    () => super.crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage(
+      session: session,
+      revision: revision,
+    ),
+  );
+
+  @override
+  Future<TotpSetupStatusView>
+  crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
+    required String session,
+    String? revision,
+  }) => _maybeDelay(
+    () => super.crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage(
+      session: session,
+      revision: revision,
+    ),
+  );
 }
 
 void main() {
-  final api = WorkspaceDraftFixture();
+  final api = _DelayedTotpFixture();
   RustLib.initMock(api: api);
   const channel = MethodChannel('keeva/ui');
   final candidateA = BigInt.parse('18446744073709551614');
   final candidateB = BigInt.parse('18446744073709551613');
 
-  _DelayedTotpHost? delayedHost;
+  EffectHost? dropHost;
 
   setUp(() {
     api.resetDraft();
-    delayedHost = null;
+    dropHost = null;
     TestWidgetsFlutterBinding.ensureInitialized()
         .platformDispatcher
         .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -119,26 +182,17 @@ void main() {
     if (nativeDrops) {
       sink = _DropSink();
       addTearDown(sink.close);
-      delayedHost?.dispose();
-      final pending = delayedHost?.pendingReads ?? const [];
-      final prevRequest = api.totpRequest;
+      dropHost?.dispose();
       final dropPlatform = _DropPlatform(sink.controller.stream);
-      final rebuilt = _DelayedTotpHost(
-        platform: dropPlatform,
+      final rebuilt = EffectHost(
+        dropPlatform,
         observeSystemEvents: true,
         observeFileDrops: true,
         attachUiFn: (_) => const Stream.empty(),
         detachUiFn: (_) {},
-      )..pendingReads.addAll(pending);
-      delayedHost = rebuilt;
+      );
+      dropHost = rebuilt;
       addTearDown(rebuilt.dispose);
-      if (prevRequest != null) {
-        api.totpRequest = (s) {
-          final r = prevRequest(s);
-          rebuilt.expectRead = true;
-          return r;
-        };
-      }
     }
     await mountWorkspace(
       t,
@@ -146,7 +200,7 @@ void main() {
       size: size,
       textScale: textScale,
       inputPlatform: inputPlatform,
-      host: delayedHost,
+      host: dropHost,
     );
     if (api.current == null) {
       await tapWorkspace(t, 'entry-synthetic');
@@ -174,26 +228,18 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  CommandResultView imageRead(BigInt token) =>
-      const CommandResultView(events: []);
+  TotpSetupStatusView imageRead(BigInt token) =>
+      const TotpSetupStatusView.cancelled();
 
   void delayedReads(
-    Map<BigInt, Completer<CommandResultView>> reports, {
+    Map<BigInt, Completer<TotpSetupStatusView>> reports, {
     bool nativeDrops = false,
   }) {
-    final hostInstance = _DelayedTotpHost(
-      observeSystemEvents: nativeDrops,
-      observeFileDrops: nativeDrops,
-      attachUiFn: nativeDrops ? (_) => const Stream.empty() : null,
-      detachUiFn: nativeDrops ? (_) {} : null,
-    );
-    hostInstance.pendingReads.addAll(reports.values);
-    delayedHost = hostInstance;
-    addTearDown(hostInstance.dispose);
+    api.pendingReads.addAll(reports.values);
     final tokens = reports.keys.iterator;
     api.totpRequest = (_) {
       expect(tokens.moveNext(), isTrue);
-      hostInstance.expectRead = true;
+      api.expectRead = true;
       return imageRead(tokens.current);
     };
   }
@@ -304,7 +350,7 @@ void main() {
     ),
   ]) {
     testWidgets('读取 $source 显示忙碌反馈并可取消', (t) async {
-      final pending = Completer<CommandResultView>();
+      final pending = Completer<TotpSetupStatusView>();
       delayedReads({candidateA: pending});
       await openSetup(
         t,
@@ -405,7 +451,7 @@ void main() {
   });
 
   testWidgets('W-02 读取期间不重复提交，取消后归还来源焦点', (t) async {
-    final pending = Completer<CommandResultView>();
+    final pending = Completer<TotpSetupStatusView>();
     delayedReads({candidateA: pending});
     await openSetup(t);
     await tapWorkspace(t, 'workspace-totp-paste');
@@ -427,7 +473,7 @@ void main() {
   });
 
   testWidgets('W-02 忙碌拖入不替换原读取任务', (t) async {
-    final pending = Completer<CommandResultView>();
+    final pending = Completer<TotpSetupStatusView>();
     delayedReads({candidateA: pending}, nativeDrops: true);
     api.totpDrop = (_) => FileDropOutcomeView.totpSetup(
       status: TotpSetupStatusView.preview(
@@ -463,12 +509,7 @@ void main() {
       source: TotpSetupSourceView.clipboardImage,
       error: TotpSetupErrorView.multipleQrCodes,
     );
-    api.totpRequest = (_) => const CommandResultView(
-      events: [
-        EventView.totpSetup(status: failure),
-        EventView.totpSetup(status: failure),
-      ],
-    );
+    api.totpRequest = (_) => totpReply(failure);
     await openSetup(t);
     await tapWorkspace(t, 'workspace-totp-paste');
     expect(find.byType(KStatusToast), findsNothing);
@@ -541,8 +582,8 @@ void main() {
     ('关闭后更改草稿修订', true, true),
   ]) {
     testWidgets('W-03 $label 时旧任务不能呈现或提交候选', (t) async {
-      final first = Completer<CommandResultView>();
-      final second = Completer<CommandResultView>();
+      final first = Completer<TotpSetupStatusView>();
+      final second = Completer<TotpSetupStatusView>();
       delayedReads({candidateA: first, candidateB: second});
       await openSetup(t);
       await tapWorkspace(t, 'workspace-totp-paste');
@@ -601,19 +642,11 @@ void main() {
       t,
     ) async {
       final first = Completer<FileDropOutcomeView>();
-      final second = Completer<CommandResultView>();
-      final hostInstance = _DelayedTotpHost(
-        observeSystemEvents: true,
-        observeFileDrops: true,
-        attachUiFn: (_) => const Stream.empty(),
-        detachUiFn: (_) {},
-      );
-      hostInstance.pendingReads.add(second);
-      delayedHost = hostInstance;
-      addTearDown(hostInstance.dispose);
+      final second = Completer<TotpSetupStatusView>();
+      api.pendingReads.add(second);
       api.totpDrop = (_) => first.future;
       api.totpRequest = (_) {
-        hostInstance.expectRead = true;
+        api.expectRead = true;
         return imageRead(candidateB);
       };
       final sink = await openSetup(t, nativeDrops: true);
@@ -673,10 +706,14 @@ void main() {
   testWidgets('W-03 其他宿主任务的事件不能呈现设置候选', (t) async {
     await openSetup(t);
     await host(t).run(
-      totpReply(
-        TotpSetupStatusView.preview(
-          preview: totpPreview(candidate: candidateA),
-        ),
+      CommandResultView(
+        events: [
+          EventView.totpSetup(
+            status: TotpSetupStatusView.preview(
+              preview: totpPreview(candidate: candidateA),
+            ),
+          ),
+        ],
       ),
     );
     await t.pumpAndSettle();
@@ -814,9 +851,7 @@ void main() {
         source: TotpSetupSourceView.clipboardImage,
         error: TotpSetupErrorView.multipleQrCodes,
       );
-      api.totpRequest = (_) => const CommandResultView(
-        events: [EventView.totpSetup(status: failure)],
-      );
+      api.totpRequest = (_) => totpReply(failure);
       final revision = ValueNotifier<String>('fixture-revision-0');
       addTearDown(revision.dispose);
       final host = _PhaseRecordingHost();
@@ -855,8 +890,7 @@ void main() {
       expect(find.byType(KStatusToast), findsNothing);
       expect(workspaceKey('workspace-totp-inline-error'), findsNothing);
       expect(api.totpCancellations, ['fixture-session']);
-      expect(host.runPhases, isNotEmpty);
-      expect(host.runPhases.last, isNot(SchedulerPhase.persistentCallbacks));
+      expect(host.runPhases, isEmpty);
 
       // Show inline error again, then enter manual mode (_enterManual):
       // inline error must clear and Rust cancel must still execute cleanly.
