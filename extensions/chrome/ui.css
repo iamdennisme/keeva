@@ -1,12 +1,12 @@
 /* Palette and glyph sources: design/tokens.json and the autofill review. */
 /* ===== Keeva Chrome palette (GENERATED from design/tokens.json by tools/gen_tokens.py; do not edit) ===== */
 [data-kl-color="ocean"] {
-  --kl-light-surface: #ffffff; --kl-dark-surface: #141c2c;
-  --kl-light-container: #eef4fc; --kl-dark-container: #0d1320;
-  --kl-light-hover: #e7f0fb; --kl-dark-hover: #1b263b;
-  --kl-light-ink: #141c2b; --kl-dark-ink: #eaf1ff;
-  --kl-light-muted: #4d5c75; --kl-dark-muted: #9eb0cf;
-  --kl-light-line: #d2dff2; --kl-dark-line: #2a3a57;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #181a20;
+  --kl-light-container: #f5f6f8; --kl-dark-container: #111317;
+  --kl-light-hover: #f0f2f5; --kl-dark-hover: #1e2129;
+  --kl-light-ink: #16181d; --kl-dark-ink: #f0f2f7;
+  --kl-light-muted: #5e6573; --kl-dark-muted: #9ba2b0;
+  --kl-light-line: #e4e6ec; --kl-dark-line: #2b2f3a;
   --kl-light-accent: #195ddd; --kl-dark-accent: #7cb2ff;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #06255c;
   --kl-light-tint: #d6e6ff; --kl-dark-tint: #18428f;
@@ -23,12 +23,12 @@
   --kl-light-on-teal-c: #004742; --kl-dark-on-teal-c: #bff7f0;
 }
 [data-kl-color="violet"] {
-  --kl-light-surface: #fffdff; --kl-dark-surface: #1b1729;
-  --kl-light-container: #f3effc; --kl-dark-container: #120f1d;
-  --kl-light-hover: #ede7fa; --kl-dark-hover: #241f38;
-  --kl-light-ink: #1d182b; --kl-dark-ink: #f2edff;
-  --kl-light-muted: #5e5575; --kl-dark-muted: #b3a8cf;
-  --kl-light-line: #dfd6f2; --kl-dark-line: #393154;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #1a1820;
+  --kl-light-container: #f6f5f8; --kl-dark-container: #121117;
+  --kl-light-hover: #f1eff6; --kl-dark-hover: #211e2a;
+  --kl-light-ink: #18161e; --kl-dark-ink: #f2f0f7;
+  --kl-light-muted: #625d6e; --kl-dark-muted: #a6a1b5;
+  --kl-light-line: #e6e3ed; --kl-dark-line: #302d3c;
   --kl-light-accent: #6747e6; --kl-dark-accent: #b8a3ff;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #250b73;
   --kl-light-tint: #e6deff; --kl-dark-tint: #4529a8;
@@ -45,12 +45,12 @@
   --kl-light-on-teal-c: #004a45; --kl-dark-on-teal-c: #c4f7f2;
 }
 [data-kl-color="emerald"] {
-  --kl-light-surface: #fcfffe; --kl-dark-surface: #12211b;
-  --kl-light-container: #ebf5f0; --kl-dark-container: #0b1612;
-  --kl-light-hover: #e3f1ea; --kl-dark-hover: #182b23;
-  --kl-light-ink: #12241c; --kl-dark-ink: #e6f7ef;
-  --kl-light-muted: #466356; --kl-dark-muted: #97baa9;
-  --kl-light-line: #cce2d7; --kl-dark-line: #284539;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #161c19;
+  --kl-light-container: #f4f6f5; --kl-dark-container: #101412;
+  --kl-light-hover: #eff3f1; --kl-dark-hover: #1c2420;
+  --kl-light-ink: #141b18; --kl-dark-ink: #edf4f0;
+  --kl-light-muted: #56645d; --kl-dark-muted: #98aba1;
+  --kl-light-line: #e1e7e4; --kl-dark-line: #29352f;
   --kl-light-accent: #0d734f; --kl-dark-accent: #5ce3b0;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #003823;
   --kl-light-tint: #c9f4e2; --kl-dark-tint: #08593c;
@@ -67,12 +67,12 @@
   --kl-light-on-teal-c: #00472e; --kl-dark-on-teal-c: #c7f7e3;
 }
 [data-kl-color="terracotta"] {
-  --kl-light-surface: #fffdfb; --kl-dark-surface: #241815;
-  --kl-light-container: #fbf0eb; --kl-dark-container: #19100e;
-  --kl-light-hover: #f8eae2; --kl-dark-hover: #2e1f1b;
-  --kl-light-ink: #291814; --kl-dark-ink: #fceee9;
-  --kl-light-muted: #73544b; --kl-dark-muted: #c7a59b;
-  --kl-light-line: #edd5c9; --kl-dark-line: #4a332d;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #1d1816;
+  --kl-light-container: #f7f5f4; --kl-dark-container: #151110;
+  --kl-light-hover: #f3efed; --kl-dark-hover: #251f1c;
+  --kl-light-ink: #1d1715; --kl-dark-ink: #f5efed;
+  --kl-light-muted: #6c5f5a; --kl-dark-muted: #b0a29d;
+  --kl-light-line: #e8e2de; --kl-dark-line: #362e2a;
   --kl-light-accent: #b44025; --kl-dark-accent: #ff9c82;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #5e1505;
   --kl-light-tint: #ffddd4; --kl-dark-tint: #8a2c16;
@@ -89,12 +89,12 @@
   --kl-light-on-teal-c: #044742; --kl-dark-on-teal-c: #caf5f1;
 }
 [data-kl-color="amber"] {
-  --kl-light-surface: #fffef9; --kl-dark-surface: #221c12;
-  --kl-light-container: #f9f3e6; --kl-dark-container: #17130b;
-  --kl-light-hover: #f5ecda; --kl-dark-hover: #2c2417;
-  --kl-light-ink: #261e10; --kl-dark-ink: #faf2e3;
-  --kl-light-muted: #6e5f45; --kl-dark-muted: #c2b193;
-  --kl-light-line: #e8dabf; --kl-dark-line: #473b26;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #1c1914;
+  --kl-light-container: #f7f6f3; --kl-dark-container: #14120e;
+  --kl-light-hover: #f2f0eb; --kl-dark-hover: #242019;
+  --kl-light-ink: #1c1914; --kl-dark-ink: #f4f1ea;
+  --kl-light-muted: #6a6356; --kl-dark-muted: #aea699;
+  --kl-light-line: #e7e4dc; --kl-dark-line: #353026;
   --kl-light-accent: #925700; --kl-dark-accent: #ffbe55;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #4a2800;
   --kl-light-tint: #ffe6b8; --kl-dark-tint: #704200;
@@ -111,12 +111,12 @@
   --kl-light-on-teal-c: #064737; --kl-dark-on-teal-c: #c9f5e8;
 }
 [data-kl-color="berry"] {
-  --kl-light-surface: #fffcfe; --kl-dark-surface: #241620;
-  --kl-light-container: #faf0f5; --kl-dark-container: #180e15;
-  --kl-light-hover: #f6e8f0; --kl-dark-hover: #2e1c29;
-  --kl-light-ink: #291622; --kl-dark-ink: #fceef6;
-  --kl-light-muted: #705164; --kl-dark-muted: #c49fb5;
-  --kl-light-line: #ebd2e0; --kl-dark-line: #4a3041;
+  --kl-light-surface: #ffffff; --kl-dark-surface: #1d171b;
+  --kl-light-container: #f7f5f6; --kl-dark-container: #151013;
+  --kl-light-hover: #f3eef1; --kl-dark-hover: #251d22;
+  --kl-light-ink: #1d151a; --kl-dark-ink: #f5eff3;
+  --kl-light-muted: #6b5c65; --kl-dark-muted: #b0a0aa;
+  --kl-light-line: #e8e1e5; --kl-dark-line: #362b32;
   --kl-light-accent: #bb296f; --kl-dark-accent: #ff8ac4;
   --kl-light-on-accent: #ffffff; --kl-dark-on-accent: #590831;
   --kl-light-tint: #ffd9ea; --kl-dark-tint: #80184d;
