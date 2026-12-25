@@ -41,7 +41,7 @@ class _DropRegistration {
   const _DropRegistration(this.context, this.onDrop);
 
   final DropContextView context;
-  final void Function(Future<List<EventView>> task)? onDrop;
+  final void Function(Future<FileDropOutcomeView> task)? onDrop;
 }
 
 class EffectHost {
@@ -68,10 +68,10 @@ class EffectHost {
       _drops = _platform.fileDrops().listen((file) {
         if (_disposed) return;
         final active = _dropRegistration;
-        final task = run(
-          fileDropped(handle: file.handle, context: active?.context),
-        );
-        active?.onDrop?.call(task);
+        final task = fileDropped(handle: file.handle, context: active?.context);
+        _inFlightDrops.add(task);
+        final tracked = task.whenComplete(() => _inFlightDrops.remove(task));
+        active?.onDrop?.call(tracked);
       }, onError: _streamError('fileDrops'));
     }
   }
@@ -100,6 +100,7 @@ class EffectHost {
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
   final _reattachments = StreamController<void>.broadcast();
   final _accepted = <Future<List<EventView>>>{};
+  final _inFlightDrops = <Future<FileDropOutcomeView>>{};
   final _disposers = <VoidCallback>[];
 
   StreamSubscription<ui.UiPushFrameView>? _uiSub;
@@ -159,7 +160,7 @@ class EffectHost {
 
   VoidCallback pushDropContext(
     DropContextView context, {
-    void Function(Future<List<EventView>> task)? onDrop,
+    void Function(Future<FileDropOutcomeView> task)? onDrop,
   }) {
     final registration = _DropRegistration(context, onDrop);
     _dropRegistration = registration;
@@ -283,23 +284,41 @@ class EffectHost {
     return result.events;
   }
 
-  Future<List<EventView>> submitAccessIntent(AccessIntent intent) => _disposed
-      ? Future<List<EventView>>.value(const [])
-      : run(submitAccessAt(intent: intent, nowMs: _clock?.call()));
+  Future<remote.RemoteSubmitOutcomeView> submitAccessIntent(
+    AccessIntent intent,
+  ) => _disposed
+      ? Future<remote.RemoteSubmitOutcomeView>.value(
+          const remote.RemoteSubmitOutcomeView(
+            navigation: remote.RemoteSubmitNavigationView.unchanged(),
+            clearCredentials: false,
+            connectionsChanged: false,
+            needsAccessRefresh: false,
+            cancelled: false,
+            remoteBrowseChanged: false,
+          ),
+        )
+      : submitAccessAt(intent: intent, nowMs: _clock?.call());
 
-  Future<List<EventView>> openRemoteVaultAt({
+  Future<remote.RemoteSubmitOutcomeView> openRemoteVaultAt({
     required String connectionId,
     required String path,
     String? fileId,
   }) => _disposed
-      ? Future<List<EventView>>.value(const [])
-      : run(
-          remote.openRemoteVault(
-            connectionId: connectionId,
-            path: path,
-            fileId: fileId,
-            nowMs: _clock?.call(),
+      ? Future<remote.RemoteSubmitOutcomeView>.value(
+          const remote.RemoteSubmitOutcomeView(
+            navigation: remote.RemoteSubmitNavigationView.unchanged(),
+            clearCredentials: false,
+            connectionsChanged: false,
+            needsAccessRefresh: false,
+            cancelled: false,
+            remoteBrowseChanged: false,
           ),
+        )
+      : remote.openRemoteVault(
+          connectionId: connectionId,
+          path: path,
+          fileId: fileId,
+          nowMs: _clock?.call(),
         );
 
   /// Reports user activity at most once per second.
@@ -314,8 +333,8 @@ class EffectHost {
   }
 
   Future<void> drain() async {
-    while (_accepted.isNotEmpty) {
-      await Future.wait(_accepted.toList());
+    while (_accepted.isNotEmpty || _inFlightDrops.isNotEmpty) {
+      await Future.wait([..._accepted, ..._inFlightDrops]);
     }
   }
 

@@ -5,7 +5,7 @@ use keeva_core::{
 };
 
 use super::session::{FileErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply_wait, publish_domain};
+use super::ui::{dispatch_reply_wait_events, publish_domain};
 use crate::runtime::ui_hub::UiDomain;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,20 +101,20 @@ pub fn set_diagnostic_logging_enabled(enabled: bool) -> bool {
 fn export_diagnostic_logs_with(
     core: &keeva_core::Core,
     publish: impl Fn(),
-    dispatch: impl FnOnce(keeva_core::Reply) -> CommandResultView,
-) -> Result<CommandResultView, DiagnosticExportErrorView> {
+    dispatch: impl FnOnce(keeva_core::Reply) -> Vec<keeva_core::Event>,
+) -> Result<(), DiagnosticExportErrorView> {
     let reply = core.export_diagnostic_logs()?;
     publish();
-    let result = dispatch(reply);
+    let _ = dispatch(reply);
     publish();
-    Ok(result)
+    Ok(())
 }
 
-pub fn export_diagnostic_logs() -> Result<CommandResultView, DiagnosticExportErrorView> {
+pub fn export_diagnostic_logs() -> Result<(), DiagnosticExportErrorView> {
     export_diagnostic_logs_with(
         core(),
         || publish_domain(UiDomain::Diagnostics),
-        dispatch_reply_wait,
+        dispatch_reply_wait_events,
     )
 }
 
@@ -514,15 +514,12 @@ mod tests {
             }),
         );
 
-        let _res = export_diagnostic_logs_with(
+        export_diagnostic_logs_with(
             &core,
             || {
                 rt.publish_domain(UiDomain::Diagnostics);
             },
-            |reply| {
-                let res = rt.submit_and_wait(reply);
-                CommandResultView { events: res.events }
-            },
+            |reply| rt.submit_and_wait_events(reply),
         )
         .unwrap();
 

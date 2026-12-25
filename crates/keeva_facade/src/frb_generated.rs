@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1727478533;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 445717165;
 
 // Section: executor
 
@@ -717,15 +717,16 @@ fn wire__crate__api__close__close_request_active_impl(
     )
 }
 fn wire__crate__api__vault__copy_dropbox_redirect_uri_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "copy_dropbox_redirect_uri",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -738,10 +739,12 @@ fn wire__crate__api__vault__copy_dropbox_redirect_uri_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::vault::copy_dropbox_redirect_uri())?;
-                std::result::Result::Ok(output_ok)
-            })())
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::vault::copy_dropbox_redirect_uri())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -1384,15 +1387,16 @@ fn wire__crate__api__generator__generator_character_classes_validate_impl(
     )
 }
 fn wire__crate__api__generator__generator_copy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "generator_copy",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -1407,10 +1411,13 @@ fn wire__crate__api__generator__generator_copy_impl(
             let api_session = <Option<String>>::sse_decode(&mut deserializer);
             let api_id = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::generator::GeneratorErrorView>((move || {
-                let output_ok = crate::api::generator::generator_copy(api_session, api_id)?;
-                std::result::Result::Ok(output_ok)
-            })())
+            move |context| {
+                transform_result_sse::<_, crate::api::generator::GeneratorErrorView>((move || {
+                    let output_ok = crate::api::generator::generator_copy(api_session, api_id)?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
+            }
         },
     )
 }
@@ -1607,7 +1614,9 @@ fn wire__crate__api__session__lock_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(crate::api::session::lock())?;
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::session::lock();
+                    })?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1978,11 +1987,16 @@ fn wire__crate__api__remote__reauthorize_dropbox_connection_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_connection_id = <String>::sse_decode(&mut deserializer);
+            let api_from_browser = <bool>::sse_decode(&mut deserializer);
+            let api_browse_folder = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::remote::RemoteErrorView>((move || {
-                    let output_ok =
-                        crate::api::remote::reauthorize_dropbox_connection(api_connection_id)?;
+                    let output_ok = crate::api::remote::reauthorize_dropbox_connection(
+                        api_connection_id,
+                        api_from_browser,
+                        api_browse_folder,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2180,41 +2194,6 @@ fn wire__crate__api__close__request_close_impl(
                     api_request_id,
                     api_scope,
                     api_unsubmitted,
-                ))?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__remote__resolve_remote_submit_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "resolve_remote_submit",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_kind =
-                <crate::api::remote::RemoteSubmitKindView>::sse_decode(&mut deserializer);
-            let api_events =
-                <Vec<crate::api::session_views::EventView>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::remote::resolve_remote_submit(
-                    api_kind, api_events,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -2756,8 +2735,9 @@ fn wire__crate__api__access__try_auto_quick_unlock_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
-                    let output_ok =
-                        Ok::<_, ()>(crate::api::access::try_auto_quick_unlock(api_presentation))?;
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::access::try_auto_quick_unlock(api_presentation);
+                    })?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2789,6 +2769,9 @@ fn wire__crate__api__remote__update_webdav_credentials_impl(
             let api_connection_id = <String>::sse_decode(&mut deserializer);
             let api_username = <String>::sse_decode(&mut deserializer);
             let api_password = <String>::sse_decode(&mut deserializer);
+            let api_from_browser = <bool>::sse_decode(&mut deserializer);
+            let api_browse_folder = <String>::sse_decode(&mut deserializer);
+            let api_modal_reauthorize = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::remote::RemoteErrorView>((move || {
@@ -2796,6 +2779,9 @@ fn wire__crate__api__remote__update_webdav_credentials_impl(
                         api_connection_id,
                         api_username,
                         api_password,
+                        api_from_browser,
+                        api_browse_folder,
+                        api_modal_reauthorize,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -5581,6 +5567,27 @@ impl SseDecode for crate::api::generator::CharacterClassesView {
     }
 }
 
+impl SseDecode for crate::api::ui::ClipboardCopyOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                let mut var_clearAfterMs = <u64>::sse_decode(deserializer);
+                return crate::api::ui::ClipboardCopyOutcomeView::Copied {
+                    clear_after_ms: var_clearAfterMs,
+                };
+            }
+            1 => {
+                return crate::api::ui::ClipboardCopyOutcomeView::Failed;
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseDecode for crate::api::session_views::ClipboardFieldView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5660,8 +5667,7 @@ impl SseDecode for crate::api::close::CloseReplyView {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
-                let mut var_result = <crate::api::ui::CommandResultView>::sse_decode(deserializer);
-                return crate::api::close::CloseReplyView::Allow { result: var_result };
+                return crate::api::close::CloseReplyView::Allow;
             }
             1 => {
                 return crate::api::close::CloseReplyView::Cancel;
@@ -5673,8 +5679,13 @@ impl SseDecode for crate::api::close::CloseReplyView {
                 };
             }
             3 => {
-                let mut var_result = <crate::api::ui::CommandResultView>::sse_decode(deserializer);
-                return crate::api::close::CloseReplyView::StartSave { result: var_result };
+                let mut var_immediateIssue =
+                    <Option<crate::api::workspace_save::DraftSaveIssueView>>::sse_decode(
+                        deserializer,
+                    );
+                return crate::api::close::CloseReplyView::StartSave {
+                    immediate_issue: var_immediateIssue,
+                };
             }
             4 => {
                 return crate::api::close::CloseReplyView::WaitForSave;
@@ -5785,6 +5796,36 @@ impl SseDecode for crate::api::session_views::CreateValidationErrorView {
     }
 }
 
+impl SseDecode for crate::api::session::CreateVaultOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                return crate::api::session::CreateVaultOutcomeView::Created;
+            }
+            1 => {
+                let mut var_error =
+                    <crate::api::session_views::OpenErrorView>::sse_decode(deserializer);
+                let mut var_keyFile =
+                    <Option<crate::api::session_views::CreatedKeyFileStateView>>::sse_decode(
+                        deserializer,
+                    );
+                return crate::api::session::CreateVaultOutcomeView::Failed {
+                    error: var_error,
+                    key_file: var_keyFile,
+                };
+            }
+            2 => {
+                return crate::api::session::CreateVaultOutcomeView::Cancelled;
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseDecode for crate::api::session_views::CreatedKeyFileStateView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5891,6 +5932,27 @@ impl SseDecode for crate::api::workspace_save::CredentialValidationErrorView {
             issue: var_issue,
             field: var_field,
         };
+    }
+}
+
+impl SseDecode for crate::api::remote::DeleteConnectionOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                return crate::api::remote::DeleteConnectionOutcomeView::Deleted;
+            }
+            1 => {
+                let mut var_error = <crate::api::remote::RemoteErrorView>::sse_decode(deserializer);
+                return crate::api::remote::DeleteConnectionOutcomeView::Failed {
+                    error: var_error,
+                };
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
     }
 }
 
@@ -6654,6 +6716,26 @@ impl SseDecode for crate::api::vault::FieldViewDto {
             protected: var_protected,
             value: var_value,
         };
+    }
+}
+
+impl SseDecode for crate::api::access::FileDropOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                return crate::api::access::FileDropOutcomeView::Handled;
+            }
+            1 => {
+                let mut var_status =
+                    <crate::api::workspace_draft::TotpSetupStatusView>::sse_decode(deserializer);
+                return crate::api::access::FileDropOutcomeView::TotpSetup { status: var_status };
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
     }
 }
 
@@ -7618,6 +7700,19 @@ impl SseDecode for Option<crate::api::diagnostics::DiagnosticExportOutcomeView> 
     }
 }
 
+impl SseDecode for Option<crate::api::workspace_save::DraftSaveIssueView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::workspace_save::DraftSaveIssueView>::sse_decode(deserializer),
+            );
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::workspace_draft::DraftStandardFieldView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8289,6 +8384,32 @@ impl SseDecode for crate::api::session_views::QuickUnlockErrorView {
     }
 }
 
+impl SseDecode for crate::api::access::QuickUnlockOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                return crate::api::access::QuickUnlockOutcomeView::Enabled;
+            }
+            1 => {
+                return crate::api::access::QuickUnlockOutcomeView::Disabled;
+            }
+            2 => {
+                let mut var_error =
+                    <crate::api::session_views::QuickUnlockErrorView>::sse_decode(deserializer);
+                return crate::api::access::QuickUnlockOutcomeView::Failed { error: var_error };
+            }
+            3 => {
+                return crate::api::access::QuickUnlockOutcomeView::Unchanged;
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseDecode for crate::api::access::RecoveryActionKindView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8434,64 +8555,6 @@ impl SseDecode for crate::api::remote::RemoteSubmitErrorView {
     }
 }
 
-impl SseDecode for crate::api::remote::RemoteSubmitKindView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut tag_ = <i32>::sse_decode(deserializer);
-        match tag_ {
-            0 => {
-                return crate::api::remote::RemoteSubmitKindView::AddWebDav;
-            }
-            1 => {
-                let mut var_connectionId = <String>::sse_decode(deserializer);
-                let mut var_fromBrowser = <bool>::sse_decode(deserializer);
-                let mut var_browseFolder = <String>::sse_decode(deserializer);
-                let mut var_modalReauthorize = <bool>::sse_decode(deserializer);
-                return crate::api::remote::RemoteSubmitKindView::ReauthorizeWebDav {
-                    connection_id: var_connectionId,
-                    from_browser: var_fromBrowser,
-                    browse_folder: var_browseFolder,
-                    modal_reauthorize: var_modalReauthorize,
-                };
-            }
-            2 => {
-                return crate::api::remote::RemoteSubmitKindView::ConnectDropbox;
-            }
-            3 => {
-                let mut var_connectionId = <String>::sse_decode(deserializer);
-                let mut var_fromBrowser = <bool>::sse_decode(deserializer);
-                let mut var_browseFolder = <String>::sse_decode(deserializer);
-                return crate::api::remote::RemoteSubmitKindView::ReauthorizeDropbox {
-                    connection_id: var_connectionId,
-                    from_browser: var_fromBrowser,
-                    browse_folder: var_browseFolder,
-                };
-            }
-            4 => {
-                let mut var_connectionId = <String>::sse_decode(deserializer);
-                let mut var_folderPath = <String>::sse_decode(deserializer);
-                return crate::api::remote::RemoteSubmitKindView::BrowseFolder {
-                    connection_id: var_connectionId,
-                    folder_path: var_folderPath,
-                };
-            }
-            5 => {
-                return crate::api::remote::RemoteSubmitKindView::OpenVault;
-            }
-            6 => {
-                let mut var_action =
-                    <crate::api::access::AccessIntentKind>::sse_decode(deserializer);
-                return crate::api::remote::RemoteSubmitKindView::RecoverAccess {
-                    action: var_action,
-                };
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
 impl SseDecode for crate::api::remote::RemoteSubmitNavigationView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8532,6 +8595,7 @@ impl SseDecode for crate::api::remote::RemoteSubmitOutcomeView {
         let mut var_connectionsChanged = <bool>::sse_decode(deserializer);
         let mut var_needsAccessRefresh = <bool>::sse_decode(deserializer);
         let mut var_cancelled = <bool>::sse_decode(deserializer);
+        let mut var_remoteBrowseChanged = <bool>::sse_decode(deserializer);
         return crate::api::remote::RemoteSubmitOutcomeView {
             navigation: var_navigation,
             error: var_error,
@@ -8539,6 +8603,7 @@ impl SseDecode for crate::api::remote::RemoteSubmitOutcomeView {
             connections_changed: var_connectionsChanged,
             needs_access_refresh: var_needsAccessRefresh,
             cancelled: var_cancelled,
+            remote_browse_changed: var_remoteBrowseChanged,
         };
     }
 }
@@ -10011,6 +10076,12 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
+        21 => wire__crate__api__vault__copy_dropbox_redirect_uri_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         22 => wire__crate__api__session__create_vault_validated_impl(
             port,
             ptr,
@@ -10034,6 +10105,7 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         32 => wire__crate__api__access__file_dropped_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__generator__generator_copy_impl(port, ptr, rust_vec_len, data_len),
         47 => wire__crate__api__session__lock_impl(port, ptr, rust_vec_len, data_len),
         50 => wire__crate__api__remote__open_remote_vault_impl(port, ptr, rust_vec_len, data_len),
         54 => wire__crate__api__passkey__passkey_confirm_create_impl(
@@ -10057,195 +10129,195 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__vault__set_appearance_mode_impl(port, ptr, rust_vec_len, data_len),
-        68 => {
+        66 => wire__crate__api__vault__set_appearance_mode_impl(port, ptr, rust_vec_len, data_len),
+        67 => {
             wire__crate__api__vault__set_clipboard_timeout_impl(port, ptr, rust_vec_len, data_len)
         }
-        69 => wire__crate__api__vault__set_color_style_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__vault__set_custom_dropbox_app_key_impl(
+        68 => wire__crate__api__vault__set_color_style_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__vault__set_custom_dropbox_app_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__diagnostics__set_diagnostic_logging_enabled_impl(
+        70 => wire__crate__api__diagnostics__set_diagnostic_logging_enabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__vault__set_icon_pack_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__vault__set_idle_timeout_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__vault__set_lock_on_screen_sleep_impl(
+        71 => wire__crate__api__vault__set_icon_pack_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__vault__set_idle_timeout_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__vault__set_lock_on_screen_sleep_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__access__set_quick_unlock_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__vault__set_surface_material_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__vault__set_unlock_landing_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__access__submit_access_at_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__autofill__system_autofill_query_impl(
+        74 => wire__crate__api__access__set_quick_unlock_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__vault__set_surface_material_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__vault__set_unlock_landing_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__access__submit_access_at_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__autofill__system_autofill_query_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => {
+        80 => {
             wire__crate__api__access__try_auto_quick_unlock_impl(port, ptr, rust_vec_len, data_len)
         }
-        82 => wire__crate__api__remote__update_webdav_credentials_impl(
+        81 => wire__crate__api__remote__update_webdav_credentials_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        83 => wire__crate__api__workspace_media__workspace_attachment_preview_impl(
+        82 => wire__crate__api__workspace_media__workspace_attachment_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_camera_image_impl(
+        86 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_camera_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        88 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_clipboard_image_impl(
+        87 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_clipboard_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        89 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_photo_image_impl(
+        88 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_photo_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_pick_image_impl(
+        89 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_pick_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        91 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_screen_capture_impl(
+        90 => wire__crate__api__workspace_draft__workspace_begin_draft_totp_screen_capture_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__workspace_save__workspace_change_credentials_impl(
+        95 => wire__crate__api__workspace_save__workspace_change_credentials_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        98 => wire__crate__api__workspace_transfer__workspace_commit_import_impl(
+        97 => wire__crate__api__workspace_transfer__workspace_commit_import_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        99 => wire__crate__api__workspace_save__workspace_commit_structure_impl(
+        98 => wire__crate__api__workspace_save__workspace_commit_structure_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        104 => wire__crate__api__workspace_save__workspace_delete_history_impl(
+        103 => wire__crate__api__workspace_save__workspace_delete_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        108 => wire__crate__api__workspace_media__workspace_export_attachment_impl(
+        107 => wire__crate__api__workspace_media__workspace_export_attachment_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        109 => wire__crate__api__workspace_transfer__workspace_export_vault_impl(
+        108 => wire__crate__api__workspace_transfer__workspace_export_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        110 => {
+        109 => {
             wire__crate__api__workspace__workspace_favorite_impl(port, ptr, rust_vec_len, data_len)
         }
-        112 => wire__crate__api__workspace_save__workspace_generate_credential_key_file_impl(
+        111 => wire__crate__api__workspace_save__workspace_generate_credential_key_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        120 => wire__crate__api__workspace_transfer__workspace_import_pick_file_impl(
+        119 => wire__crate__api__workspace_transfer__workspace_import_pick_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        121 => wire__crate__api__workspace_transfer__workspace_import_pick_key_file_impl(
+        120 => wire__crate__api__workspace_transfer__workspace_import_pick_key_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        122 => wire__crate__api__workspace_transfer__workspace_import_unlock_kdbx_impl(
+        121 => wire__crate__api__workspace_transfer__workspace_import_unlock_kdbx_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__workspace_save__workspace_pick_credential_key_file_impl(
+        124 => wire__crate__api__workspace_save__workspace_pick_credential_key_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        126 => wire__crate__api__workspace_draft__workspace_pick_draft_attachment_impl(
+        125 => wire__crate__api__workspace_draft__workspace_pick_draft_attachment_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__api__workspace_save__workspace_reload_after_save_block_impl(
+        132 => wire__crate__api__workspace_save__workspace_reload_after_save_block_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        134 => {
+        133 => {
             wire__crate__api__workspace__workspace_remember_impl(port, ptr, rust_vec_len, data_len)
         }
-        136 => wire__crate__api__workspace_save__workspace_retry_credentials_readback_impl(
+        135 => wire__crate__api__workspace_save__workspace_retry_credentials_readback_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => wire__crate__api__workspace_save__workspace_retry_web_totp_readback_impl(
+        136 => wire__crate__api__workspace_save__workspace_retry_web_totp_readback_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        139 => wire__crate__api__workspace_save__workspace_save_draft_impl(
+        138 => wire__crate__api__workspace_save__workspace_save_draft_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => wire__crate__api__workspace_save__workspace_save_library_settings_impl(
+        139 => wire__crate__api__workspace_save__workspace_save_library_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        145 => wire__crate__api__workspace_save__workspace_undo_structure_impl(
+        144 => wire__crate__api__workspace_save__workspace_undo_structure_impl(
             port,
             ptr,
             rust_vec_len,
@@ -10301,7 +10373,6 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         20 => wire__crate__api__close__close_request_active_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__vault__copy_dropbox_redirect_uri_impl(ptr, rust_vec_len, data_len),
         23 => wire__crate__api__close__decide_close_impl(ptr, rust_vec_len, data_len),
         25 => wire__crate__api__ui__detach_ui_impl(ptr, rust_vec_len, data_len),
         28 => wire__crate__api__workspace_save__draft_save_issue_blocks_save_impl(
@@ -10353,7 +10424,6 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__generator__generator_copy_impl(ptr, rust_vec_len, data_len),
         42 => wire__crate__api__generator__generator_discard_impl(ptr, rust_vec_len, data_len),
         43 => {
             wire__crate__api__generator__generator_generate_phrase_impl(ptr, rust_vec_len, data_len)
@@ -10387,158 +10457,157 @@ fn pde_ffi_dispatcher_sync_impl(
         ),
         63 => wire__crate__api__access__report_window_visibility_impl(ptr, rust_vec_len, data_len),
         64 => wire__crate__api__close__request_close_impl(ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__remote__resolve_remote_submit_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__workspace_save__save_block_kind_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__vault__settings_projection_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__workspace_media__workspace_attachments_impl(
+        65 => wire__crate__api__workspace_save__save_block_kind_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__vault__settings_projection_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__workspace_media__workspace_attachments_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__workspace_draft__workspace_begin_draft_impl(
+        84 => wire__crate__api__workspace_draft__workspace_begin_draft_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__workspace_draft__workspace_begin_draft_from_totp_candidate_impl(
+        85 => wire__crate__api__workspace_draft__workspace_begin_draft_from_totp_candidate_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        92 => wire__crate__api__workspace__workspace_browse_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__workspace_draft__workspace_cancel_draft_totp_setup_impl(
+        91 => wire__crate__api__workspace__workspace_browse_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__workspace_draft__workspace_cancel_draft_totp_setup_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        94 => wire__crate__api__workspace_save__workspace_cancel_library_settings_impl(
+        93 => wire__crate__api__workspace_save__workspace_cancel_library_settings_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__workspace_structure__workspace_cancel_structure_preview_impl(
+        94 => wire__crate__api__workspace_structure__workspace_cancel_structure_preview_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        97 => wire__crate__api__workspace_save__workspace_clear_credential_key_file_impl(
+        96 => wire__crate__api__workspace_save__workspace_clear_credential_key_file_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        100 => wire__crate__api__workspace_draft__workspace_confirm_draft_totp_candidate_impl(
+        99 => wire__crate__api__workspace_draft__workspace_confirm_draft_totp_candidate_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => wire__crate__api__workspace__workspace_copy_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__totp__workspace_copy_totp_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
+        100 => wire__crate__api__workspace__workspace_copy_impl(ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__totp__workspace_copy_totp_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => wire__crate__api__workspace_draft__workspace_discard_draft_impl(
+        104 => wire__crate__api__workspace_draft__workspace_discard_draft_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        106 => {
+        105 => {
             wire__crate__api__workspace__workspace_draft_groups_impl(ptr, rust_vec_len, data_len)
         }
-        107 => wire__crate__api__workspace__workspace_entry_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__workspace_draft__workspace_fill_draft_password_impl(
+        106 => wire__crate__api__workspace__workspace_entry_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__workspace_draft__workspace_fill_draft_password_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        113 => {
+        112 => {
             wire__crate__api__workspace_media__workspace_history_impl(ptr, rust_vec_len, data_len)
         }
-        114 => wire__crate__api__workspace_media__workspace_history_copy_impl(
+        113 => wire__crate__api__workspace_media__workspace_history_copy_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        115 => wire__crate__api__workspace_media__workspace_history_entry_impl(
+        114 => wire__crate__api__workspace_media__workspace_history_entry_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        116 => wire__crate__api__workspace_media__workspace_history_reveal_impl(
+        115 => wire__crate__api__workspace_media__workspace_history_reveal_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        117 => wire__crate__api__workspace__workspace_icon_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__workspace_transfer__workspace_import_cancel_impl(
+        116 => wire__crate__api__workspace__workspace_icon_impl(ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__workspace_transfer__workspace_import_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        119 => wire__crate__api__workspace_transfer__workspace_import_clear_key_file_impl(
+        118 => wire__crate__api__workspace_transfer__workspace_import_clear_key_file_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        123 => wire__crate__api__workspace_save__workspace_library_settings_impl(
+        122 => wire__crate__api__workspace_save__workspace_library_settings_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        124 => {
+        123 => {
             wire__crate__api__workspace__workspace_open_website_impl(ptr, rust_vec_len, data_len)
         }
-        127 => wire__crate__api__workspace_draft__workspace_preview_draft_totp_manual_impl(
+        126 => wire__crate__api__workspace_draft__workspace_preview_draft_totp_manual_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        128 => wire__crate__api__workspace_save__workspace_preview_library_settings_impl(
+        127 => wire__crate__api__workspace_save__workspace_preview_library_settings_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__workspace_structure__workspace_preview_structure_impl(
+        128 => wire__crate__api__workspace_structure__workspace_preview_structure_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__totp__workspace_read_totp_impl(ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__totp__workspace_read_totp_codes_impl(ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__workspace_draft__workspace_refresh_draft_totp_preview_impl(
+        129 => wire__crate__api__totp__workspace_read_totp_impl(ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__totp__workspace_read_totp_codes_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__workspace_draft__workspace_refresh_draft_totp_preview_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        135 => wire__crate__api__workspace_draft__workspace_resume_draft_impl(
+        134 => wire__crate__api__workspace_draft__workspace_resume_draft_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__workspace__workspace_reveal_impl(ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__workspace__workspace_start_impl(ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__workspace_structure__workspace_structure_destinations_impl(
+        137 => wire__crate__api__workspace__workspace_reveal_impl(ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__workspace__workspace_start_impl(ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__workspace_structure__workspace_structure_destinations_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        143 => wire__crate__api__workspace_structure__workspace_structure_undo_state_impl(
+        142 => wire__crate__api__workspace_structure__workspace_structure_undo_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        144 => wire__crate__api__workspace_transfer__workspace_transfer_status_impl(
+        143 => wire__crate__api__workspace_transfer__workspace_transfer_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        146 => wire__crate__api__workspace_draft__workspace_update_draft_impl(
+        145 => wire__crate__api__workspace_draft__workspace_update_draft_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__api__workspace_save__workspace_validate_credentials_detail_impl(
+        146 => wire__crate__api__workspace_save__workspace_validate_credentials_detail_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -11037,6 +11106,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::generator::CharacterClassesVi
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::ui::ClipboardCopyOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::ui::ClipboardCopyOutcomeView::Copied { clear_after_ms } => {
+                [0.into_dart(), clear_after_ms.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::ui::ClipboardCopyOutcomeView::Failed => [1.into_dart()].into_dart(),
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::ui::ClipboardCopyOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ui::ClipboardCopyOutcomeView>
+    for crate::api::ui::ClipboardCopyOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::ui::ClipboardCopyOutcomeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session_views::ClipboardFieldView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -11138,15 +11232,13 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::close::CloseDecisionView>
 impl flutter_rust_bridge::IntoDart for crate::api::close::CloseReplyView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            crate::api::close::CloseReplyView::Allow { result } => {
-                [0.into_dart(), result.into_into_dart().into_dart()].into_dart()
-            }
+            crate::api::close::CloseReplyView::Allow => [0.into_dart()].into_dart(),
             crate::api::close::CloseReplyView::Cancel => [1.into_dart()].into_dart(),
             crate::api::close::CloseReplyView::Confirm { can_save } => {
                 [2.into_dart(), can_save.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::close::CloseReplyView::StartSave { result } => {
-                [3.into_dart(), result.into_into_dart().into_dart()].into_dart()
+            crate::api::close::CloseReplyView::StartSave { immediate_issue } => {
+                [3.into_dart(), immediate_issue.into_into_dart().into_dart()].into_dart()
             }
             crate::api::close::CloseReplyView::WaitForSave => [4.into_dart()].into_dart(),
             _ => {
@@ -11327,6 +11419,35 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session_views::CreateValidati
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::CreateVaultOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::session::CreateVaultOutcomeView::Created => [0.into_dart()].into_dart(),
+            crate::api::session::CreateVaultOutcomeView::Failed { error, key_file } => [
+                1.into_dart(),
+                error.into_into_dart().into_dart(),
+                key_file.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::session::CreateVaultOutcomeView::Cancelled => [2.into_dart()].into_dart(),
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::CreateVaultOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::CreateVaultOutcomeView>
+    for crate::api::session::CreateVaultOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::session::CreateVaultOutcomeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session_views::CreatedKeyFileStateView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -11483,6 +11604,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace_save::CredentialVal
     for crate::api::workspace_save::CredentialValidationErrorView
 {
     fn into_into_dart(self) -> crate::api::workspace_save::CredentialValidationErrorView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::remote::DeleteConnectionOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::remote::DeleteConnectionOutcomeView::Deleted => [0.into_dart()].into_dart(),
+            crate::api::remote::DeleteConnectionOutcomeView::Failed { error } => {
+                [1.into_dart(), error.into_into_dart().into_dart()].into_dart()
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::remote::DeleteConnectionOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::remote::DeleteConnectionOutcomeView>
+    for crate::api::remote::DeleteConnectionOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::remote::DeleteConnectionOutcomeView {
         self
     }
 }
@@ -12351,6 +12497,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::FieldViewDto>
     for crate::api::vault::FieldViewDto
 {
     fn into_into_dart(self) -> crate::api::vault::FieldViewDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::access::FileDropOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::access::FileDropOutcomeView::Handled => [0.into_dart()].into_dart(),
+            crate::api::access::FileDropOutcomeView::TotpSetup { status } => {
+                [1.into_dart(), status.into_into_dart().into_dart()].into_dart()
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::access::FileDropOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::access::FileDropOutcomeView>
+    for crate::api::access::FileDropOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::access::FileDropOutcomeView {
         self
     }
 }
@@ -13290,6 +13461,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session_views::QuickUnlockErr
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::access::QuickUnlockOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::access::QuickUnlockOutcomeView::Enabled => [0.into_dart()].into_dart(),
+            crate::api::access::QuickUnlockOutcomeView::Disabled => [1.into_dart()].into_dart(),
+            crate::api::access::QuickUnlockOutcomeView::Failed { error } => {
+                [2.into_dart(), error.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::access::QuickUnlockOutcomeView::Unchanged => [3.into_dart()].into_dart(),
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::access::QuickUnlockOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::access::QuickUnlockOutcomeView>
+    for crate::api::access::QuickUnlockOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::access::QuickUnlockOutcomeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::access::RecoveryActionKindView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -13487,66 +13685,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote::RemoteSubmitErrorView
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::remote::RemoteSubmitKindView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            crate::api::remote::RemoteSubmitKindView::AddWebDav => [0.into_dart()].into_dart(),
-            crate::api::remote::RemoteSubmitKindView::ReauthorizeWebDav {
-                connection_id,
-                from_browser,
-                browse_folder,
-                modal_reauthorize,
-            } => [
-                1.into_dart(),
-                connection_id.into_into_dart().into_dart(),
-                from_browser.into_into_dart().into_dart(),
-                browse_folder.into_into_dart().into_dart(),
-                modal_reauthorize.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
-            crate::api::remote::RemoteSubmitKindView::ConnectDropbox => [2.into_dart()].into_dart(),
-            crate::api::remote::RemoteSubmitKindView::ReauthorizeDropbox {
-                connection_id,
-                from_browser,
-                browse_folder,
-            } => [
-                3.into_dart(),
-                connection_id.into_into_dart().into_dart(),
-                from_browser.into_into_dart().into_dart(),
-                browse_folder.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
-            crate::api::remote::RemoteSubmitKindView::BrowseFolder {
-                connection_id,
-                folder_path,
-            } => [
-                4.into_dart(),
-                connection_id.into_into_dart().into_dart(),
-                folder_path.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
-            crate::api::remote::RemoteSubmitKindView::OpenVault => [5.into_dart()].into_dart(),
-            crate::api::remote::RemoteSubmitKindView::RecoverAccess { action } => {
-                [6.into_dart(), action.into_into_dart().into_dart()].into_dart()
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::remote::RemoteSubmitKindView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::remote::RemoteSubmitKindView>
-    for crate::api::remote::RemoteSubmitKindView
-{
-    fn into_into_dart(self) -> crate::api::remote::RemoteSubmitKindView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::remote::RemoteSubmitNavigationView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -13593,6 +13731,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::remote::RemoteSubmitOutcomeVi
             self.connections_changed.into_into_dart().into_dart(),
             self.needs_access_refresh.into_into_dart().into_dart(),
             self.cancelled.into_into_dart().into_dart(),
+            self.remote_browse_changed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15680,6 +15819,24 @@ impl SseEncode for crate::api::generator::CharacterClassesView {
     }
 }
 
+impl SseEncode for crate::api::ui::ClipboardCopyOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::ui::ClipboardCopyOutcomeView::Copied { clear_after_ms } => {
+                <i32>::sse_encode(0, serializer);
+                <u64>::sse_encode(clear_after_ms, serializer);
+            }
+            crate::api::ui::ClipboardCopyOutcomeView::Failed => {
+                <i32>::sse_encode(1, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseEncode for crate::api::session_views::ClipboardFieldView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -15768,9 +15925,8 @@ impl SseEncode for crate::api::close::CloseReplyView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
-            crate::api::close::CloseReplyView::Allow { result } => {
+            crate::api::close::CloseReplyView::Allow => {
                 <i32>::sse_encode(0, serializer);
-                <crate::api::ui::CommandResultView>::sse_encode(result, serializer);
             }
             crate::api::close::CloseReplyView::Cancel => {
                 <i32>::sse_encode(1, serializer);
@@ -15779,9 +15935,12 @@ impl SseEncode for crate::api::close::CloseReplyView {
                 <i32>::sse_encode(2, serializer);
                 <bool>::sse_encode(can_save, serializer);
             }
-            crate::api::close::CloseReplyView::StartSave { result } => {
+            crate::api::close::CloseReplyView::StartSave { immediate_issue } => {
                 <i32>::sse_encode(3, serializer);
-                <crate::api::ui::CommandResultView>::sse_encode(result, serializer);
+                <Option<crate::api::workspace_save::DraftSaveIssueView>>::sse_encode(
+                    immediate_issue,
+                    serializer,
+                );
             }
             crate::api::close::CloseReplyView::WaitForSave => {
                 <i32>::sse_encode(4, serializer);
@@ -15894,6 +16053,30 @@ crate::api::session_views::CreateValidationErrorView::PasswordConfirmationMismat
     }
 }
 
+impl SseEncode for crate::api::session::CreateVaultOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::session::CreateVaultOutcomeView::Created => {
+                <i32>::sse_encode(0, serializer);
+            }
+            crate::api::session::CreateVaultOutcomeView::Failed { error, key_file } => {
+                <i32>::sse_encode(1, serializer);
+                <crate::api::session_views::OpenErrorView>::sse_encode(error, serializer);
+                <Option<crate::api::session_views::CreatedKeyFileStateView>>::sse_encode(
+                    key_file, serializer,
+                );
+            }
+            crate::api::session::CreateVaultOutcomeView::Cancelled => {
+                <i32>::sse_encode(2, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseEncode for crate::api::session_views::CreatedKeyFileStateView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -15984,6 +16167,24 @@ impl SseEncode for crate::api::workspace_save::CredentialValidationErrorView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::workspace_save::DraftSaveIssueView>::sse_encode(self.issue, serializer);
         <crate::api::workspace_save::CredentialErrorFieldView>::sse_encode(self.field, serializer);
+    }
+}
+
+impl SseEncode for crate::api::remote::DeleteConnectionOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::remote::DeleteConnectionOutcomeView::Deleted => {
+                <i32>::sse_encode(0, serializer);
+            }
+            crate::api::remote::DeleteConnectionOutcomeView::Failed { error } => {
+                <i32>::sse_encode(1, serializer);
+                <crate::api::remote::RemoteErrorView>::sse_encode(error, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
     }
 }
 
@@ -16673,6 +16874,24 @@ impl SseEncode for crate::api::vault::FieldViewDto {
         <crate::api::vault::FieldRoleView>::sse_encode(self.role, serializer);
         <bool>::sse_encode(self.protected, serializer);
         <Option<String>>::sse_encode(self.value, serializer);
+    }
+}
+
+impl SseEncode for crate::api::access::FileDropOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::access::FileDropOutcomeView::Handled => {
+                <i32>::sse_encode(0, serializer);
+            }
+            crate::api::access::FileDropOutcomeView::TotpSetup { status } => {
+                <i32>::sse_encode(1, serializer);
+                <crate::api::workspace_draft::TotpSetupStatusView>::sse_encode(status, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
     }
 }
 
@@ -17492,6 +17711,16 @@ impl SseEncode for Option<crate::api::diagnostics::DiagnosticExportOutcomeView> 
     }
 }
 
+impl SseEncode for Option<crate::api::workspace_save::DraftSaveIssueView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::workspace_save::DraftSaveIssueView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::workspace_draft::DraftStandardFieldView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -18037,6 +18266,30 @@ impl SseEncode for crate::api::session_views::QuickUnlockErrorView {
     }
 }
 
+impl SseEncode for crate::api::access::QuickUnlockOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::access::QuickUnlockOutcomeView::Enabled => {
+                <i32>::sse_encode(0, serializer);
+            }
+            crate::api::access::QuickUnlockOutcomeView::Disabled => {
+                <i32>::sse_encode(1, serializer);
+            }
+            crate::api::access::QuickUnlockOutcomeView::Failed { error } => {
+                <i32>::sse_encode(2, serializer);
+                <crate::api::session_views::QuickUnlockErrorView>::sse_encode(error, serializer);
+            }
+            crate::api::access::QuickUnlockOutcomeView::Unchanged => {
+                <i32>::sse_encode(3, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
 impl SseEncode for crate::api::access::RecoveryActionKindView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -18171,60 +18424,6 @@ impl SseEncode for crate::api::remote::RemoteSubmitErrorView {
     }
 }
 
-impl SseEncode for crate::api::remote::RemoteSubmitKindView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        match self {
-            crate::api::remote::RemoteSubmitKindView::AddWebDav => {
-                <i32>::sse_encode(0, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::ReauthorizeWebDav {
-                connection_id,
-                from_browser,
-                browse_folder,
-                modal_reauthorize,
-            } => {
-                <i32>::sse_encode(1, serializer);
-                <String>::sse_encode(connection_id, serializer);
-                <bool>::sse_encode(from_browser, serializer);
-                <String>::sse_encode(browse_folder, serializer);
-                <bool>::sse_encode(modal_reauthorize, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::ConnectDropbox => {
-                <i32>::sse_encode(2, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::ReauthorizeDropbox {
-                connection_id,
-                from_browser,
-                browse_folder,
-            } => {
-                <i32>::sse_encode(3, serializer);
-                <String>::sse_encode(connection_id, serializer);
-                <bool>::sse_encode(from_browser, serializer);
-                <String>::sse_encode(browse_folder, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::BrowseFolder {
-                connection_id,
-                folder_path,
-            } => {
-                <i32>::sse_encode(4, serializer);
-                <String>::sse_encode(connection_id, serializer);
-                <String>::sse_encode(folder_path, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::OpenVault => {
-                <i32>::sse_encode(5, serializer);
-            }
-            crate::api::remote::RemoteSubmitKindView::RecoverAccess { action } => {
-                <i32>::sse_encode(6, serializer);
-                <crate::api::access::AccessIntentKind>::sse_encode(action, serializer);
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
 impl SseEncode for crate::api::remote::RemoteSubmitNavigationView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -18262,6 +18461,7 @@ impl SseEncode for crate::api::remote::RemoteSubmitOutcomeView {
         <bool>::sse_encode(self.connections_changed, serializer);
         <bool>::sse_encode(self.needs_access_refresh, serializer);
         <bool>::sse_encode(self.cancelled, serializer);
+        <bool>::sse_encode(self.remote_browse_changed, serializer);
     }
 }
 

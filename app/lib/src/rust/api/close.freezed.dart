@@ -128,13 +128,13 @@ return waitForSave(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( CommandResultView result)?  allow,TResult Function()?  cancel,TResult Function( bool canSave)?  confirm,TResult Function( CommandResultView result)?  startSave,TResult Function()?  waitForSave,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  allow,TResult Function()?  cancel,TResult Function( bool canSave)?  confirm,TResult Function( DraftSaveIssueView? immediateIssue)?  startSave,TResult Function()?  waitForSave,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case CloseReplyView_Allow() when allow != null:
-return allow(_that.result);case CloseReplyView_Cancel() when cancel != null:
+return allow();case CloseReplyView_Cancel() when cancel != null:
 return cancel();case CloseReplyView_Confirm() when confirm != null:
 return confirm(_that.canSave);case CloseReplyView_StartSave() when startSave != null:
-return startSave(_that.result);case CloseReplyView_WaitForSave() when waitForSave != null:
+return startSave(_that.immediateIssue);case CloseReplyView_WaitForSave() when waitForSave != null:
 return waitForSave();case _:
   return orElse();
 
@@ -153,13 +153,13 @@ return waitForSave();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( CommandResultView result)  allow,required TResult Function()  cancel,required TResult Function( bool canSave)  confirm,required TResult Function( CommandResultView result)  startSave,required TResult Function()  waitForSave,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  allow,required TResult Function()  cancel,required TResult Function( bool canSave)  confirm,required TResult Function( DraftSaveIssueView? immediateIssue)  startSave,required TResult Function()  waitForSave,}) {final _that = this;
 switch (_that) {
 case CloseReplyView_Allow():
-return allow(_that.result);case CloseReplyView_Cancel():
+return allow();case CloseReplyView_Cancel():
 return cancel();case CloseReplyView_Confirm():
 return confirm(_that.canSave);case CloseReplyView_StartSave():
-return startSave(_that.result);case CloseReplyView_WaitForSave():
+return startSave(_that.immediateIssue);case CloseReplyView_WaitForSave():
 return waitForSave();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -174,13 +174,13 @@ return waitForSave();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( CommandResultView result)?  allow,TResult? Function()?  cancel,TResult? Function( bool canSave)?  confirm,TResult? Function( CommandResultView result)?  startSave,TResult? Function()?  waitForSave,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  allow,TResult? Function()?  cancel,TResult? Function( bool canSave)?  confirm,TResult? Function( DraftSaveIssueView? immediateIssue)?  startSave,TResult? Function()?  waitForSave,}) {final _that = this;
 switch (_that) {
 case CloseReplyView_Allow() when allow != null:
-return allow(_that.result);case CloseReplyView_Cancel() when cancel != null:
+return allow();case CloseReplyView_Cancel() when cancel != null:
 return cancel();case CloseReplyView_Confirm() when confirm != null:
 return confirm(_that.canSave);case CloseReplyView_StartSave() when startSave != null:
-return startSave(_that.result);case CloseReplyView_WaitForSave() when waitForSave != null:
+return startSave(_that.immediateIssue);case CloseReplyView_WaitForSave() when waitForSave != null:
 return waitForSave();case _:
   return null;
 
@@ -193,67 +193,33 @@ return waitForSave();case _:
 
 
 class CloseReplyView_Allow extends CloseReplyView {
-  const CloseReplyView_Allow({required this.result}): super._();
+  const CloseReplyView_Allow(): super._();
   
 
- final  CommandResultView result;
 
-/// Create a copy of CloseReplyView
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$CloseReplyView_AllowCopyWith<CloseReplyView_Allow> get copyWith => _$CloseReplyView_AllowCopyWithImpl<CloseReplyView_Allow>(this, _$identity);
+
 
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CloseReplyView_Allow&&(identical(other.result, result) || other.result == result));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CloseReplyView_Allow);
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,result);
+int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'CloseReplyView.allow(result: $result)';
+  return 'CloseReplyView.allow()';
 }
 
 
 }
 
-/// @nodoc
-abstract mixin class $CloseReplyView_AllowCopyWith<$Res> implements $CloseReplyViewCopyWith<$Res> {
-  factory $CloseReplyView_AllowCopyWith(CloseReplyView_Allow value, $Res Function(CloseReplyView_Allow) _then) = _$CloseReplyView_AllowCopyWithImpl;
-@useResult
-$Res call({
- CommandResultView result
-});
 
 
-
-
-}
-/// @nodoc
-class _$CloseReplyView_AllowCopyWithImpl<$Res>
-    implements $CloseReplyView_AllowCopyWith<$Res> {
-  _$CloseReplyView_AllowCopyWithImpl(this._self, this._then);
-
-  final CloseReplyView_Allow _self;
-  final $Res Function(CloseReplyView_Allow) _then;
-
-/// Create a copy of CloseReplyView
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? result = null,}) {
-  return _then(CloseReplyView_Allow(
-result: null == result ? _self.result : result // ignore: cast_nullable_to_non_nullable
-as CommandResultView,
-  ));
-}
-
-
-}
 
 /// @nodoc
 
@@ -357,10 +323,10 @@ as bool,
 
 
 class CloseReplyView_StartSave extends CloseReplyView {
-  const CloseReplyView_StartSave({required this.result}): super._();
+  const CloseReplyView_StartSave({this.immediateIssue}): super._();
   
 
- final  CommandResultView result;
+ final  DraftSaveIssueView? immediateIssue;
 
 /// Create a copy of CloseReplyView
 /// with the given fields replaced by the non-null parameter values.
@@ -372,16 +338,16 @@ $CloseReplyView_StartSaveCopyWith<CloseReplyView_StartSave> get copyWith => _$Cl
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CloseReplyView_StartSave&&(identical(other.result, result) || other.result == result));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CloseReplyView_StartSave&&(identical(other.immediateIssue, immediateIssue) || other.immediateIssue == immediateIssue));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,result);
+int get hashCode => Object.hash(runtimeType,immediateIssue);
 
 @override
 String toString() {
-  return 'CloseReplyView.startSave(result: $result)';
+  return 'CloseReplyView.startSave(immediateIssue: $immediateIssue)';
 }
 
 
@@ -392,7 +358,7 @@ abstract mixin class $CloseReplyView_StartSaveCopyWith<$Res> implements $CloseRe
   factory $CloseReplyView_StartSaveCopyWith(CloseReplyView_StartSave value, $Res Function(CloseReplyView_StartSave) _then) = _$CloseReplyView_StartSaveCopyWithImpl;
 @useResult
 $Res call({
- CommandResultView result
+ DraftSaveIssueView? immediateIssue
 });
 
 
@@ -409,10 +375,10 @@ class _$CloseReplyView_StartSaveCopyWithImpl<$Res>
 
 /// Create a copy of CloseReplyView
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? result = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? immediateIssue = freezed,}) {
   return _then(CloseReplyView_StartSave(
-result: null == result ? _self.result : result // ignore: cast_nullable_to_non_nullable
-as CommandResultView,
+immediateIssue: freezed == immediateIssue ? _self.immediateIssue : immediateIssue // ignore: cast_nullable_to_non_nullable
+as DraftSaveIssueView?,
   ));
 }
 

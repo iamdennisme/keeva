@@ -61,7 +61,7 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   TotpPreviewView Function(BigInt)? totpRefresh;
   DraftView Function(BigInt)? totpConfirmation;
   DraftView Function(BigInt)? totpNewDraftConfirmation;
-  CommandResultView Function(DropContextView?)? totpDrop;
+  FutureOr<FileDropOutcomeView> Function(DropContextView?)? totpDrop;
 
   CommandResultView _beginTotp(
     TotpSetupSourceView source,
@@ -193,14 +193,14 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiAccessFileDropped({
+  Future<FileDropOutcomeView> crateApiAccessFileDropped({
     required String handle,
     DropContextView? context,
   }) async {
     totpOrder.add('drop/$handle');
     totpDrops.add((handle: handle, context: context));
     final reply = totpDrop;
-    if (reply != null) return reply(context);
+    if (reply != null) return await reply(context);
     return super.crateApiAccessFileDropped(handle: handle, context: context);
   }
 

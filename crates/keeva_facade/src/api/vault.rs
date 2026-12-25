@@ -1,7 +1,10 @@
 //! 工作区、新建库和应用偏好接口。只暴露 facade 自有的视图类型。
 
 use super::session::core;
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{
+    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply,
+    dispatch_reply_wait_events,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoveMenuKindView {
@@ -218,9 +221,10 @@ pub fn dropbox_redirect_uri() -> String {
     keeva_core::DROPBOX_REDIRECT_URI.to_owned()
 }
 
-#[flutter_rust_bridge::frb(sync)]
-pub fn copy_dropbox_redirect_uri() -> CommandResultView {
-    dispatch_reply(core().copy_dropbox_redirect_uri())
+pub fn copy_dropbox_redirect_uri() -> ClipboardCopyOutcomeView {
+    clipboard_copy_outcome_from_events(dispatch_reply_wait_events(
+        core().copy_dropbox_redirect_uri(),
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -235,13 +239,12 @@ pub enum DropboxSupportErrorView {
     Storage,
 }
 
-pub fn set_custom_dropbox_app_key(
-    app_key: Option<String>,
-) -> Result<CommandResultView, DropboxSupportErrorView> {
-    core()
+pub fn set_custom_dropbox_app_key(app_key: Option<String>) -> Result<(), DropboxSupportErrorView> {
+    let reply = core()
         .set_custom_dropbox_app_key(app_key.as_deref())
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+        .map_err(DropboxSupportErrorView::from)?;
+    let _ = dispatch_reply_wait_events(reply);
+    Ok(())
 }
 
 /// 修改配色风格并保存。未初始化或保存失败时返回 false，保留原配色。
@@ -427,8 +430,10 @@ mod remote_projection_tests {
     fn settings_projection_preserves_redirect_copy_and_role_glyph_remove_enums() {
         let core_reply = core().copy_dropbox_redirect_uri();
         assert!(!core_reply.changed());
-        let reply = copy_dropbox_redirect_uri();
-        assert!(reply.events.is_empty());
+        assert_eq!(
+            copy_dropbox_redirect_uri(),
+            ClipboardCopyOutcomeView::Failed
+        );
         assert_eq!(
             FieldRoleView::from(FieldRole::Password),
             FieldRoleView::Password
@@ -516,5 +521,223 @@ mod remote_projection_tests {
             UnavailableReasonView::from(UnavailableReason::NetworkUnavailable),
             UnavailableReasonView::NetworkUnavailable
         );
+    }
+
+    struct ClipboardMockPlatform {
+        write_token: Option<String>,
+    }
+
+    impl keeva_platform::Platform for ClipboardMockPlatform {
+        fn pick_open_file(
+            &self,
+            _: &[String],
+        ) -> keeva_platform::PlatformResult<
+            Option<keeva_platform::FileSelection>,
+            keeva_core::FileError,
+        > {
+            Ok(None)
+        }
+        fn pick_save_file(
+            &self,
+            _: &str,
+            _: &[String],
+        ) -> keeva_platform::PlatformResult<Option<keeva_core::SaveGrant>, keeva_core::FileError>
+        {
+            Ok(None)
+        }
+        fn application_support_directory(
+            &self,
+        ) -> keeva_platform::PlatformResult<String, keeva_core::FileError> {
+            Ok("/synthetic".into())
+        }
+        fn create_reference(
+            &self,
+            _: &str,
+        ) -> keeva_platform::PlatformResult<keeva_platform::FileSelection, keeva_core::FileError>
+        {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_core::FileError::InvalidReference,
+            ))
+        }
+        fn release_reference(&self, _: &str) {}
+        fn discard_handle(&self, _: &str) {}
+        fn read_file(
+            &self,
+            _: &str,
+            _: u64,
+        ) -> keeva_platform::PlatformResult<keeva_platform::FileRead, keeva_core::FileError>
+        {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_core::FileError::NotFound,
+            ))
+        }
+        fn atomic_replace(
+            &self,
+            _: &str,
+            _: &[u8],
+        ) -> keeva_platform::PlatformResult<
+            Option<keeva_platform::FileIdentity>,
+            keeva_core::FileError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_core::FileError::NotFound,
+            ))
+        }
+        fn write_new_file(
+            &self,
+            _: &str,
+            _: &[u8],
+        ) -> keeva_platform::PlatformResult<keeva_platform::CreatedFile, keeva_core::FileError>
+        {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_core::FileError::InvalidReference,
+            ))
+        }
+        fn discard_save_grant(&self, _: &str) {}
+        fn keychain_put(
+            &self,
+            _: &str,
+            _: &[u8],
+            _: keeva_platform::KeychainPolicy,
+            _: Option<keeva_platform::KeychainPromptKind>,
+        ) -> keeva_platform::PlatformResult<(), keeva_platform::KeychainError> {
+            Ok(())
+        }
+        fn keychain_get(
+            &self,
+            _: &str,
+            _: bool,
+            _: Option<keeva_platform::KeychainPromptKind>,
+        ) -> keeva_platform::PlatformResult<
+            zeroize::Zeroizing<Vec<u8>>,
+            keeva_platform::KeychainError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::KeychainError::NotFound,
+            ))
+        }
+        fn keychain_delete(
+            &self,
+            _: &str,
+        ) -> keeva_platform::PlatformResult<(), keeva_platform::KeychainError> {
+            Ok(())
+        }
+        fn keychain_list(
+            &self,
+        ) -> keeva_platform::PlatformResult<Vec<String>, keeva_platform::KeychainError> {
+            Ok(Vec::new())
+        }
+        fn biometric_capability(&self) -> Option<keeva_platform::BiometricMethod> {
+            None
+        }
+        fn clipboard_write(&self, _: &str, _: bool) -> Option<String> {
+            self.write_token.clone()
+        }
+        fn clipboard_clear_if_token(
+            &self,
+            _: &str,
+        ) -> (
+            keeva_platform::ClipboardClearResult,
+            Option<keeva_core::SystemErrorDetail>,
+        ) {
+            (keeva_platform::ClipboardClearResult::Cleared, None)
+        }
+        fn clipboard_read_image(
+            &self,
+            _: u32,
+            _: u64,
+        ) -> keeva_platform::PlatformResult<
+            zeroize::Zeroizing<Vec<u8>>,
+            keeva_platform::ImageReadError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::ImageReadError::Empty,
+            ))
+        }
+        fn capture_screen_image(
+            &self,
+            _: Option<u32>,
+            _: bool,
+            _: u32,
+            _: u64,
+        ) -> keeva_platform::PlatformResult<
+            zeroize::Zeroizing<Vec<u8>>,
+            keeva_platform::ImageReadError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::ImageReadError::Unavailable,
+            ))
+        }
+        fn pick_photo_image(
+            &self,
+            _: u32,
+            _: u64,
+        ) -> keeva_platform::PlatformResult<
+            zeroize::Zeroizing<Vec<u8>>,
+            keeva_platform::ImageReadError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::ImageReadError::Cancelled,
+            ))
+        }
+        fn capture_camera_image(
+            &self,
+            _: u32,
+            _: u64,
+        ) -> keeva_platform::PlatformResult<
+            zeroize::Zeroizing<Vec<u8>>,
+            keeva_platform::ImageReadError,
+        > {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::ImageReadError::Unavailable,
+            ))
+        }
+        fn set_status_item(&self, _: Option<&keeva_platform::StatusItem>) {}
+        fn activate_window(&self) {}
+        fn hide_window(&self) {}
+        fn request_application_termination(&self) {}
+        fn open_url(&self, _: &str) -> bool {
+            false
+        }
+        fn open_web_auth(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> keeva_platform::PlatformResult<zeroize::Zeroizing<String>, keeva_platform::WebAuthError>
+        {
+            Err(keeva_platform::PlatformFailure::new(
+                keeva_platform::WebAuthError::Unsupported,
+            ))
+        }
+        fn reveal_in_file_manager(&self, _: &str) {}
+    }
+
+    impl crate::runtime::close_driver::CloseHostCallbacks for ClipboardMockPlatform {
+        fn prompt_window_close(&self, _: &str, _: &str, _: keeva_core::CloseScope) {}
+        fn complete_termination(&self) {}
+    }
+
+    #[test]
+    fn copy_dropbox_redirect_uri_maps_clipboard_success_and_failure_via_host_runtime() {
+        for (token, expected) in [
+            (
+                Some("clip-tok-1".to_owned()),
+                ClipboardCopyOutcomeView::Copied {
+                    clear_after_ms: 30_000,
+                },
+            ),
+            (None, ClipboardCopyOutcomeView::Failed),
+        ] {
+            let local_core = std::sync::Arc::new(keeva_core::Core::new());
+            let host = std::sync::Arc::new(ClipboardMockPlatform { write_token: token });
+            let rt = crate::runtime::HostRuntime::new_for_test(
+                std::sync::Arc::clone(&local_core),
+                host.clone(),
+                host,
+                "zh-CN".into(),
+            );
+            let events = rt.submit_and_wait_events(local_core.copy_dropbox_redirect_uri());
+            assert_eq!(clipboard_copy_outcome_from_events(events), expected);
+        }
     }
 }

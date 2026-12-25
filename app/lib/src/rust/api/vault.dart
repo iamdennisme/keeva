@@ -7,14 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'remote.dart';
-import 'session_views.dart';
 import 'ui.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 
 // These functions are ignored because they are not marked as `pub`: `sync_appearance_side_effects`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
@@ -26,13 +19,13 @@ StrengthView passwordStrength({required String password}) =>
 String dropboxRedirectUri() =>
     RustLib.instance.api.crateApiVaultDropboxRedirectUri();
 
-CommandResultView copyDropboxRedirectUri() =>
+Future<ClipboardCopyOutcomeView> copyDropboxRedirectUri() =>
     RustLib.instance.api.crateApiVaultCopyDropboxRedirectUri();
 
 SettingsProjectionView settingsProjection() =>
     RustLib.instance.api.crateApiVaultSettingsProjection();
 
-Future<CommandResultView> setCustomDropboxAppKey({String? appKey}) =>
+Future<void> setCustomDropboxAppKey({String? appKey}) =>
     RustLib.instance.api.crateApiVaultSetCustomDropboxAppKey(appKey: appKey);
 
 /// 修改配色风格并保存。未初始化或保存失败时返回 false，保留原配色。

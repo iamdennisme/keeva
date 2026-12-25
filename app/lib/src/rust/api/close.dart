@@ -8,15 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
-import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
 import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'close.freezed.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
@@ -48,12 +40,11 @@ enum CloseDecisionView { continueEditing, discard, save }
 sealed class CloseReplyView with _$CloseReplyView {
   const CloseReplyView._();
 
-  const factory CloseReplyView.allow({required CommandResultView result}) =
-      CloseReplyView_Allow;
+  const factory CloseReplyView.allow() = CloseReplyView_Allow;
   const factory CloseReplyView.cancel() = CloseReplyView_Cancel;
   const factory CloseReplyView.confirm({required bool canSave}) =
       CloseReplyView_Confirm;
-  const factory CloseReplyView.startSave({required CommandResultView result}) =
+  const factory CloseReplyView.startSave({DraftSaveIssueView? immediateIssue}) =
       CloseReplyView_StartSave;
   const factory CloseReplyView.waitForSave() = CloseReplyView_WaitForSave;
 }

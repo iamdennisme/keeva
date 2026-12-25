@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -22,6 +24,7 @@ class GeneratorFixture extends AccessFixture {
   final phrases = <PhraseRequest>[];
   final copies = <(String?, BigInt)>[];
   final discards = <(String?, BigInt)>[];
+  FutureOr<ClipboardCopyOutcomeView> Function()? copyReply;
   bool refuseOptions = false;
   int _serial = 0;
   BigInt? get currentCandidate => _serial == 0 ? null : BigInt.from(_serial);
@@ -31,6 +34,7 @@ class GeneratorFixture extends AccessFixture {
     phrases.clear();
     copies.clear();
     discards.clear();
+    copyReply = null;
     refuseOptions = false;
     _serial = 0;
   }
@@ -171,27 +175,23 @@ class GeneratorFixture extends AccessFixture {
   }
 
   @override
-  CommandResultView crateApiGeneratorGeneratorCopy({
+  Future<ClipboardCopyOutcomeView> crateApiGeneratorGeneratorCopy({
     String? session,
     required BigInt id,
-  }) {
+  }) async {
     copies.add((session, id));
-    uiHub.emitNotice(
-      GlobalNoticeView.clipboardCopied(
-        source: ClipboardSourceView.generator,
-        field: const ClipboardFieldView.generatedPassword(),
-        clearAfterMs: BigInt.from(30000),
-      ),
-    );
-    return commandResult(
-      events: [
-        EventView.clipboardCopied(
+    final outcome = await (copyReply?.call() ??
+        ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
+    if (outcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
           source: ClipboardSourceView.generator,
           field: const ClipboardFieldView.generatedPassword(),
-          clearAfterMs: BigInt.from(30000),
+          clearAfterMs: clearAfterMs,
         ),
-      ],
-    );
+      );
+    }
+    return outcome;
   }
 
   @override

@@ -10,16 +10,11 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
 import 'remote.dart';
 import 'session_views.dart';
-import 'ui.dart';
 import 'vault.dart';
-import 'workspace.dart';
 import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'access.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
 
 AccessView accessView() => RustLib.instance.api.crateApiAccessAccessView();
 
@@ -37,14 +32,14 @@ void reportAutoQuickUnlockInput() =>
 void armAutoQuickUnlockForAutofill() =>
     RustLib.instance.api.crateApiAccessArmAutoQuickUnlockForAutofill();
 
-Future<CommandResultView> tryAutoQuickUnlock({
+Future<void> tryAutoQuickUnlock({
   required UnlockPresentationView presentation,
 }) => RustLib.instance.api.crateApiAccessTryAutoQuickUnlock(
   presentation: presentation,
 );
 
 /// The host may supply a clock for tests; otherwise Rust uses the wall clock.
-Future<CommandResultView> submitAccessAt({
+Future<RemoteSubmitOutcomeView> submitAccessAt({
   required AccessIntent intent,
   BigInt? nowMs,
 }) => RustLib.instance.api.crateApiAccessSubmitAccessAt(
@@ -52,7 +47,7 @@ Future<CommandResultView> submitAccessAt({
   nowMs: nowMs,
 );
 
-Future<CommandResultView> fileDropped({
+Future<FileDropOutcomeView> fileDropped({
   required String handle,
   DropContextView? context,
 }) => RustLib.instance.api.crateApiAccessFileDropped(
@@ -60,7 +55,7 @@ Future<CommandResultView> fileDropped({
   context: context,
 );
 
-Future<CommandResultView> setQuickUnlock({
+Future<QuickUnlockOutcomeView> setQuickUnlock({
   required String id,
   required bool enabled,
   BigInt? nowMs,
@@ -249,6 +244,31 @@ sealed class DropContextView with _$DropContextView {
     required String session,
     String? revision,
   }) = DropContextView_TotpSetup;
+}
+
+@freezed
+sealed class FileDropOutcomeView with _$FileDropOutcomeView {
+  const FileDropOutcomeView._();
+
+  const factory FileDropOutcomeView.handled() = FileDropOutcomeView_Handled;
+  const factory FileDropOutcomeView.totpSetup({
+    required TotpSetupStatusView status,
+  }) = FileDropOutcomeView_TotpSetup;
+}
+
+@freezed
+sealed class QuickUnlockOutcomeView with _$QuickUnlockOutcomeView {
+  const QuickUnlockOutcomeView._();
+
+  const factory QuickUnlockOutcomeView.enabled() =
+      QuickUnlockOutcomeView_Enabled;
+  const factory QuickUnlockOutcomeView.disabled() =
+      QuickUnlockOutcomeView_Disabled;
+  const factory QuickUnlockOutcomeView.failed({
+    required QuickUnlockErrorView error,
+  }) = QuickUnlockOutcomeView_Failed;
+  const factory QuickUnlockOutcomeView.unchanged() =
+      QuickUnlockOutcomeView_Unchanged;
 }
 
 @freezed

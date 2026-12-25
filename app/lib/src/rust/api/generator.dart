@@ -7,15 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'remote.dart';
-import 'session_views.dart';
 import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
@@ -83,11 +75,13 @@ GeneratorCandidateView generatorGeneratePhrase({
   separator: separator,
 );
 
-CommandResultView generatorCopy({String? session, required BigInt id}) =>
-    RustLib.instance.api.crateApiGeneratorGeneratorCopy(
-      session: session,
-      id: id,
-    );
+Future<ClipboardCopyOutcomeView> generatorCopy({
+  String? session,
+  required BigInt id,
+}) => RustLib.instance.api.crateApiGeneratorGeneratorCopy(
+  session: session,
+  id: id,
+);
 
 void generatorDiscard({String? session, required BigInt id}) => RustLib
     .instance

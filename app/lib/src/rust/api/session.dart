@@ -6,22 +6,17 @@
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
 import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
+part 'session.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `eq`, `fmt`
 
 /// Runs on the default bridge worker, as local creation does.
 /// Validate vault creation inputs in Core before starting KDBX encoding or pickers.
-Future<CommandResultView> createVaultValidated({
+Future<CreateVaultOutcomeView> createVaultValidated({
   required String name,
   required String master,
   required String confirmation,
@@ -35,7 +30,21 @@ Future<CommandResultView> createVaultValidated({
   destination: destination,
 );
 
-Future<CommandResultView> lock() => RustLib.instance.api.crateApiSessionLock();
+Future<void> lock() => RustLib.instance.api.crateApiSessionLock();
 
 void reportActivity({BigInt? nowMs}) =>
     RustLib.instance.api.crateApiSessionReportActivity(nowMs: nowMs);
+
+@freezed
+sealed class CreateVaultOutcomeView with _$CreateVaultOutcomeView {
+  const CreateVaultOutcomeView._();
+
+  const factory CreateVaultOutcomeView.created() =
+      CreateVaultOutcomeView_Created;
+  const factory CreateVaultOutcomeView.failed({
+    required OpenErrorView error,
+    CreatedKeyFileStateView? keyFile,
+  }) = CreateVaultOutcomeView_Failed;
+  const factory CreateVaultOutcomeView.cancelled() =
+      CreateVaultOutcomeView_Cancelled;
+}

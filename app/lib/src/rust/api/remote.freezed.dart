@@ -12,6 +12,264 @@ part of 'remote.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
+mixin _$DeleteConnectionOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeleteConnectionOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'DeleteConnectionOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $DeleteConnectionOutcomeViewCopyWith<$Res>  {
+$DeleteConnectionOutcomeViewCopyWith(DeleteConnectionOutcomeView _, $Res Function(DeleteConnectionOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [DeleteConnectionOutcomeView].
+extension DeleteConnectionOutcomeViewPatterns on DeleteConnectionOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( DeleteConnectionOutcomeView_Deleted value)?  deleted,TResult Function( DeleteConnectionOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted() when deleted != null:
+return deleted(_that);case DeleteConnectionOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( DeleteConnectionOutcomeView_Deleted value)  deleted,required TResult Function( DeleteConnectionOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted():
+return deleted(_that);case DeleteConnectionOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( DeleteConnectionOutcomeView_Deleted value)?  deleted,TResult? Function( DeleteConnectionOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted() when deleted != null:
+return deleted(_that);case DeleteConnectionOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  deleted,TResult Function( RemoteErrorView error)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted() when deleted != null:
+return deleted();case DeleteConnectionOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  deleted,required TResult Function( RemoteErrorView error)  failed,}) {final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted():
+return deleted();case DeleteConnectionOutcomeView_Failed():
+return failed(_that.error);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  deleted,TResult? Function( RemoteErrorView error)?  failed,}) {final _that = this;
+switch (_that) {
+case DeleteConnectionOutcomeView_Deleted() when deleted != null:
+return deleted();case DeleteConnectionOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class DeleteConnectionOutcomeView_Deleted extends DeleteConnectionOutcomeView {
+  const DeleteConnectionOutcomeView_Deleted(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeleteConnectionOutcomeView_Deleted);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'DeleteConnectionOutcomeView.deleted()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class DeleteConnectionOutcomeView_Failed extends DeleteConnectionOutcomeView {
+  const DeleteConnectionOutcomeView_Failed({required this.error}): super._();
+  
+
+ final  RemoteErrorView error;
+
+/// Create a copy of DeleteConnectionOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DeleteConnectionOutcomeView_FailedCopyWith<DeleteConnectionOutcomeView_Failed> get copyWith => _$DeleteConnectionOutcomeView_FailedCopyWithImpl<DeleteConnectionOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeleteConnectionOutcomeView_Failed&&(identical(other.error, error) || other.error == error));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,error);
+
+@override
+String toString() {
+  return 'DeleteConnectionOutcomeView.failed(error: $error)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DeleteConnectionOutcomeView_FailedCopyWith<$Res> implements $DeleteConnectionOutcomeViewCopyWith<$Res> {
+  factory $DeleteConnectionOutcomeView_FailedCopyWith(DeleteConnectionOutcomeView_Failed value, $Res Function(DeleteConnectionOutcomeView_Failed) _then) = _$DeleteConnectionOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ RemoteErrorView error
+});
+
+
+
+
+}
+/// @nodoc
+class _$DeleteConnectionOutcomeView_FailedCopyWithImpl<$Res>
+    implements $DeleteConnectionOutcomeView_FailedCopyWith<$Res> {
+  _$DeleteConnectionOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final DeleteConnectionOutcomeView_Failed _self;
+  final $Res Function(DeleteConnectionOutcomeView_Failed) _then;
+
+/// Create a copy of DeleteConnectionOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+  return _then(DeleteConnectionOutcomeView_Failed(
+error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as RemoteErrorView,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$RemoteSubmitErrorView {
 
 
@@ -342,568 +600,6 @@ String toString() {
 
 
 
-
-/// @nodoc
-mixin _$RemoteSubmitKindView {
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView()';
-}
-
-
-}
-
-/// @nodoc
-class $RemoteSubmitKindViewCopyWith<$Res>  {
-$RemoteSubmitKindViewCopyWith(RemoteSubmitKindView _, $Res Function(RemoteSubmitKindView) __);
-}
-
-
-/// Adds pattern-matching-related methods to [RemoteSubmitKindView].
-extension RemoteSubmitKindViewPatterns on RemoteSubmitKindView {
-/// A variant of `map` that fallback to returning `orElse`.
-///
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case final Subclass value:
-///     return ...;
-///   case _:
-///     return orElse();
-/// }
-/// ```
-
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( RemoteSubmitKindView_AddWebDav value)?  addWebDav,TResult Function( RemoteSubmitKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult Function( RemoteSubmitKindView_ConnectDropbox value)?  connectDropbox,TResult Function( RemoteSubmitKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult Function( RemoteSubmitKindView_BrowseFolder value)?  browseFolder,TResult Function( RemoteSubmitKindView_OpenVault value)?  openVault,TResult Function( RemoteSubmitKindView_RecoverAccess value)?  recoverAccess,required TResult orElse(),}){
-final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav() when addWebDav != null:
-return addWebDav(_that);case RemoteSubmitKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
-return reauthorizeWebDav(_that);case RemoteSubmitKindView_ConnectDropbox() when connectDropbox != null:
-return connectDropbox(_that);case RemoteSubmitKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that);case RemoteSubmitKindView_BrowseFolder() when browseFolder != null:
-return browseFolder(_that);case RemoteSubmitKindView_OpenVault() when openVault != null:
-return openVault(_that);case RemoteSubmitKindView_RecoverAccess() when recoverAccess != null:
-return recoverAccess(_that);case _:
-  return orElse();
-
-}
-}
-/// A `switch`-like method, using callbacks.
-///
-/// Callbacks receives the raw object, upcasted.
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case final Subclass value:
-///     return ...;
-///   case final Subclass2 value:
-///     return ...;
-/// }
-/// ```
-
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( RemoteSubmitKindView_AddWebDav value)  addWebDav,required TResult Function( RemoteSubmitKindView_ReauthorizeWebDav value)  reauthorizeWebDav,required TResult Function( RemoteSubmitKindView_ConnectDropbox value)  connectDropbox,required TResult Function( RemoteSubmitKindView_ReauthorizeDropbox value)  reauthorizeDropbox,required TResult Function( RemoteSubmitKindView_BrowseFolder value)  browseFolder,required TResult Function( RemoteSubmitKindView_OpenVault value)  openVault,required TResult Function( RemoteSubmitKindView_RecoverAccess value)  recoverAccess,}){
-final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav():
-return addWebDav(_that);case RemoteSubmitKindView_ReauthorizeWebDav():
-return reauthorizeWebDav(_that);case RemoteSubmitKindView_ConnectDropbox():
-return connectDropbox(_that);case RemoteSubmitKindView_ReauthorizeDropbox():
-return reauthorizeDropbox(_that);case RemoteSubmitKindView_BrowseFolder():
-return browseFolder(_that);case RemoteSubmitKindView_OpenVault():
-return openVault(_that);case RemoteSubmitKindView_RecoverAccess():
-return recoverAccess(_that);}
-}
-/// A variant of `map` that fallback to returning `null`.
-///
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case final Subclass value:
-///     return ...;
-///   case _:
-///     return null;
-/// }
-/// ```
-
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( RemoteSubmitKindView_AddWebDav value)?  addWebDav,TResult? Function( RemoteSubmitKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult? Function( RemoteSubmitKindView_ConnectDropbox value)?  connectDropbox,TResult? Function( RemoteSubmitKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult? Function( RemoteSubmitKindView_BrowseFolder value)?  browseFolder,TResult? Function( RemoteSubmitKindView_OpenVault value)?  openVault,TResult? Function( RemoteSubmitKindView_RecoverAccess value)?  recoverAccess,}){
-final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav() when addWebDav != null:
-return addWebDav(_that);case RemoteSubmitKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
-return reauthorizeWebDav(_that);case RemoteSubmitKindView_ConnectDropbox() when connectDropbox != null:
-return connectDropbox(_that);case RemoteSubmitKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that);case RemoteSubmitKindView_BrowseFolder() when browseFolder != null:
-return browseFolder(_that);case RemoteSubmitKindView_OpenVault() when openVault != null:
-return openVault(_that);case RemoteSubmitKindView_RecoverAccess() when recoverAccess != null:
-return recoverAccess(_that);case _:
-  return null;
-
-}
-}
-/// A variant of `when` that fallback to an `orElse` callback.
-///
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case Subclass(:final field):
-///     return ...;
-///   case _:
-///     return orElse();
-/// }
-/// ```
-
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  addWebDav,TResult Function( String connectionId,  bool fromBrowser,  String browseFolder,  bool modalReauthorize)?  reauthorizeWebDav,TResult Function()?  connectDropbox,TResult Function( String connectionId,  bool fromBrowser,  String browseFolder)?  reauthorizeDropbox,TResult Function( String connectionId,  String folderPath)?  browseFolder,TResult Function()?  openVault,TResult Function( AccessIntentKind action)?  recoverAccess,required TResult orElse(),}) {final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav() when addWebDav != null:
-return addWebDav();case RemoteSubmitKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
-return reauthorizeWebDav(_that.connectionId,_that.fromBrowser,_that.browseFolder,_that.modalReauthorize);case RemoteSubmitKindView_ConnectDropbox() when connectDropbox != null:
-return connectDropbox();case RemoteSubmitKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that.connectionId,_that.fromBrowser,_that.browseFolder);case RemoteSubmitKindView_BrowseFolder() when browseFolder != null:
-return browseFolder(_that.connectionId,_that.folderPath);case RemoteSubmitKindView_OpenVault() when openVault != null:
-return openVault();case RemoteSubmitKindView_RecoverAccess() when recoverAccess != null:
-return recoverAccess(_that.action);case _:
-  return orElse();
-
-}
-}
-/// A `switch`-like method, using callbacks.
-///
-/// As opposed to `map`, this offers destructuring.
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case Subclass(:final field):
-///     return ...;
-///   case Subclass2(:final field2):
-///     return ...;
-/// }
-/// ```
-
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  addWebDav,required TResult Function( String connectionId,  bool fromBrowser,  String browseFolder,  bool modalReauthorize)  reauthorizeWebDav,required TResult Function()  connectDropbox,required TResult Function( String connectionId,  bool fromBrowser,  String browseFolder)  reauthorizeDropbox,required TResult Function( String connectionId,  String folderPath)  browseFolder,required TResult Function()  openVault,required TResult Function( AccessIntentKind action)  recoverAccess,}) {final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav():
-return addWebDav();case RemoteSubmitKindView_ReauthorizeWebDav():
-return reauthorizeWebDav(_that.connectionId,_that.fromBrowser,_that.browseFolder,_that.modalReauthorize);case RemoteSubmitKindView_ConnectDropbox():
-return connectDropbox();case RemoteSubmitKindView_ReauthorizeDropbox():
-return reauthorizeDropbox(_that.connectionId,_that.fromBrowser,_that.browseFolder);case RemoteSubmitKindView_BrowseFolder():
-return browseFolder(_that.connectionId,_that.folderPath);case RemoteSubmitKindView_OpenVault():
-return openVault();case RemoteSubmitKindView_RecoverAccess():
-return recoverAccess(_that.action);}
-}
-/// A variant of `when` that fallback to returning `null`
-///
-/// It is equivalent to doing:
-/// ```dart
-/// switch (sealedClass) {
-///   case Subclass(:final field):
-///     return ...;
-///   case _:
-///     return null;
-/// }
-/// ```
-
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  addWebDav,TResult? Function( String connectionId,  bool fromBrowser,  String browseFolder,  bool modalReauthorize)?  reauthorizeWebDav,TResult? Function()?  connectDropbox,TResult? Function( String connectionId,  bool fromBrowser,  String browseFolder)?  reauthorizeDropbox,TResult? Function( String connectionId,  String folderPath)?  browseFolder,TResult? Function()?  openVault,TResult? Function( AccessIntentKind action)?  recoverAccess,}) {final _that = this;
-switch (_that) {
-case RemoteSubmitKindView_AddWebDav() when addWebDav != null:
-return addWebDav();case RemoteSubmitKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
-return reauthorizeWebDav(_that.connectionId,_that.fromBrowser,_that.browseFolder,_that.modalReauthorize);case RemoteSubmitKindView_ConnectDropbox() when connectDropbox != null:
-return connectDropbox();case RemoteSubmitKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that.connectionId,_that.fromBrowser,_that.browseFolder);case RemoteSubmitKindView_BrowseFolder() when browseFolder != null:
-return browseFolder(_that.connectionId,_that.folderPath);case RemoteSubmitKindView_OpenVault() when openVault != null:
-return openVault();case RemoteSubmitKindView_RecoverAccess() when recoverAccess != null:
-return recoverAccess(_that.action);case _:
-  return null;
-
-}
-}
-
-}
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_AddWebDav extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_AddWebDav(): super._();
-  
-
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_AddWebDav);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.addWebDav()';
-}
-
-
-}
-
-
-
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_ReauthorizeWebDav extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_ReauthorizeWebDav({required this.connectionId, required this.fromBrowser, required this.browseFolder, required this.modalReauthorize}): super._();
-  
-
- final  String connectionId;
- final  bool fromBrowser;
- final  String browseFolder;
- final  bool modalReauthorize;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$RemoteSubmitKindView_ReauthorizeWebDavCopyWith<RemoteSubmitKindView_ReauthorizeWebDav> get copyWith => _$RemoteSubmitKindView_ReauthorizeWebDavCopyWithImpl<RemoteSubmitKindView_ReauthorizeWebDav>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_ReauthorizeWebDav&&(identical(other.connectionId, connectionId) || other.connectionId == connectionId)&&(identical(other.fromBrowser, fromBrowser) || other.fromBrowser == fromBrowser)&&(identical(other.browseFolder, browseFolder) || other.browseFolder == browseFolder)&&(identical(other.modalReauthorize, modalReauthorize) || other.modalReauthorize == modalReauthorize));
-}
-
-
-@override
-int get hashCode => Object.hash(runtimeType,connectionId,fromBrowser,browseFolder,modalReauthorize);
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.reauthorizeWebDav(connectionId: $connectionId, fromBrowser: $fromBrowser, browseFolder: $browseFolder, modalReauthorize: $modalReauthorize)';
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $RemoteSubmitKindView_ReauthorizeWebDavCopyWith<$Res> implements $RemoteSubmitKindViewCopyWith<$Res> {
-  factory $RemoteSubmitKindView_ReauthorizeWebDavCopyWith(RemoteSubmitKindView_ReauthorizeWebDav value, $Res Function(RemoteSubmitKindView_ReauthorizeWebDav) _then) = _$RemoteSubmitKindView_ReauthorizeWebDavCopyWithImpl;
-@useResult
-$Res call({
- String connectionId, bool fromBrowser, String browseFolder, bool modalReauthorize
-});
-
-
-
-
-}
-/// @nodoc
-class _$RemoteSubmitKindView_ReauthorizeWebDavCopyWithImpl<$Res>
-    implements $RemoteSubmitKindView_ReauthorizeWebDavCopyWith<$Res> {
-  _$RemoteSubmitKindView_ReauthorizeWebDavCopyWithImpl(this._self, this._then);
-
-  final RemoteSubmitKindView_ReauthorizeWebDav _self;
-  final $Res Function(RemoteSubmitKindView_ReauthorizeWebDav) _then;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? connectionId = null,Object? fromBrowser = null,Object? browseFolder = null,Object? modalReauthorize = null,}) {
-  return _then(RemoteSubmitKindView_ReauthorizeWebDav(
-connectionId: null == connectionId ? _self.connectionId : connectionId // ignore: cast_nullable_to_non_nullable
-as String,fromBrowser: null == fromBrowser ? _self.fromBrowser : fromBrowser // ignore: cast_nullable_to_non_nullable
-as bool,browseFolder: null == browseFolder ? _self.browseFolder : browseFolder // ignore: cast_nullable_to_non_nullable
-as String,modalReauthorize: null == modalReauthorize ? _self.modalReauthorize : modalReauthorize // ignore: cast_nullable_to_non_nullable
-as bool,
-  ));
-}
-
-
-}
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_ConnectDropbox extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_ConnectDropbox(): super._();
-  
-
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_ConnectDropbox);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.connectDropbox()';
-}
-
-
-}
-
-
-
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_ReauthorizeDropbox extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_ReauthorizeDropbox({required this.connectionId, required this.fromBrowser, required this.browseFolder}): super._();
-  
-
- final  String connectionId;
- final  bool fromBrowser;
- final  String browseFolder;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$RemoteSubmitKindView_ReauthorizeDropboxCopyWith<RemoteSubmitKindView_ReauthorizeDropbox> get copyWith => _$RemoteSubmitKindView_ReauthorizeDropboxCopyWithImpl<RemoteSubmitKindView_ReauthorizeDropbox>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_ReauthorizeDropbox&&(identical(other.connectionId, connectionId) || other.connectionId == connectionId)&&(identical(other.fromBrowser, fromBrowser) || other.fromBrowser == fromBrowser)&&(identical(other.browseFolder, browseFolder) || other.browseFolder == browseFolder));
-}
-
-
-@override
-int get hashCode => Object.hash(runtimeType,connectionId,fromBrowser,browseFolder);
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.reauthorizeDropbox(connectionId: $connectionId, fromBrowser: $fromBrowser, browseFolder: $browseFolder)';
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $RemoteSubmitKindView_ReauthorizeDropboxCopyWith<$Res> implements $RemoteSubmitKindViewCopyWith<$Res> {
-  factory $RemoteSubmitKindView_ReauthorizeDropboxCopyWith(RemoteSubmitKindView_ReauthorizeDropbox value, $Res Function(RemoteSubmitKindView_ReauthorizeDropbox) _then) = _$RemoteSubmitKindView_ReauthorizeDropboxCopyWithImpl;
-@useResult
-$Res call({
- String connectionId, bool fromBrowser, String browseFolder
-});
-
-
-
-
-}
-/// @nodoc
-class _$RemoteSubmitKindView_ReauthorizeDropboxCopyWithImpl<$Res>
-    implements $RemoteSubmitKindView_ReauthorizeDropboxCopyWith<$Res> {
-  _$RemoteSubmitKindView_ReauthorizeDropboxCopyWithImpl(this._self, this._then);
-
-  final RemoteSubmitKindView_ReauthorizeDropbox _self;
-  final $Res Function(RemoteSubmitKindView_ReauthorizeDropbox) _then;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? connectionId = null,Object? fromBrowser = null,Object? browseFolder = null,}) {
-  return _then(RemoteSubmitKindView_ReauthorizeDropbox(
-connectionId: null == connectionId ? _self.connectionId : connectionId // ignore: cast_nullable_to_non_nullable
-as String,fromBrowser: null == fromBrowser ? _self.fromBrowser : fromBrowser // ignore: cast_nullable_to_non_nullable
-as bool,browseFolder: null == browseFolder ? _self.browseFolder : browseFolder // ignore: cast_nullable_to_non_nullable
-as String,
-  ));
-}
-
-
-}
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_BrowseFolder extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_BrowseFolder({required this.connectionId, required this.folderPath}): super._();
-  
-
- final  String connectionId;
- final  String folderPath;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$RemoteSubmitKindView_BrowseFolderCopyWith<RemoteSubmitKindView_BrowseFolder> get copyWith => _$RemoteSubmitKindView_BrowseFolderCopyWithImpl<RemoteSubmitKindView_BrowseFolder>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_BrowseFolder&&(identical(other.connectionId, connectionId) || other.connectionId == connectionId)&&(identical(other.folderPath, folderPath) || other.folderPath == folderPath));
-}
-
-
-@override
-int get hashCode => Object.hash(runtimeType,connectionId,folderPath);
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.browseFolder(connectionId: $connectionId, folderPath: $folderPath)';
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $RemoteSubmitKindView_BrowseFolderCopyWith<$Res> implements $RemoteSubmitKindViewCopyWith<$Res> {
-  factory $RemoteSubmitKindView_BrowseFolderCopyWith(RemoteSubmitKindView_BrowseFolder value, $Res Function(RemoteSubmitKindView_BrowseFolder) _then) = _$RemoteSubmitKindView_BrowseFolderCopyWithImpl;
-@useResult
-$Res call({
- String connectionId, String folderPath
-});
-
-
-
-
-}
-/// @nodoc
-class _$RemoteSubmitKindView_BrowseFolderCopyWithImpl<$Res>
-    implements $RemoteSubmitKindView_BrowseFolderCopyWith<$Res> {
-  _$RemoteSubmitKindView_BrowseFolderCopyWithImpl(this._self, this._then);
-
-  final RemoteSubmitKindView_BrowseFolder _self;
-  final $Res Function(RemoteSubmitKindView_BrowseFolder) _then;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? connectionId = null,Object? folderPath = null,}) {
-  return _then(RemoteSubmitKindView_BrowseFolder(
-connectionId: null == connectionId ? _self.connectionId : connectionId // ignore: cast_nullable_to_non_nullable
-as String,folderPath: null == folderPath ? _self.folderPath : folderPath // ignore: cast_nullable_to_non_nullable
-as String,
-  ));
-}
-
-
-}
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_OpenVault extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_OpenVault(): super._();
-  
-
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_OpenVault);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.openVault()';
-}
-
-
-}
-
-
-
-
-/// @nodoc
-
-
-class RemoteSubmitKindView_RecoverAccess extends RemoteSubmitKindView {
-  const RemoteSubmitKindView_RecoverAccess({required this.action}): super._();
-  
-
- final  AccessIntentKind action;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$RemoteSubmitKindView_RecoverAccessCopyWith<RemoteSubmitKindView_RecoverAccess> get copyWith => _$RemoteSubmitKindView_RecoverAccessCopyWithImpl<RemoteSubmitKindView_RecoverAccess>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitKindView_RecoverAccess&&(identical(other.action, action) || other.action == action));
-}
-
-
-@override
-int get hashCode => Object.hash(runtimeType,action);
-
-@override
-String toString() {
-  return 'RemoteSubmitKindView.recoverAccess(action: $action)';
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $RemoteSubmitKindView_RecoverAccessCopyWith<$Res> implements $RemoteSubmitKindViewCopyWith<$Res> {
-  factory $RemoteSubmitKindView_RecoverAccessCopyWith(RemoteSubmitKindView_RecoverAccess value, $Res Function(RemoteSubmitKindView_RecoverAccess) _then) = _$RemoteSubmitKindView_RecoverAccessCopyWithImpl;
-@useResult
-$Res call({
- AccessIntentKind action
-});
-
-
-
-
-}
-/// @nodoc
-class _$RemoteSubmitKindView_RecoverAccessCopyWithImpl<$Res>
-    implements $RemoteSubmitKindView_RecoverAccessCopyWith<$Res> {
-  _$RemoteSubmitKindView_RecoverAccessCopyWithImpl(this._self, this._then);
-
-  final RemoteSubmitKindView_RecoverAccess _self;
-  final $Res Function(RemoteSubmitKindView_RecoverAccess) _then;
-
-/// Create a copy of RemoteSubmitKindView
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? action = null,}) {
-  return _then(RemoteSubmitKindView_RecoverAccess(
-action: null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
-as AccessIntentKind,
-  ));
-}
-
-
-}
 
 /// @nodoc
 mixin _$RemoteSubmitNavigationView {

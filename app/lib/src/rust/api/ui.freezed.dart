@@ -12,6 +12,264 @@ part of 'ui.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
+mixin _$ClipboardCopyOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ClipboardCopyOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'ClipboardCopyOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $ClipboardCopyOutcomeViewCopyWith<$Res>  {
+$ClipboardCopyOutcomeViewCopyWith(ClipboardCopyOutcomeView _, $Res Function(ClipboardCopyOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [ClipboardCopyOutcomeView].
+extension ClipboardCopyOutcomeViewPatterns on ClipboardCopyOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ClipboardCopyOutcomeView_Copied value)?  copied,TResult Function( ClipboardCopyOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied() when copied != null:
+return copied(_that);case ClipboardCopyOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ClipboardCopyOutcomeView_Copied value)  copied,required TResult Function( ClipboardCopyOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied():
+return copied(_that);case ClipboardCopyOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ClipboardCopyOutcomeView_Copied value)?  copied,TResult? Function( ClipboardCopyOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied() when copied != null:
+return copied(_that);case ClipboardCopyOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( BigInt clearAfterMs)?  copied,TResult Function()?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied() when copied != null:
+return copied(_that.clearAfterMs);case ClipboardCopyOutcomeView_Failed() when failed != null:
+return failed();case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( BigInt clearAfterMs)  copied,required TResult Function()  failed,}) {final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied():
+return copied(_that.clearAfterMs);case ClipboardCopyOutcomeView_Failed():
+return failed();}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( BigInt clearAfterMs)?  copied,TResult? Function()?  failed,}) {final _that = this;
+switch (_that) {
+case ClipboardCopyOutcomeView_Copied() when copied != null:
+return copied(_that.clearAfterMs);case ClipboardCopyOutcomeView_Failed() when failed != null:
+return failed();case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class ClipboardCopyOutcomeView_Copied extends ClipboardCopyOutcomeView {
+  const ClipboardCopyOutcomeView_Copied({required this.clearAfterMs}): super._();
+  
+
+ final  BigInt clearAfterMs;
+
+/// Create a copy of ClipboardCopyOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ClipboardCopyOutcomeView_CopiedCopyWith<ClipboardCopyOutcomeView_Copied> get copyWith => _$ClipboardCopyOutcomeView_CopiedCopyWithImpl<ClipboardCopyOutcomeView_Copied>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ClipboardCopyOutcomeView_Copied&&(identical(other.clearAfterMs, clearAfterMs) || other.clearAfterMs == clearAfterMs));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,clearAfterMs);
+
+@override
+String toString() {
+  return 'ClipboardCopyOutcomeView.copied(clearAfterMs: $clearAfterMs)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ClipboardCopyOutcomeView_CopiedCopyWith<$Res> implements $ClipboardCopyOutcomeViewCopyWith<$Res> {
+  factory $ClipboardCopyOutcomeView_CopiedCopyWith(ClipboardCopyOutcomeView_Copied value, $Res Function(ClipboardCopyOutcomeView_Copied) _then) = _$ClipboardCopyOutcomeView_CopiedCopyWithImpl;
+@useResult
+$Res call({
+ BigInt clearAfterMs
+});
+
+
+
+
+}
+/// @nodoc
+class _$ClipboardCopyOutcomeView_CopiedCopyWithImpl<$Res>
+    implements $ClipboardCopyOutcomeView_CopiedCopyWith<$Res> {
+  _$ClipboardCopyOutcomeView_CopiedCopyWithImpl(this._self, this._then);
+
+  final ClipboardCopyOutcomeView_Copied _self;
+  final $Res Function(ClipboardCopyOutcomeView_Copied) _then;
+
+/// Create a copy of ClipboardCopyOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? clearAfterMs = null,}) {
+  return _then(ClipboardCopyOutcomeView_Copied(
+clearAfterMs: null == clearAfterMs ? _self.clearAfterMs : clearAfterMs // ignore: cast_nullable_to_non_nullable
+as BigInt,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ClipboardCopyOutcomeView_Failed extends ClipboardCopyOutcomeView {
+  const ClipboardCopyOutcomeView_Failed(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ClipboardCopyOutcomeView_Failed);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'ClipboardCopyOutcomeView.failed()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
 mixin _$GlobalNoticeView {
 
 

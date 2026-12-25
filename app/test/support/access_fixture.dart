@@ -10,6 +10,7 @@ import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -79,8 +80,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   Future<void> crateApiDiagnosticsClearDiagnosticLogs() async {}
 
   @override
-  Future<CommandResultView> crateApiDiagnosticsExportDiagnosticLogs() async =>
-      unchanged;
+  Future<void> crateApiDiagnosticsExportDiagnosticLogs() async {}
 
   @override
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => null;
@@ -215,16 +215,17 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   final created = <(String, String)>[];
   final createRequests = <({String name, bool generateKeyFile})>[];
   final createDestinations = <CreateDestinationView>[];
-  FutureOr<CommandResultView> Function(
+  FutureOr<CreateVaultOutcomeView> Function(
     String name,
     CreateDestinationView destination,
   )?
   localCreateReply;
-  FutureOr<CommandResultView> Function(
+  FutureOr<CreateVaultOutcomeView> Function(
     String name,
     CreateDestinationView destination,
   )?
   remoteCreateReply;
+  FutureOr<ClipboardCopyOutcomeView> Function()? copyDropboxRedirectReply;
   CreateValidationErrorView? nextCreateValidationError;
   SaveBlockKindView? saveBlock;
   final reloaded = <String>[];
@@ -319,7 +320,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   onReportWindowVisibility;
   void Function()? onReportAutoQuickUnlockInput;
   void Function()? onArmAutoQuickUnlockForAutofill;
-  FutureOr<CommandResultView> Function(UnlockPresentationView presentation)?
+  FutureOr<void> Function(UnlockPresentationView presentation)?
   onTryAutoQuickUnlock;
 
   @override
@@ -344,11 +345,11 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiAccessTryAutoQuickUnlock({
+  Future<void> crateApiAccessTryAutoQuickUnlock({
     required UnlockPresentationView presentation,
   }) async {
     autoQuickUnlockTries.add(presentation);
-    return await onTryAutoQuickUnlock?.call(presentation) ?? unchanged;
+    await onTryAutoQuickUnlock?.call(presentation);
   }
 
   @override
@@ -422,7 +423,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiAccessSubmitAccessAt({
+  Future<RemoteSubmitOutcomeView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
     BigInt? nowMs,
   }) async {
@@ -454,27 +455,36 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
         break;
     }
     uiHub.bump(access: true);
-    return changed;
+    return const RemoteSubmitOutcomeView(
+      navigation: RemoteSubmitNavigationView.unchanged(),
+      clearCredentials: false,
+      connectionsChanged: false,
+      needsAccessRefresh: false,
+      cancelled: false,
+      remoteBrowseChanged: false,
+    );
   }
 
   @override
-  Future<CommandResultView> crateApiAccessFileDropped({
+  Future<FileDropOutcomeView> crateApiAccessFileDropped({
     required String handle,
     DropContextView? context,
   }) async {
     drops.add(handle);
-    return unchanged;
+    return const FileDropOutcomeView.handled();
   }
 
   @override
-  Future<CommandResultView> crateApiAccessSetQuickUnlock({
+  Future<QuickUnlockOutcomeView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
     BigInt? nowMs,
   }) async {
     quick = enabled;
     uiHub.bump(access: true);
-    return changed;
+    return enabled
+        ? const QuickUnlockOutcomeView.enabled()
+        : const QuickUnlockOutcomeView.disabled();
   }
 
   @override
@@ -508,14 +518,11 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  Future<CommandResultView> crateApiVaultSetCustomDropboxAppKey({
-    String? appKey,
-  }) async {
+  Future<void> crateApiVaultSetCustomDropboxAppKey({String? appKey}) async {
     final trimmed = appKey?.trim() ?? '';
     customDropboxAppKey = trimmed;
     dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
     uiHub.bump(settings: true, access: true);
-    return changed;
   }
 
   @override
@@ -589,14 +596,11 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
 
   @override
-  Future<CommandResultView> crateApiSessionLock() async {
+  Future<void> crateApiSessionLock() async {
     phase = AccessPhase.locked;
     uiHub.bump(access: true, workspace: true, autofill: true);
     uiHub.emitNotice(
       const GlobalNoticeView.locked(reason: LockReasonView.manual),
-    );
-    return commandResult(
-      events: const [EventView.locked(reason: LockReasonView.manual)],
     );
   }
 
@@ -624,7 +628,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       return const CloseReplyView.confirm(canSave: false);
     }
     activeCloseRequests.remove(requestId);
-    return CloseReplyView.allow(result: unchanged);
+    return const CloseReplyView.allow();
   }
 
   @override
@@ -636,7 +640,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     return switch (decision) {
       CloseDecisionView.continueEditing => const CloseReplyView.cancel(),
       CloseDecisionView.discard ||
-      CloseDecisionView.save => CloseReplyView.allow(result: unchanged),
+      CloseDecisionView.save => const CloseReplyView.allow(),
     };
   }
 
@@ -666,11 +670,14 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }) async {
     reloaded.add(session);
     saveBlock = null;
-    return crateApiSessionLock();
+    await crateApiSessionLock();
+    return commandResult(
+      events: const [EventView.locked(reason: LockReasonView.manual)],
+    );
   }
 
   @override
-  Future<CommandResultView> crateApiSessionCreateVaultValidated({
+  Future<CreateVaultOutcomeView> crateApiSessionCreateVaultValidated({
     required String name,
     required String master,
     required String confirmation,
@@ -704,16 +711,16 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     if (normalizedDestination is CreateDestinationView_Local) {
       final res = localCreateReply != null
           ? await localCreateReply!(trimmedName, normalizedDestination)
-          : unchanged;
-      if (!res.events.any((e) => e is EventView_CreateFailed)) {
+          : const CreateVaultOutcomeView.cancelled();
+      if (res is! CreateVaultOutcomeView_Failed) {
         uiHub.bump(access: true);
       }
       return res;
     }
     final res = remoteCreateReply != null
         ? await remoteCreateReply!(trimmedName, normalizedDestination)
-        : commandResult(events: const [EventView.created()]);
-    if (!res.events.any((e) => e is EventView_CreateFailed)) {
+        : const CreateVaultOutcomeView.created();
+    if (res is! CreateVaultOutcomeView_Failed) {
       uiHub.bump(access: true);
     }
     return res;
@@ -727,7 +734,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   String crateApiVaultDropboxRedirectUri() => 'keeva://auth/dropbox';
 
   @override
-  CommandResultView crateApiVaultCopyDropboxRedirectUri() => unchanged;
+  Future<ClipboardCopyOutcomeView> crateApiVaultCopyDropboxRedirectUri() async =>
+      await (copyDropboxRedirectReply?.call() ??
+          ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
 
   @override
   String crateApiWorkspaceSaveFormatHistoryCount({PlatformInt64? count}) {

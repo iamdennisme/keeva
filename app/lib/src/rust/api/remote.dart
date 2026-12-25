@@ -10,23 +10,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
 import 'session_views.dart';
-import 'ui.dart';
 import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'remote.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `remote_events_from_views`, `resolve_remote_submit_with`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `resolve_remote_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 List<ConnectionSummaryView> listConnections() =>
     RustLib.instance.api.crateApiRemoteListConnections();
 
 /// The form values are transient. No credential or server URL is projected back to Dart.
-Future<CommandResultView> addWebdavConnection({
+Future<RemoteSubmitOutcomeView> addWebdavConnection({
   required String displayName,
   required String baseUrl,
   required String username,
@@ -38,32 +32,34 @@ Future<CommandResultView> addWebdavConnection({
   password: password,
 );
 
-Future<CommandResultView> updateWebdavCredentials({
+Future<RemoteSubmitOutcomeView> updateWebdavCredentials({
   required String connectionId,
   required String username,
   required String password,
+  required bool fromBrowser,
+  required String browseFolder,
+  required bool modalReauthorize,
 }) => RustLib.instance.api.crateApiRemoteUpdateWebdavCredentials(
   connectionId: connectionId,
   username: username,
   password: password,
+  fromBrowser: fromBrowser,
+  browseFolder: browseFolder,
+  modalReauthorize: modalReauthorize,
 );
 
-Future<CommandResultView> reauthorizeDropboxConnection({
+Future<RemoteSubmitOutcomeView> reauthorizeDropboxConnection({
   required String connectionId,
+  required bool fromBrowser,
+  required String browseFolder,
 }) => RustLib.instance.api.crateApiRemoteReauthorizeDropboxConnection(
   connectionId: connectionId,
+  fromBrowser: fromBrowser,
+  browseFolder: browseFolder,
 );
 
-Future<CommandResultView> beginDropboxConnect() =>
+Future<RemoteSubmitOutcomeView> beginDropboxConnect() =>
     RustLib.instance.api.crateApiRemoteBeginDropboxConnect();
-
-RemoteSubmitOutcomeView resolveRemoteSubmit({
-  required RemoteSubmitKindView kind,
-  required List<EventView> events,
-}) => RustLib.instance.api.crateApiRemoteResolveRemoteSubmit(
-  kind: kind,
-  events: events,
-);
 
 RemoteErrorView remoteErrorForUnavailable({
   required UnavailableReasonView reason,
@@ -71,12 +67,13 @@ RemoteErrorView remoteErrorForUnavailable({
   reason: reason,
 );
 
-Future<CommandResultView> deleteConnection({required String connectionId}) =>
-    RustLib.instance.api.crateApiRemoteDeleteConnection(
-      connectionId: connectionId,
-    );
+Future<DeleteConnectionOutcomeView> deleteConnection({
+  required String connectionId,
+}) => RustLib.instance.api.crateApiRemoteDeleteConnection(
+  connectionId: connectionId,
+);
 
-Future<CommandResultView> browseRemoteFolder({
+Future<RemoteSubmitOutcomeView> browseRemoteFolder({
   required String connectionId,
   required String folderPath,
 }) => RustLib.instance.api.crateApiRemoteBrowseRemoteFolder(
@@ -87,7 +84,7 @@ Future<CommandResultView> browseRemoteFolder({
 RemoteBrowseView? remoteBrowse() =>
     RustLib.instance.api.crateApiRemoteRemoteBrowse();
 
-Future<CommandResultView> openRemoteVault({
+Future<RemoteSubmitOutcomeView> openRemoteVault({
   required String connectionId,
   required String path,
   String? fileId,
@@ -123,6 +120,17 @@ class ConnectionSummaryView {
           id == other.id &&
           kind == other.kind &&
           displayName == other.displayName;
+}
+
+@freezed
+sealed class DeleteConnectionOutcomeView with _$DeleteConnectionOutcomeView {
+  const DeleteConnectionOutcomeView._();
+
+  const factory DeleteConnectionOutcomeView.deleted() =
+      DeleteConnectionOutcomeView_Deleted;
+  const factory DeleteConnectionOutcomeView.failed({
+    required RemoteErrorView error,
+  }) = DeleteConnectionOutcomeView_Failed;
 }
 
 class RemoteBrowseView {
@@ -200,9 +208,7 @@ enum RemoteErrorView {
 }
 
 @freezed
-sealed class RemoteSubmitErrorView
-    with _$RemoteSubmitErrorView
-    implements FrbException {
+sealed class RemoteSubmitErrorView with _$RemoteSubmitErrorView {
   const RemoteSubmitErrorView._();
 
   const factory RemoteSubmitErrorView.remote({required RemoteErrorView error}) =
@@ -213,36 +219,6 @@ sealed class RemoteSubmitErrorView
   }) = RemoteSubmitErrorView_AccessIssue;
   const factory RemoteSubmitErrorView.dropboxDisabled() =
       RemoteSubmitErrorView_DropboxDisabled;
-}
-
-@freezed
-sealed class RemoteSubmitKindView with _$RemoteSubmitKindView {
-  const RemoteSubmitKindView._();
-
-  const factory RemoteSubmitKindView.addWebDav() =
-      RemoteSubmitKindView_AddWebDav;
-  const factory RemoteSubmitKindView.reauthorizeWebDav({
-    required String connectionId,
-    required bool fromBrowser,
-    required String browseFolder,
-    required bool modalReauthorize,
-  }) = RemoteSubmitKindView_ReauthorizeWebDav;
-  const factory RemoteSubmitKindView.connectDropbox() =
-      RemoteSubmitKindView_ConnectDropbox;
-  const factory RemoteSubmitKindView.reauthorizeDropbox({
-    required String connectionId,
-    required bool fromBrowser,
-    required String browseFolder,
-  }) = RemoteSubmitKindView_ReauthorizeDropbox;
-  const factory RemoteSubmitKindView.browseFolder({
-    required String connectionId,
-    required String folderPath,
-  }) = RemoteSubmitKindView_BrowseFolder;
-  const factory RemoteSubmitKindView.openVault() =
-      RemoteSubmitKindView_OpenVault;
-  const factory RemoteSubmitKindView.recoverAccess({
-    required AccessIntentKind action,
-  }) = RemoteSubmitKindView_RecoverAccess;
 }
 
 @freezed
@@ -268,6 +244,7 @@ class RemoteSubmitOutcomeView {
   final bool connectionsChanged;
   final bool needsAccessRefresh;
   final bool cancelled;
+  final bool remoteBrowseChanged;
 
   const RemoteSubmitOutcomeView({
     required this.navigation,
@@ -276,6 +253,7 @@ class RemoteSubmitOutcomeView {
     required this.connectionsChanged,
     required this.needsAccessRefresh,
     required this.cancelled,
+    required this.remoteBrowseChanged,
   });
 
   @override
@@ -285,7 +263,8 @@ class RemoteSubmitOutcomeView {
       clearCredentials.hashCode ^
       connectionsChanged.hashCode ^
       needsAccessRefresh.hashCode ^
-      cancelled.hashCode;
+      cancelled.hashCode ^
+      remoteBrowseChanged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -297,7 +276,8 @@ class RemoteSubmitOutcomeView {
           clearCredentials == other.clearCredentials &&
           connectionsChanged == other.connectionsChanged &&
           needsAccessRefresh == other.needsAccessRefresh &&
-          cancelled == other.cancelled;
+          cancelled == other.cancelled &&
+          remoteBrowseChanged == other.remoteBrowseChanged;
 }
 
 enum VaultSourceKindView { local, webDav, dropbox }

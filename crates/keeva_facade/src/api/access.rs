@@ -1,8 +1,9 @@
 //! The unlock page sees stable vault IDs. The host alone transports system resources.
-use super::remote::VaultSourceKindView;
+use super::remote::{RemoteSubmitOutcomeView, VaultSourceKindView, resolve_remote_events};
 use super::session::{OpenErrorView, QuickUnlockErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{dispatch_reply, dispatch_reply_wait_events};
 use super::vault::UnavailableReasonView;
+use super::workspace_draft::TotpSetupStatusView;
 use keeva_core as domain;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,18 +306,37 @@ pub fn arm_auto_quick_unlock_for_autofill() {
     let _ = dispatch_reply(core().arm_auto_quick_unlock_for_autofill());
 }
 
-pub fn try_auto_quick_unlock(presentation: UnlockPresentationView) -> CommandResultView {
-    dispatch_reply_wait(core().try_auto_quick_unlock(presentation.into()))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickUnlockOutcomeView {
+    Enabled,
+    Disabled,
+    Failed { error: QuickUnlockErrorView },
+    Unchanged,
+}
+
+#[derive(Clone)]
+pub enum FileDropOutcomeView {
+    Handled,
+    TotpSetup { status: TotpSetupStatusView },
+}
+
+pub fn try_auto_quick_unlock(presentation: UnlockPresentationView) {
+    let _ = dispatch_reply_wait_events(core().try_auto_quick_unlock(presentation.into()));
 }
 
 /// The host may supply a clock for tests; otherwise Rust uses the wall clock.
 pub fn submit_access_at(
     intent: AccessIntent,
     now_ms: Option<u64>,
-) -> Result<CommandResultView, OpenErrorView> {
+) -> Result<RemoteSubmitOutcomeView, OpenErrorView> {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
-    Ok(dispatch_reply_wait(
-        core().submit_access_intent_at(intent.try_into()?, now_ms)?,
+    let action = domain::AccessActionKind::from(intent.kind);
+    let events =
+        dispatch_reply_wait_events(core().submit_access_intent_at(intent.try_into()?, now_ms)?);
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::RecoverAccess { action },
+        &events,
     ))
 }
 
@@ -328,7 +348,7 @@ pub enum DropContextView {
     },
 }
 
-pub fn file_dropped(handle: String, context: Option<DropContextView>) -> CommandResultView {
+pub fn file_dropped(handle: String, context: Option<DropContextView>) -> FileDropOutcomeView {
     let context = match context {
         None | Some(DropContextView::Access) => domain::DropContext::Access,
         Some(DropContextView::TotpSetup { session, revision }) => domain::DropContext::TotpSetup {
@@ -341,7 +361,17 @@ pub fn file_dropped(handle: String, context: Option<DropContextView>) -> Command
             },
         },
     };
-    dispatch_reply(core().file_dropped_in_context(handle, context))
+    let events = dispatch_reply_wait_events(core().file_dropped_in_context(handle, context));
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            domain::Event::TotpSetup(status) => Some(FileDropOutcomeView::TotpSetup {
+                status: status.into(),
+            }),
+            _ => None,
+        })
+        .unwrap_or(FileDropOutcomeView::Handled)
 }
 
 impl From<domain::AccessPhase> for AccessPhase {
@@ -393,9 +423,21 @@ impl From<AccessIntentKind> for domain::AccessActionKind {
     }
 }
 
-pub fn set_quick_unlock(id: String, enabled: bool, now_ms: Option<u64>) -> CommandResultView {
+pub fn set_quick_unlock(id: String, enabled: bool, now_ms: Option<u64>) -> QuickUnlockOutcomeView {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
-    dispatch_reply_wait(core().set_quick_unlock(&id, enabled, now_ms))
+    let events = dispatch_reply_wait_events(core().set_quick_unlock(&id, enabled, now_ms));
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            domain::Event::QuickUnlockEnableFailed(err) => {
+                Some(QuickUnlockOutcomeView::Failed { error: err.into() })
+            }
+            domain::Event::QuickUnlockEnabled => Some(QuickUnlockOutcomeView::Enabled),
+            domain::Event::QuickUnlockDisabled => Some(QuickUnlockOutcomeView::Disabled),
+            _ => None,
+        })
+        .unwrap_or(QuickUnlockOutcomeView::Unchanged)
 }
 
 impl From<domain::BiometricMethod> for BiometricMethod {
@@ -425,7 +467,6 @@ impl From<BiometricMethod> for domain::BiometricMethod {
 #[cfg(test)]
 mod drop_context_tests {
     use super::*;
-    use crate::api::session::EventView;
     use crate::api::workspace_draft::{
         TotpSetupErrorView, TotpSetupSourceView, TotpSetupStatusView,
     };
@@ -630,9 +671,9 @@ mod drop_context_tests {
                     revision: Some(revision),
                 }),
             );
-            assert!(matches!(reply.events.as_slice(), [EventView::TotpSetup {
+            assert!(matches!(reply, FileDropOutcomeView::TotpSetup {
                 status: TotpSetupStatusView::Failed { source: TotpSetupSourceView::DropImage, error }
-            }] if *error == expected));
+            } if error == expected));
             assert!(!core_reply.changed());
         }
     }

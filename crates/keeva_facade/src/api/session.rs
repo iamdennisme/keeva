@@ -7,12 +7,22 @@ use keeva_core::{Core, Zeroizing};
 
 pub use super::close::*;
 pub use super::session_views::*;
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{dispatch_reply, dispatch_reply_events, dispatch_reply_wait_events};
 use crate::runtime::shared_core;
 
 pub(crate) fn core() -> &'static Core {
     static CORE_REF: OnceLock<std::sync::Arc<Core>> = OnceLock::new();
     CORE_REF.get_or_init(shared_core).as_ref()
+}
+
+#[derive(Clone)]
+pub enum CreateVaultOutcomeView {
+    Created,
+    Failed {
+        error: OpenErrorView,
+        key_file: Option<CreatedKeyFileStateView>,
+    },
+    Cancelled,
 }
 
 /// Runs on the default bridge worker, as local creation does.
@@ -23,10 +33,10 @@ pub fn create_vault_validated(
     confirmation: String,
     generate_key_file: bool,
     destination: CreateDestinationView,
-) -> Result<CommandResultView, CreateValidationErrorView> {
+) -> Result<CreateVaultOutcomeView, CreateValidationErrorView> {
     let master = Zeroizing::new(master);
     let confirmation = Zeroizing::new(confirmation);
-    core()
+    let reply = core()
         .create_vault_validated(
             &name,
             &master,
@@ -34,12 +44,26 @@ pub fn create_vault_validated(
             generate_key_file,
             destination.into(),
         )
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+        .map_err(CreateValidationErrorView::from)?;
+    let events = dispatch_reply_wait_events(reply);
+    Ok(events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            keeva_core::Event::Created => Some(CreateVaultOutcomeView::Created),
+            keeva_core::Event::CreateFailed { error, key_file } => {
+                Some(CreateVaultOutcomeView::Failed {
+                    error: error.into(),
+                    key_file: key_file.map(Into::into),
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or(CreateVaultOutcomeView::Cancelled))
 }
 
-pub fn lock() -> CommandResultView {
-    dispatch_reply(core().lock())
+pub fn lock() {
+    let _ = dispatch_reply_events(core().lock());
 }
 
 #[flutter_rust_bridge::frb(sync)]

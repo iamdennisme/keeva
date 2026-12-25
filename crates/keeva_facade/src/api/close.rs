@@ -1,6 +1,6 @@
 //! Per-window close request commands. Multi-window coordination lives in `HostRuntime`.
 use super::session::core;
-use super::ui::CommandResultView;
+use super::workspace_save::DraftSaveIssueView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseScopeView {
@@ -16,10 +16,14 @@ pub enum CloseDecisionView {
 }
 
 pub enum CloseReplyView {
-    Allow { result: CommandResultView },
+    Allow,
     Cancel,
-    Confirm { can_save: bool },
-    StartSave { result: CommandResultView },
+    Confirm {
+        can_save: bool,
+    },
+    StartSave {
+        immediate_issue: Option<DraftSaveIssueView>,
+    },
     WaitForSave,
 }
 

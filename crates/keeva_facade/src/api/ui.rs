@@ -127,39 +127,64 @@ pub struct CommandResultView {
     pub events: Vec<EventView>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipboardCopyOutcomeView {
+    Copied { clear_after_ms: u64 },
+    Failed,
+}
+
 pub(crate) fn publish_domain(domain: UiDomain) {
     if let Some(rt) = HostRuntime::global() {
         rt.publish_domain(domain);
     }
 }
 
-pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
+pub(crate) fn dispatch_reply_events(reply: Reply) -> Vec<keeva_core::Event> {
     if let Some(rt) = HostRuntime::global() {
-        let res = rt.submit_sync(reply);
-        CommandResultView { events: res.events }
+        rt.submit_sync_events(reply)
     } else {
-        CommandResultView {
-            events: reply
-                .events
-                .into_iter()
-                .filter_map(map_reply_event)
-                .collect(),
-        }
+        reply.events
+    }
+}
+
+pub(crate) fn dispatch_reply_wait_events(reply: Reply) -> Vec<keeva_core::Event> {
+    if let Some(rt) = HostRuntime::global() {
+        rt.submit_and_wait_events(reply)
+    } else {
+        reply.events
+    }
+}
+
+pub(crate) fn clipboard_copy_outcome_from_events(
+    events: Vec<keeva_core::Event>,
+) -> ClipboardCopyOutcomeView {
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            keeva_core::Event::ClipboardCopied(info) => Some(ClipboardCopyOutcomeView::Copied {
+                clear_after_ms: info.clear_after_ms,
+            }),
+            _ => None,
+        })
+        .unwrap_or(ClipboardCopyOutcomeView::Failed)
+}
+
+pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
+    CommandResultView {
+        events: dispatch_reply_events(reply)
+            .into_iter()
+            .filter_map(map_reply_event)
+            .collect(),
     }
 }
 
 pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
-    if let Some(rt) = HostRuntime::global() {
-        let res = rt.submit_and_wait(reply);
-        CommandResultView { events: res.events }
-    } else {
-        CommandResultView {
-            events: reply
-                .events
-                .into_iter()
-                .filter_map(map_reply_event)
-                .collect(),
-        }
+    CommandResultView {
+        events: dispatch_reply_wait_events(reply)
+            .into_iter()
+            .filter_map(map_reply_event)
+            .collect(),
     }
 }
 

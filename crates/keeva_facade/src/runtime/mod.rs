@@ -34,6 +34,7 @@ use ui_hub::{MAIN_WINDOW_ID, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub
 use wake::{WakeScheduler, now_wall_ms};
 
 pub(crate) struct CommandResult {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) events: Vec<EventView>,
 }
 
@@ -152,23 +153,14 @@ fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
     })
 }
 
-fn map_events(
-    events: Vec<Event>,
-) -> (
-    bool,
-    bool,
-    Vec<UiDomain>,
-    Vec<GlobalNoticeView>,
-    Vec<EventView>,
-) {
+fn process_reply_events(events: &[Event]) -> (bool, bool, Vec<UiDomain>, Vec<GlobalNoticeView>) {
     let mut has_lock = false;
     let mut has_unlock = false;
     let mut domains = Vec::new();
     let mut notices = Vec::new();
-    let mut mapped = Vec::with_capacity(events.len());
     for event in events {
-        event_domains(&event, &mut domains);
-        if let Some(notice) = map_global_notice(&event) {
+        event_domains(event, &mut domains);
+        if let Some(notice) = map_global_notice(event) {
             notices.push(notice);
         }
         if matches!(event, Event::Locked(_)) {
@@ -176,11 +168,8 @@ fn map_events(
         } else if matches!(event, Event::Unlocked) {
             has_unlock = true;
         }
-        if let Some(view) = map_reply_event(event) {
-            mapped.push(view);
-        }
     }
-    (has_lock, has_unlock, domains, notices, mapped)
+    (has_lock, has_unlock, domains, notices)
 }
 
 enum WorkItem {
@@ -855,9 +844,9 @@ impl HostRuntime {
         self.ui_hub.publish_domain(domain);
     }
 
-    pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
+    pub(crate) fn submit_sync_events(&self, reply: Reply) -> Vec<Event> {
         let changed = reply.changed();
-        let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, notices) = process_reply_events(&reply.events);
         let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
         self.ui_hub.publish_domains_and_notices(&domains, notices);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
@@ -891,18 +880,45 @@ impl HostRuntime {
         } else if refresh_status {
             self.refresh_background_status_async();
         }
-        CommandResult { events }
+        reply.events
     }
 
+    pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
+        CommandResult {
+            events: self
+                .submit_sync_events(reply)
+                .into_iter()
+                .filter_map(map_reply_event)
+                .collect(),
+        }
+    }
+
+    pub(crate) fn submit_and_wait_events(&self, reply: Reply) -> Vec<Event> {
+        self.drive_reply_events(reply)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn submit_and_wait(&self, reply: Reply) -> CommandResult {
         CommandResult {
-            events: self.drive_reply_sync(reply),
+            events: self
+                .submit_and_wait_events(reply)
+                .into_iter()
+                .filter_map(map_reply_event)
+                .collect(),
         }
     }
 
     pub(crate) fn drive_reply_sync(&self, reply: Reply) -> Vec<EventView> {
+        self.drive_reply_events(reply)
+            .into_iter()
+            .filter_map(map_reply_event)
+            .collect()
+    }
+
+    fn drive_reply_events(&self, reply: Reply) -> Vec<Event> {
         let changed = reply.changed();
-        let (has_lock, has_unlock, domains, notices, mut all_events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, notices) = process_reply_events(&reply.events);
+        let mut all_events = reply.events;
         let mut should_refresh_status = changed || has_lock || has_unlock;
         self.ui_hub.publish_domains_and_notices(&domains, notices);
 
@@ -928,7 +944,7 @@ impl HostRuntime {
         &self,
         initial_effects: Vec<Effect>,
         initial_http: Vec<HttpTaskSpec>,
-    ) -> (bool, Vec<EventView>, bool) {
+    ) -> (bool, Vec<Event>, bool) {
         let mut queue = VecDeque::new();
         for effect in initial_effects {
             queue.push_back(WorkItem::Effect(effect));
@@ -1017,19 +1033,19 @@ impl HostRuntime {
         queue: &mut VecDeque<WorkItem>,
         any_changed: &mut bool,
         any_lock_or_unlock: &mut bool,
-        all_events: &mut Vec<EventView>,
+        all_events: &mut Vec<Event>,
     ) {
         if reply.changed() {
             *any_changed = true;
         }
-        let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
+        let (has_lock, has_unlock, domains, notices) = process_reply_events(&reply.events);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
         }
         if !domains.is_empty() || !notices.is_empty() {
             self.ui_hub.publish_domains_and_notices(&domains, notices);
         }
-        all_events.extend(events);
+        all_events.extend(reply.events);
         for effect in reply.effects {
             queue.push_back(WorkItem::Effect(effect));
         }

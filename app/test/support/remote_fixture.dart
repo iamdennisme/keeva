@@ -1,6 +1,5 @@
 // Synthetic bridge projections. Rust tests own remote validation and storage.
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
@@ -66,6 +65,7 @@ RemoteSubmitOutcomeView remoteOutcome({
   bool connectionsChanged = false,
   bool needsAccessRefresh = false,
   bool cancelled = false,
+  bool remoteBrowseChanged = false,
 }) => RemoteSubmitOutcomeView(
   navigation: navigation,
   error: error,
@@ -73,6 +73,7 @@ RemoteSubmitOutcomeView remoteOutcome({
   connectionsChanged: connectionsChanged,
   needsAccessRefresh: needsAccessRefresh,
   cancelled: cancelled,
+  remoteBrowseChanged: remoteBrowseChanged,
 );
 
 class RemoteFixture extends AccessFixture {
@@ -89,27 +90,16 @@ class RemoteFixture extends AccessFixture {
   final offlineOpens = <({String vaultId, BigInt nowMs})>[];
   int dropboxAuthRequests = 0;
   bool submittedSyntheticCredential = false;
-  FutureOr<CommandResultView> Function()? addReply;
-  FutureOr<CommandResultView> Function()? updateReply;
-  FutureOr<CommandResultView> Function()? dropboxReply;
-  FutureOr<CommandResultView> Function()? deleteReply;
-  FutureOr<CommandResultView> Function(String)? browseReplyRemote;
-  FutureOr<CommandResultView> Function()? openReply;
-  FutureOr<CommandResultView> Function(AccessIntent)? accessReply;
+  FutureOr<RemoteSubmitOutcomeView> Function()? addReply;
+  FutureOr<RemoteSubmitOutcomeView> Function()? updateReply;
+  FutureOr<RemoteSubmitOutcomeView> Function()? dropboxReply;
+  FutureOr<DeleteConnectionOutcomeView> Function()? deleteReply;
+  FutureOr<RemoteSubmitOutcomeView> Function(String)? browseReplyRemote;
+  FutureOr<RemoteSubmitOutcomeView> Function()? openReply;
+  FutureOr<RemoteSubmitOutcomeView> Function(AccessIntent)? accessReply;
   List<AccessAction>? projectedActions;
 
-  RemoteSubmitOutcomeView Function(
-    RemoteSubmitKindView kind,
-    List<EventView> events,
-  )?
-  resolveSubmitOverride;
-  final resolveSubmitQueue = Queue<RemoteSubmitOutcomeView>();
-  final resolvedSubmitKinds = <RemoteSubmitKindView>[];
-
   void resetRemote() {
-    resolveSubmitOverride = null;
-    resolveSubmitQueue.clear();
-    resolvedSubmitKinds.clear();
     connections = [syntheticWebdav, syntheticDropbox];
     folder = null;
     connectionReads = 0;
@@ -146,23 +136,23 @@ class RemoteFixture extends AccessFixture {
     remoteCreateReply = null;
   }
 
-  CommandResultView _publishRemoteResult(CommandResultView res) {
+  RemoteSubmitOutcomeView _publishRemoteOutcome(
+    RemoteSubmitOutcomeView res, {
+    bool isBrowse = false,
+  }) {
     uiHub.bump(access: true);
-    for (final event in res.events) {
-      switch (event) {
-        case EventView_ConnectionFailed(:final error):
-          uiHub.emitNotice(GlobalNoticeView.connectionFailed(error: error));
-        case EventView_RemoteBrowseFailed(:final error):
-          uiHub.emitNotice(GlobalNoticeView.remoteBrowseFailed(error: error));
-        default:
-          break;
-      }
+    if (res.error case RemoteSubmitErrorView_Remote(:final error)) {
+      uiHub.emitNotice(
+        isBrowse
+            ? GlobalNoticeView.remoteBrowseFailed(error: error)
+            : GlobalNoticeView.connectionFailed(error: error),
+      );
     }
     return res;
   }
 
   @override
-  Future<CommandResultView> crateApiAccessSubmitAccessAt({
+  Future<RemoteSubmitOutcomeView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
     BigInt? nowMs,
   }) async {
@@ -171,7 +161,7 @@ class RemoteFixture extends AccessFixture {
       nowMs: nowMs,
     );
     if (accessReply case final handler?) {
-      return _publishRemoteResult(await handler(intent));
+      return _publishRemoteOutcome(await handler(intent));
     }
     return reply;
   }
@@ -235,14 +225,13 @@ class RemoteFixture extends AccessFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteBeginDropboxConnect() async {
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBeginDropboxConnect() async {
     if (!dropboxEnabled) {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
     dropboxAuthRequests++;
-    return _publishRemoteResult(
-      await (dropboxReply?.call() ??
-          remoteEvents([const EventView.dropboxAuthCancelled()])),
+    return _publishRemoteOutcome(
+      await (dropboxReply?.call() ?? remoteOutcome(cancelled: true)),
     );
   }
 
@@ -257,27 +246,6 @@ class RemoteFixture extends AccessFixture {
     UnavailableReasonView.permissionDenied ||
     UnavailableReasonView.unreadable => RemoteErrorView.invalidResponse,
   };
-
-  @override
-  RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
-    required RemoteSubmitKindView kind,
-    required List<EventView> events,
-  }) {
-    resolvedSubmitKinds.add(kind);
-    if (resolveSubmitOverride case final override?) {
-      return override(kind, events);
-    }
-    if (resolveSubmitQueue.isNotEmpty) {
-      return resolveSubmitQueue.removeFirst();
-    }
-    return const RemoteSubmitOutcomeView(
-      navigation: RemoteSubmitNavigationView.unchanged(),
-      clearCredentials: false,
-      connectionsChanged: false,
-      needsAccessRefresh: false,
-      cancelled: false,
-    );
-  }
 
   @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() {
@@ -295,13 +263,16 @@ class RemoteFixture extends AccessFixture {
   RemoteBrowseView? crateApiRemoteRemoteBrowse() => folder;
 
   @override
-  Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
     required String connectionId,
     required String folderPath,
   }) async {
     folderRequests.add((connectionId: connectionId, folderPath: folderPath));
     if (browseReplyRemote != null) {
-      return _publishRemoteResult(await browseReplyRemote!(folderPath));
+      return _publishRemoteOutcome(
+        await browseReplyRemote!(folderPath),
+        isBrowse: true,
+      );
     }
     folder = RemoteBrowseView(
       connectionId: connectionId,
@@ -328,13 +299,14 @@ class RemoteFixture extends AccessFixture {
               ),
             ],
     );
-    return _publishRemoteResult(
-      remoteEvents([const EventView.remoteBrowseChanged()]),
+    return _publishRemoteOutcome(
+      remoteOutcome(remoteBrowseChanged: true),
+      isBrowse: true,
     );
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteAddWebdavConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteAddWebdavConnection({
     required String displayName,
     required String baseUrl,
     required String username,
@@ -346,7 +318,7 @@ class RemoteFixture extends AccessFixture {
       username: username,
     ));
     submittedSyntheticCredential = password == 'synthetic-credential';
-    if (addReply != null) return _publishRemoteResult(await addReply!());
+    if (addReply != null) return _publishRemoteOutcome(await addReply!());
     const addedId = 'dav-added-synthetic';
     connections = [
       ...connections,
@@ -367,57 +339,76 @@ class RemoteFixture extends AccessFixture {
         ),
       ],
     );
-    return _publishRemoteResult(
-      remoteEvents([
-        const EventView.connectionsChanged(),
-        const EventView.connectionAdded(id: addedId),
-        const EventView.remoteBrowseChanged(),
-      ]),
+    return _publishRemoteOutcome(
+      remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.browser(
+          connectionId: addedId,
+          browseFolder: '/',
+        ),
+        clearCredentials: true,
+        connectionsChanged: true,
+        remoteBrowseChanged: true,
+      ),
     );
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteUpdateWebdavCredentials({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteUpdateWebdavCredentials({
     required String connectionId,
     required String username,
     required String password,
+    required bool fromBrowser,
+    required String browseFolder,
+    required bool modalReauthorize,
   }) async {
     updates.add((connectionId: connectionId, username: username));
     submittedSyntheticCredential = password == 'synthetic-credential';
-    return _publishRemoteResult(
+    return _publishRemoteOutcome(
       await (updateReply?.call() ??
-          remoteEvents([
-            const EventView.connectionsChanged(),
-            EventView.connectionUpdated(id: connectionId),
-            EventView.remoteReauthorized(id: connectionId),
-          ])),
+          remoteOutcome(
+            navigation: modalReauthorize
+                ? const RemoteSubmitNavigationView.close()
+                : fromBrowser
+                ? RemoteSubmitNavigationView.browser(
+                    connectionId: connectionId,
+                    browseFolder: browseFolder.isEmpty ? '/' : browseFolder,
+                  )
+                : const RemoteSubmitNavigationView.connections(),
+            clearCredentials: true,
+            connectionsChanged: true,
+            needsAccessRefresh: modalReauthorize,
+          )),
     );
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteReauthorizeDropboxConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeDropboxConnection({
     required String connectionId,
+    required bool fromBrowser,
+    required String browseFolder,
   }) async {
     reauthorizations.add(connectionId);
-    return _publishRemoteResult(
-      await (dropboxReply?.call() ??
-          remoteEvents([const EventView.dropboxAuthCancelled()])),
+    return _publishRemoteOutcome(
+      await (dropboxReply?.call() ?? remoteOutcome(cancelled: true)),
     );
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteDeleteConnection({
+  Future<DeleteConnectionOutcomeView> crateApiRemoteDeleteConnection({
     required String connectionId,
   }) async {
     deletions.add(connectionId);
-    return _publishRemoteResult(
-      await (deleteReply?.call() ??
-          remoteEvents([const EventView.connectionsChanged()])),
-    );
+    final res = await (deleteReply?.call() ??
+        const DeleteConnectionOutcomeView.deleted());
+    uiHub.bump(access: true);
+    if (res case DeleteConnectionOutcomeView_Failed(:final error)) {
+      uiHub.emitNotice(GlobalNoticeView.connectionFailed(error: error));
+    }
+    return res;
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteOpenRemoteVault({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteOpenRemoteVault({
     required String connectionId,
     required String path,
     String? fileId,
@@ -429,7 +420,7 @@ class RemoteFixture extends AccessFixture {
       fileId: fileId,
       nowMs: nowMs ?? BigInt.zero,
     ));
-    if (openReply != null) return _publishRemoteResult(await openReply!());
+    if (openReply != null) return _publishRemoteOutcome(await openReply!());
     recent = [
       remoteVault(
         sourceKind: connectionId == syntheticWebdav.id
@@ -438,8 +429,11 @@ class RemoteFixture extends AccessFixture {
       ),
     ];
     startup = syntheticRemoteVault.id;
-    return _publishRemoteResult(
-      remoteEvents([const EventView.remoteVaultOpened(id: 'remote-synthetic')]),
+    return _publishRemoteOutcome(
+      remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.close(),
+        needsAccessRefresh: true,
+      ),
     );
   }
 }

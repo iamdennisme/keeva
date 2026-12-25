@@ -1,4 +1,4 @@
-use super::{close::*, session_views::*, ui::dispatch_reply};
+use super::{close::*, session_views::*, ui::dispatch_reply_events};
 use keeva_core::{
     ClipboardField, ClipboardSource, CloseScope, CreateDestination, CreateValidationError,
     CreatedKeyFileState, Event, FileError, KeychainError, LockReason, OpenError, QuickUnlockError,
@@ -51,14 +51,20 @@ impl From<CloseDecisionView> for close::Decision {
 impl From<close::CloseReply> for CloseReplyView {
     fn from(value: close::CloseReply) -> Self {
         match value {
-            close::CloseReply::Allow(reply) => Self::Allow {
-                result: dispatch_reply(reply),
-            },
+            close::CloseReply::Allow(reply) => {
+                let _ = dispatch_reply_events(reply);
+                Self::Allow
+            }
             close::CloseReply::Cancel => Self::Cancel,
             close::CloseReply::Confirm { can_save } => Self::Confirm { can_save },
-            close::CloseReply::StartSave(reply) => Self::StartSave {
-                result: dispatch_reply(reply),
-            },
+            close::CloseReply::StartSave(reply) => {
+                let events = dispatch_reply_events(reply);
+                let immediate_issue = events.into_iter().rev().find_map(|event| match event {
+                    Event::Save(keeva_core::save::Event::Failed(issue)) => Some(issue.into()),
+                    _ => None,
+                });
+                Self::StartSave { immediate_issue }
+            }
             close::CloseReply::WaitForSave => Self::WaitForSave,
         }
     }

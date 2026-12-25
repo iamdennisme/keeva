@@ -2,9 +2,9 @@
 
 use keeva_core::{self as domain, connections::ConnectionKind, remote};
 
-use super::access::{AccessIntentKind, AccessIssue};
-use super::session::{EventView, core};
-use super::ui::{CommandResultView, dispatch_reply_wait};
+use super::access::AccessIssue;
+use super::session::core;
+use super::ui::dispatch_reply_wait_events;
 use super::vault::UnavailableReasonView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,71 +201,6 @@ impl From<domain::RemoteSubmitError> for RemoteSubmitErrorView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RemoteSubmitKindView {
-    AddWebDav,
-    ReauthorizeWebDav {
-        connection_id: String,
-        from_browser: bool,
-        browse_folder: String,
-        modal_reauthorize: bool,
-    },
-    ConnectDropbox,
-    ReauthorizeDropbox {
-        connection_id: String,
-        from_browser: bool,
-        browse_folder: String,
-    },
-    BrowseFolder {
-        connection_id: String,
-        folder_path: String,
-    },
-    OpenVault,
-    RecoverAccess {
-        action: AccessIntentKind,
-    },
-}
-
-impl From<RemoteSubmitKindView> for domain::RemoteSubmitKind {
-    fn from(value: RemoteSubmitKindView) -> Self {
-        match value {
-            RemoteSubmitKindView::AddWebDav => Self::AddWebDav,
-            RemoteSubmitKindView::ReauthorizeWebDav {
-                connection_id,
-                from_browser,
-                browse_folder,
-                modal_reauthorize,
-            } => Self::ReauthorizeWebDav {
-                connection_id,
-                from_browser,
-                browse_folder,
-                modal_reauthorize,
-            },
-            RemoteSubmitKindView::ConnectDropbox => Self::ConnectDropbox,
-            RemoteSubmitKindView::ReauthorizeDropbox {
-                connection_id,
-                from_browser,
-                browse_folder,
-            } => Self::ReauthorizeDropbox {
-                connection_id,
-                from_browser,
-                browse_folder,
-            },
-            RemoteSubmitKindView::BrowseFolder {
-                connection_id,
-                folder_path,
-            } => Self::BrowseFolder {
-                connection_id,
-                folder_path,
-            },
-            RemoteSubmitKindView::OpenVault => Self::OpenVault,
-            RemoteSubmitKindView::RecoverAccess { action } => Self::RecoverAccess {
-                action: action.into(),
-            },
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RemoteSubmitNavigationView {
     Unchanged,
     Connections,
@@ -293,6 +228,12 @@ impl From<domain::RemoteSubmitNavigation> for RemoteSubmitNavigationView {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteConnectionOutcomeView {
+    Deleted,
+    Failed { error: RemoteErrorView },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteSubmitOutcomeView {
     pub navigation: RemoteSubmitNavigationView,
@@ -301,6 +242,7 @@ pub struct RemoteSubmitOutcomeView {
     pub connections_changed: bool,
     pub needs_access_refresh: bool,
     pub cancelled: bool,
+    pub remote_browse_changed: bool,
 }
 
 impl From<domain::RemoteSubmitOutcome> for RemoteSubmitOutcomeView {
@@ -312,30 +254,21 @@ impl From<domain::RemoteSubmitOutcome> for RemoteSubmitOutcomeView {
             connections_changed: value.connections_changed,
             needs_access_refresh: value.needs_access_refresh,
             cancelled: value.cancelled,
+            remote_browse_changed: false,
         }
     }
 }
 
-fn remote_events_from_views(events: Vec<EventView>) -> Vec<domain::Event> {
-    events
-        .into_iter()
-        .filter_map(|event| match event {
-            EventView::ConnectionsChanged => Some(domain::Event::ConnectionsChanged),
-            EventView::ConnectionAdded { id } => Some(domain::Event::ConnectionAdded { id }),
-            EventView::ConnectionUpdated { id } => Some(domain::Event::ConnectionUpdated { id }),
-            EventView::ConnectionFailed { error } => {
-                Some(domain::Event::ConnectionFailed(error.into()))
-            }
-            EventView::RemoteBrowseChanged => Some(domain::Event::RemoteBrowseChanged),
-            EventView::RemoteBrowseFailed { error } => {
-                Some(domain::Event::RemoteBrowseFailed(error.into()))
-            }
-            EventView::RemoteReauthorized { id } => Some(domain::Event::RemoteReauthorized { id }),
-            EventView::RemoteVaultOpened { id } => Some(domain::Event::RemoteVaultOpened { id }),
-            EventView::DropboxAuthCancelled => Some(domain::Event::DropboxAuthCancelled),
-            _ => None,
-        })
-        .collect()
+pub(crate) fn resolve_remote_events(
+    target: &domain::Core,
+    kind: &domain::RemoteSubmitKind,
+    events: &[domain::Event],
+) -> RemoteSubmitOutcomeView {
+    let mut outcome = RemoteSubmitOutcomeView::from(target.resolve_remote_submit(kind, events));
+    outcome.remote_browse_changed = events
+        .iter()
+        .any(|e| matches!(e, domain::Event::RemoteBrowseChanged));
+    outcome
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -353,73 +286,91 @@ pub fn add_webdav_connection(
     base_url: String,
     username: String,
     password: String,
-) -> Result<CommandResultView, RemoteErrorView> {
-    core()
-        .add_webdav_connection(
-            display_name,
-            base_url,
-            domain::Zeroizing::new(username),
-            domain::Zeroizing::new(password),
-        )
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
+    let events = dispatch_reply_wait_events(
+        core()
+            .add_webdav_connection(
+                display_name,
+                base_url,
+                domain::Zeroizing::new(username),
+                domain::Zeroizing::new(password),
+            )
+            .map_err(RemoteErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::AddWebDav,
+        &events,
+    ))
 }
 
 pub fn update_webdav_credentials(
     connection_id: String,
     username: String,
     password: String,
-) -> Result<CommandResultView, RemoteErrorView> {
-    core()
-        .update_webdav_credentials(
-            &connection_id,
-            domain::Zeroizing::new(username),
-            domain::Zeroizing::new(password),
-        )
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+    from_browser: bool,
+    browse_folder: String,
+    modal_reauthorize: bool,
+) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
+    let events = dispatch_reply_wait_events(
+        core()
+            .update_webdav_credentials(
+                &connection_id,
+                domain::Zeroizing::new(username),
+                domain::Zeroizing::new(password),
+            )
+            .map_err(RemoteErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::ReauthorizeWebDav {
+            connection_id,
+            from_browser,
+            browse_folder,
+            modal_reauthorize,
+        },
+        &events,
+    ))
 }
 
 pub fn reauthorize_dropbox_connection(
     connection_id: String,
-) -> Result<CommandResultView, RemoteErrorView> {
-    core()
-        .reauthorize_dropbox_connection(&connection_id)
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+    from_browser: bool,
+    browse_folder: String,
+) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
+    let events = dispatch_reply_wait_events(
+        core()
+            .reauthorize_dropbox_connection(&connection_id)
+            .map_err(RemoteErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::ReauthorizeDropbox {
+            connection_id,
+            from_browser,
+            browse_folder,
+        },
+        &events,
+    ))
 }
 
 pub(crate) fn begin_dropbox_connect_with(
     target: &domain::Core,
-) -> Result<CommandResultView, RemoteSubmitErrorView> {
-    target
-        .begin_dropbox_connect()
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+) -> Result<RemoteSubmitOutcomeView, RemoteSubmitErrorView> {
+    let events = dispatch_reply_wait_events(
+        target
+            .begin_dropbox_connect()
+            .map_err(RemoteSubmitErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        target,
+        &domain::RemoteSubmitKind::ConnectDropbox,
+        &events,
+    ))
 }
 
-pub fn begin_dropbox_connect() -> Result<CommandResultView, RemoteSubmitErrorView> {
+pub fn begin_dropbox_connect() -> Result<RemoteSubmitOutcomeView, RemoteSubmitErrorView> {
     begin_dropbox_connect_with(core())
-}
-
-pub(crate) fn resolve_remote_submit_with(
-    target: &domain::Core,
-    kind: RemoteSubmitKindView,
-    events: Vec<EventView>,
-) -> RemoteSubmitOutcomeView {
-    let core_kind = kind.into();
-    let core_events = remote_events_from_views(events);
-    target
-        .resolve_remote_submit(&core_kind, &core_events)
-        .into()
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn resolve_remote_submit(
-    kind: RemoteSubmitKindView,
-    events: Vec<EventView>,
-) -> RemoteSubmitOutcomeView {
-    resolve_remote_submit_with(core(), kind, events)
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -427,21 +378,48 @@ pub fn remote_error_for_unavailable(reason: UnavailableReasonView) -> RemoteErro
     domain::remote_error_for_unavailable(reason.into()).into()
 }
 
-pub fn delete_connection(connection_id: String) -> Result<CommandResultView, RemoteErrorView> {
-    core()
-        .delete_connection(&connection_id)
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+pub fn delete_connection(
+    connection_id: String,
+) -> Result<DeleteConnectionOutcomeView, RemoteErrorView> {
+    let events = dispatch_reply_wait_events(
+        core()
+            .delete_connection(&connection_id)
+            .map_err(RemoteErrorView::from)?,
+    );
+    if let Some(error) = events.iter().rev().find_map(|e| match e {
+        domain::Event::ConnectionFailed(err) => Some((*err).into()),
+        _ => None,
+    }) {
+        return Ok(DeleteConnectionOutcomeView::Failed { error });
+    }
+    if events
+        .iter()
+        .any(|e| matches!(e, domain::Event::ConnectionsChanged))
+    {
+        return Ok(DeleteConnectionOutcomeView::Deleted);
+    }
+    Ok(DeleteConnectionOutcomeView::Failed {
+        error: RemoteErrorView::Storage,
+    })
 }
 
 pub fn browse_remote_folder(
     connection_id: String,
     folder_path: String,
-) -> Result<CommandResultView, RemoteErrorView> {
-    core()
-        .browse_remote_folder(&connection_id, &folder_path)
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
+    let events = dispatch_reply_wait_events(
+        core()
+            .browse_remote_folder(&connection_id, &folder_path)
+            .map_err(RemoteErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::BrowseFolder {
+            connection_id,
+            folder_path,
+        },
+        &events,
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -454,12 +432,18 @@ pub fn open_remote_vault(
     path: String,
     file_id: Option<String>,
     now_ms: Option<u64>,
-) -> Result<CommandResultView, RemoteErrorView> {
+) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
-    core()
-        .open_remote_entry(&connection_id, &path, file_id.as_deref(), now_ms)
-        .map(dispatch_reply_wait)
-        .map_err(Into::into)
+    let events = dispatch_reply_wait_events(
+        core()
+            .open_remote_entry(&connection_id, &path, file_id.as_deref(), now_ms)
+            .map_err(RemoteErrorView::from)?,
+    );
+    Ok(resolve_remote_events(
+        core(),
+        &domain::RemoteSubmitKind::OpenVault,
+        &events,
+    ))
 }
 
 #[cfg(test)]
@@ -521,8 +505,6 @@ mod tests {
 
     #[test]
     fn remote_submit_projection_and_unavailable_mapping_delegate_to_core() {
-        use crate::api::access::AccessIntentKind;
-        use crate::api::session_views::EventView;
         use crate::api::vault::UnavailableReasonView;
 
         assert_eq!(
@@ -550,10 +532,10 @@ mod tests {
             Some(RemoteSubmitErrorView::DropboxDisabled)
         );
 
-        let added = resolve_remote_submit_with(
+        let added = resolve_remote_events(
             &local,
-            RemoteSubmitKindView::AddWebDav,
-            vec![EventView::ConnectionAdded {
+            &domain::RemoteSubmitKind::AddWebDav,
+            &[domain::Event::ConnectionAdded {
                 id: "conn-1".into(),
             }],
         );
@@ -566,26 +548,39 @@ mod tests {
         );
         assert!(added.clear_credentials);
         assert!(added.connections_changed);
+        assert!(!added.remote_browse_changed);
         assert_eq!(added.error, None);
 
-        let cancelled = resolve_remote_submit_with(
+        let cancelled = resolve_remote_events(
             &local,
-            RemoteSubmitKindView::ConnectDropbox,
-            vec![EventView::DropboxAuthCancelled],
+            &domain::RemoteSubmitKind::ConnectDropbox,
+            &[domain::Event::DropboxAuthCancelled],
         );
         assert!(cancelled.cancelled);
+        assert!(!cancelled.remote_browse_changed);
         assert_eq!(cancelled.navigation, RemoteSubmitNavigationView::Unchanged);
 
-        let recovered = resolve_remote_submit_with(
+        let recovered = resolve_remote_events(
             &local,
-            RemoteSubmitKindView::RecoverAccess {
-                action: AccessIntentKind::Retry,
+            &domain::RemoteSubmitKind::RecoverAccess {
+                action: domain::AccessActionKind::Retry,
             },
-            vec![EventView::RemoteVaultOpened {
+            &[domain::Event::RemoteVaultOpened {
                 id: "vault-1".into(),
             }],
         );
         assert_eq!(recovered.navigation, RemoteSubmitNavigationView::Close);
         assert!(recovered.needs_access_refresh);
+        assert!(!recovered.remote_browse_changed);
+
+        let browsed = resolve_remote_events(
+            &local,
+            &domain::RemoteSubmitKind::BrowseFolder {
+                connection_id: "conn-1".into(),
+                folder_path: "/synthetic".into(),
+            },
+            &[domain::Event::RemoteBrowseChanged],
+        );
+        assert!(browsed.remote_browse_changed);
     }
 }
