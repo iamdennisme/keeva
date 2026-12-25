@@ -89,12 +89,7 @@ class _DraftMockApi extends Fake implements RustLibApi {
     required String session,
   }) {
     totpCancelCount++;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    );
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -1328,11 +1323,8 @@ void main() {
 
         // Late failure from old draft must be dropped cleanly.
         attachmentCompleter.complete(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: const [
+          const CommandResultView(
+            events: [
               EventView.attachmentPicker(
                 status: DraftAttachmentStatusView.readFailed(
                   error: FileErrorView.permissionDenied,

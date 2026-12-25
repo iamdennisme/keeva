@@ -34,7 +34,12 @@ void main() {
 
   Future<void> buildApp(WidgetTester t) async {
     platform = const _Platform();
-    host = EffectHost(platform, observeSystemEvents: false);
+    host = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     navigator = GlobalKey<NavigatorState>();
     addTearDown(host.dispose);
     await t.pumpWidget(
@@ -127,12 +132,12 @@ void main() {
     await t.pumpAndSettle();
     api.activeRequests.add('other-id');
     api.activeRequests.remove('other-id');
-    unawaited(host.run(changed));
+    api.uiHub.bump(workspace: true);
     await t.pumpAndSettle();
     expect(find.text('保存并退出'), findsOneWidget);
     expect(api.decisions, isEmpty);
     api.activeRequests.remove('close-id');
-    unawaited(host.run(changed));
+    api.uiHub.bump(workspace: true);
     await t.pumpAndSettle();
     expect(await pending, isFalse);
     expect(api.decisions, isEmpty);
@@ -143,8 +148,6 @@ void main() {
   testWidgets('保存一次，收到放行后才关闭窗口', (t) async {
     api.save = CloseReplyView.startSave(
       result: commandResult(
-        changed: true,
-        domains: const [UiDomainView.workspace],
         events: const [
           EventView.save(
             event: SaveEventView.saved(
@@ -197,12 +200,10 @@ void main() {
     expect(find.byKey(const Key('close-flow-saving')), findsOneWidget);
     expect(find.byKey(const Key('close-flow-saving-spinner')), findsOneWidget);
     api.status = CloseReplyView.allow(result: unchanged);
-    pendingSave.complete(
-      commandResult(
-        changed: true,
-        domains: const [UiDomainView.workspace],
-        events: const [EventView.closeSaveSettled(requestId: 'close-id')],
-      ),
+    pendingSave.complete(commandResult());
+    api.uiHub.bump(workspace: true);
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.closeSaveSettled(requestId: 'close-id'),
     );
     await done;
     await t.pumpAndSettle();
@@ -221,22 +222,18 @@ void main() {
     expect(find.byKey(const Key('close-flow-saving')), findsOneWidget);
 
     // Unrelated event id does not settle or abort.
-    await host.run(
-      commandResult(
-        events: const [EventView.closeSaveSettled(requestId: 'other-close')],
-      ),
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.closeSaveSettled(requestId: 'other-close'),
     );
     await t.pump();
     expect(api.requests, ['close-id']);
 
     // Real terminal CloseSaveSettled with Core returning Cancel -> returns false.
     api.status = const CloseReplyView.cancel();
-    pendingSave.complete(
-      commandResult(
-        changed: true,
-        domains: const [UiDomainView.workspace],
-        events: const [EventView.closeSaveSettled(requestId: 'close-id')],
-      ),
+    pendingSave.complete(commandResult());
+    api.uiHub.bump(workspace: true);
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.closeSaveSettled(requestId: 'close-id'),
     );
     await done;
     await t.pumpAndSettle();
@@ -257,6 +254,7 @@ class _CloseFixture extends AccessFixture {
   final decisions = <(String, CloseDecisionView)>[];
 
   void reset() {
+    uiHub.reset();
     status = const CloseReplyView.confirm(canSave: true);
     save = const CloseReplyView.cancel();
     afterSave = const CloseReplyView.cancel();

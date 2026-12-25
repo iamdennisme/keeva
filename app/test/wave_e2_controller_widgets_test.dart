@@ -18,7 +18,18 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _ControllerMockApi implements RustLibApi {
+  final uiHub = FakeUiPushHub();
+
+  @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
   bool failStart = false;
   List<String> startTags = const ['initial'];
   SaveBlockKindView? saveBlock;
@@ -124,9 +135,6 @@ class _ControllerMockApi implements RustLibApi {
     required String session,
     required String revision,
   }) async => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
     events: [
       EventView.save(
         event: SaveEventView.saved(
@@ -155,22 +163,20 @@ class _ControllerMockApi implements RustLibApi {
       nextUndoError = null;
       throw error;
     }
-    return nextUndoReply ??
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [
-            EventView.save(
-              event: SaveEventView.structureSaved(
-                reference: reference,
-                action: direction == StructureUndoDirectionView.undo
-                    ? StructureActionView.undo
-                    : StructureActionView.redo,
-              ),
-            ),
-          ],
-        );
+    if (nextUndoReply case final reply?) return reply;
+    uiHub.bumpAll();
+    return CommandResultView(
+      events: [
+        EventView.save(
+          event: SaveEventView.structureSaved(
+            reference: reference,
+            action: direction == StructureUndoDirectionView.undo
+                ? StructureActionView.undo
+                : StructureActionView.redo,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -181,12 +187,7 @@ class _ControllerMockApi implements RustLibApi {
       nextReloadError = null;
       throw error;
     }
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    );
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -208,12 +209,17 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  EffectHost makeHost() {
+  EffectHost makeHost(_ControllerMockApi api) {
     messenger.setMockStreamHandler(
       eventChannel,
       MockStreamHandler.inline(onListen: (_, _) {}),
     );
-    return EffectHost(const PlatformChannel(), observeSystemEvents: false);
+    return EffectHost(
+      const PlatformChannel(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
   }
 
   tearDown(() => messenger.setMockStreamHandler(eventChannel, null));
@@ -223,7 +229,7 @@ void main() {
     RustLib.initMock(api: api);
     addTearDown(RustLib.dispose);
 
-    final host = makeHost();
+    final host = makeHost(api);
     addTearDown(host.dispose);
     var historySettingsReloads = 0;
     final controller = WorkspaceController(
@@ -239,14 +245,8 @@ void main() {
     expect(controller.start, isNotNull);
 
     final browseBefore = api.browseCalls;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
+    await Future<void>.delayed(Duration.zero);
     expect(api.browseCalls, browseBefore);
     expect(historySettingsReloads, 0);
 
@@ -254,14 +254,8 @@ void main() {
     controller.listListenable.addListener(() => listNotifications++);
     api.saveBlock = SaveBlockKindView.externalModification;
     api.canUndo = false;
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
+    await Future<void>.delayed(Duration.zero);
     expect(listNotifications, 1);
   });
 
@@ -270,7 +264,7 @@ void main() {
     RustLib.initMock(api: api);
     addTearDown(RustLib.dispose);
 
-    final host = makeHost();
+    final host = makeHost(api);
     addTearDown(host.dispose);
     final controller = WorkspaceController(host: host)..initialize();
 
@@ -318,7 +312,7 @@ void main() {
       final api = _ControllerMockApi();
       RustLib.initMock(api: api);
       addTearDown(RustLib.dispose);
-      final host = makeHost();
+      final host = makeHost(api);
       addTearDown(host.dispose);
       final controller = WorkspaceController(host: host)..initialize();
       addTearDown(controller.dispose);
@@ -380,7 +374,7 @@ void main() {
       final api = _ControllerMockApi();
       RustLib.initMock(api: api);
       addTearDown(RustLib.dispose);
-      final host = makeHost();
+      final host = makeHost(api);
       addTearDown(host.dispose);
 
       await t.pumpWidget(
@@ -404,7 +398,7 @@ void main() {
     RustLib.initMock(api: api);
     addTearDown(RustLib.dispose);
 
-    final host = makeHost();
+    final host = makeHost(api);
     addTearDown(host.dispose);
     final toasts = <(String, bool)>[];
     final controller = WorkspaceController(
@@ -446,7 +440,7 @@ void main() {
     RustLib.initMock(api: api);
     addTearDown(RustLib.dispose);
 
-    final host = makeHost();
+    final host = makeHost(api);
     addTearDown(host.dispose);
     final toasts = <(String, bool)>[];
     final controller = WorkspaceController(

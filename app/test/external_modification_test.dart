@@ -31,10 +31,8 @@ void main() {
       testWidgets('$kind 保留草稿，可${reload ? '重新加载' : '放弃修改'}', (t) async {
         api.saveReply = (_) async {
           api.saveBlock = kind;
+          api.uiHub.bumpAll();
           return CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
             events: [EventView.save(event: SaveEventView.failed(issue: issue))],
           );
         };

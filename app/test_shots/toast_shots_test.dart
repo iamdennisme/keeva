@@ -92,10 +92,23 @@ class _ToastShotFixture extends WorkspaceStructureFixture {
     required String session,
     required String id,
     required String key,
-  }) => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: [copyEvent],
-  );
+  }) {
+    final event = copyEvent;
+    if (event case EventView_ClipboardCopied(
+      :final source,
+      :final field,
+      :final clearAfterMs,
+    )) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
+          source: source,
+          field: field,
+          clearAfterMs: clearAfterMs,
+        ),
+      );
+    } else if (event is EventView_ClipboardCopyFailed) {
+      uiHub.emitNotice(const GlobalNoticeView.clipboardCopyFailed());
+    }
+    return CommandResultView(events: [event]);
+  }
 }

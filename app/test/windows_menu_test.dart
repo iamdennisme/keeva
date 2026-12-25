@@ -18,7 +18,6 @@ import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_harness.dart';
 
@@ -28,15 +27,7 @@ class WindowsMenuFixture extends WorkspaceStructureFixture {
     required MenuContextView context,
   }) {
     final snapshot = super.crateApiMenuMenuSnapshot(context: context);
-    return MenuSnapshotView(
-      items: snapshot.items,
-      result: CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: const [],
-      ),
-    );
+    return MenuSnapshotView(items: snapshot.items);
   }
 }
 
@@ -67,8 +58,7 @@ void main() {
   );
 
   void resolve(MenuItemActionView action) {
-    api.menuResults['R-${action.name}'] = () =>
-        MenuResultView(command: action, result: unchanged);
+    api.menuResults['R-${action.name}'] = () => MenuResultView(command: action);
   }
 
   void channels(
@@ -262,9 +252,6 @@ void main() {
     api.menuItems = [item(MenuItemActionView.save)];
     resolve(MenuItemActionView.save);
     api.saveReply = (_) async => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),

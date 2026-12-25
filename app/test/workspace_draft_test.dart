@@ -22,7 +22,6 @@ import 'package:keeva/ui/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart' show unchanged;
 import 'support/draft_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
@@ -689,9 +688,6 @@ void main() {
       );
       api.current = null;
       return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
         events: [
           EventView.save(
             event: SaveEventView.saved(
@@ -847,7 +843,7 @@ void main() {
         ),
       ];
       api.menuResults[reference] = () =>
-          MenuResultView(action: id, command: action, result: unchanged);
+          MenuResultView(action: id, command: action);
       events.success({'event': 'menuSelected', 'item': 'menuOpened'});
       await t.pumpAndSettle();
       final items = (reports.last['items'] as List).cast<Map>();
@@ -919,11 +915,8 @@ void main() {
           reference: reference,
         ),
       ];
-      api.menuResults[reference] = () => MenuResultView(
-        action: action,
-        command: menuAction,
-        result: unchanged,
-      );
+      api.menuResults[reference] = () =>
+          MenuResultView(action: action, command: menuAction);
       events.success({'event': 'menuSelected', 'item': 'menuOpened'});
       await t.pumpAndSettle();
       final items = (reports.last['items'] as List).cast<Map>();
@@ -1502,14 +1495,7 @@ void main() {
         isNull,
       );
     }
-    request.complete(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      ),
-    );
+    request.complete(const CommandResultView(events: []));
     await t.pumpAndSettle();
   });
 
@@ -1539,10 +1525,7 @@ void main() {
     expect(api.saved, ['fixture-revision-1']);
     expect(t.widget<EditableText>(title).readOnly, isTrue);
     request.complete(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
+      const CommandResultView(
         events: [
           EventView.save(
             event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
@@ -1565,9 +1548,6 @@ void main() {
 
   testWidgets('必填标题在原位显示错误，并把焦点交回标题', (t) async {
     api.saveReply = (_) async => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.failed(issue: DraftSaveIssueView.titleRequired),
@@ -1594,9 +1574,6 @@ void main() {
 
   testWidgets('手机新建保存成功后打开最终分组，清空原查询', (t) async {
     api.saveReply = (_) async => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(
@@ -1633,9 +1610,6 @@ void main() {
 
   testWidgets('保存后只读一次完整列表，并将新条目滚入视野', (t) async {
     api.saveReply = (_) async => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.saved(

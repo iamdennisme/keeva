@@ -11,7 +11,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,15 +59,8 @@ void main() {
           reference: 'R-settings',
         ),
       ];
-      api.menuResults['R-settings'] = () => MenuResultView(
-        command: MenuItemActionView.appSettings,
-        result: CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: const [],
-        ),
-      );
+      api.menuResults['R-settings'] = () =>
+          const MenuResultView(command: MenuItemActionView.appSettings);
       debugDefaultTargetPlatformOverride = platform;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       tester.view
@@ -94,7 +86,12 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
       const native = PlatformChannel();
-      final host = EffectHost(native, observeSystemEvents: false);
+      final host = EffectHost(
+        native,
+        observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
       addTearDown(host.dispose);
       await tester.pumpWidget(bindMainWindow(host, native));
       await tester.pumpAndSettle();
