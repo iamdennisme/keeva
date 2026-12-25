@@ -810,7 +810,7 @@ impl HostRuntime {
         let mut any_lock_or_unlock = false;
         let mut all_domains = Vec::new();
         let mut all_events = Vec::new();
-        let mut last_seq = self.ui_hub.current_seq();
+        let mut last_seq = 0;
 
         while let Some(front) = queue.front() {
             if self.stopped.load(Ordering::Acquire) {
@@ -2776,6 +2776,18 @@ mod tests {
             updates,
             vec![vec![UiDomain::Settings], vec![UiDomain::Settings]]
         );
+    }
+
+    #[test]
+    fn noop_submit_returns_zero_seq_after_domain_publish() {
+        let core = Arc::new(Core::new());
+        let host = Arc::new(MockHost::default());
+        let close = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(core, host, close, "zh-CN".into());
+        let seq = rt.publish_domain(UiDomain::Settings);
+        assert!(seq > 0);
+        assert_eq!(rt.submit_sync(Reply::default()).state_seq, 0);
+        assert_eq!(rt.submit_and_wait(Reply::default()).state_seq, 0);
     }
 
     #[test]

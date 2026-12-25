@@ -216,8 +216,9 @@ class EffectHost {
 
   void _onUiUpdate(ui.UiUpdateView update) {
     if (_disposed) return;
-    final fresh = _recordSeq(update.stateSeq);
-    if (fresh) {
+    final hasPayload =
+        update.changed || update.domains.isNotEmpty || update.events.isNotEmpty;
+    if (hasPayload && _recordSeq(update.stateSeq)) {
       for (final event in update.events) {
         _events.add(event);
       }
@@ -238,7 +239,9 @@ class EffectHost {
     FutureOr<ui.CommandResultView> response,
   ) async {
     final result = await response;
-    if (!_disposed && _recordSeq(result.stateSeq)) {
+    final hasPayload =
+        result.changed || result.domains.isNotEmpty || result.events.isNotEmpty;
+    if (!_disposed && hasPayload && _recordSeq(result.stateSeq)) {
       for (final event in result.events) {
         _events.add(event);
       }

@@ -200,6 +200,51 @@ void main() {
     },
   );
 
+  test('empty no-op CommandResultView never poisons stateSeq for subsequent UiUpdateView', () async {
+    final updates = StreamController<UiUpdateView>.broadcast();
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      await updates.close();
+      await platform.close();
+    });
+
+    final host = EffectHost(
+      platform,
+      attachUiFn: (_) => updates.stream,
+      takeUiBootstrapFn: (_) => UiBootstrapView(
+        stateSeq: BigInt.zero,
+        pendingNotices: const [],
+        isReattach: false,
+      ),
+      detachUiFn: (_) {},
+    );
+    addTearDown(host.dispose);
+
+    var settingsChanges = 0;
+    host.settingsChanges.listen((_) => settingsChanges++);
+
+    await host.run(
+      commandResult(
+        stateSeq: BigInt.from(11),
+        changed: false,
+        domains: const [],
+        events: const [],
+      ),
+    );
+    updates.add(
+      UiUpdateView(
+        stateSeq: BigInt.from(11),
+        changed: true,
+        domains: const [UiDomainView.settings],
+        events: const [],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(settingsChanges, 1);
+    expect(host.stateSeq, BigInt.from(11));
+  });
+
   test(
     'routes file drops with active drop context and clears on release',
     () async {

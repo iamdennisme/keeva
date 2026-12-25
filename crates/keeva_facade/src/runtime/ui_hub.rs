@@ -208,7 +208,7 @@ impl UiSubscriptionHub {
         events: Vec<EventView>,
     ) -> u64 {
         if !changed && domains.is_empty() && events.is_empty() {
-            return self.current_seq();
+            return 0;
         }
         debug_assert!(
             !changed || !domains.is_empty(),
@@ -353,5 +353,13 @@ mod tests {
                 vec![UiDomain::Workspace],
             ]
         );
+    }
+
+    #[test]
+    fn noop_publish_returns_zero_without_aliasing_latest_seq() {
+        let hub = UiSubscriptionHub::new();
+        let seq = hub.publish_domain(UiDomain::Settings);
+        assert!(seq > 0);
+        assert_eq!(hub.publish_with_domains(false, Vec::new(), Vec::new()), 0);
     }
 }
