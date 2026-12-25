@@ -140,9 +140,7 @@ class SettingsDetailPane extends StatelessWidget {
     final inset = compact ? KSpace.compactSettingsInset : KSpace.settingsInset;
     return ColoredBox(
       color: ui.liquid
-          ? ui.colors.surface.withValues(
-              alpha: KStateOpacity.settingsDetailSurface,
-            )
+          ? ui.colors.surface.withValues(alpha: ui.liquidTone.settingsDetail)
           : ui.colors.container,
       child: Stack(
         fit: StackFit.expand,

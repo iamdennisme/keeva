@@ -17,7 +17,7 @@ struct WindowPresentation: Equatable {
 
   static let defaultCanvasColor = NSColor(name: nil) { appearance in
     let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    return color(fromArgb32: isDark ? 0xFF111317 : 0xFFF5F6F8)
+    return color(fromArgb32: isDark ? 0xFF17191F : 0xFFF5F6F8)
   }
 
   static func color(fromArgb32 argb: UInt32) -> NSColor {

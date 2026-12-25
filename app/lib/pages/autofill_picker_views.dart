@@ -300,7 +300,7 @@ class _PickerCandidateRow extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: ui.liquid
-              ? c.surface.withValues(alpha: KStateOpacity.settingsFill)
+              ? c.surface.withValues(alpha: ui.liquidTone.settingsCard)
               : c.surface,
           border: isFirst && ui.liquid
               ? Border(
