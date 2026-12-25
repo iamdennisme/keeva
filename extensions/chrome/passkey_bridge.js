@@ -90,7 +90,7 @@
         : '正在处理通行密钥请求…';
       panel.appendChild(message);
     }
-    button(item, panel, '使用浏览器或安全密钥', () => finish(item, 'fallback', { code: 'cancelled' }, true));
+    button(item, panel, '使用浏览器或安全密钥', () => finish(item, 'fallback', { code: 'userFallback' }, true));
     item.root.appendChild(style); item.root.appendChild(panel);
   }
   call(add, document, 'keeva-passkey-ping', ready);
@@ -111,11 +111,14 @@
       respond({ id: detail.id, action: 'fallback', code: 'invalidRequest' }); return;
     }
     if (active) { respond({ id: detail.id, action: 'fallback', code: 'busy' }); return; }
-    const item = { id: detail.id, requestJson: detail.requestJson };
+    const item = { id: detail.id, requestJson: detail.requestJson, engaged: false };
     active = item;
     try {
       item.port = chrome.runtime.connect({ name: 'keeva-passkey' });
-      item.port.onDisconnect.addListener(() => finish(item, 'fallback', { code: 'unavailable' }));
+      item.port.onDisconnect.addListener(() => {
+        if (item.engaged) finish(item, 'reject', { code: 'cancelled', exception: 'NotAllowedError' });
+        else finish(item, 'fallback', { code: 'unavailable' });
+      });
       item.port.onMessage.addListener(message => {
         if (active !== item || message?.action !== 'passkeyStatus') return;
         const view = message.view;
@@ -123,12 +126,17 @@
         if (['passkeyCreated', 'passkeySigned'].includes(view.status) && typeof view.responseJson === 'string') {
           finish(item, 'result', { responseJson: view.responseJson });
         } else if (view.status === 'error') {
-          const action = view.disposition === 'fallback' ? 'fallback' : 'reject';
+          const action = !item.engaged && view.disposition === 'fallback' ? 'fallback' : 'reject';
           finish(item, action, {
             code: view.code,
             ...(view.exception ? { exception: view.exception } : {}),
           });
-        } else render(item, view);
+        } else {
+          if (['passkeyCreatePending', 'locked', 'passkeyCandidates'].includes(view.status)) {
+            item.engaged = true;
+          }
+          render(item, view);
+        }
       });
       render(item, { status: 'working' });
       item.port.postMessage({ op: 'begin', kind: detail.kind, requestJson: detail.requestJson });

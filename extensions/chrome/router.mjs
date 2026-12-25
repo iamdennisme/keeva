@@ -1,6 +1,10 @@
 import { cancelPairing, connectionView } from './broker.mjs';
 import { cancelled, origin } from './broker_context.mjs';
 import { decodeBase64 } from './crypto/codec.mjs';
+import {
+  inspectWebForms as wasmInspectWebForms,
+  probeTotpQr as wasmProbeTotpQr,
+} from './crypto/noise.mjs';
 import { ensureProtocolConfig, protocolConfig } from './protocol.mjs';
 
 const MAX_PROBE_EDGE = 320;
@@ -13,13 +17,11 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
   const scans = new Map();
   async function probeQr(luma, width, height) {
     if (probeTotpQr) return probeTotpQr(luma, width, height);
-    const mod = await import('./crypto/noise.mjs');
-    return mod.probeTotpQr(luma, width, height);
+    return wasmProbeTotpQr(luma, width, height);
   }
   async function classifyForms(payload) {
     if (inspectWebForms) return inspectWebForms(payload);
-    const mod = await import('./crypto/noise.mjs');
-    return mod.inspectWebForms(payload);
+    return wasmInspectWebForms(payload);
   }
   const activeTab = async () => (await browser.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
   const deliver = (target, command) =>
@@ -222,16 +224,7 @@ export function createRouter(browser, broker, channel, readAppearance, { probeTo
     try {
       return await classifyForms({ groups: msg.groups, fallbackField });
     } catch {
-      return {
-        groups: msg.groups.map(() => ({
-          username: null,
-          password: null,
-          totp: null,
-          totpCells: null,
-          explicitTotp: [],
-        })),
-        fallback: null,
-      };
+      return cancelled();
     }
   }
 

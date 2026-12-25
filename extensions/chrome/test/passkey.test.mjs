@@ -168,7 +168,7 @@ test('passkey envelope cannot exceed the actual Noise plaintext budget', () => {
   assert.equal(f.sent.length, 0); assert.equal(f.instance.pending.size, 0); f.instance.close();
 });
 
-test('broker attaches WASM-derived passkey error dispositions for every policy category', async () => {
+test('broker attaches WASM-derived passkey error dispositions and blocks fallback once engaged', async () => {
   const cases = [
     ['excludedCredential', { disposition: 'reject', exception: 'InvalidStateError' }],
     ['invalidOrigin', { disposition: 'reject', exception: 'SecurityError' }],
@@ -176,10 +176,12 @@ test('broker attaches WASM-derived passkey error dispositions for every policy c
     ['saveFailed', { disposition: 'reject', exception: 'NotAllowedError' }],
     ['readbackUncertain', { disposition: 'reject', exception: 'NotAllowedError' }],
     ['saveBlocked', { disposition: 'reject', exception: 'NotAllowedError' }],
-    ['readOnly', { disposition: 'fallback' }],
-    ['offlineCache', { disposition: 'fallback' }],
-    ['draftActive', { disposition: 'fallback' }],
-    ['cancelled', { disposition: 'fallback' }],
+    ['readOnly', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['offlineCache', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['draftActive', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['cancelled', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['timeout', { disposition: 'reject', exception: 'NotAllowedError' }],
+    ['expired', { disposition: 'reject', exception: 'NotAllowedError' }],
   ];
   for (const [code, expected] of cases) {
     const f = fixture(), p = port();
@@ -188,4 +190,28 @@ test('broker attaches WASM-derived passkey error dispositions for every policy c
     await flush();
     assert.deepEqual(p.views.at(-1), { status: 'error', code, ...expected }, code);
   }
+  const busy = fixture(), busyPort = port();
+  busy.channel.passkeyCreateBegin = async value => ({ type: 'error', requestId: value.requestId, code: 'busy' });
+  await busy.broker.handle(busyPort, { op: 'begin', kind: 'create', requestJson: '{}' });
+  assert.deepEqual(busyPort.views.at(-1), {
+    status: 'error',
+    code: 'busy',
+    disposition: 'reject',
+    exception: 'NotAllowedError',
+  });
+  const preWake = fixture(), prePort = port();
+  preWake.channel.passkeyCreateBegin = async value => ({ type: 'error', requestId: value.requestId, code: 'unavailable' });
+  await preWake.broker.handle(prePort, { op: 'begin', kind: 'create', requestJson: '{}' });
+  assert.deepEqual(prePort.views.at(-1), { status: 'error', code: 'unavailable', disposition: 'fallback' });
+
+  const engaged = fixture(), engagedPort = port();
+  await engaged.broker.handle(engagedPort, { op: 'begin', kind: 'create', requestJson: '{}' });
+  engaged.completions.shift()({ type: 'error', code: 'unavailable' });
+  await flush();
+  assert.deepEqual(engagedPort.views.at(-1), {
+    status: 'error',
+    code: 'unavailable',
+    disposition: 'reject',
+    exception: 'NotAllowedError',
+  });
 });

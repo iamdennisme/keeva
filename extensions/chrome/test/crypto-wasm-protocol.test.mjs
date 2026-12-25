@@ -66,6 +66,14 @@ test('real WASM protocol_config loads frozen constants, 20 WEB_TOTP_ERRORS metad
     exception: 'NotAllowedError',
   });
   assert.deepEqual(protocol.resolvePasskeyErrorDisposition('readOnly'), {
+    disposition: 'reject',
+    exception: 'NotAllowedError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('cancelled'), {
+    disposition: 'reject',
+    exception: 'NotAllowedError',
+  });
+  assert.deepEqual(protocol.resolvePasskeyErrorDisposition('unavailable'), {
     disposition: 'fallback',
   });
   assert.equal(protocol.resolveWebTotpError('readbackUncertain').retry, false);

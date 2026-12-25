@@ -189,7 +189,7 @@
       if (item.signal) call(add, item.signal, 'abort', item.abort, { once: true });
       const timeout = isFiniteNumber(options.publicKey.timeout) && options.publicKey.timeout > 0
         ? mathMin(options.publicKey.timeout, 60000) : 60000;
-      item.timer = nativeSetTimeout(item.fallback, timeout);
+      item.timer = nativeSetTimeout(() => item.rejectError('NotAllowedError'), timeout);
       send({ id: item.id, action: 'begin', kind: kind === 'get' ? 'assert' : 'create', requestJson });
     });
   }

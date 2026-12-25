@@ -820,6 +820,31 @@ test('router classifyForms serves tab senders via real WASM and rejects popup/ov
   assert.equal(Object.keys(appearance.webTotpErrors).length, 20);
   const oversized = await router.message({ action: 'classifyForms', groups: Array(65).fill({}) }, tabSender);
   assert.deepEqual(oversized, { groups: [], fallback: null });
+  const failing = createRouter({ runtime }, {}, {}, async () => ({}), {
+    inspectWebForms: async () => { throw new Error('boom'); },
+  });
+  assert.deepEqual(await failing.message(payload, tabSender), { status: 'cancelled' });
+});
+
+test('extension runtime files contain no dynamic import() disallowed in MV3 service workers', async () => {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const root = new URL('..', import.meta.url);
+  async function walk(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      if (entry.name === 'test' || entry.name === 'wasm') continue;
+      const url = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir);
+      if (entry.isDirectory()) files.push(...await walk(url));
+      else if (/\.(?:mjs|js)$/.test(entry.name)) files.push(url);
+    }
+    return files;
+  }
+  const files = await walk(root);
+  for (const file of files) {
+    const source = await readFile(file, 'utf8');
+    assert.equal(/\bimport\s*\(/.test(source), false, `dynamic import() forbidden in ${file.pathname}`);
+  }
 });
 
 test('router webTotpElement dispatches tab-only begin, unlock and cancel without exposing popup capture', async () => {

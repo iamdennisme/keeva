@@ -153,12 +153,12 @@ test('bridge forwards WASM-derived reject vs fallback error dispositions faithfu
 
   const f2 = fixture();
   f2.begin();
-  f2.status({ status: 'error', code: 'readOnly', disposition: 'fallback' });
+  f2.status({ status: 'error', code: 'unavailable', disposition: 'fallback' });
   assert.deepEqual({ ...f2.responses.at(-1) }, {
     channel: f2.channel,
     id: 'page-id',
     action: 'fallback',
-    code: 'readOnly',
+    code: 'unavailable',
   });
 
   const f3 = fixture();
@@ -169,6 +169,29 @@ test('bridge forwards WASM-derived reject vs fallback error dispositions faithfu
     id: 'page-id',
     action: 'reject',
     code: 'saveFailed',
+  });
+
+  const f4 = fixture();
+  f4.begin();
+  f4.status({ status: 'passkeyCreatePending' });
+  f4.ports[0].callbacks.disconnect();
+  assert.deepEqual({ ...f4.responses.at(-1) }, {
+    channel: f4.channel,
+    id: 'page-id',
+    action: 'reject',
+    code: 'cancelled',
+    exception: 'NotAllowedError',
+  });
+
+  const f5 = fixture();
+  f5.begin();
+  f5.status({ status: 'locked' });
+  f5.status({ status: 'error', code: 'unavailable', disposition: 'fallback' });
+  assert.deepEqual({ ...f5.responses.at(-1) }, {
+    channel: f5.channel,
+    id: 'page-id',
+    action: 'reject',
+    code: 'unavailable',
   });
 });
 

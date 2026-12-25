@@ -59,10 +59,18 @@ export class PasskeyBroker {
     }
   }
 
+  errorDisposition(flow, code) {
+    const base = resolvePasskeyErrorDisposition(code);
+    if (flow?.engaged && base.disposition === 'fallback') {
+      return { disposition: 'reject', exception: 'NotAllowedError' };
+    }
+    return base;
+  }
+
   cancel(port, code = 'cancelled', notify = true) {
     const flow = this.flows.get(port);
     if (flow) this.drop(flow, true);
-    if (notify) this.emit(port, { status: 'error', code, ...resolvePasskeyErrorDisposition(code) });
+    if (notify) this.emit(port, { status: 'error', code, ...this.errorDisposition(flow, code) });
   }
 
   invalidate(preserveRequestId) {
@@ -100,7 +108,7 @@ export class PasskeyBroker {
         return;
       }
       const flow = { port, sender: port.sender, id: this.makeRequestId(), create: message.kind === 'create',
-        stage: 'begin', busy: true, tokens: new Set(), controller: new AbortController() };
+        stage: 'begin', engaged: false, busy: true, tokens: new Set(), controller: new AbortController() };
       this.flows.set(port, flow);
       flow.timer = setTimeout(() => this.cancel(port, 'expired'), REQUEST_LIFETIME_MS);
       flow.timer.unref?.();
@@ -134,13 +142,16 @@ export class PasskeyBroker {
     if (reply.requestId !== flow.id) { this.cancel(flow.port, 'unavailable'); return; }
     flow.busy = false;
     if (reply.type === 'locked') {
+      flow.engaged = true;
       flow.stage = 'locked';
       this.emit(flow.port, { status: 'locked' });
     } else if (reply.type === 'passkeyCandidates' && !flow.create) {
+      flow.engaged = true;
       flow.stage = 'candidates';
       flow.tokens = new Set(reply.items.map(item => item.entryToken));
       this.emit(flow.port, { status: reply.type, rpId: reply.rpId, origin: reply.origin, items: reply.items });
     } else if (reply.type === 'passkeyCreatePending' && flow.create) {
+      flow.engaged = true;
       flow.stage = 'createPending';
       this.emit(flow.port, { status: reply.type });
       if (startWait) void this.finish(flow).catch(() => {
@@ -150,7 +161,7 @@ export class PasskeyBroker {
       this.emit(flow.port, { status: reply.type, responseJson: reply.responseJson });
       this.drop(flow, false);
     } else if (reply.type === 'error') {
-      this.emit(flow.port, { status: 'error', code: reply.code, ...resolvePasskeyErrorDisposition(reply.code) });
+      this.emit(flow.port, { status: 'error', code: reply.code, ...this.errorDisposition(flow, reply.code) });
       this.drop(flow, false);
     } else this.cancel(flow.port, 'unavailable');
   }

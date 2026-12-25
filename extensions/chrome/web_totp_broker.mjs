@@ -5,6 +5,7 @@ import {
   protocolConfig,
 } from './protocol.mjs';
 import { cancelled, sameContext } from './broker_context.mjs';
+import { captureElementPng, capturePage, encodeChunk } from './capture.mjs';
 
 const NON_TERMINAL_WEB_TOTP = new Set(['webTotpUploading', 'webTotpLocked', 'webTotpPending']);
 
@@ -87,7 +88,6 @@ export class WebTotpBroker {
     return this.#startFlow(
       () => this.target(target, signal).catch(() => null),
       async (req) => {
-        const { capturePage } = await import('./capture.mjs');
         if (signal?.aborted || this.webTotp !== req) return null;
         const tab = await this.browser.tabs.get(req.target.tabId);
         if (signal?.aborted || this.webTotp !== req) return null;
@@ -112,7 +112,6 @@ export class WebTotpBroker {
         return { ...bound, target };
       },
       async (req) => {
-        const { captureElementPng } = await import('./capture.mjs');
         if (signal?.aborted || this.webTotp !== req) return null;
         return await captureElementPng(imageDataUrl);
       },
@@ -233,7 +232,6 @@ export class WebTotpBroker {
 
   async upload(req) {
     const { CHUNK_BYTES } = await ensureProtocolConfig();
-    const { encodeChunk } = await import('./capture.mjs');
     if (req.signal?.aborted || this.webTotp !== req) return cancelled();
     req.view = { status: 'webTotpUploading' };
     this.armUploadTimer(req);

@@ -151,8 +151,8 @@ for (const [code, name] of [['excludedCredential', 'InvalidStateError'], ['inval
   });
 }
 
-for (const code of ['readOnly', 'offlineCache', 'draftActive']) {
-  test(`${code} permits native registration fallback`, async () => {
+for (const code of ['unavailable', 'unpaired', 'noMatchingCredential']) {
+  test(`${code} permits pre-wake native registration fallback`, async () => {
     const f = fixture(), value = options();
     Object.assign(value.publicKey, { rp: { name: 'Synthetic' }, user: { id: Uint8Array.of(8), name: 'user' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }] });
@@ -162,6 +162,15 @@ for (const code of ['readOnly', 'offlineCache', 'draftActive']) {
     assert.equal(f.native.length, 1);
   });
 }
+
+test('timeout rejects with NotAllowedError without native fallback', async () => {
+  const f = fixture(), value = options();
+  value.publicKey.timeout = 5;
+  const pending = f.credentials.get(value);
+  await assert.rejects(pending, { name: 'NotAllowedError' });
+  assert.equal(f.native.length, 0);
+  assert.equal(f.requests.at(-1).action, 'cancel');
+});
 
 test('pagehide aborts an in-flight request and releases the next operation', async () => {
   const f = fixture(), pending = f.credentials.get(options());

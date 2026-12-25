@@ -68,19 +68,10 @@ pub const PASSKEY_RETRYABLE_CREATE_ERRORS: &[&str] =
 
 pub const PASSKEY_FALLBACK_ELIGIBLE_ERRORS: &[&str] = &[
     "unavailable",
-    "cancelled",
-    "noMatchingCredential",
+    "unpaired",
     "unsupported",
     "unsupportedAlgorithm",
-    "unpaired",
-    "locked",
-    "expired",
-    "timeout",
-    "busy",
-    "invalidRequest",
-    "readOnly",
-    "offlineCache",
-    "draftActive",
+    "noMatchingCredential",
 ];
 
 pub const PASSKEY_EXCEPTION_BY_ERROR: &[(&str, &str)] = &[
