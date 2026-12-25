@@ -13,6 +13,7 @@ import 'package:keeva/pages/workspace_totp_setup_views.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
+import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -228,7 +229,7 @@ void main() {
                   validUntilMs: now.millisecondsSinceEpoch + 30000,
                 ),
                 clock: () => now,
-                onCopy: () async => const [],
+                onCopy: () async => const ClipboardCopyOutcomeView.failed(),
               ),
             ],
           ),

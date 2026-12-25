@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/totp.dart';
+import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -173,25 +174,27 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     if (copyTotp == null) return;
     final token = ++_copyToken;
     try {
-      final events = await copyTotp(entryId);
+      final outcome = await copyTotp(entryId);
       if (!mounted || token != _copyToken) return;
-      final copied = events.whereType<EventView_ClipboardCopied>().lastOrNull;
-      if (copied != null) {
-        _copiedTimer?.cancel();
-        final clearSecs = copied.clearAfterMs.toInt() ~/ 1000;
-        setState(() {
-          _copiedEntryId = entryId;
-          _copiedClearSeconds = clearSecs > 0 ? clearSecs : 0;
-        });
-        _copiedTimer = Timer(KDurations.totpCopied, () {
-          if (!mounted || token != _copyToken) return;
+      switch (outcome) {
+        case ClipboardCopyOutcomeView_Copied(:final clearAfterMs):
+          _copiedTimer?.cancel();
+          final clearSecs = clearAfterMs.toInt() ~/ 1000;
           setState(() {
-            if (_copiedEntryId == entryId) {
-              _copiedEntryId = null;
-              _copiedClearSeconds = 0;
-            }
+            _copiedEntryId = entryId;
+            _copiedClearSeconds = clearSecs > 0 ? clearSecs : 0;
           });
-        });
+          _copiedTimer = Timer(KDurations.totpCopied, () {
+            if (!mounted || token != _copyToken) return;
+            setState(() {
+              if (_copiedEntryId == entryId) {
+                _copiedEntryId = null;
+                _copiedClearSeconds = 0;
+              }
+            });
+          });
+        case ClipboardCopyOutcomeView_Failed():
+          break;
       }
     } on OpenErrorView catch (error) {
       if (mounted && token == _copyToken) {

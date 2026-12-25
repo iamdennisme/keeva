@@ -23,7 +23,6 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/draft_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
@@ -174,20 +173,12 @@ class _TotpSectionFixture extends WorkspaceDraftFixture {
   }
 
   @override
-  CommandResultView crateApiTotpWorkspaceCopyTotp({
+  Future<ClipboardCopyOutcomeView> crateApiTotpWorkspaceCopyTotp({
     required String session,
     required String id,
-  }) {
+  }) async {
     totpCopies.add((session, id));
-    return commandResult(
-      events: [
-        EventView.clipboardCopied(
-          source: ClipboardSourceView.entry,
-          field: const ClipboardFieldView.totp(),
-          clearAfterMs: BigInt.from(30000),
-        ),
-      ],
-    );
+    return ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000));
   }
 }
 
@@ -420,7 +411,7 @@ void main() {
               onSelectEntry: (_) {},
               onNavigateScope: (_, {bool drill = false}) {},
               onBeginNewEntry: () {},
-              onCopyTotp: (_) async => const [],
+              onCopyTotp: (_) async => const ClipboardCopyOutcomeView.failed(),
               onOpenStructure: (_) {},
               onSubmitUndo: (_, _) {},
               onRetry: () {},
@@ -448,8 +439,8 @@ void main() {
   });
 
   testWidgets('乱序完成的复制请求不会用旧条目覆盖新条目的已复制状态', (t) async {
-    final first = Completer<List<EventView>>();
-    final second = Completer<List<EventView>>();
+    final first = Completer<ClipboardCopyOutcomeView>();
+    final second = Completer<ClipboardCopyOutcomeView>();
     final calls = <String>[];
     final now = DateTime.fromMillisecondsSinceEpoch(1_700_000_000_000);
     api.totpBatchReply = (ids) => [
@@ -543,25 +534,17 @@ void main() {
     await t.pump();
     expect(calls, ['gh', 'aws']);
 
-    second.complete([
-      EventView.clipboardCopied(
-        source: ClipboardSourceView.entry,
-        field: const ClipboardFieldView.totp(),
-        clearAfterMs: BigInt.from(30000),
-      ),
-    ]);
+    second.complete(
+      ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)),
+    );
     await t.pump();
     await t.pump();
     expect(workspaceKey('workspace-totp-copied-aws'), findsOneWidget);
     expect(workspaceKey('workspace-totp-copied-gh'), findsNothing);
 
-    first.complete([
-      EventView.clipboardCopied(
-        source: ClipboardSourceView.entry,
-        field: const ClipboardFieldView.totp(),
-        clearAfterMs: BigInt.from(30000),
-      ),
-    ]);
+    first.complete(
+      ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)),
+    );
     await t.pump();
     await t.pump();
     expect(workspaceKey('workspace-totp-copied-aws'), findsOneWidget);

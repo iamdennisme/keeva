@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/session_views.dart';
+import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -216,7 +217,7 @@ class WorkspaceController extends ChangeNotifier {
   void openDraftFromTotp(DraftView draft) =>
       _mutations.openDraftFromTotp(draft);
 
-  Future<List<EventView>> copyTotp(String entryId) =>
+  Future<ClipboardCopyOutcomeView> copyTotp(String entryId) =>
       _mutations.copyTotp(entryId);
 
   void closeDraft(DraftView draft, {bool restoreFocus = true}) =>

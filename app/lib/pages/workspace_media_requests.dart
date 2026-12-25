@@ -141,13 +141,11 @@ Future<void> exportWorkspaceAttachment(
   String? versionId,
 }) async {
   try {
-    await host.run(
-      workspaceExportAttachment(
-        session: session,
-        entryId: entryId,
-        versionId: versionId,
-        attachmentId: attachmentId,
-      ),
+    await workspaceExportAttachment(
+      session: session,
+      entryId: entryId,
+      versionId: versionId,
+      attachmentId: attachmentId,
     );
   } on OpenErrorView catch (error) {
     if (context.mounted) {

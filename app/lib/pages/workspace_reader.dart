@@ -77,11 +77,9 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
     }
   }
 
-  Future<void> _openWebsite() async {
+  void _openWebsite() {
     try {
-      await widget.host.run(
-        workspaceOpenWebsite(session: widget.session, id: widget.entry.id),
-      );
+      workspaceOpenWebsite(session: widget.session, id: widget.entry.id);
     } on OpenErrorView catch (error) {
       if (mounted) showToast(context, errorText(error), tone: KToastTone.error);
     }
@@ -273,9 +271,8 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         clock: widget.clock,
         onReveal: (key) =>
             workspaceReveal(session: widget.session, id: entry.id, key: key),
-        onCopy: (key) => widget.host.run(
-          workspaceCopy(session: widget.session, id: entry.id, key: key),
-        ),
+        onCopy: (key) =>
+            workspaceCopy(session: widget.session, id: entry.id, key: key),
         onWebsite: entry.recycled ? null : _openWebsite,
       );
 

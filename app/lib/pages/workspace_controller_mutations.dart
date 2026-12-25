@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/session_views.dart';
 import '../src/rust/api/totp.dart';
+import '../src/rust/api/ui.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
@@ -268,10 +268,10 @@ class WorkspaceMutationCoordinator {
     _store.onNotify();
   }
 
-  Future<List<EventView>> copyTotp(String entryId) async {
+  Future<ClipboardCopyOutcomeView> copyTotp(String entryId) async {
     final session = _store.activeSession;
-    if (session == null) return const [];
-    return _store.host.run(workspaceCopyTotp(session: session, id: entryId));
+    if (session == null) return const ClipboardCopyOutcomeView.failed();
+    return workspaceCopyTotp(session: session, id: entryId);
   }
 
   void closeDraft(DraftView draft, {bool restoreFocus = true}) {
