@@ -49,7 +49,7 @@ void main() {
     await tapWorkspace(t, 'settings-return');
     final focus = FocusManager.instance.primaryFocus;
     expect(
-      focus?.context?.findAncestorWidgetOfExactType<KListAction>(),
+      focus?.context?.findAncestorWidgetOfExactType<KNavUtilityTray>(),
       isNotNull,
     );
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -100,7 +100,7 @@ void main() {
     final tagAnchor = t.getRect(workspaceKey('workspace-tags'));
     await tapWorkspace(t, 'workspace-tags');
     final tagOption = t.getRect(workspaceKey('workspace-tag-团队'));
-    expect(tagOption.left, greaterThanOrEqualTo(tagAnchor.right));
+    expect(tagOption.top, greaterThanOrEqualTo(tagAnchor.bottom));
     await tapWorkspace(t, 'workspace-tag-团队');
     expect(
       api.workspaceQueries.last.scope,
@@ -119,6 +119,8 @@ void main() {
     final fullName = find.descendant(of: work, matching: find.text('工作'));
     final initial = find.descendant(of: work, matching: find.text('工'));
     expect(fullName, findsOneWidget);
+    expect(workspaceKey('group-ops'), findsNothing);
+    await tapWorkspace(t, 'group-toggle-work');
     expect(workspaceKey('group-ops'), findsOneWidget);
 
     await tapWorkspace(t, 'workspace-drawer');
@@ -168,6 +170,8 @@ void main() {
       _ => workspacePage(),
     };
     await mountWorkspace(t, api);
+    expect(workspaceKey('group-ops'), findsNothing);
+    await tapWorkspace(t, 'group-toggle-work');
     expect(workspaceKey('group-ops'), findsOneWidget);
     expect(workspaceKey('group-prod'), findsNothing);
     expect(workspaceKey('workspace-back'), findsNothing);

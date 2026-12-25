@@ -59,9 +59,9 @@ void main() {
       style(_inside('group-all', find.text('全部'))).fontWeight,
       FontWeight.w500,
     );
-    expect(style(find.text('收藏')).fontWeight, ui.type.navigation.weight);
+    expect(style(find.text('收藏')).fontWeight, FontWeight.w500);
     expect(style(find.text('锁定')).fontWeight, FontWeight.w500);
-    expect(_inside('workspace-favorites', find.text('3')), findsNothing);
+    expect(_inside('workspace-favorites', find.text('3')), findsOneWidget);
     for (final label in ['83', '83 个条目']) {
       expect(
         style(find.text(label)).fontFeatures,

@@ -26,7 +26,8 @@ enum KIconActionStyle {
 class KIconAction extends StatelessWidget {
   const KIconAction({
     super.key,
-    required this.glyph,
+    this.glyph,
+    this.identityGlyph,
     required this.label,
     this.style = KIconActionStyle.standard,
     this.onPressed,
@@ -34,12 +35,17 @@ class KIconAction extends StatelessWidget {
     this.preventRepeat = false,
     this.focusNode,
     this.autofocus = false,
-  }) : _selection = selected;
+  }) : assert(
+         (glyph != null) != (identityGlyph != null),
+         'KIconAction requires exactly one of glyph or identityGlyph',
+       ),
+       _selection = selected;
 
   final bool autofocus;
 
   final FocusNode? focusNode;
-  final Glyph glyph;
+  final Glyph? glyph;
+  final IdentityGlyph? identityGlyph;
   final String label;
   final VoidCallback? onPressed;
 
@@ -217,12 +223,18 @@ class KIconAction extends StatelessWidget {
         glyph == Glyph.back &&
         KPageHeader.isOpticalLeading(ui.context);
     final compensate = (target - iconSize) / 2;
-    final paintedGlyph = GlyphIcon(
-      glyph,
-      size: iconSize,
-      color: appearance.foreground,
-      filled: starred,
-    );
+    final paintedGlyph = identityGlyph != null
+        ? IdentityGlyphIcon(
+            identityGlyph!,
+            size: iconSize,
+            color: appearance.foreground,
+          )
+        : GlyphIcon(
+            glyph!,
+            size: iconSize,
+            color: appearance.foreground,
+            filled: starred,
+          );
     final face = _surface(
       ui: ui,
       fill: appearance.background,

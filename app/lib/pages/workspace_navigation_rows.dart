@@ -22,7 +22,6 @@ class NavigationRow extends StatelessWidget {
     this.group = false,
     this.count,
     this.selected = false,
-    this.tonalCommand = false,
     this.iconSolid,
     this.focusNode,
     this.showDisclosureSlot = false,
@@ -37,7 +36,7 @@ class NavigationRow extends StatelessWidget {
   final Widget icon;
   final Color fill, ink;
   final Color? iconSolid;
-  final bool rail, drawer, selected, tonalCommand, group;
+  final bool rail, drawer, selected, group;
   final int depth;
   final int? count;
   final VoidCallback onTap;
@@ -56,26 +55,18 @@ class NavigationRow extends StatelessWidget {
     final ui = KUi.of(context);
     final c = ui.colors;
     final inGroup = KSheetGroup.contains(context);
-    final liquidLock = tonalCommand && ui.liquid;
+    final railTile = rail && !group;
     final radius = inGroup
         ? 0.0
-        : liquidLock
-        ? KRadius.pill
+        : railTile
+        ? KRadius.liquidRow
         : ui.liquid
         ? KRadius.row
         : KRadius.control;
     final selectedInk = iconSolid ?? ink;
     final mark = NavigationIcon(
-      fill: tonalCommand
-          ? Colors.transparent
-          : selected
-          ? c.surface
-          : fill,
-      ink: tonalCommand
-          ? c.onSurfaceVariant
-          : selected
-          ? selectedInk
-          : ink,
+      fill: selected ? c.surface : fill,
+      ink: selected ? selectedInk : ink,
       border: selected
           ? selectedInk.withValues(alpha: KStateOpacity.selectionRim)
           : null,
@@ -97,11 +88,22 @@ class NavigationRow extends StatelessWidget {
       focusNode: focusNode,
       child: rail ? Center(child: mark) : _buildLabelContent(ui, mark),
     );
-    if (tonalCommand) {
-      row = _wrapTonalFrame(
-        ui,
-        radius: radius,
-        liquidLock: liquidLock,
+    if (railTile && !selected) {
+      row = DecoratedBox(
+        decoration: BoxDecoration(
+          color: ui.liquid
+              ? (ui.dark ? c.highlight : c.surface).withValues(
+                  alpha: ui.dark
+                      ? KStateOpacity.navTileFillDark
+                      : KStateOpacity.navTileFillLight,
+                )
+              : c.surface,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: ui.liquid ? ui.workspaceRim : c.outline,
+            width: KStroke.border,
+          ),
+        ),
         child: row,
       );
     }
@@ -123,9 +125,7 @@ class NavigationRow extends StatelessWidget {
     final content = Padding(
       padding: EdgeInsetsDirectional.only(start: start, end: KSpace.sm),
       child: Row(
-        mainAxisAlignment: tonalCommand
-            ? MainAxisAlignment.center
-            : MainAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
           if (showDisclosureSlot) ...[
             _buildDisclosure(ui),
@@ -133,31 +133,19 @@ class NavigationRow extends StatelessWidget {
           ],
           mark,
           SizedBox(width: showDisclosureSlot ? KSpace.sm : KSpace.md),
-          if (tonalCommand)
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui
-                    .style(ui.type.navigation, color: ink)
-                    .copyWith(fontWeight: KTypeTokens.medium),
-              ),
-            )
-          else
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui
-                    .style(
-                      ui.type.navigation,
-                      color: selected ? c.onPrimaryContainer : c.onSurface,
-                    )
-                    .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
-              ),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ui
+                  .style(
+                    ui.type.navigation,
+                    color: selected ? c.onPrimaryContainer : c.onSurface,
+                  )
+                  .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
             ),
+          ),
           if (drawer && group && hasChildren) ...[
             const SizedBox(width: KSpace.sm),
             GlyphIcon(
@@ -233,28 +221,6 @@ class NavigationRow extends StatelessWidget {
       ),
     );
   }
-
-  Widget _wrapTonalFrame(
-    KUi ui, {
-    required double radius,
-    required bool liquidLock,
-    required Widget child,
-  }) {
-    final c = ui.colors;
-    return DecoratedBox(
-      decoration: kCornerDecoration(
-        color: c.containerHigh,
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(
-          color: c.outlineStrong.withValues(
-            alpha: KStateOpacity.navigationDivider,
-          ),
-          width: KStroke.border,
-        ),
-      ),
-      child: child,
-    );
-  }
 }
 
 class NavigationIcon extends StatelessWidget {
@@ -310,45 +276,42 @@ Widget tagOptionIcon(KUi ui, BrowseScopeView option) {
   );
 }
 
-class NavigationTagRow extends StatelessWidget {
-  const NavigationTagRow({
+class WorkspaceTagFilterButton extends StatelessWidget {
+  const WorkspaceTagFilterButton({
     super.key,
     required this.tags,
     required this.scope,
-    required this.rail,
-    required this.drawer,
+    required this.compact,
     required this.onOpenTagSheet,
     required this.onNavigateScope,
   });
 
   final List<String> tags;
   final BrowseScopeView scope;
-  final bool rail;
-  final bool drawer;
-  final VoidCallback onOpenTagSheet;
+  final bool compact;
+  final VoidCallback? onOpenTagSheet;
   final ValueChanged<BrowseScopeView> onNavigateScope;
 
-  Widget _buildRow(KUi ui, VoidCallback press, [FocusNode? focus]) =>
-      NavigationRow(
-        key: const Key('workspace-tags'),
-        label: '标签',
-        icon: const IdentityGlyphIcon(IdentityGlyph.tag),
-        fill: ui.colors.tealC,
-        ink: ui.colors.onTealC,
-        iconSolid: ui.colors.teal,
-        rail: rail,
-        drawer: drawer,
-        selected: scope.kind == ScopeKindView.tag,
-        onTap: press,
-        focusNode: focus,
+  Widget _buildTrigger(KUi ui, VoidCallback? press, [FocusNode? focus]) =>
+      SizedBox.square(
+        dimension: ui.fieldExtent,
+        child: KIconAction(
+          key: const Key('workspace-tags'),
+          focusNode: focus,
+          style: KIconActionStyle.liquidToolbar,
+          identityGlyph: IdentityGlyph.tag,
+          label: '标签',
+          selected: scope.kind == ScopeKindView.tag,
+          onPressed: press,
+        ),
       );
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    if (drawer) return _buildRow(ui, onOpenTagSheet);
+    if (compact) return _buildTrigger(ui, onOpenTagSheet);
     return KOptionMenu<BrowseScopeView>(
-      alignBeside: true,
+      alignEnd: true,
       width: KPopover.tagFilterWidth,
       maxHeight:
           MediaQuery.sizeOf(context).height * KLayout.tagMenuViewportFraction,
@@ -359,8 +322,11 @@ class NavigationTagRow extends StatelessWidget {
       footer: tags.isEmpty ? const KMenuRow(label: '暂无标签') : null,
       onChanged: onNavigateScope,
       openOnArrow: true,
-      builder: (_, menu, focus) =>
-          _buildRow(ui, () => menu.isOpen ? menu.close() : menu.open(), focus),
+      builder: (_, menu, focus) => _buildTrigger(
+        ui,
+        () => menu.isOpen ? menu.close() : menu.open(),
+        focus,
+      ),
     );
   }
 }

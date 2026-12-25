@@ -52,54 +52,45 @@ void main() {
       final navigation = t.getRect(workspaceKey('workspace-vault-heading'));
       final all = t.getRect(workspaceKey('group-all'));
       final favorites = t.getRect(workspaceKey('workspace-favorites'));
+      final totp = t.getRect(workspaceKey('workspace-totp'));
+      final passkey = t.getRect(workspaceKey('workspace-passkey'));
+      final generator = t.getRect(workspaceKey('workspace-generator'));
       final settings = t.getRect(workspaceKey('workspace-settings'));
       final lock = t.getRect(workspaceKey('lock'));
       final rule = t.getRect(workspaceKey('workspace-navigation-footer-rule'));
       expect(navigation.top, KSpace.lg);
       expect(navigation.left, label == '窄屏' ? KSpace.lg : KSpace.md);
       expect(navigation.height, greaterThanOrEqualTo(metrics.settingsRow));
-      expect(all.top - navigation.bottom, label == '窄屏' ? 0 : KSpace.lg);
       expect(
-        favorites.top - all.bottom,
-        label == '窄屏' ? KStroke.border : KSpace.xs,
+        all.top - navigation.bottom,
+        label == '窄屏' ? KSpace.md : KSpace.lg,
       );
-      expect(settings.top - rule.bottom, KSpace.sm);
+      expect(favorites.top, all.top);
+      expect(favorites.left - all.right, closeTo(KSpace.sm, 0.5));
+      expect(totp.top - all.bottom, closeTo(KSpace.sm, 0.5));
+      expect(passkey.top, totp.top);
+      expect(passkey.left - totp.right, closeTo(KSpace.sm, 0.5));
+      expect(generator.top, greaterThan(rule.bottom));
+      expect(settings.top, generator.top);
+      expect(lock.top, settings.top);
+      expect(settings.left - generator.right, greaterThan(0));
+      expect(lock.left - settings.right, greaterThan(0));
       if (label == '窄屏') {
-        expect(lock.top, settings.top);
-        expect(lock.left - settings.right, closeTo(KSpace.sm, 0.5));
-        for (final key in [
-          'group-all',
-          'group-work',
-          'workspace-generator',
-          'lock',
-        ]) {
-          expect(
-            t.getSize(workspaceKey(key)).height,
-            greaterThanOrEqualTo(
-              key == 'lock'
-                  ? KControlMetrics.touch.target
-                  : KControlMetrics.pointer.settingsRow,
-            ),
-          );
-        }
-        final lastGroup = t.getRect(workspaceKey('group-finance'));
-        final generator = t.getRect(workspaceKey('workspace-generator'));
-        expect(generator.top, greaterThan(lastGroup.bottom));
-      } else {
-        expect(lock.top - settings.bottom, KSpace.xs);
-      }
-      if (label == '桌面') {
-        final tags = t.getRect(workspaceKey('workspace-tags'));
-        final generator = t.getRect(workspaceKey('workspace-generator'));
-        final work = t.getRect(workspaceKey('group-work'));
-        final child = t.getRect(workspaceKey('group-ops'));
-        expect(all.height, metrics.field);
-        expect(work.height, metrics.target);
-        expect(generator.top - tags.bottom, KSpace.sm);
         expect(
-          t.getTopLeft(find.text('分组')).dy - generator.bottom,
-          KSpace.listSectionTop,
+          generator.height,
+          greaterThanOrEqualTo(KControlMetrics.touch.target),
         );
+        expect(
+          settings.height,
+          greaterThanOrEqualTo(KControlMetrics.touch.target),
+        );
+        expect(lock.height, greaterThanOrEqualTo(KControlMetrics.touch.target));
+      } else {
+        final work = t.getRect(workspaceKey('group-work'));
+        expect(work.height, metrics.target);
+        expect(workspaceKey('group-ops'), findsNothing);
+        await tapWorkspace(t, 'group-toggle-work');
+        final child = t.getRect(workspaceKey('group-ops'));
         expect(child.top - work.bottom, 0);
       }
       await tapWorkspace(t, 'group-work');
@@ -116,8 +107,10 @@ void main() {
       );
       expect(search.top - heading.bottom, KSpace.lg);
       expect(row.top - search.bottom, KSpace.sm + KStroke.border);
+      final tags = t.getRect(workspaceKey('workspace-tags'));
       final sort = t.getRect(workspaceKey('workspace-sort'));
-      expect(sort.left - search.right, KSpace.sm);
+      expect(tags.left - search.right, closeTo(KSpace.sm, 0.01));
+      expect(sort.left - tags.right, closeTo(KSpace.sm, 0.01));
       expect(sort.height, search.height);
       expect(heading.left, search.left);
       expect(search.left, row.left);
@@ -296,12 +289,12 @@ void main() {
     Finder count(String row, String value) =>
         find.descendant(of: workspaceKey(row), matching: find.text(value));
     expect(count('group-all', '123'), findsOneWidget);
-    expect(count('workspace-favorites', '7'), findsNothing);
+    expect(count('workspace-favorites', '7'), findsOneWidget);
     await searchWorkspace(t, 'atlas');
     expect(count('group-all', '123'), findsOneWidget);
     await tapWorkspace(t, 'entry-synthetic');
     await tapWorkspace(t, 'workspace-favorite');
-    expect(count('workspace-favorites', '6'), findsNothing);
+    expect(count('workspace-favorites', '6'), findsOneWidget);
   });
 
   testWidgets('回收站子分组在同一标题行标明范围', (t) async {
@@ -449,7 +442,6 @@ void main() {
     t.view.padding = padding;
     await t.pumpAndSettle();
     await searchWorkspace(t, 'atlas');
-    await tapWorkspace(t, 'workspace-drawer');
     await tapWorkspace(t, 'workspace-tags');
     final panel = find.byWidgetPredicate(
       (widget) =>
@@ -485,7 +477,6 @@ void main() {
       const BrowseScopeView(kind: ScopeKindView.tag, value: '团队'),
     );
     expect(panel, findsNothing);
-    await tapWorkspace(t, 'workspace-drawer');
     await tapWorkspace(t, 'workspace-tags');
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
@@ -728,6 +719,8 @@ void main() {
     addTearDown(() => api.workspaceGroupsRoot = workspaceRoot);
     await mountWorkspace(t, api);
     expect(workspaceKey('group-l1'), findsOneWidget);
+    expect(workspaceKey('group-l2'), findsNothing);
+    await tapWorkspace(t, 'group-toggle-l1');
     expect(workspaceKey('group-l2'), findsOneWidget);
     expect(workspaceKey('group-l3'), findsNothing);
     expect(workspaceKey('workspace-back'), findsNothing);

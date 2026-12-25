@@ -9,6 +9,7 @@ import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'workspace_list_rows.dart';
 import 'workspace_models.dart';
+import 'workspace_navigation_rows.dart';
 import 'workspace_structure_menus.dart';
 
 class WorkspaceListHeader extends StatelessWidget {
@@ -37,6 +38,11 @@ class WorkspaceListHeader extends StatelessWidget {
         if (!inRecycle) ...[
           const SizedBox(height: KSpace.lg),
           _buildSearchSortRow(context),
+          if (model.scope.kind == ScopeKindView.tag &&
+              model.scope.value != null) ...[
+            const SizedBox(height: KSpace.sm),
+            _buildActiveTagChip(context),
+          ],
         ],
       ],
     );
@@ -377,6 +383,66 @@ class WorkspaceListHeader extends StatelessWidget {
     );
   }
 
+  Widget _buildActiveTagChip(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final tag = model.scope.value!;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        button: true,
+        label: '清除标签筛选：$tag',
+        child: ExcludeSemantics(
+          child: GestureDetector(
+            key: const Key('workspace-active-tag-clear'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => actions.onNavigateScope(
+              const BrowseScopeView(kind: ScopeKindView.all),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.tealC,
+                borderRadius: BorderRadius.circular(KRadius.pill),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KControlShared.chipPadH,
+                  vertical: KControlShared.chipPadV,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: KSpace.xs,
+                  children: [
+                    IdentityGlyphIcon(
+                      IdentityGlyph.tag,
+                      size: KIconSize.sm,
+                      color: c.onTealC,
+                    ),
+                    Flexible(
+                      child: Text(
+                        tag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui
+                            .style(ui.type.caption, color: c.onTealC)
+                            .copyWith(fontWeight: KTypeTokens.medium),
+                      ),
+                    ),
+                    GlyphIcon(
+                      Glyph.close,
+                      size: KIconSize.sm,
+                      color: c.onTealC,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchSortRow(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
@@ -417,6 +483,14 @@ class WorkspaceListHeader extends StatelessWidget {
                     ),
             ),
           ),
+        ),
+        const SizedBox(width: KSpace.sm),
+        WorkspaceTagFilterButton(
+          tags: model.tags,
+          scope: model.scope,
+          compact: model.compact,
+          onOpenTagSheet: actions.onOpenTagSheet,
+          onNavigateScope: (scope) => actions.onNavigateScope(scope),
         ),
         const SizedBox(width: KSpace.sm),
         _buildSortMenu(context),

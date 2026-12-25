@@ -31,6 +31,7 @@ class WorkspaceListModel {
     this.undoState,
     this.refreshToken,
     this.offlineCache = false,
+    this.tags = const [],
     this.clock,
   });
 
@@ -52,6 +53,7 @@ class WorkspaceListModel {
   final StructureUndoStateView? undoState;
   final Object? refreshToken;
   final bool offlineCache;
+  final List<String> tags;
   final DateTime Function()? clock;
 }
 
@@ -90,6 +92,7 @@ class WorkspaceListActions {
     required this.onSubmitUndo,
     required this.onRetry,
     this.onReloadLatest,
+    this.onOpenTagSheet,
   });
 
   final VoidCallback onOpenDrawer;
@@ -108,6 +111,7 @@ class WorkspaceListActions {
   onSubmitUndo;
   final VoidCallback onRetry;
   final VoidCallback? onReloadLatest;
+  final VoidCallback? onOpenTagSheet;
 }
 
 @immutable
@@ -124,6 +128,7 @@ class WorkspaceNavigationModel {
     this.tags = const [],
     this.writeRestriction,
     this.totalEntries,
+    this.favoriteEntries,
     this.totpEntries,
     this.passkeyEntries,
   });
@@ -139,6 +144,7 @@ class WorkspaceNavigationModel {
   final List<String> tags;
   final WriteRestrictionView? writeRestriction;
   final int? totalEntries;
+  final int? favoriteEntries;
   final int? totpEntries;
   final int? passkeyEntries;
 }

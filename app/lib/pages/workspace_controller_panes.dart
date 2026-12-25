@@ -82,6 +82,8 @@ bool _sameNav(WorkspacePaneSnapshot a, WorkspacePaneSnapshot b) =>
     _same(a.start, b.start) &&
     _same(a.scope, b.scope) &&
     _same(a.results?.totalEntries, b.results?.totalEntries) &&
+    _same(a.results?.favoriteEntries, b.results?.favoriteEntries) &&
+    _same(a.start?.favoriteEntries, b.start?.favoriteEntries) &&
     _same(a.results?.totpEntries, b.results?.totpEntries) &&
     _same(a.start?.totpEntries, b.start?.totpEntries) &&
     _same(a.results?.passkeyEntries, b.results?.passkeyEntries) &&
@@ -90,6 +92,7 @@ bool _sameNav(WorkspacePaneSnapshot a, WorkspacePaneSnapshot b) =>
 
 bool _sameList(WorkspacePaneSnapshot a, WorkspacePaneSnapshot b) =>
     _same(a.start?.session, b.start?.session) &&
+    listEquals(a.start?.tags, b.start?.tags) &&
     _same(a.scope, b.scope) &&
     _same(a.order, b.order) &&
     a.descending == b.descending &&

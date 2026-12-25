@@ -628,18 +628,18 @@ void main() {
     expect(workspaceKey('workspace-history-actions'), findsNothing);
   });
 
-  testWidgets('展开侧栏在分组列表末尾显示「新建分组」行并打开新建弹窗', (t) async {
+  testWidgets('展开侧栏在分组标题行显示「新建分组」按钮并打开新建弹窗', (t) async {
     await mountWorkspace(t, api, size: const Size(1280, 800));
     final newGroup = workspaceKey('workspace-new-group');
     expect(newGroup, findsOneWidget);
+    final groupsHeading = find.text('分组');
     expect(
-      find.descendant(of: newGroup, matching: find.text('新建分组')),
-      findsOneWidget,
+      t.getCenter(newGroup).dy,
+      closeTo(t.getCenter(groupsHeading).dy, KSpace.xs),
     );
-    final lastGroup = workspaceKey('group-finance');
     expect(
-      t.getTopLeft(newGroup).dy,
-      greaterThanOrEqualTo(t.getBottomLeft(lastGroup).dy),
+      t.getRect(newGroup).left,
+      greaterThan(t.getRect(groupsHeading).right),
     );
     await tapWorkspace(t, 'workspace-new-group');
     expect(workspaceKey('workspace-structure-name'), findsOneWidget);

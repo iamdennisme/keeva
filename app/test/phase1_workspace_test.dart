@@ -659,8 +659,11 @@ void main() {
         );
 
         expect(find.byKey(const Key('group-g-0')), findsOneWidget);
+        // Only top-level groups start expanded; nested levels open on demand.
+        expect(find.byKey(const Key('group-d1')), findsNothing);
+        await t.tap(find.byKey(const Key('group-toggle-g-0')));
+        await t.pumpAndSettle();
         expect(find.byKey(const Key('group-d1')), findsOneWidget);
-        // Only level 1 starts expanded; deeper levels open on demand.
         expect(find.byKey(const Key('group-d2')), findsNothing);
         await t.tap(find.byKey(const Key('group-toggle-d1')));
         await t.pumpAndSettle();

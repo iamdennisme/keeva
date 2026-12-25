@@ -22,6 +22,7 @@ part 'k_selection_trigger.dart';
 part 'k_choice.dart';
 part 'k_list_action.dart';
 part 'k_selection.dart';
+part 'k_nav_chrome.dart';
 
 enum KButtonKind {
   primary,
@@ -40,6 +41,7 @@ enum KButtonKind {
 /// 不用 Material 按钮，MD3 的密度、点击区放大、水波纹都进不来。
 class _KPressable extends StatefulWidget {
   const _KPressable({
+    super.key,
     required this.onPressed,
     required this.builder,
     this.autofocus = false,

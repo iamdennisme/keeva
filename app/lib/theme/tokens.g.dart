@@ -1124,7 +1124,11 @@ abstract final class KStateOpacity {
   static const double tonalFill = 0.72;
   static const double hover = 0.055;
   static const double hoverDark = 0.075;
-  static const double drawerFill = 0.94;
+  static const double drawerFill = 0.84;
+  static const double navTileFillLight = 0.62;
+  static const double navTileFillDark = 0.06;
+  static const double navTrayFillLight = 0.68;
+  static const double navTrayFillDark = 0.08;
   static const double menuContactLight = 0.05;
   static const double menuContactDark = 0.2;
   static const double menuAmbientLight = 0.09;
@@ -1345,6 +1349,9 @@ abstract final class KControlShared {
   static const double paletteHeaderDot = 14.0;
   static const double paletteHeaderEnd = 10.0;
   static const double sheetOptionHeight = 48.0;
+  static const double navTilePad = 10.0;
+  static const double navTrayHeight = 38.0;
+  static const double navTrayRailWidth = 44.0;
 }
 
 /// 随输入方式变化的控件几何（指针 / 触屏）。

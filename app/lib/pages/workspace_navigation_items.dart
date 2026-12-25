@@ -17,7 +17,9 @@ class NavAllItem extends NavItem {
 }
 
 class NavFavoritesItem extends NavItem {
-  const NavFavoritesItem();
+  const NavFavoritesItem([this.count]);
+
+  final int? count;
 }
 
 class NavTotpItem extends NavItem {
@@ -30,16 +32,6 @@ class NavPasskeyItem extends NavItem {
   const NavPasskeyItem(this.count);
 
   final int? count;
-}
-
-class NavTagsItem extends NavItem {
-  const NavTagsItem();
-}
-
-class NavGeneratorItem extends NavItem {
-  const NavGeneratorItem({required this.railGap});
-
-  final double railGap;
 }
 
 class NavSpacerItem extends NavItem {
@@ -73,7 +65,13 @@ class NavRailAddGroupItem extends NavItem {
 }
 
 class NavGroupsHeadingItem extends NavItem {
-  const NavGroupsHeadingItem();
+  const NavGroupsHeadingItem({
+    required this.rootGroupId,
+    required this.topLevelCount,
+  });
+
+  final String rootGroupId;
+  final int topLevelCount;
 }
 
 class NavGroupItem extends NavItem {
@@ -97,12 +95,6 @@ class NavGroupItem extends NavItem {
   final String fullPath;
 
   final bool recycled;
-}
-
-class NavNewGroupRowItem extends NavItem {
-  const NavNewGroupRowItem(this.rootGroupId);
-
-  final String rootGroupId;
 }
 
 class NavPointerRailRecycleDividerItem extends NavItem {
@@ -284,32 +276,24 @@ List<NavItem> buildNavigationItems({
   required bool hasVault,
   required bool canWrite,
   required int? totalEntries,
+  int? favoriteEntries,
   int? totpEntries,
   int? passkeyEntries,
   required GroupNodeView? rootGroup,
   required WorkspaceNavigationCache groupCache,
   List<GroupNodeView> recycleGroups = const [],
   Set<String> expandedGroupIds = const {},
+  bool groupsExpanded = true,
   bool recycleExpanded = false,
   int expandVersion = 0,
 }) {
   final items = <NavItem>[NavAllItem(totalEntries)];
   if (!drawer && !rail) items.add(const NavSpacerItem(KSpace.xs));
-  items.add(const NavFavoritesItem());
+  items.add(NavFavoritesItem(favoriteEntries));
   if (!drawer && !rail) items.add(const NavSpacerItem(KSpace.xs));
   items.add(NavTotpItem(totpEntries));
   if (!drawer && !rail) items.add(const NavSpacerItem(KSpace.xs));
   items.add(NavPasskeyItem(passkeyEntries));
-  if (!drawer && !rail) items.add(const NavSpacerItem(KSpace.xs));
-  items.add(const NavTagsItem());
-  if (!drawer && hasVault) {
-    if (!rail) {
-      items.add(const NavSpacerItem(KSpace.sm));
-    } else if (!pointerRail) {
-      items.add(const NavDividerItem(height: KSpace.lg));
-    }
-    items.add(const NavGeneratorItem(railGap: KSpace.sm));
-  }
   _appendGroupsSection(
     items,
     rail: rail,
@@ -320,18 +304,13 @@ List<NavItem> buildNavigationItems({
     rootGroup: rootGroup,
     groupCache: groupCache,
     expandedGroupIds: expandedGroupIds,
+    groupsExpanded: groupsExpanded,
     expandVersion: expandVersion,
   );
   if (drawer) {
-    items.add(
-      const NavDividerItem(
-        dividerKey: Key('workspace-drawer-generator-rule'),
-        height: KSpace.lg,
-        useBorderThickness: true,
-      ),
-    );
-    if (hasVault) items.add(const NavGeneratorItem(railGap: 0));
-    items.add(const NavRecycleItem());
+    items
+      ..add(const NavDividerItem(height: KSpace.lg, useBorderThickness: true))
+      ..add(const NavRecycleItem());
   }
   if (!drawer) {
     final treeRecycle = !rail && recycleGroups.isNotEmpty;
@@ -370,6 +349,7 @@ void _appendGroupsSection(
   required GroupNodeView? rootGroup,
   required WorkspaceNavigationCache groupCache,
   required Set<String> expandedGroupIds,
+  required bool groupsExpanded,
   required int expandVersion,
 }) {
   final hasGroupsSection =
@@ -394,17 +374,21 @@ void _appendGroupsSection(
   } else if (rail) {
     if (canWrite) items.add(NavRailAddGroupItem(rootGroup.id));
   } else {
-    items.add(const NavGroupsHeadingItem());
+    items.add(
+      NavGroupsHeadingItem(
+        rootGroupId: rootGroup.id,
+        topLevelCount: rootGroup.children.length,
+      ),
+    );
   }
-  items.addAll(
-    groupCache.groupsFor(
-      rootGroup,
-      expanded: !rail && !drawer,
-      expandedGroupIds: expandedGroupIds,
-      expandVersion: expandVersion,
-    ),
-  );
-  if (!rail && canWrite) {
-    items.add(NavNewGroupRowItem(rootGroup.id));
+  if (rail || groupsExpanded) {
+    items.addAll(
+      groupCache.groupsFor(
+        rootGroup,
+        expanded: !rail && !drawer,
+        expandedGroupIds: expandedGroupIds,
+        expandVersion: expandVersion,
+      ),
+    );
   }
 }

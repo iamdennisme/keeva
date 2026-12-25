@@ -588,9 +588,7 @@ void main() {
     addTearDown(() => api.workspaceTags = original);
     await mountWorkspace(t, api);
     final trigger = t
-        .widget<KListAction>(
-          inside(workspaceKey('workspace-tags'), find.byType(KListAction)),
-        )
+        .widget<KIconAction>(workspaceKey('workspace-tags'))
         .focusNode!;
     trigger.requestFocus();
     await t.pumpAndSettle();

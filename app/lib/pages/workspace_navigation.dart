@@ -15,8 +15,8 @@ import 'workspace_structure.dart';
 
 export 'workspace_navigation_rows.dart' show WorkspaceTagSheet;
 
-/// Workspace sidebar / navigation rail / drawer pane backed by a virtualized
-/// flat [ListView.builder] over visible navigation items.
+/// Workspace sidebar / navigation rail / drawer pane backed by Liquid Glass
+/// 2x2 primary tiles, collapsible groups, and a compact bottom utility tray.
 class WorkspaceNavigationPane extends StatefulWidget {
   const WorkspaceNavigationPane({
     super.key,
@@ -37,6 +37,7 @@ class WorkspaceNavigationPane extends StatefulWidget {
 class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
   final _groupCache = WorkspaceNavigationCache();
   final Set<String> _expandedGroups = {};
+  bool _groupsExpanded = true;
   bool _recycleExpanded = false;
   String? _seededRootId;
   BrowseScopeView? _lastScope;
@@ -54,8 +55,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     _syncExpansion();
   }
 
-  /// Seeds the default expansion (level 1 open) once per vault tree. Then it
-  /// opens the ancestors of the selected group, so the selection stays visible.
+  /// Keeps nested groups collapsed by default per vault tree, while opening
+  /// ancestors of the active group so selection stays visible.
   void _syncExpansion() {
     final model = widget.model;
     final root = model.rootGroup;
@@ -65,10 +66,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
       _seededRootId = root.id;
       _lastScope = null;
       _expandedGroups.clear();
+      _groupsExpanded = true;
       _recycleExpanded = false;
-      for (final group in root.children) {
-        if (group.children.isNotEmpty) _expandedGroups.add(group.id);
-      }
       changed = true;
     }
     final scope = model.scope;
@@ -83,6 +82,10 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
         if (found != null) {
           for (final id in found.ancestorIds) {
             changed = _expandedGroups.add(id) || changed;
+          }
+          if (!found.inRecycle && !_groupsExpanded) {
+            _groupsExpanded = true;
+            changed = true;
           }
           if (_recycleExpanded != found.inRecycle) {
             _recycleExpanded = found.inRecycle;
@@ -99,6 +102,11 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
 
   void _toggleGroup(String id) => setState(() {
     if (!_expandedGroups.remove(id)) _expandedGroups.add(id);
+    _expandVersion++;
+  });
+
+  void _toggleGroupsSection() => setState(() {
+    _groupsExpanded = !_groupsExpanded;
     _expandVersion++;
   });
 
@@ -232,54 +240,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     );
   }
 
-  Widget _buildItem(KUi ui, NavItem item, bool pointerRail) {
+  Widget _buildRailItem(KUi ui, NavItem item, bool pointerRail) {
     final c = ui.colors;
-    switch (item) {
-      case NavAllItem() ||
-          NavFavoritesItem() ||
-          NavTotpItem() ||
-          NavPasskeyItem() ||
-          NavTagsItem() ||
-          NavGeneratorItem() ||
-          NavRecycleItem():
-        return _buildPrimaryItem(ui, item, pointerRail);
-      case NavSpacerItem(:final height):
-        return SizedBox(height: height);
-      case NavDividerItem(
-        :final dividerKey,
-        :final height,
-        :final useBorderThickness,
-      ):
-        return Divider(
-          key: dividerKey,
-          color: c.outline,
-          height: height,
-          thickness: useBorderThickness ? KStroke.border : null,
-        );
-      case NavPointerRailAddGroupItem() ||
-          NavRailAddGroupItem() ||
-          NavGroupsHeadingItem() ||
-          NavGroupItem() ||
-          NavNewGroupRowItem():
-        return _buildGroupSectionItem(ui, item, pointerRail);
-      case NavPointerRailRecycleDividerItem():
-        return Padding(
-          padding: const EdgeInsets.only(
-            top: KSpace.sm,
-            bottom: KSpace.md - KStroke.border,
-          ),
-          child: Divider(
-            color: c.outline,
-            height: KStroke.border,
-            thickness: KStroke.border,
-          ),
-        );
-    }
-  }
-
-  Widget _buildPrimaryItem(KUi ui, NavItem item, bool pointerRail) {
-    final c = ui.colors;
-    final model = widget.model;
     switch (item) {
       case NavAllItem(:final count):
         return _buildScopeRow(
@@ -293,7 +255,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           pointerRail: pointerRail,
           count: count,
         );
-      case NavFavoritesItem():
+      case NavFavoritesItem(:final count):
         return _buildScopeRow(
           key: const Key('workspace-favorites'),
           scope: const BrowseScopeView(kind: ScopeKindView.favorites),
@@ -303,6 +265,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           ink: c.onRoseC,
           iconSolid: c.rose,
           pointerRail: pointerRail,
+          count: count,
           railGap: KSpace.xs,
         );
       case NavTotpItem(:final count):
@@ -331,35 +294,6 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           count: count,
           railGap: KSpace.xs,
         );
-      case NavTagsItem():
-        return _wrapAction(
-          NavigationTagRow(
-            tags: model.tags,
-            scope: model.scope,
-            rail: model.rail,
-            drawer: model.drawer,
-            onOpenTagSheet: widget.actions.onOpenTagSheet,
-            onNavigateScope: widget.actions.onNavigateScope,
-          ),
-          pointerRail: pointerRail,
-          gap: KSpace.xs,
-        );
-      case NavGeneratorItem(:final railGap):
-        return _wrapAction(
-          NavigationRow(
-            key: const Key('workspace-generator'),
-            label: '生成密码',
-            icon: const IdentityGlyphIcon(IdentityGlyph.passwordGenerate),
-            fill: c.tealC,
-            ink: c.onTealC,
-            rail: model.rail,
-            drawer: model.drawer,
-            focusNode: widget.controls.generatorFocus,
-            onTap: widget.actions.onOpenGenerator,
-          ),
-          pointerRail: pointerRail,
-          gap: railGap,
-        );
       case NavRecycleItem(:final hasChildren, :final isExpanded):
         return _buildScopeRow(
           key: const Key('workspace-recycle'),
@@ -376,14 +310,19 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           onToggleExpand: hasChildren ? _toggleRecycle : null,
           toggleKey: const Key('workspace-recycle-toggle'),
         );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  Widget _buildGroupSectionItem(KUi ui, NavItem item, bool pointerRail) {
-    final c = ui.colors;
-    switch (item) {
+      case NavSpacerItem(:final height):
+        return SizedBox(height: height);
+      case NavDividerItem(
+        :final dividerKey,
+        :final height,
+        :final useBorderThickness,
+      ):
+        return Divider(
+          key: dividerKey,
+          color: c.outline,
+          height: height,
+          thickness: useBorderThickness ? KStroke.border : null,
+        );
       case NavPointerRailAddGroupItem(:final rootGroupId):
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
@@ -407,157 +346,272 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
             onPressed: () => _openCreateGroup(rootGroupId),
           ),
         );
-      case NavGroupsHeadingItem():
-        return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KSpace.sm,
-            vertical: KSpace.xs,
-          ),
-          child: Text(
-            '分组',
-            style: ui.style(
-              KTypeTokens.settingsSection,
-              color: c.onSurfaceVariant,
-            ),
-          ),
-        );
       case NavGroupItem():
         return _buildGroupItem(ui, item, pointerRail);
-      case NavNewGroupRowItem(:final rootGroupId):
-        return _wrapAction(
-          NavigationRow(
-            key: const Key('workspace-new-group'),
-            label: '新建分组',
-            icon: const GlyphIcon(Glyph.plus),
-            fill: c.neutralC,
-            ink: c.onSurfaceVariant,
-            rail: false,
-            drawer: widget.model.drawer,
-            group: true,
-            onTap: () => _openCreateGroup(rootGroupId),
+      case NavPointerRailRecycleDividerItem():
+        return Padding(
+          padding: const EdgeInsets.only(
+            top: KSpace.sm,
+            bottom: KSpace.md - KStroke.border,
           ),
-          pointerRail: pointerRail,
+          child: Divider(
+            color: c.outline,
+            height: KStroke.border,
+            thickness: KStroke.border,
+          ),
         );
-      default:
+      case NavGroupsHeadingItem():
         return const SizedBox.shrink();
     }
   }
 
-  Widget _buildDrawerFooterAction(
+  Widget _buildPrimaryTile(
     KUi ui, {
     required Key key,
+    required BrowseScopeView scope,
     required String label,
-    required Glyph glyph,
+    String? semanticsLabel,
+    required Widget icon,
     required Color fill,
-    required Color border,
-    required VoidCallback onTap,
-    bool emphasized = false,
+    required Color ink,
+    required Color iconSolid,
+    int? count,
   }) {
-    final c = ui.colors;
-    final ink = emphasized ? c.onSurface : c.onSurfaceVariant;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(KRadius.pill),
-        border: Border.all(color: border, width: KStroke.border),
+    final selected = widget.model.scope == scope;
+    return KNavTile(
+      key: key,
+      label: label,
+      semanticsLabel: semanticsLabel,
+      count: count,
+      selected: selected,
+      badge: NavigationIcon(
+        fill: selected ? ui.colors.surface : fill,
+        ink: selected ? iconSolid : ink,
+        border: selected
+            ? iconSolid.withValues(alpha: KStateOpacity.selectionRim)
+            : null,
+        child: icon,
       ),
-      child: KListAction(
-        key: key,
-        label: label,
-        minHeight: ui.actionExtent,
-        cornerRadius: KRadius.pill,
-        onPressed: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: KSpace.xs,
-              children: [
-                GlyphIcon(glyph, size: KIconSize.md, color: ink),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui
-                        .style(ui.type.control, color: c.onSurface)
-                        .copyWith(
-                          fontWeight: emphasized ? KTypeTokens.medium : null,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      onPressed: () => widget.actions.onNavigateScope(scope),
     );
   }
 
-  Widget _buildDrawerSections(KUi ui, List<NavItem> items) {
+  Widget _buildGroupsHeader(KUi ui, String rootGroupId, int count) {
     final c = ui.colors;
-    final model = widget.model;
-    final primary = <Widget>[];
-    final groups = <Widget>[];
-    final tools = <Widget>[];
-    for (final item in items) {
-      switch (item) {
-        case NavAllItem() ||
-            NavFavoritesItem() ||
-            NavTotpItem() ||
-            NavPasskeyItem() ||
-            NavTagsItem():
-          primary.add(_buildPrimaryItem(ui, item, false));
-        case NavGroupItem():
-          groups.add(_buildGroupItem(ui, item, false));
-        case NavGeneratorItem() || NavRecycleItem():
-          tools.add(_buildPrimaryItem(ui, item, false));
-        default:
-          break;
-      }
-    }
-    return ListView(
-      padding: EdgeInsets.zero,
-      key: const PageStorageKey('navigation'),
-      children: [
-        if (primary.isNotEmpty) KSheetGroup(fill: c.surface, children: primary),
-        if (model.hasVault && (groups.isNotEmpty || model.canWrite)) ...[
-          const SizedBox(height: KSpace.md),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: KSpace.sm,
-              bottom: KSpace.xs,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '分组',
-                    style: ui.style(
-                      KTypeTokens.settingsSection,
-                      color: c.onSurfaceVariant,
+    final drawer = widget.model.drawer;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: KSpace.xs,
+        bottom: KSpace.xs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: _groupsExpanded ? '收起分组' : '展开分组',
+              onTap: _toggleGroupsSection,
+              excludeSemantics: true,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  key: const Key('workspace-groups-toggle'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleGroupsSection,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: drawer
+                          ? KControlMetrics.touch.target
+                          : KControlMetrics.pointer.target,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: KSpace.xs,
+                      children: [
+                        RotatedBox(
+                          quarterTurns: _groupsExpanded ? 0 : 3,
+                          child: GlyphIcon(
+                            Glyph.chevron,
+                            size: KIconSize.sm,
+                            color: c.onSurfaceVariant,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            '分组',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.style(
+                              KTypeTokens.settingsSection,
+                              color: c.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$count',
+                          style: ui
+                              .style(ui.type.caption, color: c.onSurfaceVariant)
+                              .copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                if (model.canWrite && model.rootGroup != null)
-                  KButton(
+              ),
+            ),
+          ),
+          if (widget.model.canWrite)
+            drawer
+                ? KButton(
                     '新建',
                     key: const Key('workspace-new-group'),
                     glyph: Glyph.plus,
                     kind: KButtonKind.quiet,
                     layout: KButtonLayout.compact,
-                    onPressed: () => _openCreateGroup(model.rootGroup!.id),
+                    onPressed: () => _openCreateGroup(rootGroupId),
+                  )
+                : KIconAction(
+                    key: const Key('workspace-new-group'),
+                    glyph: Glyph.plus,
+                    label: '新建分组',
+                    onPressed: () => _openCreateGroup(rootGroupId),
                   ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpandedSections(KUi ui) {
+    final c = ui.colors;
+    final model = widget.model;
+    final drawer = model.drawer;
+    final root = model.rootGroup;
+    final hasGroups =
+        model.hasVault &&
+        root != null &&
+        (root.children.isNotEmpty || model.canWrite);
+    final groups = hasGroups && _groupsExpanded
+        ? _groupCache.groupsFor(
+            root,
+            expanded: !drawer,
+            expandedGroupIds: _expandedGroups,
+            expandVersion: _expandVersion,
+          )
+        : const <NavGroupItem>[];
+    final treeRecycle = !drawer && model.recycleGroups.isNotEmpty;
+    final recycleChildren = treeRecycle
+        ? flattenRecycleGroups(
+            model.recycleGroups,
+            recycleExpanded: _recycleExpanded,
+            expandedGroupIds: _expandedGroups,
+          )
+        : const <NavGroupItem>[];
+    final dividerColor = ui.liquid
+        ? c.outline.withValues(alpha: KStateOpacity.navigationDivider)
+        : c.outline;
+    return ListView(
+      padding: EdgeInsets.zero,
+      key: const PageStorageKey('navigation'),
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: KSpace.sm,
+          children: [
+            Row(
+              spacing: KSpace.sm,
+              children: [
+                Expanded(
+                  child: _buildPrimaryTile(
+                    ui,
+                    key: const Key('group-all'),
+                    scope: const BrowseScopeView(kind: ScopeKindView.all),
+                    label: '全部',
+                    icon: const IdentityGlyphIcon(IdentityGlyph.vault),
+                    fill: c.primaryContainer,
+                    ink: c.onPrimaryContainer,
+                    iconSolid: c.primary,
+                    count: model.totalEntries,
+                  ),
+                ),
+                Expanded(
+                  child: _buildPrimaryTile(
+                    ui,
+                    key: const Key('workspace-favorites'),
+                    scope: const BrowseScopeView(kind: ScopeKindView.favorites),
+                    label: '收藏',
+                    icon: const IdentityGlyphIcon(IdentityGlyph.star),
+                    fill: c.roseC,
+                    ink: c.onRoseC,
+                    iconSolid: c.rose,
+                    count: model.favoriteEntries,
+                  ),
+                ),
               ],
             ),
-          ),
-          if (groups.isNotEmpty) KSheetGroup(fill: c.surface, children: groups),
-        ],
-        if (tools.isNotEmpty) ...[
+            Row(
+              spacing: KSpace.sm,
+              children: [
+                Expanded(
+                  child: _buildPrimaryTile(
+                    ui,
+                    key: const Key('workspace-totp'),
+                    scope: const BrowseScopeView(kind: ScopeKindView.totp),
+                    label: '验证码',
+                    semanticsLabel: '二次验证码',
+                    icon: const IdentityGlyphIcon(IdentityGlyph.timer),
+                    fill: c.tealC,
+                    ink: c.onTealC,
+                    iconSolid: c.teal,
+                    count: model.totpEntries,
+                  ),
+                ),
+                Expanded(
+                  child: _buildPrimaryTile(
+                    ui,
+                    key: const Key('workspace-passkey'),
+                    scope: const BrowseScopeView(kind: ScopeKindView.passkey),
+                    label: '通行密钥',
+                    icon: const GlyphIcon(Glyph.fingerprint),
+                    fill: c.tealC,
+                    ink: c.onTealC,
+                    iconSolid: c.teal,
+                    count: model.passkeyEntries,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        if (hasGroups) ...[
           const SizedBox(height: KSpace.md),
-          KSheetGroup(fill: c.surface, children: tools),
+          _buildGroupsHeader(ui, root.id, root.children.length),
+          for (final item in groups) _buildGroupItem(ui, item, false),
         ],
+        Divider(
+          color: dividerColor,
+          height: KSpace.lg,
+          thickness: KStroke.border,
+        ),
+        _buildScopeRow(
+          key: const Key('workspace-recycle'),
+          scope: const BrowseScopeView(kind: ScopeKindView.recycle),
+          label: '回收站',
+          icon: const IdentityGlyphIcon(IdentityGlyph.trash),
+          fill: c.roseC,
+          ink: c.onRoseC,
+          iconSolid: c.rose,
+          pointerRail: false,
+          showDisclosureSlot: treeRecycle,
+          hasChildren: treeRecycle,
+          isExpanded: treeRecycle && _recycleExpanded,
+          onToggleExpand: treeRecycle ? _toggleRecycle : null,
+          toggleKey: const Key('workspace-recycle-toggle'),
+        ),
+        for (final item in recycleChildren) _buildGroupItem(ui, item, false),
       ],
     );
   }
@@ -565,77 +619,53 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
   List<Widget> _buildFooter(KUi ui) {
     final c = ui.colors;
     final model = widget.model;
-    final rule = Divider(
-      key: const Key('workspace-navigation-footer-rule'),
-      color: ui.liquid || model.drawer
-          ? c.outline.withValues(alpha: KStateOpacity.navigationDivider)
-          : c.outline,
-      thickness: KStroke.border,
-      height: KStroke.border,
-    );
-    if (model.drawer) {
-      return [
-        rule,
-        const SizedBox(height: KSpace.sm),
-        Row(
-          spacing: KSpace.sm,
-          children: [
-            if (widget.actions.onOpenSettings case final openSettings?)
-              Expanded(
-                child: _buildDrawerFooterAction(
-                  ui,
-                  key: const Key('workspace-settings'),
-                  label: '设置',
-                  glyph: Glyph.settings,
-                  fill: c.surface,
-                  border: c.outline,
-                  onTap: openSettings,
-                ),
-              ),
-            Expanded(
-              child: _buildDrawerFooterAction(
-                ui,
-                key: const Key('lock'),
-                label: '锁定',
-                glyph: Glyph.lock,
-                fill: c.containerHigh,
-                border: c.outlineStrong.withValues(
-                  alpha: KStateOpacity.navigationDivider,
-                ),
-                emphasized: true,
-                onTap: widget.actions.onLock,
-              ),
-            ),
-          ],
+    final items = <KNavUtilityTrayItem>[
+      if (model.hasVault)
+        KNavUtilityTrayItem(
+          key: const Key('workspace-generator'),
+          label: '生成',
+          tooltip: '生成密码',
+          focusNode: widget.controls.generatorFocus,
+          icon: IdentityGlyphIcon(
+            IdentityGlyph.passwordGenerate,
+            size: KIconSize.md,
+            color: c.onTealC,
+          ),
+          onPressed: widget.actions.onOpenGenerator,
         ),
-      ];
-    }
-    return [
-      rule,
-      const SizedBox(height: KSpace.sm),
-      if (widget.actions.onOpenSettings case final openSettings?) ...[
-        NavigationRow(
+      if (widget.actions.onOpenSettings case final openSettings?)
+        KNavUtilityTrayItem(
           key: const Key('workspace-settings'),
           label: '设置',
-          icon: const GlyphIcon(Glyph.settings),
-          fill: c.neutralC,
-          ink: c.onNeutralC,
-          rail: model.rail,
-          drawer: model.drawer,
-          onTap: openSettings,
+          tooltip: '设置',
+          icon: GlyphIcon(
+            Glyph.settings,
+            size: KIconSize.md,
+            color: c.onSurfaceVariant,
+          ),
+          onPressed: openSettings,
         ),
-        const SizedBox(height: KSpace.xs),
-      ],
-      NavigationRow(
+      KNavUtilityTrayItem(
         key: const Key('lock'),
         label: '锁定',
-        icon: const GlyphIcon(Glyph.lock),
-        fill: c.container,
-        ink: c.onSurface,
-        rail: model.rail,
-        drawer: model.drawer,
-        tonalCommand: true,
-        onTap: widget.actions.onLock,
+        tooltip: '锁定',
+        icon: GlyphIcon(Glyph.lock, size: KIconSize.md, color: c.onRoseC),
+        onPressed: widget.actions.onLock,
+      ),
+    ];
+    return [
+      Divider(
+        key: const Key('workspace-navigation-footer-rule'),
+        color: ui.liquid || model.drawer
+            ? c.outline.withValues(alpha: KStateOpacity.navigationDivider)
+            : c.outline,
+        thickness: KStroke.border,
+        height: KStroke.border,
+      ),
+      const SizedBox(height: KSpace.sm),
+      KNavUtilityTray(
+        axis: model.rail ? Axis.vertical : Axis.horizontal,
+        items: items,
       ),
     ];
   }
@@ -647,22 +677,26 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     final rail = model.rail;
     final drawer = model.drawer;
     final pointerRail = rail && !ui.touch;
-    final items = buildNavigationItems(
-      rail: rail,
-      drawer: drawer,
-      pointerRail: pointerRail,
-      hasVault: model.hasVault,
-      canWrite: model.canWrite,
-      totalEntries: model.totalEntries,
-      totpEntries: model.totpEntries,
-      passkeyEntries: model.passkeyEntries,
-      rootGroup: model.rootGroup,
-      groupCache: _groupCache,
-      recycleGroups: model.recycleGroups,
-      expandedGroupIds: _expandedGroups,
-      recycleExpanded: _recycleExpanded,
-      expandVersion: _expandVersion,
-    );
+    final railItems = rail
+        ? buildNavigationItems(
+            rail: true,
+            drawer: false,
+            pointerRail: pointerRail,
+            hasVault: model.hasVault,
+            canWrite: model.canWrite,
+            totalEntries: model.totalEntries,
+            favoriteEntries: model.favoriteEntries,
+            totpEntries: model.totpEntries,
+            passkeyEntries: model.passkeyEntries,
+            rootGroup: model.rootGroup,
+            groupCache: _groupCache,
+            recycleGroups: model.recycleGroups,
+            expandedGroupIds: _expandedGroups,
+            groupsExpanded: _groupsExpanded,
+            recycleExpanded: _recycleExpanded,
+            expandVersion: _expandVersion,
+          )
+        : const <NavItem>[];
     final chrome = KWindowChrome.directionalPaddingOf(context);
     final dragTop = drawer ? 0.0 : chrome.top;
     return KGlassSurface.workspaceSidebar(
@@ -699,21 +733,20 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                       ),
                     ),
                   ),
-                  if (!drawer) const SizedBox(height: KSpace.lg),
+                  SizedBox(height: drawer ? KSpace.md : KSpace.lg),
                   Expanded(
-                    child: drawer
-                        ? _buildDrawerSections(ui, items)
-                        : ListView.builder(
+                    child: rail
+                        ? ListView.builder(
                             padding: EdgeInsets.zero,
-                            key: PageStorageKey(rail ? 'rail' : 'navigation'),
-                            itemCount: items.length,
+                            key: const PageStorageKey('rail'),
+                            itemCount: railItems.length,
                             itemBuilder: (context, index) {
-                              final built = _buildItem(
+                              final built = _buildRailItem(
                                 ui,
-                                items[index],
+                                railItems[index],
                                 pointerRail,
                               );
-                              if (rail && !pointerRail && index > 0) {
+                              if (!pointerRail && index > 0) {
                                 return Padding(
                                   padding: const EdgeInsets.only(
                                     top: KSpace.xs,
@@ -723,7 +756,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                               }
                               return built;
                             },
-                          ),
+                          )
+                        : _buildExpandedSections(ui),
                   ),
                   ..._buildFooter(ui),
                 ],

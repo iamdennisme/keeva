@@ -311,6 +311,7 @@ void _testBuildNavigationItems() {
     bool drawer = false,
     bool pointerRail = false,
     bool canWrite = true,
+    bool groupsExpanded = true,
     bool recycleExpanded = false,
   }) => buildNavigationItems(
     rail: rail,
@@ -323,21 +324,24 @@ void _testBuildNavigationItems() {
     groupCache: cache,
     recycleGroups: deleted,
     expandedGroupIds: const {'work', 'old'},
+    groupsExpanded: groupsExpanded,
     recycleExpanded: recycleExpanded,
   );
 
   final sidebar = build();
   expect(dfsCalls, 1);
   expect(sidebar.whereType<NavAllItem>().single.count, 7);
-  expect(sidebar.whereType<NavGroupsHeadingItem>(), hasLength(1));
+  expect(sidebar.whereType<NavGroupsHeadingItem>().single.topLevelCount, 1);
   expect(sidebar.whereType<NavGroupItem>().map((g) => g.group.id), [
     'work',
     'ops',
   ]);
-  expect(sidebar.whereType<NavNewGroupRowItem>().single.rootGroupId, 'root');
   final recycle = sidebar.whereType<NavRecycleItem>().single;
   expect(recycle.hasChildren, isTrue);
   expect(recycle.isExpanded, isFalse);
+
+  final collapsedGroups = build(groupsExpanded: false);
+  expect(collapsedGroups.whereType<NavGroupItem>(), isEmpty);
 
   final withRecycle = build(recycleExpanded: true);
   expect(withRecycle.whereType<NavRecycleItem>().single.isExpanded, isTrue);
@@ -372,12 +376,6 @@ void _testBuildNavigationItems() {
   expect(dfsCalls, 2);
   expect(drawer.whereType<NavGroupItem>().map((g) => g.group.id), ['work']);
   expect(drawer.whereType<NavRecycleItem>().single.hasChildren, isFalse);
-  expect(
-    drawer.whereType<NavDividerItem>().where(
-      (d) => d.dividerKey == const Key('workspace-drawer-generator-rule'),
-    ),
-    hasLength(1),
-  );
 }
 
 Future<void> _testSafeModalRouteRemoval(WidgetTester t) async {

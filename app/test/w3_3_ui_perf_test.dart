@@ -493,7 +493,7 @@ void main() {
   );
 
   testWidgets(
-    'P7: Desktop NavigationTagRow builds 1000 tags lazily with 0 FocusNodes when closed',
+    'P7: Desktop WorkspaceTagFilterButton builds 1000 tags lazily with 0 FocusNodes when closed',
     (t) async {
       t.view
         ..devicePixelRatio = 1
@@ -505,11 +505,10 @@ void main() {
         _app(
           platform: TargetPlatform.macOS,
           home: Scaffold(
-            body: NavigationTagRow(
+            body: WorkspaceTagFilterButton(
               tags: tags,
               scope: const BrowseScopeView(kind: ScopeKindView.all),
-              rail: false,
-              drawer: false,
+              compact: false,
               onOpenTagSheet: () {},
               onNavigateScope: (_) {},
             ),

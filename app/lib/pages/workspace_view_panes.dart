@@ -38,6 +38,7 @@ Widget buildWorkspaceNavigationPane({
       tags: start?.tags ?? const [],
       writeRestriction: start?.writeRestriction,
       totalEntries: results?.totalEntries ?? start?.totalEntries,
+      favoriteEntries: results?.favoriteEntries ?? start?.favoriteEntries,
       totpEntries: results?.totpEntries ?? start?.totpEntries,
       passkeyEntries: results?.passkeyEntries ?? start?.passkeyEntries,
     ),
@@ -89,6 +90,7 @@ Widget buildWorkspaceListPane({
     refreshToken: controller.readerRefresh,
     offlineCache:
         controller.start?.writeRestriction == WriteRestrictionView.offlineCache,
+    tags: controller.tags,
   ),
   controls: WorkspaceListControls(
     searchController: controller.searchController,
@@ -118,6 +120,7 @@ Widget buildWorkspaceListPane({
         unawaited(controller.submitUndo(reference, direction)),
     onRetry: controller.retry,
     onReloadLatest: () => unawaited(controller.reloadLatest()),
+    onOpenTagSheet: () => unawaited(controller.openTagSheet()),
   ),
 );
 

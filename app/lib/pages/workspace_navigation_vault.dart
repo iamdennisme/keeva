@@ -264,9 +264,8 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
         return VaultInfoPanel(
           vault: widget.vault,
           anchor: anchor,
-          beside: widget.rail ? KLayout.rail : null,
+          beside: widget.rail ? KLayout.rail : KLayout.sidebar,
           alignLeft: KSpace.sm,
-          maxWidth: widget.rail ? null : KLayout.sidebar - KSpace.lg,
           groupId: _portal,
           status: widget.status,
           writeRestriction: widget.writeRestriction,
