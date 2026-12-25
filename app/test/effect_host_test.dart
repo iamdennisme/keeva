@@ -163,7 +163,7 @@ void main() {
     },
   );
 
-  test('when attached, push stream is sole driver of notices and domain changes while non-global events pass through', () async {
+  test('push stream is sole driver of notices and domain changes while host.run returns events directly', () async {
     final hub = FakeUiPushHub();
     final platform = _DropPlatform();
     addTearDown(() async {
@@ -179,23 +179,23 @@ void main() {
     addTearDown(host.dispose);
 
     final notices = <GlobalNoticeView>[];
-    final events = <EventView>[];
     var accessChanges = 0;
+    var workspaceChanges = 0;
+    var settingsChanges = 0;
+    var autofillChanges = 0;
+    var diagnosticsChanges = 0;
     host.notices.listen(notices.add);
-    host.events.listen(events.add);
     host.accessChanges.listen((_) => accessChanges++);
+    host.workspaceChanges.listen((_) => workspaceChanges++);
+    host.settingsChanges.listen((_) => settingsChanges++);
+    host.autofillChanges.listen((_) => autofillChanges++);
+    host.diagnosticsChanges.listen((_) => diagnosticsChanges++);
 
-    hub.emitDelta(
-      revisions: _revs(access: 1),
-      notices: const [GlobalNoticeView.locked(reason: LockReasonView.idle)],
-    );
     final returned = await host.run(
       commandResult(
-        stateSeq: BigInt.from(7),
-        changed: true,
-        domains: const [UiDomainView.access],
         events: const [
           EventView.locked(reason: LockReasonView.idle),
+          EventView.clipboardCleared(),
           EventView.created(),
         ],
       ),
@@ -204,53 +204,48 @@ void main() {
 
     expect(returned, const [
       EventView.locked(reason: LockReasonView.idle),
+      EventView.clipboardCleared(),
       EventView.created(),
     ]);
+    expect(notices, isEmpty);
+    expect(accessChanges, 0);
+    expect(workspaceChanges, 0);
+    expect(settingsChanges, 0);
+    expect(autofillChanges, 0);
+    expect(diagnosticsChanges, 0);
+
+    hub.emitDelta(
+      revisions: _revs(access: 1),
+      notices: const [GlobalNoticeView.locked(reason: LockReasonView.idle)],
+    );
+    await Future<void>.delayed(Duration.zero);
+
     expect(notices, const [
       GlobalNoticeView.locked(reason: LockReasonView.idle),
     ]);
-    expect(events, const [EventView.created()]);
     expect(accessChanges, 1);
   });
 
-  test(
-    'unattached legacy path deduplicates stateSeq and bridges global notices',
-    () async {
-      final platform = _DropPlatform();
-      addTearDown(platform.close);
-      final host = EffectHost(platform, observeSystemEvents: false);
-      addTearDown(host.dispose);
+  test('unattached host.run returns events without firing notices or domain streams', () async {
+    final platform = _DropPlatform();
+    addTearDown(platform.close);
+    final host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
 
-      final events = <EventView>[];
-      final notices = <GlobalNoticeView>[];
-      var changes = 0;
-      host.events.listen(events.add);
-      host.notices.listen(notices.add);
-      host.accessChanges.listen((_) => changes++);
+    final notices = <GlobalNoticeView>[];
+    var changes = 0;
+    host.notices.listen(notices.add);
+    host.accessChanges.listen((_) => changes++);
 
-      await host.run(
-        commandResult(
-          stateSeq: BigInt.from(7),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.clipboardCleared()],
-        ),
-      );
-      await host.run(
-        commandResult(
-          stateSeq: BigInt.from(7),
-          changed: true,
-          domains: const [UiDomainView.access],
-          events: const [EventView.clipboardCleared()],
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
+    final returned = await host.run(
+      commandResult(events: const [EventView.clipboardCleared()]),
+    );
+    await Future<void>.delayed(Duration.zero);
 
-      expect(events, const [EventView.clipboardCleared()]);
-      expect(notices, const [GlobalNoticeView.clipboardCleared()]);
-      expect(changes, 1);
-    },
-  );
+    expect(returned, const [EventView.clipboardCleared()]);
+    expect(notices, isEmpty);
+    expect(changes, 0);
+  });
 
   test(
     'routes file drops with active drop context and clears on release',
@@ -343,53 +338,20 @@ void main() {
       detachUiFn: (_) => detached = true,
     );
 
-    final events = <EventView>[];
-    host.events.listen(events.add);
-
     controller.addError(StateError('synthetic stream failure'));
     await controller.close();
     await Future<void>.delayed(Duration.zero);
 
-    await host.run(commandResult(events: const [EventView.created()]));
-    expect(events, const [EventView.created()]);
+    final returned = await host.run(
+      commandResult(events: const [EventView.created()]),
+    );
+    expect(returned, const [EventView.created()]);
 
     host.dispose();
     expect(detached, isTrue);
   });
 
-  // Legacy !_attached regression test; PR-2 deletes this alongside _seenSeqs.
-  test('empty no-op CommandResultView never poisons stateSeq for subsequent CommandResultView', () async {
-    final platform = _DropPlatform();
-    addTearDown(platform.close);
-    final host = EffectHost(platform, observeSystemEvents: false);
-    addTearDown(host.dispose);
-
-    var settingsChanges = 0;
-    host.settingsChanges.listen((_) => settingsChanges++);
-
-    await host.run(
-      commandResult(
-        stateSeq: BigInt.from(11),
-        changed: false,
-        domains: const [],
-        events: const [],
-      ),
-    );
-    await host.run(
-      commandResult(
-        stateSeq: BigInt.from(11),
-        changed: true,
-        domains: const [UiDomainView.settings],
-        events: const [],
-      ),
-    );
-    await Future<void>.delayed(Duration.zero);
-
-    expect(settingsChanges, 1);
-    expect(host.stateSeq, BigInt.from(11));
-  });
-
-  test('disposing EffectHost from synchronous events listener mid-batch does not throw', () async {
+  test('disposing EffectHost from synchronous notices listener mid-batch does not throw and closes notices', () async {
     final hub = FakeUiPushHub();
     final platform = _DropPlatform();
     addTearDown(() async {
@@ -397,61 +359,31 @@ void main() {
       await platform.close();
     });
 
-    final attachedHost = EffectHost(
+    final host = EffectHost(
       platform,
       attachUiFn: hub.attach,
       detachUiFn: hub.detach,
     );
-    final attachedSeen = <EventView>[];
-    attachedHost.events.listen((event) {
-      attachedSeen.add(event);
-      attachedHost.dispose();
-    });
-    await attachedHost.run(
-      commandResult(events: const [EventView.created(), EventView.unlocked()]),
-    );
-    expect(attachedSeen, const [EventView.created()]);
+    final seen = <GlobalNoticeView>[];
+    var noticesDone = false;
+    var accessChanges = 0;
+    host.notices.listen((notice) {
+      seen.add(notice);
+      host.dispose();
+    }, onDone: () => noticesDone = true);
+    host.accessChanges.listen((_) => accessChanges++);
 
-    final legacyHost = EffectHost(platform, observeSystemEvents: false);
-    final legacySeen = <EventView>[];
-    final legacyNotices = <GlobalNoticeView>[];
-    var legacyChanges = 0;
-    legacyHost.events.listen((event) {
-      legacySeen.add(event);
-      legacyHost.dispose();
-    });
-    legacyHost.notices.listen(legacyNotices.add);
-    legacyHost.accessChanges.listen((_) => legacyChanges++);
-    await legacyHost.run(
-      commandResult(
-        stateSeq: BigInt.from(12),
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [EventView.clipboardCleared(), EventView.created()],
-      ),
+    hub.emitDelta(
+      revisions: _revs(access: 1),
+      notices: const [
+        GlobalNoticeView.clipboardCleared(),
+        GlobalNoticeView.locked(reason: LockReasonView.idle),
+      ],
     );
     await Future<void>.delayed(Duration.zero);
-    expect(legacySeen, const [EventView.clipboardCleared()]);
-    expect(legacyNotices, isEmpty);
-    expect(legacyChanges, 0);
-  });
 
-  test('asserts when changed=true omits explicit UiDomainView targets on unattached legacy path', () async {
-    final platform = _DropPlatform();
-    addTearDown(platform.close);
-    final host = EffectHost(platform, observeSystemEvents: false);
-    addTearDown(host.dispose);
-
-    await expectLater(
-      host.run(
-        CommandResultView(
-          stateSeq: BigInt.from(99),
-          changed: true,
-          domains: const [],
-          events: const [],
-        ),
-      ),
-      throwsA(isA<AssertionError>()),
-    );
+    expect(seen, const [GlobalNoticeView.clipboardCleared()]);
+    expect(noticesDone, isTrue);
+    expect(accessChanges, 1);
   });
 }

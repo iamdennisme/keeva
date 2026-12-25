@@ -1438,12 +1438,7 @@ void main() {
                     required destination,
                   }) async {
                     calls.add((name: name, generateKeyFile: generateKeyFile));
-                    return CommandResultView(
-                      stateSeq: BigInt.zero,
-                      changed: false,
-                      domains: const [],
-                      events: [],
-                    );
+                    return const CommandResultView(events: []);
                   },
             ),
           ),

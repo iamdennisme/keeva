@@ -37,6 +37,8 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/ui_push_fixture.dart';
+
 class _TestPlatform extends PlatformChannel {}
 
 class _FakeWorkspacePort implements WorkspaceMenuPort {
@@ -85,6 +87,15 @@ class _FakeWorkspacePort implements WorkspaceMenuPort {
 }
 
 class _Phase1MockApi implements RustLibApi {
+  final uiHub = FakeUiPushHub();
+
+  @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
   AccessView access = const AccessView(
     phase: AccessPhase.welcome,
     recent: [],
@@ -173,12 +184,7 @@ class _Phase1MockApi implements RustLibApi {
     BigInt? nowMs,
   }) async {
     return await onAccessIntent?.call(intent) ??
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: [],
-        );
+        const CommandResultView(events: []);
   }
 
   @override
@@ -193,14 +199,7 @@ class _Phase1MockApi implements RustLibApi {
     required String baseUrl,
     required String username,
     required String password,
-  }) async =>
-      await onAddWebdav?.call() ??
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+  }) async => await onAddWebdav?.call() ?? const CommandResultView(events: []);
 
   @override
   Future<CommandResultView> crateApiRemoteUpdateWebdavCredentials({
@@ -208,26 +207,14 @@ class _Phase1MockApi implements RustLibApi {
     required String username,
     required String password,
   }) async =>
-      await onUpdateWebdav?.call() ??
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+      await onUpdateWebdav?.call() ?? const CommandResultView(events: []);
 
   @override
   Future<CommandResultView> crateApiRemoteBeginDropboxConnect() async {
     if (!dropboxEnabled) {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
-    return await onBeginDropbox?.call() ??
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: [],
-        );
+    return await onBeginDropbox?.call() ?? const CommandResultView(events: []);
   }
 
   @override
@@ -271,12 +258,7 @@ class _Phase1MockApi implements RustLibApi {
     required String folderPath,
   }) async =>
       await onBrowseFolder?.call(folderPath) ??
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+      const CommandResultView(events: []);
 
   @override
   Future<CommandResultView> crateApiRemoteOpenRemoteVault({
@@ -285,13 +267,7 @@ class _Phase1MockApi implements RustLibApi {
     String? fileId,
     BigInt? nowMs,
   }) async =>
-      await onOpenRemoteVault?.call() ??
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+      await onOpenRemoteVault?.call() ?? const CommandResultView(events: []);
 
   @override
   SettingsProjectionView crateApiVaultSettingsProjection() =>
@@ -346,12 +322,8 @@ class _Phase1MockApi implements RustLibApi {
     if (master != confirmation) {
       throw CreateValidationErrorView.passwordConfirmationMismatch;
     }
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [EventView.created()],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: [EventView.created()]);
   }
 
   @override
@@ -371,12 +343,8 @@ class _Phase1MockApi implements RustLibApi {
     if (failPairingDecision) throw StateError('synthetic');
     pairingDecisions.add((id, approved));
     pairing = null;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: const [UiDomainView.autofill],
-      events: [],
-    );
+    uiHub.bump(autofill: true);
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -395,12 +363,8 @@ class _Phase1MockApi implements RustLibApi {
     required WebTotpBindConfirmInput input,
   }) async {
     webTotpConfirmations.add(input);
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: const [UiDomainView.autofill],
-      events: [],
-    );
+    uiHub.bump(autofill: true);
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -409,12 +373,8 @@ class _Phase1MockApi implements RustLibApi {
   }) {
     webTotpCancels.add(bindId);
     webTotpBind = null;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -554,15 +514,7 @@ class _Phase1MockApi implements RustLibApi {
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
-  }) => MenuSnapshotView(
-    items: [],
-    result: CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    ),
-  );
+  }) => const MenuSnapshotView(items: []);
 
   @override
   CommandResultView crateApiAutofillAutofillDismissWebTotpBind({
@@ -570,12 +522,8 @@ class _Phase1MockApi implements RustLibApi {
   }) {
     webTotpCancels.add('dismiss:$bindId');
     webTotpBind = null;
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
@@ -584,12 +532,8 @@ class _Phase1MockApi implements RustLibApi {
     required String bindId,
   }) async {
     webTotpCancels.add('recheck:$bindId');
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: const [UiDomainView.autofill],
-      events: [],
-    );
+    uiHub.bump(autofill: true);
+    return const CommandResultView(events: []);
   }
 
   FutureOr<CommandResultView> Function(String id)? onDeleteConnection;
@@ -599,12 +543,7 @@ class _Phase1MockApi implements RustLibApi {
     required String connectionId,
   }) async =>
       await onDeleteConnection?.call(connectionId) ??
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+      const CommandResultView(events: []);
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -1074,15 +1013,15 @@ void main() {
         );
         // Both connections are already in listConnections; explicit ConnectionAdded(id: 'conn-b') selects conn-b directly without before-ID diff.
         api.connections = [connA, connB];
-        api.onAddWebdav = () => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [
-            EventView.connectionsChanged(),
-            EventView.connectionAdded(id: 'conn-b'),
-          ],
-        );
+        api.onAddWebdav = () {
+          api.uiHub.bumpAll();
+          return const CommandResultView(
+            events: [
+              EventView.connectionsChanged(),
+              EventView.connectionAdded(id: 'conn-b'),
+            ],
+          );
+        };
 
         api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
           navigation: RemoteSubmitNavigationView.browser(
@@ -1104,12 +1043,12 @@ void main() {
         expect(controller.page, RemotePage.browser);
 
         // RemoteVaultOpened closes panel without inspecting 6 fields of AccessView.
-        api.onOpenRemoteVault = () => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
-        );
+        api.onOpenRemoteVault = () {
+          api.uiHub.bumpAll();
+          return const CommandResultView(
+            events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
+          );
+        };
         api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
           navigation: RemoteSubmitNavigationView.close(),
           clearCredentials: false,
@@ -1150,15 +1089,15 @@ void main() {
           autoQuickUnlockReady: false,
         );
         controller.openWebdavReauth(connB, fromBrowser: false);
-        api.onUpdateWebdav = () => CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [
-            EventView.connectionsChanged(),
-            EventView.connectionUpdated(id: 'conn-b'),
-          ],
-        );
+        api.onUpdateWebdav = () {
+          api.uiHub.bumpAll();
+          return const CommandResultView(
+            events: [
+              EventView.connectionsChanged(),
+              EventView.connectionUpdated(id: 'conn-b'),
+            ],
+          );
+        };
         api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
           navigation: RemoteSubmitNavigationView.unchanged(),
           error: RemoteSubmitErrorView.remote(
@@ -1204,10 +1143,8 @@ void main() {
               folderPath: path,
               entries: entries,
             );
-            return CommandResultView(
-              stateSeq: BigInt.zero,
-              changed: true,
-              domains: UiDomainView.values,
+            api.uiHub.bumpAll();
+            return const CommandResultView(
               events: [EventView.remoteBrowseChanged()],
             );
           };
@@ -1635,7 +1572,12 @@ void main() {
     testWidgets(
       'WebTotpBindDialog handles readbackUncertain, saving Escape guard, and completed/failed',
       (t) async {
-        final host = EffectHost(_TestPlatform(), observeSystemEvents: false);
+        final host = EffectHost(
+          _TestPlatform(),
+          observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
         var closed = false;
         final view = WebTotpBindView(
@@ -1702,14 +1644,7 @@ void main() {
           phase: const WebTotpBindPhaseView.readbackUncertain(),
           canSave: view.canSave,
         );
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        api.uiHub.bumpAll();
         await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('workspace-web-totp-retry-readback')));
         await t.pumpAndSettle();
@@ -1723,12 +1658,8 @@ void main() {
       final controller = RemoteSourcesController(host: host);
       addTearDown(controller.dispose);
 
-      api.onBeginDropbox = () => CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [EventView.dropboxAuthCancelled()],
-      );
+      api.onBeginDropbox = () =>
+          const CommandResultView(events: [EventView.dropboxAuthCancelled()]);
       final dropboxResult = await controller.connectDropbox();
       expect(dropboxResult.toastMessage, isNull);
       expect(controller.error, isNull);
@@ -1740,10 +1671,7 @@ void main() {
           displayName: 'Busy DAV',
         ),
       ];
-      api.onDeleteConnection = (_) => CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
+      api.onDeleteConnection = (_) => const CommandResultView(
         events: [EventView.connectionFailed(error: RemoteErrorView.busy)],
       );
       final deleteResult = await controller.deleteConnectionById('conn-busy');

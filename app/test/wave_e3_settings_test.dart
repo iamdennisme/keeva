@@ -47,6 +47,15 @@ import 'package:material_ui/material_ui.dart';
 import 'support/ui_push_fixture.dart';
 
 class _SettingsPageApi extends Fake implements RustLibApi {
+  final uiHub = FakeUiPushHub();
+
+  @override
+  Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId}) =>
+      uiHub.attach(windowId);
+
+  @override
+  void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
+
   DiagnosticStatusView status = const DiagnosticStatusView(
     enabled: false,
     hasLogs: false,
@@ -149,14 +158,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     BigInt? nowMs,
   }) =>
       onSetQuickUnlock?.call(id, enabled) ??
-      Future.value(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: [],
-        ),
-      );
+      Future.value(const CommandResultView(events: []));
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) =>
@@ -273,10 +275,8 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required bool confirmed,
   }) async {
     saveCalls += 1;
+    uiHub.bumpAll();
     return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
       events: [
         EventView.save(
           event: SaveEventView.librarySettingsSaved(reference: reference),
@@ -306,12 +306,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   Future<CommandResultView>
   crateApiWorkspaceSaveWorkspacePickCredentialKeyFile({
     required String session,
-  }) async => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: [],
-  );
+  }) async => const CommandResultView(events: []);
 
   @override
   CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
@@ -319,22 +314,12 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required BigInt reference,
   }) {
     clearedKeyFiles.add((session, reference));
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: []);
   }
 
   @override
-  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) =>
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: [],
-      );
+  void crateApiSessionReportActivity({BigInt? nowMs}) {}
 
   @override
   bool crateApiCloseCloseRequestActive({required String requestId}) => true;
@@ -342,28 +327,13 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
     required MenuContextView context,
-  }) => MenuSnapshotView(
-    items: [],
-    result: CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    ),
-  );
+  }) => const MenuSnapshotView(items: []);
 
   @override
   MenuResultView crateApiMenuMenuExecute({
     required String reference,
     required MenuContextView context,
-  }) => MenuResultView(
-    result: CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [],
-    ),
-  );
+  }) => const MenuResultView();
 
   @override
   StrengthView crateApiVaultPasswordStrength({required String password}) =>
@@ -384,14 +354,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required String requestId,
     required CloseDecisionView decision,
   }) => decision == CloseDecisionView.discard
-      ? CloseReplyView.allow(
-          result: CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
-            events: [],
-          ),
-        )
+      ? const CloseReplyView.allow(result: CommandResultView(events: []))
       : const CloseReplyView.cancel();
 }
 
@@ -1801,10 +1764,7 @@ void main() {
           );
           addTearDown(coordinator.dispose);
 
-          pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
+          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.cancelled,
@@ -1815,10 +1775,7 @@ void main() {
           expect(notices, isEmpty);
           expect(coordinator.isUpdatingQuickUnlock, isFalse);
 
-          pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
+          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.busy,
@@ -1829,10 +1786,7 @@ void main() {
           expect(notices, ['正在更新快速解锁，请稍候']);
           expect(coordinator.isUpdatingQuickUnlock, isFalse);
 
-          pageApi.onSetQuickUnlock = (_, _) async => CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: false,
-            domains: const [],
+          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
             events: [
               EventView.quickUnlockEnableFailed(
                 error: QuickUnlockErrorView.invalidated,

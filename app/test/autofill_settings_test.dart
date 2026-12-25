@@ -42,6 +42,7 @@ class _Settings extends AccessFixture {
   Future<CommandResultView> _reply(String call) async {
     calls.add(call);
     view = replyView ?? view;
+    uiHub.bump(autofill: true);
     return changed;
   }
 
@@ -64,8 +65,13 @@ void main() {
   setUp(api.reset);
   RustLib.initMock(api: api);
 
-  Future<EffectHost> mount(WidgetTester tester) async {
-    final host = EffectHost(_Platform(), observeSystemEvents: false);
+  Future<void> mount(WidgetTester tester) async {
+    final host = EffectHost(
+      _Platform(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -74,13 +80,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return host;
   }
 
-  Future<EffectHost> open(WidgetTester t) async {
-    final host = await mount(t);
+  Future<void> open(WidgetTester t) async {
+    await mount(t);
     await tapSettings(t, 'settings-category-autofill');
-    return host;
   }
 
   Future<void> choose(WidgetTester t, String label) async {
@@ -96,7 +100,7 @@ void main() {
   testWidgets(
     '启用期间禁止重复操作，停用失败按停用意图重试',
     (t) async {
-      final host = await open(t);
+      await open(t);
       api.replyView = _view(enabled: true, busy: true);
       await tapSettings(t, 'autofill-enabled');
       expect(api.calls, ['enable true']);
@@ -105,7 +109,7 @@ void main() {
         isNull,
       );
       api.view = _view(enabled: true, listening: true);
-      await host.run(changed);
+      api.uiHub.bump(autofill: true);
       await t.pumpAndSettle();
       api.replyView = _view(issue: AutofillIssueView.connection);
       await tapSettings(t, 'autofill-enabled');
@@ -149,10 +153,10 @@ void main() {
       const first = 'client01-synthetic';
       const other = 'client02-synthetic';
       api.view = _view(enabled: true, listening: true);
-      final host = await open(t);
+      await open(t);
       expect(find.text('暂无已授权扩展'), findsOneWidget);
       api.view = _view(enabled: true, listening: true, clients: [first, other]);
-      await host.run(changed);
+      api.uiHub.bump(autofill: true);
       await t.pumpAndSettle();
       await tapSettings(t, 'autofill-revoke-$first');
       await choose(t, '取消');
@@ -388,7 +392,7 @@ void main() {
     (t) async {
       const client = 'client01-synthetic';
       api.view = _view(enabled: true, listening: true, clients: [client]);
-      final host = await open(t);
+      await open(t);
       expect(settingsKey('autofill-revoke-$client'), findsOneWidget);
       expect(find.text('服务未启动'), findsNothing);
 
@@ -398,7 +402,7 @@ void main() {
         clients: [client],
         issue: AutofillIssueView.connection,
       );
-      await host.run(changed);
+      api.uiHub.bump(autofill: true);
       await t.pumpAndSettle();
       expect(find.text('服务未启动'), findsNothing);
       expect(find.text('自动填充服务未能启动'), findsOneWidget);
@@ -424,13 +428,13 @@ void main() {
     '停用后连接错误显示无法连接文案，无错误未监听显示服务未启动',
     (t) async {
       api.view = _view(issue: AutofillIssueView.connection);
-      final host = await open(t);
+      await open(t);
       expect(find.text('无法连接自动填充服务'), findsOneWidget);
       expect(find.text('自动填充服务未能启动'), findsNothing);
       expect(find.text('已授权浏览器'), findsNothing);
 
       api.view = _view(enabled: true, listening: false);
-      await host.run(changed);
+      api.uiHub.bump(autofill: true);
       await t.pumpAndSettle();
       expect(find.text('服务未启动'), findsOneWidget);
       expect(find.text('自动填充服务未能启动'), findsNothing);

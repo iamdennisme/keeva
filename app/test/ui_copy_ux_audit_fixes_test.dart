@@ -197,12 +197,7 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     if (remoteDropboxDisabled) {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
-      events: [EventView.dropboxAuthCancelled()],
-    );
+    return const CommandResultView(events: [EventView.dropboxAuthCancelled()]);
   }
 
   @override
@@ -213,9 +208,6 @@ class _AuditTestApi extends WorkspaceDraftFixture {
     if (nextBrowseError case final error?) {
       nextBrowseError = null;
       return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
         events: [EventView.remoteBrowseFailed(error: error)],
       );
     }
@@ -230,12 +222,8 @@ class _AuditTestApi extends WorkspaceDraftFixture {
         ),
       ],
     );
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: true,
-      domains: UiDomainView.values,
-      events: [EventView.remoteBrowseChanged()],
-    );
+    uiHub.bumpAll();
+    return const CommandResultView(events: [EventView.remoteBrowseChanged()]);
   }
 
   RemoteSubmitOutcomeView Function(
@@ -635,12 +623,8 @@ void main() {
                 }
                 return _passkeyPreview(candidates: const [existingCandidate]);
               },
-              passkeyConfirmCreateFn: (_, _) => CommandResultView(
-                stateSeq: BigInt.zero,
-                changed: false,
-                domains: const [],
-                events: const [],
-              ),
+              passkeyConfirmCreateFn: (_, _) =>
+                  const CommandResultView(events: []),
               passkeyCancelCreateFn: (_) => cancelCreateCalls++,
             ),
           ),
@@ -1037,7 +1021,12 @@ void main() {
           ..useBlockReasonOverride = true
           ..blockReasonOverride =
               DropboxAppKeyBlockReasonView.activeDropboxVault;
-        final host = EffectHost(_TestPlatform(), observeSystemEvents: false);
+        final host = EffectHost(
+          _TestPlatform(),
+          observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
 
         await t.pumpWidget(
@@ -1054,14 +1043,7 @@ void main() {
         );
 
         api.blockReasonOverride = DropboxAppKeyBlockReasonView.unavailable;
-        await host.run(
-          CommandResultView(
-            stateSeq: BigInt.zero,
-            changed: true,
-            domains: UiDomainView.values,
-            events: const [],
-          ),
-        );
+        api.uiHub.bumpAll();
         await t.pumpAndSettle();
         expect(
           t

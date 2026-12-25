@@ -104,7 +104,12 @@ void main() {
       MockStreamHandler.inline(onListen: (_, _) {}),
     );
     const platform = PlatformChannel();
-    host = EffectHost(platform, observeSystemEvents: observeSystemEvents);
+    host = EffectHost(
+      platform,
+      observeSystemEvents: observeSystemEvents,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -289,12 +294,8 @@ void main() {
     await pump(tester, const []);
     api.localCreateReply = (name, _) {
       api.created.add(('grant-new', name));
-      return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [EventView.created()],
-      );
+      api.uiHub.bumpAll();
+      return const CommandResultView(events: [EventView.created()]);
     };
     addTearDown(() => api.localCreateReply = null);
     await fillCreate(tester, confirm: 'other');
@@ -344,14 +345,7 @@ void main() {
     expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
     expect(create, findsNothing);
 
-    panel.complete(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
-        events: const [],
-      ),
-    );
+    panel.complete(const CommandResultView(events: []));
     await tester.pumpAndSettle();
     expect(tester.widget<KSwitchRow>(keyFile).onChanged, isNotNull);
     expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
@@ -645,12 +639,8 @@ void main() {
       );
       api.recent = [...api.recent, row];
       api.startup = row.id;
-      return CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [EventView.created()],
-      );
+      api.uiHub.bumpAll();
+      return const CommandResultView(events: [EventView.created()]);
     };
     addTearDown(() => api.localCreateReply = null);
     await fillCreate(tester);
@@ -694,7 +684,12 @@ void main() {
       const MethodChannel('keeva/ui'),
       (_) async => null,
     );
-    final appHost = EffectHost(platform, observeSystemEvents: false);
+    final appHost = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
     addTearDown(appHost.dispose);
     addTearDown(() {
       api.settingsStyle = ColorStyleView.ocean;
@@ -707,14 +702,7 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> notify() async {
-      await appHost.run(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: const [UiDomainView.settings, UiDomainView.access],
-          events: const [],
-        ),
-      );
+      api.uiHub.bump(settings: true, access: true);
       await tester.pumpAndSettle();
     }
 
@@ -923,13 +911,9 @@ void main() {
       tester.getRect(toast).bottom,
       closeTo(height - keyboard - KSpace.lg, 1),
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: [EventView.locked(reason: LockReasonView.idle)],
-      ),
+    api.uiHub.bumpAll();
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.locked(reason: LockReasonView.idle),
     );
     await tester.pumpAndSettle();
     expect(
@@ -1334,12 +1318,8 @@ void main() {
       ..autoQuickUnlockReady = true
       ..onTryAutoQuickUnlock = (_) {
         api.autoQuickUnlockReady = false;
-        return CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [],
-        );
+        api.uiHub.bumpAll();
+        return const CommandResultView(events: []);
       };
     addTearDown(() {
       api
@@ -1354,14 +1334,7 @@ void main() {
       ..phase = AccessPhase.locked
       ..autoQuickUnlockReady = false
       ..fail(AccessIssueKind.quick, quickError: QuickUnlockErrorView.cancelled);
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await tester.pump();
     await tester.pump();
     expect(api.autoQuickUnlockTries.length, 1);
@@ -1506,13 +1479,8 @@ void main() {
         await tester.tap(settings);
         await tester.pumpAndSettle();
       }
-      await host.run(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: false,
-          domains: const [],
-          events: [EventView.locked(reason: LockReasonView.screenLocked)],
-        ),
+      api.uiHub.emitNotice(
+        const GlobalNoticeView.locked(reason: LockReasonView.screenLocked),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('settings-return')), findsNothing);
@@ -1534,15 +1502,9 @@ void main() {
   ]) {
     testWidgets('自动锁定提示原因：$reason', (tester) async {
       await pump(tester, [_v('a')]);
-      await host.run(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [EventView.locked(reason: reason)],
-        ),
-      );
-      await tester.pump();
+      api.uiHub.bumpAll();
+      api.uiHub.emitNotice(GlobalNoticeView.locked(reason: reason));
+      await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: find.byType(KStatusToast),
@@ -1556,15 +1518,9 @@ void main() {
   for (final reason in const [LockReasonView.manual, LockReasonView.switched]) {
     testWidgets('手动锁定与切库不提示：$reason', (tester) async {
       await pump(tester, [_v('a')]);
-      await host.run(
-        CommandResultView(
-          stateSeq: BigInt.zero,
-          changed: true,
-          domains: UiDomainView.values,
-          events: [EventView.locked(reason: reason)],
-        ),
-      );
-      await tester.pump();
+      api.uiHub.bumpAll();
+      api.uiHub.emitNotice(GlobalNoticeView.locked(reason: reason));
+      await tester.pumpAndSettle();
       expect(find.byType(KStatusToast), findsNothing);
     });
   }
@@ -2105,19 +2061,11 @@ void main() {
 
   testWidgets('升级后快速解锁失效时提示用主密码重新开启，密码解锁入口仍可用', (tester) async {
     await pump(tester, [_v('a')]);
-    final host = tester.widget<AppShell>(find.byType(AppShell)).host;
     api.fail(
       AccessIssueKind.quick,
       quickError: QuickUnlockErrorView.invalidated,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.one,
-        changed: true,
-        domains: const [UiDomainView.access],
-        events: const [],
-      ),
-    );
+    api.uiHub.bump(access: true);
     await tester.pumpAndSettle();
     expect(find.text('快速解锁已失效，请用主密码解锁后重新开启'), findsOneWidget);
     expect(find.byKey(const Key('password')).hitTestable(), findsOneWidget);

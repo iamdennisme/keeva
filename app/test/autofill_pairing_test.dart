@@ -31,6 +31,7 @@ class _PairingFixture extends WorkspaceStructureFixture {
   }) async {
     decisions.add((id, approved));
     pending = null;
+    uiHub.bump(autofill: true);
     return changed;
   }
 }
@@ -84,11 +85,10 @@ void main() {
     await mount(t);
     final shell = t.element(find.byType(AppShell));
     final mainRoute = ModalRoute.of(shell)!;
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     expect(mainRoute.isCurrent, isTrue);
 
     api.pending = const AutofillPairingView(id: 'hidden-request');
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.idle();
     expect(mainRoute.isCurrent, isFalse);
     expect(api.decisions, isEmpty);
@@ -103,15 +103,14 @@ void main() {
 
   testWidgets('Rust 撤回旧请求时关闭弹窗并保留当前页面', (t) async {
     await mount(t);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     expect(find.byType(KConfirmation), findsOneWidget);
     api.pending = null;
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
     expect(api.decisions, isEmpty);
     api.pending = const AutofillPairingView(id: 'synthetic-request-b');
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsOneWidget);
     await t.tap(find.text('允许'));
@@ -121,10 +120,9 @@ void main() {
 
   testWidgets('新请求替换旧请求时只提交新决定', (t) async {
     await mount(t);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     final oldDialog = t.element(find.byType(KConfirmation));
     api.pending = const AutofillPairingView(id: 'replacement');
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     expect(oldDialog.mounted, isFalse);
     expect(find.byType(KConfirmation), findsOneWidget);
@@ -139,7 +137,6 @@ void main() {
     api.pending = null;
     await mount(t);
     final context = t.element(find.byType(AppShell));
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -153,7 +150,7 @@ void main() {
     );
     await t.pumpAndSettle();
     api.pending = const AutofillPairingView(id: 'deferred');
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
     await t.tap(find.text('完成原任务'));
@@ -169,12 +166,11 @@ void main() {
   testWidgets('生成器关闭后呈现挂起配对请求（不依赖 build 重试）', (t) async {
     api.pending = null;
     await mount(t);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await tapWorkspace(t, 'workspace-generator');
     expect(workspaceKey('generator-close'), findsOneWidget);
 
     api.pending = const AutofillPairingView(id: 'after-generator');
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     await t.pumpAndSettle();
     expect(find.byType(KConfirmation), findsNothing);
 

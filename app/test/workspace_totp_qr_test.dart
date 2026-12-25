@@ -183,12 +183,8 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  CommandResultView imageRead(BigInt token) => CommandResultView(
-    stateSeq: BigInt.zero,
-    changed: false,
-    domains: const [],
-    events: const [],
-  );
+  CommandResultView imageRead(BigInt token) =>
+      const CommandResultView(events: []);
 
   void delayedReads(
     Map<BigInt, Completer<CommandResultView>> reports, {
@@ -476,10 +472,7 @@ void main() {
       source: TotpSetupSourceView.clipboardImage,
       error: TotpSetupErrorView.multipleQrCodes,
     );
-    api.totpRequest = (_) => CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
+    api.totpRequest = (_) => const CommandResultView(
       events: [
         EventView.totpSetup(status: failure),
         EventView.totpSetup(status: failure),
@@ -833,10 +826,7 @@ void main() {
         source: TotpSetupSourceView.clipboardImage,
         error: TotpSetupErrorView.multipleQrCodes,
       );
-      api.totpRequest = (_) => CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: false,
-        domains: const [],
+      api.totpRequest = (_) => const CommandResultView(
         events: [EventView.totpSetup(status: failure)],
       );
       final revision = ValueNotifier<String>('fixture-revision-0');
