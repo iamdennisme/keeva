@@ -1,7 +1,6 @@
 """Validate staged and packed Windows single-file native installer contracts."""
 import argparse
 from pathlib import Path
-import re
 import sys
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -10,9 +9,9 @@ if str(TOOLS) not in sys.path:
 
 from installer.checksums import verify_sha256sums
 from installer.chrome_manifest import verify_manifest
-from installer.spec import assert_no_forbidden_ui_terms, load_spec
+from installer.spec import load_spec
 from windows.package import PREVIEW_HELPER
-from windows.payload import EMBEDDED_UI_ENTRY, read_payload
+from windows.payload import read_payload
 
 
 def require(condition: bool, message: str) -> None:
@@ -21,25 +20,9 @@ def require(condition: bool, message: str) -> None:
 
 
 def check_package(staging: Path, arch: str, output: Path | None = None) -> None:
-    """Validate rendered UI HTML, preview manifest, packed KVINST01 overlay, and checksums."""
+    """Validate preview manifest, packed KVINST01 overlay, and checksums."""
     spec = load_spec()
     require(arch in spec.windows.arches, 'Unsupported Windows architecture')
-    html_path = staging / 'installer.html'
-    require(html_path.is_file(), 'Missing rendered installer.html')
-    html = html_path.read_text(encoding='utf-8')
-    body_html = html.split('<script>', 1)[0]
-    assert_no_forbidden_ui_terms(body_html, spec)
-    require('@media (prefers-color-scheme: dark)' in html, 'Missing dark mode styles')
-    require(f'data-width="{spec.windows.window_width}" data-height="{spec.windows.window_height}"' in html,
-            'Window geometry differs from spec')
-    require(not re.search(r'https?://', html.lower().replace('http://www.w3.org/2000/svg', '')),
-            'Installer UI must not reference external URLs')
-    for key in (
-        'install_title', 'upgrade_title', 'install_button', 'upgrade_button',
-        'done_title', 'upgrade_done_title', 'uninstall_done_title',
-        'open_app_button', 'finish_button', 'uninstall_keep_vaults',
-    ):
-        require(spec.copy[key] in html, f'Missing installer UI copy: {key}')
     verify_manifest(staging / spec.windows.chrome_manifest_filename, spec, PREVIEW_HELPER)
 
     output = staging.parent if output is None else output
@@ -53,7 +36,6 @@ def check_package(staging: Path, arch: str, output: Path | None = None) -> None:
         require(manifest['app_name'] == spec.app_name, 'Unexpected payload app_name')
         require(manifest['version'] == spec.version_short, 'Unexpected payload version')
         require(manifest['arch'] == arch, 'Unexpected payload arch')
-        require(EMBEDDED_UI_ENTRY in files, 'Missing embedded UI HTML in payload')
         for rel in (
             spec.windows.app_exe,
             spec.windows.helper_exe,

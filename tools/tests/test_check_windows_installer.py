@@ -12,7 +12,7 @@ if str(TOOLS) not in sys.path:
 
 from installer.spec import load_spec
 from windows.package import PE_MACHINES, verify_matching_signatures
-from windows.payload import EMBEDDED_UI_ENTRY, pack_payload_onto_stub, read_payload
+from windows.payload import pack_payload_onto_stub, read_payload
 from windows.test_package import check_package
 
 PACKAGE = TOOLS / 'windows/package.py'
@@ -87,7 +87,7 @@ class WindowsInstallerTest(unittest.TestCase):
                 bundle, output = self.bundle(root, arch=arch), root / '合成 output'
                 result = self.run_package(bundle, output, arch, '--render-only')
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertTrue((output / 'staging/installer.html').is_file())
+                self.assertFalse((output / 'staging/installer.html').exists())
                 self.assertFalse(list(output.glob('*.exe')))
                 self.assertFalse((output / 'SHA256SUMS.txt').exists())
                 check_package(output / 'staging', arch)
@@ -116,7 +116,6 @@ class WindowsInstallerTest(unittest.TestCase):
                 artifact = output / f'{spec.app_name}-{spec.version_short}-windows-{arch}-setup.exe'
                 manifest, files = read_payload(artifact.read_bytes())
                 self.assertEqual(manifest['arch'], arch)
-                self.assertIn(EMBEDDED_UI_ENTRY, files)
                 for dll in spec.windows.crt_dlls:
                     self.assertIn(dll, files)
 
@@ -142,7 +141,7 @@ class WindowsInstallerTest(unittest.TestCase):
                 stub, out,
                 app_name='Keeva', app_id='tech.taicheng.keeva',
                 version='1.1.2', build_number='1', arch='x64',
-                ui_html=b'<html/>', bundle_files=[('Keeva.exe', b'payload')],
+                bundle_files=[('Keeva.exe', b'payload')],
             )
             tampered = bytearray(out.read_bytes())
             tampered[len(stub.read_bytes()) + 3] ^= 0xFF
@@ -153,7 +152,7 @@ class WindowsInstallerTest(unittest.TestCase):
                     stub, out,
                     app_name='Keeva', app_id='tech.taicheng.keeva',
                     version='1.1.2', build_number='1', arch='x64',
-                    ui_html=b'<html/>', bundle_files=[('../escape.exe', b'bad')],
+                    bundle_files=[('../escape.exe', b'bad')],
                 )
 
     def test_invalid_architecture_and_bundle_output_overlap_are_rejected(self):

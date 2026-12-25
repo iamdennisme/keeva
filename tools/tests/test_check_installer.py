@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / 'tools') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tools'))
 
-from installer.assets import generate_macos_dmg_background, generate_windows_installer_ui
+from installer.assets import generate_macos_dmg_background
 from installer.checksums import sha256_file, verify_sha256sums, write_sha256sums
 from installer.chrome_manifest import (
     build_manifest, validate_helper_path, verify_manifest, write_manifest_atomic,
@@ -163,33 +163,6 @@ class InstallerAssetsTest(unittest.TestCase):
                     self.assertEqual(image.size, expected_size)
                     self.assertEqual(image.format, 'PNG')
                     self.assertEqual(image.mode, 'RGB')
-
-            win = generate_windows_installer_ui(root / 'windows', spec)
-            self.assertEqual(set(win), {'installer.html'})
-            html = win['installer.html'].read_text(encoding='utf-8')
-            body_html = html.split('<script>', 1)[0]
-            assert_no_forbidden_ui_terms(body_html, spec)
-            self.assertIn('@media (prefers-color-scheme: dark)', html)
-            self.assertIn('data-width="380" data-height="276"', html)
-            self.assertIn(f'v{spec.version_short}', html)
-            self.assertIn(spec.copy['install_button'], html)
-            self.assertIn(spec.copy['open_app_button'], html)
-            self.assertIn(spec.copy['uninstall_keep_vaults'], html)
-            self.assertNotRegex(
-                html.lower().replace('http://www.w3.org/2000/svg', ''),
-                r'https?://',
-            )
-            tokens = json.loads((ROOT / 'design/tokens.json').read_text(encoding='utf-8'))
-            for theme in ('light', 'dark'):
-                for role in ('surface', 'container', 'outline', 'on-surface', 'on-surface-variant', 'teal-c', 'on-teal-c'):
-                    self.assertIn(tokens['colors'][theme][role], html)
-            # Ensure SVG defs clipPath is present and every HTML/SVG id is unique.
-            self.assertIn('km0-keeva-mark-clip', html)
-            self.assertIn('km5-keeva-mark-clip', html)
-            ids = re.findall(r'\bid="([^"]+)"', html)
-            self.assertEqual(len(ids), len(set(ids)), f'Duplicate ids found: {ids}')
-            self.assertIn('window.chrome.webview.postMessage', html)
-            self.assertTrue(re.search(r'\.hidden\s*\{\s*display:\s*none\s*!important;\s*\}', html))
 
 
 class InstallerChecksumsTest(unittest.TestCase):

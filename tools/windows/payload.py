@@ -11,7 +11,6 @@ import struct
 PAYLOAD_MAGIC = b'KVINST01'
 FOOTER_FMT = '<QQ32s8s'
 FOOTER_LEN = struct.calcsize(FOOTER_FMT)
-EMBEDDED_UI_ENTRY = '__keeva_installer_ui__.html'
 
 
 def validate_relative_path(rel_path: str) -> str:
@@ -75,10 +74,9 @@ def pack_payload_onto_stub(
     version: str,
     build_number: str,
     arch: str,
-    ui_html: bytes,
     bundle_files: list[tuple[str, bytes]],
 ) -> None:
-    entries_data: list[tuple[str, bytes]] = [(EMBEDDED_UI_ENTRY, ui_html)]
+    entries_data: list[tuple[str, bytes]] = []
     for rel_path, data in sorted(bundle_files, key=lambda item: item[0]):
         entries_data.append((validate_relative_path(rel_path), data))
 

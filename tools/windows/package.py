@@ -11,7 +11,6 @@ TOOLS = Path(__file__).resolve().parents[1]
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
-from installer.assets import generate_windows_installer_ui
 from installer.checksums import write_sha256sums
 from installer.chrome_manifest import write_manifest_atomic
 from installer.spec import load_spec
@@ -121,18 +120,16 @@ def collect_crt_files(crt_dir: Path | None, arch: str, spec) -> list[tuple[str, 
     return collected
 
 
-def render(bundle: Path, output: Path, arch: str, spec, *, crt_dir: Path | None = None) -> Path:
-    """Render staging UI HTML, preview manifest, and optional App-Local CRT DLLs."""
+def render(bundle: Path, output: Path, arch: str, spec, *, crt_dir: Path | None = None) -> None:
+    """Validate bundle and write staging preview manifest and optional App-Local CRT DLLs."""
     validate_bundle(bundle, arch, spec)
     if output == bundle or bundle in output.parents:
         raise ValueError('Output directory must be outside the bundle')
     staging = output / 'staging'
     staging.mkdir(parents=True, exist_ok=True)
-    ui_outputs = generate_windows_installer_ui(staging, spec)
     write_manifest_atomic(staging / spec.windows.chrome_manifest_filename, spec, PREVIEW_HELPER)
     for name, data in collect_crt_files(crt_dir, arch, spec):
         (staging / name).write_bytes(data)
-    return ui_outputs['installer.html']
 
 
 def collect_bundle_files(bundle: Path, crt_dir: Path | None, arch: str, spec) -> list[tuple[str, bytes]]:
@@ -173,7 +170,7 @@ def main(argv=None) -> int:
             raise ValueError('Installer output already exists; use a fresh output directory')
         if not args.render_only and args.stub_exe is None:
             raise ValueError('Missing --stub-exe; build installer/windows/shell or pass --render-only')
-        html_path = render(bundle, output, args.arch, spec, crt_dir=crt_dir)
+        render(bundle, output, args.arch, spec, crt_dir=crt_dir)
         if not args.render_only:
             stub = args.stub_exe.resolve(strict=True)
             signed_targets = [
@@ -193,7 +190,6 @@ def main(argv=None) -> int:
                 version=spec.version_short,
                 build_number=spec.build_number,
                 arch=args.arch,
-                ui_html=html_path.read_bytes(),
                 bundle_files=bundle_files,
             )
             if not artifact.is_file() or artifact.stat().st_size == 0:

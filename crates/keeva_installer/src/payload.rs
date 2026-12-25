@@ -13,7 +13,6 @@ use sha2::{Digest, Sha256};
 
 pub const PAYLOAD_MAGIC: &[u8; 8] = b"KVINST01";
 pub const FOOTER_LEN: usize = 8 + 8 + 32 + 8; // offset + len + sha256 + magic
-pub const EMBEDDED_UI_ENTRY: &str = "__keeva_installer_ui__.html";
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -181,9 +180,7 @@ fn read_exact_u32(reader: &mut impl Read) -> Result<u32, PayloadError> {
     Ok(u32::from_le_bytes(buf))
 }
 
-pub fn read_embedded_manifest_and_ui(
-    exe_bytes: &[u8],
-) -> Result<(PayloadManifest, Option<String>), PayloadError> {
+pub fn read_embedded_manifest(exe_bytes: &[u8]) -> Result<PayloadManifest, PayloadError> {
     let gz = read_verified_gzip_slice(exe_bytes)?;
     let mut decoder = GzDecoder::new(gz);
     let manifest_len = read_exact_u32(&mut decoder)? as usize;
@@ -194,7 +191,6 @@ pub fn read_embedded_manifest_and_ui(
     decoder.read_exact(&mut manifest_bytes)?;
     let manifest: PayloadManifest =
         serde_json::from_slice(&manifest_bytes).map_err(|_| PayloadError::CorruptHeader)?;
-    let mut ui_html: Option<String> = None;
     for entry in &manifest.files {
         validate_relative_path(&entry.path)?;
         if entry.size > MAX_SINGLE_FILE_BYTES {
@@ -205,11 +201,8 @@ pub fn read_embedded_manifest_and_ui(
         if sha256_hex(&buf) != entry.sha256 {
             return Err(PayloadError::ChecksumMismatch);
         }
-        if entry.path == EMBEDDED_UI_ENTRY {
-            ui_html = Some(String::from_utf8(buf).map_err(|_| PayloadError::CorruptHeader)?);
-        }
     }
-    Ok((manifest, ui_html))
+    Ok(manifest)
 }
 
 pub fn extract_embedded_payload<F>(
@@ -242,10 +235,6 @@ where
         decoder.read_exact(&mut buf)?;
         if sha256_hex(&buf) != entry.sha256 {
             return Err(PayloadError::ChecksumMismatch);
-        }
-        if entry.path == EMBEDDED_UI_ENTRY {
-            on_progress(idx + 1, total, &entry.path);
-            continue;
         }
         let out_path = dest_dir.join(rel);
         if let Some(parent) = out_path.parent() {
@@ -328,17 +317,12 @@ mod tests {
         let packed = pack_payload_onto_stub(
             &base_stub,
             ("Keeva", "tech.taicheng.keeva", "1.1.2", "10", "x64"),
-            &[
-                (EMBEDDED_UI_ENTRY, b"<html>ui</html>"),
-                ("Keeva.exe", b"binary-app"),
-                ("data/app.so", b"aot-data"),
-            ],
+            &[("Keeva.exe", b"binary-app"), ("data/app.so", b"aot-data")],
         )
         .unwrap();
 
-        let (manifest, ui) = read_embedded_manifest_and_ui(&packed).unwrap();
+        let manifest = read_embedded_manifest(&packed).unwrap();
         assert_eq!(manifest.version, "1.1.2");
-        assert_eq!(ui.as_deref(), Some("<html>ui</html>"));
 
         // Simulate Authenticode signature appended with 4 bytes of alignment padding.
         let mut signed = packed.clone();
@@ -364,14 +348,13 @@ mod tests {
             fs::read(temp.path().join("data/app.so")).unwrap(),
             b"aot-data"
         );
-        assert!(!temp.path().join(EMBEDDED_UI_ENTRY).exists());
-        assert_eq!(seen.len(), 3);
+        assert_eq!(seen.len(), 2);
 
         // Tampering fails SHA-256 verification.
         let mut tampered = packed;
         tampered[base_stub.len() + 2] ^= 0xFF;
         assert_eq!(
-            read_embedded_manifest_and_ui(&tampered),
+            read_embedded_manifest(&tampered),
             Err(PayloadError::ChecksumMismatch)
         );
     }

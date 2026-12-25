@@ -10,7 +10,7 @@ use crate::cli::InstallerArgs;
 #[cfg(target_os = "windows")]
 use crate::engine::{InstallerEngine, win32::Win32SystemOps};
 #[cfg(target_os = "windows")]
-use crate::payload::read_embedded_manifest_and_ui;
+use crate::payload::read_embedded_manifest;
 #[cfg(target_os = "windows")]
 use crate::state::{UiCommand, UiResponse};
 
@@ -49,8 +49,8 @@ pub extern "C" fn keeva_installer_create(
         let Ok(ops) = Win32SystemOps::from_current_exe() else {
             return ptr::null_mut();
         };
-        let version = match read_embedded_manifest_and_ui(&ops.exe_bytes) {
-            Ok((manifest, _)) => manifest.version,
+        let version = match read_embedded_manifest(&ops.exe_bytes) {
+            Ok(manifest) => manifest.version,
             _ => return ptr::null_mut(),
         };
         let engine = InstallerEngine::new(ops, args, version);
