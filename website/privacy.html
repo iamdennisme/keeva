@@ -121,7 +121,7 @@
             </ul>
 
             <h2>4. Dropbox Integration (Optional)</h2>
-            <p>If you choose to connect a Dropbox account, Keeva communicates <strong>directly</strong> with Dropbox APIs over HTTPS using OAuth 2.0 PKCE (redirect URI <code>keeva://auth/dropbox</code>). No data passes through any developer server. You may also supply your own custom Dropbox App Key in Settings.</p>
+            <p>If you choose to connect a Dropbox account, Keeva communicates <strong>directly</strong> with Dropbox APIs over HTTPS using OAuth 2.0 PKCE (redirect URI <code>keeva://auth/dropbox</code> on macOS/Android and loopback <code>http://127.0.0.1:28741/auth/dropbox</code> on Windows/Linux). No data passes through any developer server. You may also supply your own custom Dropbox App Key in Settings.</p>
             <div class="doc-table-wrap">
               <table class="doc-table">
                 <thead>
@@ -247,7 +247,7 @@
             </ul>
 
             <h2>4. Dropbox 集成（可选）</h2>
-            <p>当你主动连接 Dropbox 账号时，Keeva 会通过 OAuth 2.0 PKCE（回调地址 <code>keeva://auth/dropbox</code>）在设备与 Dropbox API 之间<strong>直接</strong>建立 HTTPS 通信，不经过任何开发者服务器。你也可以在设置中填写自定义 Dropbox App Key。</p>
+            <p>当你主动连接 Dropbox 账号时，Keeva 会通过 OAuth 2.0 PKCE（macOS/Android 回调地址 <code>keeva://auth/dropbox</code>，Windows/Linux 本地回环地址 <code>http://127.0.0.1:28741/auth/dropbox</code>）在设备与 Dropbox API 之间<strong>直接</strong>建立 HTTPS 通信，不经过任何开发者服务器。你也可以在设置中填写自定义 Dropbox App Key。</p>
             <div class="doc-table-wrap">
               <table class="doc-table">
                 <thead>

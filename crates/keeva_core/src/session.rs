@@ -96,6 +96,7 @@ pub struct Core {
     pub(in crate::session) local_data: OnceLock<LocalData>,
     pub(super) diagnostics: Arc<DiagnosticLogger>,
     pub(super) builtin_dropbox_app_key: Option<String>,
+    pub(super) dropbox_redirect_uri: &'static str,
     pub(super) clock: Arc<dyn crate::Clock>,
 }
 
@@ -121,6 +122,11 @@ impl Core {
             .as_deref()
             .and_then(crate::remote::sanitize_dropbox_app_key)
             .map(str::to_owned);
+        let dropbox_redirect_uri = config
+            .dropbox_redirect_uri
+            .as_deref()
+            .map(crate::remote::sanitize_dropbox_redirect_uri)
+            .unwrap_or(crate::remote::dropbox::REDIRECT_URI);
         Self {
             autofill: Mutex::default(),
             state: Mutex::new(State {
@@ -143,6 +149,7 @@ impl Core {
             local_data: OnceLock::new(),
             diagnostics,
             builtin_dropbox_app_key,
+            dropbox_redirect_uri,
             clock,
         }
     }

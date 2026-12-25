@@ -6,12 +6,12 @@ use crate::http::{HttpHeader, HttpRequest, HttpResponse};
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-pub use auth::REDIRECT_URI;
 use auth::valid_token;
 pub(crate) use auth::{
     Authorization, MAX_METADATA_BYTES, current_account_request, metadata_status,
     parse_current_account, parse_tokens, refresh_request, request,
 };
+pub use auth::{CALLBACK_SCHEME, LOOPBACK_CALLBACK_SCHEME, LOOPBACK_REDIRECT_URI, REDIRECT_URI};
 
 use super::{
     DropboxSecret, RemoteEntry, RemoteEntryKind, RemoteError, RemoteVersion, SourceMode,

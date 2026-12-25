@@ -10,11 +10,15 @@ use super::super::{DropboxSecret, RemoteError};
 
 pub(crate) const MAX_METADATA_BYTES: usize = 4 * 1024 * 1024;
 pub const REDIRECT_URI: &str = "keeva://auth/dropbox";
+pub const LOOPBACK_REDIRECT_URI: &str = "http://127.0.0.1:28741/auth/dropbox";
+pub const CALLBACK_SCHEME: &str = "keeva";
+pub const LOOPBACK_CALLBACK_SCHEME: &str = "http";
 const TOKEN_URL: &str = "https://api.dropboxapi.com/oauth2/token";
 
 pub(crate) struct Authorization {
     verifier: Zeroizing<String>,
     state: Zeroizing<String>,
+    redirect_uri: &'static str,
 }
 
 impl std::fmt::Debug for Authorization {
@@ -24,7 +28,10 @@ impl std::fmt::Debug for Authorization {
 }
 
 impl Authorization {
-    pub(crate) fn new(client_id: &str) -> Result<(Self, Zeroizing<String>), RemoteError> {
+    pub(crate) fn new(
+        client_id: &str,
+        redirect_uri: &'static str,
+    ) -> Result<(Self, Zeroizing<String>), RemoteError> {
         let mut verifier_bytes = Zeroizing::new([0u8; 32]);
         let mut state_bytes = Zeroizing::new([0u8; 32]);
         getrandom::fill(verifier_bytes.as_mut()).map_err(|_| RemoteError::Unsupported)?;
@@ -35,14 +42,21 @@ impl Authorization {
         let query = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("client_id", client_id)
             .append_pair("response_type", "code")
-            .append_pair("redirect_uri", REDIRECT_URI)
+            .append_pair("redirect_uri", redirect_uri)
             .append_pair("state", &state)
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("token_access_type", "offline")
             .finish();
         let auth_url = Zeroizing::new(format!("https://www.dropbox.com/oauth2/authorize?{query}"));
-        Ok((Self { verifier, state }, auth_url))
+        Ok((
+            Self {
+                verifier,
+                state,
+                redirect_uri,
+            },
+            auth_url,
+        ))
     }
 
     pub(crate) fn exchange(
@@ -57,8 +71,9 @@ impl Authorization {
             return Err(RemoteError::InvalidResponse);
         }
         // Check the raw target before parsing can normalize userinfo, ports or paths.
+        let prefix = format!("{}?", self.redirect_uri);
         let query = callback
-            .strip_prefix("keeva://auth/dropbox?")
+            .strip_prefix(&prefix)
             .ok_or(RemoteError::InvalidResponse)?;
         let mut state = None;
         let mut code = None;
@@ -85,7 +100,7 @@ impl Authorization {
             .append_pair("code", &code)
             .append_pair("client_id", client_id)
             .append_pair("code_verifier", &self.verifier)
-            .append_pair("redirect_uri", REDIRECT_URI)
+            .append_pair("redirect_uri", self.redirect_uri)
             .finish();
         Ok(request(
             TOKEN_URL,

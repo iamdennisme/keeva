@@ -5053,6 +5053,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
 
     let mut fixture = Fixture::with_config(keeva_core::CoreConfig {
         dropbox_client_id: Some("synthetic-builtin-id".into()),
+        ..keeva_core::CoreConfig::default()
     });
     let initial_proj = fixture.core.settings_projection();
     assert!(initial_proj.has_builtin_dropbox_app_key);
@@ -6348,6 +6349,110 @@ fn vault_summary_can_reveal_in_file_manager_tracks_valid_local_references_only()
         assert!(!offline.target.as_ref().unwrap().can_reveal_in_file_manager);
         assert!(!offline.recent[0].can_reveal_in_file_manager);
     }
+}
+
+#[test]
+fn dropbox_loopback_redirect_uri_is_opt_in_and_strictly_validated() {
+    use keeva_core::{
+        CoreConfig, DROPBOX_LOOPBACK_CALLBACK_SCHEME, DROPBOX_LOOPBACK_REDIRECT_URI,
+        DROPBOX_REDIRECT_URI,
+    };
+
+    let mut fixture = Fixture::with_config(CoreConfig {
+        dropbox_client_id: Some("synthetic-client-id".into()),
+        dropbox_redirect_uri: Some(DROPBOX_LOOPBACK_REDIRECT_URI.into()),
+    });
+    assert_eq!(
+        fixture.core.dropbox_redirect_uri(),
+        DROPBOX_LOOPBACK_REDIRECT_URI
+    );
+    fixture.run(
+        fixture
+            .core
+            .start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new())),
+    );
+
+    let copy = fixture.core.copy_dropbox_redirect_uri();
+    assert!(matches!(
+        copy.effects.as_slice(),
+        [Effect::ClipboardWrite { text, .. }] if text.as_str() == DROPBOX_LOOPBACK_REDIRECT_URI
+    ));
+
+    let started = fixture.core.begin_dropbox_auth().unwrap();
+    let [
+        Effect::WakeAt { .. },
+        Effect::OpenWebAuth {
+            token,
+            auth_url,
+            callback_scheme,
+        },
+    ] = started.effects.as_slice()
+    else {
+        panic!("expected WakeAt + OpenWebAuth");
+    };
+    assert_eq!(callback_scheme, DROPBOX_LOOPBACK_CALLBACK_SCHEME);
+    let url = url::Url::parse(auth_url).unwrap();
+    let state = url.query_pairs().find(|(k, _)| k == "state").unwrap().1;
+    let redirect_uri = url
+        .query_pairs()
+        .find(|(k, _)| k == "redirect_uri")
+        .unwrap()
+        .1;
+    assert_eq!(redirect_uri, DROPBOX_LOOPBACK_REDIRECT_URI);
+
+    let wrong = fixture.core.report(
+        Outcome::WebAuthOpened {
+            token: *token,
+            result: Ok(Zeroizing::new(format!(
+                "{DROPBOX_REDIRECT_URI}?state={state}&code=synthetic-code"
+            ))),
+        },
+        100,
+    );
+    assert!(matches!(
+        wrong.events.as_slice(),
+        [Event::ConnectionFailed(RemoteError::InvalidResponse)]
+    ));
+
+    let started = fixture.core.begin_dropbox_auth().unwrap();
+    let [
+        Effect::WakeAt { .. },
+        Effect::OpenWebAuth {
+            token, auth_url, ..
+        },
+    ] = started.effects.as_slice()
+    else {
+        panic!("expected WakeAt + OpenWebAuth");
+    };
+    let url = url::Url::parse(auth_url).unwrap();
+    let state = url.query_pairs().find(|(k, _)| k == "state").unwrap().1;
+    let callback = format!("{DROPBOX_LOOPBACK_REDIRECT_URI}?state={state}&code=synthetic-code");
+    let exchanged = fixture.core.report(
+        Outcome::WebAuthOpened {
+            token: *token,
+            result: Ok(Zeroizing::new(callback)),
+        },
+        100,
+    );
+    let [task] = exchanged.http_tasks.as_slice() else {
+        panic!("expected token exchange HTTP task");
+    };
+    let http = super::support::FakeHttp::default();
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","expires_in":14400,"token_type":"bearer","account_id":"dbid:synthetic"}"#,
+    )));
+    let _ = http.run_task(&fixture.core, *task, 200).unwrap();
+    let request = http
+        .last_request()
+        .expect("exchange HTTP request must be recorded");
+    let form: std::collections::HashMap<_, _> =
+        url::form_urlencoded::parse(&request.body).collect();
+    assert_eq!(
+        form.get("redirect_uri").unwrap(),
+        DROPBOX_LOOPBACK_REDIRECT_URI
+    );
 }
 
 #[test]

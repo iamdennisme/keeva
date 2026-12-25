@@ -84,13 +84,17 @@ impl DropboxAuthState {
 }
 
 impl Core {
+    pub fn dropbox_redirect_uri(&self) -> &'static str {
+        self.dropbox_redirect_uri
+    }
+
     pub fn copy_dropbox_redirect_uri(&self) -> Reply {
         self.with(|state| {
             if state.access.stopped {
                 return Reply::default();
             }
             state.queue_clipboard_write(
-                Zeroizing::new(dropbox::REDIRECT_URI.to_owned()),
+                Zeroizing::new(self.dropbox_redirect_uri.to_owned()),
                 ClipboardSource::Entry,
                 ClipboardField::Custom("Redirect URI".to_owned()),
                 None,
@@ -152,7 +156,13 @@ impl Core {
                 Ok(record)
             })
             .transpose()?;
-        let (authorization, auth_url) = dropbox::Authorization::new(&client_id)?;
+        let redirect_uri = self.dropbox_redirect_uri;
+        let callback_scheme = if redirect_uri == dropbox::LOOPBACK_REDIRECT_URI {
+            dropbox::LOOPBACK_CALLBACK_SCHEME
+        } else {
+            dropbox::CALLBACK_SCHEME
+        };
+        let (authorization, auth_url) = dropbox::Authorization::new(&client_id, redirect_uri)?;
         let token = state.tokens.issue(TokenOwner::DropboxAuth);
         let deadline_ms = self
             .clock
@@ -172,11 +182,25 @@ impl Core {
         effects.push(Effect::OpenWebAuth {
             token,
             auth_url,
-            callback_scheme: "keeva".into(),
+            callback_scheme: callback_scheme.into(),
         });
         Ok(Reply {
             effects,
             ..Default::default()
+        })
+    }
+
+    pub fn dropbox_auth_token_active(&self, token: Token) -> bool {
+        self.with(|state| {
+            !state.access.stopped
+                && state
+                    .connections
+                    .dropbox_auth
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| {
+                        matches!(pending.phase, AuthPhase::Web(_)) && pending.token == token
+                    })
         })
     }
 

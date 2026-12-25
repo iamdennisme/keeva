@@ -530,6 +530,7 @@ mod tests {
 
         let local = domain::Core::with_config(domain::CoreConfig {
             dropbox_client_id: None,
+            ..domain::CoreConfig::default()
         });
         assert_eq!(
             begin_dropbox_connect_with(&local).err(),

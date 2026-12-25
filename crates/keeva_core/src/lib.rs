@@ -60,7 +60,10 @@ pub use keeva_platform::{
     WebAuthError,
 };
 pub use recent::UnavailableReason;
-pub use remote::dropbox::REDIRECT_URI as DROPBOX_REDIRECT_URI;
+pub use remote::dropbox::{
+    LOOPBACK_CALLBACK_SCHEME as DROPBOX_LOOPBACK_CALLBACK_SCHEME,
+    LOOPBACK_REDIRECT_URI as DROPBOX_LOOPBACK_REDIRECT_URI, REDIRECT_URI as DROPBOX_REDIRECT_URI,
+};
 pub use remote::{
     ConnectionSummary, CoreConfig, RemoteError, RemoteVersion, SourceSelection, VaultSource,
     VaultSourceKind,

@@ -20,10 +20,18 @@ pub fn sanitize_dropbox_app_key(raw: &str) -> Option<&str> {
         .then_some(trimmed)
 }
 
+pub fn sanitize_dropbox_redirect_uri(raw: &str) -> &'static str {
+    match raw.trim() {
+        dropbox::LOOPBACK_REDIRECT_URI => dropbox::LOOPBACK_REDIRECT_URI,
+        _ => dropbox::REDIRECT_URI,
+    }
+}
+
 /// Build-time or host-supplied core configuration.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct CoreConfig {
     pub dropbox_client_id: Option<String>,
+    pub dropbox_redirect_uri: Option<String>,
 }
 
 impl CoreConfig {
@@ -32,6 +40,7 @@ impl CoreConfig {
             dropbox_client_id: BUILTIN_DROPBOX_CLIENT_ID
                 .and_then(sanitize_dropbox_app_key)
                 .map(str::to_owned),
+            dropbox_redirect_uri: None,
         }
     }
 }

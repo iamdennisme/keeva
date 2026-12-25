@@ -315,6 +315,7 @@ mod tests {
         for invalid in [None, Some("   ".into()), Some("synthetic\nkey".into())] {
             let unconfigured = crate::Core::with_config(crate::remote::CoreConfig {
                 dropbox_client_id: invalid,
+                ..crate::remote::CoreConfig::default()
             });
             assert!(!unconfigured.has_builtin_dropbox_app_key());
             assert!(!unconfigured.is_dropbox_enabled());
@@ -325,6 +326,7 @@ mod tests {
         let storage = Arc::new(MemoryAppStorage::new());
         let core = crate::Core::with_config(crate::remote::CoreConfig {
             dropbox_client_id: Some("  synthetic-build-client-id  ".into()),
+            ..crate::remote::CoreConfig::default()
         });
         assert!(core.has_builtin_dropbox_app_key());
         assert!(core.is_dropbox_enabled());
@@ -367,6 +369,7 @@ mod tests {
         let storage = Arc::new(MemoryAppStorage::new());
         let builtin_config = crate::remote::CoreConfig {
             dropbox_client_id: Some("synthetic-builtin-id".into()),
+            ..crate::remote::CoreConfig::default()
         };
         let core = crate::Core::with_config(builtin_config.clone());
         core.start(storage.clone());
@@ -483,6 +486,7 @@ mod tests {
 
         let core = crate::Core::with_config(crate::remote::CoreConfig {
             dropbox_client_id: Some("synthetic-builtin-id".into()),
+            ..crate::remote::CoreConfig::default()
         });
         core.start(storage);
         assert!(core.is_dropbox_enabled());

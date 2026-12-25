@@ -218,7 +218,7 @@ impl std::fmt::Debug for SettingsProjectionView {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn dropbox_redirect_uri() -> String {
-    keeva_core::DROPBOX_REDIRECT_URI.to_owned()
+    core().dropbox_redirect_uri().to_owned()
 }
 
 pub fn copy_dropbox_redirect_uri() -> ClipboardCopyOutcomeView {

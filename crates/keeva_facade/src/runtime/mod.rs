@@ -4,6 +4,7 @@
 
 pub(crate) mod close_driver;
 pub(crate) mod labels;
+pub(crate) mod loopback_auth;
 pub(crate) mod secure_store;
 pub(crate) mod ui_hub;
 pub(crate) mod wake;
@@ -517,11 +518,23 @@ fn local_utc_offset_secs(_wall_ms: u64) -> i32 {
     0
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub(crate) fn platform_dropbox_redirect_uri() -> &'static str {
+    keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub(crate) fn platform_dropbox_redirect_uri() -> &'static str {
+    keeva_core::DROPBOX_REDIRECT_URI
+}
+
 pub(crate) fn shared_core() -> Arc<Core> {
     static CORE: OnceLock<Arc<Core>> = OnceLock::new();
     Arc::clone(CORE.get_or_init(|| {
+        let mut config = keeva_core::CoreConfig::from_env();
+        config.dropbox_redirect_uri = Some(platform_dropbox_redirect_uri().to_owned());
         Arc::new(Core::with_config_and_clock(
-            keeva_core::CoreConfig::from_env(),
+            config,
             Arc::new(LocalSystemClock::default()),
         ))
     }))
@@ -1249,6 +1262,39 @@ impl HostRuntime {
                         .then_some(detail)
                         .flatten(),
                 );
+                (Some(outcome), None)
+            }
+            Effect::OpenWebAuth {
+                token,
+                auth_url,
+                callback_scheme,
+            } => {
+                let outcome = if let Some(target) = loopback_auth::match_loopback_target(
+                    &auth_url,
+                    keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI,
+                ) {
+                    let locale = self.locale();
+                    let result = loopback_auth::run(
+                        &target,
+                        &locale,
+                        now_wall_ms().saturating_add(keeva_core::DROPBOX_WEB_AUTH_TIMEOUT_MS),
+                        || self.platform.open_url(&auth_url),
+                        || self.platform.activate_window(),
+                        || {
+                            self.stopped.load(Ordering::Acquire)
+                                || !self.core.dropbox_auth_token_active(token)
+                        },
+                        now_wall_ms,
+                    );
+                    platform_result_to_outcome(result.map_err(PlatformFailure::new), |result| {
+                        Outcome::WebAuthOpened { token, result }
+                    })
+                } else {
+                    platform_result_to_outcome(
+                        self.platform.open_web_auth(&auth_url, &callback_scheme),
+                        |result| Outcome::WebAuthOpened { token, result },
+                    )
+                };
                 (Some(outcome), None)
             }
             other => keeva_platform::execute_effect(&*self.platform, other),

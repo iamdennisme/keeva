@@ -959,6 +959,7 @@ fn settings_projection_aggregates_settings_and_quick_unlock_enablement() {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::with_config(CoreConfig {
         dropbox_client_id: Some("  synthetic-builtin-key  ".into()),
+        ..CoreConfig::default()
     });
     let started = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
     let cap_token = started
