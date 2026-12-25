@@ -1,4 +1,8 @@
 use super::*;
+use chacha20::{
+    ChaCha20,
+    cipher::{KeyIvInit, StreamCipher},
+};
 use hmac::{Hmac, KeyInit, Mac};
 use keepass::{
     config::{DatabaseVersion, KdfConfig},
@@ -354,6 +358,131 @@ fn outer_end_of_header(data: &[u8]) -> &[u8] {
     }
 }
 
+struct Kdbx4Header {
+    master_key: [u8; 32],
+    outer_iv: Vec<u8>,
+    hmac_key: [u8; 64],
+    end_offset: usize,
+    footer_offset: usize,
+}
+
+fn parse_kdbx4_argon2d_header(data: &[u8]) -> Kdbx4Header {
+    let mut master_seed = &[][..];
+    let mut outer_iv = &[][..];
+    let mut salt = &[][..];
+    let mut offset = 12;
+    loop {
+        let size = u32::from_le_bytes(data[offset + 1..offset + 5].try_into().unwrap()) as usize;
+        let next = offset + 5 + size;
+        let value = &data[offset + 5..next];
+        match data[offset] {
+            0 => {
+                let composite = Zeroizing::new(Sha256::digest(digest()).to_vec());
+                let params = argon2::Params::new(1024, 2, 1, Some(32)).unwrap();
+                let mut blocks = vec![argon2::Block::default(); params.block_count()];
+                let mut transformed = Zeroizing::new([0_u8; 32]);
+                argon2::Argon2::new(argon2::Algorithm::Argon2d, argon2::Version::V0x13, params)
+                    .hash_password_into_with_memory(
+                        &composite,
+                        salt,
+                        &mut *transformed,
+                        &mut blocks,
+                    )
+                    .unwrap();
+                let mut master_hash = Sha256::new();
+                master_hash.update(master_seed);
+                master_hash.update(*transformed);
+                let master_key: [u8; 32] = master_hash.finalize().into();
+
+                let mut hmac_hash = Sha512::new();
+                hmac_hash.update(master_seed);
+                hmac_hash.update(*transformed);
+                hmac_hash.update([1]);
+                let hmac_key: [u8; 64] = hmac_hash.finalize().into();
+
+                return Kdbx4Header {
+                    master_key,
+                    outer_iv: outer_iv.to_vec(),
+                    hmac_key,
+                    end_offset: offset,
+                    footer_offset: next,
+                };
+            }
+            4 => master_seed = value,
+            7 => outer_iv = value,
+            11 => salt = dictionary_value(value, b"S"),
+            _ => {}
+        }
+        offset = next;
+    }
+}
+
+fn rewrite_outer_end_of_header(original: &[u8], header: &Kdbx4Header, marker: &[u8]) -> Vec<u8> {
+    let mut rewritten = original[..header.end_offset].to_vec();
+    rewritten.push(0);
+    rewritten.extend_from_slice(&(marker.len() as u32).to_le_bytes());
+    rewritten.extend_from_slice(marker);
+
+    let mut header_key = Sha512::new();
+    header_key.update(u64::MAX.to_le_bytes());
+    header_key.update(header.hmac_key);
+    let mut mac = Hmac::<Sha256>::new_from_slice(&header_key.finalize()).unwrap();
+    mac.update(&rewritten);
+    rewritten.extend(Sha256::digest(&rewritten));
+    rewritten.extend(mac.finalize().into_bytes());
+    rewritten
+}
+
+fn append_hmac_block(out: &mut Vec<u8>, hmac_key: &[u8; 64], index: u64, block: &[u8]) {
+    let mut block_key = Sha512::new();
+    block_key.update(index.to_le_bytes());
+    block_key.update(hmac_key);
+    let size_bytes = u32::try_from(block.len()).unwrap().to_le_bytes();
+    let mut mac = Hmac::<Sha256>::new_from_slice(&block_key.finalize()).unwrap();
+    mac.update(&index.to_le_bytes());
+    mac.update(&size_bytes);
+    mac.update(block);
+    out.extend(mac.finalize().into_bytes());
+    out.extend_from_slice(&size_bytes);
+    out.extend_from_slice(block);
+}
+
+fn chacha20_apply(key: &[u8; 32], nonce: &[u8; 12], data: &[u8]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    ChaCha20::new(key.into(), nonce.into()).apply_keystream(&mut out);
+    out
+}
+
+fn decrypt_uncompressed_chacha20_payload(data: &[u8]) -> Vec<u8> {
+    let header = parse_kdbx4_argon2d_header(data);
+    let mut stream = &data[header.footer_offset + 64..];
+    let mut ciphertext = Vec::new();
+    loop {
+        let size = u32::from_le_bytes(stream[32..36].try_into().unwrap()) as usize;
+        stream = &stream[36..];
+        if size == 0 {
+            break;
+        }
+        ciphertext.extend_from_slice(&stream[..size]);
+        stream = &stream[size..];
+    }
+    let nonce: &[u8; 12] = header.outer_iv.as_slice().try_into().unwrap();
+    chacha20_apply(&header.master_key, nonce, &ciphertext)
+}
+
+fn inner_end_of_header(payload: &[u8]) -> (usize, &[u8], usize) {
+    let mut offset = 0;
+    loop {
+        let kind = payload[offset];
+        let size = u32::from_le_bytes(payload[offset + 1..offset + 5].try_into().unwrap()) as usize;
+        let next = offset + 5 + size;
+        if kind == 0 {
+            return (offset, &payload[offset + 5..next], next);
+        }
+        offset = next;
+    }
+}
+
 #[test]
 fn non_standard_end_of_header_opens_and_saves_with_standard_marker() {
     use keepass::config::{CompressionConfig, OuterCipherConfig};
@@ -375,53 +504,11 @@ fn non_standard_end_of_header_opens_and_saves_with_standard_marker() {
         entry.set_protected(fields::PASSWORD, "SYNTHETIC_SECRET");
     }
     let original = save(&source, DatabaseKey::new().with_password(PASSWORD));
-
-    let mut master_seed = &[][..];
-    let mut salt = &[][..];
-    let mut offset = 12;
-    loop {
-        let size = u32::from_le_bytes(original[offset + 1..offset + 5].try_into().unwrap());
-        let next = offset + 5 + size as usize;
-        let value = &original[offset + 5..next];
-        match original[offset] {
-            0 => break,
-            4 => master_seed = value,
-            11 => salt = dictionary_value(value, b"S"),
-            _ => {}
-        }
-        offset = next;
-    }
-    let old_end_len = u32::from_le_bytes(original[offset + 1..offset + 5].try_into().unwrap());
-    let footer = offset + 5 + old_end_len as usize;
+    let header = parse_kdbx4_argon2d_header(&original);
 
     let non_standard = [0x00, 0xd0, 0xad, 0x0a];
-    let mut rewritten = original[..offset].to_vec();
-    rewritten.push(0);
-    rewritten.extend_from_slice(&(non_standard.len() as u32).to_le_bytes());
-    rewritten.extend_from_slice(&non_standard);
-
-    let composite = Zeroizing::new(Sha256::digest(digest()).to_vec());
-    let transformed = {
-        let params = argon2::Params::new(1024, 2, 1, Some(32)).unwrap();
-        let mut blocks = vec![argon2::Block::default(); params.block_count()];
-        let mut out = Zeroizing::new([0_u8; 32]);
-        argon2::Argon2::new(argon2::Algorithm::Argon2d, argon2::Version::V0x13, params)
-            .hash_password_into_with_memory(&composite, salt, &mut *out, &mut blocks)
-            .unwrap();
-        out
-    };
-    let mut block_key = Sha512::new();
-    block_key.update(master_seed);
-    block_key.update(*transformed);
-    block_key.update([1]);
-    let mut header_key = Sha512::new();
-    header_key.update(u64::MAX.to_le_bytes());
-    header_key.update(block_key.finalize());
-    let mut mac = Hmac::<Sha256>::new_from_slice(&header_key.finalize()).unwrap();
-    mac.update(&rewritten);
-    rewritten.extend(Sha256::digest(&rewritten));
-    rewritten.extend(mac.finalize().into_bytes());
-    rewritten.extend_from_slice(&original[footer + 64..]);
+    let mut rewritten = rewrite_outer_end_of_header(&original, &header, &non_standard);
+    rewritten.extend_from_slice(&original[header.footer_offset + 64..]);
 
     assert_eq!(outer_end_of_header(&rewritten), &non_standard);
     assert_eq!(super::super::inspect_header(&rewritten), Ok(0));
@@ -465,134 +552,6 @@ fn non_standard_end_of_header_opens_and_saves_with_standard_marker() {
     );
 }
 
-fn chacha20_apply(key: &[u8; 32], nonce: &[u8; 12], data: &[u8]) -> Vec<u8> {
-    fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
-        s[a] = s[a].wrapping_add(s[b]);
-        s[d] = (s[d] ^ s[a]).rotate_left(16);
-        s[c] = s[c].wrapping_add(s[d]);
-        s[b] = (s[b] ^ s[c]).rotate_left(12);
-        s[a] = s[a].wrapping_add(s[b]);
-        s[d] = (s[d] ^ s[a]).rotate_left(8);
-        s[c] = s[c].wrapping_add(s[d]);
-        s[b] = (s[b] ^ s[c]).rotate_left(7);
-    }
-
-    let mut base = [0u32; 16];
-    base[0..4].copy_from_slice(&[0x6170_7865, 0x3320_646e, 0x7962_2d32, 0x6b20_6574]);
-    for i in 0..8 {
-        base[4 + i] = u32::from_le_bytes(key[i * 4..(i + 1) * 4].try_into().unwrap());
-    }
-    for i in 0..3 {
-        base[13 + i] = u32::from_le_bytes(nonce[i * 4..(i + 1) * 4].try_into().unwrap());
-    }
-
-    let mut out = Vec::with_capacity(data.len());
-    for (block_idx, chunk) in data.chunks(64).enumerate() {
-        let mut init = base;
-        init[12] = u32::try_from(block_idx).unwrap();
-        let mut work = init;
-        for _ in 0..10 {
-            quarter_round(&mut work, 0, 4, 8, 12);
-            quarter_round(&mut work, 1, 5, 9, 13);
-            quarter_round(&mut work, 2, 6, 10, 14);
-            quarter_round(&mut work, 3, 7, 11, 15);
-            quarter_round(&mut work, 0, 5, 10, 15);
-            quarter_round(&mut work, 1, 6, 11, 12);
-            quarter_round(&mut work, 2, 7, 8, 13);
-            quarter_round(&mut work, 3, 4, 9, 14);
-        }
-        let mut stream = [0u8; 64];
-        for i in 0..16 {
-            let word = work[i].wrapping_add(init[i]).to_le_bytes();
-            stream[i * 4..(i + 1) * 4].copy_from_slice(&word);
-        }
-        for (byte, mask) in chunk.iter().zip(stream.iter()) {
-            out.push(byte ^ mask);
-        }
-    }
-    out
-}
-
-fn kdbx4_argon2d_keys(data: &[u8]) -> ([u8; 32], [u8; 12], [u8; 64], usize, usize) {
-    let mut master_seed = &[][..];
-    let mut outer_iv = &[][..];
-    let mut salt = &[][..];
-    let mut offset = 12;
-    loop {
-        let size = u32::from_le_bytes(data[offset + 1..offset + 5].try_into().unwrap()) as usize;
-        let next = offset + 5 + size;
-        let value = &data[offset + 5..next];
-        match data[offset] {
-            0 => {
-                let composite = Zeroizing::new(Sha256::digest(digest()).to_vec());
-                let params = argon2::Params::new(1024, 2, 1, Some(32)).unwrap();
-                let mut blocks = vec![argon2::Block::default(); params.block_count()];
-                let mut transformed = Zeroizing::new([0_u8; 32]);
-                argon2::Argon2::new(argon2::Algorithm::Argon2d, argon2::Version::V0x13, params)
-                    .hash_password_into_with_memory(
-                        &composite,
-                        salt,
-                        &mut *transformed,
-                        &mut blocks,
-                    )
-                    .unwrap();
-                let mut master_hash = Sha256::new();
-                master_hash.update(master_seed);
-                master_hash.update(*transformed);
-                let master_key: [u8; 32] = master_hash.finalize().into();
-
-                let mut hmac_hash = Sha512::new();
-                hmac_hash.update(master_seed);
-                hmac_hash.update(*transformed);
-                hmac_hash.update([1]);
-                let hmac_key: [u8; 64] = hmac_hash.finalize().into();
-
-                return (
-                    master_key,
-                    outer_iv.try_into().unwrap(),
-                    hmac_key,
-                    offset,
-                    next,
-                );
-            }
-            4 => master_seed = value,
-            7 => outer_iv = value,
-            11 => salt = dictionary_value(value, b"S"),
-            _ => {}
-        }
-        offset = next;
-    }
-}
-
-fn decrypt_uncompressed_chacha20_payload(data: &[u8]) -> Vec<u8> {
-    let (master_key, outer_iv, _, _, footer) = kdbx4_argon2d_keys(data);
-    let mut stream = &data[footer + 64..];
-    let mut ciphertext = Vec::new();
-    loop {
-        let size = u32::from_le_bytes(stream[32..36].try_into().unwrap()) as usize;
-        stream = &stream[36..];
-        if size == 0 {
-            break;
-        }
-        ciphertext.extend_from_slice(&stream[..size]);
-        stream = &stream[size..];
-    }
-    chacha20_apply(&master_key, &outer_iv, &ciphertext)
-}
-
-fn inner_end_of_header(payload: &[u8]) -> (usize, &[u8], usize) {
-    let mut offset = 0;
-    loop {
-        let kind = payload[offset];
-        let size = u32::from_le_bytes(payload[offset + 1..offset + 5].try_into().unwrap()) as usize;
-        let next = offset + 5 + size;
-        if kind == 0 {
-            return (offset, &payload[offset + 5..next], next);
-        }
-        offset = next;
-    }
-}
-
 #[test]
 fn non_standard_outer_and_inner_end_of_header_open_and_save_with_standard_markers() {
     use keepass::config::{CompressionConfig, OuterCipherConfig};
@@ -614,7 +573,8 @@ fn non_standard_outer_and_inner_end_of_header_open_and_save_with_standard_marker
         entry.set_protected(fields::PASSWORD, "SYNTHETIC_DUAL_SECRET");
     }
     let original = save(&source, DatabaseKey::new().with_password(PASSWORD));
-    let (master_key, outer_iv, hmac_key, outer_end_offset, _) = kdbx4_argon2d_keys(&original);
+    let header = parse_kdbx4_argon2d_header(&original);
+    let nonce: &[u8; 12] = header.outer_iv.as_slice().try_into().unwrap();
     let original_payload = decrypt_uncompressed_chacha20_payload(&original);
     let (inner_end_offset, original_inner_marker, xml_start) =
         inner_end_of_header(&original_payload);
@@ -628,36 +588,11 @@ fn non_standard_outer_and_inner_end_of_header_open_and_save_with_standard_marker
     rewritten_payload.extend_from_slice(&(non_standard_inner.len() as u32).to_le_bytes());
     rewritten_payload.extend_from_slice(&non_standard_inner);
     rewritten_payload.extend_from_slice(&original_payload[xml_start..]);
-    let encrypted_payload = chacha20_apply(&master_key, &outer_iv, &rewritten_payload);
+    let encrypted_payload = chacha20_apply(&header.master_key, nonce, &rewritten_payload);
 
-    let mut rewritten = original[..outer_end_offset].to_vec();
-    rewritten.push(0);
-    rewritten.extend_from_slice(&(non_standard_outer.len() as u32).to_le_bytes());
-    rewritten.extend_from_slice(&non_standard_outer);
-
-    let mut header_key = Sha512::new();
-    header_key.update(u64::MAX.to_le_bytes());
-    header_key.update(hmac_key);
-    let mut header_mac = Hmac::<Sha256>::new_from_slice(&header_key.finalize()).unwrap();
-    header_mac.update(&rewritten);
-    rewritten.extend(Sha256::digest(&rewritten));
-    rewritten.extend(header_mac.finalize().into_bytes());
-
-    let append_hmac_block = |out: &mut Vec<u8>, index: u64, block: &[u8]| {
-        let mut block_key = Sha512::new();
-        block_key.update(index.to_le_bytes());
-        block_key.update(hmac_key);
-        let size_bytes = u32::try_from(block.len()).unwrap().to_le_bytes();
-        let mut mac = Hmac::<Sha256>::new_from_slice(&block_key.finalize()).unwrap();
-        mac.update(&index.to_le_bytes());
-        mac.update(&size_bytes);
-        mac.update(block);
-        out.extend(mac.finalize().into_bytes());
-        out.extend_from_slice(&size_bytes);
-        out.extend_from_slice(block);
-    };
-    append_hmac_block(&mut rewritten, 0, &encrypted_payload);
-    append_hmac_block(&mut rewritten, 1, &[]);
+    let mut rewritten = rewrite_outer_end_of_header(&original, &header, &non_standard_outer);
+    append_hmac_block(&mut rewritten, &header.hmac_key, 0, &encrypted_payload);
+    append_hmac_block(&mut rewritten, &header.hmac_key, 1, &[]);
 
     assert_eq!(outer_end_of_header(&rewritten), &non_standard_outer);
     assert_eq!(
