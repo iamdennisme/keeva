@@ -24,8 +24,6 @@ import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_media.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -247,19 +245,6 @@ class _AuditTestApi extends WorkspaceDraftFixture {
       cancelled: false,
       remoteBrowseChanged: true,
     );
-  }
-}
-
-class _PendingRunHost extends EffectHost {
-  _PendingRunHost(super.platform, {required this.gate})
-    : super(observeSystemEvents: false);
-
-  final Completer<void> gate;
-
-  @override
-  Future<List<EventView>> run(FutureOr<CommandResultView> response) async {
-    await gate.future;
-    return super.run(response);
   }
 }
 
@@ -590,8 +575,10 @@ void main() {
         addTearDown(() {
           if (!confirmGate.isCompleted) confirmGate.complete();
         });
-        // Use a local EffectHost subclass so passkey confirmation stays in flight until released.
-        final host = _PendingRunHost(const _TestPlatform(), gate: confirmGate);
+        final host = EffectHost(
+          const _TestPlatform(),
+          observeSystemEvents: false,
+        );
         addTearDown(host.dispose);
         final bridge = _RecordingFillBridge();
         var prepareCalls = 0;
@@ -624,8 +611,10 @@ void main() {
                 }
                 return _passkeyPreview(candidates: const [existingCandidate]);
               },
-              passkeyConfirmCreateFn: (_, _) =>
-                  const CommandResultView(events: []),
+              passkeyConfirmCreateFn: (_, _) async {
+                await confirmGate.future;
+                return const PasskeyCreateOutcomeView.unchanged();
+              },
               passkeyCancelCreateFn: (_) => cancelCreateCalls++,
             ),
           ),

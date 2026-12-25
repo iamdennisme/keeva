@@ -53,8 +53,8 @@ class _F8Api extends AccessFixture {
   int totpBatchCalls = 0;
   OpenErrorView? nextTotpError;
   Completer<bool>? diagToggleGate;
-  CommandResultView Function(String)? onCancelBind;
-  CommandResultView Function(String)? onCancelPasskey;
+  void Function(String)? onCancelBind;
+  void Function(String)? onCancelPasskey;
   Future<SystemAutofillQueryResultView> Function(SystemAutofillQueryView)?
   queryHandler;
   int beginDraftCalls = 0;
@@ -144,14 +144,13 @@ class _F8Api extends AccessFixture {
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillCancelWebTotpBind({
-    required String bindId,
-  }) => onCancelBind?.call(bindId) ?? changed;
+  void crateApiAutofillAutofillCancelWebTotpBind({required String bindId}) =>
+      onCancelBind?.call(bindId);
 
   @override
-  CommandResultView crateApiPasskeyAutofillCancelWebPasskeyCreate({
+  void crateApiPasskeyAutofillCancelWebPasskeyCreate({
     required String sessionId,
-  }) => onCancelPasskey?.call(sessionId) ?? changed;
+  }) => onCancelPasskey?.call(sessionId);
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) {
@@ -679,13 +678,7 @@ void main() {
       );
       addTearDown(host.dispose);
       var closed = false;
-      api.onCancelBind = (_) => const CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.failed(issue: DraftSaveIssueView.busy),
-          ),
-        ],
-      );
+      api.onCancelBind = (_) => throw DraftSaveIssueView.busy;
       await t.pumpWidget(
         MaterialApp(
           theme: keevaTheme(brightness: Brightness.light),

@@ -970,7 +970,7 @@ void main() {
                 value: 'secret-val',
                 deadlineMs: DateTime.now().millisecondsSinceEpoch + 1000,
               ),
-              onCopy: (_) async => const [],
+              onCopy: (_) async => const ClipboardCopyOutcomeView.failed(),
             ),
           ),
         );
@@ -1105,13 +1105,9 @@ void main() {
               nowMs: () => now,
               onCopy: () async {
                 copied++;
-                return [
-                  EventView.clipboardCopied(
-                    source: ClipboardSourceView.entry,
-                    field: const ClipboardFieldView.totp(),
-                    clearAfterMs: BigInt.zero,
-                  ),
-                ];
+                return ClipboardCopyOutcomeView.copied(
+                  clearAfterMs: BigInt.zero,
+                );
               },
               onRefresh: () => refreshes++,
             ),
