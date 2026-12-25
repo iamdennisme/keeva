@@ -93,8 +93,9 @@ void main() {
     final status = await diagnostics.diagnosticStatus();
     expect(status.enabled, isA<bool>());
 
-    // Drain Frame 0 Bootstrap revisions from HostRuntime startup before measuring domain isolation.
-    await settle(t);
+    // Wait for Frame 0 Bootstrap and flush queued broadcast stream microtasks before measuring domain isolation.
+    await host.bootstrapped;
+    await t.runAsync(() => Future<void>.delayed(Duration.zero));
     accessCount = 0;
     workspaceCount = 0;
     settingsCount = 0;

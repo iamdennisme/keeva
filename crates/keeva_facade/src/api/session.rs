@@ -153,6 +153,8 @@ mod tests {
 
     #[test]
     fn remote_events_and_file_error_unexpected_map_without_loss() {
+        use crate::runtime::{event_domains, ui_hub::UiDomain};
+
         assert!(matches!(
             map_global_notice(&Event::ConnectionFailed(
                 keeva_core::RemoteError::DropboxNotConfigured
@@ -170,6 +172,24 @@ mod tests {
         ));
         assert_eq!(map_global_notice(&Event::ConnectionsChanged), None);
         assert_eq!(map_global_notice(&Event::DropboxAuthCancelled), None);
+        for (event, expected) in [
+            (Event::ConnectionsChanged, vec![UiDomain::Access]),
+            (Event::DropboxAuthCancelled, vec![UiDomain::Access]),
+            (
+                Event::ConnectionFailed(keeva_core::RemoteError::DropboxNotConfigured),
+                vec![UiDomain::Access],
+            ),
+            (
+                Event::CloseSaveSettled {
+                    request_id: "close-req-1".into(),
+                },
+                vec![UiDomain::Workspace],
+            ),
+        ] {
+            let mut domains = Vec::new();
+            event_domains(&event, &mut domains);
+            assert_eq!(domains, expected);
+        }
         assert_eq!(
             FileError::from(FileErrorView::Unexpected),
             FileError::Unexpected

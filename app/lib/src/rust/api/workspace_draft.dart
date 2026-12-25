@@ -72,7 +72,7 @@ Future<DraftAttachmentStatusView?> workspacePickDraftAttachment({
   operation: operation,
 );
 
-DraftAttachmentStatusView? workspaceDecideDraftAttachment({
+Future<DraftAttachmentStatusView?> workspaceDecideDraftAttachment({
   required BigInt token,
   required bool replace,
 }) => RustLib.instance.api.crateApiWorkspaceDraftWorkspaceDecideDraftAttachment(

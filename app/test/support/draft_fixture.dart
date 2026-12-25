@@ -253,11 +253,11 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  DraftAttachmentStatusView?
+  Future<DraftAttachmentStatusView?>
   crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
-  }) {
+  }) async {
     attachmentDecisions.add((token, replace));
     return attachmentDecision!(replace);
   }

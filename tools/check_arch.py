@@ -89,7 +89,6 @@ FRB_SYNC_ALLOWLIST = frozenset({
     'workspace_cancel_structure_preview',
     'workspace_clear_credential_key_file',
     'workspace_confirm_draft_totp_candidate',
-    'workspace_decide_draft_attachment',
     'workspace_discard_draft',
     'workspace_draft_groups',
     'workspace_entry',

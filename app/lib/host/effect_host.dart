@@ -60,8 +60,15 @@ class EffectHost {
       final attach = attachUiFn ?? _defaultAttachUi;
       // Atomic attach emits UiPushFrameView.bootstrap as frame #0.
       _attached = true;
-      _uiSub = attach(windowId)
-          .listen(_onPushFrame, onError: _streamError('ui'));
+      _uiSub = attach(windowId).listen(
+        _onPushFrame,
+        onError: _streamError('ui'),
+        onDone: () {
+          if (!_bootstrapped.isCompleted) _bootstrapped.complete();
+        },
+      );
+    } else if (!_bootstrapped.isCompleted) {
+      _bootstrapped.complete();
     }
     if (observeSystemEvents && observeFileDrops) {
       _drops = _platform.fileDrops().listen((file) {
@@ -98,6 +105,7 @@ class EffectHost {
   final _diagnosticsChanges = StreamController<void>.broadcast();
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
   final _reattachments = StreamController<void>.broadcast();
+  final _bootstrapped = Completer<void>();
   final _inFlightDrops = <Future<FileDropOutcomeView>>{};
   final _disposers = <VoidCallback>[];
 
@@ -128,6 +136,7 @@ class EffectHost {
   Stream<void> get diagnosticsChanges => _diagnosticsChanges.stream;
   Stream<ui.UiLaunchIntentView> get intents => _intents.stream;
   Stream<void> get reattachments => _reattachments.stream;
+  Future<void> get bootstrapped => _bootstrapped.future;
   ui.UiLaunchIntentView? get initialIntent => _initialIntent;
   List<ui.GlobalNoticeView> get pendingNotices =>
       List.unmodifiable(_pendingNotices);
@@ -249,6 +258,7 @@ class EffectHost {
             _pendingNotices = [..._pendingNotices, ...pendingNotices];
           }
         }
+        if (!_bootstrapped.isCompleted) _bootstrapped.complete();
       case ui.UiPushFrameView_Delta(
         :final revisions,
         :final notices,
@@ -353,5 +363,6 @@ class EffectHost {
     _diagnosticsChanges.close();
     _intents.close();
     _reattachments.close();
+    if (!_bootstrapped.isCompleted) _bootstrapped.complete();
   }
 }

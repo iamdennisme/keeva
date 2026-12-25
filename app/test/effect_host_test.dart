@@ -386,4 +386,61 @@ void main() {
     expect(autofillCount, 0);
     expect(diagnosticsCount, 0);
   });
+
+  test('bootstrapped completes after Frame 0 Bootstrap, immediately when unattached, and on dispose', () async {
+    final hub = FakeUiPushHub()..bump(settings: true);
+    final platform = _DropPlatform();
+    addTearDown(() async {
+      hub.reset();
+      await platform.close();
+    });
+
+    final host = EffectHost(
+      platform,
+      attachUiFn: (id) => hub.attach(id, autoBootstrap: false),
+      detachUiFn: hub.detach,
+    );
+    addTearDown(host.dispose);
+
+    var done = false;
+    unawaited(host.bootstrapped.then((_) => done = true));
+    var settingsCount = 0;
+    host.settingsChanges.listen((_) => settingsCount++);
+
+    await Future<void>.delayed(Duration.zero);
+    expect(done, isFalse);
+
+    hub.flushBootstrap();
+    await host.bootstrapped;
+    await Future<void>.delayed(Duration.zero);
+    expect(done, isTrue);
+    expect(settingsCount, 1);
+
+    // Unattached host completes immediately.
+    final unattached = EffectHost(
+      platform,
+      observeSystemEvents: false,
+      detachUiFn: (_) {},
+    );
+    addTearDown(unattached.dispose);
+    var unattachedDone = false;
+    unawaited(unattached.bootstrapped.then((_) => unattachedDone = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(unattachedDone, isTrue);
+
+    // Disposing before Bootstrap completes cleanly without hanging.
+    final disposedEarly = EffectHost(
+      platform,
+      windowId: 'early',
+      attachUiFn: (id) => hub.attach(id, autoBootstrap: false),
+      detachUiFn: hub.detach,
+    );
+    var disposedDone = false;
+    unawaited(disposedEarly.bootstrapped.then((_) => disposedDone = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(disposedDone, isFalse);
+    disposedEarly.dispose();
+    await disposedEarly.bootstrapped;
+    expect(disposedDone, isTrue);
+  });
 }

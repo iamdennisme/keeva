@@ -233,12 +233,11 @@ pub fn workspace_pick_draft_attachment(
     )))
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_decide_draft_attachment(
     token: u64,
     replace: bool,
 ) -> Option<DraftAttachmentStatusView> {
-    attachment_status_from_events(dispatch_reply_events(
+    attachment_status_from_events(dispatch_reply_wait_events(
         core().decide_draft_attachment(token, replace),
     ))
 }

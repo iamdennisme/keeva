@@ -37,7 +37,7 @@ fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
     }
 }
 
-fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
+pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
     match event {
         Event::ConnectionsChanged
         | Event::ConnectionAdded { .. }
@@ -2140,6 +2140,295 @@ mod tests {
                         && selection.display_name.as_deref() == Some("SyntheticVault.keyx")
             )),
             "expected CredentialKeyFilePicked for SyntheticVault.keyx"
+        );
+    }
+
+    #[test]
+    fn decide_draft_attachment_replace_awaits_read_file_via_submit_and_wait() {
+        use keepass::{
+            Database, DatabaseKey,
+            config::{DatabaseVersion, KdfConfig},
+            db::{Value, fields},
+        };
+        use keeva_core::{
+            AccessIntent,
+            draft::{AttachmentPickerStatus, AttachmentState, Target},
+        };
+        use std::collections::HashMap;
+
+        struct AttachmentReplaceHost {
+            inner: MockHost,
+            files: Mutex<HashMap<String, (Vec<u8>, FileIdentity)>>,
+        }
+
+        impl Platform for AttachmentReplaceHost {
+            fn pick_open_file(
+                &self,
+                _: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                Ok(Some(FileSelection {
+                    reference: "replacement-ref".into(),
+                    display_name: Some("same.bin".into()),
+                    directory: None,
+                    writable: Some(true),
+                }))
+            }
+            fn pick_save_file(
+                &self,
+                n: &str,
+                e: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(n, e)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, p: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(p)
+            }
+            fn release_reference(&self, r: &str) {
+                self.inner.release_reference(r)
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, reference: &str, _: u64) -> PlatformResult<FileRead, FileError> {
+                let guard = self.files.lock().unwrap();
+                let (bytes, identity) = guard
+                    .get(reference)
+                    .ok_or_else(|| PlatformFailure::new(FileError::NotFound))?;
+                Ok(FileRead {
+                    bytes: Zeroizing::new(bytes.clone()),
+                    identity: Some(identity.clone()),
+                    writable: Some(true),
+                })
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                a: &str,
+                b: &[u8],
+                p: KeychainPolicy,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(a, b, p, k)
+            }
+            fn keychain_get(
+                &self,
+                a: &str,
+                i: bool,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(a, i, k)
+            }
+            fn keychain_delete(&self, a: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(a)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.inner.biometric_capability()
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(e, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                i: bool,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, i, e, b)
+            }
+            fn pick_photo_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(e, b)
+            }
+            fn capture_camera_image(
+                &self,
+                e: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(e, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let mut db = Database::new();
+        db.config.version = DatabaseVersion::KDB4(0);
+        db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+        db.meta.database_name = Some("SyntheticVault".into());
+        let entry_uuid = {
+            let mut root = db.root_mut();
+            let mut entry = root.add_entry();
+            entry.set_unprotected(fields::TITLE, "Synthetic Entry");
+            entry.add_attachment("same.bin", Value::unprotected(vec![1, 2, 3]));
+            entry.id().uuid()
+        };
+        let mut vault_bytes = Vec::new();
+        db.save(
+            &mut vault_bytes,
+            DatabaseKey::new().with_password("synthetic-pw"),
+        )
+        .unwrap();
+
+        let mut files = HashMap::new();
+        files.insert(
+            "vault-ref".into(),
+            (
+                vault_bytes,
+                FileIdentity {
+                    scope: "dev".into(),
+                    value: "vault-ino".into(),
+                },
+            ),
+        );
+        files.insert(
+            "replacement-ref".into(),
+            (
+                vec![9, 8, 7, 6],
+                FileIdentity {
+                    scope: "dev".into(),
+                    value: "replacement-ino".into(),
+                },
+            ),
+        );
+
+        let host = Arc::new(AttachmentReplaceHost {
+            inner: MockHost::default(),
+            files: Mutex::new(files),
+        });
+        let close = Arc::new(MockHost::default());
+        let core = Arc::new(Core::new());
+        let rt = HostRuntime::new_for_test(Arc::clone(&core), host, close, "zh-CN".into());
+
+        let dir = tempfile::tempdir().unwrap();
+        core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        )));
+
+        let pick_vault = core.submit_access_at(AccessIntent::OpenFile, 1);
+        let pick_token = match pick_vault.effects.as_slice() {
+            [Effect::PickOpenFile { token, .. }] => *token,
+            other => panic!("unexpected pick effects: {other:?}"),
+        };
+        let inspect_reply = core.report(
+            Outcome::OpenFilePicked {
+                token: pick_token,
+                result: Ok(Some(FileSelection {
+                    reference: "vault-ref".into(),
+                    display_name: Some("SyntheticVault.kdbx".into()),
+                    directory: None,
+                    writable: Some(true),
+                })),
+            },
+            2,
+        );
+        rt.submit_and_wait_events(inspect_reply);
+
+        let vault_id = core.access_view().target.expect("selected target").id;
+        let unlock_reply = core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new("synthetic-pw".into()),
+            },
+            3,
+        );
+        rt.submit_and_wait_events(unlock_reply);
+
+        let session = core.workspace_start(1).unwrap().session;
+        let draft = core
+            .begin_draft(
+                &session,
+                Target::Existing(format!("{session}/{entry_uuid}")),
+            )
+            .unwrap();
+
+        let pick_events = rt.submit_and_wait_events(
+            core.pick_draft_attachment(&session, &draft.revision, 1)
+                .unwrap(),
+        );
+        let confirm_token = pick_events
+            .into_iter()
+            .find_map(|event| match event {
+                Event::AttachmentPicker(AttachmentPickerStatus::ConfirmReplacement {
+                    token,
+                    name,
+                }) => {
+                    assert_eq!(name.as_str(), "same.bin");
+                    Some(token)
+                }
+                _ => None,
+            })
+            .expect("expected ConfirmReplacement event for duplicate attachment");
+
+        let decide_events =
+            rt.submit_and_wait_events(core.decide_draft_attachment(confirm_token, true));
+        assert!(
+            decide_events.iter().any(|event| matches!(
+                event,
+                Event::AttachmentPicker(AttachmentPickerStatus::Accepted(view))
+                    if view.form.attachments.iter().any(|a| {
+                        a.name.as_str() == "same.bin"
+                            && a.size == 4
+                            && a.state == AttachmentState::Replacement
+                    })
+            )),
+            "expected Accepted attachment replacement event after awaiting ReadFile"
         );
     }
 

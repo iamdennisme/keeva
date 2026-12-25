@@ -989,9 +989,13 @@ final class RunnerTests: XCTestCase {
     )
     let account = "pending-read"
     try await store.put(account, Data(repeating: 0x07, count: 32), policy: "biometricProtected", prompt: "Synthetic contract enroll")
-    addTeardownBlock {
-      try store.delete(account)
-      XCTAssertEqual(try store.list(), [], "The synthetic item must be removed after closing")
+    defer {
+      do {
+        try store.delete(account)
+        XCTAssertEqual(try store.list(), [], "The synthetic item must be removed after closing")
+      } catch {
+        XCTFail("Failed to remove synthetic item after closing: \(error)")
+      }
     }
 
     suspendNextContext = true

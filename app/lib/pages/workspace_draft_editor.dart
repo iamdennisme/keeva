@@ -258,7 +258,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
 
   Future<void> _runAttachment(
     DraftEditorController controller,
-    FutureOr<DraftAttachmentStatusView?> Function() request,
+    Future<DraftAttachmentStatusView?> Function() request,
   ) async {
     try {
       final status = await request();

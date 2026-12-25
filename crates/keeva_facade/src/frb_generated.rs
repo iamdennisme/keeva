@@ -3527,15 +3527,16 @@ fn wire__crate__api__totp__workspace_copy_totp_impl(
     )
 }
 fn wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "workspace_decide_draft_attachment",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -3550,15 +3551,17 @@ fn wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
             let api_token = <u64>::sse_decode(&mut deserializer);
             let api_replace = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(
-                    crate::api::workspace_draft::workspace_decide_draft_attachment(
-                        api_token,
-                        api_replace,
-                    ),
-                )?;
-                std::result::Result::Ok(output_ok)
-            })())
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(
+                        crate::api::workspace_draft::workspace_decide_draft_attachment(
+                            api_token,
+                            api_replace,
+                        ),
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -10110,6 +10113,12 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         100 => wire__crate__api__workspace__workspace_copy_impl(port, ptr, rust_vec_len, data_len),
         101 => wire__crate__api__totp__workspace_copy_totp_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         103 => wire__crate__api__workspace_save__workspace_delete_history_impl(
             port,
             ptr,
@@ -10385,11 +10394,6 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         99 => wire__crate__api__workspace_draft__workspace_confirm_draft_totp_candidate_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        102 => wire__crate__api__workspace_draft__workspace_decide_draft_attachment_impl(
             ptr,
             rust_vec_len,
             data_len,

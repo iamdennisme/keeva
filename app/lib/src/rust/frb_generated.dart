@@ -501,7 +501,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  DraftAttachmentStatusView?
+  Future<DraftAttachmentStatusView?>
   crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
@@ -3905,22 +3905,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  DraftAttachmentStatusView?
+  Future<DraftAttachmentStatusView?>
   crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_64(token, serializer);
           sse_encode_bool(replace, serializer);
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 102,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
           decodeSuccessData:
