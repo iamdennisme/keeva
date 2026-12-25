@@ -6,11 +6,11 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <queue>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -145,7 +145,7 @@ class AppHost {
     return modal_dialog_depth_.load() > 0 || termination_draining_;
   }
 
-  void PostToHostThread(std::function<void()> task);
+  bool PostToHostThread(std::function<void()> task);
   void RunWorker(std::function<void()> task);
   void CompleteOpResult(uint64_t op_id, uint32_t status, const std::vector<uint8_t>& payload,
                         const std::optional<SystemError>& system_error);
@@ -250,7 +250,7 @@ class AppHost {
   std::condition_variable workers_cv_;
   bool alive_ = true;
   int active_workers_ = 0;
-  std::queue<std::function<void()>> work_queue_;
+  std::deque<std::function<void()>> work_queue_;
   std::atomic<int> modal_dialog_depth_{0};
 };
 

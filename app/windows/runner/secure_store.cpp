@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdio>
 #include <cwchar>
 #include <set>
 #include <utility>
@@ -634,8 +635,237 @@ class AsyncOperationWaiter final : public THandler {
   HANDLE event_ = nullptr;
 };
 
+using HelloAsyncOp =
+    __FIAsyncOperation_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult;
+using HelloAsyncHandler =
+    __FIAsyncOperationCompletedHandler_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult;
+
+class HelloResultWaiter final : public HelloAsyncHandler {
+ public:
+  HelloResultWaiter() : event_(::CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+  ~HelloResultWaiter() {
+    if (event_ != nullptr) {
+      ::CloseHandle(event_);
+    }
+  }
+
+  HelloResultWaiter(const HelloResultWaiter&) = delete;
+  HelloResultWaiter& operator=(const HelloResultWaiter&) = delete;
+
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) noexcept override {
+    if (ppv == nullptr) {
+      return E_POINTER;
+    }
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(HelloAsyncHandler)) {
+      *ppv = static_cast<HelloAsyncHandler*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *ppv = nullptr;
+    return E_NOINTERFACE;
+  }
+
+  ULONG STDMETHODCALLTYPE AddRef() noexcept override {
+    return refs_.fetch_add(1, std::memory_order_relaxed) + 1;
+  }
+
+  ULONG STDMETHODCALLTYPE Release() noexcept override {
+    const ULONG next = refs_.fetch_sub(1, std::memory_order_acq_rel) - 1;
+    if (next == 0) {
+      delete this;
+    }
+    return next;
+  }
+
+  HRESULT STDMETHODCALLTYPE Invoke(HelloAsyncOp* op, AsyncStatus status) noexcept override {
+    if (op != nullptr && status == AsyncStatus::Completed) {
+      ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult result =
+          ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult_DeviceNotPresent;
+      const HRESULT hr = op->GetResults(&result);
+      result_hr_.store(hr, std::memory_order_relaxed);
+      result_.store(static_cast<int32_t>(result), std::memory_order_relaxed);
+      has_result_.store(true, std::memory_order_release);
+    }
+    if (event_ != nullptr) {
+      ::SetEvent(event_);
+    }
+    return S_OK;
+  }
+
+  bool Wait(HANDLE cancel_event, bool* cancelled) const {
+    if (cancelled != nullptr) {
+      *cancelled = false;
+    }
+    if (event_ == nullptr) {
+      return false;
+    }
+    if (cancel_event == nullptr) {
+      return ::WaitForSingleObject(event_, INFINITE) == WAIT_OBJECT_0;
+    }
+    HANDLE handles[2] = {event_, cancel_event};
+    const DWORD wait_res = ::WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    if (wait_res == WAIT_OBJECT_0) {
+      return true;
+    }
+    if (wait_res == WAIT_OBJECT_0 + 1 && cancelled != nullptr) {
+      *cancelled = true;
+    }
+    return false;
+  }
+
+  bool has_result() const { return has_result_.load(std::memory_order_acquire); }
+  HRESULT result_hr() const { return result_hr_.load(std::memory_order_relaxed); }
+  ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult result() const {
+    return static_cast<ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult>(
+        result_.load(std::memory_order_relaxed));
+  }
+
+ private:
+  std::atomic<ULONG> refs_{1};
+  HANDLE event_ = nullptr;
+  std::atomic<bool> has_result_{false};
+  std::atomic<HRESULT> result_hr_{E_FAIL};
+  std::atomic<int32_t> result_{
+      static_cast<int32_t>(
+          ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult_DeviceNotPresent)};
+};
+
+struct HelloComReleaseGuard {
+  IAsyncInfo* async_info = nullptr;
+  HelloAsyncOp* op = nullptr;
+  ~HelloComReleaseGuard() {
+    if (async_info != nullptr) {
+      async_info->Release();
+    }
+    if (op != nullptr) {
+      op->Release();
+    }
+  }
+};
+
+struct HelloStartState {
+  HANDLE started_event = nullptr;
+  HANDLE cancel_event = nullptr;
+  std::atomic<bool> started{false};
+  std::atomic<bool> has_early_status{false};
+  std::atomic<HelloVerifyStatus> early_status{HelloVerifyStatus::kFailed};
+  std::atomic<bool> attached_waiter{false};
+  std::atomic<HWND> effective_owner{nullptr};
+  std::mutex com_mutex;
+  std::shared_ptr<HelloComReleaseGuard> com_guard;
+
+  HelloStartState()
+      : started_event(::CreateEventW(nullptr, TRUE, FALSE, nullptr)),
+        cancel_event(::CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+  ~HelloStartState() {
+    if (started_event != nullptr) {
+      ::CloseHandle(started_event);
+    }
+    if (cancel_event != nullptr) {
+      ::CloseHandle(cancel_event);
+    }
+  }
+};
+
+struct HelloStartSignalGuard {
+  std::shared_ptr<HelloStartState> state;
+  explicit HelloStartSignalGuard(std::shared_ptr<HelloStartState> s) : state(std::move(s)) {}
+  HelloStartSignalGuard(const HelloStartSignalGuard&) = delete;
+  HelloStartSignalGuard& operator=(const HelloStartSignalGuard&) = delete;
+  HelloStartSignalGuard(HelloStartSignalGuard&& other) noexcept
+      : state(std::move(other.state)) {
+    other.state.reset();
+  }
+  HelloStartSignalGuard& operator=(HelloStartSignalGuard&&) = delete;
+  ~HelloStartSignalGuard() {
+    if (state && state->started_event != nullptr) {
+      ::SetEvent(state->started_event);
+    }
+  }
+};
+
+bool IsTaskbarShellWindow(HWND hwnd) {
+  if (hwnd == nullptr) {
+    return false;
+  }
+  wchar_t class_name[64]{};
+  if (::GetClassNameW(hwnd, class_name, static_cast<int>(std::size(class_name))) <= 0) {
+    return false;
+  }
+  return std::wcscmp(class_name, L"Shell_TrayWnd") == 0 ||
+         std::wcscmp(class_name, L"Shell_SecondaryTrayWnd") == 0 ||
+         std::wcscmp(class_name, L"NotifyIconOverflowWindow") == 0 ||
+         std::wcscmp(class_name, L"TopLevelWindowForOverflowXamlIsland") == 0;
+}
+
+void ForceWindowToForeground(HWND root) {
+  if (root == nullptr || !::IsWindow(root) || !::IsWindowVisible(root) || ::IsIconic(root)) {
+    return;
+  }
+  if (::GetForegroundWindow() == root) {
+    ::BringWindowToTop(root);
+    return;
+  }
+  if (!::SetForegroundWindow(root)) {
+    const HWND fg = ::GetForegroundWindow();
+    const DWORD cur_thread = ::GetCurrentThreadId();
+    const DWORD fg_thread =
+        fg != nullptr ? ::GetWindowThreadProcessId(fg, nullptr) : 0;
+    bool attached = false;
+    if (fg != nullptr && fg_thread != 0 && fg_thread != cur_thread &&
+        !::IsHungAppWindow(fg)) {
+      attached = ::AttachThreadInput(fg_thread, cur_thread, TRUE) != FALSE;
+    }
+    ::BringWindowToTop(root);
+    ::SetForegroundWindow(root);
+    ::SetActiveWindow(root);
+    if (attached) {
+      ::AttachThreadInput(fg_thread, cur_thread, FALSE);
+    }
+  }
+  if (::GetForegroundWindow() != root) {
+    ::SetWindowPos(
+        root, HWND_TOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    ::SetWindowPos(
+        root, HWND_NOTOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    ::SetForegroundWindow(root);
+  }
+}
+
+HWND PrepareHelloOwnerForForeground(HWND owner) {
+  HWND root = ResolveRootHelloOwner(owner);
+  if (root == nullptr) {
+    return nullptr;
+  }
+  const HWND fg = ::GetForegroundWindow();
+  if (!CanPresentHelloPrompt(root, fg, ::GetCurrentProcessId())) {
+    return nullptr;
+  }
+  if (fg != root) {
+    ForceWindowToForeground(root);
+  }
+  // Allow the out-of-process Windows Security broker (CredentialUIBroker.exe)
+  // to bring the Windows Hello prompt to the foreground.
+  ::AllowSetForegroundWindow(ASFW_ANY);
+  return root;
+}
+
+void LogHelloInteropFailure(HRESULT hr) {
+  wchar_t buf[160]{};
+  swprintf_s(
+      buf,
+      L"Keeva: RequestVerificationForWindowAsync failed (hr=0x%08X).\n",
+      static_cast<unsigned int>(hr));
+  ::OutputDebugStringW(buf);
+}
+
 class WinRtHelloVerifier final : public HelloVerifier {
  public:
+  WinRtHelloVerifier(UiThreadPostFn post_to_ui, OwnerHwndResolverFn resolve_owner)
+      : post_to_ui_(std::move(post_to_ui)), resolve_owner_(std::move(resolve_owner)) {}
+
   void CancelActive() override {
     std::vector<IAsyncInfo*> to_cancel;
     {
@@ -700,24 +930,108 @@ class WinRtHelloVerifier final : public HelloVerifier {
         generation->load(std::memory_order_acquire) != expected_generation) {
       return HelloVerifyStatus::kCancelled;
     }
-    RoInitScope ro;
-    if (!ro.ok()) {
-      return HelloVerifyStatus::kUnavailable;
-    }
-    HStringGuard hprompt;
-    HRESULT hr = ::WindowsCreateString(
-        prompt.data(), static_cast<UINT32>(prompt.size()), &hprompt.handle);
-    if (FAILED(hr) || hprompt.handle == nullptr) {
+
+    auto state = std::make_shared<HelloStartState>();
+    if (state->started_event == nullptr || state->cancel_event == nullptr) {
       return HelloVerifyStatus::kFailed;
     }
+    auto* waiter = new HelloResultWaiter();
+    ComPtr<HelloResultWaiter> waiter_guard;
+    waiter_guard.ptr = waiter;
 
-    if (generation != nullptr &&
-        generation->load(std::memory_order_acquire) != expected_generation) {
-      return HelloVerifyStatus::kCancelled;
+    {
+      std::lock_guard<std::mutex> lock(active_mutex_);
+      if (generation != nullptr &&
+          generation->load(std::memory_order_acquire) != expected_generation) {
+        return HelloVerifyStatus::kCancelled;
+      }
+      active_ops_.push_back(ActiveVerify{state->cancel_event, nullptr});
     }
-    ComPtr<__FIAsyncOperation_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult>
-        op;
-    if (owner != nullptr) {
+
+    auto unregister_active = [this, state]() {
+      std::shared_ptr<HelloComReleaseGuard> guard_to_release;
+      {
+        std::lock_guard<std::mutex> lock(state->com_mutex);
+        guard_to_release = std::move(state->com_guard);
+      }
+      IAsyncInfo* registered_info = nullptr;
+      {
+        std::lock_guard<std::mutex> lock(active_mutex_);
+        for (auto it = active_ops_.begin(); it != active_ops_.end(); ++it) {
+          if (it->cancel_event == state->cancel_event) {
+            registered_info = it->async_info;
+            active_ops_.erase(it);
+            break;
+          }
+        }
+      }
+      if (registered_info != nullptr || guard_to_release) {
+        auto release_fn = [registered_info, guard_to_release]() mutable {
+          if (registered_info != nullptr) {
+            registered_info->Release();
+          }
+          guard_to_release.reset();
+        };
+        if (!post_to_ui_ || !post_to_ui_(std::move(release_fn))) {
+          if (registered_info != nullptr) {
+            registered_info->Release();
+          }
+          guard_to_release.reset();
+        }
+      }
+    };
+
+    const std::wstring prompt_copy(prompt);
+  std::shared_ptr<HelloResultWaiter> waiter_owner;
+  waiter->AddRef();
+  waiter_owner.reset(waiter, [](HelloResultWaiter* ptr) {
+    if (ptr != nullptr) {
+      ptr->Release();
+    }
+  });
+  auto start_signal = std::make_shared<HelloStartSignalGuard>(state);
+  auto start_task = [this, state, waiter_owner, owner, prompt_copy, generation,
+                     expected_generation, start_signal]() {
+    HelloResultWaiter* waiter = waiter_owner.get();
+    auto set_early = [&state](HelloVerifyStatus status) {
+        state->early_status.store(status, std::memory_order_relaxed);
+        state->has_early_status.store(true, std::memory_order_release);
+      };
+      if (::WaitForSingleObject(state->cancel_event, 0) == WAIT_OBJECT_0 ||
+          (generation != nullptr &&
+           generation->load(std::memory_order_acquire) != expected_generation)) {
+        set_early(HelloVerifyStatus::kCancelled);
+        return;
+      }
+
+      RoInitScope ro;
+      if (!ro.ok()) {
+        set_early(HelloVerifyStatus::kUnavailable);
+        return;
+      }
+
+      HStringGuard hprompt;
+      HRESULT hr = ::WindowsCreateString(
+          prompt_copy.data(), static_cast<UINT32>(prompt_copy.size()), &hprompt.handle);
+      if (FAILED(hr) || hprompt.handle == nullptr) {
+        set_early(HelloVerifyStatus::kFailed);
+        return;
+      }
+
+      HWND effective_owner = owner;
+      if (resolve_owner_) {
+        if (HWND active_owner = resolve_owner_(); active_owner != nullptr) {
+          effective_owner = active_owner;
+        }
+      }
+      effective_owner = PrepareHelloOwnerForForeground(effective_owner);
+      if (effective_owner == nullptr) {
+        set_early(HelloVerifyStatus::kNotForeground);
+        return;
+      }
+      state->effective_owner.store(effective_owner, std::memory_order_release);
+
+      ComPtr<HelloAsyncOp> op;
       ComPtr<IUserConsentVerifierInterop> interop;
       HStringGuard class_name;
       const wchar_t* raw_name =
@@ -728,96 +1042,163 @@ class WinRtHelloVerifier final : public HelloVerifier {
         hr = ::RoGetActivationFactory(class_name.handle, IID_PPV_ARGS(&interop.ptr));
         if (SUCCEEDED(hr) && interop.ptr != nullptr) {
           hr = interop.ptr->RequestVerificationForWindowAsync(
-              owner, hprompt.handle, IID_PPV_ARGS(&op.ptr));
+              effective_owner, hprompt.handle, IID_PPV_ARGS(&op.ptr));
+          if (FAILED(hr) || op.ptr == nullptr) {
+            LogHelloInteropFailure(hr);
+          }
+        } else {
+          LogHelloInteropFailure(hr);
         }
       }
-    }
-    if (op.ptr == nullptr) {
-      ComPtr<ABI::Windows::Security::Credentials::UI::IUserConsentVerifierStatics> statics;
-      if (!ActivateVerifierStatics(&statics.ptr)) {
-        return HelloVerifyStatus::kUnavailable;
+      if (FAILED(hr) || op.ptr == nullptr) {
+        set_early(HelloVerifyStatus::kFailed);
+        return;
       }
-      hr = statics.ptr->RequestVerificationAsync(hprompt.handle, &op.ptr);
-    }
-    if (FAILED(hr) || op.ptr == nullptr) {
-      return HelloVerifyStatus::kFailed;
-    }
 
-    auto* waiter = new AsyncOperationWaiter<
-        __FIAsyncOperation_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult,
-        __FIAsyncOperationCompletedHandler_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult>();
-    ComPtr<__FIAsyncOperationCompletedHandler_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult>
-        waiter_guard;
-    waiter_guard.ptr = waiter;
+      ComPtr<IAsyncInfo> async_info;
+      op.ptr->QueryInterface(IID_PPV_ARGS(&async_info.ptr));
 
-    HANDLE cancel_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    ComPtr<IAsyncInfo> async_info;
-    op.ptr->QueryInterface(IID_PPV_ARGS(&async_info.ptr));
-    bool cancelled_before_wait = false;
-    {
-      std::lock_guard<std::mutex> lock(active_mutex_);
-      if (generation != nullptr &&
-          generation->load(std::memory_order_acquire) != expected_generation) {
-        cancelled_before_wait = true;
-      } else {
-        active_ops_.push_back(ActiveVerify{cancel_event, async_info.ptr});
+      auto guard = std::make_shared<HelloComReleaseGuard>();
+      guard->op = op.ptr;
+      op.ptr = nullptr;
+      guard->async_info = async_info.ptr;
+      async_info.ptr = nullptr;
+
+      bool cancelled_now = false;
+      {
+        std::lock_guard<std::mutex> lock(active_mutex_);
+        if (::WaitForSingleObject(state->cancel_event, 0) == WAIT_OBJECT_0 ||
+            (generation != nullptr &&
+             generation->load(std::memory_order_acquire) != expected_generation)) {
+          cancelled_now = true;
+        } else {
+          bool found = false;
+          for (auto& entry : active_ops_) {
+            if (entry.cancel_event == state->cancel_event) {
+              if (guard->async_info != nullptr) {
+                guard->async_info->AddRef();
+                entry.async_info = guard->async_info;
+              }
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            cancelled_now = true;
+          }
+        }
       }
-    }
-    if (cancelled_before_wait) {
-      if (async_info.ptr != nullptr) {
-        async_info.ptr->Cancel();
+      if (cancelled_now) {
+        if (guard->async_info != nullptr) {
+          guard->async_info->Cancel();
+        }
+        set_early(HelloVerifyStatus::kCancelled);
+        return;
       }
-      if (cancel_event != nullptr) {
-        ::CloseHandle(cancel_event);
+
+      {
+        std::lock_guard<std::mutex> lock(state->com_mutex);
+        state->com_guard = guard;
       }
-      return HelloVerifyStatus::kCancelled;
-    }
-    auto unregister_active = [this, cancel_event]() {
-      std::lock_guard<std::mutex> lock(active_mutex_);
-      active_ops_.erase(
-          std::remove_if(
-              active_ops_.begin(),
-              active_ops_.end(),
-              [cancel_event](const ActiveVerify& entry) {
-                return entry.cancel_event == cancel_event;
-              }),
-          active_ops_.end());
-      if (cancel_event != nullptr) {
-        ::CloseHandle(cancel_event);
+      hr = guard->op->put_Completed(waiter);
+      if (FAILED(hr)) {
+        if (guard->async_info != nullptr) {
+          guard->async_info->Cancel();
+        }
+        set_early(HelloVerifyStatus::kFailed);
+        return;
       }
+      state->attached_waiter.store(true, std::memory_order_release);
+      state->started.store(true, std::memory_order_release);
     };
 
-    hr = op.ptr->put_Completed(waiter);
+    if (post_to_ui_) {
+      if (!post_to_ui_(std::move(start_task))) {
+        start_signal.reset();
+        unregister_active();
+        return HelloVerifyStatus::kCancelled;
+      }
+      start_signal.reset();
+      HANDLE wait_handles[2] = {state->started_event, state->cancel_event};
+      const DWORD start_wait = ::WaitForMultipleObjects(2, wait_handles, FALSE, INFINITE);
+      if (start_wait == WAIT_OBJECT_0 + 1) {
+        unregister_active();
+        return HelloVerifyStatus::kCancelled;
+      }
+      if (start_wait != WAIT_OBJECT_0) {
+        unregister_active();
+        return HelloVerifyStatus::kFailed;
+      }
+    } else {
+      start_signal.reset();
+      start_task();
+    }
+
+    if (state->has_early_status.load(std::memory_order_acquire)) {
+      const HelloVerifyStatus early = state->early_status.load(std::memory_order_relaxed);
+      unregister_active();
+      return early;
+    }
+    if (!state->started.load(std::memory_order_acquire) ||
+        !state->attached_waiter.load(std::memory_order_acquire)) {
+      unregister_active();
+      return HelloVerifyStatus::kCancelled;
+    }
+
     bool cancelled = false;
-    const bool completed = SUCCEEDED(hr) && waiter->Wait(cancel_event, &cancelled);
+    const bool completed = waiter->Wait(state->cancel_event, &cancelled);
     unregister_active();
     if (cancelled) {
       return HelloVerifyStatus::kCancelled;
     }
-    if (!completed) {
+    if (!completed || !waiter->has_result() || FAILED(waiter->result_hr())) {
       return HelloVerifyStatus::kFailed;
     }
-    ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult result =
-        ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult_DeviceNotPresent;
-    hr = op.ptr->GetResults(&result);
-    if (FAILED(hr)) {
-      return HelloVerifyStatus::kFailed;
-    }
+    const auto result = waiter->result();
     using ABI::Windows::Security::Credentials::UI::UserConsentVerificationResult;
+    HelloVerifyStatus status = HelloVerifyStatus::kFailed;
     switch (result) {
       case UserConsentVerificationResult::UserConsentVerificationResult_Verified:
-        return HelloVerifyStatus::kVerified;
+        status = HelloVerifyStatus::kVerified;
+        break;
       case UserConsentVerificationResult::UserConsentVerificationResult_Canceled:
-        return HelloVerifyStatus::kCancelled;
+        status = HelloVerifyStatus::kCancelled;
+        break;
       case UserConsentVerificationResult::UserConsentVerificationResult_DeviceNotPresent:
       case UserConsentVerificationResult::UserConsentVerificationResult_NotConfiguredForUser:
       case UserConsentVerificationResult::UserConsentVerificationResult_DisabledByPolicy:
       case UserConsentVerificationResult::UserConsentVerificationResult_DeviceBusy:
-        return HelloVerifyStatus::kUnavailable;
+        status = HelloVerifyStatus::kUnavailable;
+        break;
       case UserConsentVerificationResult::UserConsentVerificationResult_RetriesExhausted:
       default:
-        return HelloVerifyStatus::kFailed;
+        status = HelloVerifyStatus::kFailed;
+        break;
     }
+
+    // Symmetrically re-assert foreground on the owner window after CredentialUIBroker
+    // closes (verified, cancelled, or failed) so Windows does not drop Keeva behind
+    // other windows, while skipping restore if the auth generation was invalidated.
+    const bool generation_current =
+        generation == nullptr ||
+        generation->load(std::memory_order_acquire) == expected_generation;
+    const HWND owner_to_restore = state->effective_owner.load(std::memory_order_acquire);
+    if (generation_current && ShouldRestoreHelloOwner(owner_to_restore, status)) {
+      auto restore = [owner_to_restore, generation, expected_generation, status]() {
+        const bool still_current =
+            generation == nullptr ||
+            generation->load(std::memory_order_acquire) == expected_generation;
+        if (still_current && ShouldRestoreHelloOwner(owner_to_restore, status)) {
+          ForceWindowToForeground(owner_to_restore);
+        }
+      };
+      if (post_to_ui_) {
+        post_to_ui_(std::move(restore));
+      } else {
+        restore();
+      }
+    }
+    return status;
   }
 
  private:
@@ -826,6 +1207,8 @@ class WinRtHelloVerifier final : public HelloVerifier {
     IAsyncInfo* async_info = nullptr;
   };
 
+  UiThreadPostFn post_to_ui_;
+  OwnerHwndResolverFn resolve_owner_;
   std::mutex active_mutex_;
   std::vector<ActiveVerify> active_ops_;
 
@@ -850,6 +1233,8 @@ FileResult<bool> MapHelloStatusToResult(HelloVerifyStatus status) {
       return FileResult<bool>::Ok(true);
     case HelloVerifyStatus::kCancelled:
       return FileResult<bool>::Err("cancelled");
+    case HelloVerifyStatus::kNotForeground:
+      return FileResult<bool>::Err("notForeground");
     case HelloVerifyStatus::kUnavailable:
       return FileResult<bool>::Err("unavailable");
     case HelloVerifyStatus::kFailed:
@@ -860,12 +1245,51 @@ FileResult<bool> MapHelloStatusToResult(HelloVerifyStatus status) {
 
 }  // namespace
 
+HWND ResolveRootHelloOwner(HWND owner) {
+  if (owner == nullptr || !::IsWindow(owner)) {
+    return nullptr;
+  }
+  HWND root = ::GetAncestor(owner, GA_ROOT);
+  return (root != nullptr && ::IsWindow(root)) ? root : owner;
+}
+
+bool IsForegroundWindowEligibleForHello(HWND root, HWND fg, DWORD current_pid) {
+  if (root == nullptr) {
+    return false;
+  }
+  if (fg == nullptr || fg == root || IsTaskbarShellWindow(fg)) {
+    return true;
+  }
+  DWORD fg_pid = 0;
+  ::GetWindowThreadProcessId(fg, &fg_pid);
+  return fg_pid == current_pid;
+}
+
+bool CanPresentHelloPrompt(HWND root, HWND fg, DWORD current_pid) {
+  if (root == nullptr || !::IsWindow(root) || !::IsWindowVisible(root) || ::IsIconic(root)) {
+    return false;
+  }
+  return IsForegroundWindowEligibleForHello(root, fg, current_pid);
+}
+
+bool ShouldRestoreHelloOwner(HWND root, HelloVerifyStatus status) {
+  if (status != HelloVerifyStatus::kVerified &&
+      status != HelloVerifyStatus::kCancelled &&
+      status != HelloVerifyStatus::kFailed) {
+    return false;
+  }
+  return root != nullptr && ::IsWindow(root) && ::IsWindowVisible(root) && !::IsIconic(root);
+}
+
 std::unique_ptr<KeyWrappingBackend> CreateTpmKeyWrapper() {
   return std::make_unique<TpmCngKeyWrapper>();
 }
 
-std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier() {
-  return std::make_unique<WinRtHelloVerifier>();
+std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
+    UiThreadPostFn post_to_ui,
+    OwnerHwndResolverFn resolve_owner) {
+  return std::make_unique<WinRtHelloVerifier>(
+      std::move(post_to_ui), std::move(resolve_owner));
 }
 
 WindowsSecureStore::WindowsSecureStore(
@@ -876,11 +1300,13 @@ WindowsSecureStore::WindowsSecureStore(
       wrapper_(std::move(wrapper)),
       hello_(std::move(hello)) {}
 
-std::shared_ptr<WindowsSecureStore> WindowsSecureStore::CreateDefault() {
+std::shared_ptr<WindowsSecureStore> WindowsSecureStore::CreateDefault(
+    UiThreadPostFn post_to_ui,
+    OwnerHwndResolverFn resolve_owner) {
   return std::make_shared<WindowsSecureStore>(
       DefaultRecordDirectory(),
       CreateTpmKeyWrapper(),
-      CreateWinRtHelloVerifier());
+      CreateWinRtHelloVerifier(std::move(post_to_ui), std::move(resolve_owner)));
 }
 
 std::wstring WindowsSecureStore::RecordPathForAccount(std::string_view account) const {

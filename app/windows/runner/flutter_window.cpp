@@ -112,7 +112,10 @@ bool FlutterWindow::OnCreate() {
       [](void* data) {
         const auto state = *static_cast<std::shared_ptr<FrameShowState>*>(data);
         if (state->alive && !state->owner->closing_approved()) {
-          state->owner->Show();
+          state->alive = false;
+          if (!state->owner->IsVisible()) {
+            state->owner->ActivateWindow("main");
+          }
         }
       },
       frame_callback_context_.get());
@@ -379,6 +382,8 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_ACTIVATEAPP && app_host_ != nullptr) {
     app_host_->ReportSystemEvent(wparam != FALSE ? KEEVA_SYS_EVENT_APP_ACTIVATED
                                                  : KEEVA_SYS_EVENT_APP_DEACTIVATED);
+  } else if (message == WM_SIZE && wparam == SIZE_MINIMIZED && app_host_ != nullptr) {
+    app_host_->ReportSystemEvent(KEEVA_SYS_EVENT_APP_DEACTIVATED);
   }
   LRESULT result = 0;
   if (controller_ != nullptr &&

@@ -1111,6 +1111,11 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   CHECK(!silent_get.ok() && silent_get.error->code == "unavailable");
   CHECK(hello_state.verify_calls == verify_before_list);
 
+  hello_state.next_status = HelloVerifyStatus::kNotForeground;
+  auto not_fg_get = store.Get(nullptr, "quick-1", "Unlock");
+  CHECK(!not_fg_get.ok() && not_fg_get.error->code == "notForeground");
+  CHECK(wrap_state.unwrap_calls == unwrap_before_list);
+
   hello_state.next_status = HelloVerifyStatus::kCancelled;
   auto cancelled_get = store.Get(nullptr, "quick-1", "Unlock");
   CHECK(!cancelled_get.ok() && cancelled_get.error->code == "cancelled");
@@ -1205,6 +1210,7 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   }
 }
 
+static_assert(KEEVA_OP_ERR_NOT_FOREGROUND == 14);
 static_assert(KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED == 0);
 static_assert(KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED == 1);
 static_assert(KEEVA_CLOSE_KIND_WINDOW == 0 && KEEVA_CLOSE_KIND_TERMINATION == 1);
@@ -1276,10 +1282,83 @@ void TestWindowBoundsHooksAndWorkAreaClamping() {
   }
 }
 
+void TestResolveRootHelloOwner() {
+  using keeva::win::ResolveRootHelloOwner;
+  CHECK(ResolveRootHelloOwner(nullptr) == nullptr);
+  const HWND invalid_hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x12345678));
+  CHECK(ResolveRootHelloOwner(invalid_hwnd) == nullptr);
+
+  HWND parent = ::CreateWindowExW(
+      0, L"STATIC", L"Keeva Hello Owner Parent", WS_OVERLAPPEDWINDOW,
+      0, 0, 200, 120, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+  CHECK(parent != nullptr);
+  if (parent != nullptr) {
+    CHECK(ResolveRootHelloOwner(parent) == parent);
+    HWND child = ::CreateWindowExW(
+        0, L"STATIC", L"Keeva Hello Owner Child", WS_CHILD,
+        0, 0, 100, 60, parent, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+    CHECK(child != nullptr);
+    if (child != nullptr) {
+      CHECK(ResolveRootHelloOwner(child) == parent);
+      ::DestroyWindow(child);
+    }
+    ::DestroyWindow(parent);
+  }
+}
+
+void TestHelloForegroundAndRestorePolicies() {
+  using keeva::win::CanPresentHelloPrompt;
+  using keeva::win::HelloVerifyStatus;
+  using keeva::win::ShouldRestoreHelloOwner;
+
+  const DWORD self_pid = ::GetCurrentProcessId();
+  CHECK(!CanPresentHelloPrompt(nullptr, nullptr, self_pid));
+  CHECK(!ShouldRestoreHelloOwner(nullptr, HelloVerifyStatus::kVerified));
+
+  HWND hidden_win = ::CreateWindowExW(
+      0, L"STATIC", L"Keeva Hello Hidden Test", WS_OVERLAPPEDWINDOW,
+      0, 0, 200, 120, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+  CHECK(hidden_win != nullptr);
+  if (hidden_win == nullptr) {
+    return;
+  }
+  CHECK(!CanPresentHelloPrompt(hidden_win, hidden_win, self_pid));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kVerified));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kCancelled));
+
+  ::ShowWindow(hidden_win, SW_SHOWNOACTIVATE);
+  CHECK(CanPresentHelloPrompt(hidden_win, nullptr, self_pid));
+  CHECK(CanPresentHelloPrompt(hidden_win, hidden_win, self_pid));
+
+  HWND sibling_same_proc = ::CreateWindowExW(
+      0, L"STATIC", L"Keeva Hello Sibling", WS_OVERLAPPEDWINDOW,
+      0, 0, 200, 120, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+  if (sibling_same_proc != nullptr) {
+    CHECK(CanPresentHelloPrompt(hidden_win, sibling_same_proc, self_pid));
+    CHECK(!CanPresentHelloPrompt(hidden_win, sibling_same_proc, self_pid + 1));
+    ::DestroyWindow(sibling_same_proc);
+  }
+
+  CHECK(ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kVerified));
+  CHECK(ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kCancelled));
+  CHECK(ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kFailed));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kUnavailable));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kNotForeground));
+
+  ::ShowWindow(hidden_win, SW_SHOWMINNOACTIVE);
+  CHECK(!CanPresentHelloPrompt(hidden_win, hidden_win, self_pid));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kVerified));
+  CHECK(!ShouldRestoreHelloOwner(hidden_win, HelloVerifyStatus::kCancelled));
+
+  ::DestroyWindow(hidden_win);
+}
+
 }  // namespace
 
 int main() {
   TempDir dir;
+  TestResolveRootHelloOwner();
+  TestHelloForegroundAndRestorePolicies();
   TestApplicationSupportDirectory();
   TestReferenceRoundtripAndInvalid();
   TestReadFileBoundsReadonlyAndDirectory(dir);

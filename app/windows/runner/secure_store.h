@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -19,6 +20,7 @@ namespace keeva::win {
 enum class HelloVerifyStatus {
   kVerified,
   kCancelled,
+  kNotForeground,
   kUnavailable,
   kFailed,
 };
@@ -50,8 +52,21 @@ class HelloVerifier {
   virtual void CancelActive() {}
 };
 
+using UiThreadPostFn = std::function<bool(std::function<void()>)>;
+using OwnerHwndResolverFn = std::function<HWND()>;
+
+// Resolves the root top-level HWND suitable for owning a Windows Hello prompt.
+HWND ResolveRootHelloOwner(HWND owner);
+
+// Pure policy predicates for presenting and restoring focus around Windows Hello.
+bool IsForegroundWindowEligibleForHello(HWND root, HWND fg, DWORD current_pid);
+bool CanPresentHelloPrompt(HWND root, HWND fg, DWORD current_pid);
+bool ShouldRestoreHelloOwner(HWND root, HelloVerifyStatus status);
+
 std::unique_ptr<KeyWrappingBackend> CreateTpmKeyWrapper();
-std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier();
+std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
+    UiThreadPostFn post_to_ui = nullptr,
+    OwnerHwndResolverFn resolve_owner = nullptr);
 
 class WindowsSecureStore {
  public:
@@ -60,7 +75,9 @@ class WindowsSecureStore {
       std::unique_ptr<KeyWrappingBackend> wrapper,
       std::unique_ptr<HelloVerifier> hello);
 
-  static std::shared_ptr<WindowsSecureStore> CreateDefault();
+  static std::shared_ptr<WindowsSecureStore> CreateDefault(
+      UiThreadPostFn post_to_ui = nullptr,
+      OwnerHwndResolverFn resolve_owner = nullptr);
 
   std::string BiometricCapability();
   uint64_t CurrentAuthGeneration() const;

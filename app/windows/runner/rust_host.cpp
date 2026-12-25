@@ -422,6 +422,7 @@ uint32_t MapErrorCodeToOpStatus(std::string_view code) {
   if (code == "outcomeUncertain") return KEEVA_OP_ERR_OUTCOME_UNCERTAIN;
   if (code == "unexpected") return KEEVA_OP_ERR_UNEXPECTED;
   if (code == "cancelled") return KEEVA_OP_ERR_CANCELLED;
+  if (code == "notForeground") return KEEVA_OP_ERR_NOT_FOREGROUND;
   if (code == "unavailable") return KEEVA_OP_ERR_UNAVAILABLE;
   if (code == "failed") return KEEVA_OP_ERR_FAILED;
   if (code == "empty") return KEEVA_OP_ERR_EMPTY;
@@ -823,7 +824,9 @@ AppHost::AppHost(std::wstring data_dir)
     : data_dir_(std::move(data_dir)),
       drops_(std::make_shared<DroppedFileHandles>()),
       grants_(std::make_shared<SaveGrantStore>()),
-      secure_store_(WindowsSecureStore::CreateDefault()) {}
+      secure_store_(WindowsSecureStore::CreateDefault(
+          [this](std::function<void()> task) { return PostToHostThread(std::move(task)); },
+          [this]() { return DialogOwnerHwnd(); })) {}
 
 AppHost::~AppHost() {
   Shutdown();
@@ -845,6 +848,14 @@ bool AppHost::CreateHostWindow() {
   host_hwnd_ = ::CreateWindowExW(
       0, kHostWindowClassName, L"Keeva Host", WS_OVERLAPPED,
       0, 0, 0, 0, nullptr, nullptr, ::GetModuleHandleW(nullptr), this);
+  if (host_hwnd_ != nullptr) {
+    // Allow second-instance deep-link callbacks from a lower-integrity browser
+    // process when Keeva itself was launched elevated.
+    ::ChangeWindowMessageFilterEx(host_hwnd_, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+    if (const UINT activate_msg = ActivateExistingInstanceMessage(); activate_msg != 0) {
+      ::ChangeWindowMessageFilterEx(host_hwnd_, activate_msg, MSGFLT_ALLOW, nullptr);
+    }
+  }
   return host_hwnd_ != nullptr;
 }
 
@@ -935,8 +946,14 @@ void AppHost::Shutdown() {
 
 void AppHost::SetMainWindow(FlutterWindow* main_window) {
   main_window_ = main_window;
-  main_hwnd_.store(main_window != nullptr ? main_window->GetHandle() : nullptr);
+  const HWND hwnd = main_window != nullptr ? main_window->GetHandle() : nullptr;
+  main_hwnd_.store(hwnd);
   window_manager_.SetMainWindow(main_window);
+  if (hwnd != nullptr) {
+    ReportSystemEvent(::GetForegroundWindow() == hwnd
+                          ? KEEVA_SYS_EVENT_APP_ACTIVATED
+                          : KEEVA_SYS_EVENT_APP_DEACTIVATED);
+  }
 }
 
 void AppHost::OnMainWindowDestroyed(FlutterWindow* main_window) {
@@ -1023,31 +1040,33 @@ void AppHost::SaveWindowBounds(const SavedWindowBounds& bounds) const {
                          bounds.maximized);
 }
 
-void AppHost::PostToHostThread(std::function<void()> task) {
+bool AppHost::PostToHostThread(std::function<void()> task) {
   if (!task) {
-    return;
+    return false;
   }
-  HWND hwnd = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(work_mutex_);
-    if (!alive_ || host_hwnd_ == nullptr) {
-      return;
-    }
-    hwnd = host_hwnd_;
-    work_queue_.push(std::move(task));
+  std::lock_guard<std::mutex> lock(work_mutex_);
+  if (!alive_ || host_hwnd_ == nullptr) {
+    return false;
   }
-  ::PostMessageW(hwnd, kWmHostWork, 0, 0);
+  work_queue_.push_back(std::move(task));
+  if (::PostMessageW(host_hwnd_, kWmHostWork, 0, 0) == FALSE) {
+    // Undo the push under the same lock so concurrent producers cannot be
+    // disturbed and callers never see a failed post execute later.
+    work_queue_.pop_back();
+    return false;
+  }
+  return true;
 }
 
 void AppHost::DrainHostWork() {
-  std::queue<std::function<void()>> local;
+  std::deque<std::function<void()>> local;
   {
     std::lock_guard<std::mutex> lock(work_mutex_);
     std::swap(local, work_queue_);
   }
   while (!local.empty()) {
     auto task = std::move(local.front());
-    local.pop();
+    local.pop_front();
     if (task) {
       task();
     }
@@ -1192,8 +1211,7 @@ HWND AppHost::DialogOwnerHwnd() const {
 }
 
 HWND AppHost::AuthOwnerHwnd() const {
-  const HWND main = main_hwnd_.load();
-  return main != nullptr ? main : host_hwnd_;
+  return main_hwnd_.load();
 }
 
 void AppHost::BeginModalDialog() {

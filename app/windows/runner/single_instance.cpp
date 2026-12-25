@@ -51,17 +51,20 @@ bool SingleInstanceGuard::NotifyExistingMainWindow(
       if (pid != 0) {
         ::AllowSetForegroundWindow(pid);
       }
+      bool callback_delivered = true;
       if (callback_uri.has_value() && !callback_uri->empty() &&
           callback_uri->size() <= kMaxWebAuthUrlBytes) {
         COPYDATASTRUCT cds{};
         cds.dwData = kCopyDataWebAuthCallbackMagic;
         cds.cbData = static_cast<DWORD>(callback_uri->size());
         cds.lpData = const_cast<char*>(callback_uri->data());
-        ::SendMessageTimeoutW(
-            hwnd, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds),
-            SMTO_ABORTIFHUNG, 5000, nullptr);
+        callback_delivered =
+            ::SendMessageTimeoutW(
+                hwnd, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds),
+                SMTO_ABORTIFHUNG, 5000, nullptr) != 0;
       }
-      return ::PostMessageW(hwnd, activate_msg, 0, 0) != FALSE;
+      const bool activated = ::PostMessageW(hwnd, activate_msg, 0, 0) != FALSE;
+      return callback_delivered && activated;
     }
     ::Sleep(50);
   }
