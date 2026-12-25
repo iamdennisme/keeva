@@ -216,6 +216,12 @@ final class SecureStore {
   ) async throws -> Data {
     let interactive = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     return try await withContext(expectedGeneration: expectedGeneration) { context in
+      if interactive, !isDPKUnavailable() {
+        guard await canPresentBiometrics() else {
+          throw Failure.notForeground
+        }
+        try ensureContextActive(context)
+      }
       let primaryResult: KeychainBackendResult<Data> = isDPKUnavailable()
         ? .missingEntitlement
         : backend.get(
