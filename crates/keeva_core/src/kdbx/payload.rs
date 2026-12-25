@@ -14,6 +14,7 @@ pub(crate) const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) const MAX_BINARY_BYTES: usize = MAX_PAYLOAD_BYTES;
 pub(crate) const MAX_BINARIES: usize = 1024;
 pub(crate) const MAX_XML_BYTES: usize = 24 * 1024 * 1024;
+const MAX_INNER_END_OF_HEADER_BYTES: usize = 256 * 1024;
 const MAX_DEPTH: usize = 256;
 const MAX_NODES: usize = 100_000;
 const MAX_EVENTS: usize = 400_000;
@@ -61,7 +62,10 @@ fn inner_parts(data: &[u8]) -> Result<(&[u8], usize, usize), CoreError> {
         cursor = &cursor[length..];
         match kind {
             0 => {
-                if !value.is_empty() || !seen_stream || !seen_key {
+                if value.len() > MAX_INNER_END_OF_HEADER_BYTES {
+                    return Err(CoreError::ResourceLimit);
+                }
+                if !seen_stream || !seen_key {
                     return Err(CoreError::InvalidDatabase);
                 }
                 return Ok((cursor, binary_bytes, binaries));
@@ -356,5 +360,63 @@ mod tests {
         field(&mut large, 3, &vec![0; MAX_BINARY_BYTES + 2]);
         large.extend_from_slice(&valid);
         assert_eq!(validate(&large), Err(CoreError::ResourceLimit));
+    }
+
+    #[test]
+    fn inner_end_of_header_accepts_any_bounded_marker_and_rejects_oversized_or_incomplete() {
+        let build = |include_stream: bool, include_key: bool, marker: &[u8]| {
+            let mut out = vec![];
+            if include_stream {
+                field(&mut out, 1, &3u32.to_le_bytes());
+            }
+            if include_key {
+                field(&mut out, 2, &[0; 64]);
+            }
+            field(&mut out, 0, marker);
+            out.extend_from_slice(b"<KeePassFile/>");
+            out
+        };
+
+        for marker in [
+            &[][..],
+            &[0x0d, 0x0a, 0x0d, 0x0a][..],
+            &[0x00, 0xd0, 0xad, 0x0a][..],
+            &[0xab; 64][..],
+        ] {
+            assert_eq!(validate(&build(true, true, marker)), Ok(()));
+        }
+
+        assert_eq!(
+            validate(&build(
+                true,
+                true,
+                &vec![0xab; MAX_INNER_END_OF_HEADER_BYTES]
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            validate(&build(
+                true,
+                true,
+                &vec![0xab; MAX_INNER_END_OF_HEADER_BYTES + 1]
+            )),
+            Err(CoreError::ResourceLimit)
+        );
+        assert_eq!(
+            validate(&build(false, true, &[0x0d, 0x0a, 0x0d, 0x0a])),
+            Err(CoreError::InvalidDatabase)
+        );
+        assert_eq!(
+            validate(&build(true, false, &[0x0d, 0x0a, 0x0d, 0x0a])),
+            Err(CoreError::InvalidDatabase)
+        );
+
+        let mut truncated = vec![];
+        field(&mut truncated, 1, &3u32.to_le_bytes());
+        field(&mut truncated, 2, &[0; 64]);
+        truncated.push(0);
+        truncated.extend_from_slice(&4u32.to_le_bytes());
+        truncated.extend_from_slice(&[0x0d, 0x0a]);
+        assert_eq!(validate(&truncated), Err(CoreError::InvalidDatabase));
     }
 }
