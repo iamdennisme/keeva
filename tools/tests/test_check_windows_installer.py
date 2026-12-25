@@ -1,4 +1,4 @@
-"""Isolated CLI tests for the Rust + WebView2 Windows single-file installer build contract."""
+"""Isolated CLI tests for the native Win32/Direct2D Rust Windows single-file installer build contract."""
 from pathlib import Path
 import struct
 import subprocess

@@ -396,18 +396,6 @@ jobs:
           flutter-version-file: .flutter-version
           cache: true
 
-      - name: Restore WebView2 SDK
-        run: |
-          $sdkDir = Join-Path $env:RUNNER_TEMP 'webview2-sdk'
-          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
-          nuget install Microsoft.Web.WebView2 -ExcludeVersion -OutputDirectory $sdkDir
-          if ($LASTEXITCODE -ne 0) { throw "nuget install Microsoft.Web.WebView2 failed ($LASTEXITCODE)" }
-          $resolved = Join-Path $sdkDir 'Microsoft.Web.WebView2'
-          if (-not (Test-Path (Join-Path $resolved 'build\native\include\WebView2.h'))) {
-            throw 'WebView2 SDK headers not found.'
-          }
-          Add-Content -Path $env:GITHUB_ENV -Value "WEBVIEW2_SDK_DIR=$resolved"
-
       - name: Configure compile-time environment
         run: |
           if ($env:KEEVA_DROPBOX_CLIENT_ID) {
@@ -428,8 +416,7 @@ jobs:
           cargo build --locked -p keeva_installer --target x86_64-pc-windows-msvc --release --target-dir target
           if ($LASTEXITCODE -ne 0) { throw "cargo build keeva_installer failed ($LASTEXITCODE)" }
           cmake -S installer/windows/shell -B target/installer-shell-x64 `
-            -DKEEVA_INSTALLER_LIB="$PWD/target/x86_64-pc-windows-msvc/release/keeva_installer.lib" `
-            -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
+            -DKEEVA_INSTALLER_LIB="$PWD/target/x86_64-pc-windows-msvc/release/keeva_installer.lib"
           if ($LASTEXITCODE -ne 0) { throw "cmake configure installer stub failed ($LASTEXITCODE)" }
           cmake --build target/installer-shell-x64 --config Release
           if ($LASTEXITCODE -ne 0) { throw "cmake build installer stub failed ($LASTEXITCODE)" }

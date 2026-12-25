@@ -58,7 +58,7 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 ### 远端传输与离线缓存
 
 - WebDAV 全程强制 HTTPS（覆盖局域网地址与重定向），校验强或无引号 `ETag` 与 `If-Match`，并在新建远端库前检查目标是否存在。
-- Dropbox 使用 PKCE OAuth（回调 `keeva://auth/dropbox`），校验 `update(rev)` 与 `strict_conflict`，支持自定义 App Key。
+- Dropbox 使用 PKCE OAuth（macOS/Android 回调 `keeva://auth/dropbox`，Windows/Linux 本地回环回调 `http://127.0.0.1:28741/auth/dropbox`），校验 `update(rev)` 与 `strict_conflict`，支持自定义 App Key。
 - 联网验证通过的远端库在本机保留加密只读缓存，断网时照常解锁、搜索、复制密码和查看验证码，同时禁止修改远端文件。
 
 ### 系统与浏览器隔离
@@ -80,7 +80,7 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 | 平台 | 最低基线 | 宿主与系统能力范围 |
 | --- | --- | --- |
 | macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、Data Protection 钥匙串、单帧屏幕扫码、托盘、单引擎设置页、Rust Native Messaging Helper、拖拽式 DMG |
-| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Rust + WebView2 单文件 `setup.exe` |
+| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Rust + Direct2D 单文件 `setup.exe` |
 | Linux | `x64` 或 `arm64` 桌面端 | GTK3 C++ runner、C-ABI 桥接、`libsecret-1` 钥匙串、XDG Desktop Portal 屏幕扫码、托盘、单引擎设置页、Unix Domain Socket IPC、Rust Native Messaging Helper、`.deb` 与 `.tar.gz` |
 | Android | 12 / API 31+（`arm64-v8a`，16 KB 页对齐） | Kotlin 宿主、JNI 桥接、SAF IO、Keystore 生物识别、相机与相册扫码、`AutofillService`、`CredentialProviderService`（Android 14 / API 34+） |
 | Chrome | 桌面版 Chrome | Rust/WASM Noise 配对、两阶段只读填充、同源接力、网页扫码、WebAuthn 通行密钥选择界面 |
@@ -105,7 +105,7 @@ make test     # Rust workspace + 假平台全流程，以及 Flutter 单测与�
 - Flutter（锁定在 [`.flutter-version`](../.flutter-version)，经 [fenv](https://github.com/gavinliu/fenv) 调用；可用 `FLUTTER=flutter DART=dart` 覆盖）。
 - Python 3（打包、宣传图合成、官网资源同步与安装包测试还需 `Pillow`）。
 - macOS 需要 Xcode。
-- Windows 需要 Visual Studio、CMake 与 `Microsoft.Web.WebView2` SDK（用于打包 `setup.exe`）。
+- Windows 需要 Visual Studio 与 CMake（用于构建与打包 `setup.exe`）。
 - Linux 需要 `clang`、`cmake`、`ninja-build`、`pkg-config`、`libgtk-3-dev`、`libsecret-1-dev`、`libayatana-appindicator3-dev`、`libgdk-pixbuf-2.0-dev`、`libpng-dev` 与 `liblzma-dev`。
 - Android 需要 Android SDK、NDK `28.2.13676358` 与 `aarch64-linux-android` Rust 目标。
 - Chrome 扩展需要 Node.js 与 `wasm32-unknown-unknown` Rust 目标。
@@ -152,7 +152,7 @@ make showcase && python3 -B tools/sync_website_assets.py
 源码不内置 Dropbox App Key。你可以在编译期注入，也可以在运行后进入**设置**的 **Dropbox** 页面填写自定义 App Key。
 
 1. 将 [`.env.example`](../.env.example) 复制为被 Git 忽略的 `.env`。
-2. 在 [Dropbox 开发者后台](https://www.dropbox.com/developers/apps) 创建 Scoped Access 应用，添加 Redirect URI `keeva://auth/dropbox`，并勾选 `account_info.read`、`files.metadata.read`、`files.content.read`、`files.content.write`。
+2. 在 [Dropbox 开发者后台](https://www.dropbox.com/developers/apps) 创建 Scoped Access 应用，添加 Redirect URIs `keeva://auth/dropbox`（macOS/Android）与 `http://127.0.0.1:28741/auth/dropbox`（Windows/Linux），并勾选 `account_info.read`、`files.metadata.read`、`files.content.read`、`files.content.write`。
 3. 将公开的 App key（不要填写 App secret）写入 `.env` 中的 `KEEVA_DROPBOX_CLIENT_ID`。
 
 Debug 构建与自动化测试不需要正式签名。如需构建签名版 macOS 或 Android 安装包，请将 [`.signing.env.example`](../.signing.env.example) 复制为 `.signing.env` 并设置权限 `600`：

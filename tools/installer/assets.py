@@ -166,7 +166,7 @@ def _inline_keeva_mark_svg(spec: InstallerSpec, prefix: str) -> str:
 
 
 def generate_windows_installer_ui(out_dir: Path, spec: InstallerSpec) -> dict[str, Path]:
-    """Generate the self-contained 380x276 WebView2 installer UI from tokens and spec copy."""
+    """Generate the self-contained 380x276 installer HTML UI asset from tokens and spec copy."""
     tokens = json.loads((spec.repo_root / 'design/tokens.json').read_text(encoding='utf-8'))
     light = tokens['colors']['light']
     dark = tokens['colors']['dark']
@@ -195,15 +195,16 @@ def generate_windows_installer_ui(out_dir: Path, spec: InstallerSpec) -> dict[st
   --text: {light['on-surface']};
   --muted: {light['on-surface-variant']};
   --outline: {light['outline']};
-  --primary-grad: linear-gradient(180deg, #1f63e0 0%, #1855c9 100%);
-  --primary-shadow: 0 2px 6px -1px rgba(20,28,43,0.18), 0 1px 2px rgba(20,28,43,0.08), inset 0 1px 0 rgba(255,255,255,0.18);
+  --primary-bg: {light['primary']};
+  --primary-shadow: 0 2px 6px -1px rgba(20,28,43,0.14), 0 1px 2px rgba(20,28,43,0.06);
   --on-primary: {light['on-primary']};
   --progress-fill: {light['primary']};
   --switch-on: {light['primary']};
+  --switch-thumb-on: {light['on-primary']};
   --teal-c: {light['teal-c']};
   --on-teal-c: {light['on-teal-c']};
-  --error-grad: linear-gradient(180deg, #c23548 0%, #a62537 100%);
-  --error-shadow: 0 2px 6px -1px rgba(20,28,43,0.18), inset 0 1px 0 rgba(255,255,255,0.16);
+  --error-bg: {light['error']};
+  --error-shadow: 0 2px 6px -1px rgba(20,28,43,0.14);
   --on-error: {light['on-error']};
   --wash: radial-gradient(ellipse 90% 55% at 50% -15%, rgba(25,93,221,0.035) 0%, rgba(245,246,248,0.35) 55%, rgba(255,255,255,0) 100%);
   --track-idle: rgba(22,24,29,0.14);
@@ -223,17 +224,18 @@ def generate_windows_installer_ui(out_dir: Path, spec: InstallerSpec) -> dict[st
     --text: {dark['on-surface']};
     --muted: {dark['on-surface-variant']};
     --outline: {dark['outline']};
-    --primary-grad: linear-gradient(180deg, #2b6be8 0%, #1f5ad1 100%);
-    --primary-shadow: 0 2px 8px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.16);
-    --on-primary: #ffffff;
-    --progress-fill: #4c8bf5;
-    --switch-on: #2b6be8;
+    --primary-bg: {dark['primary']};
+    --primary-shadow: 0 1px 3px rgba(0,0,0,0.28);
+    --on-primary: {dark['on-primary']};
+    --progress-fill: {dark['primary']};
+    --switch-on: {dark['primary']};
+    --switch-thumb-on: {dark['on-primary']};
     --teal-c: {dark['teal-c']};
     --on-teal-c: {dark['on-teal-c']};
-    --error-grad: linear-gradient(180deg, #c9384c 0%, #ad283b 100%);
-    --error-shadow: 0 2px 8px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.14);
-    --on-error: #ffffff;
-    --wash: radial-gradient(ellipse 90% 55% at 50% -15%, rgba(76,139,245,0.055) 0%, rgba(17,19,23,0.25) 55%, rgba(24,26,32,0) 100%);
+    --error-bg: {dark['error']};
+    --error-shadow: 0 1px 3px rgba(0,0,0,0.28);
+    --on-error: {dark['on-error']};
+    --wash: radial-gradient(ellipse 90% 55% at 50% -15%, rgba(116,163,232,0.06) 0%, rgba(31,34,41,0) 70%);
     --track-idle: rgba(240,242,247,0.16);
     --close-hover-bg: rgba(255,255,255,0.08);
     --close-hover-fg: {dark['on-surface']};
@@ -281,17 +283,17 @@ h1 {{ margin: 14px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; le
 }}
 .btn-primary {{
   border: 0; min-width: 156px; padding: 0 22px; font-weight: 500;
-  background: var(--primary-grad); color: var(--on-primary); box-shadow: var(--primary-shadow);
+  background: var(--primary-bg); color: var(--on-primary); box-shadow: var(--primary-shadow);
 }}
 .btn-primary:hover, .btn-danger:hover {{ filter: brightness(1.06); }}
 .btn-primary:active, .btn-danger:active, .btn-secondary:active {{ transform: scale(0.985); }}
 .btn-danger {{
   border: 0; min-width: 108px; padding: 0 22px; font-weight: 500;
-  background: var(--error-grad); color: var(--on-error); box-shadow: var(--error-shadow);
+  background: var(--error-bg); color: var(--on-error); box-shadow: var(--error-shadow);
 }}
 .btn-secondary {{
   border: 1px solid var(--outline); min-width: 96px; padding: 0 20px; font-weight: 400;
-  background: var(--container); color: var(--text);
+  background: var(--surface); color: var(--text);
 }}
 .btn-secondary:hover {{ background: var(--hover); }}
 .btn-wide {{ width: 156px; margin-top: 24px; }}
@@ -334,7 +336,7 @@ h1 {{ margin: 14px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; le
   width: 18px; height: 18px; border-radius: 9999px; background: #ffffff;
   box-shadow: 0 1px 3px rgba(0,0,0,0.22); transition: transform 160ms ease;
 }}
-.switch.on .switch-thumb {{ transform: translateX(16px); }}
+.switch.on .switch-thumb {{ transform: translateX(16px); background: var(--switch-thumb-on); }}
 .progress-box {{ margin-top: 26px; width: 100%; max-width: 276px; }}
 .track {{ height: 4px; width: 100%; border-radius: 9999px; background: var(--container-high); overflow: hidden; }}
 .fill {{ height: 100%; width: 0%; border-radius: 9999px; background: var(--progress-fill); transition: width 220ms ease; }}
@@ -355,7 +357,7 @@ h1 {{ margin: 14px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; le
     <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
   </button>
   <main class="body" id="bodyRoot">
-    <section id="panelInstall" class="panel">
+    <section id="panelInstall" class="panel hidden">
       <div class="mark">{mark_svgs[0]}</div>
       <h1>{escape(c['install_title'])}</h1>
       <p class="version" id="installVersion">{escape(version_label)}</p>
@@ -500,7 +502,9 @@ h1 {{ margin: 14px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; le
     }});
     document.getElementById('installVersion').textContent = 'v' + state.version;
     document.getElementById('upgradeVersion').textContent =
-      (state.previousVersion ? 'v' + state.previousVersion + ' \u2192 ' : '') + 'v' + state.version;
+      (state.previousVersion && state.previousVersion !== state.version
+        ? 'v' + state.previousVersion + ' \u2192 '
+        : '') + 'v' + state.version;
     const isAll = state.scope === 'allUsers';
     document.getElementById('scopeUserBtn').classList.toggle('active', !isAll);
     document.getElementById('scopeAllBtn').classList.toggle('active', isAll);

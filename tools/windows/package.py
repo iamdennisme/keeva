@@ -1,4 +1,4 @@
-"""Stage and pack the single-file Rust + WebView2 Windows installer (`setup.exe`)."""
+"""Stage and pack the single-file native Win32/Direct2D Rust Windows installer (`setup.exe`)."""
 import argparse
 import os
 from pathlib import Path

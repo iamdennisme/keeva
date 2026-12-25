@@ -1,4 +1,4 @@
-"""Validate staged and packed Windows single-file WebView2 installer contracts."""
+"""Validate staged and packed Windows single-file native installer contracts."""
 import argparse
 from pathlib import Path
 import re
@@ -78,7 +78,7 @@ def main(argv=None) -> int:
     except (OSError, ValueError, KeyError) as error:
         print(f'Windows installer validation failed: {error}', file=sys.stderr)
         return 1
-    print('Verified Windows WebView2 installer UI, payload, manifest and available release checksums.')
+    print('Verified Windows installer UI, payload, manifest and available release checksums.')
     return 0
 
 

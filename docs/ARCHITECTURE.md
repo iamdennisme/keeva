@@ -58,7 +58,7 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 ### Remote transport and offline cache
 
 - WebDAV requires HTTPS on every hop, including LAN addresses and redirects, checks strong or unquoted `ETag` values with `If-Match`, and checks target existence before creating a new vault.
-- Dropbox uses PKCE OAuth (`keeva://auth/dropbox`), checks conflicts with `update(rev)` and `strict_conflict`, and supports a custom App Key.
+- Dropbox uses PKCE OAuth (`keeva://auth/dropbox` on macOS/Android; loopback `http://127.0.0.1:28741/auth/dropbox` on Windows/Linux), checks conflicts with `update(rev)` and `strict_conflict`, and supports a custom App Key.
 - Verified remote vaults keep an encrypted local read-only cache for offline unlock, search, copy, and TOTP reads without touching the remote copy.
 
 ### OS and browser isolation
@@ -80,7 +80,7 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 | Platform | Target baseline | Host and OS scope |
 | --- | --- | --- |
 | macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Data Protection Keychain, single-frame screen QR scan, tray, single-engine Settings, Rust Native Messaging Helper, drag-to-Applications DMG |
-| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Rust + WebView2 single-file `setup.exe` |
+| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Rust + Direct2D single-file `setup.exe` |
 | Linux | `x64` or `arm64` desktop | GTK3 C++ runner, C-ABI bridge, `libsecret-1` keyring, XDG Desktop Portal screen QR scan, tray, single-engine Settings, Unix Domain Socket IPC, Rust Native Messaging Helper, `.deb` and `.tar.gz` |
 | Android | 12 / API 31+ (`arm64-v8a`, 16 KB pages) | Kotlin host, JNI bridge, SAF IO, Keystore biometrics, camera and gallery QR scan, `AutofillService`, `CredentialProviderService` (Android 14 / API 34+) |
 | Chrome | Desktop Chrome | Rust and WASM Noise pairing, two-phase read-only fill, same-origin relay, webpage QR scan, WebAuthn passkey chooser |
@@ -105,7 +105,7 @@ make test     # Rust workspace + fake-platform flows, Flutter widget and unit te
 - Flutter pinned in [`.flutter-version`](../.flutter-version) via [fenv](https://github.com/gavinliu/fenv). Override with `FLUTTER=flutter DART=dart` if needed.
 - Python 3 (plus `Pillow` for packaging, showcase generation, website asset sync, and installer tests).
 - macOS requires Xcode.
-- Windows requires Visual Studio, CMake, and the `Microsoft.Web.WebView2` SDK (for packaging `setup.exe`).
+- Windows requires Visual Studio and CMake (for building and packaging `setup.exe`).
 - Linux requires `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `libayatana-appindicator3-dev`, `libgdk-pixbuf-2.0-dev`, `libpng-dev`, and `liblzma-dev`.
 - Android requires the Android SDK, NDK `28.2.13676358`, and the `aarch64-linux-android` Rust target.
 - Chrome extension builds require Node.js and the `wasm32-unknown-unknown` Rust target.
@@ -152,7 +152,7 @@ On Windows 11 (`x64` or `arm64`), run C++/WinRT native tests with `make test-win
 The repository does not bundle a Dropbox App Key. You can inject one at build time or set a custom App Key in **Settings** under **Dropbox**.
 
 1. Copy [`.env.example`](../.env.example) to `.env` (gitignored).
-2. Create a Scoped Access app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with Redirect URI `keeva://auth/dropbox` and scopes `account_info.read`, `files.metadata.read`, `files.content.read`, and `files.content.write`.
+2. Create a Scoped Access app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with Redirect URIs `keeva://auth/dropbox` (macOS/Android) and `http://127.0.0.1:28741/auth/dropbox` (Windows/Linux), and scopes `account_info.read`, `files.metadata.read`, `files.content.read`, and `files.content.write`.
 3. Set `KEEVA_DROPBOX_CLIENT_ID` in `.env` to the public App key, not the App secret.
 
 Debug builds and automated tests do not need release signing. For signed macOS or Android release builds, copy [`.signing.env.example`](../.signing.env.example) to `.signing.env` and set mode `600`:
