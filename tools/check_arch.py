@@ -135,6 +135,7 @@ UI_CHANNEL_METHODS = frozenset({
     'setSecureInputActive',
     'setMenuItems',
     'setWindowPresentation',
+    'mainViewId',
     'openSettingsView',
     'closeSettingsView',
 })
@@ -753,6 +754,7 @@ def check_source(relative, raw):
         'crates/keeva_facade/Cargo.toml',
         'crates/keeva_platform/Cargo.toml',
         'crates/keeva_native_host/Cargo.toml',
+        'crates/keeva_installer/Cargo.toml',
     }:
         for match in re.finditer(r'^\s*\[\s*features\s*\]', _mask_toml_comments(raw), re.M):
             report(match.start(), '生产 crate 禁止新增 [features] 产品开关；合成 fixture 放测试代码，不扩展生产 feature 表面')
@@ -1394,6 +1396,7 @@ def code_targets(root=ROOT):
         'crates/keeva_facade/Cargo.toml',
         'crates/keeva_platform/Cargo.toml',
         'crates/keeva_native_host/Cargo.toml',
+        'crates/keeva_installer/Cargo.toml',
     ):
         candidate = root / manifest
         if candidate.is_file():

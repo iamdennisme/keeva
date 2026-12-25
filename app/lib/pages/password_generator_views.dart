@@ -331,7 +331,7 @@ class GeneratorRandomOptions extends StatelessWidget {
   Widget _exclusionsSection(KUi ui, KColors c) => DecoratedBox(
     decoration: BoxDecoration(
       color: ui.liquid
-          ? c.surface.withValues(alpha: KStateOpacity.settingsFill)
+          ? c.surface.withValues(alpha: ui.liquidTone.settingsCard)
           : c.surface,
       borderRadius: BorderRadius.circular(KRadius.row),
       border: Border.all(color: c.outline, width: KStroke.border),

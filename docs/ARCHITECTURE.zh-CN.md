@@ -79,8 +79,8 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 
 | 平台 | 最低基线 | 宿主与系统能力范围 |
 | --- | --- | --- |
-| macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、Data Protection 钥匙串、单帧屏幕扫码、托盘、单引擎设置页、Rust Native Messaging Helper、Distribution PKG |
-| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Inno Setup 6.6+ |
+| macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、Data Protection 钥匙串、单帧屏幕扫码、托盘、单引擎设置页、Rust Native Messaging Helper、拖拽式 DMG |
+| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Rust + WebView2 单文件 `setup.exe` |
 | Linux | `x64` 或 `arm64` 桌面端 | GTK3 C++ runner、C-ABI 桥接、`libsecret-1` 钥匙串、XDG Desktop Portal 屏幕扫码、托盘、单引擎设置页、Unix Domain Socket IPC、Rust Native Messaging Helper、`.deb` 与 `.tar.gz` |
 | Android | 12 / API 31+（`arm64-v8a`，16 KB 页对齐） | Kotlin 宿主、JNI 桥接、SAF IO、Keystore 生物识别、相机与相册扫码、`AutofillService`、`CredentialProviderService`（Android 14 / API 34+） |
 | Chrome | 桌面版 Chrome | Rust/WASM Noise 配对、两阶段只读填充、同源接力、网页扫码、WebAuthn 通行密钥选择界面 |
@@ -105,7 +105,7 @@ make test     # Rust workspace + 假平台全流程，以及 Flutter 单测与�
 - Flutter（锁定在 [`.flutter-version`](../.flutter-version)，经 [fenv](https://github.com/gavinliu/fenv) 调用；可用 `FLUTTER=flutter DART=dart` 覆盖）。
 - Python 3（打包、宣传图合成、官网资源同步与安装包测试还需 `Pillow`）。
 - macOS 需要 Xcode。
-- Windows 需要 Visual Studio、CMake 与 Inno Setup 6.6+。
+- Windows 需要 Visual Studio、CMake 与 `Microsoft.Web.WebView2` SDK（用于打包 `setup.exe`）。
 - Linux 需要 `clang`、`cmake`、`ninja-build`、`pkg-config`、`libgtk-3-dev`、`libsecret-1-dev`、`libayatana-appindicator3-dev`、`libgdk-pixbuf-2.0-dev`、`libpng-dev` 与 `liblzma-dev`。
 - Android 需要 Android SDK、NDK `28.2.13676358` 与 `aarch64-linux-android` Rust 目标。
 - Chrome 扩展需要 Node.js 与 `wasm32-unknown-unknown` Rust 目标。

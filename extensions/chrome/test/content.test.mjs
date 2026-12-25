@@ -13,7 +13,7 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     targets = [],
     getUrlCalls = [],
     timers = [];
-  let worker, host, options, stage, nextFrame, mutationCallback, observedOptions, scanCount = 0, loadListener;
+  let worker, host, options, stage, nextFrame, mutationCallback, observedOptions, observerDisconnected = false, scanCount = 0, loadListener, runtimeRemoved = false;
   class Element {
     constructor(tagName) {
       this.tagName = tagName.toUpperCase();
@@ -59,6 +59,13 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     addEventListener(type, listener) {
       this.listeners[type] = listener;
       if (this === doc && type === 'load') loadListener = listener;
+    }
+    removeEventListener(type, listener) {
+      if (this.listeners[type] === listener) delete this.listeners[type];
+      if (this === doc && type === 'load' && loadListener === listener) loadListener = undefined;
+    }
+    remove() {
+      this.isConnected = false;
     }
     emit(type, options = {}) {
       this.listeners[type]?.({ type, target: this, isTrusted: true, ...options });
@@ -130,6 +137,9 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
       observe(_target, opts) {
         observedOptions = opts;
       }
+      disconnect() {
+        observerDisconnected = true;
+      }
     },
     setTimeout: fn => { const entry = { callback: fn, cancelled: false }; timers.push(entry); return entry; },
     clearTimeout(entry) { if (entry) entry.cancelled = true; },
@@ -156,6 +166,9 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
         onMessage: {
           addListener: (cb) => {
             worker = cb;
+          },
+          removeListener: (cb) => {
+            if (worker === cb) runtimeRemoved = true;
           },
         },
         sendMessage: async (m) => {
@@ -232,6 +245,12 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     },
     get observedOptions() {
       return observedOptions;
+    },
+    get observerDisconnected() {
+      return observerDisconnected;
+    },
+    get runtimeRemoved() {
+      return runtimeRemoved;
     },
     mutate(records) {
       mutationCallback(records);
@@ -1253,4 +1272,116 @@ test('inline menu attaches D5 conditional passkey candidates and routes signPass
   const res = await page.options.signPasskey({ entryToken: 'pk-tok-1' });
   assert.deepEqual(res, { status: 'filled' });
   assert.deepEqual(signed, ['pk-tok-1']);
+});
+
+test('context invalidation tears down content script cleanly without throwing or sending close', async () => {
+  const page = documentPort();
+  await settle();
+  let destroyed = 0;
+  const origMount = page.ctx.KeevaUI.mount;
+  page.ctx.KeevaUI.mount = (box, callbacks) => {
+    const instance = origMount(box, callbacks);
+    return {
+      ...instance,
+      destroy() {
+        destroyed++;
+        instance.destroy();
+      },
+    };
+  };
+
+  // Open the inline menu so we verify close(false, false) destroys it without sending close IPC.
+  page.trigger.emit('click');
+  await settle();
+  assert.equal(destroyed, 0);
+  assert.equal(page.host.isConnected, true);
+
+  let sendCalls = 0;
+  page.ctx.chrome.runtime.id = undefined;
+  page.ctx.chrome.runtime.sendMessage = () => {
+    sendCalls++;
+    throw new Error('Extension context invalidated.');
+  };
+
+  page.mutate([{ type: 'attributes', target: page.password, attributeName: 'readonly' }]);
+  assert.doesNotThrow(() => {
+    // Drive the scheduled frame; classifyForms hits invalidated send() and disposes.
+  });
+  await page.refresh();
+  await settle();
+
+  assert.equal(sendCalls, 0, 'must not call chrome.runtime.sendMessage once runtime.id is undefined');
+  assert.equal(destroyed, 1, 'open menu must be destroyed on context invalidation');
+  assert.equal(page.host.isConnected, false, 'shadow host must be removed from DOM');
+  assert.equal(page.observerDisconnected, true, 'MutationObserver must be disconnected');
+  assert.equal(page.runtimeRemoved, true, 'runtime.onMessage listener must be removed');
+  assert.equal(page.doc.listeners.pointerdown, undefined);
+  assert.equal(page.doc.listeners.focusin, undefined);
+  assert.equal(page.doc.listeners.pointerover, undefined);
+  assert.equal(page.doc.listeners.load, undefined);
+  assert.equal(page.doc.listeners.visibilitychange, undefined);
+  assert.equal(page.win.listeners.scroll, undefined);
+  assert.equal(page.win.listeners.resize, undefined);
+  assert.equal(page.win.listeners.pagehide, undefined);
+
+  // Subsequent DOM mutations and events must perform 0 scans and 0 IPC calls.
+  page.resetScans();
+  page.mutate([{ type: 'attributes', target: page.user, attributeName: 'placeholder' }]);
+  page.doc.emit('focusin', { target: page.user });
+  page.doc.emit('pointerover', { target: page.user });
+  page.win.emit('scroll');
+  page.win.emit('resize');
+  page.emitLoad(new page.Element('img'));
+  await page.refresh();
+  await settle();
+  assert.equal(page.scanCount, 0);
+  assert.equal(sendCalls, 0);
+});
+
+test('transient async sendMessage rejection keeps content script alive and allows recovery', async () => {
+  const page = documentPort();
+  await settle();
+  let mode = 'reject';
+  let calls = 0;
+  page.ctx.chrome.runtime.sendMessage = async (m) => {
+    if (m.action !== 'classifyForms') return { appearance: {} };
+    calls++;
+    if (mode === 'reject') throw new Error('Could not establish connection. Receiving end does not exist.');
+    return await inspectFormsWithWasm(m);
+  };
+
+  page.mutate([{ type: 'attributes', target: page.password, attributeName: 'readonly' }]);
+  await page.refresh();
+  assert.equal(calls, 1);
+  assert.equal(page.observerDisconnected, false, 'transient rejection must not dispose content script');
+  assert.equal(page.runtimeRemoved, false);
+  assert.equal(page.host.isConnected, true);
+
+  mode = 'ok';
+  const described = await page.deliver({ op: 'describe' });
+  assert.equal(described.hasTotp, true);
+  assert.equal(calls, 2);
+});
+
+test('attest.js responds null without throwing on synchronous context invalidation', async () => {
+  const listeners = [];
+  const ctx = vm.createContext({
+    chrome: {
+      runtime: {
+        id: 'fixture',
+        onMessage: { addListener: (cb) => listeners.push(cb) },
+        sendMessage: () => {
+          throw new Error('Extension context invalidated.');
+        },
+      },
+    },
+  });
+  vm.runInContext(readFileSync(new URL('../attest.js', import.meta.url), 'utf8'), ctx);
+  const reply = await new Promise((resolve) => {
+    assert.doesNotThrow(() => {
+      const keptOpen = listeners[0]({ action: 'document', op: 'attest' }, { id: 'fixture' }, resolve);
+      assert.equal(keptOpen, true);
+    });
+  });
+  assert.equal(reply, null);
 });

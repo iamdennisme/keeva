@@ -149,6 +149,10 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     (NSApp.delegate as? AppDelegate)?.activateMainWindow() == true
   }
 
+  func mainViewId() -> Int? {
+    (window as? MainFlutterWindow)?.mainViewId
+  }
+
   func openSettingsView(argument: String?) -> Int? {
     (NSApp.delegate as? AppDelegate)?.openSettingsView(argument: argument)
   }

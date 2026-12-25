@@ -12,12 +12,11 @@
     isRelevantMutation,
     RELEVANT_ATTRS,
   } = KeevaContentDom;
-  if (!isHtmlDocument()) return;
+  if (!isHtmlDocument() || !chrome.runtime?.id) return;
   const qrDom = globalThis.KeevaQrDom;
-  const send = (message) => chrome.runtime.sendMessage(message).catch(() => ({ status: 'offline' }));
-  const formClassifier = createFormClassifier(send);
   let host = null, root = null, surface = null, trigger = null, panel = null, toast = null, qrBadge = null, qrLabel = null;
-  let anchor, selection, menu, scheduled, appearance, appearanceRequested = false, cancelledTarget, hoverField, toastTimer;
+  let anchor, selection, menu, scheduled, frameId, observer = null, disposed = false;
+  let appearance, appearanceRequested = false, cancelledTarget, hoverField, toastTimer;
   let placeSeq = 0, focusSeq = 0, pendingPositionOnly = true, pendingForceScan = false;
   let qrTarget = null, qrTargetSig = '', qrState = 'idle', qrContextKey = null, qrScanTimer, qrScanRunning = false;
   const savedQrSigs = new WeakMap();
@@ -26,7 +25,66 @@
   let hasInputs = hasDocumentInputs();
   let hasMedia = hasDocumentMedia();
 
+  function isContextInvalidated(error) {
+    return !chrome.runtime?.id || /extension context invalidated/i.test(String(error?.message ?? error ?? ''));
+  }
+
+  async function send(message) {
+    if (disposed || !chrome.runtime?.id) {
+      dispose();
+      return { status: 'offline' };
+    }
+    try {
+      return await chrome.runtime.sendMessage(message);
+    } catch (error) {
+      if (isContextInvalidated(error)) dispose();
+      return { status: 'offline' };
+    }
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    clearTimeout(toastTimer);
+    toastTimer = undefined;
+    clearTimeout(qrScanTimer);
+    qrScanTimer = undefined;
+    if (frameId !== undefined) {
+      globalThis.cancelAnimationFrame?.(frameId);
+      frameId = undefined;
+    }
+    scheduled = false;
+    observer?.disconnect?.();
+    observer = null;
+    document.removeEventListener?.('pointerdown', onPointerDown, true);
+    document.removeEventListener?.('focusin', move, true);
+    document.removeEventListener?.('pointerover', move, true);
+    document.removeEventListener?.('load', onDocumentLoad, true);
+    document.removeEventListener?.('visibilitychange', onVisibilityChange);
+    window.removeEventListener?.('scroll', onViewportChange, true);
+    window.removeEventListener?.('resize', onViewportChange);
+    window.removeEventListener?.('pagehide', onPageHide);
+    try { chrome.runtime?.onMessage?.removeListener?.(onRuntimeMessage); } catch {}
+    close(false, false);
+    formClassifier.invalidate();
+    anchor = null;
+    hoverField = null;
+    qrTarget = null;
+    qrTargetSig = '';
+    qrState = 'idle';
+    qrContextKey = null;
+    if (trigger) trigger.hidden = true;
+    if (panel) panel.hidden = true;
+    if (toast) toast.hidden = true;
+    if (qrBadge) qrBadge.hidden = true;
+    host?.remove?.();
+    host = root = surface = trigger = panel = toast = qrBadge = qrLabel = null;
+  }
+
+  const formClassifier = createFormClassifier(send);
+
   function ensureUi() {
+    if (disposed) return false;
     if (host) return true;
     const el = document.createElement('div');
     if (!el?.style || typeof el.attachShadow !== 'function') return false;
@@ -91,21 +149,28 @@
     if (!appearanceRequested && appearance === undefined) {
       appearanceRequested = true;
       void send({ action: 'appearance' }).then((view) => {
+        if (disposed) return;
         if (view?.webTotpErrors) globalThis.KeevaUIViews?.configure?.(view.webTotpErrors);
         if (view?.appearance) theme(view.appearance);
       });
     }
-    return true;
+    return !disposed;
   }
 
   function showToast(message) {
+    if (disposed) return;
     clearTimeout(toastTimer);
     if (!ensureUi()) return;
     if (!host.isConnected) document.documentElement?.append(host);
     toast.textContent = [message.title, message.text].filter(Boolean).join(' ');
     toast.dataset.tone = ['info', 'success', 'warning', 'error'].includes(message.tone) ? message.tone : 'info';
     toast.hidden = false;
-    toastTimer = setTimeout(() => { toast.hidden = true; toast.textContent = ''; }, 3600);
+    toastTimer = setTimeout(() => {
+      if (toast) {
+        toast.hidden = true;
+        toast.textContent = '';
+      }
+    }, 3600);
   }
 
   function fillInputs(pairs) {
@@ -151,9 +216,9 @@
   }
 
   async function fillWebTotp(code) {
-    if (isOpaqueOrigin() || typeof code !== 'string' || !/^\d{6,8}$/.test(code)) return { filled: false };
+    if (disposed || isOpaqueOrigin() || typeof code !== 'string' || !/^\d{6,8}$/.test(code)) return { filled: false };
     const snapshot = await classify();
-    if (isOpaqueOrigin()) return { filled: false };
+    if (disposed || isOpaqueOrigin()) return { filled: false };
     const fields = webTotpFields(snapshot.groups);
     const active = activeElementDeep();
     const target = fields.includes(active)
@@ -219,6 +284,7 @@
 
   function placeQrBadge() {
     if (
+      disposed ||
       !qrDom ||
       !qrTarget ||
       !qrTarget.isConnected ||
@@ -293,7 +359,7 @@
 
   async function runQrScan() {
     qrScanTimer = undefined;
-    if (!qrScanner || qrScanRunning || document.hidden || isOpaqueOrigin() || qrState !== 'idle') return;
+    if (disposed || !qrScanner || qrScanRunning || document.hidden || isOpaqueOrigin() || qrState !== 'idle') return;
     if (
       qrTarget &&
       qrTarget.isConnected &&
@@ -307,7 +373,7 @@
     qrScanRunning = true;
     try {
       const result = await qrScanner.scan(host, savedQrSigs);
-      if (qrState !== 'idle') return;
+      if (disposed || qrState !== 'idle') return;
       qrTarget = result.target;
       qrTargetSig = result.sig;
       placeQrBadge();
@@ -318,7 +384,7 @@
   }
 
   function scheduleQrScan(delay = 250) {
-    if (!qrScanner || isOpaqueOrigin() || document.hidden || qrState !== 'idle') return;
+    if (disposed || !qrScanner || isOpaqueOrigin() || document.hidden || qrState !== 'idle') return;
     clearTimeout(qrScanTimer);
     qrScanTimer = setTimeout(() => { void runQrScan(); }, delay);
   }
@@ -338,6 +404,7 @@
   }
 
   function positionTriggerAndPanel(rect) {
+    if (disposed) return;
     const visible =
       rect &&
       rect.bottom > 0 &&
@@ -380,8 +447,10 @@
   }
 
   async function applyPlacement(snapshot) {
+    if (disposed) return;
     const collection = collectionOf(snapshot);
     if (selection && !(await valid(selection.marker, selection.plan.fieldSet, snapshot))) close();
+    if (disposed) return;
     if (hoverField) {
       const hovered = hoverField;
       hoverField = null;
@@ -396,20 +465,24 @@
 
   async function place(snapshot) {
     scheduled = false;
+    if (disposed) return snapshot;
     const seq = ++placeSeq;
     const fallbackTarget = selection?.fallback ? selection.field : focusedInputCandidate();
     const resolved = snapshot ?? await classify(fallbackTarget);
-    if (seq !== placeSeq) return resolved;
+    if (disposed || seq !== placeSeq) return resolved;
     await applyPlacement(resolved);
     return resolved;
   }
 
   function schedule(positionOnly = false, forceScan = false) {
+    if (disposed) return;
     if (!positionOnly) pendingPositionOnly = false;
     if (forceScan) pendingForceScan = true;
     if (!scheduled) {
       scheduled = true;
-      requestAnimationFrame(() => {
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        if (disposed) return;
         const posOnly = pendingPositionOnly;
         const force = pendingForceScan;
         pendingPositionOnly = true;
@@ -446,10 +519,13 @@
   }
 
   async function begin(contextKey, { allowFallback = false } = {}) {
+    if (disposed) return null;
     close();
     const focused = allowFallback ? focusedInputCandidate() : null;
     const snapshot = await classify(focused);
+    if (disposed) return null;
     await applyPlacement(snapshot);
+    if (disposed) return null;
     const collection = collectionOf(snapshot);
     let targetField = anchor;
     let targetPlan = plan(collection, targetField);
@@ -481,7 +557,7 @@
 
   async function operate(op, params = {}, initialSnapshot) {
     const current = selection;
-    if (!current || !(await valid(current.marker, current.plan.fieldSet, initialSnapshot))) return { status: 'cancelled' };
+    if (disposed || !current || !(await valid(current.marker, current.plan.fieldSet, initialSnapshot))) return { status: 'cancelled' };
     const allowTotpCopy = op === 'release' && current.plan.fieldSet === 'totp' && current.intent === 'fill' && params.intent === 'copyTotp';
     if (op === 'release' && params.intent !== current.intent && !allowTotpCopy) return { status: 'cancelled' };
     if (op === 'query' || op === 'retry') current.intent = params.intent ?? 'fill';
@@ -499,10 +575,11 @@
       entryToken: params.entryToken,
       confirmationToken: params.confirmationToken,
     });
-    if (current !== selection) return { status: 'cancelled' };
+    if (disposed || current !== selection) return { status: 'cancelled' };
     if (view.status === 'confirmation' && view.intent === 'copyTotp') current.intent = 'copyTotp';
     if (view.status === 'filled') {
       const snapshot = await classify(null);
+      if (disposed) return { status: 'cancelled' };
       const group = collectionOf(snapshot).find((form) => Object.values(form).includes(current.field));
       const next = current.plan.fieldSet !== 'totp' && group?.totp && !group.totp.value ? group.totp : null;
       const inline = Boolean(menu);
@@ -520,7 +597,7 @@
       globalThis.KeevaPasskeyConditional?.isAvailable?.()
     ) {
       const refreshed = await globalThis.KeevaPasskeyConditional.refresh();
-      if (current !== selection) return { status: 'cancelled' };
+      if (disposed || current !== selection) return { status: 'cancelled' };
       if (Array.isArray(refreshed?.items) && refreshed.items.length > 0) {
         passkeyCandidates = refreshed.items;
       }
@@ -535,8 +612,9 @@
   }
 
   async function openMenu(pair = false, { allowFallback = false } = {}) {
+    if (disposed) return;
     const snapshot = await begin(undefined, { allowFallback });
-    if (!snapshot) return;
+    if (disposed || !snapshot) return;
     const current = selection;
     panel.hidden = false;
     if (trigger && !trigger.hidden) trigger.setAttribute('aria-expanded', 'true');
@@ -559,7 +637,7 @@
     placeQrBadge();
     menu.show({ status: 'connecting' });
     const view = await operate('query', { pair }, snapshot);
-    if (current === selection) menu?.show(view);
+    if (!disposed && current === selection) menu?.show(view);
   }
 
   async function apply(message) {
@@ -578,7 +656,7 @@
   }
 
   function move(event) {
-    if (!event.isTrusted || selection || event.target === host) return;
+    if (disposed || !event.isTrusted || selection || event.target === host) return;
     const field = event.composedPath?.()[0] ?? event.target;
     if (event.type === 'pointerover') {
       if (field instanceof HTMLInputElement && (field !== anchor || cancelledTarget)) {
@@ -593,7 +671,7 @@
       hasInputs = true;
       const seq = ++focusSeq;
       void classify(field).then((snapshot) => {
-        if (seq !== focusSeq || selection) return;
+        if (disposed || seq !== focusSeq || selection) return;
         const matched = Boolean(plan(collectionOf(snapshot), field));
         cancelledTarget = !matched;
         if (matched) {
@@ -633,10 +711,12 @@
   }
 
   async function describeDocument() {
-    if (isOpaqueOrigin()) return { supported: false, hasTotp: false, focused: false };
+    if (disposed || isOpaqueOrigin()) return { supported: false, hasTotp: false, focused: false };
     const focused = focusedInputCandidate();
     const snapshot = await classify(focused);
+    if (disposed) return { supported: false, hasTotp: false, focused: false };
     await applyPlacement(snapshot);
+    if (disposed) return { supported: false, hasTotp: false, focused: false };
     const fallback = fallbackFromSnapshot(snapshot, focused);
     const active = activeElementDeep();
     return {
@@ -647,6 +727,7 @@
   }
 
   function handleDocumentMessage(msg, respond) {
+    if (disposed) return;
     if (msg.op === 'fillWebTotp') {
       void fillWebTotp(msg.code).then(respond, () => respond({ filled: false }));
       return true;
@@ -679,7 +760,7 @@
   }
 
   async function onQrBadgeClick(event) {
-    if (!event.isTrusted || !qrDom || !qrTarget || isOpaqueOrigin()) return;
+    if (disposed || !event.isTrusted || !qrDom || !qrTarget || isOpaqueOrigin()) return;
     if (qrState === 'idle') {
       const target = qrTarget;
       const sig = qrDom.elementSignature(target);
@@ -693,54 +774,81 @@
       qrState = 'uploading';
       setQrBadgeLabel('正在保存…', { disabled: true, busy: true });
       const imageDataUrl = await qrDom.rasterizeToPng(target);
-      if (qrContextKey !== contextKey || qrState !== 'uploading') return;
+      if (disposed || qrContextKey !== contextKey || qrState !== 'uploading') return;
       if (!imageDataUrl) {
         resetQrState();
         showToast({ title: '无法读取此二维码图片', text: '请使用工具栏图标或快捷键识别', tone: 'warning' });
         return;
       }
       const view = await send({ action: 'webTotpElement', op: 'begin', contextKey, imageDataUrl });
-      if (qrContextKey !== contextKey) return;
+      if (disposed || qrContextKey !== contextKey) return;
       applyQrStatus(view);
     } else if (qrState === 'locked' && qrContextKey) {
       const contextKey = qrContextKey;
       qrState = 'uploading';
       setQrBadgeLabel('正在保存…', { disabled: true, busy: true });
       const view = await send({ action: 'webTotpElement', op: 'unlock', contextKey });
-      if (qrContextKey !== contextKey) return;
+      if (disposed || qrContextKey !== contextKey) return;
       applyQrStatus(view);
     }
   }
 
-  document.addEventListener('pointerdown', (event) => {
+  function onPointerDown(event) {
+    if (disposed) return;
     if (event.isTrusted && menu && event.target !== host) close();
-  }, true);
-  document.addEventListener('focusin', move, true);
-  document.addEventListener('pointerover', move, true);
-  document.addEventListener('load', (event) => {
+  }
+
+  function onDocumentLoad(event) {
+    if (disposed) return;
     if (qrDom && event.target?.tagName?.toUpperCase?.() === 'IMG') {
       hasMedia = true;
       scheduleQrScan(120);
     }
-  }, true);
-  window.addEventListener('scroll', () => {
+  }
+
+  function onViewportChange() {
+    if (disposed) return;
     if (hasInputs || anchor || selection || qrTarget) schedule(true);
     if (hasMedia || qrTarget) scheduleQrScan(350);
-  }, true);
-  window.addEventListener('resize', () => {
-    if (hasInputs || anchor || selection || qrTarget) schedule(true);
-    if (hasMedia || qrTarget) scheduleQrScan(350);
-  });
-  window.addEventListener('pagehide', () => {
+  }
+
+  function onPageHide() {
+    if (disposed) return;
     close();
     resetQrState();
-  });
-  document.addEventListener('visibilitychange', () => {
+  }
+
+  function onVisibilityChange() {
+    if (disposed) return;
     if (document.hidden) close();
     if (hasInputs || anchor || selection || qrTarget) schedule(true);
     if (!document.hidden && (hasMedia || qrTarget)) scheduleQrScan(250);
-  });
-  new MutationObserver((records) => {
+  }
+
+  function onRuntimeMessage(msg, sender, respond) {
+    if (disposed || !chrome.runtime?.id || sender.id !== chrome.runtime.id || sender.tab) return;
+    if (msg.action === 'toast') return showToast(msg);
+    if (msg.action === 'appearanceChanged') return theme(msg.appearance);
+    if (msg.action === 'pairingEnded') return menu?.pairingEnded(msg);
+    if (msg.action === 'webTotpStatus') return applyQrStatus(msg.view);
+    if (msg.action === 'invalidate') {
+      close();
+      if (!msg.preserveRequestId) resetQrState();
+      return;
+    }
+    if (msg.action === 'document') return handleDocumentMessage(msg, respond);
+  }
+
+  document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('focusin', move, true);
+  document.addEventListener('pointerover', move, true);
+  document.addEventListener('load', onDocumentLoad, true);
+  window.addEventListener('scroll', onViewportChange, true);
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  observer = new MutationObserver((records) => {
+    if (disposed) return;
     const formRelevant = records.some((record) =>
       isRelevantMutation(record, {
         host,
@@ -762,28 +870,25 @@
         scheduleQrScan(250);
       }
     }
-  }).observe(document.documentElement, {
+  });
+  observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: [...RELEVANT_ATTRS, 'src', 'srcset', 'width', 'height', 'viewBox'],
   });
-  chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-    if (sender.id !== chrome.runtime.id || sender.tab) return;
-    if (msg.action === 'toast') return showToast(msg);
-    if (msg.action === 'appearanceChanged') return theme(msg.appearance);
-    if (msg.action === 'pairingEnded') return menu?.pairingEnded(msg);
-    if (msg.action === 'webTotpStatus') return applyQrStatus(msg.view);
-    if (msg.action === 'invalidate') {
-      close();
-      if (!msg.preserveRequestId) resetQrState();
+  try {
+    chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  } catch (error) {
+    if (isContextInvalidated(error)) {
+      dispose();
       return;
     }
-    if (msg.action === 'document') return handleDocumentMessage(msg, respond);
-  });
-  if (hasInputs) {
+    throw error;
+  }
+  if (!disposed && hasInputs) {
     ensureUi();
     void place();
   }
-  if (hasMedia) scheduleQrScan(250);
+  if (!disposed && hasMedia) scheduleQrScan(250);
 })();

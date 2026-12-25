@@ -331,3 +331,27 @@ test('D5 conditional falls back silently when locked or empty', () => {
   assert.equal(responses.at(-1).action, 'fallback');
   assert.equal(ctx.KeevaPasskeyConditional.isAvailable(), false);
 });
+
+test('synchronous port.postMessage throw on candidate, unlock, or inline save click cleans chooser and rejects', () => {
+  for (const [status, label] of [
+    [{ status: 'passkeyCandidates', rpId: 'example.com', origin: 'https://example.com', items: [{ entryToken: 'tok', username: 'alice' }] }, 'alice'],
+    [{ status: 'locked' }, '打开 Keeva'],
+    [{ status: 'passkeyCreateReady', rpId: 'example.com', origin: 'https://example.com', username: 'alice' }, '保存'],
+  ]) {
+    const f = fixture();
+    f.begin();
+    f.status(status);
+    f.ports[0].postMessage = () => { throw new Error('Extension context invalidated.'); };
+    const actionBtn = buttons(f).find(node => node.textContent === label);
+    assert.ok(actionBtn, `missing button ${label}`);
+    assert.doesNotThrow(() => actionBtn.click(true));
+    assert.equal(f.document.documentElement.children.length, 0);
+    assert.deepEqual({ ...f.responses.at(-1) }, {
+      channel: f.channel,
+      id: 'page-id',
+      action: 'reject',
+      code: 'cancelled',
+      exception: 'NotAllowedError',
+    });
+  }
+});

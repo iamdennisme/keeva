@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "rust_host.cpp"
   "screen_capture.cpp"
   "secure_store.cpp"
+  "settings_view_window.cpp"
   "single_instance.cpp"
   "tray_icon.cpp"
   "utils.cpp"

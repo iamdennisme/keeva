@@ -171,6 +171,22 @@ void PlatformChannel::Shutdown() {
   }
 }
 
+bool PlatformChannel::PostCallback(std::function<void()> task) {
+  if (!task || !callback_state_) {
+    return false;
+  }
+  HWND hwnd = nullptr;
+  {
+    std::lock_guard<std::mutex> guard(callback_state_->mutex);
+    if (!callback_state_->alive || callback_state_->hwnd == nullptr) {
+      return false;
+    }
+    hwnd = callback_state_->hwnd;
+    callback_state_->queue.push(std::move(task));
+  }
+  return ::PostMessageW(hwnd, kWmChannelCallback, 0, 0) != FALSE;
+}
+
 void PlatformChannel::DrainPostedCallbacks() {
   std::queue<std::function<void()>> local;
   {
@@ -198,30 +214,40 @@ bool PlatformChannel::EmitEventMap(flutter::EncodableMap payload) {
   return true;
 }
 
-bool PlatformChannel::MatchesThisWindow(const flutter::EncodableMap* args) const {
+std::optional<std::string> PlatformChannel::ResolveTargetWindowId(
+    const flutter::EncodableMap* args) const {
   const auto* raw = FindArg(args, "windowId");
   if (raw == nullptr || raw->IsNull()) {
-    return true;
+    return window_id_;
   }
   const auto* target = std::get_if<std::string>(raw);
-  return target != nullptr && *target == window_id_;
+  if (target == nullptr || target->empty()) {
+    return std::nullopt;
+  }
+  return *target;
 }
 
-void PlatformChannel::EmitWindowInsetsIfChanged() {
+void PlatformChannel::EmitWindowInsetsIfChanged(const std::string& window_id) {
   if (host_ == nullptr) {
     return;
   }
-  const WindowChromeInsets current = host_->GetWindowChromeInsets();
-  if (last_insets_.has_value() && *last_insets_ == current) {
+  const WindowChromeInsets current = host_->GetWindowChromeInsets(window_id);
+  if (window_id == window_id_ && last_insets_.has_value() && *last_insets_ == current) {
     return;
   }
   if (EmitEventMap({
           {flutter::EncodableValue("event"), flutter::EncodableValue("windowInsetsChanged")},
-          {flutter::EncodableValue("windowId"), flutter::EncodableValue(window_id_)},
+          {flutter::EncodableValue("windowId"), flutter::EncodableValue(window_id)},
           {flutter::EncodableValue("insets"), flutter::EncodableValue(EncodeWindowInsets(current))},
       })) {
-    last_insets_ = current;
+    if (window_id == window_id_) {
+      last_insets_ = current;
+    }
   }
+}
+
+bool PlatformChannel::EmitSettingsViewEvent(flutter::EncodableMap payload) {
+  return EmitEventMap(std::move(payload));
 }
 
 bool PlatformChannel::EmitFileDrop(const std::string& handle) {
@@ -379,65 +405,65 @@ void PlatformChannel::DispatchMethod(
     const flutter::EncodableValue* arguments,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const auto* args = AsArgMap(arguments);
-  if (args != nullptr) {
-    const auto* raw_id = FindArg(args, "windowId");
-    if (raw_id != nullptr && !raw_id->IsNull()) {
-      const auto* id_str = std::get_if<std::string>(raw_id);
-      if (id_str == nullptr || id_str->empty()) {
-        result->Error("invalidArgument");
-        return;
-      }
-    }
+  const auto target_id_opt = ResolveTargetWindowId(args);
+  if (!target_id_opt.has_value()) {
+    result->Error("invalidArgument");
+    return;
   }
+  const std::string& target_window_id = *target_id_opt;
+  const bool known_target = (target_window_id == window_id_ || target_window_id == "settings");
 
   if (method == "closeWindow") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
     if (host_ != nullptr) {
-      host_->RequestClose();
+      host_->RequestClose(target_window_id);
     }
     result->Success();
   } else if (method == "activateWindow") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
     if (host_ != nullptr) {
-      host_->ActivateWindow();
+      host_->ActivateWindow(target_window_id);
       result->Success();
     } else {
       result->Error("notFound");
     }
   } else if (method == "windowInsets") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
-    const auto current = host_ != nullptr ? host_->GetWindowChromeInsets() : WindowChromeInsets{};
-    last_insets_ = current;
+    const auto current =
+        host_ != nullptr ? host_->GetWindowChromeInsets(target_window_id) : WindowChromeInsets{};
+    if (target_window_id == window_id_) {
+      last_insets_ = current;
+    }
     result->Success(flutter::EncodableValue(EncodeWindowInsets(current)));
   } else if (method == "startWindowDrag") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
     if (host_ != nullptr) {
-      host_->StartWindowDrag();
+      host_->StartWindowDrag(target_window_id);
     }
     result->Success();
   } else if (method == "performTitlebarDoubleClick") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
     if (host_ != nullptr) {
-      host_->PerformTitlebarDoubleClick();
+      host_->PerformTitlebarDoubleClick(target_window_id);
     }
     result->Success();
   } else if (method == "performWindowControl") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
@@ -446,7 +472,7 @@ void PlatformChannel::DispatchMethod(
       result->Error("invalidArgument");
       return;
     }
-    if (host_ == nullptr || !host_->PerformWindowControl(*action)) {
+    if (host_ == nullptr || !host_->PerformWindowControl(target_window_id, *action)) {
       result->Error("invalidArgument");
       return;
     }
@@ -456,7 +482,7 @@ void PlatformChannel::DispatchMethod(
   } else if (method == "setMenuItems") {
     result->Error("unsupported");
   } else if (method == "setWindowPresentation") {
-    if (!MatchesThisWindow(args)) {
+    if (!known_target) {
       result->Error("notFound");
       return;
     }
@@ -471,9 +497,57 @@ void PlatformChannel::DispatchMethod(
       argb = static_cast<uint32_t>(*raw_argb);
     }
     if (host_ != nullptr) {
-      host_->ApplyWindowPresentation(title_w, min_w, min_h, argb);
+      host_->ApplyWindowPresentation(target_window_id, title_w, min_w, min_h, argb);
     }
     result->Success();
+  } else if (method == "mainViewId") {
+    const auto view_id = host_ != nullptr ? host_->MainViewId() : std::nullopt;
+    if (view_id.has_value()) {
+      result->Success(flutter::EncodableValue(*view_id));
+    } else {
+      result->Success();
+    }
+  } else if (method == "openSettingsView") {
+    const auto argument = GetStringArg(args, "argument");
+    std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result(
+        std::move(result));
+    auto state = callback_state_;
+    const bool posted = PostCallback([this, state, argument, shared_result]() {
+      {
+        std::lock_guard<std::mutex> guard(state->mutex);
+        if (!state->alive) {
+          return;
+        }
+      }
+      const auto view_id = host_ != nullptr ? host_->OpenSettingsView(argument) : std::nullopt;
+      if (view_id.has_value()) {
+        shared_result->Success(flutter::EncodableValue(*view_id));
+      } else {
+        shared_result->Success();
+      }
+    });
+    if (!posted) {
+      shared_result->Success();
+    }
+  } else if (method == "closeSettingsView") {
+    std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result(
+        std::move(result));
+    auto state = callback_state_;
+    const bool posted = PostCallback([this, state, shared_result]() {
+      {
+        std::lock_guard<std::mutex> guard(state->mutex);
+        if (!state->alive) {
+          return;
+        }
+      }
+      if (host_ != nullptr) {
+        host_->CloseSettingsView();
+      }
+      shared_result->Success();
+    });
+    if (!posted) {
+      shared_result->Success();
+    }
   } else {
     result->NotImplemented();
   }

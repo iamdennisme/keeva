@@ -82,6 +82,7 @@ bool FlutterWindow::OnCreate() {
     controller_.reset();
     return false;
   }
+  main_view_id_ = static_cast<int64_t>(FlutterDesktopViewControllerGetViewId(controller_.get()));
   EnginePluginRegistry registry(engine_);
   RegisterPlugins(&registry);
   const auto registrar_ref = registry.GetRegistrarForPlugin("KeevaUi");
@@ -122,6 +123,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   frame_show_state_->alive = false;
+  CloseSettingsView();
   const HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
     ::KillTimer(hwnd, keeva::win::kWindowDrainTimerId);
@@ -133,6 +135,7 @@ void FlutterWindow::OnDestroy() {
     app_host_->OnMainWindowDestroyed(this);
   }
   platform_channel_.reset();
+  main_view_id_.reset();
   engine_ = nullptr;
   controller_.reset();
   frame_callback_context_.reset();
@@ -148,29 +151,64 @@ HWND FlutterWindow::GetWindowHandle() const {
   return GetHandle();
 }
 
-void FlutterWindow::ActivateWindow() {
-  Win32Window::ActivateWindow();
+Win32Window* FlutterWindow::TargetWindow(std::string_view window_id) const {
+  if (window_id == "settings") {
+    return settings_window_.get();
+  }
+  return const_cast<FlutterWindow*>(this);
 }
 
-void FlutterWindow::StartWindowDrag() {
-  Win32Window::StartWindowDrag();
+HWND FlutterWindow::ActiveDialogOwnerHandle() const {
+  if (settings_window_ && settings_window_->IsVisible()) {
+    const HWND settings_hwnd = settings_window_->GetHandle();
+    if (settings_hwnd != nullptr && ::GetForegroundWindow() == settings_hwnd) {
+      return settings_hwnd;
+    }
+  }
+  if (IsVisible()) {
+    return GetHandle();
+  }
+  if (settings_window_ && settings_window_->IsVisible()) {
+    return settings_window_->GetHandle();
+  }
+  return nullptr;
 }
 
-void FlutterWindow::PerformTitlebarDoubleClick() {
-  Win32Window::PerformTitlebarDoubleClick();
+void FlutterWindow::ActivateWindow(std::string_view window_id) {
+  if (Win32Window* target = TargetWindow(window_id)) {
+    target->ActivateWindow();
+  }
 }
 
-bool FlutterWindow::PerformWindowControl(std::string_view action) {
-  return Win32Window::PerformWindowControl(action);
+void FlutterWindow::StartWindowDrag(std::string_view window_id) {
+  if (Win32Window* target = TargetWindow(window_id)) {
+    target->StartWindowDrag();
+  }
 }
 
-WindowChromeInsets FlutterWindow::GetWindowChromeInsets() const {
-  return Win32Window::ComputeChromeInsets();
+void FlutterWindow::PerformTitlebarDoubleClick(std::string_view window_id) {
+  if (Win32Window* target = TargetWindow(window_id)) {
+    target->PerformTitlebarDoubleClick();
+  }
+}
+
+bool FlutterWindow::PerformWindowControl(std::string_view window_id, std::string_view action) {
+  if (Win32Window* target = TargetWindow(window_id)) {
+    return target->PerformWindowControl(action);
+  }
+  return false;
+}
+
+WindowChromeInsets FlutterWindow::GetWindowChromeInsets(std::string_view window_id) const {
+  if (Win32Window* target = TargetWindow(window_id)) {
+    return target->ComputeChromeInsets();
+  }
+  return WindowChromeInsets{};
 }
 
 void FlutterWindow::OnChromeInsetsChanged() {
   if (platform_channel_) {
-    platform_channel_->EmitWindowInsetsIfChanged();
+    platform_channel_->EmitWindowInsetsIfChanged("main");
   }
 }
 
@@ -181,17 +219,109 @@ void FlutterWindow::OnDpiChanged() {
 }
 
 void FlutterWindow::ApplyWindowPresentation(
+    std::string_view window_id,
     const std::optional<std::wstring>& title,
     std::optional<double> min_width,
     std::optional<double> min_height,
     std::optional<uint32_t> background_argb) {
-  ApplyPresentation(title, min_width, min_height, background_argb);
+  if (Win32Window* target = TargetWindow(window_id)) {
+    target->ApplyPresentation(title, min_width, min_height, background_argb);
+  }
 }
 
-void FlutterWindow::RequestClose() {
+void FlutterWindow::RequestClose(std::string_view window_id) {
+  if (window_id == "settings") {
+    if (platform_channel_) {
+      platform_channel_->EmitSettingsViewEvent({
+          {flutter::EncodableValue("event"),
+           flutter::EncodableValue("settingsViewCloseRequested")},
+      });
+    }
+    return;
+  }
   if (app_host_ != nullptr) {
     app_host_->BeginCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
   }
+}
+
+std::optional<int64_t> FlutterWindow::MainViewId() const {
+  return main_view_id_;
+}
+
+std::optional<int64_t> FlutterWindow::OpenSettingsView(
+    const std::optional<std::string>& argument) {
+  if (engine_ == nullptr || closing_approved()) {
+    return std::nullopt;
+  }
+  if (settings_window_) {
+    if (const auto id = settings_window_->view_id(); id.has_value()) {
+      settings_window_->ActivateWindow();
+      if (argument.has_value() && platform_channel_) {
+        platform_channel_->EmitSettingsViewEvent({
+            {flutter::EncodableValue("event"), flutter::EncodableValue("settingsViewArgument")},
+            {flutter::EncodableValue("argument"), flutter::EncodableValue(*argument)},
+        });
+      }
+      return id;
+    }
+    CloseSettingsView();
+  }
+
+  auto window = std::make_unique<SettingsViewWindow>(
+      engine_,
+      [this]() { RequestClose("settings"); },
+      [this]() {
+        if (platform_channel_) {
+          platform_channel_->EmitWindowInsetsIfChanged("settings");
+        }
+      });
+  HMONITOR preferred = GetHandle() != nullptr
+                           ? ::MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST)
+                           : nullptr;
+  Win32Window::Point origin(120, 120);
+  Win32Window::Size size(780, 580);
+  if (!window->Create(L"设置", origin, size, preferred)) {
+    return std::nullopt;
+  }
+  const auto view_id = window->view_id();
+  if (!view_id.has_value()) {
+    window->DetachAndClose();
+    return std::nullopt;
+  }
+  window->SetQuitOnClose(false);
+  window->ApplyPresentation(L"设置", 640.0, 460.0, std::nullopt);
+  settings_window_ = std::move(window);
+  settings_window_->Show();
+  settings_window_->ActivateWindow();
+  settings_window_->ForceRedraw();
+
+  if (platform_channel_) {
+    flutter::EncodableMap payload{
+        {flutter::EncodableValue("event"), flutter::EncodableValue("settingsViewOpened")},
+        {flutter::EncodableValue("viewId"), flutter::EncodableValue(*view_id)},
+    };
+    if (argument.has_value()) {
+      payload.emplace(flutter::EncodableValue("argument"), flutter::EncodableValue(*argument));
+    }
+    platform_channel_->EmitSettingsViewEvent(std::move(payload));
+    platform_channel_->EmitWindowInsetsIfChanged("settings");
+  }
+  return view_id;
+}
+
+bool FlutterWindow::CloseSettingsView() {
+  if (!settings_window_) {
+    return true;
+  }
+  auto existing = std::move(settings_window_);
+  existing->DetachAndClose();
+  existing.reset();
+  if (platform_channel_) {
+    platform_channel_->EmitSettingsViewEvent({
+        {flutter::EncodableValue("event"), flutter::EncodableValue("settingsViewClosed")},
+    });
+  }
+  return true;
 }
 
 std::optional<SavedWindowBounds> FlutterWindow::LoadWindowBounds() const {

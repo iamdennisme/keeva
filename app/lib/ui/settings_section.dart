@@ -88,7 +88,7 @@ class SettingsRows extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
           color: ui.liquid
-              ? c.surface.withValues(alpha: KStateOpacity.settingsFill)
+              ? c.surface.withValues(alpha: ui.liquidTone.settingsCard)
               : c.surface,
           border: ui.liquid
               ? Border(

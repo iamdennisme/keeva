@@ -238,7 +238,7 @@ jobs:
           security default-keychain -d user -s "$KEYCHAIN"
 
           security import "$P12_PATH" -k "$KEYCHAIN" -P "$MACOS_SIGN_P12_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productsign
+            -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
 
           if ! /usr/bin/openssl pkcs12 -in "$P12_PATH" -clcerts -nokeys \
@@ -396,23 +396,17 @@ jobs:
           flutter-version-file: .flutter-version
           cache: true
 
-      - name: Ensure Inno Setup
+      - name: Restore WebView2 SDK
         run: |
-          $innoDir = 'C:\Program Files (x86)\Inno Setup 6'
-          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
-          if (-not $iscc -and (Test-Path (Join-Path $innoDir 'ISCC.exe'))) {
-            $iscc = Join-Path $innoDir 'ISCC.exe'
+          $sdkDir = Join-Path $env:RUNNER_TEMP 'webview2-sdk'
+          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+          nuget install Microsoft.Web.WebView2 -ExcludeVersion -OutputDirectory $sdkDir
+          if ($LASTEXITCODE -ne 0) { throw "nuget install Microsoft.Web.WebView2 failed ($LASTEXITCODE)" }
+          $resolved = Join-Path $sdkDir 'Microsoft.Web.WebView2'
+          if (-not (Test-Path (Join-Path $resolved 'build\native\include\WebView2.h'))) {
+            throw 'WebView2 SDK headers not found.'
           }
-          if (-not $iscc) {
-            choco install innosetup -y --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
-            $iscc = Join-Path $innoDir 'ISCC.exe'
-          }
-          if (-not (Test-Path $iscc)) {
-            throw 'ISCC.exe not found.'
-          }
-          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
-          Write-Host "Using ISCC: $iscc"
+          Add-Content -Path $env:GITHUB_ENV -Value "WEBVIEW2_SDK_DIR=$resolved"
 
       - name: Configure compile-time environment
         run: |
@@ -424,20 +418,50 @@ jobs:
             )
           }
 
-      - name: Build Windows x64 Release bundle
-        working-directory: app
-        run: flutter build windows --release
+      - name: Build Windows x64 Release bundle and installer stub
+        run: |
+          Push-Location app
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
+          Pop-Location
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          cargo build --locked -p keeva_installer --target x86_64-pc-windows-msvc --release --target-dir target
+          if ($LASTEXITCODE -ne 0) { throw "cargo build keeva_installer failed ($LASTEXITCODE)" }
+          cmake -S installer/windows/shell -B target/installer-shell-x64 `
+            -DKEEVA_INSTALLER_LIB="$PWD/target/x86_64-pc-windows-msvc/release/keeva_installer.lib" `
+            -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
+          if ($LASTEXITCODE -ne 0) { throw "cmake configure installer stub failed ($LASTEXITCODE)" }
+          cmake --build target/installer-shell-x64 --config Release
+          if ($LASTEXITCODE -ne 0) { throw "cmake build installer stub failed ($LASTEXITCODE)" }
 
       - name: Package and verify Windows x64 installer
         run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found.' }
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsPath) { throw 'Visual Studio C++ installation not found.' }
+          $crtDlls = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+          $crtCandidates = Get-ChildItem -Path (Join-Path $vsPath 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
+            Where-Object {
+              $dir = $_.FullName
+              -not ($crtDlls | Where-Object { -not (Test-Path (Join-Path $dir $_)) })
+            } |
+            Sort-Object FullName -Descending
+          $crtDir = $crtCandidates | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $crtDir) { throw 'App-Local MSVC x64 CRT directory not found.' }
+          Write-Host "Using App-Local CRT directory: $crtDir"
           python -B tools/windows/package.py `
             --arch x64 `
             --bundle-dir app/build/windows/x64/runner/Release `
+            --stub-exe target/installer-shell-x64/Release/keeva_installer_stub.exe `
+            --crt-dir "$crtDir" `
             --output-dir target/package/windows/x64
+          if ($LASTEXITCODE -ne 0) { throw "tools/windows/package.py failed ($LASTEXITCODE)" }
           python -B tools/windows/test_package.py `
             --staging-dir target/package/windows/x64/staging `
             --output-dir target/package/windows/x64 `
             --arch x64
+          if ($LASTEXITCODE -ne 0) { throw "tools/windows/test_package.py failed ($LASTEXITCODE)" }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4

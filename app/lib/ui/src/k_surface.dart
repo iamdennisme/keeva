@@ -73,7 +73,7 @@ class KGlassSurface extends StatelessWidget {
         enabled: blur,
         fill: ui.liquid
             ? ui.colors.glassSurface.withValues(
-                alpha: KStateOpacity.sidebarFill,
+                alpha: ui.liquidTone.settingsSidebar,
               )
             : ui.colors.container,
         child: _KGlassBlurScope(active: ui.liquid || nested, child: child),

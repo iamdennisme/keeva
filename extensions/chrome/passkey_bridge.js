@@ -181,6 +181,16 @@
     try { item.port?.disconnect(); } catch { /* Port closed. */ }
     if (action) respond({ id: item.id, action, ...extra });
   }
+  function post(item, message) {
+    try {
+      item.port.postMessage(message);
+      return true;
+    } catch {
+      if (item.engaged) finish(item, 'reject', { code: 'cancelled', exception: 'NotAllowedError' });
+      else finish(item, 'fallback', { code: 'unavailable' });
+      return false;
+    }
+  }
   function button(item, parent, label, callback) {
     const node = document.createElement('button');
     node.type = 'button'; node.textContent = label;
@@ -222,17 +232,17 @@
         onSelect: candidate => {
           if (active !== item) return;
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-          item.port.postMessage({ op: 'sign', entryToken: candidate.entryToken });
+          post(item, { op: 'sign', entryToken: candidate.entryToken });
         },
         onUnlock: () => {
           if (active !== item) return;
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-          item.port.postMessage({ op: 'unlock' });
+          post(item, { op: 'unlock' });
         },
         onCreateConfirm: () => {
           if (active !== item) return;
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-          item.port.postMessage({ op: 'createConfirm' });
+          post(item, { op: 'createConfirm' });
         },
       });
       item.root.appendChild(panel);
@@ -249,7 +259,7 @@
       for (const candidate of view.items ?? []) {
         button(item, panel, `${candidate.username || candidate.entryTitle}${candidate.userDisplayName ? ` · ${candidate.userDisplayName}` : ''}`, () => {
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-          item.port.postMessage({ op: 'sign', entryToken: candidate.entryToken });
+          post(item, { op: 'sign', entryToken: candidate.entryToken });
         });
       }
     } else if (view.status === 'passkeyCreateReady') {
@@ -258,12 +268,13 @@
       panel.appendChild(account);
       button(item, panel, '保存', () => {
         render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-        item.port.postMessage({ op: 'createConfirm' });
+        post(item, { op: 'createConfirm' });
       });
     } else if (view.status === 'locked') {
       const message = document.createElement('p'); message.textContent = '密码库已锁定'; panel.appendChild(message);
       button(item, panel, '打开 Keeva', () => {
-        render(item, { status: 'working', rpId: view.rpId, origin: view.origin }); item.port.postMessage({ op: 'unlock' });
+        render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+        post(item, { op: 'unlock' });
       });
     } else {
       const message = document.createElement('p');

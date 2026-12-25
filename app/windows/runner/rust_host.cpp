@@ -1114,7 +1114,7 @@ bool AppHost::ActivateMainWindow() {
     return false;
   }
   if (main_engine_state_ == MainEngineState::kRunning && main_window_ != nullptr) {
-    main_window_->ActivateWindow();
+    main_window_->ActivateWindow("main");
     return true;
   }
   if (main_engine_state_ == MainEngineState::kDraining) {
@@ -1149,6 +1149,7 @@ void AppHost::HideMainWindow() {
   main_engine_state_ = MainEngineState::kDraining;
   const uint64_t closing_gen = main_engine_generation_;
   FlutterWindow* closing_win = owned_main_window_.get();
+  closing_win->CloseSettingsView();
   closing_win->SuppressNextFrameShow();
   closing_win->HideWindow();
   window_manager_.SetMainWindow(nullptr);
@@ -1182,8 +1183,10 @@ void AppHost::HideMainWindow() {
 }
 
 HWND AppHost::DialogOwnerHwnd() const {
-  if (main_window_ != nullptr && main_window_->IsVisible()) {
-    return main_window_->GetHandle();
+  if (main_window_ != nullptr) {
+    if (HWND active = main_window_->ActiveDialogOwnerHandle(); active != nullptr) {
+      return active;
+    }
   }
   return nullptr;
 }
@@ -1220,9 +1223,11 @@ void AppHost::FinishProcessExit() {
 void AppHost::CompleteShutdownAndQuit() {
   pending_main_activate_ = false;
   if (owned_main_window_) {
+    owned_main_window_->CloseSettingsView();
     owned_main_window_->CompleteApprovedClose();
     owned_main_window_.reset();
   } else if (main_window_ != nullptr) {
+    main_window_->CloseSettingsView();
     main_window_->CompleteApprovedClose();
   }
   main_engine_state_ = MainEngineState::kHeadless;

@@ -16,7 +16,9 @@ Future<void> precacheBrandMark({
   TargetPlatform? platform,
 }) {
   final binding = PaintingBinding.instance;
-  final view = binding.platformDispatcher.implicitView;
+  final view =
+      binding.platformDispatcher.implicitView ??
+      binding.platformDispatcher.views.firstOrNull;
   final config = ImageConfiguration(
     bundle: bundle ?? rootBundle,
     devicePixelRatio: devicePixelRatio ?? view?.devicePixelRatio ?? 1,

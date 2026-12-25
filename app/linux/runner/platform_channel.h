@@ -26,19 +26,26 @@ class PlatformWindowHost {
   virtual GtkWindow* GetWindow() const = 0;
   virtual FlEngine* GetEngine() const = 0;
   virtual void ActivateMainWindow() = 0;
+  virtual void ActivateWindow(std::string_view window_id) = 0;
   virtual void HideMainWindow() = 0;
   virtual void HideAllWindowsForCapture() = 0;
   virtual void RestoreWindowsAfterCapture() = 0;
-  virtual WindowChromeInsets GetWindowChromeInsets() const = 0;
-  virtual void StartWindowDrag() = 0;
-  virtual void PerformTitlebarDoubleClick() = 0;
-  virtual bool PerformWindowControl(std::string_view action) = 0;
+  virtual WindowChromeInsets GetWindowChromeInsets(std::string_view window_id) const = 0;
+  virtual void StartWindowDrag(std::string_view window_id) = 0;
+  virtual void PerformTitlebarDoubleClick(std::string_view window_id) = 0;
+  virtual bool PerformWindowControl(std::string_view window_id, std::string_view action) = 0;
   virtual void ApplyWindowPresentation(
+      std::string_view window_id,
       const std::optional<std::string>& title,
       std::optional<double> min_width,
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) = 0;
+  virtual void RequestCloseWindow(std::string_view window_id) = 0;
   virtual void CompleteApprovedClose() = 0;
+  virtual std::optional<int64_t> GetMainViewId() const = 0;
+  virtual std::optional<int64_t> OpenSettingsView(
+      const std::optional<std::string>& argument) = 0;
+  virtual bool CloseSettingsView() = 0;
   virtual WindowManager* GetWindowManager() const = 0;
 };
 
@@ -67,6 +74,7 @@ class PlatformChannel {
   const std::string& default_window_id() const { return default_window_id_; }
 
   void EmitWindowInsetsChanged(const std::string& window_id, const WindowChromeInsets& insets);
+  void EmitSettingsViewEvent(const char* event_name, FlValue* payload = nullptr);
   void EmitFileDropped(const std::string& handle);
 
   void InvokeRequestClose(

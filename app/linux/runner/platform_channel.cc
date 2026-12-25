@@ -154,6 +154,39 @@ void DestroyWindowDrainTimer(gpointer user_data) {
   delete static_cast<WindowDrainTimerContext*>(user_data);
 }
 
+struct SettingsViewMethodContext {
+  std::shared_ptr<ChannelCallbackState> state;
+  PlatformWindowHost* host = nullptr;
+  FlMethodCall* call = nullptr;
+  bool is_open = false;
+  std::optional<std::string> argument;
+};
+
+gboolean OnSettingsViewMethodIdle(gpointer user_data) {
+  auto* ctx = static_cast<SettingsViewMethodContext*>(user_data);
+  if (ctx != nullptr && IsCallbackAlive(ctx->state) && ctx->host != nullptr &&
+      ctx->call != nullptr) {
+    if (ctx->is_open) {
+      const auto view_id = ctx->host->OpenSettingsView(ctx->argument);
+      RespondSuccess(ctx->call, view_id.has_value() ? fl_value_new_int(*view_id) : nullptr);
+    } else {
+      ctx->host->CloseSettingsView();
+      RespondSuccess(ctx->call, nullptr);
+    }
+  }
+  return G_SOURCE_REMOVE;
+}
+
+void DestroySettingsViewMethodContext(gpointer user_data) {
+  auto* ctx = static_cast<SettingsViewMethodContext*>(user_data);
+  if (ctx != nullptr) {
+    if (ctx->call != nullptr) {
+      g_object_unref(ctx->call);
+    }
+    delete ctx;
+  }
+}
+
 }  // namespace
 
 PlatformChannel::PlatformChannel(
@@ -278,6 +311,10 @@ void PlatformChannel::EmitWindowInsetsChanged(
   EmitEventMap("windowInsetsChanged", map);
 }
 
+void PlatformChannel::EmitSettingsViewEvent(const char* event_name, FlValue* payload) {
+  EmitEventMap(event_name, payload);
+}
+
 void PlatformChannel::EmitFileDropped(const std::string& handle) {
   FlValue* map = fl_value_new_map();
   fl_value_set_string_take(map, "handle", fl_value_new_string(handle.c_str()));
@@ -364,35 +401,77 @@ void PlatformChannel::CancelWindowDrain(bool remove_timer) {
 
 void PlatformChannel::DispatchMethod(
     const std::string& method, FlValue* args, FlMethodCall* call) {
+  std::string target_window_id = default_window_id_;
+  if (FlValue* raw_id = LookupArg(args, "windowId")) {
+    if (fl_value_get_type(raw_id) != FL_VALUE_TYPE_NULL) {
+      if (fl_value_get_type(raw_id) != FL_VALUE_TYPE_STRING) {
+        RespondErrorCode(call, "invalidArgument");
+        return;
+      }
+      const char* id_str = fl_value_get_string(raw_id);
+      if (id_str == nullptr || id_str[0] == '\0') {
+        RespondErrorCode(call, "invalidArgument");
+        return;
+      }
+      target_window_id = id_str;
+    }
+  }
+  const bool known_target =
+      (target_window_id == default_window_id_ || target_window_id == "settings");
+
   if (method == "closeWindow") {
-    auto* wm = host_ ? host_->GetWindowManager() : nullptr;
-    if (wm != nullptr) {
-      wm->BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
+    if (host_ != nullptr) {
+      host_->RequestCloseWindow(target_window_id);
     }
     RespondSuccess(call, nullptr);
   } else if (method == "activateWindow") {
-    if (host_ != nullptr) host_->ActivateMainWindow();
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
+    if (host_ != nullptr) host_->ActivateWindow(target_window_id);
     RespondSuccess(call, nullptr);
   } else if (method == "windowInsets") {
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
     WindowChromeInsets insets;
     if (host_ != nullptr) {
-      insets = host_->GetWindowChromeInsets();
+      insets = host_->GetWindowChromeInsets(target_window_id);
     }
     RespondSuccess(call, EncodeWindowInsets(insets));
   } else if (method == "startWindowDrag") {
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
     if (host_ != nullptr) {
-      host_->StartWindowDrag();
+      host_->StartWindowDrag(target_window_id);
     }
     RespondSuccess(call, nullptr);
   } else if (method == "performTitlebarDoubleClick") {
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
     if (host_ != nullptr) {
-      host_->PerformTitlebarDoubleClick();
+      host_->PerformTitlebarDoubleClick(target_window_id);
     }
     RespondSuccess(call, nullptr);
   } else if (method == "performWindowControl") {
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
     auto action = GetStringArg(args, "action").value_or("");
-    if (host_ != nullptr) {
-      host_->PerformWindowControl(action);
+    if (host_ == nullptr || !host_->PerformWindowControl(target_window_id, action)) {
+      RespondErrorCode(call, "invalidArgument");
+      return;
     }
     RespondSuccess(call, nullptr);
   } else if (method == "setSecureInputActive") {
@@ -400,6 +479,10 @@ void PlatformChannel::DispatchMethod(
   } else if (method == "setMenuItems") {
     RespondErrorCode(call, "unsupported");
   } else if (method == "setWindowPresentation") {
+    if (!known_target) {
+      RespondErrorCode(call, "notFound");
+      return;
+    }
     auto title = GetStringArg(args, "title");
     auto min_w = GetDoubleArg(args, "minWidth");
     auto min_h = GetDoubleArg(args, "minHeight");
@@ -407,9 +490,32 @@ void PlatformChannel::DispatchMethod(
     std::optional<uint32_t> bg =
         bg_raw.has_value() ? std::optional<uint32_t>(static_cast<uint32_t>(*bg_raw)) : std::nullopt;
     if (host_ != nullptr) {
-      host_->ApplyWindowPresentation(title, min_w, min_h, bg);
+      host_->ApplyWindowPresentation(target_window_id, title, min_w, min_h, bg);
     }
     RespondSuccess(call, nullptr);
+  } else if (method == "mainViewId") {
+    const auto view_id = host_ != nullptr ? host_->GetMainViewId() : std::nullopt;
+    RespondSuccess(call, view_id.has_value() ? fl_value_new_int(*view_id) : nullptr);
+  } else if (method == "openSettingsView") {
+    auto* ctx = new SettingsViewMethodContext{
+        callback_state_,
+        host_,
+        FL_METHOD_CALL(g_object_ref(call)),
+        /*is_open=*/true,
+        GetStringArg(args, "argument"),
+    };
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE, OnSettingsViewMethodIdle, ctx, DestroySettingsViewMethodContext);
+  } else if (method == "closeSettingsView") {
+    auto* ctx = new SettingsViewMethodContext{
+        callback_state_,
+        host_,
+        FL_METHOD_CALL(g_object_ref(call)),
+        /*is_open=*/false,
+        std::nullopt,
+    };
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE, OnSettingsViewMethodIdle, ctx, DestroySettingsViewMethodContext);
   } else {
     g_autoptr(GError) err = nullptr;
     fl_method_call_respond_not_implemented(call, &err);

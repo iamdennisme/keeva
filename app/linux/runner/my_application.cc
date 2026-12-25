@@ -180,88 +180,43 @@ class LinuxMainHost final : public PlatformWindowHost {
     activate_main_window_from_host(app_);
   }
 
+  void ActivateWindow(std::string_view window_id) override;
+
   void HideMainWindow() override {
     hide_main_window_from_host(app_);
   }
 
-  void HideAllWindowsForCapture() override {
-    if (window_ != nullptr) {
-      main_was_visible_ = gtk_widget_get_visible(GTK_WIDGET(window_)) == TRUE;
-      if (main_was_visible_) {
-        gtk_widget_hide(GTK_WIDGET(window_));
-      }
-    }
-    if (GdkDisplay* display = gdk_display_get_default()) {
-      gdk_display_flush(display);
-    }
+  void HideAllWindowsForCapture() override;
+
+  WindowChromeInsets GetWindowChromeInsets(std::string_view window_id) const override;
+
+  void StartWindowDrag(std::string_view window_id) override;
+
+  void PerformTitlebarDoubleClick(std::string_view window_id) override {
+    PerformWindowControl(window_id, "maximize");
   }
 
-  WindowChromeInsets GetWindowChromeInsets() const override {
-    return ComputeGtkWindowChromeInsets(window_, GTK_WIDGET(view_));
-  }
+  bool PerformWindowControl(std::string_view window_id, std::string_view action) override;
 
-  void StartWindowDrag() override {
-    BeginWindowMoveDrag(window_);
-  }
-
-  void PerformTitlebarDoubleClick() override {
-    PerformWindowControl("maximize");
-  }
-
-  bool PerformWindowControl(std::string_view action) override {
-    if (window_ == nullptr) {
-      return false;
-    }
-    if (action == "minimize") {
-      gtk_window_iconify(window_);
-      return true;
-    }
-    if (action == "maximize") {
-      if (gtk_window_is_maximized(window_) == TRUE) {
-        gtk_window_unmaximize(window_);
-      } else {
-        gtk_window_maximize(window_);
-      }
-      return true;
-    }
-    if (action == "close") {
-      if (services_ != nullptr) {
-        services_->window_manager.BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
-      }
-      return true;
-    }
-    return false;
-  }
-
-  void RestoreWindowsAfterCapture() override {
-    if (main_was_visible_ && window_ != nullptr) {
-      gtk_widget_show(GTK_WIDGET(window_));
-      gtk_window_present(window_);
-    }
-    main_was_visible_ = false;
-  }
+  void RestoreWindowsAfterCapture() override;
 
   void ApplyWindowPresentation(
+      std::string_view window_id,
       const std::optional<std::string>& title,
       std::optional<double> min_width,
       std::optional<double> min_height,
-      std::optional<uint32_t> background_argb) override {
-    if (window_ != nullptr && title.has_value()) {
-      gtk_window_set_title(window_, title->c_str());
-    }
-    if (window_ != nullptr && min_width.has_value() && min_height.has_value()) {
-      GdkGeometry geom{};
-      geom.min_width = std::max(1, static_cast<int>(std::lround(*min_width)));
-      geom.min_height = std::max(1, static_cast<int>(std::lround(*min_height)));
-      gtk_window_set_geometry_hints(window_, nullptr, &geom, GDK_HINT_MIN_SIZE);
-    }
-    if (view_ != nullptr && background_argb.has_value()) {
-      constexpr GdkRGBA kTransparent{0.0, 0.0, 0.0, 0.0};
-      fl_view_set_background_color(view_, &kTransparent);
-    }
-  }
+      std::optional<uint32_t> background_argb) override;
+
+  void RequestCloseWindow(std::string_view window_id) override;
 
   void CompleteApprovedClose() override;
+
+  std::optional<int64_t> GetMainViewId() const override;
+
+  std::optional<int64_t> OpenSettingsView(
+      const std::optional<std::string>& argument) override;
+
+  bool CloseSettingsView() override;
 
   WindowManager* GetWindowManager() const override {
     return services_ != nullptr ? &services_->window_manager : nullptr;
@@ -270,12 +225,16 @@ class LinuxMainHost final : public PlatformWindowHost {
   bool closing_approved() const { return closing_approved_; }
 
  private:
+  GtkWindow* TargetWindow(std::string_view window_id) const;
+  FlView* TargetView(std::string_view window_id) const;
+
   MyApplication* app_ = nullptr;
   AppServices* services_ = nullptr;
   GtkWindow* window_ = nullptr;
   FlEngine* engine_ = nullptr;
   FlView* view_ = nullptr;
   bool main_was_visible_ = false;
+  bool settings_was_visible_ = false;
   bool closing_approved_ = false;
 };
 
@@ -307,6 +266,16 @@ struct _MyApplication {
   gboolean has_last_normal_bounds;
   WindowChromeInsets last_main_insets;
   gboolean has_last_main_insets;
+  GtkWindow* settings_window;
+  FlView* settings_view;
+  gboolean has_settings_view_id;
+  gint64 settings_view_id;
+  gulong settings_delete_signal_id;
+  gulong settings_state_signal_id;
+  gulong settings_configure_signal_id;
+  gulong settings_size_allocate_signal_id;
+  WindowChromeInsets last_settings_insets;
+  gboolean has_last_settings_insets;
   gboolean app_held;
 };
 
@@ -384,6 +353,336 @@ static void save_main_window_bounds(MyApplication* self) {
         static_cast<int32_t>(h),
         maximized);
   }
+}
+
+static void disconnect_settings_window_signals(MyApplication* self) {
+  if (self == nullptr) {
+    return;
+  }
+  if (self->settings_window != nullptr) {
+    for (gulong* id : {
+             &self->settings_delete_signal_id,
+             &self->settings_state_signal_id,
+             &self->settings_configure_signal_id,
+         }) {
+      if (*id != 0) {
+        g_signal_handler_disconnect(self->settings_window, *id);
+        *id = 0;
+      }
+    }
+  }
+  if (self->settings_view != nullptr && self->settings_size_allocate_signal_id != 0) {
+    g_signal_handler_disconnect(self->settings_view, self->settings_size_allocate_signal_id);
+    self->settings_size_allocate_signal_id = 0;
+  }
+}
+
+static void emit_settings_insets_if_changed(MyApplication* self) {
+  if (self == nullptr || self->platform_channel == nullptr || self->settings_window == nullptr) {
+    return;
+  }
+  const WindowChromeInsets next =
+      ComputeGtkWindowChromeInsets(self->settings_window, GTK_WIDGET(self->settings_view));
+  if (!self->has_last_settings_insets || !(self->last_settings_insets == next)) {
+    self->last_settings_insets = next;
+    self->has_last_settings_insets = TRUE;
+    self->platform_channel->EmitWindowInsetsChanged("settings", next);
+  }
+}
+
+static gboolean on_settings_delete_event(GtkWidget*, GdkEvent*, gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  if (self != nullptr && self->platform_channel != nullptr) {
+    self->platform_channel->EmitSettingsViewEvent("settingsViewCloseRequested");
+  }
+  return TRUE;
+}
+
+static gboolean on_settings_state_event(
+    GtkWidget*, GdkEventWindowState* event, gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  if (event != nullptr && (event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED) != 0) {
+    emit_settings_insets_if_changed(self);
+  }
+  return FALSE;
+}
+
+static gboolean on_settings_configure_event(
+    GtkWidget*, GdkEventConfigure*, gpointer user_data) {
+  emit_settings_insets_if_changed(MY_APPLICATION(user_data));
+  return FALSE;
+}
+
+static void on_settings_view_size_allocate(GtkWidget*, GtkAllocation*, gpointer user_data) {
+  emit_settings_insets_if_changed(MY_APPLICATION(user_data));
+}
+
+static bool close_settings_view_from_host(MyApplication* self) {
+  if (self == nullptr || self->settings_window == nullptr) {
+    return true;
+  }
+  disconnect_settings_window_signals(self);
+  GtkWindow* win = self->settings_window;
+  UnregisterChromeWindow(win);
+  self->settings_window = nullptr;
+  self->settings_view = nullptr;
+  self->has_settings_view_id = FALSE;
+  self->settings_view_id = 0;
+  self->has_last_settings_insets = FALSE;
+  gtk_widget_destroy(GTK_WIDGET(win));
+  if (self->platform_channel != nullptr) {
+    self->platform_channel->EmitSettingsViewEvent("settingsViewClosed");
+  }
+  return true;
+}
+
+static std::optional<int64_t> open_settings_view_from_host(
+    MyApplication* self, const std::optional<std::string>& argument) {
+  if (self == nullptr ||
+      self->termination_draining ||
+      self->main_engine_state != MainEngineState::kRunning ||
+      self->main_window == nullptr ||
+      self->main_view == nullptr) {
+    return std::nullopt;
+  }
+  if (self->settings_window != nullptr && self->has_settings_view_id) {
+    gtk_window_deiconify(self->settings_window);
+    gtk_widget_show(GTK_WIDGET(self->settings_window));
+    gtk_window_present(self->settings_window);
+    if (argument.has_value() && self->platform_channel != nullptr) {
+      FlValue* payload = fl_value_new_map();
+      fl_value_set_string_take(payload, "argument", fl_value_new_string(argument->c_str()));
+      self->platform_channel->EmitSettingsViewEvent("settingsViewArgument", payload);
+    }
+    return self->settings_view_id;
+  }
+
+  FlEngine* engine = fl_view_get_engine(self->main_view);
+  if (engine == nullptr) {
+    return std::nullopt;
+  }
+
+  constexpr gint kSettingsWidth = 780;
+  constexpr gint kSettingsHeight = 580;
+  constexpr gint kSettingsMinWidth = 640;
+  constexpr gint kSettingsMinHeight = 460;
+
+  GtkWindow* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
+  gtk_window_set_title(window, "设置");
+  gtk_window_set_default_size(window, kSettingsWidth, kSettingsHeight);
+  GdkGeometry geom{};
+  geom.min_width = kSettingsMinWidth;
+  geom.min_height = kSettingsMinHeight;
+  gtk_window_set_geometry_hints(window, nullptr, &geom, GDK_HINT_MIN_SIZE);
+
+  gint mx = 0;
+  gint my = 0;
+  gint mw = 0;
+  gint mh = 0;
+  gtk_window_get_position(self->main_window, &mx, &my);
+  gtk_window_get_size(self->main_window, &mw, &mh);
+  if (mw > 0 && mh > 0) {
+    gtk_window_move(
+        window,
+        mx + (mw - kSettingsWidth) / 2,
+        my + (mh - kSettingsHeight) / 2);
+  }
+
+  ConfigureFramelessWindow(window);
+  gtk_window_set_icon_name(window, "tech.taicheng.keeva");
+
+  FlView* view = fl_view_new_for_engine(engine);
+  if (view == nullptr) {
+    gtk_widget_destroy(GTK_WIDGET(window));
+    return std::nullopt;
+  }
+  constexpr GdkRGBA kTransparent{0.0, 0.0, 0.0, 0.0};
+  fl_view_set_background_color(view, &kTransparent);
+  const int64_t view_id = fl_view_get_id(view);
+  if (view_id < 0) {
+    gtk_widget_destroy(GTK_WIDGET(view));
+    gtk_widget_destroy(GTK_WIDGET(window));
+    return std::nullopt;
+  }
+
+  self->settings_delete_signal_id =
+      g_signal_connect(window, "delete-event", G_CALLBACK(on_settings_delete_event), self);
+  self->settings_state_signal_id =
+      g_signal_connect(window, "window-state-event", G_CALLBACK(on_settings_state_event), self);
+  self->settings_configure_signal_id =
+      g_signal_connect(window, "configure-event", G_CALLBACK(on_settings_configure_event), self);
+  self->settings_size_allocate_signal_id = g_signal_connect(
+      GTK_WIDGET(view), "size-allocate", G_CALLBACK(on_settings_view_size_allocate), self);
+  RegisterChromeWindow(window, GTK_WIDGET(view));
+
+  gtk_widget_show(GTK_WIDGET(view));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  gtk_widget_show(GTK_WIDGET(window));
+  gtk_widget_grab_focus(GTK_WIDGET(view));
+
+  self->settings_window = window;
+  self->settings_view = view;
+  self->has_settings_view_id = TRUE;
+  self->settings_view_id = view_id;
+  self->has_last_settings_insets = FALSE;
+
+  if (self->platform_channel != nullptr) {
+    FlValue* payload = fl_value_new_map();
+    fl_value_set_string_take(payload, "viewId", fl_value_new_int(view_id));
+    if (argument.has_value()) {
+      fl_value_set_string_take(payload, "argument", fl_value_new_string(argument->c_str()));
+    }
+    self->platform_channel->EmitSettingsViewEvent("settingsViewOpened", payload);
+  }
+  emit_settings_insets_if_changed(self);
+  return view_id;
+}
+
+GtkWindow* LinuxMainHost::TargetWindow(std::string_view window_id) const {
+  if (window_id == "settings") {
+    return app_ != nullptr ? app_->settings_window : nullptr;
+  }
+  return window_;
+}
+
+FlView* LinuxMainHost::TargetView(std::string_view window_id) const {
+  if (window_id == "settings") {
+    return app_ != nullptr ? app_->settings_view : nullptr;
+  }
+  return view_;
+}
+
+void LinuxMainHost::ActivateWindow(std::string_view window_id) {
+  if (window_id == "settings") {
+    if (GtkWindow* target = TargetWindow("settings")) {
+      gtk_window_deiconify(target);
+      gtk_widget_show(GTK_WIDGET(target));
+      gtk_window_present(target);
+    }
+    return;
+  }
+  activate_main_window_from_host(app_);
+}
+
+void LinuxMainHost::HideAllWindowsForCapture() {
+  if (window_ != nullptr) {
+    main_was_visible_ = gtk_widget_get_visible(GTK_WIDGET(window_)) == TRUE;
+    if (main_was_visible_) {
+      gtk_widget_hide(GTK_WIDGET(window_));
+    }
+  }
+  if (GtkWindow* settings = TargetWindow("settings")) {
+    settings_was_visible_ = gtk_widget_get_visible(GTK_WIDGET(settings)) == TRUE;
+    if (settings_was_visible_) {
+      gtk_widget_hide(GTK_WIDGET(settings));
+    }
+  } else {
+    settings_was_visible_ = false;
+  }
+  if (GdkDisplay* display = gdk_display_get_default()) {
+    gdk_display_flush(display);
+  }
+}
+
+void LinuxMainHost::RestoreWindowsAfterCapture() {
+  if (main_was_visible_ && window_ != nullptr) {
+    gtk_widget_show(GTK_WIDGET(window_));
+    gtk_window_present(window_);
+  }
+  if (settings_was_visible_) {
+    if (GtkWindow* settings = TargetWindow("settings")) {
+      gtk_widget_show(GTK_WIDGET(settings));
+      gtk_window_present(settings);
+    }
+  }
+  main_was_visible_ = false;
+  settings_was_visible_ = false;
+}
+
+WindowChromeInsets LinuxMainHost::GetWindowChromeInsets(std::string_view window_id) const {
+  GtkWindow* target = TargetWindow(window_id);
+  FlView* target_view = TargetView(window_id);
+  return ComputeGtkWindowChromeInsets(target, GTK_WIDGET(target_view));
+}
+
+void LinuxMainHost::StartWindowDrag(std::string_view window_id) {
+  BeginWindowMoveDrag(TargetWindow(window_id));
+}
+
+bool LinuxMainHost::PerformWindowControl(std::string_view window_id, std::string_view action) {
+  GtkWindow* target = TargetWindow(window_id);
+  if (target == nullptr) {
+    return false;
+  }
+  if (action == "minimize") {
+    gtk_window_iconify(target);
+    return true;
+  }
+  if (action == "maximize") {
+    if (gtk_window_is_maximized(target) == TRUE) {
+      gtk_window_unmaximize(target);
+    } else {
+      gtk_window_maximize(target);
+    }
+    return true;
+  }
+  if (action == "close") {
+    RequestCloseWindow(window_id);
+    return true;
+  }
+  return false;
+}
+
+void LinuxMainHost::ApplyWindowPresentation(
+    std::string_view window_id,
+    const std::optional<std::string>& title,
+    std::optional<double> min_width,
+    std::optional<double> min_height,
+    std::optional<uint32_t> background_argb) {
+  GtkWindow* target = TargetWindow(window_id);
+  FlView* target_view = TargetView(window_id);
+  if (target != nullptr && title.has_value()) {
+    gtk_window_set_title(target, title->c_str());
+  }
+  if (target != nullptr && min_width.has_value() && min_height.has_value()) {
+    GdkGeometry geom{};
+    geom.min_width = std::max(1, static_cast<int>(std::lround(*min_width)));
+    geom.min_height = std::max(1, static_cast<int>(std::lround(*min_height)));
+    gtk_window_set_geometry_hints(target, nullptr, &geom, GDK_HINT_MIN_SIZE);
+  }
+  if (target_view != nullptr && background_argb.has_value()) {
+    constexpr GdkRGBA kTransparent{0.0, 0.0, 0.0, 0.0};
+    fl_view_set_background_color(target_view, &kTransparent);
+  }
+}
+
+void LinuxMainHost::RequestCloseWindow(std::string_view window_id) {
+  if (window_id == "settings") {
+    if (app_ != nullptr && app_->platform_channel != nullptr) {
+      app_->platform_channel->EmitSettingsViewEvent("settingsViewCloseRequested");
+    }
+    return;
+  }
+  if (services_ != nullptr) {
+    services_->window_manager.BeginMainCloseCoordination(KEEVA_CLOSE_KIND_WINDOW);
+  }
+}
+
+std::optional<int64_t> LinuxMainHost::GetMainViewId() const {
+  if (view_ == nullptr) {
+    return std::nullopt;
+  }
+  const int64_t id = fl_view_get_id(view_);
+  return id >= 0 ? std::optional<int64_t>(id) : std::nullopt;
+}
+
+std::optional<int64_t> LinuxMainHost::OpenSettingsView(
+    const std::optional<std::string>& argument) {
+  return open_settings_view_from_host(app_, argument);
+}
+
+bool LinuxMainHost::CloseSettingsView() {
+  return close_settings_view_from_host(app_);
 }
 
 void LinuxMainHost::CompleteApprovedClose() {
@@ -476,7 +775,7 @@ static void emit_main_insets_if_changed(MyApplication* self) {
     return;
   }
   const WindowChromeInsets next = self->host != nullptr
-      ? self->host->GetWindowChromeInsets()
+      ? self->host->GetWindowChromeInsets("main")
       : ComputeGtkWindowChromeInsets(self->main_window);
   if (!self->has_last_main_insets || !(self->last_main_insets == next)) {
     self->last_main_insets = next;
@@ -579,6 +878,7 @@ static gboolean finish_main_window_teardown(gpointer user_data) {
       self->main_engine_generation != task->generation) {
     return G_SOURCE_REMOVE;
   }
+  close_settings_view_from_host(self);
   if (self->theme_sync != nullptr) {
     self->theme_sync->Stop();
     delete self->theme_sync;
@@ -642,6 +942,7 @@ static void hide_main_window_from_host(MyApplication* self) {
     return;
   }
   save_main_window_bounds(self);
+  close_settings_view_from_host(self);
   self->pending_main_activate = FALSE;
   self->main_engine_state = MainEngineState::kDraining;
   const guint64 closing_gen = self->main_engine_generation;
@@ -809,6 +1110,7 @@ static gint my_application_command_line(
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   save_main_window_bounds(self);
+  close_settings_view_from_host(self);
   if (self->theme_sync != nullptr) {
     self->theme_sync->Stop();
     delete self->theme_sync;

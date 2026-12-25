@@ -201,6 +201,33 @@ void main() {
     );
   });
 
+  test('probeMainViewId returns host view id and falls back to null', () async {
+    messenger.setMockMethodCallHandler(uiChannel, (call) async {
+      if (call.method == 'mainViewId') return 1;
+      return null;
+    });
+    const main = PlatformChannel();
+    expect(await main.probeMainViewId(), 1);
+
+    messenger.setMockMethodCallHandler(uiChannel, null);
+    expect(await main.probeMainViewId(), isNull);
+  });
+
+  test(
+    'forWindow settings forwards windowId for setSecureInputActive',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(uiChannel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      final settings = const PlatformChannel().forWindow('settings');
+      await settings.setSecureInputActive(true);
+      expect(calls.single.method, 'setSecureInputActive');
+      expect(calls.single.arguments, {'windowId': 'settings', 'active': true});
+    },
+  );
+
   test('openSettingsView and closeSettingsView forward arguments and fall back gracefully', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(uiChannel, (call) async {

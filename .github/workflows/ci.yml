@@ -179,9 +179,64 @@ jobs:
           cargo clippy --manifest-path tests/interop/Cargo.toml --target-dir target --all-targets --locked -- -D warnings
           cargo test --workspace --locked
 
+      - name: Restore WebView2 SDK
+        run: |
+          $sdkDir = Join-Path $env:RUNNER_TEMP 'webview2-sdk'
+          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+          nuget install Microsoft.Web.WebView2 -ExcludeVersion -OutputDirectory $sdkDir
+          if ($LASTEXITCODE -ne 0) { throw "nuget install Microsoft.Web.WebView2 failed ($LASTEXITCODE)" }
+          $resolved = Join-Path $sdkDir 'Microsoft.Web.WebView2'
+          if (-not (Test-Path (Join-Path $resolved 'build\native\include\WebView2.h'))) {
+            throw 'WebView2 SDK headers not found.'
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "WEBVIEW2_SDK_DIR=$resolved"
+
       - name: Build Windows Release bundle
         working-directory: app
-        run: flutter build windows --release
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
+
+      - name: Build Windows installer stub
+        run: |
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          cargo build --locked -p keeva_installer --target x86_64-pc-windows-msvc --release --target-dir target
+          if ($LASTEXITCODE -ne 0) { throw "cargo build keeva_installer failed ($LASTEXITCODE)" }
+          cmake -S installer/windows/shell -B target/installer-shell-x64 `
+            -DKEEVA_INSTALLER_LIB="$PWD/target/x86_64-pc-windows-msvc/release/keeva_installer.lib" `
+            -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
+          if ($LASTEXITCODE -ne 0) { throw "cmake configure installer stub failed ($LASTEXITCODE)" }
+          cmake --build target/installer-shell-x64 --config Release
+          if ($LASTEXITCODE -ne 0) { throw "cmake build installer stub failed ($LASTEXITCODE)" }
+
+      - name: Package and verify Windows x64 installer
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found.' }
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsPath) { throw 'Visual Studio C++ installation not found.' }
+          $crtDlls = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+          $crtCandidates = Get-ChildItem -Path (Join-Path $vsPath 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
+            Where-Object {
+              $dir = $_.FullName
+              -not ($crtDlls | Where-Object { -not (Test-Path (Join-Path $dir $_)) })
+            } |
+            Sort-Object FullName -Descending
+          $crtDir = $crtCandidates | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $crtDir) { throw 'App-Local MSVC x64 CRT directory not found.' }
+          Write-Host "Using App-Local CRT directory: $crtDir"
+          python -B tools/windows/package.py `
+            --arch x64 `
+            --bundle-dir app/build/windows/x64/runner/Release `
+            --stub-exe target/installer-shell-x64/Release/keeva_installer_stub.exe `
+            --crt-dir "$crtDir" `
+            --output-dir target/package/windows/x64
+          if ($LASTEXITCODE -ne 0) { throw "tools/windows/package.py failed ($LASTEXITCODE)" }
+          python -B tools/windows/test_package.py `
+            --staging-dir target/package/windows/x64/staging `
+            --output-dir target/package/windows/x64 `
+            --arch x64
+          if ($LASTEXITCODE -ne 0) { throw "tools/windows/test_package.py failed ($LASTEXITCODE)" }
 
       - name: Build and run Windows native host tests
         run: |

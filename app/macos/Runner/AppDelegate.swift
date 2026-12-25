@@ -5,6 +5,7 @@ import FlutterMacOS
 class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   private enum Termination { case running, draining, ready }
   private var termination = Termination.running
+  private var launchAbortedByLocationGuard = false
   private var engineLifecycle = MainEngineLifecycle()
   private var mainTeardownGroup: DispatchGroup?
   // Hold the active main window while attached; cleared during headless Option C teardown.
@@ -30,6 +31,10 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
 
   override func applicationWillFinishLaunching(_ notification: Notification) {
     super.applicationWillFinishLaunching(notification)
+    guard InstallLocationGuard.enforceIfNeeded(mainWindow: mainFlutterWindow) else {
+      launchAbortedByLocationGuard = true
+      return
+    }
     residentWindow = mainFlutterWindow as? MainFlutterWindow
     KeevaHostBridge.shared.start(appDelegate: self)
     if residentWindow?.attachInitialEngine() == true {
@@ -57,6 +62,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   }
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
+    guard !launchAbortedByLocationGuard else { return }
     KeevaHostBridge.shared.start(appDelegate: self)
     systemEventObservers.install { KeevaHostBridge.shared.reportSystemEvent($0) }
   }
@@ -126,6 +132,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   func openSettingsView(argument: String?) -> Int? {
     guard termination == .running,
           let main = residentWindow,
+          main.isMultiViewEnabled,
           let engine = main.engine else { return nil }
     if let existing = settingsWindow, let id = existing.viewId {
       existing.activate()

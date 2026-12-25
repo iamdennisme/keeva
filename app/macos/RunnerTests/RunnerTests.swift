@@ -2428,7 +2428,7 @@ final class RunnerTests: XCTestCase {
       let b = UInt32((resolved.blueComponent * 255).rounded())
       darkHex = 0xFF000000 | (r << 16) | (g << 8) | b
     }
-    XCTAssertEqual(darkHex, 0xFF111317)
+    XCTAssertEqual(darkHex, 0xFF17191F)
   }
 
   func testStartupWindowRevealControllerTransitions() {
