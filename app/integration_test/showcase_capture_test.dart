@@ -15,9 +15,7 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -309,7 +307,7 @@ class _RealGpuShowcaseApi extends CredentialsFixture {
       remote.crateApiRemoteRemoteBrowse();
 
   @override
-  Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
     required String connectionId,
     required String folderPath,
   }) async {
@@ -350,14 +348,14 @@ class _RealGpuShowcaseApi extends CredentialsFixture {
               ),
             ],
     );
-    return const CommandResultView(events: [EventView.remoteBrowseChanged()]);
+    return remoteOutcome(
+      navigation: RemoteSubmitNavigationView.browser(
+        connectionId: connectionId,
+        browseFolder: folderPath,
+      ),
+      remoteBrowseChanged: true,
+    );
   }
-
-  @override
-  RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
-    required RemoteSubmitKindView kind,
-    required List<EventView> events,
-  }) => remote.crateApiRemoteResolveRemoteSubmit(kind: kind, events: events);
 
   @override
   RemoteErrorView crateApiRemoteRemoteErrorForUnavailable({
@@ -1114,20 +1112,6 @@ void main() {
         windowsChrome: true,
       );
       await tapEntry('open');
-      api.remote.resolveSubmitQueue.addAll([
-        remoteOutcome(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: _nextcloudWebdav.id,
-            browseFolder: '/',
-          ),
-        ),
-        remoteOutcome(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: _nextcloudWebdav.id,
-            browseFolder: '/团队',
-          ),
-        ),
-      ]);
       await tapEntry('connection-${_nextcloudWebdav.id}');
       await tapEntry('remote-entry-/团队');
       await saveShot('showcase-remote-light');

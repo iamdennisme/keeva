@@ -12,7 +12,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart' show WindowVisibilityView;
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/generator.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -52,7 +51,7 @@ class _WaveE0Fixture extends AccessFixture {
   }) {
     closeRequests.add((requestId, scope, unsubmitted));
     return onRequestClose?.call(requestId, scope, unsubmitted) ??
-        CloseReplyView.allow(result: unchanged);
+        const CloseReplyView.allow();
   }
 
   @override
@@ -164,14 +163,6 @@ class _FakePlatform extends PlatformChannel {
   }
 }
 
-class _ThrowingHost extends EffectHost {
-  _ThrowingHost(super.platform) : super(observeSystemEvents: false);
-
-  @override
-  Future<List<EventView>> run(FutureOr<CommandResultView> response) =>
-      Future<List<EventView>>.error(StateError('unexpected dart error'));
-}
-
 class _DrainTrackingHost extends EffectHost {
   _DrainTrackingHost(
     super.platform, {
@@ -268,7 +259,12 @@ void main() {
       'catches Object errors (StateError), calls continueEditing, and removes routes safely when Navigator unmounts',
       (t) async {
         final platform = _FakePlatform();
-        final host = _ThrowingHost(platform);
+        final host = EffectHost(
+          platform,
+          observeSystemEvents: false,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
         final navigator = GlobalKey<NavigatorState>();
 
@@ -280,11 +276,17 @@ void main() {
           ),
         );
 
-        api.onRequestClose = (_, _, _) =>
-            const CloseReplyView.confirm(canSave: true);
+        var requestCount = 0;
+        api.onRequestClose = (_, _, _) {
+          requestCount++;
+          if (requestCount == 1) {
+            return const CloseReplyView.confirm(canSave: true);
+          }
+          throw StateError('unexpected dart error');
+        };
         api.onDecideClose = (_, decision) {
           if (decision == CloseDecisionView.save) {
-            return CloseReplyView.startSave(result: unchanged);
+            return const CloseReplyView.startSave();
           }
           return const CloseReplyView.cancel();
         };
@@ -335,7 +337,7 @@ void main() {
         api.onRequestClose = (_, _, _) {
           phase++;
           if (phase == 1) return const CloseReplyView.waitForSave();
-          return CloseReplyView.allow(result: unchanged);
+          return const CloseReplyView.allow();
         };
         final waitFuture = handleCloseRequestWithNavigator(
           host2,

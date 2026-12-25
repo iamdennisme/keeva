@@ -263,8 +263,8 @@ void main() {
       );
       addTearDown(host.dispose);
 
-      final oldTasks = <Future<List<EventView>>>[];
-      final newTasks = <Future<List<EventView>>>[];
+      final oldTasks = <Future<FileDropOutcomeView>>[];
+      final newTasks = <Future<FileDropOutcomeView>>[];
       const older = DropContextView.access();
       const newer = DropContextView.totpSetup(session: 's1', revision: 'r1');
 

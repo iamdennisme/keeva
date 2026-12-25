@@ -150,7 +150,7 @@ void main() {
       isTrue,
     );
     if (access.accessView().phase == access.AccessPhase.unlocked) {
-      await host.run(await session.lock());
+      await session.lock();
       await settle(t);
       expect(access.accessView().phase, isNot(access.AccessPhase.unlocked));
     }

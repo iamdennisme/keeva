@@ -29,6 +29,7 @@ import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -110,7 +111,7 @@ class _Phase1MockApi implements RustLibApi {
 
   final List<({String name, String master, String confirmation})>
   validatedCreateCalls = [];
-  FutureOr<CommandResultView> Function({
+  FutureOr<CreateVaultOutcomeView> Function({
     required String name,
     required String master,
     required String confirmation,
@@ -124,12 +125,13 @@ class _Phase1MockApi implements RustLibApi {
   final List<WebTotpBindConfirmInput> webTotpConfirmations = [];
   final List<String> webTotpCancels = [];
 
-  FutureOr<CommandResultView> Function()? onAddWebdav;
-  FutureOr<CommandResultView> Function()? onUpdateWebdav;
-  FutureOr<CommandResultView> Function()? onBeginDropbox;
-  FutureOr<CommandResultView> Function(String path)? onBrowseFolder;
-  FutureOr<CommandResultView> Function()? onOpenRemoteVault;
-  FutureOr<CommandResultView> Function(AccessIntent intent)? onAccessIntent;
+  FutureOr<RemoteSubmitOutcomeView> Function()? onAddWebdav;
+  FutureOr<RemoteSubmitOutcomeView> Function()? onUpdateWebdav;
+  FutureOr<RemoteSubmitOutcomeView> Function()? onBeginDropbox;
+  FutureOr<RemoteSubmitOutcomeView> Function(String path)? onBrowseFolder;
+  FutureOr<RemoteSubmitOutcomeView> Function()? onOpenRemoteVault;
+  FutureOr<RemoteSubmitOutcomeView> Function(AccessIntent intent)?
+  onAccessIntent;
 
   final List<int> randomClassesCalls = [];
   final List<String> toggleLog = [];
@@ -164,8 +166,6 @@ class _Phase1MockApi implements RustLibApi {
     onBrowseFolder = null;
     onOpenRemoteVault = null;
     onAccessIntent = null;
-    onResolveRemoteSubmit = null;
-    nextResolveSubmitOutcome = null;
     canSaveWebTotpBindOverride = null;
     randomClassesCalls.clear();
     toggleLog.clear();
@@ -178,13 +178,21 @@ class _Phase1MockApi implements RustLibApi {
   @override
   AccessView crateApiAccessAccessView() => access;
 
+  static const _emptyRemoteOutcome = RemoteSubmitOutcomeView(
+    navigation: RemoteSubmitNavigationView.unchanged(),
+    clearCredentials: false,
+    connectionsChanged: false,
+    needsAccessRefresh: false,
+    cancelled: false,
+    remoteBrowseChanged: false,
+  );
+
   @override
-  Future<CommandResultView> crateApiAccessSubmitAccessAt({
+  Future<RemoteSubmitOutcomeView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
     BigInt? nowMs,
   }) async {
-    return await onAccessIntent?.call(intent) ??
-        const CommandResultView(events: []);
+    return await onAccessIntent?.call(intent) ?? _emptyRemoteOutcome;
   }
 
   @override
@@ -194,27 +202,29 @@ class _Phase1MockApi implements RustLibApi {
   RemoteBrowseView? crateApiRemoteRemoteBrowse() => browse;
 
   @override
-  Future<CommandResultView> crateApiRemoteAddWebdavConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteAddWebdavConnection({
     required String displayName,
     required String baseUrl,
     required String username,
     required String password,
-  }) async => await onAddWebdav?.call() ?? const CommandResultView(events: []);
+  }) async => await onAddWebdav?.call() ?? _emptyRemoteOutcome;
 
   @override
-  Future<CommandResultView> crateApiRemoteUpdateWebdavCredentials({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteUpdateWebdavCredentials({
     required String connectionId,
     required String username,
     required String password,
-  }) async =>
-      await onUpdateWebdav?.call() ?? const CommandResultView(events: []);
+    required bool fromBrowser,
+    required String browseFolder,
+    required bool modalReauthorize,
+  }) async => await onUpdateWebdav?.call() ?? _emptyRemoteOutcome;
 
   @override
-  Future<CommandResultView> crateApiRemoteBeginDropboxConnect() async {
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBeginDropboxConnect() async {
     if (!dropboxEnabled) {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
-    return await onBeginDropbox?.call() ?? const CommandResultView(events: []);
+    return await onBeginDropbox?.call() ?? _emptyRemoteOutcome;
   }
 
   @override
@@ -229,45 +239,21 @@ class _Phase1MockApi implements RustLibApi {
     UnavailableReasonView.unreadable => RemoteErrorView.invalidResponse,
   };
 
-  RemoteSubmitOutcomeView Function(
-    RemoteSubmitKindView kind,
-    List<EventView> events,
-  )?
-  onResolveRemoteSubmit;
-  RemoteSubmitOutcomeView? nextResolveSubmitOutcome;
   bool? canSaveWebTotpBindOverride;
 
   @override
-  RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
-    required RemoteSubmitKindView kind,
-    required List<EventView> events,
-  }) =>
-      onResolveRemoteSubmit?.call(kind, events) ??
-      nextResolveSubmitOutcome ??
-      const RemoteSubmitOutcomeView(
-        navigation: RemoteSubmitNavigationView.unchanged(),
-        clearCredentials: false,
-        connectionsChanged: false,
-        needsAccessRefresh: false,
-        cancelled: false,
-      );
-
-  @override
-  Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
     required String connectionId,
     required String folderPath,
-  }) async =>
-      await onBrowseFolder?.call(folderPath) ??
-      const CommandResultView(events: []);
+  }) async => await onBrowseFolder?.call(folderPath) ?? _emptyRemoteOutcome;
 
   @override
-  Future<CommandResultView> crateApiRemoteOpenRemoteVault({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteOpenRemoteVault({
     required String connectionId,
     required String path,
     String? fileId,
     BigInt? nowMs,
-  }) async =>
-      await onOpenRemoteVault?.call() ?? const CommandResultView(events: []);
+  }) async => await onOpenRemoteVault?.call() ?? _emptyRemoteOutcome;
 
   @override
   SettingsProjectionView crateApiVaultSettingsProjection() =>
@@ -296,7 +282,7 @@ class _Phase1MockApi implements RustLibApi {
       const StrengthView(score: 2, guessesLog10: 0);
 
   @override
-  Future<CommandResultView> crateApiSessionCreateVaultValidated({
+  Future<CreateVaultOutcomeView> crateApiSessionCreateVaultValidated({
     required String name,
     required String master,
     required String confirmation,
@@ -323,7 +309,7 @@ class _Phase1MockApi implements RustLibApi {
       throw CreateValidationErrorView.passwordConfirmationMismatch;
     }
     uiHub.bumpAll();
-    return const CommandResultView(events: [EventView.created()]);
+    return const CreateVaultOutcomeView.created();
   }
 
   @override
@@ -536,14 +522,14 @@ class _Phase1MockApi implements RustLibApi {
     return const CommandResultView(events: []);
   }
 
-  FutureOr<CommandResultView> Function(String id)? onDeleteConnection;
+  FutureOr<DeleteConnectionOutcomeView> Function(String id)? onDeleteConnection;
 
   @override
-  Future<CommandResultView> crateApiRemoteDeleteConnection({
+  Future<DeleteConnectionOutcomeView> crateApiRemoteDeleteConnection({
     required String connectionId,
   }) async =>
       await onDeleteConnection?.call(connectionId) ??
-      const CommandResultView(events: []);
+      const DeleteConnectionOutcomeView.deleted();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -1015,24 +1001,18 @@ void main() {
         api.connections = [connA, connB];
         api.onAddWebdav = () {
           api.uiHub.bumpAll();
-          return const CommandResultView(
-            events: [
-              EventView.connectionsChanged(),
-              EventView.connectionAdded(id: 'conn-b'),
-            ],
+          return const RemoteSubmitOutcomeView(
+            navigation: RemoteSubmitNavigationView.browser(
+              connectionId: 'conn-b',
+              browseFolder: '/',
+            ),
+            clearCredentials: true,
+            connectionsChanged: true,
+            needsAccessRefresh: false,
+            cancelled: false,
+            remoteBrowseChanged: false,
           );
         };
-
-        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: 'conn-b',
-            browseFolder: '/',
-          ),
-          clearCredentials: true,
-          connectionsChanged: true,
-          needsAccessRefresh: false,
-          cancelled: false,
-        );
         await controller.submitWebdav(
           displayName: 'DAV B',
           baseUrl: 'https://dav.example.invalid/',
@@ -1045,17 +1025,15 @@ void main() {
         // RemoteVaultOpened closes panel without inspecting 6 fields of AccessView.
         api.onOpenRemoteVault = () {
           api.uiHub.bumpAll();
-          return const CommandResultView(
-            events: [EventView.remoteVaultOpened(id: 'vault-remote-1')],
+          return const RemoteSubmitOutcomeView(
+            navigation: RemoteSubmitNavigationView.close(),
+            clearCredentials: false,
+            connectionsChanged: false,
+            needsAccessRefresh: true,
+            cancelled: false,
+            remoteBrowseChanged: false,
           );
         };
-        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
-          navigation: RemoteSubmitNavigationView.close(),
-          clearCredentials: false,
-          connectionsChanged: false,
-          needsAccessRefresh: true,
-          cancelled: false,
-        );
         final outcome = await controller.openVault(
           const RemoteEntryView(
             path: '/a.kdbx',
@@ -1091,23 +1069,18 @@ void main() {
         controller.openWebdavReauth(connB, fromBrowser: false);
         api.onUpdateWebdav = () {
           api.uiHub.bumpAll();
-          return const CommandResultView(
-            events: [
-              EventView.connectionsChanged(),
-              EventView.connectionUpdated(id: 'conn-b'),
-            ],
+          return const RemoteSubmitOutcomeView(
+            navigation: RemoteSubmitNavigationView.unchanged(),
+            error: RemoteSubmitErrorView.remote(
+              error: RemoteErrorView.networkUnavailable,
+            ),
+            clearCredentials: true,
+            connectionsChanged: true,
+            needsAccessRefresh: true,
+            cancelled: false,
+            remoteBrowseChanged: false,
           );
         };
-        api.nextResolveSubmitOutcome = const RemoteSubmitOutcomeView(
-          navigation: RemoteSubmitNavigationView.unchanged(),
-          error: RemoteSubmitErrorView.remote(
-            error: RemoteErrorView.networkUnavailable,
-          ),
-          clearCredentials: true,
-          connectionsChanged: true,
-          needsAccessRefresh: true,
-          cancelled: false,
-        );
         final reauthResult = await controller.submitWebdav(
           displayName: '',
           baseUrl: '',
@@ -1144,8 +1117,16 @@ void main() {
               entries: entries,
             );
             api.uiHub.bumpAll();
-            return const CommandResultView(
-              events: [EventView.remoteBrowseChanged()],
+            return RemoteSubmitOutcomeView(
+              navigation: RemoteSubmitNavigationView.browser(
+                connectionId: 'conn-many',
+                browseFolder: path,
+              ),
+              clearCredentials: false,
+              connectionsChanged: false,
+              needsAccessRefresh: false,
+              cancelled: false,
+              remoteBrowseChanged: true,
             );
           };
 
@@ -1658,8 +1639,14 @@ void main() {
       final controller = RemoteSourcesController(host: host);
       addTearDown(controller.dispose);
 
-      api.onBeginDropbox = () =>
-          const CommandResultView(events: [EventView.dropboxAuthCancelled()]);
+      api.onBeginDropbox = () => const RemoteSubmitOutcomeView(
+        navigation: RemoteSubmitNavigationView.unchanged(),
+        clearCredentials: false,
+        connectionsChanged: false,
+        needsAccessRefresh: false,
+        cancelled: true,
+        remoteBrowseChanged: false,
+      );
       final dropboxResult = await controller.connectDropbox();
       expect(dropboxResult.toastMessage, isNull);
       expect(controller.error, isNull);
@@ -1671,8 +1658,8 @@ void main() {
           displayName: 'Busy DAV',
         ),
       ];
-      api.onDeleteConnection = (_) => const CommandResultView(
-        events: [EventView.connectionFailed(error: RemoteErrorView.busy)],
+      api.onDeleteConnection = (_) => const DeleteConnectionOutcomeView.failed(
+        error: RemoteErrorView.busy,
       );
       final deleteResult = await controller.deleteConnectionById('conn-busy');
       expect(deleteResult.deleted, isFalse);
