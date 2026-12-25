@@ -881,7 +881,6 @@ abstract final class KRadius {
   static const double navigationMark = 9.0;
   static const double row = 12.0;
   static const double notice = 12.0;
-  static const double popover = 12.0;
   static const double dialog = 16.0;
   static const double tooltip = 6.0;
   static const double tag = 8.0;
