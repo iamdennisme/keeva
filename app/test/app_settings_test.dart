@@ -1118,6 +1118,7 @@ void main() {
     api.unlocked = true;
     await pump(tester, openSecurity: true, quickUnlockMethod: null);
     expect(keyed('quick-unlock-unavailable'), findsOneWidget);
+    expect(find.text('生物识别当前不可用'), findsOneWidget);
     expect(keyed('quick-unlock-switch'), findsNothing);
     api.configured = true;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -1125,12 +1126,43 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    expect(row(tester).value, isTrue);
     expect(row(tester).onChanged, isNotNull);
-    expect(find.textContaining('当前不可用（可关闭）'), findsOneWidget);
+    expect(find.text('Keeva-acceptance · 生物识别暂不可用'), findsOneWidget);
     await tester.tap(keyed('quick-unlock-switch'));
     await tester.pumpAndSettle();
     expect(api.disabled, ['a']);
     expect(keyed('quick-unlock-unavailable'), findsOneWidget);
+  });
+
+  testWidgets('已开启的快速解锁在生物识别丢失与恢复时保持开关开启并切换副标题', (tester) async {
+    api
+      ..unlocked = true
+      ..configured = true;
+    await pump(tester, openSecurity: true, quickUnlockMethod: 'Touch ID');
+    expect(row(tester).value, isTrue);
+    expect(row(tester).onChanged, isNotNull);
+    expect(row(tester).subtitle, 'Keeva-acceptance');
+
+    api.biometric = null;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(row(tester).value, isTrue);
+    expect(row(tester).onChanged, isNotNull);
+    expect(row(tester).subtitle, 'Keeva-acceptance · 生物识别暂不可用');
+
+    api.biometric = BiometricMethod.touchId;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(row(tester).value, isTrue);
+    expect(row(tester).onChanged, isNotNull);
+    expect(row(tester).subtitle, 'Keeva-acceptance');
   });
 
   testWidgets('Esc 先关闭底部时长菜单，再从子页返回分类', (tester) async {

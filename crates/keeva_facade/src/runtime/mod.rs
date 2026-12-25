@@ -2273,6 +2273,279 @@ mod tests {
     }
 
     #[test]
+    fn biometric_environment_events_push_access_updates_on_loss_and_recovery() {
+        use keepass::config::KdfConfig;
+        use keepass::db::Database;
+        use keepass::{DatabaseKey, DatabaseVersion};
+        use keeva_core::{AccessActionKind, AccessIntent, BiometricMethod, SystemEvent};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+
+        struct ToggleBiometricHost {
+            inner: MockHost,
+            available: AtomicBool,
+            vault_bytes: Vec<u8>,
+        }
+        impl Platform for ToggleBiometricHost {
+            fn pick_open_file(
+                &self,
+                a: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(a)
+            }
+            fn pick_save_file(
+                &self,
+                n: &str,
+                a: &[String],
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(n, a)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, h: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(h)
+            }
+            fn read_file(&self, _: &str, _: u64) -> PlatformResult<FileRead, FileError> {
+                Ok(FileRead {
+                    bytes: Zeroizing::new(self.vault_bytes.clone()),
+                    identity: Some(FileIdentity {
+                        scope: "test".into(),
+                        value: "toggle-bio".into(),
+                    }),
+                    writable: Some(true),
+                })
+            }
+            fn atomic_replace(
+                &self,
+                p: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(p, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn release_reference(&self, p: &str) {
+                self.inner.release_reference(p)
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                a: &str,
+                b: &[u8],
+                p: KeychainPolicy,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(a, b, p, k)
+            }
+            fn keychain_get(
+                &self,
+                a: &str,
+                i: bool,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(a, i, k)
+            }
+            fn keychain_delete(&self, a: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(a)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                Ok(vec![])
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.available
+                    .load(Ordering::SeqCst)
+                    .then_some(BiometricMethod::TouchId)
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(m, b)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                e: bool,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, e, m, b)
+            }
+            fn pick_photo_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(m, b)
+            }
+            fn capture_camera_image(
+                &self,
+                m: u32,
+                b: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(m, b)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                a: &str,
+                c: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(a, c)
+            }
+            fn reveal_in_file_manager(&self, p: &str) {
+                self.inner.reveal_in_file_manager(p)
+            }
+        }
+
+        let mut db = Database::new();
+        db.config.version = DatabaseVersion::KDB4(0);
+        db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+        let mut vault_bytes = Vec::new();
+        db.save(
+            &mut vault_bytes,
+            DatabaseKey::new().with_password("synthetic-pw"),
+        )
+        .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(ToggleBiometricHost {
+            inner: MockHost::default(),
+            available: AtomicBool::new(true),
+            vault_bytes,
+        });
+        let close = Arc::new(MockHost::default());
+        let core = Arc::new(Core::new());
+        let rt = HostRuntime::new_for_test(core.clone(), host.clone(), close, "en-US".into());
+
+        rt.submit_and_wait(core.start(Arc::new(crate::app_storage::FsAppStorage::new(
+            dir.path().to_owned(),
+        ))));
+        let pick_token = match core
+            .submit_access_at(AccessIntent::OpenFile, 1)
+            .effects
+            .as_slice()
+        {
+            [Effect::PickOpenFile { token, .. }] => *token,
+            other => panic!("unexpected pick effects: {other:?}"),
+        };
+        rt.submit_and_wait(core.report(
+            Outcome::OpenFilePicked {
+                token: pick_token,
+                result: Ok(Some(FileSelection {
+                    reference: "toggle-ref".into(),
+                    display_name: Some("Toggle.kdbx".into()),
+                    directory: None,
+                    writable: Some(true),
+                })),
+            },
+            2,
+        ));
+        let vault_id = core.access_view().target.expect("target").id;
+        rt.submit_and_wait(core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: vault_id.clone(),
+                secret: Zeroizing::new("synthetic-pw".into()),
+            },
+            3,
+        ));
+        rt.submit_and_wait(core.set_quick_unlock(&vault_id, true, 4));
+        rt.submit_and_wait(core.lock());
+
+        let seen = Arc::new(Mutex::new(Vec::<Vec<UiDomain>>::new()));
+        let seen_clone = seen.clone();
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |update| {
+                seen_clone.lock().unwrap().push(update.domains);
+                true
+            }),
+        );
+        let _ = rt.take_ui_bootstrap(MAIN_WINDOW_ID);
+        seen.lock().unwrap().clear();
+
+        let wait_for = |pred: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !pred() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(pred(), "timed out waiting for runtime state transition");
+        };
+        let quick_enabled = || {
+            core.access_view()
+                .actions
+                .iter()
+                .find(|a| a.kind == AccessActionKind::QuickUnlock)
+                .map(|a| a.enabled)
+        };
+
+        // Clamshell lost -> Access push, biometric None, QuickUnlock present but disabled.
+        host.available.store(false, Ordering::SeqCst);
+        rt.report_system_event(SystemEvent::BiometricEnvironmentChanged);
+        wait_for(&|| core.access_view().biometric.is_none());
+        assert_eq!(quick_enabled(), Some(false));
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        wait_for(&|| {
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|d| d.contains(&UiDomain::Access))
+        });
+
+        // Recover via AppActivated -> Access push, biometric TouchId, QuickUnlock enabled.
+        seen.lock().unwrap().clear();
+        host.available.store(true, Ordering::SeqCst);
+        rt.report_system_event(SystemEvent::AppActivated);
+        wait_for(&|| core.access_view().biometric == Some(BiometricMethod::TouchId));
+        assert_eq!(quick_enabled(), Some(true));
+        wait_for(&|| {
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|d| d.contains(&UiDomain::Access))
+        });
+
+        // Lose again, recover via DidWake -> QuickUnlock enabled.
+        host.available.store(false, Ordering::SeqCst);
+        rt.report_system_event(SystemEvent::BiometricEnvironmentChanged);
+        wait_for(&|| quick_enabled() == Some(false));
+        host.available.store(true, Ordering::SeqCst);
+        rt.report_system_event(SystemEvent::DidWake);
+        wait_for(&|| quick_enabled() == Some(true));
+    }
+
+    #[test]
     fn settings_side_effects_emit_only_settings_domain_and_reschedule_wake() {
         use keepass::config::KdfConfig;
         use keepass::db::Database;

@@ -293,13 +293,22 @@ fn windows_hello_quick_unlock_enrolls_with_biometric_protected_policy() {
     assert_eq!(fixture.core.access_view().phase, AccessPhase::Unlocked);
 }
 
+fn quick_unlock_action(f: &Fixture, id: &str) -> Option<bool> {
+    f.core
+        .access_view()
+        .actions
+        .iter()
+        .find(|a| a.kind == AccessActionKind::QuickUnlock && a.id.as_deref() == Some(id))
+        .map(|a| a.enabled)
+}
+
 #[test]
-fn clamshell_unavailability_hides_quick_unlock_and_restores_after_environment_recovery() {
+fn clamshell_unavailability_disables_quick_unlock_and_restores_after_environment_recovery() {
     use keeva_core::{BiometricMethod, SystemEvent};
 
     let mut f = Fixture::new();
     let id = enrolled(&mut f);
-    assert!(configured(&f, &id));
+    assert_eq!(quick_unlock_action(&f, &id), Some(true));
 
     let lost = f
         .core
@@ -315,9 +324,21 @@ fn clamshell_unavailability_hides_quick_unlock_and_restores_after_environment_re
         }
     });
     assert!(f.core.access_view().biometric.is_none());
-    assert!(!configured(&f, &id));
+    assert_eq!(quick_unlock_action(&f, &id), Some(false));
     assert!(!f.core.access_view().auto_quick_unlock_ready);
     assert!(f.core.settings_projection().quick_unlock_configured);
+    assert!(f.core.settings_projection().can_toggle_quick_unlock);
+
+    let blocked = f
+        .core
+        .submit_access_at(AccessIntent::QuickUnlock(id.clone()), 0);
+    assert!(blocked.effects.is_empty());
+    assert_eq!(f.core.access_view().phase, AccessPhase::Locked);
+
+    f.unlock(&id, PASSWORD);
+    assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
+    f.run(f.core.lock());
+    assert_eq!(quick_unlock_action(&f, &id), Some(false));
 
     let restored = f
         .core
@@ -332,9 +353,99 @@ fn clamshell_unavailability_hides_quick_unlock_and_restores_after_environment_re
             None
         }
     });
-    assert!(configured(&f, &id));
+    assert_eq!(quick_unlock_action(&f, &id), Some(true));
     f.run(f.core.submit_access_at(AccessIntent::QuickUnlock(id), 0));
     assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
+}
+
+#[test]
+fn enrolled_quick_unlock_stays_disabled_across_unavailable_reasons_and_can_be_disabled() {
+    use keepass::{Database, DatabaseKey, config::KdfConfig};
+    use keeva_core::{BiometricMethod, FileSelection, SystemEvent};
+
+    let set_biometric = |f: &mut Fixture, method: Option<BiometricMethod>| {
+        let reply = f
+            .core
+            .system_event(SystemEvent::BiometricEnvironmentChanged);
+        support::drive_with(&f.core, &mut f.platform, reply, 0, |effect| {
+            if let Effect::BiometricCapability { token } = effect {
+                Some(Outcome::BiometricCapability {
+                    token: *token,
+                    method,
+                })
+            } else {
+                None
+            }
+        });
+    };
+
+    let mut f = Fixture::new();
+    let id = enrolled(&mut f);
+    assert_eq!(quick_unlock_action(&f, &id), Some(true));
+
+    // 1. Key file mismatch disables QuickUnlock without removing it.
+    let choose = f
+        .core
+        .submit_access_at(AccessIntent::ChooseKeyFile(id.clone()), 0);
+    let pick_token = choose
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::PickOpenFile { token, .. } => Some(*token),
+            _ => None,
+        })
+        .expect("ChooseKeyFile emits PickOpenFile");
+    f.run(f.core.report(
+        Outcome::OpenFilePicked {
+            token: pick_token,
+            result: Ok(Some(FileSelection {
+                reference: "synthetic-key".into(),
+                display_name: Some("key.keyx".into()),
+                directory: None,
+                writable: Some(false),
+            })),
+        },
+        0,
+    ));
+    assert_eq!(quick_unlock_action(&f, &id), Some(false));
+    assert!(!f.core.access_view().auto_quick_unlock_ready);
+    // Clearing a chosen key file leaves quick unlock paused until password unlock.
+    f.run(
+        f.core
+            .submit_access_at(AccessIntent::ClearKeyFile(id.clone()), 0),
+    );
+    assert_eq!(quick_unlock_action(&f, &id), Some(false));
+    assert!(!f.core.access_view().auto_quick_unlock_ready);
+
+    // 2. Password changed on disk on a fresh enrolled vault marks registration requires_password.
+    let mut f = Fixture::new();
+    let id = enrolled(&mut f);
+    assert_eq!(quick_unlock_action(&f, &id), Some(true));
+    let mut db = Database::new();
+    db.config.kdf_config = KdfConfig::Aes { rounds: 8 };
+    let mut changed = Vec::new();
+    db.save(
+        &mut changed,
+        DatabaseKey::new().with_password("changed-synthetic-pw"),
+    )
+    .unwrap();
+    f.platform.rewrite("/syn/a.kdbx", &changed);
+    f.run(
+        f.core
+            .submit_access_at(AccessIntent::QuickUnlock(id.clone()), 0),
+    );
+    assert_eq!(f.core.access_view().phase, AccessPhase::Locked);
+    assert_eq!(quick_unlock_action(&f, &id), Some(false));
+    assert!(!f.core.access_view().auto_quick_unlock_ready);
+
+    // 3. While biometric is unavailable, user can still disable quick unlock from Settings.
+    set_biometric(&mut f, None);
+    assert!(f.core.settings_projection().quick_unlock_configured);
+    assert!(f.core.settings_projection().can_toggle_quick_unlock);
+    f.run(f.core.set_quick_unlock(&id, false, 0));
+    assert!(!f.core.settings_projection().quick_unlock_configured);
+    assert_eq!(quick_unlock_action(&f, &id), None);
+    assert!(f.platform.keychain().is_empty());
 }
 
 #[test]

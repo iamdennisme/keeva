@@ -12,7 +12,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   private var statusItem: NSStatusItem?
   private var statusPresentation: StatusItemPresentation?
   private weak var trackingMenu: NSMenu?
-  private var systemObservers: [(NotificationCenter, NSObjectProtocol)] = []
+  private let systemEventObservers = SystemEventObserverRegistry()
 
   private final class Selection {
     weak var platform: PlatformChannel?
@@ -56,72 +56,13 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   }
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
-    super.applicationDidFinishLaunching(notification)
     KeevaHostBridge.shared.start(appDelegate: self)
-    installSystemEventObservers()
+    systemEventObservers.install { KeevaHostBridge.shared.reportSystemEvent($0) }
   }
 
   override func applicationWillTerminate(_ notification: Notification) {
-    removeSystemEventObservers()
+    systemEventObservers.removeAll()
     KeevaHostBridge.shared.shutdown()
-    super.applicationWillTerminate(notification)
-  }
-
-  private func installSystemEventObservers() {
-    removeSystemEventObservers()
-    observeSystemEvent(
-      DistributedNotificationCenter.default(),
-      Notification.Name("com.apple.screenIsLocked"),
-      .screenLocked
-    )
-    observeSystemEvent(
-      NSWorkspace.shared.notificationCenter,
-      NSWorkspace.willSleepNotification,
-      .willSleep
-    )
-    observeSystemEvent(
-      NSWorkspace.shared.notificationCenter,
-      NSWorkspace.didWakeNotification,
-      .didWake
-    )
-    observeSystemEvent(
-      NotificationCenter.default,
-      NSApplication.didBecomeActiveNotification,
-      .appActivated
-    )
-    observeSystemEvent(
-      NotificationCenter.default,
-      NSApplication.didResignActiveNotification,
-      .appDeactivated
-    )
-    observeSystemEvent(
-      NotificationCenter.default,
-      NSApplication.didChangeScreenParametersNotification,
-      .biometricEnvironmentChanged
-    )
-    observeSystemEvent(
-      DistributedNotificationCenter.default(),
-      Notification.Name("com.apple.screenIsUnlocked"),
-      .biometricEnvironmentChanged
-    )
-  }
-
-  private func observeSystemEvent(
-    _ center: NotificationCenter,
-    _ name: Notification.Name,
-    _ event: KeevaHostSystemEvent
-  ) {
-    let token = center.addObserver(forName: name, object: nil, queue: .main) { _ in
-      KeevaHostBridge.shared.reportSystemEvent(event)
-    }
-    systemObservers.append((center, token))
-  }
-
-  private func removeSystemEventObservers() {
-    for (center, token) in systemObservers {
-      center.removeObserver(token)
-    }
-    systemObservers.removeAll()
   }
 
   func activePresentationWindow() -> NSWindow? {

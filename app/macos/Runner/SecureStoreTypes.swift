@@ -477,10 +477,14 @@ final class LABiometricAuthContext: BiometricAuthContext {
   func canEvaluateBiometrics() throws {
     var authError: NSError?
     guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) else {
+      let detail: PlatformSystemErrorDetail?
       if let laError = authError as? LAError {
-        throw SecureStore.Failure(laError: laError)
+        detail = Int32(exactly: laError.errorCode).map {
+          PlatformSystemErrorDetail(domain: .localAuthentication, code: $0)
+        }
+      } else {
+        detail = authError.flatMap { PlatformSystemErrorDetail.fromNSError($0) }
       }
-      let detail = authError.flatMap { PlatformSystemErrorDetail.fromNSError($0) }
       throw SecureStore.Failure(.unavailable, systemError: detail)
     }
   }

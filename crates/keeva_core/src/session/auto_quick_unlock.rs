@@ -1058,7 +1058,7 @@ mod tests {
     }
 
     #[test]
-    fn biometric_environment_changed_hides_quick_unlock_when_unavailable_and_restores_without_losing_enrollment()
+    fn biometric_environment_changed_disables_quick_unlock_when_unavailable_and_restores_without_losing_enrollment()
      {
         let clock = TestClock::new(100_000);
         let (_dir, core, _vault_id, _account) = setup_enrolled_locked_core(clock.clone());
@@ -1088,11 +1088,10 @@ mod tests {
         assert!(core.access_view().biometric.is_none());
         assert!(!core.access_view().auto_quick_unlock_ready);
         assert!(
-            !core
-                .access_view()
+            core.access_view()
                 .actions
                 .iter()
-                .any(|a| a.kind == AccessActionKind::QuickUnlock)
+                .any(|a| a.kind == AccessActionKind::QuickUnlock && !a.enabled)
         );
         assert!(core.settings_projection().quick_unlock_configured);
 
@@ -1142,6 +1141,62 @@ mod tests {
                 .any(|e| matches!(e, Effect::BiometricCapability { .. }))
         );
         assert!(core.access_view().biometric.is_none());
+        assert!(
+            core.access_view()
+                .actions
+                .iter()
+                .any(|a| a.kind == AccessActionKind::QuickUnlock && !a.enabled)
+        );
+    }
+
+    #[test]
+    fn keychain_put_unavailable_clears_biometric_and_refreshes_capability() {
+        use crate::session::tests::{PASSWORD, fixture, unlock_fixture};
+
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new();
+        let start_reply = core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+        let cap_token = start_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::BiometricCapability { token } => Some(*token),
+                _ => None,
+            })
+            .expect("start emits BiometricCapability");
+        core.report(
+            Outcome::BiometricCapability {
+                token: cap_token,
+                method: Some(BiometricMethod::TouchId),
+            },
+            0,
+        );
+        unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 1);
+        let vault_id = core.access_view().target.expect("target").id;
+        let put_reply = core.set_quick_unlock(&vault_id, true, 2);
+        let put_token = put_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainPut { token, .. } => Some(*token),
+                _ => None,
+            })
+            .expect("set_quick_unlock emits KeychainPut");
+        assert!(core.claim_effect(put_token));
+        let done = core.report(
+            Outcome::KeychainStored {
+                token: put_token,
+                result: Err(KeychainError::Unavailable),
+            },
+            3,
+        );
+        assert!(
+            done.effects
+                .iter()
+                .any(|e| matches!(e, Effect::BiometricCapability { .. }))
+        );
+        assert!(core.access_view().biometric.is_none());
+        assert!(!core.settings_projection().quick_unlock_configured);
         assert!(
             !core
                 .access_view()

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LocalAuthentication
 
@@ -102,6 +103,17 @@ enum KeevaHostCodec {
     case .faceID: return "faceId"
     default: return ""
     }
+  }
+
+  static func resolveBiometricCapabilityName(using context: BiometricAuthContext) -> String {
+    let available: Bool
+    do {
+      try context.canEvaluateBiometrics()
+      available = true
+    } catch {
+      available = false
+    }
+    return biometricCapabilityName(available: available, biometryType: context.biometryType)
   }
 
   static func encodeJSON(_ object: Any) -> Data? {
@@ -256,5 +268,59 @@ enum KeevaHostCodec {
       return nil
     }
     return url
+  }
+}
+
+final class SystemEventObserverRegistry {
+  private let appCenter: NotificationCenter
+  private let workspaceCenter: NotificationCenter
+  private let distributedCenter: NotificationCenter
+  private let queue: OperationQueue?
+  private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+
+  init(
+    appCenter: NotificationCenter = .default,
+    workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
+    queue: OperationQueue? = .main
+  ) {
+    self.appCenter = appCenter
+    self.workspaceCenter = workspaceCenter
+    self.distributedCenter = distributedCenter
+    self.queue = queue
+  }
+
+  deinit {
+    removeAll()
+  }
+
+  func install(_ handler: @escaping (KeevaHostSystemEvent) -> Void) {
+    removeAll()
+    observe(distributedCenter, Notification.Name("com.apple.screenIsLocked"), .screenLocked, handler)
+    observe(workspaceCenter, NSWorkspace.willSleepNotification, .willSleep, handler)
+    observe(workspaceCenter, NSWorkspace.didWakeNotification, .didWake, handler)
+    observe(appCenter, NSApplication.didBecomeActiveNotification, .appActivated, handler)
+    observe(appCenter, NSApplication.didResignActiveNotification, .appDeactivated, handler)
+    observe(appCenter, NSApplication.didChangeScreenParametersNotification, .biometricEnvironmentChanged, handler)
+    observe(distributedCenter, Notification.Name("com.apple.screenIsUnlocked"), .biometricEnvironmentChanged, handler)
+  }
+
+  func removeAll() {
+    for (center, token) in observers {
+      center.removeObserver(token)
+    }
+    observers.removeAll()
+  }
+
+  private func observe(
+    _ center: NotificationCenter,
+    _ name: Notification.Name,
+    _ event: KeevaHostSystemEvent,
+    _ handler: @escaping (KeevaHostSystemEvent) -> Void
+  ) {
+    let token = center.addObserver(forName: name, object: nil, queue: queue) { _ in
+      handler(event)
+    }
+    observers.append((center, token))
   }
 }

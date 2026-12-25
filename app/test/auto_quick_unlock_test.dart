@@ -14,6 +14,7 @@ import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
+import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
@@ -183,15 +184,93 @@ void main() {
     );
 
     testWidgets(
-      'hides quick-unlock button when biometrics become unavailable and restores it on recovery',
+      'disables quick-unlock button when biometrics become unavailable and restores it on recovery',
       (tester) async {
-        final view = ValueNotifier<AccessView>(
-          AccessView(
+        final layouts = [
+          (TargetPlatform.macOS, const Size(800, 640)),
+          (TargetPlatform.android, const Size(360, 740)),
+        ];
+        for (final (platform, size) in layouts) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final intents = <AccessIntent>[];
+          final view = ValueNotifier<AccessView>(
+            const AccessView(
+              biometric: BiometricMethod.touchId,
+              phase: AccessPhase.locked,
+              target: _vault,
+              recent: [_vault],
+              actions: [
+                AccessAction(kind: AccessIntentKind.openFile, enabled: true),
+                AccessAction(
+                  kind: AccessIntentKind.unlockWithPassword,
+                  id: 'synthetic-vault',
+                  enabled: true,
+                ),
+                AccessAction(
+                  kind: AccessIntentKind.quickUnlock,
+                  id: 'synthetic-vault',
+                  enabled: true,
+                ),
+              ],
+              autoQuickUnlockReady: false,
+            ),
+          );
+          addTearDown(view.dispose);
+
+          await tester.pumpWidget(
+            _app(
+              ValueListenableBuilder<AccessView>(
+                valueListenable: view,
+                builder: (_, current, _) => UnlockPage(
+                  view: current,
+                  onIntent: intents.add,
+                  onCreate: () {},
+                ),
+              ),
+              platform: platform,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final button = find.byKey(const Key('quick-unlock'));
+          expect(button, findsOneWidget);
+          expect(tester.widget<KButton>(button).onPressed, isNotNull);
+
+          view.value = const AccessView(
+            biometric: null,
+            phase: AccessPhase.locked,
+            target: _vault,
+            recent: [_vault],
+            actions: [
+              AccessAction(kind: AccessIntentKind.openFile, enabled: true),
+              AccessAction(
+                kind: AccessIntentKind.unlockWithPassword,
+                id: 'synthetic-vault',
+                enabled: true,
+              ),
+              AccessAction(
+                kind: AccessIntentKind.quickUnlock,
+                id: 'synthetic-vault',
+                enabled: false,
+              ),
+            ],
+            autoQuickUnlockReady: false,
+          );
+          await tester.pumpAndSettle();
+          expect(button, findsOneWidget);
+          expect(tester.widget<KButton>(button).onPressed, isNull);
+          await tester.tap(button, warnIfMissed: false);
+          await tester.pump();
+          expect(intents, isEmpty);
+
+          view.value = const AccessView(
             biometric: BiometricMethod.touchId,
             phase: AccessPhase.locked,
             target: _vault,
-            recent: const [_vault],
-            actions: const [
+            recent: [_vault],
+            actions: [
               AccessAction(kind: AccessIntentKind.openFile, enabled: true),
               AccessAction(
                 kind: AccessIntentKind.unlockWithPassword,
@@ -205,63 +284,15 @@ void main() {
               ),
             ],
             autoQuickUnlockReady: false,
-          ),
-        );
-        addTearDown(view.dispose);
-
-        await tester.pumpWidget(
-          _app(
-            ValueListenableBuilder<AccessView>(
-              valueListenable: view,
-              builder: (_, current, _) =>
-                  UnlockPage(view: current, onIntent: (_) {}, onCreate: () {}),
-            ),
-            platform: TargetPlatform.macOS,
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
-
-        view.value = const AccessView(
-          biometric: null,
-          phase: AccessPhase.locked,
-          target: _vault,
-          recent: [_vault],
-          actions: [
-            AccessAction(kind: AccessIntentKind.openFile, enabled: true),
-            AccessAction(
-              kind: AccessIntentKind.unlockWithPassword,
-              id: 'synthetic-vault',
-              enabled: true,
-            ),
-          ],
-          autoQuickUnlockReady: false,
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('quick-unlock')), findsNothing);
-
-        view.value = const AccessView(
-          biometric: BiometricMethod.touchId,
-          phase: AccessPhase.locked,
-          target: _vault,
-          recent: [_vault],
-          actions: [
-            AccessAction(kind: AccessIntentKind.openFile, enabled: true),
-            AccessAction(
-              kind: AccessIntentKind.unlockWithPassword,
-              id: 'synthetic-vault',
-              enabled: true,
-            ),
-            AccessAction(
-              kind: AccessIntentKind.quickUnlock,
-              id: 'synthetic-vault',
-              enabled: true,
-            ),
-          ],
-          autoQuickUnlockReady: false,
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('quick-unlock')), findsOneWidget);
+          );
+          await tester.pumpAndSettle();
+          expect(button, findsOneWidget);
+          expect(tester.widget<KButton>(button).onPressed, isNotNull);
+          await tester.tap(button);
+          await tester.pump();
+          expect(intents.single.kind, AccessIntentKind.quickUnlock);
+          expect(intents.single.id, 'synthetic-vault');
+        }
       },
     );
   });

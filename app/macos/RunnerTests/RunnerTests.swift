@@ -16,6 +16,15 @@ private final class SilentReadContext: LAContext {
   }
 }
 
+private final class ClamshellUnavailableContext: LAContext {
+  override var biometryType: LABiometryType { .touchID }
+
+  override func canEvaluatePolicy(_ policy: LAPolicy, error: NSErrorPointer) -> Bool {
+    error?.pointee = LAError(.systemCancel) as NSError
+    return false
+  }
+}
+
 private final class MenuActionRecorder: NSObject {
   private(set) var count = 0
   @objc func record(_ sender: NSMenuItem) { count += 1 }
@@ -1592,6 +1601,155 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(notPaired.kind, .unavailable)
     XCTAssertEqual(notPaired.systemError?.domain, .localAuthentication)
     XCTAssertEqual(notPaired.systemError?.code, Int32(LAError.biometryNotPaired.rawValue))
+  }
+
+  func testCanEvaluateBiometricsMapsSystemCancelToUnavailableWhileEvaluateKeepsCancelled() async throws {
+    let expectedSystemCancel = PlatformSystemErrorDetail(
+      domain: .localAuthentication,
+      code: Int32(LAError.systemCancel.rawValue)
+    )
+    let expectedUnavailable = SecureStore.Failure(.unavailable, systemError: expectedSystemCancel)
+
+    let laContext = LABiometricAuthContext(context: ClamshellUnavailableContext())
+    XCTAssertEqual(laContext.biometryType, .touchID)
+    XCTAssertEqual(KeevaHostCodec.resolveBiometricCapabilityName(using: laContext), "")
+    do {
+      try laContext.canEvaluateBiometrics()
+      XCTFail("canEvaluateBiometrics must throw .unavailable when closed clamshell returns systemCancel")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, expectedUnavailable)
+    }
+
+    let dir = try makeIsolatedStoreDirectory()
+    var nextCanEvaluateError: Error?
+    var nextEvaluateResult: Result<Bool, Error> = .success(true)
+    let store = SecureStore(
+      service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      makeContext: {
+        let context = RecordingBiometricContext(domainState: Data([1, 2, 3]))
+        context.canEvaluateError = nextCanEvaluateError
+        context.evaluateResult = nextEvaluateResult
+        return context
+      },
+      backend: MissingEntitlementKeychainBackend(),
+      storageDirectory: dir,
+      biometricStorage: InMemoryBiometricStorage()
+    )
+
+    let account = "clamshell-account"
+    let dek = Data(repeating: 0x12, count: 32)
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      try await store.put(account, dek, policy: "biometricProtected", prompt: "Enable Touch ID")
+      XCTFail("put must map pre-flight canEvaluate systemCancel to .unavailable")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, expectedUnavailable)
+    }
+
+    nextCanEvaluateError = nil
+    nextEvaluateResult = .success(true)
+    try await store.put(account, dek, policy: "biometricProtected", prompt: "Enable Touch ID")
+
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      _ = try await store.get(account, prompt: "Unlock")
+      XCTFail("get must map pre-flight canEvaluate systemCancel to .unavailable")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, expectedUnavailable)
+    }
+
+    nextCanEvaluateError = nil
+    nextEvaluateResult = .failure(LAError(.systemCancel))
+    do {
+      _ = try await store.get(account, prompt: "Unlock")
+      XCTFail("get must map interactive evaluatePolicy systemCancel to .cancelled")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(.cancelled, systemError: expectedSystemCancel))
+    }
+  }
+
+  func testDataProtectionKeychainBackendPreflightsClamshellOnlyForInteractiveNonNotFoundFailures() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    var copyStatus: OSStatus = errSecUserCanceled
+    var createdContexts: [RecordingBiometricContext] = []
+    var nextCanEvaluateError: Error? = LAError(.systemCancel)
+    let ops = SystemKeychainOps(
+      add: { _ in errSecSuccess },
+      copyMatching: { _, _ in copyStatus },
+      delete: { _ in errSecSuccess }
+    )
+    let backend = DataProtectionKeychainBackend(ops: ops)
+    let store = SecureStore(
+      service: "tech.taicheng.keeva.contracts." + UUID().uuidString,
+      makeContext: {
+        let context = RecordingBiometricContext(domainState: Data([1, 2, 3]))
+        context.canEvaluateError = nextCanEvaluateError
+        createdContexts.append(context)
+        return context
+      },
+      backend: backend,
+      storageDirectory: dir,
+      biometricStorage: InMemoryBiometricStorage()
+    )
+    let expectedSystemCancel = PlatformSystemErrorDetail(
+      domain: .localAuthentication,
+      code: Int32(LAError.systemCancel.rawValue)
+    )
+    let expectedUnavailable = SecureStore.Failure(.unavailable, systemError: expectedSystemCancel)
+
+    // Interactive errSecUserCanceled in closed clamshell maps to .unavailable (-4).
+    copyStatus = errSecUserCanceled
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      _ = try await store.get("acct", prompt: "Unlock")
+      XCTFail("Expected .unavailable when interactive read hits errSecUserCanceled in clamshell")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, expectedUnavailable)
+    }
+
+    // Interactive errSecAuthFailed in closed clamshell maps to .unavailable (-4).
+    copyStatus = errSecAuthFailed
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      _ = try await store.get("acct", prompt: "Unlock")
+      XCTFail("Expected .unavailable when interactive read hits errSecAuthFailed in clamshell")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, expectedUnavailable)
+    }
+
+    // Real user cancel when biometrics are available preserves .cancelled (OSStatus -128).
+    copyStatus = errSecUserCanceled
+    nextCanEvaluateError = nil
+    do {
+      _ = try await store.get("acct", prompt: "Unlock")
+      XCTFail("Expected .cancelled when biometrics are available")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecUserCanceled))
+    }
+
+    // errSecItemNotFound must not probe biometrics.
+    createdContexts.removeAll()
+    copyStatus = errSecItemNotFound
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      _ = try await store.get("acct", prompt: "Unlock")
+      XCTFail("Expected .notFound")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecItemNotFound))
+    }
+    XCTAssertTrue(createdContexts.allSatisfy { $0.canEvaluateCount == 0 })
+
+    // Silent reads must not probe biometrics.
+    createdContexts.removeAll()
+    copyStatus = errSecAuthFailed
+    nextCanEvaluateError = LAError(.systemCancel)
+    do {
+      _ = try await store.get("acct", prompt: "")
+      XCTFail("Expected .failed for silent read")
+    } catch {
+      XCTAssertEqual(error as? SecureStore.Failure, SecureStore.Failure(errSecAuthFailed))
+    }
+    XCTAssertTrue(createdContexts.allSatisfy { $0.canEvaluateCount == 0 })
   }
 
   func testKeychainPutCancelsInFlightEnrollmentAndBlocksLateSuccessBeforeWrite() async throws {

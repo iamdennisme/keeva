@@ -814,6 +814,28 @@ class CheckArchTest(unittest.TestCase):
             [],
         )
 
+    def test_appdelegate_forbids_super_did_finish_and_will_terminate(self):
+        bad = (
+            'override func applicationDidFinishLaunching(_ notification: Notification) {\n'
+            '  super.applicationDidFinishLaunching(notification)\n'
+            '}\n'
+            'override func applicationWillTerminate(_ notification: Notification) {\n'
+            '  super.applicationWillTerminate(notification)\n'
+            '}\n'
+        )
+        probs = check_arch.check_source('app/macos/Runner/AppDelegate.swift', bad)
+        self.assertEqual(len(probs), 2, probs)
+        self.assertTrue(all('FlutterAppDelegate' in p for p in probs), probs)
+
+        allowed = (
+            '// super.applicationDidFinishLaunching(notification)\n'
+            '// super.applicationWillTerminate(notification)\n'
+            'override func applicationWillFinishLaunching(_ notification: Notification) {\n'
+            '  super.applicationWillFinishLaunching(notification)\n'
+            '}\n'
+        )
+        self.assertEqual(check_arch.check_source('app/macos/Runner/AppDelegate.swift', allowed), [])
+
     def test_f11_chrome_barcode_observer_and_classifier_gates(self):
         bad_chrome = (
             'const d = new BarcodeDetector();\n'

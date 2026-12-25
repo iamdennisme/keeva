@@ -234,8 +234,7 @@ impl Core {
         if s.access.key.is_some() {
             add(AccessActionKind::ClearKeyFile, usable);
         }
-        if s.access.biometric.is_some()
-            && !s.access.invalidated.contains(&v.id)
+        if !s.access.invalidated.contains(&v.id)
             && self.recent().and_then(|r| r.registration(&v.id)).is_some()
         {
             add(

@@ -167,7 +167,7 @@ String quickUnlockUnavailableNotice(
   TargetPlatform? platform,
 }) {
   final name = biometricName(method, platform: platform);
-  return name == null ? '当前设备不支持快速解锁' : '当前设备不支持${_spacedNamePrefix(name)}';
+  return name == null ? '生物识别当前不可用' : '${_spacedNameSuffix(name)}当前不可用';
 }
 
 String? quickUnlockEnableNotice(

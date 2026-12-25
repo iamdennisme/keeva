@@ -52,10 +52,7 @@ void main() {
       expect(biometricName(BiometricMethod.faceId), '人脸识别');
       expect(quickUnlockActionLabel(BiometricMethod.faceId), '使用人脸识别解锁');
       expect(quickUnlockSwitchTitle(BiometricMethod.faceId), '使用人脸识别');
-      expect(
-        quickUnlockUnavailableNotice(BiometricMethod.faceId),
-        '当前设备不支持人脸识别',
-      );
+      expect(quickUnlockUnavailableNotice(BiometricMethod.faceId), '人脸识别当前不可用');
 
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       expect(biometricName(BiometricMethod.faceId), 'Face ID');
@@ -63,7 +60,7 @@ void main() {
       expect(quickUnlockSwitchTitle(BiometricMethod.faceId), '使用 Face ID');
       expect(
         quickUnlockUnavailableNotice(BiometricMethod.faceId),
-        '当前设备不支持 Face ID',
+        'Face ID 当前不可用',
       );
     });
 
@@ -110,7 +107,7 @@ void main() {
             QuickUnlockErrorView.unavailable,
             BiometricMethod.touchId,
           ),
-          '当前设备不支持 Touch ID',
+          'Touch ID 当前不可用',
         );
       },
     );

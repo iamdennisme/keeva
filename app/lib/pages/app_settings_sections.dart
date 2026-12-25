@@ -162,13 +162,13 @@ class QuickUnlockSettingRow extends StatelessWidget {
       final note = loading
           ? '正在检查快速解锁状态…'
           : method == null
-          ? '当前设备不支持快速解锁'
+          ? '生物识别当前不可用'
           : '请先打开并解锁密码库';
       return SettingsNote(note, key: const Key('quick-unlock-none'));
     }
     if (!configured && (loading || method == null)) {
       return SettingsNote(
-        loading ? '正在检查快速解锁状态…' : '当前设备不支持快速解锁',
+        loading ? '正在检查快速解锁状态…' : '生物识别当前不可用',
         key: const Key('quick-unlock-unavailable'),
       );
     }
@@ -177,7 +177,7 @@ class QuickUnlockSettingRow extends StatelessWidget {
     final subtitle = busy
         ? '正在更新…'
         : configured && method == null
-        ? '$name · 当前不可用（可关闭）'
+        ? '$name · 生物识别暂不可用'
         : !configured && !unlocked
         ? '请先用主密码解锁「$name」'
         : !projection.canToggleQuickUnlock

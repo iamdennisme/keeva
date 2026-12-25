@@ -345,4 +345,53 @@ final class PlatformChannelHandlersTests: XCTestCase {
       )
     }
   }
+
+  func testSystemEventObserverRegistryMapsAllNotificationsAndRemovesCleanly() {
+    let appCenter = NotificationCenter()
+    let workspaceCenter = NotificationCenter()
+    let distributedCenter = NotificationCenter()
+    let registry = SystemEventObserverRegistry(
+      appCenter: appCenter,
+      workspaceCenter: workspaceCenter,
+      distributedCenter: distributedCenter,
+      queue: nil
+    )
+
+    var received: [KeevaHostSystemEvent] = []
+    registry.install { received.append($0) }
+
+    distributedCenter.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+    workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+    workspaceCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+    appCenter.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    appCenter.post(name: NSApplication.didResignActiveNotification, object: nil)
+    appCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    distributedCenter.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+
+    XCTAssertEqual(received, [
+      .screenLocked,
+      .willSleep,
+      .didWake,
+      .appActivated,
+      .appDeactivated,
+      .biometricEnvironmentChanged,
+      .biometricEnvironmentChanged,
+    ])
+
+    received.removeAll()
+    registry.install { received.append($0) }
+    appCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    XCTAssertEqual(received, [.biometricEnvironmentChanged])
+
+    received.removeAll()
+    registry.removeAll()
+    distributedCenter.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+    workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+    workspaceCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+    appCenter.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    appCenter.post(name: NSApplication.didResignActiveNotification, object: nil)
+    appCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    distributedCenter.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+    XCTAssertTrue(received.isEmpty)
+  }
 }

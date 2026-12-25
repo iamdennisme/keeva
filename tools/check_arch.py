@@ -636,6 +636,15 @@ def check_source(relative, raw):
         for match in re.finditer(r'\bURLSession\b', mask(raw, cpp=relative.endswith(('.m', '.mm')))):
             report(match.start(), 'macOS 原生层禁止使用 URLSession；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
 
+    if relative == 'app/macos/Runner/AppDelegate.swift' and (
+        'applicationDidFinishLaunching' in raw or 'applicationWillTerminate' in raw
+    ):
+        for match in re.finditer(
+            r'\bsuper\s*\.\s*(?:applicationDidFinishLaunching|applicationWillTerminate)\s*\(',
+            mask(raw),
+        ):
+            report(match.start(), 'FlutterAppDelegate 未实现 applicationDidFinishLaunching 或 applicationWillTerminate；调用 super 会抛异常并中断系统事件观察者注册')
+
     if (
         relative.startswith(('app/android/app/src/main/kotlin/', 'app/android/app/src/main/java/'))
         and relative.endswith(('.kt', '.java'))

@@ -83,6 +83,21 @@ final class SecureStore {
     guard active else { throw Failure.cancelled }
   }
 
+  private func preflightBiometrics(using context: BiometricAuthContext) throws {
+    do {
+      try context.canEvaluateBiometrics()
+    } catch let failure as Failure {
+      throw failure
+    } catch let error as LAError {
+      let detail = Int32(exactly: error.errorCode).map {
+        PlatformSystemErrorDetail(domain: .localAuthentication, code: $0)
+      }
+      throw Failure(.unavailable, systemError: detail)
+    } catch {
+      throw Failure(.unavailable, systemError: PlatformSystemErrorDetail.fromNSError(error as NSError))
+    }
+  }
+
   private func authenticateBiometrics(
     using context: BiometricAuthContext,
     prompt: String
@@ -90,15 +105,7 @@ final class SecureStore {
     guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw Failure(errSecInteractionNotAllowed)
     }
-    do {
-      try context.canEvaluateBiometrics()
-    } catch let failure as Failure {
-      throw failure
-    } catch let error as LAError {
-      throw Failure(laError: error)
-    } catch {
-      throw Failure(.unavailable, systemError: PlatformSystemErrorDetail.fromNSError(error as NSError))
-    }
+    try preflightBiometrics(using: context)
     context.interactionNotAllowed = false
     do {
       guard try await context.evaluateBiometrics(localizedReason: prompt)
@@ -237,6 +244,9 @@ final class SecureStore {
       case .failure(let failure):
         if lock.withLock({ closing || contexts[ObjectIdentifier(context)] == nil }) {
           throw Failure(.cancelled, systemError: failure.systemError)
+        }
+        if interactive, failure.kind != .unavailable {
+          try preflightBiometrics(using: makeContext())
         }
         throw failure
       }

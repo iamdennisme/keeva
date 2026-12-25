@@ -171,12 +171,12 @@ void main() {
 
     expect(
       quickUnlockUnavailableNotice(BiometricMethod.touchId),
-      '当前设备不支持 Touch ID',
+      'Touch ID 当前不可用',
     );
     expect(
       quickUnlockUnavailableNotice(BiometricMethod.fingerprint),
-      '当前设备不支持指纹',
+      '指纹当前不可用',
     );
-    expect(quickUnlockUnavailableNotice(null), '当前设备不支持快速解锁');
+    expect(quickUnlockUnavailableNotice(null), '生物识别当前不可用');
   });
 }
