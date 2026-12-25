@@ -171,6 +171,7 @@ class _F8Api extends AccessFixture {
       totalEntries: 1,
       favoriteEntries: 0,
       totpEntries: 0,
+      passkeyEntries: 0,
     );
   }
 
@@ -193,6 +194,7 @@ class _F8Api extends AccessFixture {
     totpEntries: 0,
     showSections: false,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    passkeyEntries: 0,
   );
 
   @override
@@ -404,6 +406,7 @@ void main() {
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      hasPasskey: false,
     );
     final scroll = ScrollController();
     final search = TextEditingController();

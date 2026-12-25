@@ -54,18 +54,20 @@ async function run() {
   }
   const channel = { connect: async () => state,
     passkeyCreateBegin: value => transact(() => connection.passkeyCreateBegin(value)),
+    passkeyCreateConfirm: value => transact(() => connection.passkeyCreateConfirm(value)),
     passkeyAssertQuery: value => transact(() => connection.passkeyAssertQuery(value)),
     passkeyAssertSign: value => transact(() => connection.passkeyAssertSign(value)),
     passkeyUnlock: value => transact(() => connection.passkeyUnlock(value)),
     awaitPasskey: value => connection.awaitPasskey(value),
     cancel: async value => { connection.cancel(value); },
   };
+  let activeOrigin = 'https://example.com';
   const browser = { runtime: { id: 'synthetic-extension' }, tabs: { get: async () => ({ active: true }) },
-    webNavigation: { getFrame: async () => ({ url: 'https://example.com/security', documentId: 'synthetic-document', documentLifecycle: 'active' }) } };
+    webNavigation: { getFrame: async () => ({ url: `${activeOrigin}/security`, documentId: 'synthetic-document', documentLifecycle: 'active' }) } };
   let serial = 10;
   broker = new PasskeyBroker(browser, channel, { makeRequestId: () => b64(Buffer.alloc(16, ++serial)) });
-  const makePort = () => ({ name: 'keeva-passkey', sender: { id: browser.runtime.id, tab: { id: 7 },
-    frameId: 0, documentId: 'synthetic-document', origin: 'https://example.com', url: 'https://example.com/security' },
+  const makePort = (origin = activeOrigin) => ({ name: 'keeva-passkey', sender: { id: browser.runtime.id, tab: { id: 7 },
+    frameId: 0, documentId: 'synthetic-document', origin, url: `${origin}/security` },
     onMessage: { addListener() {} }, onDisconnect: { addListener() {} },
     postMessage(message) {
       views.push(message.view);
@@ -81,7 +83,7 @@ async function run() {
   try {
     connection.start(); await pump(); assert.equal(state.status, 'pairing');
     await receive(await exchange({ op: 'approve' })); await pump();
-    assert.equal(state.status, 'ready'); assert.equal(connection.capabilities, 63);
+    assert.equal(state.status, 'ready'); assert.equal(connection.capabilities, 127);
     const first = makePort(); assert.equal(broker.attach(first), true);
     await broker.handle(first, { op: 'begin', kind: 'create', requestJson: JSON.stringify(create) });
     assert.equal(views.at(-1).status, 'passkeyCreatePending'); assert.equal(registered, undefined);
@@ -114,6 +116,33 @@ async function run() {
     assert.equal(broker.flows.size, 0); assert.equal(views.at(-1).status, 'error');
     assert.equal(views.filter(view => view.status === 'passkeyCreated').length, 1);
     assert.equal(views.filter(view => view.status === 'passkeySigned').length, 1);
+
+    // D6 inline one-click create on a fresh domain (zero existing candidates).
+    await exchange({ op: 'unlock' });
+    activeOrigin = 'https://fresh-site.test';
+    const freshCreate = { rp: { id: 'fresh-site.test', name: 'Fresh Example' },
+      user: { id: b64([14, 15]), name: 'fresh-user', displayName: 'Fresh User' },
+      challenge: b64(Buffer.alloc(32, 55)), pubKeyCredParams: [{ type: 'public-key', alg: -7 }] };
+    const fourth = makePort('https://fresh-site.test'); broker.attach(fourth);
+    await broker.handle(fourth, { op: 'begin', kind: 'create', requestJson: JSON.stringify(freshCreate) });
+    const ready = views.at(-1);
+    assert.equal(ready.status, 'passkeyCreateReady');
+    assert.equal(ready.rpId, 'fresh-site.test');
+    assert.equal(ready.username, 'fresh-user');
+    const pendingInline = broker.handle(fourth, { op: 'createConfirm' });
+    await tick();
+    await pump();
+    await receive(await exchange({ op: 'finish_inline_save' }));
+    await pendingInline;
+    assert.equal(views.at(-1).status, 'passkeyCreated');
+    const freshRegistered = JSON.parse(views.at(-1).responseJson);
+    const freshAssert = { rpId: 'fresh-site.test', challenge: b64(Buffer.alloc(32, 66)) };
+    const fifth = makePort('https://fresh-site.test'); broker.attach(fifth);
+    await broker.handle(fifth, { op: 'begin', kind: 'assert', requestJson: JSON.stringify(freshAssert) });
+    assert.equal(views.at(-1).status, 'passkeyCandidates');
+    await broker.handle(fifth, { op: 'sign', entryToken: views.at(-1).items[0].entryToken });
+    assert.equal(views.at(-1).status, 'passkeySigned');
+    assert.equal(JSON.parse(views.at(-1).responseJson).rawId, freshRegistered.rawId);
     process.stdout.write(JSON.stringify({ op: 'done' }) + '\n');
   } finally { broker.invalidate(); connection.close(); privateKey.fill(0); }
 }

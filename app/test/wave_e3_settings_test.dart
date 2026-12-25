@@ -178,6 +178,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
         scope: const BrowseScopeView(kind: ScopeKindView.all),
         totalEntries: 0,
         favoriteEntries: 0,
+        passkeyEntries: 0,
       );
 
   @override
@@ -218,6 +219,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     favoriteEntries: 0,
     showSections: true,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    passkeyEntries: 0,
   );
 
   @override

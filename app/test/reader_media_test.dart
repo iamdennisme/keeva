@@ -298,6 +298,7 @@ void main() {
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
           removeMenu: RemoveMenuKindView.moveToRecycle,
+          hasPasskey: false,
         ),
       ],
     );

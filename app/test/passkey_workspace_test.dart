@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/passkey_flow_views.dart';
 import 'package:keeva/pages/workspace_draft_panels.dart';
+import 'package:keeva/pages/workspace_list_rows.dart';
+import 'package:keeva/pages/workspace_navigation_items.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/theme/theme.dart';
@@ -143,10 +145,51 @@ void main() {
       find.byKey(const Key('workspace-draft-remove-passkey-dialog')),
       findsOneWidget,
     );
-    expect(find.textContaining('example.invalid'), findsOneWidget);
+    expect(find.text('移除通行密钥？'), findsOneWidget);
+    expect(find.text('旧密钥会保留在历史记录中。'), findsOneWidget);
     await tester.tap(find.text('移除'));
     await tester.pump();
     expect(removed, 1);
     expect(cancelled, 0);
   });
+
+  testWidgets(
+    'navigation includes Passkey scope and list row shows fingerprint badge',
+    (tester) async {
+      final cache = WorkspaceNavigationCache();
+      final items = buildNavigationItems(
+        rail: false,
+        drawer: false,
+        pointerRail: false,
+        hasVault: true,
+        canWrite: true,
+        totalEntries: 5,
+        totpEntries: 2,
+        passkeyEntries: 3,
+        rootGroup: const GroupNodeView(
+          id: 'g-root',
+          name: 'Root',
+          entryCount: 5,
+          children: [],
+          removeMenu: RemoveMenuKindView.moveToRecycle,
+        ),
+        groupCache: cache,
+      );
+      final passkeyNav = items.whereType<NavPasskeyItem>().single;
+      expect(passkeyNav.count, 3);
+
+      await tester.pumpWidget(
+        _wrap(
+          WorkspaceListItem(
+            title: 'Example',
+            subtitle: 'alice@example.invalid',
+            leading: const SizedBox.shrink(),
+            passkeyBadgeKey: const Key('entry-passkey-badge-e1'),
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('entry-passkey-badge-e1')), findsOneWidget);
+    },
+  );
 }

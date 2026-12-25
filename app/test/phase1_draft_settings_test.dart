@@ -594,6 +594,7 @@ class _Phase1MockApi implements RustLibApi {
         scope: BrowseScopeView(kind: ScopeKindView.all),
         totalEntries: 0,
         favoriteEntries: 0,
+        passkeyEntries: 0,
       );
 
   @override

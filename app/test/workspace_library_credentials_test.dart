@@ -97,6 +97,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
       writeRestriction: view.writeRestriction,
       totalEntries: view.totalEntries,
       favoriteEntries: view.favoriteEntries,
+      passkeyEntries: 0,
     );
   }
 

@@ -94,6 +94,7 @@ class _Phase1MockApi implements RustLibApi {
         scope: BrowseScopeView(kind: ScopeKindView.all),
         totalEntries: 0,
         favoriteEntries: 0,
+        passkeyEntries: 0,
       );
 
   @override
@@ -134,6 +135,7 @@ class _Phase1MockApi implements RustLibApi {
         favoriteEntries: 0,
         showSections: true,
         removeMenu: RemoveMenuKindView.moveToRecycle,
+        passkeyEntries: 0,
       );
 
   @override
@@ -395,6 +397,7 @@ BrowseEntryView _entry({
   glyph: glyph,
   toneSlot: toneSlot,
   removeMenu: removeMenu,
+  hasPasskey: false,
 );
 
 Widget _appShellHarness(
@@ -488,6 +491,7 @@ void main() {
         favoriteEntries: e1Fav ? 2 : 1,
         showSections: true,
         removeMenu: RemoveMenuKindView.moveToRecycle,
+        passkeyEntries: 0,
       );
 
       final toasts = <String>[];
@@ -549,6 +553,7 @@ void main() {
           favoriteEntries: 0,
           showSections: false,
           removeMenu: RemoveMenuKindView.moveToRecycle,
+          passkeyEntries: 0,
         );
 
         expect(savedEntryListIndex(page, 'e2'), 3); // 1 group + index 2
@@ -812,6 +817,7 @@ void main() {
           // Even though scope is group, Core says showSections: true -> must render section!
           showSections: true,
           removeMenu: RemoveMenuKindView.deletePermanently,
+          passkeyEntries: 0,
         );
 
         await t.pumpWidget(
@@ -1253,6 +1259,7 @@ void main() {
               favoriteEntries: 0,
               showSections: false,
               removeMenu: RemoveMenuKindView.moveToRecycle,
+              passkeyEntries: 0,
             );
           }
           return const BrowsePageView(
@@ -1266,6 +1273,7 @@ void main() {
             favoriteEntries: 0,
             showSections: true,
             removeMenu: RemoveMenuKindView.moveToRecycle,
+            passkeyEntries: 0,
           );
         };
 
@@ -1415,6 +1423,7 @@ void main() {
               favoriteEntries: 0,
               showSections: true,
               removeMenu: RemoveMenuKindView.moveToRecycle,
+              passkeyEntries: 0,
             );
 
         final workspaceKey = GlobalKey<WorkspaceState>();

@@ -35,7 +35,7 @@
   const stopImmediate = typeof Event === 'function' ? Event.prototype.stopImmediatePropagation : null;
   const dispatch = document.dispatchEvent.bind(document);
   const HEX = '0123456789abcdef';
-  let ready = false, channel = null, requestEvent = null, responseEvent = null, active;
+  let ready = false, channel = null, requestEvent = null, responseEvent = null, active, conditional;
   const randomId = () => {
     const bytes = new NativeUint8Array(16);
     getRandomValues(bytes);
@@ -143,12 +143,55 @@
   }
   function supported(kind, options) {
     const extensions = objectKeys(options?.publicKey?.extensions ?? {});
-    return options?.publicKey && options.mediation !== 'conditional' &&
+    const conditionalOk = kind === 'get' || options?.mediation !== 'conditional';
+    return options?.publicKey && conditionalOk &&
       options.publicKey.authenticatorSelection?.authenticatorAttachment !== 'cross-platform' &&
       (extensions.length === 0 || (kind === 'create' && call(arrayEvery, extensions, key => key === 'credProps')));
   }
+  function interceptConditional(options) {
+    if (options.signal?.aborted) return promiseReject(new NativeDOMException('Aborted', 'AbortError'));
+    if (!ready || conditional) return native.get(options);
+    let requestJson;
+    try { requestJson = serialize('get', options); } catch { return native.get(options); }
+    return new NativePromise((resolve, reject) => {
+      const item = { id: randomId(), kind: 'get', resolve, reject, signal: options.signal };
+      const cleanup = () => {
+        if (item.signal) call(remove, item.signal, 'abort', item.abort);
+        if (conditional === item) conditional = undefined;
+      };
+      item.fallback = () => {
+        if (conditional !== item) return;
+        send({ id: item.id, action: 'conditionalCancel' });
+        cleanup();
+        call(promiseThen, call(promiseThen, promiseResolve(), () => native.get(options)), resolve, reject);
+      };
+      item.rejectError = exception => {
+        if (conditional !== item) return;
+        send({ id: item.id, action: 'conditionalCancel' });
+        cleanup();
+        reject(new NativeDOMException('Keeva could not complete this request', exception || 'NotAllowedError'));
+      };
+      item.abort = () => {
+        if (conditional !== item) return;
+        send({ id: item.id, action: 'conditionalCancel' }); cleanup();
+        reject(new NativeDOMException('Aborted', 'AbortError'));
+      };
+      item.result = json => {
+        if (conditional !== item) return;
+        try { const value = facade(json, 'get'); cleanup(); resolve(value); }
+        catch {
+          cleanup();
+          reject(new NativeDOMException('Keeva returned an invalid credential response', 'UnknownError'));
+        }
+      };
+      conditional = item;
+      if (item.signal) call(add, item.signal, 'abort', item.abort, { once: true });
+      send({ id: item.id, action: 'conditionalBegin', kind: 'assert', requestJson });
+    });
+  }
   function intercept(kind, options) {
     if (!supported(kind, options)) return native[kind](options);
+    if (kind === 'get' && options.mediation === 'conditional') return interceptConditional(options);
     if (options.signal?.aborted) return promiseReject(new NativeDOMException('Aborted', 'AbortError'));
     if (!ready || active) return native[kind](options);
     let requestJson;
@@ -195,10 +238,12 @@
   }
   const onResponse = event => {
     const detail = event.detail;
-    if (detail?.channel !== channel || detail?.id !== active?.id) return;
-    if (detail.action === 'result' && typeof detail.responseJson === 'string') active.result(detail.responseJson);
-    else if (detail.action === 'reject') active.rejectError(detail.exception);
-    else if (detail.action === 'fallback') active.fallback();
+    if (detail?.channel !== channel) return;
+    const target = detail.id === active?.id ? active : detail.id === conditional?.id ? conditional : undefined;
+    if (!target) return;
+    if (detail.action === 'result' && typeof detail.responseJson === 'string') target.result(detail.responseJson);
+    else if (detail.action === 'reject') target.rejectError(detail.exception);
+    else if (detail.action === 'fallback') target.fallback();
   };
   call(add, document, 'keeva-passkey-ready', event => {
     if (stopImmediate) call(stopImmediate, event);
@@ -214,7 +259,7 @@
     ready = true;
   });
   call(add, window, 'pageshow', () => dispatch(new NativeEvent('keeva-passkey-ping')));
-  call(add, window, 'pagehide', () => { ready = false; active?.abort(); });
+  call(add, window, 'pagehide', () => { ready = false; active?.abort(); conditional?.abort(); });
   dispatch(new NativeEvent('keeva-passkey-ping'));
   objectDefineProperty(credentials, 'create', { configurable: true, writable: true, value: options => intercept('create', options) });
   objectDefineProperty(credentials, 'get', { configurable: true, writable: true, value: options => intercept('get', options) });

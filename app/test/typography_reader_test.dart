@@ -34,6 +34,7 @@ void main() {
       favoriteEntries: 3,
       showSections: true,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      passkeyEntries: 0,
     );
     await mountWorkspace(t, api);
     TextStyle style(Finder finder) => t.widget<Text>(finder).style!;

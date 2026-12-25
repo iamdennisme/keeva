@@ -199,7 +199,7 @@ export function validateWebTotpBegin(payload) {
 
 export function validatePasskeyPayload(payload, type) {
   const field = type === 'passkeyAssertSign' ? 'entryToken'
-    : type === 'passkeyUnlock' ? null : 'requestJson';
+    : ['passkeyUnlock', 'passkeyCreateConfirm'].includes(type) ? null : 'requestJson';
   const keys = ['requestId', 'context', ...(field ? [field] : [])];
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
       Object.keys(payload).length !== keys.length || keys.some(key => !Object.hasOwn(payload, key))) {

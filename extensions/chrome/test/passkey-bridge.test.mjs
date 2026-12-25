@@ -63,7 +63,8 @@ test('closed chooser keeps tokens isolated and rejects synthetic clicks and MAIN
   assert.equal(host.shadowMode, 'closed'); assert.equal(host.shadowRoot, null);
   f.status({ status: 'passkeyCandidates', rpId: 'example.com', origin: 'https://example.com',
     items: [{ entryToken: 'hidden-token', entryTitle: '<script>bad()</script>', username: '<img src=x>' }] });
-  const candidate = buttons(f)[0]; assert.equal(candidate.textContent, '<img src=x>');
+  const candidate = buttons(f).find(node => node.textContent === '<img src=x>');
+  assert.ok(candidate);
   candidate.click(false); assert.equal(port.sent.length, 1);
   assert.equal(f.responses.length, 0);
   candidate.click(true); assert.equal(port.sent.at(-1).op, 'sign');
@@ -71,13 +72,32 @@ test('closed chooser keeps tokens isolated and rejects synthetic clicks and MAIN
   assert.equal(JSON.stringify(f.responses).includes('hidden-token'), false);
 });
 
-test('unlock and native fallback require trusted closed-shadow actions', () => {
+test('unlock and close cancel require trusted closed-shadow actions with no manual fallback button', () => {
   const f = fixture(); f.begin(); f.status({ status: 'locked' });
-  buttons(f)[0].click(false); assert.equal(f.ports[0].sent.length, 1);
-  buttons(f)[0].click(true); assert.equal(f.ports[0].sent.at(-1).op, 'unlock');
-  buttons(f).at(-1).click(false); assert.equal(f.responses.length, 0);
-  buttons(f).at(-1).click(true); assert.equal(f.responses[0].action, 'fallback');
+  assert.equal(buttons(f).some(node => node.textContent.includes('浏览器或安全密钥')), false);
+  const unlock = buttons(f).find(node => node.textContent === '打开 Keeva');
+  assert.ok(unlock);
+  unlock.click(false); assert.equal(f.ports[0].sent.length, 1);
+  unlock.click(true); assert.equal(f.ports[0].sent.at(-1).op, 'unlock');
+  const close = buttons(f).find(node => node.attributes['aria-label'] === '关闭');
+  assert.ok(close);
+  close.click(false); assert.equal(f.responses.length, 0);
+  close.click(true);
+  assert.equal(f.responses[0].action, 'reject');
+  assert.equal(f.responses[0].code, 'cancelled');
+  assert.equal(f.responses[0].exception, 'NotAllowedError');
   assert.equal(f.ports[0].sent.at(-1).op, 'cancel'); assert.equal(f.ports[0].disconnected, true);
+});
+
+test('unengaged close cancels with fallback disposition', () => {
+  const f = fixture(); f.begin();
+  const close = buttons(f).find(node => node.attributes['aria-label'] === '关闭');
+  assert.ok(close);
+  close.click(true);
+  assert.equal(f.responses[0].action, 'fallback');
+  assert.equal(f.responses[0].code, 'cancelled');
+  assert.equal(f.ports[0].sent.at(-1).op, 'cancel');
+  assert.equal(f.ports[0].disconnected, true);
 });
 
 test('only authenticated terminal response JSON reaches MAIN', () => {
@@ -204,4 +224,110 @@ test('bridge uses random channel event names and ignores static un-channelled re
     detail: { channel: 'wrong', id: 'spoof', action: 'begin', kind: 'assert', requestJson: '{"rpId":"example.com"}' },
   }));
   assert.equal(f.ports.length, 0);
+});
+
+test('D6 inline passkeyCreateReady requires trusted save click and cancels with NotAllowedError', () => {
+  const f = fixture();
+  f.begin();
+  f.status({ status: 'passkeyCreateReady', rpId: 'example.com', origin: 'https://example.com', username: 'alice' });
+  const save = buttons(f).find(node => node.textContent === '保存');
+  assert.ok(save);
+  save.click(false);
+  assert.equal(f.ports[0].sent.length, 1);
+  save.click(true);
+  assert.equal(f.ports[0].sent.at(-1).op, 'createConfirm');
+
+  const f2 = fixture();
+  f2.begin();
+  f2.status({ status: 'passkeyCreateReady', rpId: 'example.com', origin: 'https://example.com', username: 'alice' });
+  const close = buttons(f2).find(node => node.attributes['aria-label'] === '关闭');
+  close.click(true);
+  assert.equal(f2.responses.at(-1).action, 'reject');
+  assert.equal(f2.responses.at(-1).exception, 'NotAllowedError');
+});
+
+test('D5 conditional API exposes candidates silently, refreshes dormant port after expired, and signs', async () => {
+  const document = new EventTarget(), window = new EventTarget(), ports = [], responses = [];
+  let channel = null;
+  document.documentElement = new Node('html');
+  document.createElement = tag => new Node(tag);
+  document.addEventListener('keeva-passkey-ready', event => {
+    if (!channel && event.detail?.channel) {
+      channel = event.detail.channel;
+      document.addEventListener(`keeva-passkey-response:${channel}`, ev => responses.push(ev.detail));
+    }
+  });
+  const chrome = { runtime: { connect() {
+    const callbacks = {}, port = { sent: [], callbacks, disconnected: false,
+      onMessage: { addListener(fn) { callbacks.message = fn; } },
+      onDisconnect: { addListener(fn) { callbacks.disconnect = fn; } },
+      postMessage(message) { this.sent.push(message); },
+      disconnect() { this.disconnected = true; callbacks.disconnect?.(); } };
+    ports.push(port); return port;
+  } } };
+  const ctx = { document, window, chrome, CustomEvent, EventTarget, TextEncoder, crypto: webcrypto,
+    location: { origin: 'https://example.com', hostname: 'example.com' } };
+  vm.runInNewContext(source, ctx);
+  const cond = ctx.KeevaPasskeyConditional;
+  assert.equal(cond.isAvailable(), false);
+
+  document.dispatchEvent(new CustomEvent(`keeva-passkey-request:${channel}`, {
+    detail: { channel, id: 'cond-1', action: 'conditionalBegin', kind: 'assert', requestJson: '{"rpId":"example.com"}' },
+  }));
+  assert.equal(document.documentElement.children.length, 0, 'conditional must not mount modal UI');
+  ports[0].callbacks.message({ action: 'passkeyStatus', view: {
+    status: 'passkeyCandidates', rpId: 'example.com', origin: 'https://example.com',
+    items: [{ entryToken: 'tok-a', entryTitle: 'Example', username: 'alice' }],
+  } });
+  assert.equal(cond.isAvailable(), true);
+
+  // Port expires after 60s before user picks a passkey -> stays dormant without falling back.
+  ports[0].callbacks.message({ action: 'passkeyStatus', view: { status: 'error', code: 'expired' } });
+  assert.equal(responses.length, 0);
+  assert.equal(cond.isAvailable(), true);
+
+  // Signing refreshes a fresh port silently and posts the new token.
+  const signPromise = cond.sign('tok-a');
+  assert.equal(ports.length, 2);
+  ports[1].callbacks.message({ action: 'passkeyStatus', view: {
+    status: 'passkeyCandidates', rpId: 'example.com', origin: 'https://example.com',
+    items: [{ entryToken: 'tok-b', entryTitle: 'Example', username: 'alice' }],
+  } });
+  await Promise.resolve();
+  assert.equal(ports[1].sent.at(-1).op, 'sign');
+  assert.equal(ports[1].sent.at(-1).entryToken, 'tok-b');
+  ports[1].callbacks.message({ action: 'passkeyStatus', view: { status: 'passkeySigned', responseJson: '{"id":"ok"}' } });
+  assert.deepEqual({ ...(await signPromise) }, { status: 'filled' });
+  assert.equal(responses.at(-1).action, 'result');
+  assert.equal(cond.isAvailable(), false);
+});
+
+test('D5 conditional falls back silently when locked or empty', () => {
+  const document = new EventTarget(), window = new EventTarget(), ports = [], responses = [];
+  let channel = null;
+  document.documentElement = new Node('html');
+  document.createElement = tag => new Node(tag);
+  document.addEventListener('keeva-passkey-ready', event => {
+    if (!channel && event.detail?.channel) {
+      channel = event.detail.channel;
+      document.addEventListener(`keeva-passkey-response:${channel}`, ev => responses.push(ev.detail));
+    }
+  });
+  const chrome = { runtime: { connect() {
+    const callbacks = {}, port = { sent: [], callbacks, disconnected: false,
+      onMessage: { addListener(fn) { callbacks.message = fn; } },
+      onDisconnect: { addListener(fn) { callbacks.disconnect = fn; } },
+      postMessage(message) { this.sent.push(message); },
+      disconnect() { this.disconnected = true; callbacks.disconnect?.(); } };
+    ports.push(port); return port;
+  } } };
+  const ctx = { document, window, chrome, CustomEvent, EventTarget, TextEncoder, crypto: webcrypto,
+    location: { origin: 'https://example.com', hostname: 'example.com' } };
+  vm.runInNewContext(source, ctx);
+  document.dispatchEvent(new CustomEvent(`keeva-passkey-request:${channel}`, {
+    detail: { channel, id: 'cond-lock', action: 'conditionalBegin', kind: 'assert', requestJson: '{"rpId":"example.com"}' },
+  }));
+  ports[0].callbacks.message({ action: 'passkeyStatus', view: { status: 'locked' } });
+  assert.equal(responses.at(-1).action, 'fallback');
+  assert.equal(ctx.KeevaPasskeyConditional.isAvailable(), false);
 });

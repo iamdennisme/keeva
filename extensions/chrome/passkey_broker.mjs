@@ -10,7 +10,7 @@ const validMessage = (message, maxRequestBytes) => {
   if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
   const fields = message.op === 'begin' ? ['op', 'kind', 'requestJson']
     : message.op === 'sign' ? ['op', 'entryToken']
-      : ['unlock', 'cancel'].includes(message.op) ? ['op'] : [];
+      : ['unlock', 'createConfirm', 'cancel'].includes(message.op) ? ['op'] : [];
   return fields.length > 0 && Object.keys(message).length === fields.length &&
     fields.every(key => Object.hasOwn(message, key)) &&
     (message.op !== 'begin' || (['assert', 'create'].includes(message.kind) &&
@@ -26,11 +26,12 @@ const topContext = context => context?.frameId === 0 &&
   } catch { return false; } })();
 
 export class PasskeyBroker {
-  constructor(browser, channel, { resolveContext, makeRequestId = requestId } = {}) {
+  constructor(browser, channel, { resolveContext, makeRequestId = requestId, onCreated } = {}) {
     this.browser = browser;
     this.channel = channel;
     this.resolveContext = resolveContext ?? ((sender, signal) => resolveSenderContext(browser, sender, signal));
     this.makeRequestId = makeRequestId;
+    this.onCreated = onCreated;
     this.flows = new Map();
   }
 
@@ -124,16 +125,20 @@ export class PasskeyBroker {
     }
     const flow = this.flows.get(port);
     if (!flow || flow.busy || (message.op === 'sign' && (flow.stage !== 'candidates' || !flow.tokens.has(message.entryToken))) ||
-        (message.op === 'unlock' && flow.stage !== 'locked')) {
+        (message.op === 'unlock' && flow.stage !== 'locked') ||
+        (message.op === 'createConfirm' && (!flow.create || flow.stage !== 'createReady'))) {
       this.emit(port, { status: 'error', code: 'invalidToken', ...resolvePasskeyErrorDisposition('invalidToken') });
       return;
     }
     flow.busy = true;
+    if (message.op === 'createConfirm') flow.inlineCreated = true;
     if (!(await this.current(flow))) return;
     const payload = { requestId: flow.id, context: flow.context };
     const reply = await (message.op === 'sign'
       ? this.channel.passkeyAssertSign({ ...payload, entryToken: message.entryToken })
-      : this.channel.passkeyUnlock(payload));
+      : message.op === 'createConfirm'
+        ? this.channel.passkeyCreateConfirm(payload)
+        : this.channel.passkeyUnlock(payload));
     await this.consume(flow, reply);
   }
 
@@ -150,6 +155,16 @@ export class PasskeyBroker {
       flow.stage = 'candidates';
       flow.tokens = new Set(reply.items.map(item => item.entryToken));
       this.emit(flow.port, { status: reply.type, rpId: reply.rpId, origin: reply.origin, items: reply.items });
+    } else if (reply.type === 'passkeyCreateReady' && flow.create) {
+      flow.engaged = true;
+      flow.stage = 'createReady';
+      this.emit(flow.port, {
+        status: reply.type,
+        rpId: reply.rpId,
+        origin: reply.origin,
+        username: reply.username,
+        ...(reply.userDisplayName ? { userDisplayName: reply.userDisplayName } : {}),
+      });
     } else if (reply.type === 'passkeyCreatePending' && flow.create) {
       flow.engaged = true;
       flow.stage = 'createPending';
@@ -159,6 +174,9 @@ export class PasskeyBroker {
       });
     } else if ((reply.type === 'passkeySigned' && !flow.create) || (reply.type === 'passkeyCreated' && flow.create)) {
       this.emit(flow.port, { status: reply.type, responseJson: reply.responseJson });
+      if (reply.type === 'passkeyCreated' && flow.inlineCreated) {
+        this.onCreated?.(flow.sender.tab.id);
+      }
       this.drop(flow, false);
     } else if (reply.type === 'error') {
       this.emit(flow.port, { status: 'error', code: reply.code, ...this.errorDisposition(flow, reply.code) });

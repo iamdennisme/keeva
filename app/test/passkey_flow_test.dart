@@ -125,7 +125,7 @@ void main() {
         ),
       );
       expect(find.text('example.invalid'), findsOneWidget);
-      expect(find.text('com.synthetic.app'), findsOneWidget);
+      expect(find.text('未验证来源 · com.synthetic.app'), findsOneWidget);
       expect(
         find.byKey(const Key('passkey-origin-unverified-warning')),
         findsOneWidget,
@@ -204,9 +204,10 @@ void main() {
           find.byKey(const Key('passkey-overwrite-confirm')),
           findsOneWidget,
         );
-        expect(find.textContaining('历史版本'), findsOneWidget);
+        expect(find.text('替换通行密钥？'), findsOneWidget);
+        expect(find.text('旧密钥会保留在历史记录中。'), findsOneWidget);
 
-        await tester.tap(find.text('确认覆盖'));
+        await tester.tap(find.text('替换'));
         await tester.pump();
         expect(confirmedCandidate, candidate);
         expect(confirmedOverwrite, isTrue);
@@ -357,9 +358,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(bridge.completeAssertCalls, isEmpty);
-      expect(find.text('确认使用通行密钥？'), findsOneWidget);
+      expect(find.text('通行密钥'), findsWidgets);
 
-      await tester.tap(find.text('确认登录'));
+      await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
       expect(bridge.completeAssertCalls, [
         (token: 'tok-confirm', confirmed: true),

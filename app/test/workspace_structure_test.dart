@@ -107,6 +107,7 @@ class _StructureFixture extends WorkspaceStructureFixture {
             glyph: entry.glyph,
             toneSlot: entry.toneSlot,
             removeMenu: RemoveMenuKindView.deletePermanently,
+            hasPasskey: false,
           ),
       ],
       total: page.total,
@@ -118,6 +119,7 @@ class _StructureFixture extends WorkspaceStructureFixture {
       favoriteEntries: page.favoriteEntries,
       showSections: page.showSections,
       removeMenu: RemoveMenuKindView.deletePermanently,
+      passkeyEntries: 0,
     );
   }
 

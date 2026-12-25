@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/passkey.dart';
 import '../theme/theme.dart';
-import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'passkey_flow_views.dart';
 
@@ -69,6 +68,12 @@ class WebPasskeyCreatePresenter {
         onClose: () {
           if (routeContext.mounted) Navigator.of(routeContext).pop();
         },
+        onCompleted: () {
+          final parent = _contextGetter();
+          if (parent != null && parent.mounted) {
+            KStatusToast.show(parent, '已保存通行密钥', tone: KToastTone.success);
+          }
+        },
       ),
     );
     final id = view.sessionId;
@@ -109,12 +114,14 @@ class WebPasskeyCreateDialog extends StatefulWidget {
     required this.initial,
     required this.host,
     required this.onClose,
+    this.onCompleted,
     this.readCreate,
   });
 
   final WebPasskeyCreateView initial;
   final EffectHost host;
   final VoidCallback onClose;
+  final VoidCallback? onCompleted;
   final WebPasskeyCreateView? Function()? readCreate;
 
   @override
@@ -128,9 +135,22 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
   late final StreamSubscription<void> _updates;
   bool _busy = false;
   bool _closed = false;
+  bool _completedHandled = false;
   String? _inlineError;
 
   bool get _saving => _view.phase is WebPasskeyCreatePhaseView_Saving;
+
+  void _completeAndClose() {
+    if (_completedHandled || _closed) return;
+    _completedHandled = true;
+    final id = _view.sessionId;
+    unawaited(
+      Future<void>(() => autofillCancelWebPasskeyCreate(sessionId: id))
+          .catchError((Object _) {}),
+    );
+    _leave();
+    widget.onCompleted?.call();
+  }
 
   @override
   void initState() {
@@ -140,6 +160,9 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     _updates = widget.host.autofillChanges.listen((_) {
       if (mounted && !_closed && !_busy) _reload();
     });
+    if (_view.phase is WebPasskeyCreatePhaseView_Completed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _completeAndClose());
+    }
   }
 
   @override
@@ -165,6 +188,11 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     final next = (widget.readCreate ?? autofillWebPasskeyCreateView)();
     if (next == null || next.sessionId != _view.sessionId) {
       _leave();
+      return;
+    }
+    if (next.phase is WebPasskeyCreatePhaseView_Completed) {
+      _view = next;
+      _completeAndClose();
       return;
     }
     setState(() => _view = next);
@@ -255,20 +283,12 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
 
   @override
   Widget build(BuildContext context) {
-    final ui = KUi.of(context);
     final active =
         _view.phase is WebPasskeyCreatePhaseView_PendingConfirm || _saving;
     final panel = active
         ? KDialogShell(
             key: const Key('web-passkey-create-active'),
-            title: '创建通行密钥',
-            subtitle: Text(
-              _view.originLabel,
-              style: ui.style(
-                ui.type.caption,
-                color: ui.colors.onSurfaceVariant,
-              ),
-            ),
+            title: '保存通行密钥',
             showClose: true,
             closeKey: const Key('autofill-cancel'),
             onClose: _saving ? null : _dismiss,
@@ -323,13 +343,13 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
           )
         : KDialogShell(
             key: const Key('web-passkey-create-terminal'),
-            title: _view.phase is WebPasskeyCreatePhaseView_Completed
-                ? '已保存通行密钥'
-                : '未完成通行密钥注册',
+            title: _view.phase is WebPasskeyCreatePhaseView_ReadbackUncertain
+                ? '保存状态未确认'
+                : '保存失败',
             showClose: false,
             onClose: _busy ? null : _dismiss,
             footer: KButton(
-              _view.phase is WebPasskeyCreatePhaseView_Completed ? '完成' : '关闭',
+              '关闭',
               key: const Key('web-passkey-create-dismiss'),
               kind: KButtonKind.primary,
               capsule: true,
@@ -347,16 +367,8 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
                     body: message,
                   ),
                 switch (_view.phase) {
-                  WebPasskeyCreatePhaseView_Completed() => KNotice(
-                    tone: KNoticeTone.info,
-                    glyph: Glyph.check,
-                    body: '通行密钥已保存到密码库',
-                  ),
                   WebPasskeyCreatePhaseView_ReadbackUncertain() =>
-                    const KNotice(
-                      tone: KNoticeTone.warning,
-                      body: '无法确认保存结果，未向网站返回注册结果，请返回密码库检查是否已保存',
-                    ),
+                    const KNotice(tone: KNoticeTone.warning, body: '请检查密码库'),
                   WebPasskeyCreatePhaseView_Failed(:final error) => KNotice(
                     tone: KNoticeTone.error,
                     body: passkeySessionErrorText(error),

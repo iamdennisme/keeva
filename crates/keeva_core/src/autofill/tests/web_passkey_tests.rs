@@ -855,3 +855,156 @@ fn web_passkey_create_view_recovers_after_initial_draft_is_discarded() {
     );
     assert_eq!(after.block_reason, None);
 }
+
+fn fresh_context() -> Value {
+    json!({"tabId":1,"frameId":0,"documentId":"fresh-doc","topDocumentId":"fresh-doc",
+        "frameOrigin":"https://fresh-site.test","topOrigin":"https://fresh-site.test"})
+}
+
+fn fresh_create_json() -> String {
+    json!({"rp":{"id":"fresh-site.test","name":"Fresh Example"},
+        "user":{"id":URL_SAFE_NO_PAD.encode([14;16]),"name":"fresh-user","displayName":"Fresh User"},
+        "challenge":URL_SAFE_NO_PAD.encode([55;32]),"pubKeyCredParams":[{"type":"public-key","alg":-7}]}).to_string()
+}
+
+fn setup127() -> (Arc<Core>, tempfile::TempDir, TransportState, Vec<u8>) {
+    let bytes = fixture();
+    let (core, dir, client) = setup_with_fixture(Arc::new(FakeClock::new(NOW)), 127, &bytes);
+    (core, dir, client, bytes)
+}
+
+#[test]
+fn inline_passkey_create_capability127_saves_without_desktop_modal() {
+    let (core, _dir, mut client, bytes) = setup127();
+    let req_id = URL_SAFE_NO_PAD.encode([77; 16]);
+    let begin_reply = receive(
+        &core,
+        command(
+            &mut client,
+            json!({"type":"passkeyCreateBegin","requestId":req_id,"context":fresh_context(),"requestJson":fresh_create_json()}),
+        ),
+    );
+    assert!(
+        !begin_reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::ActivateWindow)),
+        "inline create ready must not activate the desktop window"
+    );
+    let replies: Vec<Value> = deliver(&core, begin_reply)
+        .iter()
+        .map(|frame| plaintext(&mut client, frame))
+        .collect();
+    assert_eq!(replies[0]["type"], "passkeyCreateReady");
+    assert_eq!(replies[0]["rpId"], "fresh-site.test");
+    assert_eq!(replies[0]["origin"], "https://fresh-site.test");
+    assert_eq!(replies[0]["username"], "fresh-user");
+    assert_eq!(replies[0]["userDisplayName"], "Fresh User");
+    assert!(
+        core.web_passkey_create_view().is_none(),
+        "inline create must not expose a desktop modal view"
+    );
+
+    let confirm_reply = receive(
+        &core,
+        command(
+            &mut client,
+            json!({"type":"passkeyCreateConfirm","requestId":req_id,"context":fresh_context()}),
+        ),
+    );
+    let (after_replace, candidate) = replace(&core, confirm_reply, &bytes, false);
+    let after_read = read(&core, after_replace, &candidate, "published");
+    let frames = deliver(&core, after_read);
+    let messages: Vec<Value> = frames
+        .iter()
+        .map(|frame| plaintext(&mut client, frame))
+        .collect();
+    assert_eq!(messages[0]["type"], "invalidate");
+    assert_eq!(messages[0]["preserveRequestId"], req_id);
+    assert_eq!(messages[1]["type"], "passkeyCreated");
+    assert_eq!(messages[1]["requestId"], req_id);
+    assert!(messages[1]["responseJson"].as_str().is_some());
+}
+
+#[test]
+fn inline_passkey_create_falls_back_to_desktop_when_candidates_exist() {
+    let (core, _dir, mut client, _) = setup127();
+    let req_id = request_id();
+    let reply = receive(
+        &core,
+        command(
+            &mut client,
+            json!({"type":"passkeyCreateBegin","requestId":req_id,"context":context(),"requestJson":create_json()}),
+        ),
+    );
+    assert!(
+        reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::ActivateWindow))
+    );
+    let messages: Vec<Value> = deliver(&core, reply)
+        .iter()
+        .map(|frame| plaintext(&mut client, frame))
+        .collect();
+    assert_eq!(messages[0]["type"], "passkeyCreatePending");
+    assert!(core.web_passkey_create_view().is_some());
+}
+
+#[test]
+fn inline_passkey_create_rechecks_block_reason_before_save() {
+    let (core, _dir, mut client, _) = setup127();
+    let req_id = URL_SAFE_NO_PAD.encode([78; 16]);
+    let replies = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyCreateBegin","requestId":req_id,"context":fresh_context(),"requestJson":fresh_create_json()}),
+    );
+    assert_eq!(replies[0]["type"], "passkeyCreateReady");
+    let session = core.workspace_start(1).unwrap().session;
+    let existing = core
+        .passkey_prepare_create(
+            &PasskeyRequestContext {
+                request_json: create_json(),
+                client_data_hash: None,
+                app_id: None,
+                raw_verified_origin: Some("https://example.invalid".into()),
+                apk_cert_sha256: None,
+            },
+            NOW,
+        )
+        .unwrap()
+        .candidates[0]
+        .entry_id
+        .clone();
+    let draft = core
+        .begin_draft(&session, crate::draft::Target::Existing(existing))
+        .unwrap();
+    let blocked = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyCreateConfirm","requestId":req_id,"context":fresh_context()}),
+    );
+    assert_eq!(blocked[0]["type"], "error");
+    assert_eq!(blocked[0]["code"], "draftActive");
+    core.discard_draft(&session, &draft.revision).unwrap();
+}
+
+#[test]
+fn capability63_uses_desktop_confirm_and_rejects_inline_confirm() {
+    let (core, _dir, mut client, _) = setup63();
+    let req_id = URL_SAFE_NO_PAD.encode([79; 16]);
+    let replies = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyCreateBegin","requestId":req_id,"context":fresh_context(),"requestJson":fresh_create_json()}),
+    );
+    assert_eq!(replies[0]["type"], "passkeyCreatePending");
+    let denied = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyCreateConfirm","requestId":req_id,"context":fresh_context()}),
+    );
+    assert_eq!(denied[0]["type"], "error");
+    assert_eq!(denied[0]["code"], "unsupported");
+}

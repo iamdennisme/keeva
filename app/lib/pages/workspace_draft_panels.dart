@@ -70,7 +70,7 @@ KConfirmation buildRemovePasskeyDialog({
 }) => KConfirmation(
   key: const Key('workspace-draft-remove-passkey-dialog'),
   title: '移除通行密钥？',
-  detail: '保存后将从当前条目移除 $rpId 的通行密钥（旧版本仍可在历史版本中查看）',
+  detail: '旧密钥会保留在历史记录中。',
   cancel: '取消',
   action: '移除',
   danger: true,

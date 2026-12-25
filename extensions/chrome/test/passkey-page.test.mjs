@@ -42,11 +42,50 @@ const assertion = () => ({ id: b64([1]), rawId: b64([1]), type: 'public-key', au
   response: { clientDataJSON: b64([2]), authenticatorData: b64([3]), signature: b64([4]), userHandle: b64([5]) },
   clientExtensionResults: {} });
 
-test('non-public-key and conditional mediation pass the exact options to native', async () => {
-  const f = fixture(), plain = { password: true }, conditional = { ...options(), mediation: 'conditional' };
+test('non-public-key and conditional create pass the exact options to native', async () => {
+  const f = fixture(), plain = { password: true }, conditionalCreate = { ...options(), mediation: 'conditional' };
   assert.equal(await f.credentials.get(plain), 'native-get');
-  assert.equal(await f.credentials.get(conditional), 'native-get');
-  assert.equal(f.native[0][1], plain); assert.equal(f.native[1][1], conditional); assert.equal(f.requests.length, 0);
+  assert.equal(await f.credentials.create(conditionalCreate), 'native-create');
+  assert.equal(f.native[0][1], plain); assert.equal(f.native[1][1], conditionalCreate); assert.equal(f.requests.length, 0);
+});
+
+test('conditional get intercepts via conditionalBegin, falls back cleanly, and aborts via conditionalCancel', async () => {
+  const f = fixture(), conditional = { ...options(), mediation: 'conditional' };
+  const pending = f.credentials.get(conditional);
+  assert.equal(f.requests[0].action, 'conditionalBegin');
+  assert.equal(f.requests[0].kind, 'assert');
+  const reqId = f.requests[0].id;
+  f.document.dispatchEvent(new CustomEvent(`keeva-passkey-response:${f.channel}`, {
+    detail: { channel: f.channel, id: reqId, action: 'fallback', code: 'locked' },
+  }));
+  assert.equal(await pending, 'native-get');
+  assert.equal(f.native[0][1], conditional);
+
+  const ac = new AbortController();
+  const second = f.credentials.get({ ...conditional, signal: ac.signal });
+  const secondId = f.requests.findLast(x => x.action === 'conditionalBegin').id;
+  ac.abort();
+  await assert.rejects(second, { name: 'AbortError' });
+  assert.equal(f.requests.at(-1).action, 'conditionalCancel');
+  assert.equal(f.requests.at(-1).id, secondId);
+});
+
+test('conditional get coexists with modal requests and resolves independently', async () => {
+  const f = fixture();
+  const condPending = f.credentials.get({ ...options(), mediation: 'conditional' });
+  const modalPending = f.credentials.get(options());
+  const condId = f.requests.find(x => x.action === 'conditionalBegin').id;
+  const modalId = f.requests.find(x => x.action === 'begin').id;
+  assert.notEqual(condId, modalId);
+  f.reply({ action: 'fallback', code: 'cancelled' });
+  assert.equal(await modalPending, 'native-get');
+  const data = assertion();
+  f.document.dispatchEvent(new CustomEvent(`keeva-passkey-response:${f.channel}`, {
+    detail: { channel: f.channel, id: condId, action: 'result', responseJson: JSON.stringify(data) },
+  }));
+  const result = await condPending;
+  assert.ok(result instanceof f.PublicKeyCredential);
+  assert.deepEqual(Buffer.from(result.response.signature), Buffer.from([4]));
 });
 
 test('readiness handshake works for either injection order and binary descriptors serialize', async () => {

@@ -147,6 +147,7 @@ class _TotpSectionFixture extends WorkspaceDraftFixture {
         totalEntries: 10,
         favoriteEntries: 1,
         totpEntries: emptyMode ? 0 : totpRows.length,
+        passkeyEntries: 0,
       );
 
   @override

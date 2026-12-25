@@ -45,6 +45,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     ScopeKindView.all => '全部',
     ScopeKindView.favorites => '收藏',
     ScopeKindView.totp => '二次验证码',
+    ScopeKindView.passkey => '通行密钥',
     ScopeKindView.tag => model.scope.value ?? '标签',
     ScopeKindView.recycle => '回收站',
     ScopeKindView.group => model.page?.scopeName ?? '分组',
@@ -56,11 +57,15 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
       if (model.scope.kind == ScopeKindView.totp) {
         return '未找到匹配的验证码';
       }
+      if (model.scope.kind == ScopeKindView.passkey) {
+        return '未找到匹配的通行密钥';
+      }
       return '在「$_scopeTitle」中未找到匹配「$query」的条目';
     }
     return switch (model.scope.kind) {
       ScopeKindView.favorites => '暂无收藏',
       ScopeKindView.totp => '还没有二次验证码',
+      ScopeKindView.passkey => '还没有通行密钥',
       ScopeKindView.recycle => '回收站为空',
       ScopeKindView.group => '分组为空',
       _ => '暂无条目',
@@ -100,7 +105,8 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         if (compact &&
             model.canWrite &&
             !inRecycle &&
-            model.scope.kind != ScopeKindView.totp)
+            model.scope.kind != ScopeKindView.totp &&
+            model.scope.kind != ScopeKindView.passkey)
           _buildNewEntryFab(chrome),
       ],
     );
@@ -163,6 +169,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   Widget _buildEmptyState(BuildContext context, String query) {
     final ui = KUi.of(context);
     final isTotp = model.scope.kind == ScopeKindView.totp;
+    final isPasskey = model.scope.kind == ScopeKindView.passkey;
     if (model.error != null) {
       return WorkspaceMessage(_emptyMessage(query), retry: actions.onRetry);
     }
@@ -197,6 +204,17 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
                 onPressed: actions.onBeginNewTotp,
               )
             : null,
+      );
+    }
+    if (isPasskey) {
+      return KEmptyState(
+        title: '还没有通行密钥',
+        iconFill: ui.colors.tealC,
+        icon: GlyphIcon(
+          Glyph.fingerprint,
+          color: ui.colors.onTealC,
+          size: KIconSize.lg,
+        ),
       );
     }
     return WorkspaceMessage(_emptyMessage(query));

@@ -172,6 +172,7 @@ export class NativeChannel {
   async passkeyAssertQuery(payload) { return this.#readyConnection().passkeyAssertQuery(payload); }
   async passkeyAssertSign(payload) { return this.#readyConnection().passkeyAssertSign(payload); }
   async passkeyCreateBegin(payload) { return this.#readyConnection().passkeyCreateBegin(payload); }
+  async passkeyCreateConfirm(payload) { return this.#readyConnection().passkeyCreateConfirm(payload); }
   async passkeyUnlock(payload) { return this.#readyConnection().passkeyUnlock(payload); }
   async awaitPasskey(requestId) { return this.#readyConnection().awaitPasskey(requestId); }
 

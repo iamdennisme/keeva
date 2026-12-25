@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Keeva Passkey Same-Origin Iframe</title>
+</head>
+<body>
+  <script>
+    (async () => {
+      const params = new URLSearchParams(location.search);
+      const token = params.get('token') || '';
+      const targetOrigin = location.origin;
+      try {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const cred = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            rpId: location.hostname,
+            userVerification: 'preferred',
+            timeout: 15000,
+          },
+        });
+        parent.postMessage({
+          type: 'keeva-iframe-passkey-result',
+          token,
+          ok: true,
+          id: cred?.id || null,
+          attachment: cred?.authenticatorAttachment || null,
+          topEqualSelf: window.top === window.self,
+        }, targetOrigin);
+      } catch (err) {
+        parent.postMessage({
+          type: 'keeva-iframe-passkey-result',
+          token,
+          ok: false,
+          errorName: err?.name || 'Error',
+          message: err?.message || String(err),
+          topEqualSelf: window.top === window.self,
+        }, targetOrigin);
+      }
+    })();
+  </script>
+</body>
+</html>

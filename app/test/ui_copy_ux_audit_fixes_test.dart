@@ -649,7 +649,7 @@ void main() {
         // Re-open overlay and confirm save so _saving stays true while effect is pending.
         await t.tap(find.byKey(const ValueKey('passkey-bind-s/existing')));
         await t.pump();
-        await t.tap(find.text('确认覆盖'));
+        await t.tap(find.text('替换'));
         await t.pump();
         expect(find.byKey(const Key('passkey-create-saving')), findsOneWidget);
 

@@ -40,6 +40,7 @@ impl From<PasskeyBlockReason> for PasskeyBlockReasonView {
 pub enum PasskeySessionErrorView {
     Locked,
     InvalidRequest,
+    Unsupported,
     UnsupportedAlgorithm,
     InvalidOrigin,
     RpIdMismatch,
@@ -63,6 +64,7 @@ impl From<PasskeySessionError> for PasskeySessionErrorView {
         match error {
             PasskeySessionError::Locked => Self::Locked,
             PasskeySessionError::InvalidRequest => Self::InvalidRequest,
+            PasskeySessionError::Unsupported => Self::Unsupported,
             PasskeySessionError::UnsupportedAlgorithm => Self::UnsupportedAlgorithm,
             PasskeySessionError::InvalidOrigin => Self::InvalidOrigin,
             PasskeySessionError::RpIdMismatch => Self::RpIdMismatch,

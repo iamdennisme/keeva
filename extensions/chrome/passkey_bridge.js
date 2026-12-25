@@ -8,6 +8,7 @@
   const add = EventTarget.prototype.addEventListener;
   const getRandomValues = crypto.getRandomValues.bind(crypto);
   const utf8 = new TextEncoder();
+  const dateNow = Date.now;
   const HEX = '0123456789abcdef';
   const createChannel = () => {
     const bytes = new NativeUint8Array(16);
@@ -28,6 +29,148 @@
     return utf8.encode(text).length > maxBytes;
   };
   let active;
+  let conditionalItem;
+  const conditionalListeners = new Set();
+  const notifyConditional = () => {
+    for (const listener of [...conditionalListeners]) {
+      try { listener(); } catch { /* Listener error ignored. */ }
+    }
+  };
+  const closeConditionalPort = item => {
+    const port = item?.port;
+    if (!port) return;
+    item.port = null;
+    try { port.disconnect(); } catch { /* Port closed. */ }
+  };
+  const resolveConditionalWaiters = (item, value) => {
+    if (!item?.refreshWaiters?.length) return;
+    const waiters = item.refreshWaiters;
+    item.refreshWaiters = [];
+    for (const resolve of waiters) resolve(value);
+  };
+  function finishConditional(item, action, extra = {}, cancel = false) {
+    if (conditionalItem !== item) return;
+    conditionalItem = undefined;
+    item.refreshing = false;
+    const port = item.port;
+    item.port = null;
+    if (cancel && port) { try { port.postMessage({ op: 'cancel' }); } catch { /* Port closed. */ } }
+    if (port) { try { port.disconnect(); } catch { /* Port closed. */ } }
+    resolveConditionalWaiters(item, null);
+    if (item.signWaiter) {
+      const resolveSign = item.signWaiter;
+      item.signWaiter = null;
+      resolveSign(action === 'result' ? { status: 'filled' } : { status: 'cancelled' });
+    }
+    notifyConditional();
+    if (action) respond({ id: item.id, action, ...extra });
+  }
+  function openConditionalPort(item, isRefresh) {
+    if (conditionalItem !== item) return;
+    if (isRefresh) item.refreshing = true;
+    closeConditionalPort(item);
+    let port;
+    try { port = chrome.runtime.connect({ name: 'keeva-passkey' }); }
+    catch { finishConditional(item, 'fallback', { code: 'unavailable' }); return; }
+    item.port = port;
+    port.onDisconnect.addListener(() => {
+      if (conditionalItem !== item || item.port !== port) return;
+      item.port = null;
+      item.refreshing = false;
+      if (item.signing) {
+        finishConditional(item, 'reject', { code: 'cancelled', exception: 'NotAllowedError' });
+      } else if (!item.hasCandidates || item.refreshWaiters.length > 0) {
+        finishConditional(item, 'fallback', { code: 'unavailable' });
+      }
+    });
+    port.onMessage.addListener(message => {
+      if (conditionalItem !== item || item.port !== port || message?.action !== 'passkeyStatus') return;
+      const view = message.view;
+      if (!view) return;
+      if (view.status === 'passkeyCandidates') {
+        item.refreshing = false;
+        const items = Array.isArray(view.items) ? view.items : [];
+        if (!items.length) {
+          finishConditional(item, 'fallback', { code: 'noMatchingCredential' });
+          return;
+        }
+        item.rpId = view.rpId;
+        item.origin = view.origin;
+        item.items = items;
+        item.readyAt = dateNow();
+        item.hasCandidates = true;
+        resolveConditionalWaiters(item, { rpId: item.rpId, origin: item.origin, items: item.items });
+        notifyConditional();
+      } else if (view.status === 'passkeySigned' && typeof view.responseJson === 'string') {
+        finishConditional(item, 'result', { responseJson: view.responseJson });
+      } else if (view.status === 'locked') {
+        finishConditional(item, 'fallback', { code: 'locked' });
+      } else if (view.status === 'error') {
+        item.refreshing = false;
+        if (item.signing) {
+          finishConditional(item, 'reject', {
+            code: view.code,
+            ...(view.exception ? { exception: view.exception } : {}),
+          });
+        } else if (!item.hasCandidates || item.refreshWaiters.length > 0) {
+          const action = view.disposition === 'fallback' ? 'fallback' : 'reject';
+          finishConditional(item, action, {
+            code: view.code,
+            ...(view.exception ? { exception: view.exception } : {}),
+          });
+        } else if (view.code === 'expired') {
+          closeConditionalPort(item);
+        } else {
+          finishConditional(item, 'fallback', { code: view.code });
+        }
+      }
+    });
+    try { port.postMessage({ op: 'begin', kind: 'assert', requestJson: item.requestJson }); }
+    catch { finishConditional(item, 'fallback', { code: 'unavailable' }); }
+  }
+  const conditionalApi = Object.freeze({
+    isAvailable: () => Boolean(conditionalItem?.hasCandidates && !conditionalItem.signing),
+    refresh: () => {
+      const item = conditionalItem;
+      if (!item || !item.hasCandidates || item.signing) return Promise.resolve(null);
+      if (item.port && !item.refreshing && dateNow() - item.readyAt < 45000) {
+        return Promise.resolve({ rpId: item.rpId, origin: item.origin, items: item.items });
+      }
+      return new Promise(resolve => {
+        item.refreshWaiters.push(resolve);
+        if (!item.refreshing) openConditionalPort(item, true);
+      });
+    },
+    sign: async entryToken => {
+      const item = conditionalItem;
+      if (!item || !item.hasCandidates || item.signing || typeof entryToken !== 'string') {
+        return { status: 'cancelled' };
+      }
+      const prev = item.items.find(candidate => candidate.entryToken === entryToken);
+      const snapshot = !item.port || dateNow() - item.readyAt >= 45000
+        ? await conditionalApi.refresh()
+        : { items: item.items };
+      if (!snapshot || conditionalItem !== item || !item.port || item.signing) {
+        return { status: 'cancelled' };
+      }
+      const target = snapshot.items.find(candidate => candidate.entryToken === entryToken) ||
+        (prev?.username ? snapshot.items.find(candidate => candidate.username === prev.username) : undefined);
+      if (!target) return { status: 'cancelled' };
+      item.signing = true;
+      notifyConditional();
+      return new Promise(resolve => {
+        item.signWaiter = resolve;
+        try { item.port.postMessage({ op: 'sign', entryToken: target.entryToken }); }
+        catch { finishConditional(item, 'reject', { code: 'cancelled', exception: 'NotAllowedError' }); }
+      });
+    },
+    subscribe: listener => {
+      if (typeof listener !== 'function') return () => {};
+      conditionalListeners.add(listener);
+      return () => conditionalListeners.delete(listener);
+    },
+  });
+  globalThis.KeevaPasskeyConditional = conditionalApi;
   const respond = detail => dispatch(new NativeEvent(responseEvent, { detail: { channel, ...detail } }));
   const ready = () => dispatch(new NativeEvent('keeva-passkey-ready', { detail: { channel } }));
   function finish(item, action, extra = {}, cancel = false) {
@@ -48,6 +191,11 @@
     parent.appendChild(node);
     return node;
   }
+  function cancelActive(item) {
+    if (active !== item) return;
+    if (item.engaged) finish(item, 'reject', { code: 'cancelled', exception: 'NotAllowedError' }, true);
+    else finish(item, 'fallback', { code: 'cancelled' }, true);
+  }
   function render(item, view) {
     if (active !== item) return;
     if (!document.documentElement) {
@@ -60,17 +208,43 @@
       document.documentElement.appendChild(item.host);
     }
     item.root.replaceChildren();
-    const style = document.createElement('style');
-    style.textContent = ':host{all:initial!important;position:fixed!important;right:20px!important;top:20px!important;z-index:2147483647!important;font:14px system-ui!important}section{width:min(340px,calc(100vw - 40px));box-sizing:border-box;background:#fff;color:#17202a;border:1px solid #d4dce4;border-radius:16px;padding:18px;box-shadow:0 8px 32px #0003}h2{font-size:17px;margin:0 0 10px}p{overflow-wrap:anywhere;margin:8px 0}button{display:block;width:100%;padding:10px;margin-top:8px;border:1px solid #c5d0dc;border-radius:10px;background:#f5f8fc;color:inherit;text-align:left;font:inherit;cursor:pointer}button:focus-visible{outline:3px solid #3273d9}';
-    const panel = document.createElement('section');
-    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Keeva 通行密钥');
-    const title = document.createElement('h2'); title.textContent = 'Keeva 通行密钥';
-    const rp = document.createElement('p');
-    const origin = document.createElement('p'); origin.textContent = view.origin ?? location.origin;
     let options;
     try { options = jsonParse(item.requestJson); } catch { options = {}; }
-    rp.textContent = view.rpId ?? options.rp?.id ?? options.rpId ?? location.hostname;
-    panel.appendChild(title); panel.appendChild(rp); panel.appendChild(origin);
+    const rpId = view.rpId ?? options.rp?.id ?? options.rpId ?? location.hostname;
+    const style = document.createElement('style');
+    const sharedCss = globalThis.KeevaAssets?.css || '';
+    style.textContent = `:host{all:initial!important;position:fixed!important;right:20px!important;top:20px!important;z-index:2147483647!important;width:min(304px,calc(100vw - 40px))!important}${sharedCss}`;
+    item.root.appendChild(style);
+    if (typeof globalThis.KeevaUIViews?.renderPasskeyPanel === 'function') {
+      const panel = globalThis.KeevaUIViews.renderPasskeyPanel(document, view, {
+        rpId,
+        onClose: () => cancelActive(item),
+        onSelect: candidate => {
+          if (active !== item) return;
+          render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+          item.port.postMessage({ op: 'sign', entryToken: candidate.entryToken });
+        },
+        onUnlock: () => {
+          if (active !== item) return;
+          render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+          item.port.postMessage({ op: 'unlock' });
+        },
+        onCreateConfirm: () => {
+          if (active !== item) return;
+          render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+          item.port.postMessage({ op: 'createConfirm' });
+        },
+      });
+      item.root.appendChild(panel);
+      return;
+    }
+    const panel = document.createElement('section');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', '通行密钥');
+    const close = button(item, panel, '关闭', () => cancelActive(item));
+    close.setAttribute('aria-label', '关闭');
+    const title = document.createElement('h2'); title.textContent = view.status === 'passkeyCreateReady' ? '保存通行密钥' : '通行密钥';
+    const rp = document.createElement('p'); rp.textContent = rpId;
+    panel.appendChild(title); panel.appendChild(rp);
     if (view.status === 'passkeyCandidates') {
       for (const candidate of view.items ?? []) {
         button(item, panel, `${candidate.username || candidate.entryTitle}${candidate.userDisplayName ? ` · ${candidate.userDisplayName}` : ''}`, () => {
@@ -78,20 +252,25 @@
           item.port.postMessage({ op: 'sign', entryToken: candidate.entryToken });
         });
       }
+    } else if (view.status === 'passkeyCreateReady') {
+      const account = document.createElement('p');
+      account.textContent = view.username || view.userDisplayName || '';
+      panel.appendChild(account);
+      button(item, panel, '保存', () => {
+        render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+        item.port.postMessage({ op: 'createConfirm' });
+      });
     } else if (view.status === 'locked') {
-      const message = document.createElement('p'); message.textContent = '请在 Keeva 中解锁密码库，或使用浏览器通行密钥。'; panel.appendChild(message);
-      button(item, panel, '打开 Keeva 解锁', () => {
-        render(item, { status: 'working' }); item.port.postMessage({ op: 'unlock' });
+      const message = document.createElement('p'); message.textContent = '密码库已锁定'; panel.appendChild(message);
+      button(item, panel, '打开 Keeva', () => {
+        render(item, { status: 'working', rpId: view.rpId, origin: view.origin }); item.port.postMessage({ op: 'unlock' });
       });
     } else {
       const message = document.createElement('p');
-      message.textContent = view.status === 'passkeyCreatePending'
-        ? '请在 Keeva 主窗口确认保存。注册结果只会在密码库写入并验证后返回。'
-        : '正在处理通行密钥请求…';
+      message.textContent = view.status === 'passkeyCreatePending' ? '请在 Keeva 中确认' : '正在验证…';
       panel.appendChild(message);
     }
-    button(item, panel, '使用浏览器或安全密钥', () => finish(item, 'fallback', { code: 'userFallback' }, true));
-    item.root.appendChild(style); item.root.appendChild(panel);
+    item.root.appendChild(panel);
   }
   call(add, document, 'keeva-passkey-ping', ready);
   call(add, document, requestEvent, event => {
@@ -99,6 +278,28 @@
     if (!detail || detail.channel !== channel || typeof detail.id !== 'string' || !detail.id || exceedsUtf8Bytes(detail.id, 64)) return;
     if (detail.action === 'cancel') {
       if (active?.id === detail.id) finish(active, null, {}, true);
+      return;
+    }
+    if (detail.action === 'conditionalCancel') {
+      if (conditionalItem?.id === detail.id) finishConditional(conditionalItem, null, {}, true);
+      return;
+    }
+    if (detail.action === 'conditionalBegin') {
+      if (
+        detail.kind !== 'assert' ||
+        typeof detail.requestJson !== 'string' ||
+        !detail.requestJson ||
+        exceedsUtf8Bytes(detail.requestJson, 65519)
+      ) {
+        respond({ id: detail.id, action: 'fallback', code: 'invalidRequest' }); return;
+      }
+      if (conditionalItem) { respond({ id: detail.id, action: 'fallback', code: 'busy' }); return; }
+      const item = {
+        id: detail.id, requestJson: detail.requestJson, hasCandidates: false,
+        signing: false, refreshing: false, readyAt: 0, items: [], refreshWaiters: [], signWaiter: null, port: null,
+      };
+      conditionalItem = item;
+      openConditionalPort(item, false);
       return;
     }
     if (detail.action !== 'begin') return;
@@ -132,7 +333,7 @@
             ...(view.exception ? { exception: view.exception } : {}),
           });
         } else {
-          if (['passkeyCreatePending', 'locked', 'passkeyCandidates'].includes(view.status)) {
+          if (['passkeyCreateReady', 'passkeyCreatePending', 'locked', 'passkeyCandidates'].includes(view.status)) {
             item.engaged = true;
           }
           render(item, view);
@@ -143,6 +344,9 @@
     } catch { finish(item, 'fallback', { code: 'unavailable' }, true); }
   });
   call(add, window, 'pageshow', ready);
-  call(add, window, 'pagehide', () => { if (active) finish(active, null, {}, true); });
+  call(add, window, 'pagehide', () => {
+    if (active) finish(active, null, {}, true);
+    if (conditionalItem) finishConditional(conditionalItem, null, {}, true);
+  });
   ready();
 })();

@@ -84,6 +84,8 @@ bool _sameNav(WorkspacePaneSnapshot a, WorkspacePaneSnapshot b) =>
     _same(a.results?.totalEntries, b.results?.totalEntries) &&
     _same(a.results?.totpEntries, b.results?.totpEntries) &&
     _same(a.start?.totpEntries, b.start?.totpEntries) &&
+    _same(a.results?.passkeyEntries, b.results?.passkeyEntries) &&
+    _same(a.start?.passkeyEntries, b.start?.passkeyEntries) &&
     _same(a.railOverride, b.railOverride);
 
 bool _sameList(WorkspacePaneSnapshot a, WorkspacePaneSnapshot b) =>

@@ -54,6 +54,7 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
       writeRestriction: start.writeRestriction,
       totalEntries: start.totalEntries,
       favoriteEntries: start.favoriteEntries,
+      passkeyEntries: 0,
     );
   }
 
@@ -1621,6 +1622,7 @@ void main() {
         scopeName: '工作',
         showSections: false,
         removeMenu: RemoveMenuKindView.moveToRecycle,
+        passkeyEntries: 0,
       );
     };
     await mountWorkspace(t, api, size: const Size(390, 844));
@@ -1730,6 +1732,7 @@ void main() {
           glyph: EntryGlyphKindView.key,
           toneSlot: 0,
           removeMenu: RemoveMenuKindView.moveToRecycle,
+          hasPasskey: false,
         ),
       ],
       total: 1,
@@ -1738,6 +1741,7 @@ void main() {
       favoriteEntries: 0,
       showSections: true,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      passkeyEntries: 0,
     );
     await mountWorkspace(t, api, size: const Size(390, 844));
     await tapWorkspace(t, 'entry-synthetic');

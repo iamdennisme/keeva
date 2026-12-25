@@ -294,6 +294,9 @@ internal object PasskeyProtocol {
         isBlockReason: Boolean,
         string: (Int) -> String,
     ): CreateCredentialException = when (code) {
+        "unsupported" -> CreateCredentialUnsupportedException(
+            string(R.string.credential_create_unsupported),
+        )
         "unsupportedAlgorithm" -> CreatePublicKeyCredentialDomException(
             NotSupportedError(),
             string(R.string.passkey_error_unsupported_algorithm),
@@ -327,13 +330,14 @@ internal object PasskeyProtocol {
     }
 
     fun mapGetException(code: String, message: String? = null): GetCredentialException = when (code) {
-        "unsupportedAlgorithm" -> GetPublicKeyCredentialDomException(NotSupportedError(), message)
+        "unsupported", "unsupportedAlgorithm" -> GetPublicKeyCredentialDomException(NotSupportedError(), message)
         "excludedCredential" -> GetPublicKeyCredentialDomException(InvalidStateError(), message)
         else -> GetPublicKeyCredentialDomException(NotAllowedError(), message)
     }
 
     fun mapCreateException(code: String, message: String? = null): CreateCredentialException =
         when (code) {
+            "unsupported" -> CreateCredentialUnsupportedException(message)
             "unsupportedAlgorithm" -> CreatePublicKeyCredentialDomException(
                 NotSupportedError(),
                 message,

@@ -355,6 +355,15 @@ export class EncryptedConnection {
     return this.webTotpStep(request, { type: 'passkeyUnlock', ...payload });
   }
 
+  passkeyCreateConfirm(payload) {
+    const request = this.activePasskey(payload, 'passkeyCreateConfirm', 'createReady');
+    if (!request.create || !(this.capabilities & 64)) {
+      return Promise.resolve({ type: 'error', requestId: payload.requestId, code: 'unsupported' });
+    }
+    request.stage = 'createPending';
+    return this.webTotpStep(request, { type: 'passkeyCreateConfirm', ...payload });
+  }
+
   passkeyRequest(requestId) {
     decodeBase64Url(requestId, 16);
     if (this.phase !== 'ready') throw new Error('Native channel unavailable');
@@ -379,10 +388,15 @@ export class EncryptedConnection {
     if (request.stage === 'terminal') return;
     const { type } = message;
     const field = type === 'passkeyCandidates' ? ['rpId', 'origin', 'items']
-      : ['passkeySigned', 'passkeyCreated'].includes(type) ? ['responseJson']
-        : type === 'error' ? ['code'] : [];
+      : type === 'passkeyCreateReady' ? ['rpId', 'origin', 'username']
+        : ['passkeySigned', 'passkeyCreated'].includes(type) ? ['responseJson']
+          : type === 'error' ? ['code'] : [];
+    const optional = type === 'passkeyCreateReady' ? ['userDisplayName'] : [];
     const keys = ['type', 'requestId', ...field];
-    if (Object.keys(message).length !== keys.length || keys.some(key => !Object.hasOwn(message, key))) {
+    const messageKeys = Object.keys(message);
+    if (keys.some(key => !Object.hasOwn(message, key)) ||
+        messageKeys.some(key => !keys.includes(key) && !optional.includes(key)) ||
+        (Object.hasOwn(message, 'userDisplayName') && typeof message.userDisplayName !== 'string')) {
       throw invalidChannelMessage();
     }
     const retryable = isRetryablePasskeyError(message, request.stage);
@@ -392,6 +406,9 @@ export class EncryptedConnection {
     else if (type === 'passkeyCandidates' && !request.create && ['begin', 'unlock'].includes(request.stage) &&
              typeof message.rpId === 'string' && typeof message.origin === 'string' && Array.isArray(message.items)) {
       stage = 'candidates';
+    } else if (type === 'passkeyCreateReady' && request.create && ['begin', 'unlock'].includes(request.stage) &&
+               typeof message.rpId === 'string' && typeof message.origin === 'string' && typeof message.username === 'string') {
+      stage = 'createReady';
     } else if (type === 'passkeyCreatePending' && request.create && ['begin', 'unlock'].includes(request.stage)) {
       stage = 'createPending';
     } else if (((type === 'passkeySigned' && request.stage === 'sign' && !request.create) ||

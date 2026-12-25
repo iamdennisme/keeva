@@ -89,6 +89,7 @@ const _entries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'cloudflare',
@@ -105,6 +106,7 @@ const _entries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'linear',
@@ -121,6 +123,7 @@ const _entries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'stripe',
@@ -137,6 +140,7 @@ const _entries = [
     glyph: EntryGlyphKindView.card,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'ssh-prod',
@@ -153,6 +157,7 @@ const _entries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'home-wifi',
@@ -169,6 +174,7 @@ const _entries = [
     glyph: EntryGlyphKindView.wifi,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'recovery-note',
@@ -184,6 +190,7 @@ const _entries = [
     glyph: EntryGlyphKindView.note,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
 ];
 
@@ -205,6 +212,7 @@ const _totpEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'cloudflare',
@@ -221,6 +229,7 @@ const _totpEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'aws-console',
@@ -237,6 +246,7 @@ const _totpEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'npm-registry',
@@ -252,6 +262,7 @@ const _totpEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
 ];
 
@@ -376,6 +387,7 @@ class _RealGpuShowcaseApi extends CredentialsFixture {
         writeRestriction: null,
         totalEntries: _entries.length,
         favoriteEntries: 3,
+        passkeyEntries: 0,
       );
 
   @override
@@ -403,6 +415,7 @@ class _RealGpuShowcaseApi extends CredentialsFixture {
       favoriteEntries: 3,
       showSections: !isTotp,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      passkeyEntries: 0,
     );
   }
 

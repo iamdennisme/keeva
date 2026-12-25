@@ -320,6 +320,7 @@ class PasskeyRequestContextView {
 enum PasskeySessionErrorView {
   locked,
   invalidRequest,
+  unsupported,
   unsupportedAlgorithm,
   invalidOrigin,
   rpIdMismatch,

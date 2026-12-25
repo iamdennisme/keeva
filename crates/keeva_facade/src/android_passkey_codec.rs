@@ -93,6 +93,7 @@ impl From<PasskeyBlockReason> for JsonPasskeyBlockReason {
 enum JsonPasskeyError {
     Locked,
     InvalidRequest,
+    Unsupported,
     UnsupportedAlgorithm,
     InvalidOrigin,
     RpIdMismatch,
@@ -116,6 +117,7 @@ impl From<PasskeySessionError> for JsonPasskeyError {
         match error {
             PasskeySessionError::Locked => Self::Locked,
             PasskeySessionError::InvalidRequest => Self::InvalidRequest,
+            PasskeySessionError::Unsupported => Self::Unsupported,
             PasskeySessionError::UnsupportedAlgorithm => Self::UnsupportedAlgorithm,
             PasskeySessionError::InvalidOrigin => Self::InvalidOrigin,
             PasskeySessionError::RpIdMismatch => Self::RpIdMismatch,

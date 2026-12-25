@@ -370,6 +370,7 @@ fn browse_index_incremental_entry_save_matches_full_rebuild() {
         for scope in [
             Scope::All,
             Scope::Totp,
+            Scope::Passkey,
             Scope::Recycle,
             Scope::Group(root_id.uuid().to_string()),
             Scope::Group(group_a.uuid().to_string()),
@@ -396,6 +397,10 @@ fn browse_index_incremental_entry_save_matches_full_rebuild() {
                         assert_eq!(
                             a.totp_entries, b.totp_entries,
                             "{label} {scope:?} {order:?}: totp_entries"
+                        );
+                        assert_eq!(
+                            a.passkey_entries, b.passkey_entries,
+                            "{label} {scope:?} {order:?}: passkey_entries"
                         );
                         let ids_a: Vec<&str> = a.entries.iter().map(|r| r.id.as_str()).collect();
                         let ids_b: Vec<&str> = b.entries.iter().map(|r| r.id.as_str()).collect();

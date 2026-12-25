@@ -29,13 +29,14 @@ function fixture() {
     passkeyAssertQuery: async value => { queries.push(value); return { type: 'passkeyCandidates', requestId: value.requestId,
       rpId: 'example.com', origin: 'https://example.com', items: [{ entryToken: 'entry', entryTitle: 'Synthetic', username: 'user' }] }; },
     passkeyCreateBegin: async value => ({ type: 'passkeyCreatePending', requestId: value.requestId }),
+    passkeyCreateConfirm: async value => ({ type: 'passkeyCreated', requestId: value.requestId, responseJson: '{}' }),
     passkeyAssertSign: async value => ({ type: 'passkeySigned', requestId: value.requestId, responseJson: '{}' }),
     passkeyUnlock: async value => channel.passkeyAssertQuery(value),
     awaitPasskey: value => new Promise(resolve => completions.push(reply => resolve({ requestId: value, ...reply }))) };
   const broker = new PasskeyBroker(browser, channel, { makeRequestId: () => id(++serial) });
   return { broker, browser, channel, cancelled, queries, completions };
 }
-function connection(capabilities = 63) {
+function connection(capabilities = 127) {
   const sent = [], events = [];
   const instance = new EncryptedConnection({ noise: { write: bytes => bytes.slice() },
     identity: { privateKey: new Uint8Array(32) }, send: frame => sent.push(frame), onEvent: event => events.push(event) });
@@ -214,4 +215,49 @@ test('broker attaches WASM-derived passkey error dispositions and blocks fallbac
     disposition: 'reject',
     exception: 'NotAllowedError',
   });
+});
+
+test('inline create ready confirms once and notifies onCreated callback', async () => {
+  const createdTabs = [];
+  const f = fixture(), p = port(42);
+  f.broker.onCreated = tabId => createdTabs.push(tabId);
+  f.channel.passkeyCreateBegin = async value => ({
+    type: 'passkeyCreateReady',
+    requestId: value.requestId,
+    rpId: 'fresh.example.com',
+    origin: 'https://fresh.example.com',
+    username: 'alice',
+    userDisplayName: 'Alice',
+  });
+  await f.broker.handle(p, { op: 'begin', kind: 'create', requestJson: '{}' });
+  assert.deepEqual(p.views.at(-1), {
+    status: 'passkeyCreateReady',
+    rpId: 'fresh.example.com',
+    origin: 'https://fresh.example.com',
+    username: 'alice',
+    userDisplayName: 'Alice',
+  });
+  assert.equal(f.broker.flows.size, 1);
+  await f.broker.handle(p, { op: 'createConfirm' });
+  assert.equal(p.views.at(-1).status, 'passkeyCreated');
+  assert.deepEqual(createdTabs, [42]);
+  assert.equal(f.broker.flows.size, 0);
+});
+
+test('legacy capability63 declines passkeyCreateConfirm without sending', async () => {
+  const f = connection(63), value = payload(5);
+  const begin = f.instance.passkeyCreateBegin(value);
+  f.instance.deliver({
+    type: 'passkeyCreateReady',
+    requestId: value.requestId,
+    rpId: 'example.com',
+    origin: context.frameOrigin,
+    username: 'alice',
+  });
+  assert.equal((await begin).type, 'passkeyCreateReady');
+  const sentBefore = f.sent.length;
+  const reply = await f.instance.passkeyCreateConfirm({ requestId: value.requestId, context });
+  assert.equal(reply.code, 'unsupported');
+  assert.equal(f.sent.length, sentBefore);
+  f.instance.close();
 });

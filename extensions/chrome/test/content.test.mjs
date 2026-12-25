@@ -1218,3 +1218,39 @@ test('hasInputs resets when DOM scan finds 0 inputs and button/h2 alone never re
   await page.refresh();
   assert.equal(page.scanCount, 0);
 });
+
+test('inline menu attaches D5 conditional passkey candidates and routes signPasskey', async () => {
+  const page = documentPort();
+  await settle();
+  const views = [];
+  const origMount = page.ctx.KeevaUI.mount;
+  page.ctx.KeevaUI.mount = (box, callbacks) => {
+    const handle = origMount(box, callbacks);
+    return {
+      ...handle,
+      show(view) { views.push(view); handle.show(view); },
+    };
+  };
+  const signed = [];
+  page.ctx.KeevaPasskeyConditional = {
+    isAvailable: () => true,
+    refresh: async () => ({
+      rpId: 'site.fixture.test',
+      origin: 'https://site.fixture.test',
+      items: [{ entryToken: 'pk-tok-1', entryTitle: 'Fixture', username: 'alice@fixture.test' }],
+    }),
+    sign: async (token) => {
+      signed.push(token);
+      return { status: 'filled' };
+    },
+  };
+  page.trigger.emit('click');
+  await settle();
+  await settle();
+  assert.deepEqual(views.at(-1).passkeyCandidates, [
+    { entryToken: 'pk-tok-1', entryTitle: 'Fixture', username: 'alice@fixture.test' },
+  ]);
+  const res = await page.options.signPasskey({ entryToken: 'pk-tok-1' });
+  assert.deepEqual(res, { status: 'filled' });
+  assert.deepEqual(signed, ['pk-tok-1']);
+});

@@ -119,7 +119,7 @@ test-swift:
 	@xcrun xcresulttool get test-results summary --path "$(result_path)" | \
 		python3 -c 'import json, sys; result = json.load(sys.stdin); print("Swift tests:", result["passedTests"], "passed,", result["skippedTests"], "skipped"); sys.exit(1 if result["passedTests"] == 0 or result["skippedTests"] > 0 else 0)'
 
-.PHONY: check-extension build-extension test-extension
+.PHONY: check-extension build-extension test-extension serve-fixtures
 
 check-extension:
 	$(_ensure_dropbox_client_id)
@@ -135,6 +135,12 @@ test-extension: build-extension
 	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --target-dir target/chrome-noise
 	cd extensions/chrome && CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" node --test test/*.test.mjs
 	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core
+
+FIXTURE_PORT ?= 8787
+
+# 启动本地 Web 测试夹具服务（如 http://localhost:8787/passkey/）。
+serve-fixtures:
+	$(PYTHON) -m http.server $(FIXTURE_PORT) --bind localhost --directory tests/fixtures
 
 # 由设计稿重新生成 Flutter 颜色 token。
 tokens:

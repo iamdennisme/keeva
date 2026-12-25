@@ -6143,8 +6143,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BrowseEntryView dco_decode_browse_entry_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return BrowseEntryView(
       id: dco_decode_String(arr[0]),
       title: dco_decode_opt_String(arr[1]),
@@ -6153,16 +6153,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupName: dco_decode_String(arr[4]),
       favorite: dco_decode_bool(arr[5]),
       safeNote: dco_decode_bool(arr[6]),
-      template: dco_decode_opt_box_autoadd_draft_template_view(arr[7]),
-      recycled: dco_decode_bool(arr[8]),
-      iconId: dco_decode_opt_box_autoadd_u_32(arr[9]),
-      customIconId: dco_decode_opt_String(arr[10]),
-      createdAt: dco_decode_opt_box_autoadd_i_64(arr[11]),
-      modifiedAt: dco_decode_opt_box_autoadd_i_64(arr[12]),
-      titleSection: dco_decode_String(arr[13]),
-      glyph: dco_decode_entry_glyph_kind_view(arr[14]),
-      toneSlot: dco_decode_u_8(arr[15]),
-      removeMenu: dco_decode_remove_menu_kind_view(arr[16]),
+      hasPasskey: dco_decode_bool(arr[7]),
+      template: dco_decode_opt_box_autoadd_draft_template_view(arr[8]),
+      recycled: dco_decode_bool(arr[9]),
+      iconId: dco_decode_opt_box_autoadd_u_32(arr[10]),
+      customIconId: dco_decode_opt_String(arr[11]),
+      createdAt: dco_decode_opt_box_autoadd_i_64(arr[12]),
+      modifiedAt: dco_decode_opt_box_autoadd_i_64(arr[13]),
+      titleSection: dco_decode_String(arr[14]),
+      glyph: dco_decode_entry_glyph_kind_view(arr[15]),
+      toneSlot: dco_decode_u_8(arr[16]),
+      removeMenu: dco_decode_remove_menu_kind_view(arr[17]),
     );
   }
 
@@ -6176,8 +6177,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BrowsePageView dco_decode_browse_page_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BrowsePageView(
       groups: dco_decode_list_group_node_view(arr[0]),
       entries: dco_decode_list_browse_entry_view(arr[1]),
@@ -6189,8 +6190,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       totalEntries: dco_decode_u_32(arr[7]),
       favoriteEntries: dco_decode_u_32(arr[8]),
       totpEntries: dco_decode_u_32(arr[9]),
-      showSections: dco_decode_bool(arr[10]),
-      removeMenu: dco_decode_remove_menu_kind_view(arr[11]),
+      passkeyEntries: dco_decode_u_32(arr[10]),
+      showSections: dco_decode_bool(arr[11]),
+      removeMenu: dco_decode_remove_menu_kind_view(arr[12]),
     );
   }
 
@@ -8939,8 +8941,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WorkspaceStartView dco_decode_workspace_start_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return WorkspaceStartView(
       session: dco_decode_String(arr[0]),
       groups: dco_decode_group_node_view(arr[1]),
@@ -8953,6 +8955,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       totalEntries: dco_decode_u_32(arr[6]),
       favoriteEntries: dco_decode_u_32(arr[7]),
       totpEntries: dco_decode_u_32(arr[8]),
+      passkeyEntries: dco_decode_u_32(arr[9]),
     );
   }
 
@@ -9682,6 +9685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_groupName = sse_decode_String(deserializer);
     var var_favorite = sse_decode_bool(deserializer);
     var var_safeNote = sse_decode_bool(deserializer);
+    var var_hasPasskey = sse_decode_bool(deserializer);
     var var_template = sse_decode_opt_box_autoadd_draft_template_view(
       deserializer,
     );
@@ -9702,6 +9706,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupName: var_groupName,
       favorite: var_favorite,
       safeNote: var_safeNote,
+      hasPasskey: var_hasPasskey,
       template: var_template,
       recycled: var_recycled,
       iconId: var_iconId,
@@ -9737,6 +9742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_totalEntries = sse_decode_u_32(deserializer);
     var var_favoriteEntries = sse_decode_u_32(deserializer);
     var var_totpEntries = sse_decode_u_32(deserializer);
+    var var_passkeyEntries = sse_decode_u_32(deserializer);
     var var_showSections = sse_decode_bool(deserializer);
     var var_removeMenu = sse_decode_remove_menu_kind_view(deserializer);
     return BrowsePageView(
@@ -9750,6 +9756,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       totalEntries: var_totalEntries,
       favoriteEntries: var_favoriteEntries,
       totpEntries: var_totpEntries,
+      passkeyEntries: var_passkeyEntries,
       showSections: var_showSections,
       removeMenu: var_removeMenu,
     );
@@ -13422,6 +13429,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_totalEntries = sse_decode_u_32(deserializer);
     var var_favoriteEntries = sse_decode_u_32(deserializer);
     var var_totpEntries = sse_decode_u_32(deserializer);
+    var var_passkeyEntries = sse_decode_u_32(deserializer);
     return WorkspaceStartView(
       session: var_session,
       groups: var_groups,
@@ -13432,6 +13440,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       totalEntries: var_totalEntries,
       favoriteEntries: var_favoriteEntries,
       totpEntries: var_totpEntries,
+      passkeyEntries: var_passkeyEntries,
     );
   }
 
@@ -14198,6 +14207,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.groupName, serializer);
     sse_encode_bool(self.favorite, serializer);
     sse_encode_bool(self.safeNote, serializer);
+    sse_encode_bool(self.hasPasskey, serializer);
     sse_encode_opt_box_autoadd_draft_template_view(self.template, serializer);
     sse_encode_bool(self.recycled, serializer);
     sse_encode_opt_box_autoadd_u_32(self.iconId, serializer);
@@ -14235,6 +14245,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.totalEntries, serializer);
     sse_encode_u_32(self.favoriteEntries, serializer);
     sse_encode_u_32(self.totpEntries, serializer);
+    sse_encode_u_32(self.passkeyEntries, serializer);
     sse_encode_bool(self.showSections, serializer);
     sse_encode_remove_menu_kind_view(self.removeMenu, serializer);
   }
@@ -17378,6 +17389,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.totalEntries, serializer);
     sse_encode_u_32(self.favoriteEntries, serializer);
     sse_encode_u_32(self.totpEntries, serializer);
+    sse_encode_u_32(self.passkeyEntries, serializer);
   }
 
   @protected

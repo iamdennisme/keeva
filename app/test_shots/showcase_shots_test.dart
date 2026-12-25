@@ -188,6 +188,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'cloudflare',
@@ -204,6 +205,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'linear',
@@ -220,6 +222,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'stripe',
@@ -236,6 +239,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.card,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'ssh-prod',
@@ -252,6 +256,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'home-wifi',
@@ -268,6 +273,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.wifi,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'recovery-note',
@@ -283,6 +289,7 @@ const _showcaseEntries = [
     glyph: EntryGlyphKindView.note,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
 ];
 
@@ -308,6 +315,7 @@ const _totpShowcaseEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'cloudflare',
@@ -324,6 +332,7 @@ const _totpShowcaseEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'aws-console',
@@ -340,6 +349,7 @@ const _totpShowcaseEntries = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'npm-registry',
@@ -355,6 +365,7 @@ const _totpShowcaseEntries = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
 ];
 
@@ -414,6 +425,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
         writeRestriction: null,
         totalEntries: _showcaseEntries.length,
         favoriteEntries: 3,
+        passkeyEntries: 0,
       );
 
   @override
@@ -441,6 +453,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
       favoriteEntries: 3,
       showSections: !isTotp,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      passkeyEntries: 0,
     );
   }
 

@@ -1,8 +1,9 @@
 //! Browser passkeys on an authenticated connection. Reuses the platform-neutral passkey engine.
 use super::*;
 use crate::autofill::passkey_session::{
-    PasskeyAssertQueryResult, PasskeyAssertSignOutcome, PasskeyCreateConfirm, PasskeyCreatePreview,
-    PasskeyRequestContext, PasskeySessionError, PasskeySessionState,
+    PasskeyAssertQueryResult, PasskeyAssertSignOutcome, PasskeyBlockReason, PasskeyCreateConfirm,
+    PasskeyCreatePreview, PasskeyCreateTarget, PasskeyRequestContext, PasskeySessionError,
+    PasskeySessionState,
 };
 use crate::autofill::requests::{BoundedPacket, Context, UnlockLease, valid_id};
 use crate::autofill::web_passkey::{WebPasskeyCreatePhase, WebPasskeyCreateView};
@@ -39,6 +40,10 @@ enum Input {
         context: Context,
         request_json: String,
     },
+    PasskeyCreateConfirm {
+        request_id: String,
+        context: Context,
+    },
     PasskeyUnlock {
         request_id: String,
         context: Context,
@@ -53,6 +58,7 @@ impl Input {
             Self::PasskeyAssertQuery { request_id, .. }
             | Self::PasskeyAssertSign { request_id, .. }
             | Self::PasskeyCreateBegin { request_id, .. }
+            | Self::PasskeyCreateConfirm { request_id, .. }
             | Self::PasskeyUnlock { request_id, .. }
             | Self::Cancel { request_id } => request_id,
         }
@@ -84,6 +90,13 @@ enum Response<'a> {
     PasskeySigned {
         response_json: &'a str,
     },
+    PasskeyCreateReady {
+        rp_id: String,
+        origin: String,
+        username: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        user_display_name: Option<String>,
+    },
     PasskeyCreatePending,
     PasskeyCreated {
         response_json: &'a str,
@@ -104,6 +117,7 @@ fn code(error: PasskeySessionError) -> &'static str {
     match error {
         PasskeySessionError::Locked => "locked",
         PasskeySessionError::InvalidRequest => "invalidRequest",
+        PasskeySessionError::Unsupported => "unsupported",
         PasskeySessionError::UnsupportedAlgorithm => "unsupportedAlgorithm",
         PasskeySessionError::InvalidOrigin => "invalidOrigin",
         PasskeySessionError::RpIdMismatch => "rpIdMismatch",
@@ -123,6 +137,16 @@ fn code(error: PasskeySessionError) -> &'static str {
     }
 }
 
+fn block_reason_error(reason: PasskeyBlockReason) -> PasskeySessionError {
+    match reason {
+        PasskeyBlockReason::ReadOnly => PasskeySessionError::ReadOnly,
+        PasskeyBlockReason::OfflineCache => PasskeySessionError::OfflineCache,
+        PasskeyBlockReason::DraftActive => PasskeySessionError::DraftActive,
+        PasskeyBlockReason::SaveBlocked => PasskeySessionError::SaveBlocked,
+        PasskeyBlockReason::ExcludedCredential => PasskeySessionError::ExcludedCredential,
+    }
+}
+
 struct Flow {
     context: Context,
     epoch: u64,
@@ -132,6 +156,7 @@ struct Flow {
     revocation: Arc<AtomicBool>,
     lease: Option<Arc<UnlockLease>>,
     create: bool,
+    inline_confirm: bool,
     request: Option<Zeroizing<String>>,
     sessions: PasskeySessionState,
     preview: Option<PasskeyCreatePreview>,
@@ -230,7 +255,11 @@ impl Connection {
         };
         let is_passkey = matches!(
             header.kind.as_str(),
-            "passkeyAssertQuery" | "passkeyAssertSign" | "passkeyCreateBegin" | "passkeyUnlock"
+            "passkeyAssertQuery"
+                | "passkeyAssertSign"
+                | "passkeyCreateBegin"
+                | "passkeyCreateConfirm"
+                | "passkeyUnlock"
         ) || (header.kind == "cancel"
             && header
                 .request_id
@@ -285,6 +314,18 @@ impl Connection {
                     context,
                     Zeroizing::new(request_json),
                     true,
+                    now,
+                ),
+                Input::PasskeyCreateConfirm {
+                    request_id,
+                    context,
+                } => self.confirm_inline_passkey(
+                    core,
+                    identity,
+                    state,
+                    dispatch,
+                    &request_id,
+                    context,
                     now,
                 ),
                 Input::PasskeyAssertSign {
@@ -483,6 +524,7 @@ impl Connection {
                 revocation: Arc::new(AtomicBool::new(true)),
                 lease: None,
                 create,
+                inline_confirm: false,
                 request: Some(request),
                 sessions: PasskeySessionState::with_clock(Arc::clone(&self.clock)),
                 preview: None,
@@ -528,10 +570,30 @@ impl Connection {
                 state.system_fill.cache_mut(),
             ) {
                 Ok(preview) => {
-                    flow.preview = Some(preview);
-                    dispatch.activate_window = true;
-                    dispatch.session.events.push(crate::Event::AutofillChanged);
-                    Response::PasskeyCreatePending
+                    let inline_eligible = (self.channel.capabilities() & 64) != 0
+                        && preview.can_save
+                        && preview.block_reason.is_none()
+                        && preview.candidates.is_empty();
+                    if inline_eligible {
+                        flow.inline_confirm = true;
+                        let rp_id = preview.rp_id.clone();
+                        let origin = preview.origin_label.clone();
+                        let username = preview.username.clone();
+                        let user_display_name = preview.user_display_name.clone();
+                        flow.preview = Some(preview);
+                        Response::PasskeyCreateReady {
+                            rp_id,
+                            origin,
+                            username,
+                            user_display_name,
+                        }
+                    } else {
+                        flow.inline_confirm = false;
+                        flow.preview = Some(preview);
+                        dispatch.activate_window = true;
+                        dispatch.session.events.push(crate::Event::AutofillChanged);
+                        Response::PasskeyCreatePending
+                    }
                 }
                 Err(error) => {
                     flow.fail(error);
@@ -626,7 +688,7 @@ impl Connection {
                         .filter(|(_, flow)| !flow.pending_create()),
                 )
                 .find_map(|(id, flow)| {
-                    if !flow.live(state, now) {
+                    if flow.inline_confirm || !flow.live(state, now) {
                         return None;
                     }
                     let p = flow.preview.as_ref()?;
@@ -679,6 +741,120 @@ impl Connection {
                     .is_some_and(|p| p.session_id == session_id)
         })
     }
+    #[allow(clippy::too_many_arguments)]
+    fn confirm_inline_passkey(
+        &mut self,
+        core: &Core,
+        identity: &Identity,
+        state: &mut State,
+        dispatch: &mut Dispatch,
+        request_id: &str,
+        context: Context,
+        now: u64,
+    ) -> Result<(), ChannelError> {
+        if self.channel.capabilities() & 64 == 0 {
+            return self.passkey_reply(
+                identity,
+                state,
+                dispatch,
+                request_id,
+                Response::Error {
+                    code: "unsupported",
+                },
+                false,
+            );
+        }
+        let Some(flow) = self.web_passkey.flows.get_mut(request_id).filter(|f| {
+            f.create
+                && f.inline_confirm
+                && f.context == context
+                && f.live(state, now)
+                && matches!(f.phase, WebPasskeyCreatePhase::PendingConfirm)
+        }) else {
+            return self.passkey_reply(
+                identity,
+                state,
+                dispatch,
+                request_id,
+                Response::Error {
+                    code: "invalidToken",
+                },
+                false,
+            );
+        };
+        let Some(open) = state.unlocked.as_ref() else {
+            flow.fail(PasskeySessionError::Locked);
+            return self.passkey_reply(
+                identity,
+                state,
+                dispatch,
+                request_id,
+                Response::Error {
+                    code: code(PasskeySessionError::Locked),
+                },
+                false,
+            );
+        };
+        if let Some(reason) = super::super::passkey::write_block_reason(state, open) {
+            let error = block_reason_error(reason);
+            flow.fail(error);
+            return self.passkey_reply(
+                identity,
+                state,
+                dispatch,
+                request_id,
+                Response::Error { code: code(error) },
+                false,
+            );
+        }
+        let Some(confirm) = flow.preview.as_ref().map(|p| PasskeyCreateConfirm {
+            session_id: p.session_id.clone(),
+            overwrite_confirmed: false,
+            target: PasskeyCreateTarget::NewLogin {
+                title: p.prefill_title.clone(),
+                username: p.prefill_username.clone(),
+                url: p.prefill_url.clone(),
+            },
+        }) else {
+            flow.fail(PasskeySessionError::InvalidToken);
+            return self.passkey_reply(
+                identity,
+                state,
+                dispatch,
+                request_id,
+                Response::Error {
+                    code: "invalidToken",
+                },
+                false,
+            );
+        };
+        let mut cs = flow
+            .sessions
+            .remove_create_session(&confirm.session_id)
+            .ok_or(ChannelError)?;
+        let result = core.confirm_passkey_create_session(state, &mut cs, &confirm, now);
+        flow.sessions
+            .insert_create_session(confirm.session_id.clone(), cs);
+        match result {
+            Ok(reply) => {
+                flow.phase = WebPasskeyCreatePhase::Saving;
+                dispatch.session.append(reply);
+                Ok(())
+            }
+            Err(error) => {
+                flow.fail(error);
+                self.passkey_reply(
+                    identity,
+                    state,
+                    dispatch,
+                    request_id,
+                    Response::Error { code: code(error) },
+                    false,
+                )
+            }
+        }
+    }
+
     pub(crate) fn confirm_web_passkey(
         &mut self,
         core: &Core,

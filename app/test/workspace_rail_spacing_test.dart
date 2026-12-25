@@ -17,6 +17,7 @@ void main() {
     final all = row('group-all');
     final favorite = row('workspace-favorites');
     final totp = row('workspace-totp');
+    final passkey = row('workspace-passkey');
     final tags = row('workspace-tags');
     final generator = row('workspace-generator');
     final create = row('workspace-new-group');
@@ -30,7 +31,8 @@ void main() {
     final headerGap = create.top - generator.bottom;
     final recycleGap = recycle.top - last.bottom;
     expect(totp.top - favorite.bottom, browsingGap);
-    expect(tags.top - totp.bottom, browsingGap);
+    expect(passkey.top - totp.bottom, browsingGap);
+    expect(tags.top - passkey.bottom, browsingGap);
     expect(toolGap, greaterThan(browsingGap));
     expect(headerGap, greaterThan(toolGap));
     expect(headerGap, lessThan(recycleGap));

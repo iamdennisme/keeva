@@ -352,6 +352,7 @@ void main() {
       glyph: EntryGlyphKindView.note,
       toneSlot: 0,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      hasPasskey: false,
     );
     api.browseReply = (call) => workspacePage(
       entries: call.query.isEmpty ? workspaceRows : [workspaceRows.first, note],

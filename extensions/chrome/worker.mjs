@@ -186,7 +186,13 @@ export function createWorkerHandlers(browser, broker, appearanceSettingsOverride
     }
     return view;
   }
-  return { readAppearance, broadcast, onEvent, invalidate, onWebTotp, scanTotp, webTotpElement };
+  function onPasskeyCreated(tabId) {
+    if (!Number.isInteger(tabId) || tabId < 0) return;
+    void browser.tabs
+      .sendMessage(tabId, { action: 'toast', title: '已保存通行密钥', text: '', tone: 'success' }, { frameId: 0 })
+      .catch(() => {});
+  }
+  return { readAppearance, broadcast, onEvent, invalidate, onWebTotp, onPasskeyCreated, scanTotp, webTotpElement };
 }
 
 if (globalThis.chrome?.runtime?.onMessage) {
@@ -206,6 +212,7 @@ if (globalThis.chrome?.runtime?.onMessage) {
   });
   const broker = new AutofillBroker(chrome, channel, {
     onWebTotp(view) { handlers?.onWebTotp(view); },
+    onPasskeyCreated(tabId) { handlers?.onPasskeyCreated(tabId); },
   });
   handlers = createWorkerHandlers(chrome, broker);
   const router = createRouter(chrome, broker, channel, handlers.readAppearance);

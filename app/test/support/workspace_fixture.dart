@@ -125,6 +125,7 @@ BrowseEntryView browseEntry({
       (recycled
           ? RemoveMenuKindView.deletePermanently
           : RemoveMenuKindView.moveToRecycle),
+  hasPasskey: false,
 );
 
 List<DraftGroupView> flattenDraftGroups(GroupNodeView root) {
@@ -217,6 +218,7 @@ const workspaceRows = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'aurora',
@@ -233,6 +235,7 @@ const workspaceRows = [
     glyph: EntryGlyphKindView.terminal,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'beacon',
@@ -248,6 +251,7 @@ const workspaceRows = [
     glyph: EntryGlyphKindView.key,
     toneSlot: 2,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'brief',
@@ -262,6 +266,7 @@ const workspaceRows = [
     glyph: EntryGlyphKindView.note,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
   BrowseEntryView(
     id: 'home-wifi',
@@ -277,6 +282,7 @@ const workspaceRows = [
     glyph: EntryGlyphKindView.wifi,
     toneSlot: 1,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   ),
 ];
 
@@ -294,6 +300,7 @@ const atlasNamesake = BrowseEntryView(
   glyph: EntryGlyphKindView.terminal,
   toneSlot: 2,
   removeMenu: RemoveMenuKindView.moveToRecycle,
+  hasPasskey: false,
 );
 
 const recycledWorkspaceEntry = BrowseEntryView(
@@ -309,6 +316,7 @@ const recycledWorkspaceEntry = BrowseEntryView(
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
   removeMenu: RemoveMenuKindView.deletePermanently,
+  hasPasskey: false,
 );
 
 BrowsePageView workspacePage({
@@ -340,6 +348,7 @@ BrowsePageView workspacePage({
       (inRecycle
           ? RemoveMenuKindView.deletePermanently
           : RemoveMenuKindView.moveToRecycle),
+  passkeyEntries: 0,
 );
 
 typedef WorkspaceBrowseCall = ({
@@ -411,6 +420,7 @@ mixin WorkspaceFixtureResponses {
         totalEntries: 5,
         favoriteEntries: 2,
         totpEntries: 0,
+        passkeyEntries: 0,
       );
 
   List<DraftGroupView> crateApiWorkspaceWorkspaceDraftGroups({

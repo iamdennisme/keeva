@@ -89,6 +89,10 @@ pub(super) fn resolve_draft_save_outcome(
                     .get(crate::session::totp::FIELD)
                     .is_some_and(|v| crate::totp::accepts_configuration(v.get()))
         }
+        workspace::Scope::Passkey => {
+            !crate::view::is_group_in_recycle_bin(db, group_id)
+                && crate::passkey::read_summary(&entry).is_some()
+        }
         workspace::Scope::Tag(tag) => {
             !crate::view::is_group_in_recycle_bin(db, group_id)
                 && entry.tags.iter().any(|t| t == tag)

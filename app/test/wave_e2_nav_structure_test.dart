@@ -71,6 +71,7 @@ BrowseEntryView _entry(String id, bool recycled, RemoveMenuKindView menu) =>
       glyph: EntryGlyphKindView.key,
       toneSlot: 0,
       removeMenu: menu,
+      hasPasskey: false,
     );
 
 void main() {

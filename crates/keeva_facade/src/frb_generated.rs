@@ -5461,6 +5461,7 @@ impl SseDecode for crate::api::workspace::BrowseEntryView {
         let mut var_groupName = <String>::sse_decode(deserializer);
         let mut var_favorite = <bool>::sse_decode(deserializer);
         let mut var_safeNote = <bool>::sse_decode(deserializer);
+        let mut var_hasPasskey = <bool>::sse_decode(deserializer);
         let mut var_template =
             <Option<crate::api::workspace_draft::DraftTemplateView>>::sse_decode(deserializer);
         let mut var_recycled = <bool>::sse_decode(deserializer);
@@ -5480,6 +5481,7 @@ impl SseDecode for crate::api::workspace::BrowseEntryView {
             group_name: var_groupName,
             favorite: var_favorite,
             safe_note: var_safeNote,
+            has_passkey: var_hasPasskey,
             template: var_template,
             recycled: var_recycled,
             icon_id: var_iconId,
@@ -5522,6 +5524,7 @@ impl SseDecode for crate::api::workspace::BrowsePageView {
         let mut var_totalEntries = <u32>::sse_decode(deserializer);
         let mut var_favoriteEntries = <u32>::sse_decode(deserializer);
         let mut var_totpEntries = <u32>::sse_decode(deserializer);
+        let mut var_passkeyEntries = <u32>::sse_decode(deserializer);
         let mut var_showSections = <bool>::sse_decode(deserializer);
         let mut var_removeMenu = <crate::api::vault::RemoveMenuKindView>::sse_decode(deserializer);
         return crate::api::workspace::BrowsePageView {
@@ -5535,6 +5538,7 @@ impl SseDecode for crate::api::workspace::BrowsePageView {
             total_entries: var_totalEntries,
             favorite_entries: var_favoriteEntries,
             totp_entries: var_totpEntries,
+            passkey_entries: var_passkeyEntries,
             show_sections: var_showSections,
             remove_menu: var_removeMenu,
         };
@@ -8247,22 +8251,23 @@ impl SseDecode for crate::api::passkey::PasskeySessionErrorView {
         return match inner {
             0 => crate::api::passkey::PasskeySessionErrorView::Locked,
             1 => crate::api::passkey::PasskeySessionErrorView::InvalidRequest,
-            2 => crate::api::passkey::PasskeySessionErrorView::UnsupportedAlgorithm,
-            3 => crate::api::passkey::PasskeySessionErrorView::InvalidOrigin,
-            4 => crate::api::passkey::PasskeySessionErrorView::RpIdMismatch,
-            5 => crate::api::passkey::PasskeySessionErrorView::ExcludedCredential,
-            6 => crate::api::passkey::PasskeySessionErrorView::NoMatchingCredential,
-            7 => crate::api::passkey::PasskeySessionErrorView::InvalidToken,
-            8 => crate::api::passkey::PasskeySessionErrorView::Expired,
-            9 => crate::api::passkey::PasskeySessionErrorView::OverwriteConfirmationRequired,
-            10 => crate::api::passkey::PasskeySessionErrorView::ReadOnly,
-            11 => crate::api::passkey::PasskeySessionErrorView::OfflineCache,
-            12 => crate::api::passkey::PasskeySessionErrorView::DraftActive,
-            13 => crate::api::passkey::PasskeySessionErrorView::SaveBlocked,
-            14 => crate::api::passkey::PasskeySessionErrorView::Busy,
-            15 => crate::api::passkey::PasskeySessionErrorView::SaveFailed,
-            16 => crate::api::passkey::PasskeySessionErrorView::ReadbackUncertain,
-            17 => crate::api::passkey::PasskeySessionErrorView::Unavailable,
+            2 => crate::api::passkey::PasskeySessionErrorView::Unsupported,
+            3 => crate::api::passkey::PasskeySessionErrorView::UnsupportedAlgorithm,
+            4 => crate::api::passkey::PasskeySessionErrorView::InvalidOrigin,
+            5 => crate::api::passkey::PasskeySessionErrorView::RpIdMismatch,
+            6 => crate::api::passkey::PasskeySessionErrorView::ExcludedCredential,
+            7 => crate::api::passkey::PasskeySessionErrorView::NoMatchingCredential,
+            8 => crate::api::passkey::PasskeySessionErrorView::InvalidToken,
+            9 => crate::api::passkey::PasskeySessionErrorView::Expired,
+            10 => crate::api::passkey::PasskeySessionErrorView::OverwriteConfirmationRequired,
+            11 => crate::api::passkey::PasskeySessionErrorView::ReadOnly,
+            12 => crate::api::passkey::PasskeySessionErrorView::OfflineCache,
+            13 => crate::api::passkey::PasskeySessionErrorView::DraftActive,
+            14 => crate::api::passkey::PasskeySessionErrorView::SaveBlocked,
+            15 => crate::api::passkey::PasskeySessionErrorView::Busy,
+            16 => crate::api::passkey::PasskeySessionErrorView::SaveFailed,
+            17 => crate::api::passkey::PasskeySessionErrorView::ReadbackUncertain,
+            18 => crate::api::passkey::PasskeySessionErrorView::Unavailable,
             _ => unreachable!("Invalid variant for PasskeySessionErrorView: {}", inner),
         };
     }
@@ -8592,9 +8597,10 @@ impl SseDecode for crate::api::workspace::ScopeKindView {
             0 => crate::api::workspace::ScopeKindView::All,
             1 => crate::api::workspace::ScopeKindView::Favorites,
             2 => crate::api::workspace::ScopeKindView::Totp,
-            3 => crate::api::workspace::ScopeKindView::Group,
-            4 => crate::api::workspace::ScopeKindView::Tag,
-            5 => crate::api::workspace::ScopeKindView::Recycle,
+            3 => crate::api::workspace::ScopeKindView::Passkey,
+            4 => crate::api::workspace::ScopeKindView::Group,
+            5 => crate::api::workspace::ScopeKindView::Tag,
+            6 => crate::api::workspace::ScopeKindView::Recycle,
             _ => unreachable!("Invalid variant for ScopeKindView: {}", inner),
         };
     }
@@ -9881,6 +9887,7 @@ impl SseDecode for crate::api::workspace::WorkspaceStartView {
         let mut var_totalEntries = <u32>::sse_decode(deserializer);
         let mut var_favoriteEntries = <u32>::sse_decode(deserializer);
         let mut var_totpEntries = <u32>::sse_decode(deserializer);
+        let mut var_passkeyEntries = <u32>::sse_decode(deserializer);
         return crate::api::workspace::WorkspaceStartView {
             session: var_session,
             groups: var_groups,
@@ -9891,6 +9898,7 @@ impl SseDecode for crate::api::workspace::WorkspaceStartView {
             total_entries: var_totalEntries,
             favorite_entries: var_favoriteEntries,
             totp_entries: var_totpEntries,
+            passkey_entries: var_passkeyEntries,
         };
     }
 }
@@ -10846,6 +10854,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BrowseEntryView {
             self.group_name.into_into_dart().into_dart(),
             self.favorite.into_into_dart().into_dart(),
             self.safe_note.into_into_dart().into_dart(),
+            self.has_passkey.into_into_dart().into_dart(),
             self.template.into_into_dart().into_dart(),
             self.recycled.into_into_dart().into_dart(),
             self.icon_id.into_into_dart().into_dart(),
@@ -10907,6 +10916,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BrowsePageView {
             self.total_entries.into_into_dart().into_dart(),
             self.favorite_entries.into_into_dart().into_dart(),
             self.totp_entries.into_into_dart().into_dart(),
+            self.passkey_entries.into_into_dart().into_dart(),
             self.show_sections.into_into_dart().into_dart(),
             self.remove_menu.into_into_dart().into_dart(),
         ]
@@ -13203,22 +13213,23 @@ impl flutter_rust_bridge::IntoDart for crate::api::passkey::PasskeySessionErrorV
         match self {
             Self::Locked => 0.into_dart(),
             Self::InvalidRequest => 1.into_dart(),
-            Self::UnsupportedAlgorithm => 2.into_dart(),
-            Self::InvalidOrigin => 3.into_dart(),
-            Self::RpIdMismatch => 4.into_dart(),
-            Self::ExcludedCredential => 5.into_dart(),
-            Self::NoMatchingCredential => 6.into_dart(),
-            Self::InvalidToken => 7.into_dart(),
-            Self::Expired => 8.into_dart(),
-            Self::OverwriteConfirmationRequired => 9.into_dart(),
-            Self::ReadOnly => 10.into_dart(),
-            Self::OfflineCache => 11.into_dart(),
-            Self::DraftActive => 12.into_dart(),
-            Self::SaveBlocked => 13.into_dart(),
-            Self::Busy => 14.into_dart(),
-            Self::SaveFailed => 15.into_dart(),
-            Self::ReadbackUncertain => 16.into_dart(),
-            Self::Unavailable => 17.into_dart(),
+            Self::Unsupported => 2.into_dart(),
+            Self::UnsupportedAlgorithm => 3.into_dart(),
+            Self::InvalidOrigin => 4.into_dart(),
+            Self::RpIdMismatch => 5.into_dart(),
+            Self::ExcludedCredential => 6.into_dart(),
+            Self::NoMatchingCredential => 7.into_dart(),
+            Self::InvalidToken => 8.into_dart(),
+            Self::Expired => 9.into_dart(),
+            Self::OverwriteConfirmationRequired => 10.into_dart(),
+            Self::ReadOnly => 11.into_dart(),
+            Self::OfflineCache => 12.into_dart(),
+            Self::DraftActive => 13.into_dart(),
+            Self::SaveBlocked => 14.into_dart(),
+            Self::Busy => 15.into_dart(),
+            Self::SaveFailed => 16.into_dart(),
+            Self::ReadbackUncertain => 17.into_dart(),
+            Self::Unavailable => 18.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -13666,9 +13677,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::ScopeKindView {
             Self::All => 0.into_dart(),
             Self::Favorites => 1.into_dart(),
             Self::Totp => 2.into_dart(),
-            Self::Group => 3.into_dart(),
-            Self::Tag => 4.into_dart(),
-            Self::Recycle => 5.into_dart(),
+            Self::Passkey => 3.into_dart(),
+            Self::Group => 4.into_dart(),
+            Self::Tag => 5.into_dart(),
+            Self::Recycle => 6.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -15254,6 +15266,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::WorkspaceStartView
             self.total_entries.into_into_dart().into_dart(),
             self.favorite_entries.into_into_dart().into_dart(),
             self.totp_entries.into_into_dart().into_dart(),
+            self.passkey_entries.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15542,6 +15555,7 @@ impl SseEncode for crate::api::workspace::BrowseEntryView {
         <String>::sse_encode(self.group_name, serializer);
         <bool>::sse_encode(self.favorite, serializer);
         <bool>::sse_encode(self.safe_note, serializer);
+        <bool>::sse_encode(self.has_passkey, serializer);
         <Option<crate::api::workspace_draft::DraftTemplateView>>::sse_encode(
             self.template,
             serializer,
@@ -15588,6 +15602,7 @@ impl SseEncode for crate::api::workspace::BrowsePageView {
         <u32>::sse_encode(self.total_entries, serializer);
         <u32>::sse_encode(self.favorite_entries, serializer);
         <u32>::sse_encode(self.totp_entries, serializer);
+        <u32>::sse_encode(self.passkey_entries, serializer);
         <bool>::sse_encode(self.show_sections, serializer);
         <crate::api::vault::RemoveMenuKindView>::sse_encode(self.remove_menu, serializer);
     }
@@ -17942,22 +17957,23 @@ impl SseEncode for crate::api::passkey::PasskeySessionErrorView {
             match self {
                 crate::api::passkey::PasskeySessionErrorView::Locked => 0,
                 crate::api::passkey::PasskeySessionErrorView::InvalidRequest => 1,
-                crate::api::passkey::PasskeySessionErrorView::UnsupportedAlgorithm => 2,
-                crate::api::passkey::PasskeySessionErrorView::InvalidOrigin => 3,
-                crate::api::passkey::PasskeySessionErrorView::RpIdMismatch => 4,
-                crate::api::passkey::PasskeySessionErrorView::ExcludedCredential => 5,
-                crate::api::passkey::PasskeySessionErrorView::NoMatchingCredential => 6,
-                crate::api::passkey::PasskeySessionErrorView::InvalidToken => 7,
-                crate::api::passkey::PasskeySessionErrorView::Expired => 8,
-                crate::api::passkey::PasskeySessionErrorView::OverwriteConfirmationRequired => 9,
-                crate::api::passkey::PasskeySessionErrorView::ReadOnly => 10,
-                crate::api::passkey::PasskeySessionErrorView::OfflineCache => 11,
-                crate::api::passkey::PasskeySessionErrorView::DraftActive => 12,
-                crate::api::passkey::PasskeySessionErrorView::SaveBlocked => 13,
-                crate::api::passkey::PasskeySessionErrorView::Busy => 14,
-                crate::api::passkey::PasskeySessionErrorView::SaveFailed => 15,
-                crate::api::passkey::PasskeySessionErrorView::ReadbackUncertain => 16,
-                crate::api::passkey::PasskeySessionErrorView::Unavailable => 17,
+                crate::api::passkey::PasskeySessionErrorView::Unsupported => 2,
+                crate::api::passkey::PasskeySessionErrorView::UnsupportedAlgorithm => 3,
+                crate::api::passkey::PasskeySessionErrorView::InvalidOrigin => 4,
+                crate::api::passkey::PasskeySessionErrorView::RpIdMismatch => 5,
+                crate::api::passkey::PasskeySessionErrorView::ExcludedCredential => 6,
+                crate::api::passkey::PasskeySessionErrorView::NoMatchingCredential => 7,
+                crate::api::passkey::PasskeySessionErrorView::InvalidToken => 8,
+                crate::api::passkey::PasskeySessionErrorView::Expired => 9,
+                crate::api::passkey::PasskeySessionErrorView::OverwriteConfirmationRequired => 10,
+                crate::api::passkey::PasskeySessionErrorView::ReadOnly => 11,
+                crate::api::passkey::PasskeySessionErrorView::OfflineCache => 12,
+                crate::api::passkey::PasskeySessionErrorView::DraftActive => 13,
+                crate::api::passkey::PasskeySessionErrorView::SaveBlocked => 14,
+                crate::api::passkey::PasskeySessionErrorView::Busy => 15,
+                crate::api::passkey::PasskeySessionErrorView::SaveFailed => 16,
+                crate::api::passkey::PasskeySessionErrorView::ReadbackUncertain => 17,
+                crate::api::passkey::PasskeySessionErrorView::Unavailable => 18,
                 _ => {
                     unimplemented!("");
                 }
@@ -18258,9 +18274,10 @@ impl SseEncode for crate::api::workspace::ScopeKindView {
                 crate::api::workspace::ScopeKindView::All => 0,
                 crate::api::workspace::ScopeKindView::Favorites => 1,
                 crate::api::workspace::ScopeKindView::Totp => 2,
-                crate::api::workspace::ScopeKindView::Group => 3,
-                crate::api::workspace::ScopeKindView::Tag => 4,
-                crate::api::workspace::ScopeKindView::Recycle => 5,
+                crate::api::workspace::ScopeKindView::Passkey => 3,
+                crate::api::workspace::ScopeKindView::Group => 4,
+                crate::api::workspace::ScopeKindView::Tag => 5,
+                crate::api::workspace::ScopeKindView::Recycle => 6,
                 _ => {
                     unimplemented!("");
                 }
@@ -19382,6 +19399,7 @@ impl SseEncode for crate::api::workspace::WorkspaceStartView {
         <u32>::sse_encode(self.total_entries, serializer);
         <u32>::sse_encode(self.favorite_entries, serializer);
         <u32>::sse_encode(self.totp_entries, serializer);
+        <u32>::sse_encode(self.passkey_entries, serializer);
     }
 }
 

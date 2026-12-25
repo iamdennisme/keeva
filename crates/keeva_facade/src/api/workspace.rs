@@ -13,6 +13,7 @@ pub enum ScopeKindView {
     All,
     Favorites,
     Totp,
+    Passkey,
     Group,
     Tag,
     Recycle,
@@ -28,6 +29,7 @@ impl From<Scope> for BrowseScopeView {
             Scope::All => (ScopeKindView::All, None),
             Scope::Favorites => (ScopeKindView::Favorites, None),
             Scope::Totp => (ScopeKindView::Totp, None),
+            Scope::Passkey => (ScopeKindView::Passkey, None),
             Scope::Group(id) => (ScopeKindView::Group, Some(id)),
             Scope::Tag(tag) => (ScopeKindView::Tag, Some(tag)),
             Scope::Recycle => (ScopeKindView::Recycle, None),
@@ -42,6 +44,7 @@ impl TryFrom<BrowseScopeView> for Scope {
             (ScopeKindView::All, None) => Ok(Self::All),
             (ScopeKindView::Favorites, None) => Ok(Self::Favorites),
             (ScopeKindView::Totp, None) => Ok(Self::Totp),
+            (ScopeKindView::Passkey, None) => Ok(Self::Passkey),
             (ScopeKindView::Group, Some(id)) => Ok(Self::Group(id)),
             (ScopeKindView::Tag, Some(tag)) => Ok(Self::Tag(tag)),
             (ScopeKindView::Recycle, None) => Ok(Self::Recycle),
@@ -59,6 +62,7 @@ pub struct WorkspaceStartView {
     pub total_entries: u32,
     pub favorite_entries: u32,
     pub totp_entries: u32,
+    pub passkey_entries: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +114,7 @@ pub struct BrowseEntryView {
     pub group_name: String,
     pub favorite: bool,
     pub safe_note: bool,
+    pub has_passkey: bool,
     pub template: Option<DraftTemplateView>,
     pub recycled: bool,
     pub icon_id: Option<u32>,
@@ -131,6 +136,7 @@ impl From<Row> for BrowseEntryView {
             group_name: r.group_name,
             favorite: r.favorite,
             safe_note: r.safe_note,
+            has_passkey: r.has_passkey,
             template: r.template.map(Into::into),
             recycled: r.recycled,
             icon_id: r.icon_id,
@@ -155,6 +161,7 @@ pub struct BrowsePageView {
     pub total_entries: u32,
     pub favorite_entries: u32,
     pub totp_entries: u32,
+    pub passkey_entries: u32,
     pub show_sections: bool,
     pub remove_menu: RemoveMenuKindView,
 }
@@ -175,6 +182,7 @@ pub fn workspace_start(navigation_depth: Option<u8>) -> Result<WorkspaceStartVie
         total_entries: p.total_entries,
         favorite_entries: p.favorite_entries,
         totp_entries: p.totp_entries,
+        passkey_entries: p.passkey_entries,
         write_restriction: p.write_restriction.map(Into::into),
     })
 }
@@ -213,6 +221,7 @@ pub fn workspace_browse(
         total_entries: p.total_entries,
         favorite_entries: p.favorite_entries,
         totp_entries: p.totp_entries,
+        passkey_entries: p.passkey_entries,
         show_sections: p.show_sections,
         remove_menu: p.remove_menu.into(),
     })
@@ -293,6 +302,7 @@ mod tests {
             group_name: "Infra".into(),
             favorite: false,
             safe_note: false,
+            has_passkey: false,
             template: None,
             recycled: false,
             icon_id: Some(18),

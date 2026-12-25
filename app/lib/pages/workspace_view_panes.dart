@@ -39,6 +39,7 @@ Widget buildWorkspaceNavigationPane({
       writeRestriction: start?.writeRestriction,
       totalEntries: results?.totalEntries ?? start?.totalEntries,
       totpEntries: results?.totpEntries ?? start?.totpEntries,
+      passkeyEntries: results?.passkeyEntries ?? start?.passkeyEntries,
     ),
     controls: WorkspaceNavigationControls(
       generatorFocus: controller.generatorFocus,

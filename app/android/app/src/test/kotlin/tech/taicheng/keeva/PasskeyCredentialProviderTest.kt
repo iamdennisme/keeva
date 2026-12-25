@@ -153,6 +153,9 @@ class PasskeyCredentialProviderTest {
     @Test
     fun beginCreateExceptionsMapToExpectedAndroidXTypes() {
         val str: (Int) -> String = { "msg-$it" }
+        val unsupportedReq = PasskeyProtocol.mapBeginCreateException("unsupported", false, str)
+        assertTrue(unsupportedReq is CreateCredentialUnsupportedException)
+
         val unsupported = PasskeyProtocol.mapBeginCreateException("unsupportedAlgorithm", false, str)
         assertTrue(unsupported is CreatePublicKeyCredentialDomException)
         assertTrue((unsupported as CreatePublicKeyCredentialDomException).domError is NotSupportedError)

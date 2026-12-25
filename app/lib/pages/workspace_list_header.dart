@@ -294,6 +294,9 @@ class WorkspaceListHeader extends StatelessWidget {
         onPressed: actions.onBeginNewTotp,
       );
     }
+    if (scope.kind == ScopeKindView.passkey) {
+      return null;
+    }
     if (model.canWrite && !inRecycle && !compact) {
       return KTooltip(
         message: '新建条目',
@@ -382,10 +385,16 @@ class WorkspaceListHeader extends StatelessWidget {
               size: ui.metrics.buttonIcon,
               color: c.onSurfaceVariant,
             ),
-            hint: model.scope.kind == ScopeKindView.totp ? '搜索二次验证码' : '搜索条目',
-            semanticLabel: model.scope.kind == ScopeKindView.totp
-                ? '搜索二次验证码'
-                : '搜索条目',
+            hint: switch (model.scope.kind) {
+              ScopeKindView.totp => '搜索二次验证码',
+              ScopeKindView.passkey => '搜索通行密钥',
+              _ => '搜索条目',
+            },
+            semanticLabel: switch (model.scope.kind) {
+              ScopeKindView.totp => '搜索二次验证码',
+              ScopeKindView.passkey => '搜索通行密钥',
+              _ => '搜索条目',
+            },
             onChanged: actions.onQueryChanged,
             onSubmitted: (_) => controls.searchFocus.unfocus(),
             trailing: ValueListenableBuilder<TextEditingValue>(

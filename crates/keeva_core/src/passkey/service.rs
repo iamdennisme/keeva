@@ -19,6 +19,7 @@ use super::{
         PasskeyRecord,
     },
 };
+use crate::autofill::protocol_constants::PASSKEY_ALLOWED_CREATE_EXTENSIONS;
 use crate::session::workspace::trash_groups;
 
 const MAX_REQUEST_JSON_BYTES: usize = 64 * 1024;
@@ -156,13 +157,34 @@ pub fn parse_create_options(
         }
     }
 
+    if let Some(selection) = obj.get("authenticatorSelection") {
+        let selection = selection.as_object().ok_or(PasskeyError::InvalidRequest)?;
+        if selection
+            .get("authenticatorAttachment")
+            .and_then(Value::as_str)
+            == Some("cross-platform")
+        {
+            return Err(PasskeyError::Unsupported);
+        }
+    }
+
     let exclude_credential_ids = parse_descriptor_ids(obj.get("excludeCredentials"))?;
-    let cred_props_requested = obj
-        .get("extensions")
-        .and_then(Value::as_object)
-        .and_then(|ext| ext.get("credProps"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let mut cred_props_requested = false;
+    if let Some(extensions) = obj.get("extensions")
+        && !extensions.is_null()
+    {
+        let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
+        if ext
+            .keys()
+            .any(|key| !PASSKEY_ALLOWED_CREATE_EXTENSIONS.contains(&key.as_str()))
+        {
+            return Err(PasskeyError::Unsupported);
+        }
+        cred_props_requested = ext
+            .get("credProps")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+    }
 
     Ok(ParsedCreateOptions {
         rp_id,
@@ -195,6 +217,14 @@ pub fn parse_assert_options(
     )?;
     if challenge_bytes.len() < MIN_CHALLENGE_BYTES {
         return Err(PasskeyError::InvalidRequest);
+    }
+    if let Some(extensions) = obj.get("extensions")
+        && !extensions.is_null()
+    {
+        let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
+        if !ext.is_empty() {
+            return Err(PasskeyError::Unsupported);
+        }
     }
     let allow_credential_ids = parse_descriptor_ids(obj.get("allowCredentials"))?;
     Ok(ParsedAssertOptions {

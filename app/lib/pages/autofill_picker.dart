@@ -286,16 +286,12 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     final generation = _requestGeneration;
     final confirmed = item.requiresConfirmation;
     if (confirmed) {
-      final appName = widget.request.appId?.trim();
-      final detail = appName != null && appName.isNotEmpty
-          ? '应用 $appName 请求使用 ${item.rpId} 的通行密钥登录'
-          : '确认使用通行密钥登录 ${item.rpId}？';
       final accepted = await _confirmation.ask(
         context,
-        title: '确认使用通行密钥？',
+        title: '通行密钥',
         subject: item.username.isNotEmpty ? item.username : item.entryTitle,
-        detail: detail,
-        action: '确认登录',
+        detail: item.rpId,
+        action: '登录',
       );
       if (!_isActiveGeneration(generation) || !accepted) return;
     }
@@ -331,10 +327,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         setState(() => _busy = false);
         final accepted = await _confirmation.ask(
           context,
-          title: '确认使用通行密钥？',
+          title: '通行密钥',
           subject: completion.entryTitle ?? title ?? '',
-          detail: '确认使用通行密钥登录 ${completion.targetLabel ?? _displayTarget()}？',
-          action: '确认登录',
+          detail: completion.targetLabel ?? _displayTarget(),
+          action: '登录',
         );
         if (!_isActiveGeneration(generation)) return;
         if (accepted) {

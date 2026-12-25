@@ -26,6 +26,7 @@ BrowseEntryView _entry({
   glyph: EntryGlyphKindView.key,
   toneSlot: 0,
   removeMenu: RemoveMenuKindView.moveToRecycle,
+  hasPasskey: false,
 );
 
 WorkspaceStartView _start({
@@ -47,6 +48,7 @@ WorkspaceStartView _start({
   writeRestriction: writeRestriction,
   totalEntries: 1,
   favoriteEntries: 0,
+  passkeyEntries: 0,
 );
 
 DraftView _draft({String id = 'd1', String? entryId}) => DraftView(
@@ -236,6 +238,7 @@ void _testUnchangedAndEqualSnapshots() {
     favoriteEntries: 0,
     showSections: false,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    passkeyEntries: 0,
   );
   final pageB = BrowsePageView(
     totpEntries: 0,
@@ -248,6 +251,7 @@ void _testUnchangedAndEqualSnapshots() {
     favoriteEntries: 0,
     showSections: false,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    passkeyEntries: 0,
   );
   final initial = _snapshot(
     start: start,

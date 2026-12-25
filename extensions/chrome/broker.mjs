@@ -15,12 +15,12 @@ import {
 export { cancelPairing, connectionView };
 
 export class AutofillBroker {
-  constructor(browser, channel, { onTiming, onWebTotp = () => {} } = {}) {
+  constructor(browser, channel, { onTiming, onWebTotp = () => {}, onPasskeyCreated } = {}) {
     this.onTiming = onTiming;
     this.onWebTotp = onWebTotp;
     this.browser = browser;
     this.channel = channel;
-    this.passkeyBroker = new PasskeyBroker(browser, channel);
+    this.passkeyBroker = new PasskeyBroker(browser, channel, { onCreated: onPasskeyCreated });
     this.requests = new Map();
     this.hints = new Map();
     this.webTotpBroker = new WebTotpBroker(browser, channel, {

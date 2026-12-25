@@ -125,6 +125,7 @@ class WorkspaceNavigationModel {
     this.writeRestriction,
     this.totalEntries,
     this.totpEntries,
+    this.passkeyEntries,
   });
 
   final BrowseScopeView scope;
@@ -139,6 +140,7 @@ class WorkspaceNavigationModel {
   final WriteRestrictionView? writeRestriction;
   final int? totalEntries;
   final int? totpEntries;
+  final int? passkeyEntries;
 }
 
 class WorkspaceNavigationControls {

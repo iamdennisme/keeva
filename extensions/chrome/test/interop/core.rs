@@ -555,17 +555,28 @@ fn extension_creates_verifies_and_asserts_passkey() {
     let mut input = child.stdin.take().unwrap();
     let mut completed = false;
     let mut confirmed = false;
+    let mut inline_saved = false;
+    let mut pending_inline_save: Option<keeva_core::Reply> = None;
     for line in BufReader::new(child.stdout.take().unwrap()).lines() {
         let message: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let mut checks = json!({});
         let reply = match message["op"].as_str().unwrap() {
-            "packet" => Some(fixture.core.autofill_local_event(
-                LocalIpcEvent::Message {
-                    connection_id: connection.clone(),
-                    bytes: Zeroizing::new(serde_json::to_vec(&message["frame"]).unwrap()),
-                },
-                NOW,
-            )),
+            "packet" => {
+                let r = fixture.core.autofill_local_event(
+                    LocalIpcEvent::Message {
+                        connection_id: connection.clone(),
+                        bytes: Zeroizing::new(serde_json::to_vec(&message["frame"]).unwrap()),
+                    },
+                    NOW,
+                );
+                if r.effects.iter().any(|e| matches!(e, Effect::ReadFile { .. })) {
+                    assert!(fixture.core.web_passkey_create_view().is_none());
+                    pending_inline_save = Some(r);
+                    None
+                } else {
+                    Some(r)
+                }
+            }
             "approve" => {
                 let prompt = fixture
                     .core
@@ -591,6 +602,37 @@ fn extension_creates_verifies_and_asserts_passkey() {
                     WebPasskeyCreatePhase::PendingConfirm
                 ));
                 Some(fixture.core.lock())
+            }
+            "unlock" => {
+                assert!(fixture.core.access_view().phase == AccessPhase::Locked);
+                let library = fixture.core.access_view().target.unwrap().id;
+                let reply = fixture.core.submit_access_at(
+                    AccessIntent::UnlockWithPassword {
+                        id: library,
+                        secret: Zeroizing::new(PASSWORD.to_owned()),
+                    },
+                    NOW,
+                );
+                drive(&fixture.core, &mut fixture.platform, reply, NOW);
+                assert!(fixture.core.access_view().phase == AccessPhase::Unlocked);
+                None
+            }
+            "finish_inline_save" => {
+                let r = pending_inline_save.take().expect("pending inline save reply");
+                let mut save = AuthenticatedBindSave::new(r);
+                let read = save.next_file(&mut fixture);
+                assert!(matches!(read, Effect::ReadFile { .. }));
+                save.execute(&mut fixture, read);
+                let replace = save.next_file(&mut fixture);
+                assert!(matches!(replace, Effect::AtomicReplace { .. }));
+                save.execute(&mut fixture, replace);
+                let readback = save.next_file(&mut fixture);
+                assert!(matches!(readback, Effect::ReadFile { .. }));
+                save.execute(&mut fixture, readback);
+                save.finish(&mut fixture);
+                inline_saved = true;
+                checks = json!({ "saveStages": true, "readbackVerified": true, "persistedPasskey": true });
+                None
             }
             "done" => {
                 completed = true;
@@ -620,10 +662,9 @@ fn extension_creates_verifies_and_asserts_passkey() {
         "passkey extension client failed"
     );
     assert!(
-        completed && confirmed,
+        completed && confirmed && inline_saved,
         "passkey assertions did not complete"
     );
     assert_eq!(fixture.core.autofill_view().client_ids.len(), 1);
-    assert!(fixture.core.access_view().phase == AccessPhase::Locked);
     assert!(fixture.core.web_passkey_create_view().is_none());
 }

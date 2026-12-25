@@ -354,7 +354,13 @@ test('popup views never render a standalone QR scan button on ordinary, ready, o
   }
   menu.show({ status: 'unsupported', canWebTotp: false });
   assert.ok(root.text.includes('此页面不支持填充'));
+  assert.equal(root.descendants().filter(el => el.className === 'kl-close').length, 0);
+  assert.equal(root.ownerDocument.activeElement, root.children[0]);
   assert.equal(Boolean(button('识别当前页二维码')), false);
+  const iconPath = root.descendants().find(el => el.tag === 'path')?.attrs.d;
+  assert.ok(iconPath?.includes('M2 2l20 20'));
+  menu.show({ status: 'connecting' });
+  assert.equal(root.ownerDocument.activeElement, root.children[0]);
   menu.show({ status: 'unsupported', canWebTotp: true });
   assert.ok(root.text.includes('当前页没有可填充的登录表单'));
   assert.ok(!root.text.includes('若页面有两步验证二维码'));
@@ -486,7 +492,8 @@ test('web OTP wait and lock views expose explicit cancellation and their dedicat
   await settle();
   assert.deepEqual(calls, ['cancel', 'unlock']);
   assert.ok(button('取消'));
-  button('关闭菜单').emit('click');
+  assert.equal(Boolean(button('关闭菜单')), false);
+  root.children[0].emit('keydown', { key: 'Escape' });
   assert.deepEqual(calls, ['cancel', 'unlock', 'close']);
   button('取消').emit('click');
   await settle();
@@ -841,4 +848,74 @@ test('reloadRequired instructs the user to refresh instead of showing a generic 
   assert.ok(root.text.includes('请刷新当前页面'));
   assert.ok(root.text.includes('刷新后即可自动填充'));
   assert.ok(!root.text.includes('本次请求已取消'));
+});
+
+test('renderPasskeyPanel renders D1-D4 states with shared chrome and zero manual fallback button', () => {
+  const doc = { createElement: tag => new TestElement(tag, doc) };
+  const closed = [];
+  const selected = [];
+  let unlocked = 0;
+
+  const d1 = KeevaUIViews.renderPasskeyPanel(doc, {
+    status: 'passkeyCandidates',
+    items: [{ entryToken: 'tok-1', entryTitle: 'GitHub', username: 'alice@example.invalid' }],
+  }, { rpId: 'github.com', onClose: () => closed.push('d1'), onSelect: c => selected.push(c.entryToken), onUnlock: () => unlocked++ });
+  assert.ok(d1.text.includes('通行密钥'));
+  assert.ok(d1.text.includes('github.com'));
+  assert.ok(d1.text.includes('alice@example.invalid'));
+  assert.ok(!d1.text.includes('浏览器或安全密钥'));
+  const candBtn = d1.descendants().find(n => n.className === 'kl-candidate');
+  candBtn.emit('click');
+  assert.deepEqual(selected, ['tok-1']);
+
+  const d2 = KeevaUIViews.renderPasskeyPanel(doc, { status: 'working' }, { rpId: 'github.com', onClose: () => closed.push('d2'), onSelect() {}, onUnlock() {} });
+  assert.ok(d2.text.includes('正在验证…'));
+  assert.equal(d2.getAttribute('aria-busy'), 'true');
+  assert.ok(!d2.text.includes('浏览器或安全密钥'));
+
+  const d3 = KeevaUIViews.renderPasskeyPanel(doc, { status: 'locked' }, { rpId: 'github.com', onClose: () => closed.push('d3'), onSelect() {}, onUnlock: () => unlocked++ });
+  assert.ok(d3.text.includes('密码库已锁定'));
+  assert.ok(d3.text.includes('打开 Keeva'));
+  assert.ok(!d3.text.includes('浏览器或安全密钥'));
+  d3.descendants().find(n => n.className === 'kl-primary').emit('click');
+  assert.equal(unlocked, 1);
+
+  const d4 = KeevaUIViews.renderPasskeyPanel(doc, { status: 'passkeyCreatePending' }, { rpId: 'github.com', onClose: () => closed.push('d4'), onSelect() {}, onUnlock() {} });
+  assert.ok(d4.text.includes('请在 Keeva 中确认'));
+  assert.ok(!d4.text.includes('浏览器或安全密钥'));
+  d4.descendants().find(n => n.className === 'kl-close').emit('click');
+  assert.deepEqual(closed, ['d4']);
+
+  let confirmed = 0;
+  const d6 = KeevaUIViews.renderPasskeyPanel(
+    doc,
+    { status: 'passkeyCreateReady', rpId: 'github.com', origin: 'https://github.com', username: 'alice@example.invalid' },
+    { rpId: 'github.com', onClose: () => closed.push('d6'), onSelect() {}, onUnlock() {}, onCreateConfirm: () => confirmed++ },
+  );
+  assert.ok(d6.text.includes('保存通行密钥'));
+  assert.ok(d6.text.includes('github.com'));
+  assert.ok(d6.text.includes('alice@example.invalid'));
+  assert.ok(d6.text.includes('保存'));
+  assert.equal(d6.descendants().find(n => n.className === 'kl-origin').textContent, '');
+  d6.descendants().find(n => n.className === 'kl-primary').emit('click');
+  assert.equal(confirmed, 1);
+});
+
+test('renderReadyView fuses D5 conditional passkey rows above password candidates', async () => {
+  const signed = [];
+  const { menu, root } = fixture({
+    signPasskey: async params => { signed.push(params.entryToken); return { status: 'filled' }; },
+  });
+  menu.show({
+    ...ready([account]),
+    passkeyCandidates: [{ entryToken: 'pk-1', entryTitle: 'GitHub', username: 'alice@example.invalid' }],
+  });
+  assert.ok(root.text.includes('通行密钥'));
+  assert.ok(root.text.includes('alice@example.invalid'));
+  assert.ok(root.descendants().some(n => n.className === 'kl-group kl-group-sep'));
+  const pkBtn = root.descendants().find(n => n.className === 'kl-candidate kl-passkey-candidate');
+  assert.ok(pkBtn);
+  pkBtn.emit('click');
+  await settle();
+  assert.deepEqual(signed, ['pk-1']);
 });

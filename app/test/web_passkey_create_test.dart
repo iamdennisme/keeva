@@ -179,9 +179,10 @@ void main() {
       final harness = await open(tester, _create());
       expect(find.byType(WebPasskeyCreateDialog), findsOneWidget);
       expect(find.text('beacon.example'), findsOneWidget);
-      expect(find.text('https://accounts.beacon.example'), findsWidgets);
+      expect(find.text('demo@beacon.example'), findsOneWidget);
       expect(_key('passkey-origin-unverified-warning'), findsNothing);
       expect(_key('passkey-create-new-submit'), findsOneWidget);
+      expect(_key('passkey-new-username'), findsNothing);
       harness.presenter.schedule();
       harness.presenter.schedule();
       await tester.pumpAndSettle();
@@ -230,11 +231,9 @@ void main() {
         );
       };
       await open(tester, _create());
+      await _tap(tester, 'passkey-new-login-toggle');
+      expect(_key('passkey-new-username'), findsNothing);
       await tester.enterText(_key('passkey-new-title'), 'Synthetic title');
-      await tester.enterText(
-        _key('passkey-new-username'),
-        'edited@beacon.example',
-      );
       await tester.enterText(
         _key('passkey-new-url'),
         'https://accounts.beacon.example/login',
@@ -245,15 +244,15 @@ void main() {
           sessionId: 'create-1',
           target: PasskeyCreateTargetInput.newLogin(
             title: 'Synthetic title',
-            username: 'edited@beacon.example',
+            username: 'demo@beacon.example',
             url: 'https://accounts.beacon.example/login',
           ),
           overwriteConfirmed: false,
         ),
       ]);
-      expect(_key('web-passkey-create-terminal'), findsOneWidget);
-      expect(_key('passkey-create-new-submit'), findsNothing);
-      expect(api.cancellations, isEmpty);
+      expect(find.byType(WebPasskeyCreateDialog), findsNothing);
+      expect(find.text('已保存通行密钥'), findsOneWidget);
+      expect(api.cancellations, ['create-1']);
     },
   );
 
@@ -273,7 +272,7 @@ void main() {
         ],
       ),
     );
-    await _tap(tester, 'passkey-bind-synthetic-empty-entry');
+    await _tap(tester, 'passkey-create-new-submit');
     expect(api.confirmations, const [
       PasskeyCreateConfirmInput(
         sessionId: 'create-1',
@@ -286,14 +285,38 @@ void main() {
   });
 
   testWidgets(
+    'W2 switch to new entry reveals edit info and changes CTA to 新建',
+    (tester) async {
+      await open(
+        tester,
+        _create(
+          candidates: const [
+            PasskeyCreateCandidateView(
+              entryId: 'synthetic-empty-entry',
+              title: 'Beacon account',
+              username: 'demo@beacon.example',
+              hasExistingPasskey: false,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('绑定'), findsOneWidget);
+      await _tap(tester, 'passkey-switch-new');
+      expect(find.text('新建'), findsOneWidget);
+      expect(_key('passkey-new-login-toggle'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'overwriting an existing passkey requires a second confirmation',
     (tester) async {
       await open(tester, _create(candidates: const [_existing]));
       await _tap(tester, 'passkey-bind-synthetic-entry');
       expect(_key('passkey-overwrite-confirm'), findsOneWidget);
       expect(api.confirmations, isEmpty);
-      expect(find.textContaining('历史版本'), findsOneWidget);
-      await tester.tap(find.text('确认覆盖'));
+      expect(find.text('替换通行密钥？'), findsOneWidget);
+      expect(find.text('旧密钥会保留在历史记录中。'), findsOneWidget);
+      await tester.tap(find.text('替换'));
       await tester.pumpAndSettle();
       expect(api.confirmations, const [
         PasskeyCreateConfirmInput(
@@ -333,7 +356,7 @@ void main() {
       tester,
       _create(phase: const WebPasskeyCreatePhaseView.saving()),
     );
-    expect(find.text('正在保存通行密钥…'), findsOneWidget);
+    expect(find.text('正在保存…'), findsOneWidget);
     final submit = _key('passkey-create-new-submit');
     expect(tester.widget<KButton>(submit).onPressed, isNull);
     await tester.ensureVisible(submit);
@@ -352,26 +375,42 @@ void main() {
     expect(api.confirmations, isEmpty);
   });
 
+  testWidgets(
+    'completed auto-closes dialog and shows toast without terminal dialog',
+    (tester) async {
+      api.onCancel = (_) {
+        api.create = null;
+      };
+      await open(
+        tester,
+        _create(
+          phase: const WebPasskeyCreatePhaseView.completed(
+            entryId: 'synthetic-entry',
+            groupId: 'root-group',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_key('web-passkey-create-terminal'), findsNothing);
+      expect(find.byType(WebPasskeyCreateDialog), findsNothing);
+      expect(find.text('已保存通行密钥'), findsOneWidget);
+      expect(api.cancellations, ['create-1']);
+      expect(api.confirmations, isEmpty);
+    },
+  );
+
   for (final (name, phase, message) in const [
-    (
-      'completed',
-      WebPasskeyCreatePhaseView.completed(
-        entryId: 'synthetic-entry',
-        groupId: 'root-group',
-      ),
-      '通行密钥已保存到密码库',
-    ),
     (
       'readback uncertain',
       WebPasskeyCreatePhaseView.readbackUncertain(),
-      '无法确认保存结果，未向网站返回注册结果，请返回密码库检查是否已保存',
+      '请检查密码库',
     ),
     (
       'failed',
       WebPasskeyCreatePhaseView.failed(
         error: PasskeySessionErrorView.saveFailed,
       ),
-      '保存通行密钥失败，未向网站返回注册结果',
+      '保存失败',
     ),
   ]) {
     testWidgets('$name displays a terminal result with dismiss only', (
@@ -382,7 +421,7 @@ void main() {
       };
       await open(tester, _create(phase: phase));
       expect(_key('web-passkey-create-terminal'), findsOneWidget);
-      expect(find.text(message), findsOneWidget);
+      expect(find.text(message), findsWidgets);
       expect(_key('web-passkey-create-dismiss'), findsOneWidget);
       expect(_key('passkey-create-new-submit'), findsNothing);
       expect(_key('passkey-bind-synthetic-entry'), findsNothing);
@@ -409,6 +448,7 @@ void main() {
     'a replaced request closes the old modal and drops its unsubmitted input',
     (tester) async {
       final harness = await open(tester, _create());
+      await _tap(tester, 'passkey-new-login-toggle');
       await tester.enterText(
         _key('passkey-new-title'),
         'Unsubmitted old title',
@@ -427,6 +467,7 @@ void main() {
       harness.presenter.schedule();
       await tester.pumpAndSettle();
       expect(find.byType(WebPasskeyCreateDialog), findsOneWidget);
+      await _tap(tester, 'passkey-new-login-toggle');
       expect(
         tester
             .widget<EditableText>(

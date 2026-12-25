@@ -178,6 +178,8 @@ fn create_and_sign_roundtrip_for_both_provider_client_data_and_browser_hash() {
         Sha256::digest(b"example.com").as_slice()
     );
     assert_eq!(auth_create[32], FLAGS_CREATE);
+    assert_eq!(&auth_create[37..53], &crypto::AAGUID_KEEVA);
+    assert_ne!(&auth_create[37..53], &[0u8; 16]);
 
     // 1. Assertion with provider-built clientDataJSON (native Android app)
     let android = sample_android_caller();
@@ -260,6 +262,43 @@ fn unsupported_algorithm_and_exclude_credentials_and_debug_redaction() {
     assert_eq!(
         parse_create_options(&rs256_only, &browser).err(),
         Some(PasskeyError::UnsupportedAlgorithm)
+    );
+
+    let cross_platform = json!({
+        "rp": { "id": "example.com", "name": "Example" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "authenticatorSelection": { "authenticatorAttachment": "cross-platform" }
+    })
+    .to_string();
+    assert_eq!(
+        parse_create_options(&cross_platform, &browser).err(),
+        Some(PasskeyError::Unsupported)
+    );
+
+    let prf_create = json!({
+        "rp": { "id": "example.com", "name": "Example" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "extensions": { "prf": {} }
+    })
+    .to_string();
+    assert_eq!(
+        parse_create_options(&prf_create, &browser).err(),
+        Some(PasskeyError::Unsupported)
+    );
+
+    let assert_with_ext = json!({
+        "rpId": "example.com",
+        "challenge": URL_SAFE_NO_PAD.encode([3u8; 32]),
+        "extensions": { "prf": {} }
+    })
+    .to_string();
+    assert_eq!(
+        parse_assert_options(&assert_with_ext, &browser).err(),
+        Some(PasskeyError::Unsupported)
     );
 
     let keypair = generate_p256_keypair().unwrap();

@@ -176,6 +176,7 @@ impl fmt::Debug for PasskeyMatch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasskeyError {
     InvalidRequest,
+    Unsupported,
     UnsupportedAlgorithm,
     InvalidOrigin,
     RpIdMismatch,

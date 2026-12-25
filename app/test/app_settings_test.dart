@@ -239,6 +239,7 @@ class _FakeApi implements RustLibApi {
       scope: const BrowseScopeView(kind: ScopeKindView.all),
       totalEntries: 0,
       favoriteEntries: 0,
+      passkeyEntries: 0,
     );
   }
 

@@ -238,6 +238,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
       case NavAllItem() ||
           NavFavoritesItem() ||
           NavTotpItem() ||
+          NavPasskeyItem() ||
           NavTagsItem() ||
           NavGeneratorItem() ||
           NavRecycleItem():
@@ -310,6 +311,19 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           scope: const BrowseScopeView(kind: ScopeKindView.totp),
           label: '二次验证码',
           icon: const IdentityGlyphIcon(IdentityGlyph.timer),
+          fill: c.tealC,
+          ink: c.onTealC,
+          iconSolid: c.teal,
+          pointerRail: pointerRail,
+          count: count,
+          railGap: KSpace.xs,
+        );
+      case NavPasskeyItem(:final count):
+        return _buildScopeRow(
+          key: const Key('workspace-passkey'),
+          scope: const BrowseScopeView(kind: ScopeKindView.passkey),
+          label: '通行密钥',
+          icon: const GlyphIcon(Glyph.fingerprint),
           fill: c.tealC,
           ink: c.onTealC,
           iconSolid: c.teal,
@@ -484,6 +498,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
       canWrite: model.canWrite,
       totalEntries: model.totalEntries,
       totpEntries: model.totpEntries,
+      passkeyEntries: model.passkeyEntries,
       rootGroup: model.rootGroup,
       groupCache: _groupCache,
       recycleGroups: model.recycleGroups,

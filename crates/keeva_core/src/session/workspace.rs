@@ -28,6 +28,7 @@ pub enum Scope {
     All,
     Favorites,
     Totp,
+    Passkey,
     Group(String),
     Tag(String),
     Recycle,
@@ -121,6 +122,8 @@ pub struct Start {
     pub favorite_entries: u32,
     /// Entries with a valid TOTP configuration outside the recycle bin.
     pub totp_entries: u32,
+    /// Entries with a passkey outside the recycle bin.
+    pub passkey_entries: u32,
     pub scope: Scope,
     pub write_restriction: Option<WriteRestriction>,
 }
@@ -155,6 +158,7 @@ pub struct Row {
     pub group_name: String,
     pub favorite: bool,
     pub safe_note: bool,
+    pub has_passkey: bool,
     pub template: Option<Template>,
     pub recycled: bool,
     pub icon_id: Option<u32>,
@@ -177,6 +181,8 @@ pub struct Page {
     pub favorite_entries: u32,
     /// Entries with a valid TOTP configuration outside the recycle bin.
     pub totp_entries: u32,
+    /// Entries with a passkey outside the recycle bin.
+    pub passkey_entries: u32,
     pub selected_matches: bool,
     pub scope_name: Option<String>,
     pub parent_scope: Option<Scope>,
@@ -327,7 +333,7 @@ impl Core {
             Scope::All => Some(crate::StableSection::All),
             Scope::Favorites => Some(crate::StableSection::Favorites),
             Scope::Totp => Some(crate::StableSection::Totp),
-            Scope::Recycle | Scope::Group(_) | Scope::Tag(_) => None,
+            Scope::Passkey | Scope::Recycle | Scope::Group(_) | Scope::Tag(_) => None,
         };
         let (store, key, recycled_group) = self.with(|s| {
             let _ = unlocked(s, session)?;

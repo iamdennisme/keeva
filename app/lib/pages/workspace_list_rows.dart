@@ -133,6 +133,9 @@ class WorkspaceListEntryRow extends StatelessWidget {
         selected: selected,
       ),
       favorite: entry.favorite,
+      passkeyBadgeKey: entry.hasPasskey
+          ? Key('entry-passkey-badge-${entry.id}')
+          : null,
       onTap: onTap,
     );
     return Column(
@@ -180,11 +183,13 @@ class WorkspaceListItem extends StatelessWidget {
     this.group,
     this.trailing,
     this.favorite = false,
+    this.passkeyBadgeKey,
     this.selected = false,
     this.compactGroup = false,
   });
 
   final bool compactGroup, favorite, selected;
+  final Key? passkeyBadgeKey;
   final String title;
   final String? subtitle, group;
   final Widget leading;
@@ -194,6 +199,7 @@ class WorkspaceListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final hasPasskey = passkeyBadgeKey != null;
     final trailingIcon = favorite
         ? IdentityGlyphIcon(
             IdentityGlyph.star,
@@ -201,11 +207,22 @@ class WorkspaceListItem extends StatelessWidget {
             color: ui.colors.favorite,
           )
         : trailing;
+    final trailingItems = <Widget>[
+      if (hasPasskey)
+        GlyphIcon(
+          Glyph.fingerprint,
+          key: passkeyBadgeKey,
+          size: KIconSize.sm,
+          color: ui.colors.teal,
+        ),
+      ?trailingIcon,
+    ];
     return KListAction(
       label: [
         title,
         if (subtitle?.isNotEmpty ?? false) subtitle!,
         if (group?.isNotEmpty ?? false) group!,
+        if (hasPasskey) '含通行密钥',
         if (favorite) '已收藏',
       ].join('，'),
       selected: selected,
@@ -249,9 +266,9 @@ class WorkspaceListItem extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailingIcon != null) ...[
+            for (final item in trailingItems) ...[
               const SizedBox(width: KSpace.xs),
-              trailingIcon,
+              item,
             ],
           ],
         ),

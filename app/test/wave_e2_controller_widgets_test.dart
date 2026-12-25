@@ -59,6 +59,7 @@ class _ControllerMockApi implements RustLibApi {
       scope: const BrowseScopeView(kind: ScopeKindView.all),
       totalEntries: 1,
       favoriteEntries: 0,
+      passkeyEntries: 0,
     );
   }
 
@@ -107,6 +108,7 @@ class _ControllerMockApi implements RustLibApi {
             glyph: EntryGlyphKindView.key,
             toneSlot: 0,
             removeMenu: RemoveMenuKindView.moveToRecycle,
+            hasPasskey: false,
           ),
       ],
       total: 40,
@@ -116,6 +118,7 @@ class _ControllerMockApi implements RustLibApi {
       favoriteEntries: 0,
       showSections: false,
       removeMenu: RemoveMenuKindView.moveToRecycle,
+      passkeyEntries: 0,
     );
   }
 

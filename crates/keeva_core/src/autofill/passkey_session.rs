@@ -35,6 +35,7 @@ pub enum PasskeyBlockReason {
 pub enum PasskeySessionError {
     Locked,
     InvalidRequest,
+    Unsupported,
     UnsupportedAlgorithm,
     InvalidOrigin,
     RpIdMismatch,
@@ -57,6 +58,7 @@ impl From<PasskeyError> for PasskeySessionError {
     fn from(error: PasskeyError) -> Self {
         match error {
             PasskeyError::InvalidRequest => Self::InvalidRequest,
+            PasskeyError::Unsupported => Self::Unsupported,
             PasskeyError::UnsupportedAlgorithm => Self::UnsupportedAlgorithm,
             PasskeyError::InvalidOrigin => Self::InvalidOrigin,
             PasskeyError::RpIdMismatch => Self::RpIdMismatch,
@@ -741,7 +743,10 @@ impl PasskeySessionState {
 
         let session_id = nonce().ok_or(PasskeySessionError::Unavailable)?;
         self.next_serial += 1;
-        let prefill_url = format!("https://{}", parsed.rp_id);
+        let prefill_url = match &caller {
+            PasskeyCallerOrigin::BrowserHttps { origin, .. } => origin.clone(),
+            PasskeyCallerOrigin::AndroidApp { .. } => format!("https://{}", parsed.rp_id),
+        };
         let prefill_title = parsed.rp_name.clone();
         let prefill_username = parsed.user_name.clone();
         let username = parsed.user_name.clone();

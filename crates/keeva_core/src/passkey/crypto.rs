@@ -17,8 +17,10 @@ use crate::autofill::system::parse_calling_origin;
 pub const FLAGS_CREATE: u8 = 0x5d;
 /// Flags for syncable passkey assertion: UP (0x01) | UV (0x04) | BE (0x08) | BS (0x10).
 pub const FLAGS_ASSERT: u8 = 0x1d;
-/// All-zero AAGUID for `"none"` attestation.
-pub const AAGUID_NONE: [u8; 16] = [0u8; 16];
+/// Fixed RFC 4122 UUIDv4 AAGUID identifying Keeva passkey authenticator.
+pub const AAGUID_KEEVA: [u8; 16] = [
+    0x4b, 0x65, 0x65, 0x76, 0x61, 0x50, 0x4b, 0x65, 0x99, 0x01, 0x50, 0x61, 0x73, 0x73, 0x6b, 0x65,
+];
 pub const COSE_ALG_ES256: i64 = -7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,7 +122,7 @@ pub fn build_registration_auth_data(
     out.extend_from_slice(&Sha256::digest(rp_id.as_bytes()));
     out.push(FLAGS_CREATE);
     out.extend_from_slice(&0u32.to_be_bytes());
-    out.extend_from_slice(&AAGUID_NONE);
+    out.extend_from_slice(&AAGUID_KEEVA);
     out.extend_from_slice(&cred_len.to_be_bytes());
     out.extend_from_slice(credential_id);
     out.extend_from_slice(cose_key_cbor);

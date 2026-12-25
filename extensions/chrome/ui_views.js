@@ -66,7 +66,7 @@
     },
     unpaired: {
       title: 'Chrome 扩展尚未连接',
-      tone: 'warning', icon: 'key',
+      tone: 'warning', icon: 'link',
       text: '发起后请在 Keeva 中允许连接',
       button: ['连接 Keeva', 'retry', { pair: true }, 'kl-primary'],
     },
@@ -74,18 +74,18 @@
     locked: { title: '密码库已锁定', tone: 'warning', icon: 'lock', button: ['打开 Keeva', 'unlock', undefined, 'kl-primary'] },
     revoked: {
       title: '连接授权已撤销',
-      tone: 'warning', icon: 'key',
+      tone: 'warning', icon: 'link',
       text: '重新发起后请在 Keeva 中允许连接',
       button: ['重新连接', 'retry', { pair: true }, 'kl-primary'],
     },
     hostChanged: {
       title: 'Keeva 主机身份已变更',
       text: '仅在重装或重置 Keeva 后继续，否则请勿重新配对',
-      tone: 'warning', icon: 'warning',
+      tone: 'warning', icon: 'shieldAlert',
       button: ['重置并重新配对', 'retry', { pair: true, resetHost: true }, 'kl-danger'],
     },
     busy: { title: 'Keeva 正忙', button: ['重试', 'retry'] },
-    denied: { title: '已阻止填充', text: 'Keeva 未允许此次填充请求', tone: 'error', icon: 'error' },
+    denied: { title: '已阻止填充', text: 'Keeva 未允许此次填充请求', tone: 'error', icon: 'shieldAlert' },
     reloadRequired: {
       title: '请刷新当前页面',
       text: '此页面在扩展就绪前已打开，刷新后即可自动填充',
@@ -120,6 +120,10 @@
     error: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6M12 17h.01',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2',
     qr: 'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6z',
+    globeOff: 'M2 2l20 20M12 3a9 9 0 0 1 8.48 12M5.64 5.64A9 9 0 0 0 18.36 18.36M3 12h6M15 12h6M12 3c2.2 2.4 3.4 5.6 3.5 9M8.5 12c.1 3.4 1.3 6.6 3.5 9',
+    link: 'M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07',
+    shieldAlert: 'M12 3l7 3v5c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-3ZM12 8v5M12 16h.01',
+    fingerprint: 'M12 11a2 2 0 0 1 2 2c0 2.5-.8 4.8-2 6.5M8.5 13a3.5 3.5 0 0 1 7 0c0 3.2-.9 6-2.5 8M6 12a6 6 0 0 1 12 0c0 1.4-.2 2.8-.6 4M12 3a9 9 0 0 0-8.5 6M19 8.5A9 9 0 0 0 12 3',
   };
 
   function createIcon(doc, name) {
@@ -217,6 +221,7 @@
 
   function buildPanelShell(doc, container, options, handlers) {
     const panel = createNode(doc, 'section', 'kl-panel');
+    panel.tabIndex = -1;
     const theme = container.closest?.('[data-kl-theme]') || panel;
     if (options.appearance || theme === panel) handlers.applyAppearance(theme, options.appearance);
     panel.setAttribute('role', 'dialog');
@@ -235,7 +240,11 @@
     close.setAttribute('aria-label', '关闭菜单');
     close.addEventListener('click', (event) => { if (event.isTrusted) handlers.onClose(); });
     const header = createNode(doc, 'header', 'kl-header');
-    header.append(brand, labels, close);
+    if (options.surface === 'popup') {
+      header.append(brand, labels);
+    } else {
+      header.append(brand, labels, close);
+    }
     const body = createNode(doc, 'div', 'kl-body');
     panel.append(header, body);
     container.append(panel);
@@ -335,8 +344,8 @@
   function resolveStatusSpec(view, pendingPairingId, host) {
     if (view?.status === 'unsupported') {
       return host.canWebTotp() && host.pageCanWebTotp
-        ? { title: '当前页没有可填充的登录表单' }
-        : { title: '此页面不支持填充', text: '仅支持普通网页（http/https）' };
+        ? { title: '当前页没有可填充的登录表单', tone: 'info', icon: 'globeOff' }
+        : { title: '此页面不支持填充', text: '仅支持普通网页（http/https）', tone: 'info', icon: 'globeOff' };
     }
     if (view?.status === 'pairing') {
       return {
@@ -371,13 +380,41 @@
     }
     updateClearSearch(host.dom);
     results.replaceChildren();
+    let first = close;
+    let hasPasskeys = false;
+    if (state.fieldSet !== 'totp' && Array.isArray(view.passkeyCandidates) && view.passkeyCandidates.length > 0) {
+      const needle = (state.search || '').trim().toLowerCase();
+      const filtered = needle
+        ? view.passkeyCandidates.filter(pk =>
+            [pk.username, pk.entryTitle, pk.userDisplayName]
+              .some(value => typeof value === 'string' && value.toLowerCase().includes(needle)))
+        : view.passkeyCandidates;
+      if (filtered.length > 0) {
+        hasPasskeys = true;
+        results.append(createNode(host.doc, 'small', 'kl-group', '通行密钥'));
+        for (const pk of filtered) {
+          const row = host.button('', () => host.request('signPasskey', { entryToken: pk.entryToken }), 'kl-candidate kl-passkey-candidate');
+          const primary = pk.username || pk.entryTitle || '';
+          const secondary = pk.userDisplayName || (pk.username ? pk.entryTitle : '');
+          const avatar = createNode(host.doc, 'span', 'kl-avatar teal');
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.append(createIcon(host.doc, 'fingerprint'));
+          const summary = createNode(host.doc, 'span', 'kl-summary');
+          summary.append(createNode(host.doc, 'strong', 'kl-title', primary));
+          if (secondary) summary.append(createNode(host.doc, 'small', 'kl-username', secondary));
+          row.append(avatar, summary);
+          results.append(row);
+          if (first === close) first = row;
+        }
+      }
+    }
     const candidates = Array.isArray(view.candidates) ? view.candidates : [];
     if (state.relayCard && state.fieldSet === 'totp' && state.intent === 'fill' && view.relayEntryToken) {
       const entry = candidates.find((item) => item.hasTotp && item.entryToken === view.relayEntryToken);
       if (entry) { host.showCard(entry, view); return null; }
     }
-    let first = close;
     let lastGroup;
+    let needsSep = hasPasskeys;
     for (const entry of candidates) {
       if (state.fieldSet === 'totp' && !entry.hasTotp) continue;
       const row = buildCandidateRow(host.doc, entry, host.button('', () => {
@@ -386,7 +423,13 @@
         else host.request('release', { entryToken: entry.entryToken, intent: state.intent });
       }, 'kl-candidate'));
       const group = entry.entryToken === view.relayEntryToken ? '刚选账号' : matchLabels[entry.matchLevel];
-      if (group && group !== lastGroup) results.append(createNode(host.doc, 'small', 'kl-group', group));
+      if (group && group !== lastGroup) {
+        results.append(createNode(host.doc, 'small', needsSep ? 'kl-group kl-group-sep' : 'kl-group', group));
+        needsSep = false;
+      } else if (needsSep) {
+        results.append(createNode(host.doc, 'small', 'kl-group kl-group-sep', '密码'));
+        needsSep = false;
+      }
       lastGroup = group;
       results.append(row);
       if (first === close) first = row;
@@ -438,16 +481,107 @@
     if (view?.status === 'connecting') {
       host.dom.panel.setAttribute('aria-busy', 'true');
       appendWaiting(host.doc, host.dom.body, '正在连接 Keeva…');
-      return host.dom.close;
+      return host.dom.panel;
     }
     const spec = resolveStatusSpec(view, pendingPairingId, host);
     appendNotice(host.doc, host.dom.body, spec.title, spec.text, spec);
     const specs = spec.buttons || (spec.button ? [spec.button] : []);
-    if (!specs.length) return host.dom.close;
+    if (!specs.length) return host.dom.panel;
     const buttons = specs.map(([label, op, params, className]) =>
       host.button(label, () => host.request(op, params), className));
     appendActions(host.doc, host.dom.body, ...buttons);
     return buttons[0];
+  }
+
+  function renderPasskeyPanel(doc, view, { rpId, onClose, onSelect, onUnlock, onCreateConfirm }) {
+    const isInlineCreate = view.status === 'passkeyCreateReady';
+    const panel = createNode(doc, 'section', 'kl-panel');
+    panel.tabIndex = -1;
+    panel.dataset.klColor = 'ocean';
+    panel.dataset.klTheme = 'system';
+    panel.dataset.klIcons = 'mingcute';
+    panel.dataset.klMaterial = 'standard';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', isInlineCreate ? '保存通行密钥' : '通行密钥');
+    panel.addEventListener('keydown', (event) => {
+      if (event.isTrusted && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation?.();
+        onClose();
+      }
+    });
+    const brand = createNode(doc, 'img', 'kl-brand');
+    brand.src = globalThis.KeevaAssets?.brandUrl || 'brand.png';
+    brand.alt = '';
+    const heading = createNode(doc, 'strong', 'kl-heading', isInlineCreate ? '保存通行密钥' : '通行密钥');
+    const source = createNode(doc, 'bdi', 'kl-origin', isInlineCreate ? '' : (rpId || ''));
+    source.dir = 'ltr';
+    const labels = createNode(doc, 'div', 'kl-labels');
+    labels.append(heading, source);
+    const close = createNode(doc, 'button', 'kl-close');
+    close.type = 'button';
+    close.setAttribute('aria-label', '关闭');
+    close.append(createIcon(doc, 'close'));
+    close.addEventListener('click', (event) => {
+      if (event.isTrusted === true) onClose();
+    });
+    const header = createNode(doc, 'header', 'kl-header');
+    header.append(brand, labels, close);
+    const body = createNode(doc, 'div', 'kl-body');
+    if (view.status === 'passkeyCandidates') {
+      const card = createNode(doc, 'div', 'kl-card-list');
+      for (const candidate of view.items ?? []) {
+        const row = createNode(doc, 'button', 'kl-candidate');
+        row.type = 'button';
+        const primary = candidate.username || candidate.entryTitle || '';
+        const secondary = candidate.userDisplayName || (candidate.username ? candidate.entryTitle : '');
+        const avatar = createNode(doc, 'span', 'kl-avatar teal');
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.append(createIcon(doc, 'fingerprint'));
+        const summary = createNode(doc, 'span', 'kl-summary');
+        summary.append(createNode(doc, 'strong', 'kl-title', primary));
+        if (secondary) summary.append(createNode(doc, 'small', 'kl-username', secondary));
+        row.append(avatar, summary);
+        row.addEventListener('click', (event) => {
+          if (event.isTrusted === true) onSelect(candidate);
+        });
+        card.append(row);
+      }
+      body.append(card);
+    } else if (isInlineCreate) {
+      appendNotice(doc, body, rpId || '', view.username || view.userDisplayName || '', { tone: 'success', icon: 'fingerprint' });
+      const saveBtn = createNode(doc, 'button', 'kl-primary', '保存');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', (event) => {
+        if (event.isTrusted === true) onCreateConfirm?.();
+      });
+      appendActions(doc, body, saveBtn);
+    } else if (view.status === 'locked') {
+      appendNotice(doc, body, '密码库已锁定', '', { tone: 'warning', icon: 'lock' });
+      const unlockBtn = createNode(doc, 'button', 'kl-primary', '打开 Keeva');
+      unlockBtn.type = 'button';
+      unlockBtn.addEventListener('click', (event) => {
+        if (event.isTrusted === true) onUnlock();
+      });
+      appendActions(doc, body, unlockBtn);
+    } else if (view.status === 'passkeyCreatePending') {
+      const strip = createNode(doc, 'div', 'kl-strip');
+      strip.setAttribute('role', 'status');
+      const iconWrap = createNode(doc, 'span', 'kl-strip-icon');
+      iconWrap.append(createIcon(doc, 'fingerprint'));
+      strip.append(iconWrap, createNode(doc, 'span', 'kl-strip-text', '请在 Keeva 中确认'));
+      body.append(strip);
+    } else {
+      panel.setAttribute('aria-busy', 'true');
+      const strip = createNode(doc, 'div', 'kl-strip');
+      strip.setAttribute('role', 'status');
+      const spinner = createNode(doc, 'span', 'kl-spinner');
+      spinner.setAttribute('aria-hidden', 'true');
+      strip.append(spinner, createNode(doc, 'span', 'kl-strip-text', '正在验证…'));
+      body.append(strip);
+    }
+    panel.append(header, body);
+    return panel;
   }
 
   globalThis.KeevaUIViews = Object.freeze({
@@ -465,5 +599,6 @@
     renderConfirmationView,
     renderWebTotpView,
     renderStatusView,
+    renderPasskeyPanel,
   });
 })();

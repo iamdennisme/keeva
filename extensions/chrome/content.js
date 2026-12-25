@@ -511,7 +511,27 @@
       if (inline) (next || current.field).focus({ preventScroll: true });
       schedule();
     }
-    return { ...view, origin: location.origin, fieldSet: current.plan.fieldSet, appearance };
+    let passkeyCandidates;
+    if (
+      menu &&
+      (op === 'query' || op === 'retry') &&
+      view.status === 'ready' &&
+      (current.plan.fieldSet === 'username' || current.plan.fieldSet === 'usernamePassword') &&
+      globalThis.KeevaPasskeyConditional?.isAvailable?.()
+    ) {
+      const refreshed = await globalThis.KeevaPasskeyConditional.refresh();
+      if (current !== selection) return { status: 'cancelled' };
+      if (Array.isArray(refreshed?.items) && refreshed.items.length > 0) {
+        passkeyCandidates = refreshed.items;
+      }
+    }
+    return {
+      ...view,
+      ...(passkeyCandidates ? { passkeyCandidates } : {}),
+      origin: location.origin,
+      fieldSet: current.plan.fieldSet,
+      appearance,
+    };
   }
 
   async function openMenu(pair = false, { allowFallback = false } = {}) {
@@ -526,6 +546,11 @@
       fieldSet: current.plan.fieldSet,
       query: (params) => operate('query', params),
       release: (params) => operate('release', params),
+      signPasskey: async ({ entryToken }) => {
+        const res = await globalThis.KeevaPasskeyConditional?.sign?.(entryToken);
+        if (res?.status === 'filled') close(false, false);
+        return res || { status: 'cancelled' };
+      },
       unlock: () => operate('unlock'),
       retry: (params) => operate('retry', params),
       cancelPairing: (params) => operate('cancelPairing', params),

@@ -1,0 +1,2421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keeva Passkey / WebAuthn 测试台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-muted: #f0f2f5;
+      --border: #dcdfe4;
+      --text: #16181d;
+      --text-muted: #5c6470;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --ok: #15803d;
+      --ok-soft: #f0fdf4;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --radius: 10px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --surface-muted: #1f242e;
+        --border: #2c3340;
+        --text: #e6e9ef;
+        --text-muted: #98a2b3;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.14);
+        --ok: #4ade80;
+        --ok-soft: rgba(74, 222, 128, 0.14);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.14);
+        --shadow: none;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 16px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--warn);
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 13px;
+    }
+
+    .banner.show { display: block; }
+    .banner.error {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .banner code {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(127, 127, 127, 0.16);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .card-subtitle {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+    }
+
+    .diag-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+
+    .diag-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      margin-bottom: 2px;
+    }
+
+    .diag-val {
+      font-size: 13px;
+      font-weight: 600;
+      font-family: var(--mono);
+      word-break: break-all;
+    }
+
+    .diag-val.ok { color: var(--ok); }
+    .diag-val.warn { color: var(--warn); }
+    .diag-val.fail { color: var(--danger); }
+
+    .suite-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      margin-bottom: 12px;
+    }
+
+    .tab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 5px 10px;
+      font-size: 12.5px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .suite-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+
+    .case-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 1040px) {
+      .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .case-grid { grid-template-columns: 1fr; }
+    }
+
+    .case-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+
+    .case-card.status-pass { border-color: rgba(21, 128, 61, 0.45); background: var(--ok-soft); }
+    .case-card.status-fail { border-color: rgba(220, 38, 38, 0.45); background: var(--danger-soft); }
+    .case-card.status-warn { border-color: rgba(180, 83, 9, 0.45); background: var(--warn-soft); }
+    .case-card.status-running { border-color: var(--accent); background: var(--accent-soft); }
+
+    .case-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .case-heading {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .case-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(127, 127, 127, 0.16);
+      margin-right: 5px;
+      color: var(--text);
+    }
+
+    .case-expected {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin: 4px 0 0;
+    }
+
+    .case-note {
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: var(--text);
+      margin: 0;
+      word-break: break-word;
+    }
+
+    .case-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cat-tag {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 880px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+    }
+
+    @media (max-width: 520px) {
+      .field-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    label code {
+      font-family: var(--mono);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-family: var(--sans);
+      outline: none;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    input.mono { font-family: var(--mono); font-size: 12px; }
+
+    .input-with-btn {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input-with-btn input { flex: 1; min-width: 0; }
+
+    .check-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      padding: 6px 0;
+    }
+
+    .check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .check-item code {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-muted);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.danger {
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+    }
+
+    button.sm {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .hint code { font-family: var(--mono); font-size: 11px; }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      white-space: nowrap;
+    }
+
+    td.mono {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      word-break: break-all;
+    }
+
+    .row-actions {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .empty {
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 12px 0;
+      text-align: center;
+    }
+
+    .verify-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge.idle { background: rgba(127, 127, 127, 0.14); color: var(--text-muted); border-color: var(--border); }
+    .badge.running { background: var(--accent-soft); color: var(--accent); border-color: rgba(37, 99, 235, 0.3); }
+    .badge.pass { background: var(--ok-soft); color: var(--ok); border-color: rgba(21, 128, 61, 0.25); }
+    .badge.fail { background: var(--danger-soft); color: var(--danger); border-color: rgba(220, 38, 38, 0.25); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(180, 83, 9, 0.25); }
+    .badge.info { background: var(--accent-soft); color: var(--accent); border-color: rgba(37, 99, 235, 0.25); }
+
+    .log-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .log-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .log-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .log-time {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .log-body {
+      padding: 12px;
+    }
+
+    .log-summary {
+      font-size: 12.5px;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    details {
+      margin-top: 8px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      user-select: none;
+      padding: 2px 0;
+    }
+
+    pre {
+      margin: 6px 0 0;
+      padding: 10px;
+      border-radius: 7px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+      overflow-x: auto;
+      max-height: 320px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .note-box {
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px dashed var(--border);
+      background: var(--surface-muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Keeva Passkey / WebAuthn 测试台</h1>
+        <p>本地合成凭证测试夹具（tests/fixtures/passkey），覆盖扩展拦截、Rust 解析校验、原生回退与并发边界</p>
+      </div>
+      <span class="card-subtitle">Synthetic credentials only</span>
+    </header>
+
+    <div id="originBanner" class="banner"></div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">环境诊断</h2>
+        <button id="refreshDiagBtn" class="sm">重新检测</button>
+      </div>
+      <div id="diagGrid" class="diag-grid"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">分类测试用例（24 项）</h2>
+          <span class="card-subtitle">独立参数运行，不覆盖下方手动表单；负向用例命中预期异常即判 PASS</span>
+        </div>
+        <button id="resetCasesBtn" class="sm">重置用例状态</button>
+      </div>
+      <div class="suite-toolbar">
+        <div id="caseTabs" class="tab-row">
+          <button type="button" class="tab-btn active" data-cat="all">全部 (24)</button>
+          <button type="button" class="tab-btn" data-cat="core">核心流程 (7)</button>
+          <button type="button" class="tab-btn" data-cat="fallback">回退原生 (5)</button>
+          <button type="button" class="tab-btn" data-cat="edge">边界与异常 (12)</button>
+        </div>
+        <div id="suiteStats" class="suite-stats"></div>
+      </div>
+      <div id="caseGrid" class="case-grid"></div>
+    </section>
+
+    <div class="main-grid">
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">自定义注册</h2>
+          <span class="card-subtitle">navigator.credentials.create</span>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="regRpName"><code>rp.name</code></label>
+            <input id="regRpName" type="text" value="Keeva Passkey Lab" />
+          </div>
+          <div class="field">
+            <label for="regRpId"><code>rp.id</code></label>
+            <input id="regRpId" type="text" class="mono" />
+          </div>
+          <div class="field">
+            <label for="regUserName"><code>user.name</code></label>
+            <div class="input-with-btn">
+              <input id="regUserName" type="text" value="alice@example.com" />
+              <button id="randUserBtn" type="button" class="sm" title="生成合成测试账号">随机</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="regUserDisplayName"><code>user.displayName</code></label>
+            <input id="regUserDisplayName" type="text" value="Alice Test" />
+          </div>
+          <div class="field full">
+            <label for="regUserId"><code>user.id</code> (16 字节 base64url)</label>
+            <div class="input-with-btn">
+              <input id="regUserId" type="text" class="mono" />
+              <button id="regenUserIdBtn" type="button" class="sm">重新生成</button>
+            </div>
+          </div>
+          <div class="field full">
+            <label><code>pubKeyCredParams</code> 算法</label>
+            <div class="check-group">
+              <label class="check-item"><input id="algES256" type="checkbox" checked /> ES256 <code>(-7)</code></label>
+              <label class="check-item"><input id="algRS256" type="checkbox" checked /> RS256 <code>(-257)</code></label>
+              <label class="check-item"><input id="algEd25519" type="checkbox" /> Ed25519 <code>(-8)</code></label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="regAttachment"><code>authenticatorAttachment</code></label>
+            <select id="regAttachment">
+              <option value="">(不指定)</option>
+              <option value="platform">platform</option>
+              <option value="cross-platform">cross-platform</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="regResidentKey"><code>residentKey</code></label>
+            <select id="regResidentKey">
+              <option value="required" selected>required</option>
+              <option value="preferred">preferred</option>
+              <option value="discouraged">discouraged</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="regUV"><code>userVerification</code></label>
+            <select id="regUV">
+              <option value="preferred" selected>preferred</option>
+              <option value="required">required</option>
+              <option value="discouraged">discouraged</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="regAttestation"><code>attestation</code></label>
+            <select id="regAttestation">
+              <option value="none" selected>none</option>
+              <option value="direct">direct</option>
+              <option value="indirect">indirect</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="regTimeout"><code>timeout</code> (ms)</label>
+            <input id="regTimeout" type="number" min="1000" step="1000" value="60000" />
+          </div>
+          <div class="field">
+            <label>选项</label>
+            <div class="check-group">
+              <label class="check-item"><input id="regExclude" type="checkbox" /> <code>excludeCredentials</code></label>
+              <label class="check-item"><input id="regCredProps" type="checkbox" checked /> <code>credProps</code></label>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="createBtn" class="primary">创建 Passkey (create)</button>
+          <button id="abortCreateBtn" disabled>中止请求 (Abort)</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">自定义登录</h2>
+          <span class="card-subtitle">navigator.credentials.get</span>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="getRpId"><code>rpId</code></label>
+            <input id="getRpId" type="text" class="mono" />
+          </div>
+          <div class="field">
+            <label for="getUV"><code>userVerification</code></label>
+            <select id="getUV">
+              <option value="preferred" selected>preferred</option>
+              <option value="required">required</option>
+              <option value="discouraged">discouraged</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="getMediation"><code>mediation</code></label>
+            <select id="getMediation">
+              <option value="optional" selected>optional</option>
+              <option value="conditional">conditional</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="getTimeout"><code>timeout</code> (ms)</label>
+            <input id="getTimeout" type="number" min="1000" step="1000" value="60000" />
+          </div>
+          <div class="field full">
+            <label for="getAllowMode"><code>allowCredentials</code></label>
+            <select id="getAllowMode">
+              <option value="discoverable" selected>发现式 (留空)</option>
+              <option value="all">当前 rpId 下全部本地凭证</option>
+              <option value="selected">指定单条凭证</option>
+            </select>
+          </div>
+          <div class="field full" id="getSelectedCredWrap" style="display:none;">
+            <label for="getSelectedCred">选择凭证</label>
+            <select id="getSelectedCred"></select>
+          </div>
+          <div class="field full note-box">
+            <label for="conditionalInput">Conditional UI 自动填充测试框</label>
+            <input id="conditionalInput" type="text" autocomplete="username webauthn" placeholder="聚焦此处以触发 conditional mediation 建议列表" />
+            <div class="hint">桌面端已解锁且存在匹配通行密钥时，<code>mediation: "conditional"</code> 会融合在 Keeva 输入框下拉菜单顶部（D5）；锁库或无匹配时回退原生。</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="getBtn" class="primary">验证登录 (get)</button>
+          <button id="abortGetBtn" disabled>中止请求 (Abort)</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">本地已注册凭证</h2>
+          <span class="card-subtitle">保存在当前浏览器 localStorage，用于本地签名验证与指定登录</span>
+        </div>
+        <button id="clearCredsBtn" class="sm danger">清空本地记录</button>
+      </div>
+      <div id="credsContainer" class="table-wrap"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">校验结果与结构化日志</h2>
+        <button id="clearLogsBtn" class="sm">清空日志</button>
+      </div>
+      <div id="logsContainer">
+        <div class="empty">尚无操作记录。点击上方任意测试用例或“创建 Passkey”开始测试。</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORE_KEY = 'keeva_passkey_test_credentials_v1';
+      const KEEVA_AAGUID_HEX = '4b65657661504b659901506173736b65';
+      const SAMPLE_USERS = [
+        ['alice', 'Alice Test'],
+        ['bob', 'Bob Demo'],
+        ['carol', 'Carol Lab'],
+        ['dave', 'Dave Sample'],
+        ['eve', 'Eve QA'],
+      ];
+
+      let createController = null;
+      let getController = null;
+      let logSeq = 0;
+      let activeCategory = 'all';
+      const caseStates = new Map();
+
+      const $ = id => document.getElementById(id);
+
+      const b64url = {
+        encode(input) {
+          const bytes = input instanceof Uint8Array
+            ? input
+            : ArrayBuffer.isView(input)
+              ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+              : new Uint8Array(input);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+        },
+        decode(str) {
+          if (typeof str !== 'string') throw new TypeError('Invalid base64url string');
+          let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        },
+      };
+
+      const randomBytes = len => {
+        const out = new Uint8Array(len);
+        crypto.getRandomValues(out);
+        return out;
+      };
+
+      const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+
+      const algName = alg => ({ '-7': 'ES256', '-257': 'RS256', '-8': 'Ed25519' }[String(alg)] || `COSE(${alg})`);
+
+      const loadCreds = () => {
+        try {
+          const raw = localStorage.getItem(STORE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const saveCreds = creds => {
+        localStorage.setItem(STORE_KEY, JSON.stringify(creds));
+      };
+
+      const latestCredForHost = () => {
+        const host = location.hostname || 'localhost';
+        return loadCreds().find(c => c.rpId === host) || null;
+      };
+
+      const makeSyntheticUser = () => {
+        const [prefix, display] = SAMPLE_USERS[Math.floor(Math.random() * SAMPLE_USERS.length)];
+        const suffix = Math.floor(100 + Math.random() * 900);
+        return {
+          name: `${prefix}.${suffix}@example.com`,
+          displayName: `${display} ${suffix}`,
+          id: randomBytes(16),
+        };
+      };
+
+      const concatBytes = (a, b) => {
+        const out = new Uint8Array(a.length + b.length);
+        out.set(a, 0);
+        out.set(b, a.length);
+        return out;
+      };
+
+      const sha256 = async data => new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+
+      const bytesEqual = (a, b) => {
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+          if (a[i] !== b[i]) return false;
+        }
+        return true;
+      };
+
+      const parseAuthData = buffer => {
+        const bytes = new Uint8Array(buffer);
+        if (bytes.length < 37) {
+          throw new Error(`authenticatorData 长度不足: ${bytes.length} bytes (< 37)`);
+        }
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const rpIdHash = bytes.slice(0, 32);
+        const flagByte = bytes[32];
+        const signCount = view.getUint32(33, false);
+        const flags = {
+          raw: `0x${flagByte.toString(16).padStart(2, '0')}`,
+          UP: Boolean(flagByte & 0x01),
+          UV: Boolean(flagByte & 0x04),
+          BE: Boolean(flagByte & 0x08),
+          BS: Boolean(flagByte & 0x10),
+          AT: Boolean(flagByte & 0x40),
+          ED: Boolean(flagByte & 0x80),
+        };
+        const result = {
+          byteLength: bytes.length,
+          rpIdHashHex: toHex(rpIdHash),
+          rpIdHash,
+          flags,
+          signCount,
+        };
+        if (flags.AT && bytes.length >= 55) {
+          result.aaguid = toHex(bytes.slice(37, 53));
+          const credIdLen = view.getUint16(53, false);
+          result.credentialIdLength = credIdLen;
+          if (bytes.length >= 55 + credIdLen) {
+            result.credentialId = b64url.encode(bytes.slice(55, 55 + credIdLen));
+          }
+        }
+        return result;
+      };
+
+      // Convert ASN.1 DER-encoded ECDSA signature into 64-byte IEEE P1363 (r || s) for P-256.
+      const derToP1363 = der => {
+        const bytes = new Uint8Array(der);
+        let offset = 0;
+        if (bytes[offset++] !== 0x30) throw new Error('DER signature missing SEQUENCE tag (0x30)');
+        let seqLen = bytes[offset++];
+        if (seqLen & 0x80) {
+          const lenBytes = seqLen & 0x7f;
+          seqLen = 0;
+          for (let i = 0; i < lenBytes; i++) seqLen = (seqLen << 8) | bytes[offset++];
+        }
+        const readInt = () => {
+          if (bytes[offset++] !== 0x02) throw new Error('DER signature missing INTEGER tag (0x02)');
+          const len = bytes[offset++];
+          let val = bytes.slice(offset, offset + len);
+          offset += len;
+          while (val.length > 32 && val[0] === 0x00) val = val.slice(1);
+          if (val.length > 32) throw new Error(`ECDSA integer too large: ${val.length} bytes`);
+          const padded = new Uint8Array(32);
+          padded.set(val, 32 - val.length);
+          return padded;
+        };
+        const r = readInt();
+        const s = readInt();
+        if (offset !== bytes.length) {
+          throw new Error(`DER signature trailing bytes: expected ${bytes.length}, got ${offset}`);
+        }
+        return concatBytes(r, s);
+      };
+
+      const verifySignature = async (cred, authDataBytes, clientDataBytes, sigBytes) => {
+        if (!cred.publicKeySpki) {
+          return { status: 'warn', label: 'sig: 缺少本地 SPKI 公钥' };
+        }
+        const spkiBytes = b64url.decode(cred.publicKeySpki);
+        const clientDataHash = await sha256(clientDataBytes);
+        const signedData = concatBytes(authDataBytes, clientDataHash);
+        const alg = Number(cred.alg);
+
+        if (alg === -7) {
+          const key = await crypto.subtle.importKey(
+            'spki',
+            spkiBytes,
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false,
+            ['verify']
+          );
+          const p1363Sig = derToP1363(sigBytes);
+          const ok = await crypto.subtle.verify(
+            { name: 'ECDSA', hash: 'SHA-256' },
+            key,
+            p1363Sig,
+            signedData
+          );
+          return ok
+            ? { status: 'pass', label: 'ES256 签名验证通过' }
+            : { status: 'fail', label: 'ES256 签名验证失败' };
+        }
+
+        if (alg === -257) {
+          const key = await crypto.subtle.importKey(
+            'spki',
+            spkiBytes,
+            { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+            false,
+            ['verify']
+          );
+          const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, signedData);
+          return ok
+            ? { status: 'pass', label: 'RS256 签名验证通过' }
+            : { status: 'fail', label: 'RS256 签名验证失败' };
+        }
+
+        if (alg === -8) {
+          try {
+            const key = await crypto.subtle.importKey('spki', spkiBytes, { name: 'Ed25519' }, false, ['verify']);
+            const ok = await crypto.subtle.verify('Ed25519', key, sigBytes, signedData);
+            return ok
+              ? { status: 'pass', label: 'Ed25519 签名验证通过' }
+              : { status: 'fail', label: 'Ed25519 签名验证失败' };
+          } catch (err) {
+            return { status: 'warn', label: `Ed25519 浏览器不支持校验: ${err.message}` };
+          }
+        }
+
+        return { status: 'warn', label: `不支持校验的算法: ${alg}` };
+      };
+
+      const serializeCredential = (cred, kind) => {
+        if (typeof cred.toJSON === 'function') {
+          try { return cred.toJSON(); } catch { /* fall through to manual snapshot */ }
+        }
+        const r = cred.response;
+        const base = {
+          id: cred.id,
+          rawId: b64url.encode(cred.rawId),
+          type: cred.type,
+          authenticatorAttachment: cred.authenticatorAttachment ?? null,
+          clientExtensionResults: typeof cred.getClientExtensionResults === 'function'
+            ? cred.getClientExtensionResults()
+            : {},
+        };
+        if (kind === 'create') {
+          const pubKey = typeof r.getPublicKey === 'function' ? r.getPublicKey() : null;
+          base.response = {
+            clientDataJSON: b64url.encode(r.clientDataJSON),
+            attestationObject: b64url.encode(r.attestationObject),
+            transports: typeof r.getTransports === 'function' ? r.getTransports() : [],
+            authenticatorData: typeof r.getAuthenticatorData === 'function' ? b64url.encode(r.getAuthenticatorData()) : null,
+            publicKey: pubKey ? b64url.encode(pubKey) : null,
+            publicKeyAlgorithm: typeof r.getPublicKeyAlgorithm === 'function' ? r.getPublicKeyAlgorithm() : null,
+          };
+        } else {
+          base.response = {
+            clientDataJSON: b64url.encode(r.clientDataJSON),
+            authenticatorData: b64url.encode(r.authenticatorData),
+            signature: b64url.encode(r.signature),
+            userHandle: r.userHandle ? b64url.encode(r.userHandle) : null,
+          };
+        }
+        return base;
+      };
+
+      const stringifyOptions = obj => JSON.stringify(obj, (_, val) => {
+        if (val instanceof ArrayBuffer || ArrayBuffer.isView(val)) {
+          return b64url.encode(val);
+        }
+        if (val instanceof AbortSignal) return '[AbortSignal]';
+        return val;
+      }, 2);
+
+      const escapeHtml = text => String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+      const copyText = async (text, btn) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          if (btn) {
+            const old = btn.textContent;
+            btn.textContent = '已复制';
+            setTimeout(() => { btn.textContent = old; }, 1200);
+          }
+        } catch {
+          const area = document.createElement('textarea');
+          area.value = text;
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand('copy');
+          area.remove();
+        }
+      };
+
+      const setCaseState = (id, status, note) => {
+        if (!id) return;
+        caseStates.set(id, { status, note });
+        renderCases();
+      };
+
+      const renderDiagnostics = async () => {
+        const isHttps = location.protocol === 'https:';
+        const isLocalhost = location.protocol === 'http:' && location.hostname === 'localhost';
+        const keevaOriginOk = isHttps || isLocalhost;
+
+        const banner = $('originBanner');
+        if (!keevaOriginOk) {
+          banner.className = 'banner show error';
+          banner.innerHTML =
+            `当前地址为 <code>${escapeHtml(location.origin)}</code>。Keeva Chrome 扩展仅在 <code>https://*</code> 与 <code>http://localhost/*</code> 注入并受理 Passkey 请求，请改用 <code>http://localhost:${escapeHtml(location.port || '8787')}${escapeHtml(location.pathname)}</code>（不要使用 <code>127.0.0.1</code> 或 <code>file://</code>）。`;
+        } else {
+          banner.className = 'banner';
+          banner.textContent = '';
+        }
+
+        const hasPKC = typeof PublicKeyCredential !== 'undefined';
+        let uvpa = 'N/A';
+        let conditional = 'N/A';
+        if (hasPKC && typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+          try { uvpa = String(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+          catch (err) { uvpa = `err: ${err.name}`; }
+        }
+        if (hasPKC && typeof PublicKeyCredential.isConditionalMediationAvailable === 'function') {
+          try { conditional = String(await PublicKeyCredential.isConditionalMediationAvailable()); }
+          catch (err) { conditional = `err: ${err.name}`; }
+        }
+
+        const items = [
+          { label: 'location.origin', value: location.origin, cls: keevaOriginOk ? 'ok' : 'fail' },
+          { label: 'location.hostname', value: location.hostname || '(empty)', cls: keevaOriginOk ? 'ok' : 'warn' },
+          { label: 'Keeva Origin Rule', value: keevaOriginOk ? 'PASS (eligible)' : 'BLOCKED', cls: keevaOriginOk ? 'ok' : 'fail' },
+          { label: 'isSecureContext', value: String(window.isSecureContext), cls: window.isSecureContext ? 'ok' : 'fail' },
+          { label: 'typeof PublicKeyCredential', value: typeof PublicKeyCredential, cls: hasPKC ? 'ok' : 'fail' },
+          { label: 'platformAuthenticator', value: uvpa, cls: uvpa === 'true' ? 'ok' : 'warn' },
+          { label: 'conditionalMediation', value: conditional, cls: conditional === 'true' ? 'ok' : 'warn' },
+        ];
+
+        $('diagGrid').innerHTML = items.map(item => `
+          <div class="diag-item">
+            <div class="diag-label">${escapeHtml(item.label)}</div>
+            <div class="diag-val ${item.cls}">${escapeHtml(item.value)}</div>
+          </div>
+        `).join('');
+      };
+
+      const renderCreds = () => {
+        const creds = loadCreds();
+        const container = $('credsContainer');
+        const select = $('getSelectedCred');
+        const prevSelected = select.value;
+
+        if (creds.length === 0) {
+          container.innerHTML = '<div class="empty">暂无本地注册凭证</div>';
+          select.innerHTML = '';
+          return;
+        }
+
+        select.innerHTML = creds.map(c =>
+          `<option value="${escapeHtml(c.id)}">${escapeHtml(c.userName)} · ${escapeHtml(c.rpId)} · ${escapeHtml(c.id.slice(0, 14))}…</option>`
+        ).join('');
+        if (creds.some(c => c.id === prevSelected)) select.value = prevSelected;
+
+        container.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>用户</th>
+                <th>rpId</th>
+                <th>凭证 ID</th>
+                <th>算法</th>
+                <th>Transports</th>
+                <th>signCount</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${creds.map(c => `
+                <tr>
+                  <td>
+                    <div>${escapeHtml(c.userName || '-')}</div>
+                    <div class="hint">${escapeHtml(c.userDisplayName || '')}</div>
+                  </td>
+                  <td class="mono">${escapeHtml(c.rpId)}</td>
+                  <td class="mono" title="${escapeHtml(c.id)}">${escapeHtml(c.id.slice(0, 20))}${c.id.length > 20 ? '…' : ''}</td>
+                  <td class="mono">${escapeHtml(algName(c.alg))}<br/><span class="hint">${c.publicKeySpki ? '有 SPKI' : '无 SPKI'}</span></td>
+                  <td class="mono">${escapeHtml((c.transports || []).join(', ') || '-')}</td>
+                  <td class="mono">${escapeHtml(c.signCount ?? 0)}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button class="sm primary" data-cred-action="login" data-id="${escapeHtml(c.id)}">用此凭证登录</button>
+                      <button class="sm" data-cred-action="copy" data-id="${escapeHtml(c.id)}">复制 ID</button>
+                      <button class="sm danger" data-cred-action="delete" data-id="${escapeHtml(c.id)}">删除</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      };
+
+      const appendLog = entry => {
+        const container = $('logsContainer');
+        const empty = container.querySelector('.empty');
+        if (empty) empty.remove();
+
+        logSeq += 1;
+        const el = document.createElement('article');
+        el.className = 'log-item';
+
+        const statusBadge = entry.ok
+          ? '<span class="badge pass">PASS</span>'
+          : entry.warn
+            ? `<span class="badge warn">${escapeHtml(entry.errorName || 'WARN')}</span>`
+            : `<span class="badge fail">${escapeHtml(entry.errorName || 'FAIL')}</span>`;
+
+        const checksHtml = (entry.checks || []).length
+          ? `<div class="verify-list">${entry.checks.map(c =>
+              `<span class="badge ${escapeHtml(c.status)}">${escapeHtml(c.label)}</span>`
+            ).join('')}</div>`
+          : '';
+
+        const sections = [];
+        if (entry.decoded) {
+          sections.push(`
+            <details open>
+              <summary>解码结果 (clientDataJSON + authenticatorData)</summary>
+              <pre>${escapeHtml(JSON.stringify(entry.decoded, null, 2))}</pre>
+            </details>
+          `);
+        }
+        if (entry.responseJson) {
+          sections.push(`
+            <details ${entry.ok ? '' : 'open'}>
+              <summary>原始响应 JSON (toJSON)</summary>
+              <pre>${escapeHtml(JSON.stringify(entry.responseJson, null, 2))}</pre>
+            </details>
+          `);
+        }
+        if (entry.requestText) {
+          sections.push(`
+            <details>
+              <summary>请求参数 (publicKeyOptions)</summary>
+              <pre>${escapeHtml(entry.requestText)}</pre>
+            </details>
+          `);
+        }
+
+        const copyPayload = JSON.stringify({
+          title: entry.title,
+          ok: entry.ok,
+          summary: entry.summary,
+          checks: entry.checks,
+          decoded: entry.decoded,
+          response: entry.responseJson,
+          request: entry.requestRaw,
+        }, null, 2);
+
+        el.innerHTML = `
+          <div class="log-head">
+            <div class="log-title">
+              ${statusBadge}
+              <span>#${logSeq} ${escapeHtml(entry.title)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="log-time">${escapeHtml(new Date().toLocaleTimeString())}</span>
+              <button type="button" class="sm copy-log-btn">复制 JSON</button>
+            </div>
+          </div>
+          <div class="log-body">
+            <div class="log-summary">${escapeHtml(entry.summary)}</div>
+            ${checksHtml}
+            ${sections.join('')}
+          </div>
+        `;
+
+        el.querySelector('.copy-log-btn').addEventListener('click', e => copyText(copyPayload, e.currentTarget));
+        container.prepend(el);
+      };
+
+      const setBusy = (kind, busy) => {
+        if (kind === 'create') {
+          $('createBtn').disabled = busy;
+          $('abortCreateBtn').disabled = !busy;
+        } else {
+          $('getBtn').disabled = busy;
+          $('abortGetBtn').disabled = !busy;
+        }
+      };
+
+      const randomizeUser = () => {
+        const u = makeSyntheticUser();
+        $('regUserName').value = u.name;
+        $('regUserDisplayName').value = u.displayName;
+        $('regUserId').value = b64url.encode(u.id);
+      };
+
+      const runCreate = async (overrides = {}) => {
+        const trackFormBusy = !overrides.skipFormLock;
+        if (trackFormBusy) {
+          if (createController) createController.abort();
+          setBusy('create', true);
+        }
+        const controller = new AbortController();
+        if (trackFormBusy) createController = controller;
+        if (overrides.preAbort) controller.abort();
+
+        let abortTimer = null;
+        if (typeof overrides.abortAfterMs === 'number' && overrides.abortAfterMs > 0) {
+          abortTimer = setTimeout(() => controller.abort(), overrides.abortAfterMs);
+        }
+
+        const host = location.hostname || 'localhost';
+        const omitRpId = Boolean(overrides.omitRpId);
+        const rpId = omitRpId ? '' : (overrides.rpId !== undefined ? overrides.rpId : $('regRpId').value.trim());
+        const rpName = overrides.rpName ?? ($('regRpName').value.trim() || 'Keeva Passkey Lab');
+        const userName = overrides.userName ?? ($('regUserName').value.trim() || 'alice@example.com');
+        const userDisplayName = overrides.userDisplayName ?? ($('regUserDisplayName').value.trim() || userName);
+
+        let userIdBytes;
+        let userIdText;
+        if (overrides.userIdBytes instanceof Uint8Array) {
+          userIdBytes = overrides.userIdBytes;
+          userIdText = b64url.encode(userIdBytes);
+        } else if (typeof overrides.userIdText === 'string') {
+          userIdText = overrides.userIdText;
+          userIdBytes = b64url.decode(userIdText);
+        } else {
+          userIdText = $('regUserId').value.trim() || b64url.encode(randomBytes(16));
+          $('regUserId').value = userIdText;
+          userIdBytes = b64url.decode(userIdText);
+        }
+
+        let pubKeyCredParams;
+        if (Array.isArray(overrides.pubKeyCredParams)) {
+          pubKeyCredParams = overrides.pubKeyCredParams;
+        } else {
+          pubKeyCredParams = [];
+          if ($('algES256').checked) pubKeyCredParams.push({ type: 'public-key', alg: -7 });
+          if ($('algRS256').checked) pubKeyCredParams.push({ type: 'public-key', alg: -257 });
+          if ($('algEd25519').checked) pubKeyCredParams.push({ type: 'public-key', alg: -8 });
+        }
+
+        const caseId = overrides.caseId || null;
+        const caseTitle = overrides.caseTitle || `Create Passkey (${userName})`;
+        const expectedErrors = Array.isArray(overrides.expectedErrors) ? overrides.expectedErrors : null;
+
+        if (!Array.isArray(overrides.pubKeyCredParams) && pubKeyCredParams.length === 0) {
+          if (abortTimer) clearTimeout(abortTimer);
+          if (trackFormBusy) { createController = null; setBusy('create', false); }
+          appendLog({
+            title: caseTitle,
+            ok: false,
+            errorName: 'ConfigError',
+            summary: '请至少选择一个 pubKeyCredParams 算法。',
+          });
+          return { ok: false, errorName: 'ConfigError' };
+        }
+
+        const challenge = overrides.challengeBytes instanceof Uint8Array
+          ? overrides.challengeBytes
+          : randomBytes(32);
+        const challengeB64 = b64url.encode(challenge);
+
+        const authenticatorSelection = {
+          residentKey: overrides.residentKey ?? $('regResidentKey').value,
+          userVerification: overrides.userVerification ?? $('regUV').value,
+        };
+        const attachment = overrides.authenticatorAttachment !== undefined
+          ? overrides.authenticatorAttachment
+          : $('regAttachment').value;
+        if (attachment) authenticatorSelection.authenticatorAttachment = attachment;
+
+        const publicKey = {
+          rp: rpId ? { name: rpName, id: rpId } : { name: rpName },
+          user: {
+            id: userIdBytes,
+            name: userName,
+            displayName: userDisplayName,
+          },
+          challenge,
+          pubKeyCredParams,
+          authenticatorSelection,
+          attestation: overrides.attestation ?? $('regAttestation').value,
+          timeout: overrides.timeout ?? (Number($('regTimeout').value) || 60000),
+        };
+
+        if (Array.isArray(overrides.excludeCredentials)) {
+          publicKey.excludeCredentials = overrides.excludeCredentials;
+        } else if (overrides.excludeCredentials !== false && $('regExclude').checked) {
+          const matching = loadCreds().filter(c => c.rpId === (rpId || host));
+          if (matching.length > 0) {
+            publicKey.excludeCredentials = matching.map(c => ({
+              type: 'public-key',
+              id: b64url.decode(c.id),
+              ...(Array.isArray(c.transports) && c.transports.length ? { transports: c.transports } : {}),
+            }));
+          }
+        }
+
+        if (overrides.extensions !== undefined) {
+          if (overrides.extensions) publicKey.extensions = overrides.extensions;
+        } else if ($('regCredProps').checked) {
+          publicKey.extensions = { credProps: true };
+        }
+
+        const options = { publicKey, signal: controller.signal };
+        const requestText = stringifyOptions(options);
+        const requestRaw = JSON.parse(requestText);
+        const effectiveRpId = rpId || host;
+
+        if (caseId) setCaseState(caseId, 'running', '等待操作…');
+
+        try {
+          const started = performance.now();
+          const cred = await navigator.credentials.create(options);
+          const elapsedMs = Math.round(performance.now() - started);
+
+          const responseJson = serializeCredential(cred, 'create');
+          const clientDataBytes = new Uint8Array(cred.response.clientDataJSON);
+          const clientData = JSON.parse(new TextDecoder().decode(clientDataBytes));
+
+          const checks = [];
+          if (expectedErrors) {
+            checks.push({
+              status: overrides.allowSuccessWarn ? 'warn' : 'fail',
+              label: `预期拒绝 (${expectedErrors.join('/')})，但实际成功`,
+            });
+          }
+          checks.push(clientData.type === 'webauthn.create'
+            ? { status: 'pass', label: 'type: webauthn.create' }
+            : { status: 'fail', label: `type 异常: ${clientData.type}` });
+          checks.push(clientData.challenge === challengeB64
+            ? { status: 'pass', label: 'challenge 匹配' }
+            : { status: 'fail', label: 'challenge 不匹配' });
+          checks.push(clientData.origin === location.origin
+            ? { status: 'pass', label: 'origin 匹配' }
+            : { status: 'fail', label: `origin 不匹配: ${clientData.origin}` });
+
+          let authDataParsed = null;
+          const authDataBuf = typeof cred.response.getAuthenticatorData === 'function'
+            ? cred.response.getAuthenticatorData()
+            : null;
+          if (authDataBuf) {
+            authDataParsed = parseAuthData(authDataBuf);
+            const expectedRpHash = await sha256(new TextEncoder().encode(effectiveRpId));
+            checks.push(bytesEqual(authDataParsed.rpIdHash, expectedRpHash)
+              ? { status: 'pass', label: 'rpIdHash 匹配' }
+              : { status: 'fail', label: 'rpIdHash 不匹配' });
+            checks.push(authDataParsed.flags.UP
+              ? { status: 'pass', label: 'flag UP=1' }
+              : { status: 'fail', label: 'flag UP=0' });
+            checks.push({
+              status: authDataParsed.flags.UV ? 'pass' : 'info',
+              label: `flag UV=${authDataParsed.flags.UV ? 1 : 0}`,
+            });
+            if (authDataParsed.aaguid) {
+              if (overrides.forbidKeevaAaguid && authDataParsed.aaguid === KEEVA_AAGUID_HEX) {
+                checks.push({ status: 'fail', label: 'Keeva 未让路（返回了 Keeva AAGUID）' });
+              } else if (authDataParsed.aaguid === KEEVA_AAGUID_HEX) {
+                checks.push({ status: 'pass', label: 'AAGUID: Keeva (4b656576-...)' });
+              } else if (authDataParsed.aaguid === '00000000000000000000000000000000') {
+                checks.push({ status: 'warn', label: 'AAGUID: 全零' });
+              } else {
+                checks.push({ status: 'info', label: `AAGUID: 非 Keeva (${authDataParsed.aaguid.slice(0, 8)}…)` });
+              }
+            }
+          } else {
+            checks.push({ status: 'warn', label: 'getAuthenticatorData() 不可用' });
+          }
+
+          const pubKeyBuf = typeof cred.response.getPublicKey === 'function'
+            ? cred.response.getPublicKey()
+            : null;
+          const pubKeyAlg = typeof cred.response.getPublicKeyAlgorithm === 'function'
+            ? cred.response.getPublicKeyAlgorithm()
+            : null;
+          const transports = typeof cred.response.getTransports === 'function'
+            ? cred.response.getTransports()
+            : [];
+          const extResults = typeof cred.getClientExtensionResults === 'function'
+            ? cred.getClientExtensionResults()
+            : {};
+
+          const spkiB64 = pubKeyBuf ? b64url.encode(pubKeyBuf) : null;
+          checks.push(spkiB64
+            ? { status: 'pass', label: `已保存 SPKI (${algName(pubKeyAlg)})` }
+            : { status: 'warn', label: 'getPublicKey() 返回空' });
+
+          if (publicKey.extensions?.credProps) {
+            const rk = extResults?.credProps?.rk;
+            checks.push(typeof rk === 'boolean'
+              ? { status: 'pass', label: `credProps.rk=${rk}` }
+              : { status: 'info', label: 'credProps 未返回' });
+          }
+
+          const record = {
+            id: cred.id,
+            rpId: effectiveRpId,
+            userName,
+            userDisplayName,
+            userHandle: userIdText,
+            alg: pubKeyAlg,
+            publicKeySpki: spkiB64,
+            transports,
+            signCount: authDataParsed ? authDataParsed.signCount : 0,
+            createdAt: new Date().toISOString(),
+          };
+          const creds = loadCreds().filter(c => c.id !== record.id);
+          creds.unshift(record);
+          saveCreds(creds);
+          renderCreds();
+
+          const decoded = {
+            clientDataJSON: clientData,
+            authenticatorData: authDataParsed
+              ? {
+                  byteLength: authDataParsed.byteLength,
+                  rpIdHashHex: authDataParsed.rpIdHashHex,
+                  flags: authDataParsed.flags,
+                  signCount: authDataParsed.signCount,
+                  aaguid: authDataParsed.aaguid ?? null,
+                  credentialIdLength: authDataParsed.credentialIdLength ?? null,
+                }
+              : null,
+            publicKeyAlgorithm: pubKeyAlg,
+            hasPublicKeySpki: Boolean(spkiB64),
+            transports,
+            authenticatorAttachment: cred.authenticatorAttachment ?? null,
+            clientExtensionResults: extResults,
+          };
+
+          const hasFail = checks.some(c => c.status === 'fail');
+          const hasWarn = checks.some(c => c.status === 'warn');
+          const finalStatus = hasFail ? 'fail' : (expectedErrors && overrides.allowSuccessWarn ? 'warn' : (hasWarn ? 'warn' : 'pass'));
+          const summary = `耗时 ${elapsedMs}ms · rpId=${effectiveRpId} · alg=${algName(pubKeyAlg)} · attachment=${cred.authenticatorAttachment ?? 'n/a'}`;
+
+          appendLog({
+            title: caseTitle,
+            ok: finalStatus === 'pass',
+            warn: finalStatus === 'warn',
+            errorName: finalStatus === 'warn' ? 'FALLBACK/WARN' : (finalStatus === 'fail' ? 'UNEXPECTED' : undefined),
+            summary,
+            checks,
+            decoded,
+            responseJson,
+            requestText,
+            requestRaw,
+          });
+          if (caseId && !overrides.skipCaseStatus) {
+            const note = expectedErrors
+              ? (overrides.allowSuccessWarn ? `实际完成（可能回退原生）· ${elapsedMs}ms` : '预期拒绝，实际成功')
+              : `成功 · ${algName(pubKeyAlg)} · ${elapsedMs}ms`;
+            setCaseState(caseId, finalStatus, note);
+          }
+          return { ok: finalStatus === 'pass', status: finalStatus, cred, record, elapsedMs };
+        } catch (err) {
+          const errName = err?.name || 'Error';
+          const matchedExpected = expectedErrors && expectedErrors.includes(errName);
+          const summary = `${errName}: ${err?.message || String(err)}`;
+          const checks = [];
+          if (expectedErrors) {
+            checks.push(matchedExpected
+              ? { status: 'pass', label: `符合预期异常: ${errName}` }
+              : { status: 'fail', label: `预期 ${expectedErrors.join('/')}，实际 ${errName}` });
+          }
+
+          appendLog({
+            title: caseTitle,
+            ok: Boolean(matchedExpected),
+            errorName: matchedExpected ? undefined : errName,
+            summary: matchedExpected ? `符合预期异常 · ${summary}` : summary,
+            checks,
+            requestText,
+            requestRaw,
+          });
+          if (caseId && !overrides.skipCaseStatus) {
+            setCaseState(
+              caseId,
+              matchedExpected ? 'pass' : 'fail',
+              matchedExpected ? `符合预期: ${errName}` : `异常: ${errName}`
+            );
+          }
+          return { ok: Boolean(matchedExpected), status: matchedExpected ? 'pass' : 'fail', errorName: errName, message: err?.message || String(err) };
+        } finally {
+          if (abortTimer) clearTimeout(abortTimer);
+          if (trackFormBusy) {
+            createController = null;
+            setBusy('create', false);
+          }
+        }
+      };
+
+      const runGet = async (overrides = {}) => {
+        const trackFormBusy = !overrides.skipFormLock;
+        if (trackFormBusy) {
+          if (getController) getController.abort();
+          setBusy('get', true);
+        }
+        const controller = new AbortController();
+        if (trackFormBusy) getController = controller;
+        if (overrides.preAbort) controller.abort();
+
+        let abortTimer = null;
+        if (typeof overrides.abortAfterMs === 'number' && overrides.abortAfterMs > 0) {
+          abortTimer = setTimeout(() => controller.abort(), overrides.abortAfterMs);
+        }
+
+        const host = location.hostname || 'localhost';
+        const omitRpId = Boolean(overrides.omitRpId);
+        const rpId = omitRpId ? '' : (overrides.rpId !== undefined ? overrides.rpId : $('getRpId').value.trim());
+        const effectiveRpId = rpId || host;
+        const challenge = overrides.challengeBytes instanceof Uint8Array
+          ? overrides.challengeBytes
+          : randomBytes(32);
+        const challengeB64 = b64url.encode(challenge);
+        const mediation = overrides.mediation ?? $('getMediation').value;
+        const caseId = overrides.caseId || null;
+        const caseTitle = overrides.caseTitle || `Get Passkey (${mediation})`;
+        const expectedErrors = Array.isArray(overrides.expectedErrors) ? overrides.expectedErrors : null;
+
+        const publicKey = {
+          challenge,
+          ...(rpId ? { rpId } : {}),
+          userVerification: overrides.userVerification ?? $('getUV').value,
+          timeout: overrides.timeout ?? (Number($('getTimeout').value) || 60000),
+        };
+
+        const creds = loadCreds();
+        if (Array.isArray(overrides.allowCredentials)) {
+          if (overrides.allowCredentials.length > 0) {
+            publicKey.allowCredentials = overrides.allowCredentials;
+          }
+        } else if (overrides.overrideAllowId) {
+          const target = creds.find(c => c.id === overrides.overrideAllowId);
+          if (target) {
+            publicKey.allowCredentials = [{
+              type: 'public-key',
+              id: b64url.decode(target.id),
+              ...(Array.isArray(target.transports) && target.transports.length ? { transports: target.transports } : {}),
+            }];
+          }
+        } else {
+          const mode = $('getAllowMode').value;
+          if (mode === 'all') {
+            const matching = creds.filter(c => c.rpId === effectiveRpId);
+            if (matching.length > 0) {
+              publicKey.allowCredentials = matching.map(c => ({
+                type: 'public-key',
+                id: b64url.decode(c.id),
+                ...(Array.isArray(c.transports) && c.transports.length ? { transports: c.transports } : {}),
+              }));
+            }
+          } else if (mode === 'selected') {
+            const selectedId = $('getSelectedCred').value;
+            const target = creds.find(c => c.id === selectedId);
+            if (target) {
+              publicKey.allowCredentials = [{
+                type: 'public-key',
+                id: b64url.decode(target.id),
+                ...(Array.isArray(target.transports) && target.transports.length ? { transports: target.transports } : {}),
+              }];
+            }
+          }
+        }
+
+        if (overrides.extensions) {
+          publicKey.extensions = overrides.extensions;
+        }
+
+        const options = {
+          publicKey,
+          mediation,
+          signal: controller.signal,
+        };
+        const requestText = stringifyOptions(options);
+        const requestRaw = JSON.parse(requestText);
+
+        if (caseId && !overrides.skipCaseStatus) setCaseState(caseId, 'running', '等待操作…');
+
+        try {
+          const started = performance.now();
+          const cred = await navigator.credentials.get(options);
+          const elapsedMs = Math.round(performance.now() - started);
+
+          const responseJson = serializeCredential(cred, 'get');
+          const clientDataBytes = new Uint8Array(cred.response.clientDataJSON);
+          const authDataBytes = new Uint8Array(cred.response.authenticatorData);
+          const sigBytes = new Uint8Array(cred.response.signature);
+          const clientData = JSON.parse(new TextDecoder().decode(clientDataBytes));
+          const authDataParsed = parseAuthData(authDataBytes);
+
+          const checks = [];
+          if (expectedErrors) {
+            checks.push({
+              status: overrides.allowSuccessWarn ? 'warn' : 'fail',
+              label: `预期拒绝 (${expectedErrors.join('/')})，但实际成功`,
+            });
+          }
+          checks.push(clientData.type === 'webauthn.get'
+            ? { status: 'pass', label: 'type: webauthn.get' }
+            : { status: 'fail', label: `type 异常: ${clientData.type}` });
+          checks.push(clientData.challenge === challengeB64
+            ? { status: 'pass', label: 'challenge 匹配' }
+            : { status: 'fail', label: 'challenge 不匹配' });
+          checks.push(clientData.origin === location.origin
+            ? { status: 'pass', label: 'origin 匹配' }
+            : { status: 'fail', label: `origin 不匹配: ${clientData.origin}` });
+
+          const expectedRpHash = await sha256(new TextEncoder().encode(effectiveRpId));
+          checks.push(bytesEqual(authDataParsed.rpIdHash, expectedRpHash)
+            ? { status: 'pass', label: 'rpIdHash 匹配' }
+            : { status: 'fail', label: 'rpIdHash 不匹配' });
+          checks.push(authDataParsed.flags.UP
+            ? { status: 'pass', label: 'flag UP=1' }
+            : { status: 'fail', label: 'flag UP=0' });
+          checks.push({
+            status: authDataParsed.flags.UV ? 'pass' : 'info',
+            label: `flag UV=${authDataParsed.flags.UV ? 1 : 0}`,
+          });
+
+          const storedList = loadCreds();
+          const stored = storedList.find(c => c.id === cred.id);
+          if (stored) {
+            try {
+              const sigResult = await verifySignature(stored, authDataBytes, clientDataBytes, sigBytes);
+              checks.push(sigResult);
+            } catch (sigErr) {
+              checks.push({ status: 'fail', label: `签名校验异常: ${sigErr.message}` });
+            }
+
+            const prevCount = Number(stored.signCount ?? 0);
+            const nextCount = authDataParsed.signCount;
+            if (prevCount > 0 || nextCount > 0) {
+              if (nextCount > prevCount) {
+                checks.push({ status: 'pass', label: `signCount 递增 (${prevCount} → ${nextCount})` });
+              } else {
+                checks.push({ status: 'warn', label: `signCount 未递增 (${prevCount} → ${nextCount})` });
+              }
+            } else {
+              checks.push({ status: 'info', label: 'signCount: 0' });
+            }
+            stored.signCount = nextCount;
+            saveCreds(storedList);
+            renderCreds();
+          } else {
+            checks.push({ status: 'warn', label: '未在 localStorage 找到对应公钥，跳过验签' });
+          }
+
+          const decoded = {
+            clientDataJSON: clientData,
+            authenticatorData: {
+              byteLength: authDataParsed.byteLength,
+              rpIdHashHex: authDataParsed.rpIdHashHex,
+              flags: authDataParsed.flags,
+              signCount: authDataParsed.signCount,
+            },
+            userHandle: cred.response.userHandle ? b64url.encode(cred.response.userHandle) : null,
+            signatureByteLength: sigBytes.length,
+            matchedLocalUser: stored ? stored.userName : null,
+            authenticatorAttachment: cred.authenticatorAttachment ?? null,
+          };
+
+          const hasFail = checks.some(c => c.status === 'fail');
+          const hasWarn = checks.some(c => c.status === 'warn');
+          const finalStatus = hasFail ? 'fail' : (hasWarn ? 'warn' : 'pass');
+          appendLog({
+            title: `${caseTitle} (${stored ? stored.userName : cred.id.slice(0, 12)})`,
+            ok: finalStatus === 'pass',
+            warn: finalStatus === 'warn',
+            errorName: finalStatus === 'warn' ? 'WARN' : (finalStatus === 'fail' ? 'FAIL' : undefined),
+            summary: `耗时 ${elapsedMs}ms · mediation=${mediation} · rpId=${effectiveRpId} · signCount=${authDataParsed.signCount}`,
+            checks,
+            decoded,
+            responseJson,
+            requestText,
+            requestRaw,
+          });
+          if (caseId && !overrides.skipCaseStatus) {
+            setCaseState(
+              caseId,
+              finalStatus,
+              stored ? `验签完成 (${stored.userName}) · ${elapsedMs}ms` : `已返回响应 · ${elapsedMs}ms`
+            );
+          }
+          return { ok: finalStatus === 'pass', status: finalStatus, cred, stored, elapsedMs };
+        } catch (err) {
+          const errName = err?.name || 'Error';
+          const matchedExpected = expectedErrors && expectedErrors.includes(errName);
+          const summary = `${errName}: ${err?.message || String(err)}`;
+          const checks = [];
+          if (expectedErrors) {
+            checks.push(matchedExpected
+              ? { status: 'pass', label: `符合预期异常: ${errName}` }
+              : { status: 'fail', label: `预期 ${expectedErrors.join('/')}，实际 ${errName}` });
+          }
+
+          appendLog({
+            title: caseTitle,
+            ok: Boolean(matchedExpected),
+            errorName: matchedExpected ? undefined : errName,
+            summary: matchedExpected ? `符合预期异常 · ${summary}` : summary,
+            checks,
+            requestText,
+            requestRaw,
+          });
+          if (caseId && !overrides.skipCaseStatus) {
+            setCaseState(
+              caseId,
+              matchedExpected ? 'pass' : 'fail',
+              matchedExpected ? `符合预期: ${errName}` : `异常: ${errName}`
+            );
+          }
+          return { ok: Boolean(matchedExpected), status: matchedExpected ? 'pass' : 'fail', errorName: errName, message: err?.message || String(err) };
+        } finally {
+          if (abortTimer) clearTimeout(abortTimer);
+          if (trackFormBusy) {
+            getController = null;
+            setBusy('get', false);
+          }
+        }
+      };
+
+      const runConcurrentGet = async () => {
+        const caseId = 'E11';
+        setCaseState(caseId, 'running', '并发发起 2 次 get…');
+        const p1 = runGet({
+          caseId,
+          caseTitle: 'E11 并发请求 #1',
+          allowCredentials: [],
+          skipFormLock: true,
+          skipCaseStatus: true,
+        });
+        const p2 = runGet({
+          caseId,
+          caseTitle: 'E11 并发请求 #2',
+          allowCredentials: [],
+          skipFormLock: true,
+          skipCaseStatus: true,
+        });
+        const [r1, r2] = await Promise.all([p1, p2]);
+        const label = (r, idx) => `#${idx}:${r.status === 'pass' ? 'OK' : (r.errorName || r.status)}`;
+        appendLog({
+          title: 'E11 并发重入汇总',
+          ok: true,
+          summary: `两个 Promise 均已 settled（${label(r1, 1)}，${label(r2, 2)}），无挂起。`,
+          checks: [
+            { status: r1.status === 'pass' ? 'pass' : 'info', label: label(r1, 1) },
+            { status: r2.status === 'pass' ? 'pass' : 'info', label: label(r2, 2) },
+          ],
+        });
+        setCaseState(caseId, 'pass', `${label(r1, 1)} · ${label(r2, 2)}`);
+      };
+
+      const runIframeGet = async () => {
+        const caseId = 'E12';
+        setCaseState(caseId, 'running', '正在同源 iframe 中调用 get…');
+        const token = b64url.encode(randomBytes(8));
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('allow', 'publickey-credentials-get *');
+        iframe.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;border:0;';
+
+        const result = await new Promise(resolve => {
+          const timer = setTimeout(() => {
+            window.removeEventListener('message', onMsg);
+            resolve({ ok: false, errorName: 'IframeTimeout', message: '30s 内未收到 iframe 回传' });
+          }, 30000);
+
+          const onMsg = event => {
+            if (event.source !== iframe.contentWindow) return;
+            if (event.data?.type !== 'keeva-iframe-passkey-result' || event.data?.token !== token) return;
+            clearTimeout(timer);
+            window.removeEventListener('message', onMsg);
+            resolve(event.data);
+          };
+
+          window.addEventListener('message', onMsg);
+          iframe.src = `./iframe.html?token=${encodeURIComponent(token)}`;
+          document.body.appendChild(iframe);
+        });
+
+        iframe.remove();
+        const detail = result.ok
+          ? `iframe 返回凭证 id=${result.id} · attachment=${result.attachment ?? 'n/a'}`
+          : `${result.errorName}: ${result.message}`;
+        const summary = `使用同源子页面 iframe.html 发起 get；因扩展配置 all_frames: false 且 broker 仅受理 top frame，预期走浏览器原生。结果：${detail}`;
+
+        appendLog({
+          title: 'E12 同源 iframe 内调用 get',
+          ok: true,
+          warn: !result.ok,
+          errorName: result.ok ? undefined : result.errorName,
+          summary,
+          checks: [
+            { status: 'info', label: `top===self: ${String(result.topEqualSelf)}` },
+            { status: result.ok ? 'pass' : 'warn', label: result.ok ? '原生流程返回凭证' : `原生异常: ${result.errorName}` },
+          ],
+        });
+        setCaseState(caseId, result.ok ? 'pass' : 'warn', result.ok ? 'iframe 原生完成' : `iframe: ${result.errorName}`);
+      };
+
+      const TEST_CASES = [
+        // Core flows (7)
+        {
+          id: 'C1', cat: 'core', title: '标准注册',
+          expected: 'ES256 + residentKey: required + credProps: true；Keeva 预填网址应保留真实 origin（如 http://localhost:8787），编辑信息仅含标题与网址，且返回 Keeva 专属 AAGUID。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'C1', caseTitle: 'C1 标准注册',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              residentKey: 'required',
+              userVerification: 'preferred',
+              excludeCredentials: [],
+              extensions: { credProps: true },
+            });
+          },
+        },
+        {
+          id: 'C2', cat: 'core', title: '注册第二个合成账号',
+          expected: '新 user.name 与 user.id，与 C1 共存于同一 rpId，便于测试多账号候选选择。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'C2', caseTitle: 'C2 第二个合成账号注册',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              residentKey: 'required',
+              userVerification: 'preferred',
+              excludeCredentials: [],
+              extensions: { credProps: true },
+            });
+          },
+        },
+        {
+          id: 'C3', cat: 'core', title: '发现式登录',
+          expected: '空 allowCredentials，Keeva 弹出候选列表（多账号可选），验签 PASS。',
+          run: () => runGet({
+            caseId: 'C3', caseTitle: 'C3 发现式登录',
+            allowCredentials: [],
+            mediation: 'optional',
+          }),
+        },
+        {
+          id: 'C4', cat: 'core', title: '指定单条 allowCredentials',
+          expected: '仅匹配最新本地凭证，直接锁定该账号并完成签名校验 PASS。',
+          run: () => {
+            const target = latestCredForHost();
+            if (!target) {
+              setCaseState('C4', 'fail', '请先运行 C1 创建本地凭证');
+              return appendLog({ title: 'C4 指定单条 allowCredentials', ok: false, errorName: 'NoCredential', summary: '当前 rpId 下尚无本地凭证，请先执行 C1。' });
+            }
+            return runGet({
+              caseId: 'C4', caseTitle: 'C4 指定单条 allowCredentials 登录',
+              overrideAllowId: target.id,
+              mediation: 'optional',
+            });
+          },
+        },
+        {
+          id: 'C5', cat: 'core', title: '省略 rp.id 与 rpId',
+          expected: '扩展自动补全 location.hostname，注册后立即无 rpId 登录，rpIdHash 均匹配 localhost。',
+          run: async () => {
+            const u = makeSyntheticUser();
+            const reg = await runCreate({
+              caseId: 'C5', caseTitle: 'C5 省略 rp.id 注册',
+              omitRpId: true,
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: { credProps: true },
+              skipCaseStatus: true,
+            });
+            if (!reg.ok) {
+              setCaseState('C5', 'fail', `注册失败: ${reg.errorName || reg.status}`);
+              return;
+            }
+            const login = await runGet({
+              caseId: 'C5', caseTitle: 'C5 省略 rpId 登录',
+              omitRpId: true,
+              overrideAllowId: reg.record.id,
+              mediation: 'optional',
+              skipCaseStatus: true,
+            });
+            setCaseState('C5', login.ok ? 'pass' : 'fail', login.ok ? '注册+登录 rpIdHash 均匹配' : `登录失败: ${login.errorName || login.status}`);
+          },
+        },
+        {
+          id: 'C6', cat: 'core', title: '空 pubKeyCredParams: []',
+          expected: '覆盖 Rust service.rs 空数组分支，按默认 ES256 创建成功。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'C6', caseTitle: 'C6 空 pubKeyCredParams 注册',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: null,
+            });
+          },
+        },
+        {
+          id: 'C7', cat: 'core', title: 'Unicode 与符号用户名',
+          expected: '测试用户+passkey@example.com / 张伟 · Passkey 注册与登录验签正常。',
+          run: async () => {
+            const reg = await runCreate({
+              caseId: 'C7', caseTitle: 'C7 Unicode 用户名注册',
+              userName: '测试用户+passkey@example.com',
+              userDisplayName: '张伟 · Passkey',
+              userIdBytes: randomBytes(16),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: { credProps: true },
+              skipCaseStatus: true,
+            });
+            if (!reg.ok) {
+              setCaseState('C7', 'fail', `注册失败: ${reg.errorName || reg.status}`);
+              return;
+            }
+            const login = await runGet({
+              caseId: 'C7', caseTitle: 'C7 Unicode 用户名登录验签',
+              overrideAllowId: reg.record.id,
+              mediation: 'optional',
+              skipCaseStatus: true,
+            });
+            setCaseState('C7', login.ok ? 'pass' : 'fail', login.ok ? 'Unicode 往返与验签 PASS' : `登录失败: ${login.errorName || login.status}`);
+          },
+        },
+
+        // Native fallback (5)
+        {
+          id: 'F1', cat: 'fallback', title: 'cross-platform 注册',
+          expected: '桌面扩展与 Android Rust 解析均过滤 cross-platform，Keeva 不出现，直接让路原生安全密钥/跨设备。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'F1', caseTitle: 'F1 cross-platform 注册 (原生回退)',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: 'cross-platform',
+              excludeCredentials: [],
+              extensions: null,
+              forbidKeevaAaguid: true,
+            });
+          },
+        },
+        {
+          id: 'F2', cat: 'fallback', title: 'conditional 自动填充',
+          expected: '桌面端解锁且有匹配通行密钥时融合在 Keeva 下拉菜单顶部（D5）；锁库或无匹配时回退浏览器原生。',
+          run: () => {
+            $('conditionalInput').focus();
+            return runGet({
+              caseId: 'F2', caseTitle: 'F2 conditional 登录 (D5 / 原生回退)',
+              mediation: 'conditional',
+              allowCredentials: [],
+            });
+          },
+        },
+        {
+          id: 'F3', cat: 'fallback', title: 'create 带 prf 扩展',
+          expected: '非 credProps 扩展在桌面扩展与 Android Rust 层均返回 unsupported，Keeva 不出现并让路原生。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'F3', caseTitle: 'F3 create 带 prf 扩展 (原生回退)',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: { prf: { eval: { first: randomBytes(32) } } },
+              forbidKeevaAaguid: true,
+            });
+          },
+        },
+        {
+          id: 'F4', cat: 'fallback', title: 'get 带 prf 扩展',
+          expected: 'get 携带 prf 扩展时，桌面扩展与 Android Rust 层均让路浏览器原生。',
+          run: () => runGet({
+            caseId: 'F4', caseTitle: 'F4 get 带 prf 扩展 (原生回退)',
+            allowCredentials: [],
+            mediation: 'optional',
+            extensions: { prf: { eval: { first: randomBytes(32) } } },
+          }),
+        },
+        {
+          id: 'F5', cat: 'fallback', title: '无匹配 allowCredentials',
+          expected: '随机 32B 不存在的凭证 ID，Keeva 无匹配后回退浏览器原生。',
+          run: () => runGet({
+            caseId: 'F5', caseTitle: 'F5 无匹配 allowCredentials (原生回退)',
+            allowCredentials: [{ type: 'public-key', id: randomBytes(32) }],
+            mediation: 'optional',
+          }),
+        },
+
+        // Edge & Rejection (12)
+        {
+          id: 'E1', cat: 'edge', title: '重复注册拦截',
+          expected: 'excludeCredentials 包含已有凭证，预期抛出 InvalidStateError 且不回退原生。',
+          run: () => {
+            const existing = latestCredForHost();
+            if (!existing) {
+              setCaseState('E1', 'fail', '请先运行 C1 创建本地凭证');
+              return appendLog({ title: 'E1 重复注册拦截', ok: false, errorName: 'NoCredential', summary: '当前 rpId 下尚无本地凭证，请先执行 C1。' });
+            }
+            return runCreate({
+              caseId: 'E1', caseTitle: 'E1 重复注册拦截',
+              userName: existing.userName,
+              userDisplayName: existing.userDisplayName,
+              userIdText: existing.userHandle,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [{
+                type: 'public-key',
+                id: b64url.decode(existing.id),
+                ...(Array.isArray(existing.transports) && existing.transports.length ? { transports: existing.transports } : {}),
+              }],
+              extensions: null,
+              expectedErrors: ['InvalidStateError'],
+            });
+          },
+        },
+        {
+          id: 'E2', cat: 'edge', title: '仅 RS256 (-257) 不含 ES256',
+          expected: 'Keeva 不支持 RS256，按策略返回拒绝异常或回退原生。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'E2', caseTitle: 'E2 仅 RS256 (-257) 注册',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -257 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: null,
+              expectedErrors: ['NotSupportedError', 'NotAllowedError', 'InvalidStateError'],
+              allowSuccessWarn: true,
+            });
+          },
+        },
+        {
+          id: 'E3', cat: 'edge', title: '错误 rp.id 注册',
+          expected: 'rp.id = "example.com"，预期抛出 SecurityError 且不回退原生。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'E3', caseTitle: 'E3 错误 rp.id 注册 (example.com)',
+              rpId: 'example.com',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: null,
+              expectedErrors: ['SecurityError'],
+            });
+          },
+        },
+        {
+          id: 'E4', cat: 'edge', title: '错误 rpId 登录',
+          expected: 'rpId = "example.com"，预期抛出 SecurityError 且不回退原生。',
+          run: () => runGet({
+            caseId: 'E4', caseTitle: 'E4 错误 rpId 登录 (example.com)',
+            rpId: 'example.com',
+            allowCredentials: [],
+            mediation: 'optional',
+            expectedErrors: ['SecurityError'],
+          }),
+        },
+        {
+          id: 'E5', cat: 'edge', title: '过短 challenge (8B < 16B)',
+          expected: '触发 Rust MIN_CHALLENGE_BYTES 校验，预期被拒绝。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'E5', caseTitle: 'E5 过短 challenge 注册 (8B)',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: u.id,
+              challengeBytes: randomBytes(8),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: null,
+              expectedErrors: ['NotAllowedError', 'InvalidStateError', 'TypeError'],
+            });
+          },
+        },
+        {
+          id: 'E6', cat: 'edge', title: '超长 user.id (65B > 64B)',
+          expected: '超出 WebAuthn/Rust 64B 上限，预期抛出 TypeError 或 NotAllowedError。',
+          run: () => {
+            const u = makeSyntheticUser();
+            return runCreate({
+              caseId: 'E6', caseTitle: 'E6 超长 user.id 注册 (65B)',
+              userName: u.name, userDisplayName: u.displayName, userIdBytes: randomBytes(65),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              authenticatorAttachment: '',
+              excludeCredentials: [],
+              extensions: null,
+              expectedErrors: ['TypeError', 'NotAllowedError'],
+            });
+          },
+        },
+        {
+          id: 'E7', cat: 'edge', title: '预中止请求 (pre-abort)',
+          expected: 'signal 调用前已 abort()，立即抛出 AbortError，无弹窗且不回退原生。',
+          run: () => runGet({
+            caseId: 'E7', caseTitle: 'E7 预中止请求 (pre-abort)',
+            preAbort: true,
+            allowCredentials: [],
+            mediation: 'optional',
+            expectedErrors: ['AbortError'],
+          }),
+        },
+        {
+          id: 'E8', cat: 'edge', title: '请求中自动中止 (1.5s)',
+          expected: '1.5s 后触发 abort() 关闭弹窗并抛出 AbortError，不阻塞后续请求。',
+          run: () => runGet({
+            caseId: 'E8', caseTitle: 'E8 请求中自动中止 (1.5s)',
+            abortAfterMs: 1500,
+            allowCredentials: [],
+            mediation: 'optional',
+            expectedErrors: ['AbortError'],
+          }),
+        },
+        {
+          id: 'E9', cat: 'edge', title: '混合 allowCredentials',
+          expected: '1 条随机无效 ID + 1 条最新有效 ID，预期跳过无效 ID 并完成登录验签。',
+          run: () => {
+            const target = latestCredForHost();
+            if (!target) {
+              setCaseState('E9', 'fail', '请先运行 C1 创建本地凭证');
+              return appendLog({ title: 'E9 混合 allowCredentials', ok: false, errorName: 'NoCredential', summary: '当前 rpId 下尚无本地凭证，请先执行 C1。' });
+            }
+            return runGet({
+              caseId: 'E9', caseTitle: 'E9 混合 allowCredentials 登录',
+              allowCredentials: [
+                { type: 'public-key', id: randomBytes(32) },
+                {
+                  type: 'public-key',
+                  id: b64url.decode(target.id),
+                  ...(Array.isArray(target.transports) && target.transports.length ? { transports: target.transports } : {}),
+                },
+              ],
+              mediation: 'optional',
+            });
+          },
+        },
+        {
+          id: 'E10', cat: 'edge', title: '超短超时 (1500ms)',
+          expected: '1.5s 内未操作时自动取消请求并抛出 NotAllowedError（不回退原生）。',
+          run: () => runGet({
+            caseId: 'E10', caseTitle: 'E10 超短超时 get (1500ms)',
+            timeout: 1500,
+            allowCredentials: [],
+            mediation: 'optional',
+            expectedErrors: ['NotAllowedError', 'TimeoutError', 'AbortError'],
+            allowSuccessWarn: true,
+          }),
+        },
+        {
+          id: 'E11', cat: 'edge', title: '并发重入 (双 get)',
+          expected: '同时发起两次 get，首个由 Keeva 处理，第二个回退原生或报错，状态机不卡死。',
+          run: runConcurrentGet,
+        },
+        {
+          id: 'E12', cat: 'edge', title: '同源 iframe 内调用 get',
+          expected: '因 all_frames: false 与 top frame 校验，不被 Keeva 拦截，走浏览器原生。',
+          run: runIframeGet,
+        },
+      ];
+
+      const catLabel = cat => ({ core: '核心', fallback: '回退', edge: '边界' }[cat] || cat);
+
+      const renderCases = () => {
+        const grid = $('caseGrid');
+        const filtered = activeCategory === 'all'
+          ? TEST_CASES
+          : TEST_CASES.filter(c => c.cat === activeCategory);
+
+        let done = 0;
+        let pass = 0;
+        let fail = 0;
+        let warn = 0;
+        for (const c of TEST_CASES) {
+          const st = caseStates.get(c.id);
+          if (!st || st.status === 'idle' || st.status === 'running') continue;
+          done += 1;
+          if (st.status === 'pass') pass += 1;
+          else if (st.status === 'fail') fail += 1;
+          else if (st.status === 'warn') warn += 1;
+        }
+        $('suiteStats').textContent = `已运行 ${done}/${TEST_CASES.length} · PASS ${pass} · FAIL ${fail} · WARN ${warn}`;
+
+        grid.innerHTML = filtered.map(c => {
+          const st = caseStates.get(c.id) || { status: 'idle', note: '' };
+          const badgeText = {
+            idle: '未运行',
+            running: '运行中',
+            pass: 'PASS',
+            fail: 'FAIL',
+            warn: 'WARN',
+          }[st.status] || st.status;
+          const cardCls = st.status === 'idle' ? '' : `status-${st.status}`;
+          return `
+            <div class="case-card ${cardCls}">
+              <div>
+                <div class="case-top">
+                  <div class="case-heading"><span class="case-id">${escapeHtml(c.id)}</span>${escapeHtml(c.title)}</div>
+                  <span class="badge ${escapeHtml(st.status)}">${escapeHtml(badgeText)}</span>
+                </div>
+                <p class="case-expected">${escapeHtml(c.expected)}</p>
+              </div>
+              ${st.note ? `<p class="case-note">${escapeHtml(st.note)}</p>` : ''}
+              <div class="case-foot">
+                <span class="cat-tag">${escapeHtml(catLabel(c.cat))}</span>
+                <button type="button" class="sm ${st.status === 'running' ? '' : 'primary'}" data-run-case="${escapeHtml(c.id)}" ${st.status === 'running' ? 'disabled' : ''}>运行</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      };
+
+      const init = () => {
+        const host = location.hostname || 'localhost';
+        $('regRpId').value = host;
+        $('getRpId').value = host;
+        $('regUserId').value = b64url.encode(randomBytes(16));
+
+        $('refreshDiagBtn').addEventListener('click', () => void renderDiagnostics());
+        $('randUserBtn').addEventListener('click', randomizeUser);
+        $('regenUserIdBtn').addEventListener('click', () => {
+          $('regUserId').value = b64url.encode(randomBytes(16));
+        });
+        $('createBtn').addEventListener('click', () => void runCreate());
+        $('abortCreateBtn').addEventListener('click', () => createController?.abort());
+        $('getBtn').addEventListener('click', () => void runGet());
+        $('abortGetBtn').addEventListener('click', () => getController?.abort());
+
+        $('getAllowMode').addEventListener('change', e => {
+          $('getSelectedCredWrap').style.display = e.target.value === 'selected' ? 'flex' : 'none';
+        });
+
+        $('clearCredsBtn').addEventListener('click', () => {
+          localStorage.removeItem(STORE_KEY);
+          renderCreds();
+        });
+
+        $('clearLogsBtn').addEventListener('click', () => {
+          $('logsContainer').innerHTML = '<div class="empty">日志已清空。</div>';
+        });
+
+        $('resetCasesBtn').addEventListener('click', () => {
+          caseStates.clear();
+          renderCases();
+        });
+
+        $('caseTabs').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-cat]');
+          if (!btn) return;
+          activeCategory = btn.dataset.cat;
+          document.querySelectorAll('#caseTabs button[data-cat]').forEach(el => {
+            el.classList.toggle('active', el === btn);
+          });
+          renderCases();
+        });
+
+        $('caseGrid').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-run-case]');
+          if (!btn) return;
+          const testCase = TEST_CASES.find(c => c.id === btn.dataset.runCase);
+          if (testCase) void testCase.run();
+        });
+
+        $('credsContainer').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-cred-action]');
+          if (!btn) return;
+          const id = btn.dataset.id;
+          const action = btn.dataset.credAction;
+          if (action === 'copy') {
+            void copyText(id, btn);
+          } else if (action === 'delete') {
+            saveCreds(loadCreds().filter(c => c.id !== id));
+            renderCreds();
+          } else if (action === 'login') {
+            const cred = loadCreds().find(c => c.id === id);
+            if (cred) {
+              $('getRpId').value = cred.rpId;
+              $('getMediation').value = 'optional';
+              $('getAllowMode').value = 'selected';
+              $('getSelectedCredWrap').style.display = 'flex';
+              $('getSelectedCred').value = cred.id;
+              void runGet({ overrideAllowId: cred.id, caseTitle: `指定登录 (${cred.userName})` });
+            }
+          }
+        });
+
+        void renderDiagnostics();
+        renderCreds();
+        renderCases();
+      };
+
+      init();
+    })();
+  </script>
+</body>
+</html>

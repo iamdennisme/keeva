@@ -104,6 +104,7 @@ class BrowseEntryView {
   final String groupName;
   final bool favorite;
   final bool safeNote;
+  final bool hasPasskey;
   final DraftTemplateView? template;
   final bool recycled;
   final int? iconId;
@@ -123,6 +124,7 @@ class BrowseEntryView {
     required this.groupName,
     required this.favorite,
     required this.safeNote,
+    required this.hasPasskey,
     this.template,
     required this.recycled,
     this.iconId,
@@ -144,6 +146,7 @@ class BrowseEntryView {
       groupName.hashCode ^
       favorite.hashCode ^
       safeNote.hashCode ^
+      hasPasskey.hashCode ^
       template.hashCode ^
       recycled.hashCode ^
       iconId.hashCode ^
@@ -167,6 +170,7 @@ class BrowseEntryView {
           groupName == other.groupName &&
           favorite == other.favorite &&
           safeNote == other.safeNote &&
+          hasPasskey == other.hasPasskey &&
           template == other.template &&
           recycled == other.recycled &&
           iconId == other.iconId &&
@@ -192,6 +196,7 @@ class BrowsePageView {
   final int totalEntries;
   final int favoriteEntries;
   final int totpEntries;
+  final int passkeyEntries;
   final bool showSections;
   final RemoveMenuKindView removeMenu;
 
@@ -206,6 +211,7 @@ class BrowsePageView {
     required this.totalEntries,
     required this.favoriteEntries,
     required this.totpEntries,
+    required this.passkeyEntries,
     required this.showSections,
     required this.removeMenu,
   });
@@ -222,6 +228,7 @@ class BrowsePageView {
       totalEntries.hashCode ^
       favoriteEntries.hashCode ^
       totpEntries.hashCode ^
+      passkeyEntries.hashCode ^
       showSections.hashCode ^
       removeMenu.hashCode;
 
@@ -240,6 +247,7 @@ class BrowsePageView {
           totalEntries == other.totalEntries &&
           favoriteEntries == other.favoriteEntries &&
           totpEntries == other.totpEntries &&
+          passkeyEntries == other.passkeyEntries &&
           showSections == other.showSections &&
           removeMenu == other.removeMenu;
 }
@@ -308,7 +316,7 @@ class RevealedFieldView {
           deadlineMs == other.deadlineMs;
 }
 
-enum ScopeKindView { all, favorites, totp, group, tag, recycle }
+enum ScopeKindView { all, favorites, totp, passkey, group, tag, recycle }
 
 class WorkspaceStartView {
   final String session;
@@ -320,6 +328,7 @@ class WorkspaceStartView {
   final int totalEntries;
   final int favoriteEntries;
   final int totpEntries;
+  final int passkeyEntries;
 
   const WorkspaceStartView({
     required this.session,
@@ -331,6 +340,7 @@ class WorkspaceStartView {
     required this.totalEntries,
     required this.favoriteEntries,
     required this.totpEntries,
+    required this.passkeyEntries,
   });
 
   @override
@@ -343,7 +353,8 @@ class WorkspaceStartView {
       writeRestriction.hashCode ^
       totalEntries.hashCode ^
       favoriteEntries.hashCode ^
-      totpEntries.hashCode;
+      totpEntries.hashCode ^
+      passkeyEntries.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -358,7 +369,8 @@ class WorkspaceStartView {
           writeRestriction == other.writeRestriction &&
           totalEntries == other.totalEntries &&
           favoriteEntries == other.favoriteEntries &&
-          totpEntries == other.totpEntries;
+          totpEntries == other.totpEntries &&
+          passkeyEntries == other.passkeyEntries;
 }
 
 enum WriteRestrictionView {

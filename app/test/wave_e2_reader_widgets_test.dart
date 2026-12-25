@@ -309,6 +309,7 @@ Future<void> _testWorkspaceReaderEntrySwitchClearsReveal(WidgetTester t) async {
     glyph: EntryGlyphKindView.key,
     toneSlot: 0,
     removeMenu: RemoveMenuKindView.moveToRecycle,
+    hasPasskey: false,
   );
 
   await t.pumpWidget(

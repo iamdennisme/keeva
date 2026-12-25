@@ -155,6 +155,7 @@ class _TotpShotFixture extends CredentialsFixture {
         totalEntries: 12,
         favoriteEntries: 2,
         totpEntries: emptyMode ? 0 : rows.length,
+        passkeyEntries: 0,
       );
 
   @override

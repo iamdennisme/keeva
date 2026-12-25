@@ -50,6 +50,7 @@ struct IndexedEntry {
     group_idx: usize,
     in_trash: bool,
     has_valid_totp: bool,
+    has_passkey: bool,
     tags: Box<[String]>,
     template: Option<Template>,
     icon_id: Option<u32>,
@@ -83,6 +84,7 @@ impl IndexedEntry {
             group_name: group.row_group_name.clone(),
             favorite: !favorites.is_empty() && favorites.contains(self.raw_id()),
             safe_note: self.template == Some(Template::SecureNote),
+            has_passkey: self.has_passkey,
             template: self.template,
             recycled: self.in_trash,
             icon_id: self.icon_id,
@@ -112,10 +114,12 @@ pub(in crate::session) struct BrowseIndex {
     tag_entries: HashMap<String, Vec<usize>>,
     total_entries: u32,
     totp_entries: u32,
+    passkey_entries: u32,
     entries: Vec<IndexedEntry>,
     entry_by_raw_id: HashMap<String, usize>,
     active_entry_indices: Vec<usize>,
     totp_entry_indices: Vec<usize>,
+    passkey_entry_indices: Vec<usize>,
     active_by_raw_id: HashMap<String, usize>,
 }
 
@@ -153,6 +157,7 @@ fn build_indexed_entry(
         && e.fields
             .get(crate::session::totp::FIELD)
             .is_some_and(|v| crate::totp::accepts_configuration(v.get()));
+    let has_passkey = !in_trash && crate::passkey::read_summary(e).is_some();
     let raw_id = e.id().uuid().to_string();
     let row_id = format!("{workspace}/{raw_id}");
     let title = plain(e.fields.get(fields::TITLE));
@@ -202,6 +207,7 @@ fn build_indexed_entry(
         group_idx,
         in_trash,
         has_valid_totp,
+        has_passkey,
         tags,
         template,
         icon_id,
@@ -310,6 +316,7 @@ impl BrowseIndex {
         let mut entry_by_raw_id = HashMap::with_capacity(staged.len());
         let mut active_entry_indices = Vec::new();
         let mut totp_entry_indices = Vec::new();
+        let mut passkey_entry_indices = Vec::new();
         let mut active_by_raw_id = HashMap::new();
         let mut active_tags = BTreeSet::new();
         let mut tag_entries: HashMap<String, Vec<usize>> = HashMap::new();
@@ -322,6 +329,9 @@ impl BrowseIndex {
                 active_entry_indices.push(idx);
                 if entry.has_valid_totp {
                     totp_entry_indices.push(idx);
+                }
+                if entry.has_passkey {
+                    passkey_entry_indices.push(idx);
                 }
                 active_by_raw_id.insert(raw_id, idx);
                 for tag in &entry.tags {
@@ -337,6 +347,7 @@ impl BrowseIndex {
 
         let total_entries = active_entry_indices.len() as u32;
         let totp_entries = totp_entry_indices.len() as u32;
+        let passkey_entries = passkey_entry_indices.len() as u32;
         let tags = active_tags.into_iter().collect();
 
         Self {
@@ -352,10 +363,12 @@ impl BrowseIndex {
             tag_entries,
             total_entries,
             totp_entries,
+            passkey_entries,
             entries,
             entry_by_raw_id,
             active_entry_indices,
             totp_entry_indices,
+            passkey_entry_indices,
             active_by_raw_id,
         }
     }
@@ -396,6 +409,7 @@ impl BrowseIndex {
             let old_group_idx = old.group_idx;
             let old_in_trash = old.in_trash;
             let old_has_totp = old.has_valid_totp;
+            let old_has_passkey = old.has_passkey;
             let old_tags = old.tags.clone();
 
             sorted_remove(&mut self.groups[old_group_idx].entry_indices, existing_idx);
@@ -409,6 +423,9 @@ impl BrowseIndex {
                 sorted_remove(&mut self.active_entry_indices, existing_idx);
                 if old_has_totp {
                     sorted_remove(&mut self.totp_entry_indices, existing_idx);
+                }
+                if old_has_passkey {
+                    sorted_remove(&mut self.passkey_entry_indices, existing_idx);
                 }
                 self.active_by_raw_id.remove(&raw_id);
                 for tag in &old_tags {
@@ -445,6 +462,9 @@ impl BrowseIndex {
             if stored.has_valid_totp {
                 sorted_insert(&mut self.totp_entry_indices, &self.entries, idx);
             }
+            if stored.has_passkey {
+                sorted_insert(&mut self.passkey_entry_indices, &self.entries, idx);
+            }
             self.active_by_raw_id.insert(raw_id, idx);
             for tag in &stored.tags {
                 let is_new = !self.tag_entries.contains_key(tag);
@@ -457,6 +477,7 @@ impl BrowseIndex {
         }
         self.total_entries = self.active_entry_indices.len() as u32;
         self.totp_entries = self.totp_entry_indices.len() as u32;
+        self.passkey_entries = self.passkey_entry_indices.len() as u32;
         self.snapshot = new_snapshot;
         true
     }
@@ -604,6 +625,7 @@ impl BrowseIndex {
             total_entries: self.total_entries,
             favorite_entries: self.favorite_count(&prefs.favorites),
             totp_entries: self.totp_entries,
+            passkey_entries: self.passkey_entries,
             scope,
             write_restriction,
         })
@@ -686,6 +708,10 @@ impl BrowseIndex {
             }
             Scope::Totp => (
                 self.filter_indices(&self.totp_entry_indices, searching, &search),
+                true,
+            ),
+            Scope::Passkey => (
+                self.filter_indices(&self.passkey_entry_indices, searching, &search),
                 true,
             ),
             Scope::Tag(tag) => {
@@ -797,11 +823,13 @@ impl BrowseIndex {
             total_entries: self.total_entries,
             favorite_entries: self.favorite_count(&prefs.favorites),
             totp_entries: self.totp_entries,
+            passkey_entries: self.passkey_entries,
             selected_matches,
             scope_name,
             parent_scope,
             in_recycle,
-            show_sections: !matches!(q.scope, Scope::Group(_) | Scope::Totp) && !in_recycle,
+            show_sections: !matches!(q.scope, Scope::Group(_) | Scope::Totp | Scope::Passkey)
+                && !in_recycle,
             remove_menu: RemoveMenuKind::from_state(in_recycle, self.recycle_enabled),
         })
     }
