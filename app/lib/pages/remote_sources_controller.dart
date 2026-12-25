@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import '../host/effect_host.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
-import '../src/rust/api/session_views.dart';
 import 'access_feedback.dart';
 import 'remote_sources_outcome.dart';
 
@@ -214,12 +213,12 @@ class RemoteSourcesController extends ChangeNotifier {
   }
 
   RemoteBrowseRefresh? _applyBrowserNavigation(
-    RemoteSubmitKindView submitKind,
     String connectionId,
     String browseFolder,
     bool browseChanged,
-    bool connectionsChanged,
-  ) {
+    bool connectionsChanged, {
+    required bool reauthFromBrowser,
+  }) {
     _reauthorizing = false;
     _reauthorizingBrowser = false;
     _reauthorizeId = null;
@@ -231,11 +230,6 @@ class RemoteSourcesController extends ChangeNotifier {
     target ??= _connection;
     if (target != null) _connection = target;
     _page = RemotePage.browser;
-    final reauthFromBrowser =
-        (submitKind is RemoteSubmitKindView_ReauthorizeWebDav &&
-            submitKind.fromBrowser) ||
-        (submitKind is RemoteSubmitKindView_ReauthorizeDropbox &&
-            submitKind.fromBrowser);
     if (reauthFromBrowser && !browseChanged && target != null) {
       return (connection: target, folderPath: browseFolder);
     }
@@ -244,10 +238,9 @@ class RemoteSourcesController extends ChangeNotifier {
 
   ({RemoteActionOutcome outcome, RemoteBrowseRefresh? refreshBrowse})
   _applySubmitOutcome(
-    RemoteSubmitKindView submitKind,
-    List<EventView> events,
-    RemoteSubmitOutcomeView resolved,
-  ) {
+    RemoteSubmitOutcomeView resolved, {
+    required bool reauthFromBrowser,
+  }) {
     if (resolved.connectionsChanged) {
       _connections = _readConnections();
       if (_connection case final current?) {
@@ -265,7 +258,7 @@ class RemoteSourcesController extends ChangeNotifier {
         refreshBrowse: null,
       );
     }
-    final browseChanged = events.any((e) => e is EventView_RemoteBrowseChanged);
+    final browseChanged = resolved.remoteBrowseChanged;
     if (browseChanged) _browse = _readBrowse();
     RemoteBrowseRefresh? refreshBrowse;
     var closed = false;
@@ -279,11 +272,11 @@ class RemoteSourcesController extends ChangeNotifier {
         :final browseFolder,
       ):
         refreshBrowse = _applyBrowserNavigation(
-          submitKind,
           connectionId,
           browseFolder,
           browseChanged,
           resolved.connectionsChanged,
+          reauthFromBrowser: reauthFromBrowser,
         );
       case RemoteSubmitNavigationView_Close():
         closed = true;
@@ -307,18 +300,16 @@ class RemoteSourcesController extends ChangeNotifier {
 
   Future<RemoteActionOutcome> _executeSubmit({
     required RemoteBusyKind busyKind,
-    required RemoteSubmitKindView submitKind,
-    required Future<List<EventView>> Function() command,
+    required Future<RemoteSubmitOutcomeView> Function() command,
     String? connectionId,
+    bool reauthFromBrowser = false,
+    AccessIntentKind? recoveryAction,
     bool preserveErrorWhileBusy = false,
   }) async {
     if (busy) return const RemoteActionOutcome();
     _busyKind = busyKind;
     _busyConnectionId = connectionId;
-    _busyRecoveryAction = switch (submitKind) {
-      RemoteSubmitKindView_RecoverAccess(:final action) => action,
-      _ => null,
-    };
+    _busyRecoveryAction = recoveryAction;
     if (!preserveErrorWhileBusy) {
       _error = null;
       _dropboxDisabled = false;
@@ -327,10 +318,12 @@ class RemoteSourcesController extends ChangeNotifier {
     ({RemoteActionOutcome outcome, RemoteBrowseRefresh? refreshBrowse})?
     pending;
     try {
-      final events = await command();
+      final resolved = await command();
       if (_disposed) return const RemoteActionOutcome();
-      final resolved = resolveRemoteSubmit(kind: submitKind, events: events);
-      pending = _applySubmitOutcome(submitKind, events, resolved);
+      pending = _applySubmitOutcome(
+        resolved,
+        reauthFromBrowser: reauthFromBrowser,
+      );
       if (pending.refreshBrowse == null) return pending.outcome;
     } on RemoteSubmitErrorView catch (error) {
       if (_disposed) return const RemoteActionOutcome();
@@ -381,13 +374,8 @@ class RemoteSourcesController extends ChangeNotifier {
     final outcome = await _executeSubmit(
       busyKind: RemoteBusyKind.browse,
       connectionId: connection.id,
-      submitKind: RemoteSubmitKindView.browseFolder(
-        connectionId: connection.id,
-        folderPath: path,
-      ),
-      command: () => _host.run(
-        browseRemoteFolder(connectionId: connection.id, folderPath: path),
-      ),
+      command: () =>
+          browseRemoteFolder(connectionId: connection.id, folderPath: path),
     );
     if (_error != null) {
       _failedBrowsePath = path;
@@ -403,7 +391,6 @@ class RemoteSourcesController extends ChangeNotifier {
     return _executeSubmit(
       busyKind: RemoteBusyKind.openVault,
       connectionId: conn.id,
-      submitKind: const RemoteSubmitKindView.openVault(),
       command: () => _host.openRemoteVaultAt(
         connectionId: conn.id,
         path: entry.path,
@@ -419,47 +406,43 @@ class RemoteSourcesController extends ChangeNotifier {
     required String password,
   }) {
     final id = _reauthorizeId;
-    final submitKind = _reauthorizing
-        ? RemoteSubmitKindView.reauthorizeWebDav(
-            connectionId: id!,
-            fromBrowser: _reauthorizingBrowser,
-            browseFolder: browseForCurrentConnection?.folderPath ?? '/',
-            modalReauthorize: reauthorizeConnectionId != null,
-          )
-        : const RemoteSubmitKindView.addWebDav();
+    final reauthorizing = _reauthorizing;
+    final fromBrowser = _reauthorizingBrowser;
+    final browseFolder = browseForCurrentConnection?.folderPath ?? '/';
+    final modalReauthorize = reauthorizeConnectionId != null;
     return _executeSubmit(
-      busyKind: _reauthorizing
+      busyKind: reauthorizing
           ? RemoteBusyKind.reauthorizeWebdav
           : RemoteBusyKind.submitWebdav,
       connectionId: id,
-      submitKind: submitKind,
-      command: () => _host.run(
-        _reauthorizing
-            ? updateWebdavCredentials(
-                connectionId: id!,
-                username: username,
-                password: password,
-              )
-            : addWebdavConnection(
-                displayName: displayName,
-                baseUrl: baseUrl,
-                username: username,
-                password: password,
-              ),
-      ),
+      reauthFromBrowser: reauthorizing && fromBrowser,
+      command: () => reauthorizing
+          ? updateWebdavCredentials(
+              connectionId: id!,
+              username: username,
+              password: password,
+              fromBrowser: fromBrowser,
+              browseFolder: browseFolder,
+              modalReauthorize: modalReauthorize,
+            )
+          : addWebdavConnection(
+              displayName: displayName,
+              baseUrl: baseUrl,
+              username: username,
+              password: password,
+            ),
     );
   }
 
   Future<RemoteActionOutcome> connectDropbox() => _executeSubmit(
     busyKind: RemoteBusyKind.connectDropbox,
-    submitKind: const RemoteSubmitKindView.connectDropbox(),
-    command: () => _host.run(beginDropboxConnect()),
+    command: beginDropboxConnect,
   );
 
   Future<RemoteActionOutcome> recoverAccess(AccessAction action) =>
       _executeSubmit(
         busyKind: RemoteBusyKind.recover,
-        submitKind: RemoteSubmitKindView.recoverAccess(action: action.kind),
+        recoveryAction: action.kind,
         preserveErrorWhileBusy: isNetworkRecovery,
         command: () => _host.submitAccessIntent(
           AccessIntent(kind: action.kind, id: action.id),
@@ -476,13 +459,12 @@ class RemoteSourcesController extends ChangeNotifier {
     final outcome = await _executeSubmit(
       busyKind: RemoteBusyKind.reauthorizeDropbox,
       connectionId: connection.id,
-      submitKind: RemoteSubmitKindView.reauthorizeDropbox(
+      reauthFromBrowser: browseAfter,
+      command: () => reauthorizeDropboxConnection(
         connectionId: connection.id,
         fromBrowser: browseAfter,
         browseFolder: folderPath,
       ),
-      command: () =>
-          _host.run(reauthorizeDropboxConnection(connectionId: connection.id)),
     );
     return outcome.toastMessage;
   }
@@ -492,21 +474,22 @@ class RemoteSourcesController extends ChangeNotifier {
   ) async {
     if (busy) return (deleted: false, error: null);
     try {
-      final events = await _host.run(deleteConnection(connectionId: id));
+      final outcome = await deleteConnection(connectionId: id);
       if (_disposed) return (deleted: false, error: null);
-      final changed = events.any((e) => e is EventView_ConnectionsChanged);
-      if (changed) {
-        _connections = _readConnections();
-        if (_connection?.id == id) _connection = null;
-        _notify();
+      switch (outcome) {
+        case DeleteConnectionOutcomeView_Deleted():
+          _connections = _readConnections();
+          if (_connection?.id == id) _connection = null;
+          _notify();
+          return (deleted: true, error: null);
+        case DeleteConnectionOutcomeView_Failed(:final error):
+          _connections = _readConnections();
+          if (_connection case final current?) {
+            _connection = _findConnection(current.id);
+          }
+          _notify();
+          return (deleted: false, error: error);
       }
-      final failed = events
-          .whereType<EventView_ConnectionFailed>()
-          .firstOrNull
-          ?.error;
-      if (failed != null) return (deleted: false, error: failed);
-      if (changed) return (deleted: true, error: null);
-      return (deleted: false, error: RemoteErrorView.storage);
     } on RemoteErrorView catch (error) {
       if (_disposed) return (deleted: false, error: null);
       return (deleted: false, error: error);

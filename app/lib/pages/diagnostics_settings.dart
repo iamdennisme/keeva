@@ -163,7 +163,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     });
     _syncBusy();
     try {
-      await widget.host.run(await exportDiagnosticLogs());
+      await exportDiagnosticLogs();
       if (!mounted) return;
       final statusGen = ++_diagGeneration;
       final status = await diagnosticStatus();

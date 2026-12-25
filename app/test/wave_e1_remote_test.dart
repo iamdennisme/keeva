@@ -9,8 +9,6 @@ import 'package:keeva/pages/remote_sources_controller.dart';
 import 'package:keeva/pages/remote_webdav_form_view.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -22,8 +20,19 @@ import 'support/remote_harness.dart';
 
 class _WaveE1RemoteApi extends RemoteFixture {
   AccessRecoveryView? accessRecovery;
-  FutureOr<CommandResultView> Function()? beginDropboxConnectReply;
-  List<RemoteSubmitKindView> get resolvedKinds => resolvedSubmitKinds;
+  FutureOr<RemoteSubmitOutcomeView> Function()? beginDropboxConnectReply;
+  final List<String> submittedOps = [];
+  final List<
+    ({
+      String connectionId,
+      bool fromBrowser,
+      String browseFolder,
+      bool modalReauthorize,
+    })
+  >
+  reauthWebdavArgs = [];
+  final List<({String connectionId, bool fromBrowser, String browseFolder})>
+  reauthDropboxArgs = [];
   int beginDropboxConnectCalls = 0;
   final List<UnavailableReasonView> unavailableErrorCalls = [];
 
@@ -32,8 +41,109 @@ class _WaveE1RemoteApi extends RemoteFixture {
     super.resetRemote();
     accessRecovery = null;
     beginDropboxConnectReply = null;
+    submittedOps.clear();
+    reauthWebdavArgs.clear();
+    reauthDropboxArgs.clear();
     beginDropboxConnectCalls = 0;
     unavailableErrorCalls.clear();
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteAddWebdavConnection({
+    required String displayName,
+    required String baseUrl,
+    required String username,
+    required String password,
+  }) {
+    submittedOps.add('addWebDav');
+    return super.crateApiRemoteAddWebdavConnection(
+      displayName: displayName,
+      baseUrl: baseUrl,
+      username: username,
+      password: password,
+    );
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
+    required String connectionId,
+    required String folderPath,
+  }) {
+    submittedOps.add('browseFolder');
+    return super.crateApiRemoteBrowseRemoteFolder(
+      connectionId: connectionId,
+      folderPath: folderPath,
+    );
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteUpdateWebdavCredentials({
+    required String connectionId,
+    required String username,
+    required String password,
+    required bool fromBrowser,
+    required String browseFolder,
+    required bool modalReauthorize,
+  }) {
+    submittedOps.add('reauthorizeWebDav');
+    reauthWebdavArgs.add((
+      connectionId: connectionId,
+      fromBrowser: fromBrowser,
+      browseFolder: browseFolder,
+      modalReauthorize: modalReauthorize,
+    ));
+    return super.crateApiRemoteUpdateWebdavCredentials(
+      connectionId: connectionId,
+      username: username,
+      password: password,
+      fromBrowser: fromBrowser,
+      browseFolder: browseFolder,
+      modalReauthorize: modalReauthorize,
+    );
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeDropboxConnection({
+    required String connectionId,
+    required bool fromBrowser,
+    required String browseFolder,
+  }) {
+    submittedOps.add('reauthorizeDropbox');
+    reauthDropboxArgs.add((
+      connectionId: connectionId,
+      fromBrowser: fromBrowser,
+      browseFolder: browseFolder,
+    ));
+    return super.crateApiRemoteReauthorizeDropboxConnection(
+      connectionId: connectionId,
+      fromBrowser: fromBrowser,
+      browseFolder: browseFolder,
+    );
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteOpenRemoteVault({
+    required String connectionId,
+    required String path,
+    String? fileId,
+    BigInt? nowMs,
+  }) {
+    submittedOps.add('openVault');
+    return super.crateApiRemoteOpenRemoteVault(
+      connectionId: connectionId,
+      path: path,
+      fileId: fileId,
+      nowMs: nowMs,
+    );
+  }
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiAccessSubmitAccessAt({
+    required AccessIntent intent,
+    BigInt? nowMs,
+  }) {
+    submittedOps.add('recoverAccess');
+    return super.crateApiAccessSubmitAccessAt(intent: intent, nowMs: nowMs);
   }
 
   @override
@@ -52,7 +162,8 @@ class _WaveE1RemoteApi extends RemoteFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteBeginDropboxConnect() async {
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBeginDropboxConnect() async {
+    submittedOps.add('connectDropbox');
     beginDropboxConnectCalls++;
     if (beginDropboxConnectReply != null) {
       return await beginDropboxConnectReply!();
@@ -61,8 +172,7 @@ class _WaveE1RemoteApi extends RemoteFixture {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
     dropboxAuthRequests++;
-    return dropboxReply?.call() ??
-        remoteEvents([const EventView.dropboxAuthCancelled()]);
+    return dropboxReply?.call() ?? remoteOutcome(cancelled: true);
   }
 
   @override
@@ -449,72 +559,7 @@ void main() {
       final controller = RemoteSourcesController(host: host);
       addTearDown(controller.dispose);
 
-      // 1. AddWebDav -> Browser with RemoteBrowseChanged updates browse without browseRemoteFolder.
-      api.resolveSubmitQueue.addAll([
-        remoteOutcome(
-          navigation: const RemoteSubmitNavigationView.browser(
-            connectionId: 'dav-added-synthetic',
-            browseFolder: '/',
-          ),
-          clearCredentials: true,
-          connectionsChanged: true,
-        ),
-        remoteOutcome(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: syntheticWebdav.id,
-            browseFolder: '/团队',
-          ),
-        ),
-        remoteOutcome(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: syntheticWebdav.id,
-            browseFolder: '/团队',
-          ),
-          clearCredentials: true,
-          connectionsChanged: true,
-        ),
-        remoteOutcome(
-          navigation: RemoteSubmitNavigationView.browser(
-            connectionId: syntheticWebdav.id,
-            browseFolder: '/团队',
-          ),
-        ),
-        remoteOutcome(
-          navigation: const RemoteSubmitNavigationView.browser(
-            connectionId: 'dropbox-synthetic',
-            browseFolder: '/',
-          ),
-          connectionsChanged: true,
-        ),
-        remoteOutcome(
-          navigation: const RemoteSubmitNavigationView.browser(
-            connectionId: 'dropbox-synthetic',
-            browseFolder: '/',
-          ),
-          connectionsChanged: true,
-        ),
-        remoteOutcome(
-          navigation: const RemoteSubmitNavigationView.browser(
-            connectionId: 'dropbox-synthetic',
-            browseFolder: '/',
-          ),
-        ),
-        remoteOutcome(
-          error: RemoteSubmitErrorView.accessIssue(
-            issue: AccessIssue(
-              kind: AccessIssueKind.unavailable,
-              id: syntheticRemoteVault.id,
-              serial: BigInt.one,
-            ),
-            unavailableReason: UnavailableReasonView.networkUnavailable,
-          ),
-          needsAccessRefresh: true,
-        ),
-        remoteOutcome(
-          navigation: const RemoteSubmitNavigationView.close(),
-          needsAccessRefresh: true,
-        ),
-      ]);
+      // 1. AddWebDav -> Browser with remoteBrowseChanged updates browse without browseRemoteFolder.
       controller.openAddWebdav();
       final addOutcome = await controller.submitWebdav(
         displayName: 'DAV',
@@ -527,11 +572,11 @@ void main() {
       expect(controller.browse?.connectionId, 'dav-added-synthetic');
       expect(api.folderRequests, isEmpty);
 
-      // 2. BrowseFolder -> updates browse via resolveRemoteSubmit.
+      // 2. BrowseFolder -> updates browse directly from RemoteSubmitOutcomeView.
       await controller.browseFolder(syntheticWebdav, '/团队');
       expect(controller.browse?.folderPath, '/团队');
 
-      // 3. ReauthorizeWebDav(fromBrowser: true) without RemoteBrowseChanged refreshes browser.
+      // 3. ReauthorizeWebDav(fromBrowser: true) without remoteBrowseChanged refreshes browser.
       api.folderRequests.clear();
       controller.openWebdavReauth(syntheticWebdav, fromBrowser: true);
       final reauthDavOutcome = await controller.submitWebdav(
@@ -545,8 +590,16 @@ void main() {
       expect(api.folderRequests, [
         (connectionId: syntheticWebdav.id, folderPath: '/团队'),
       ]);
+      expect(api.reauthWebdavArgs, [
+        (
+          connectionId: syntheticWebdav.id,
+          fromBrowser: true,
+          browseFolder: '/团队',
+          modalReauthorize: false,
+        ),
+      ]);
 
-      // 4. ConnectDropbox -> Browser with RemoteBrowseChanged updates browse without browseRemoteFolder.
+      // 4. ConnectDropbox -> Browser with remoteBrowseChanged updates browse without browseRemoteFolder.
       api.folderRequests.clear();
       controller.backToConnections();
       api.beginDropboxConnectReply = () {
@@ -556,11 +609,14 @@ void main() {
           folderPath: '/',
           entries: [],
         );
-        return remoteEvents([
-          const EventView.connectionsChanged(),
-          const EventView.connectionAdded(id: 'dropbox-synthetic'),
-          const EventView.remoteBrowseChanged(),
-        ]);
+        return remoteOutcome(
+          navigation: const RemoteSubmitNavigationView.browser(
+            connectionId: 'dropbox-synthetic',
+            browseFolder: '/',
+          ),
+          connectionsChanged: true,
+          remoteBrowseChanged: true,
+        );
       };
       await controller.connectDropbox();
       expect(controller.page, RemotePage.browser);
@@ -568,15 +624,24 @@ void main() {
       expect(controller.browse?.connectionId, 'dropbox-synthetic');
       expect(api.folderRequests, isEmpty);
 
-      // 5. ReauthorizeDropbox(fromBrowser: true) without RemoteBrowseChanged refreshes browser.
-      api.dropboxReply = () => remoteEvents([
-        const EventView.connectionsChanged(),
-        const EventView.connectionUpdated(id: 'dropbox-synthetic'),
-        const EventView.remoteReauthorized(id: 'dropbox-synthetic'),
-      ]);
+      // 5. ReauthorizeDropbox(fromBrowser: true) without remoteBrowseChanged refreshes browser.
+      api.dropboxReply = () => remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.browser(
+          connectionId: 'dropbox-synthetic',
+          browseFolder: '/',
+        ),
+        connectionsChanged: true,
+      );
       await controller.reauthorizeDropbox(syntheticDropbox, browseAfter: true);
       expect(api.folderRequests, [
         (connectionId: 'dropbox-synthetic', folderPath: '/'),
+      ]);
+      expect(api.reauthDropboxArgs, [
+        (
+          connectionId: 'dropbox-synthetic',
+          fromBrowser: true,
+          browseFolder: '/',
+        ),
       ]);
 
       // 6. OpenVault -> AccessIssue(unavailable) maps via remoteErrorForUnavailable.
@@ -585,7 +650,17 @@ void main() {
       ];
       api.startup = syntheticRemoteVault.id;
       api.fail(AccessIssueKind.unavailable);
-      api.openReply = () => const CommandResultView(events: []);
+      api.openReply = () => remoteOutcome(
+        error: RemoteSubmitErrorView.accessIssue(
+          issue: AccessIssue(
+            kind: AccessIssueKind.unavailable,
+            id: syntheticRemoteVault.id,
+            serial: BigInt.one,
+          ),
+          unavailableReason: UnavailableReasonView.networkUnavailable,
+        ),
+        needsAccessRefresh: true,
+      );
       await controller.openVault(
         const RemoteEntryView(
           path: '/a.kdbx',
@@ -603,9 +678,10 @@ void main() {
       // 7. RecoverAccess -> closes when resolved Close.
       api.recent = [remoteVault()];
       api.startup = syntheticRemoteVault.id;
-      api.accessReply = (_) => remoteEvents([
-        const EventView.remoteVaultOpened(id: 'remote-synthetic'),
-      ]);
+      api.accessReply = (_) => remoteOutcome(
+        navigation: const RemoteSubmitNavigationView.close(),
+        needsAccessRefresh: true,
+      );
       final recoverOutcome = await controller.recoverAccess(
         const AccessAction(
           kind: AccessIntentKind.retry,
@@ -615,16 +691,16 @@ void main() {
       );
       expect(recoverOutcome.closed, isTrue);
 
-      expect(api.resolvedKinds.map((k) => k.runtimeType).toList(), [
-        RemoteSubmitKindView_AddWebDav,
-        RemoteSubmitKindView_BrowseFolder,
-        RemoteSubmitKindView_ReauthorizeWebDav,
-        RemoteSubmitKindView_BrowseFolder,
-        RemoteSubmitKindView_ConnectDropbox,
-        RemoteSubmitKindView_ReauthorizeDropbox,
-        RemoteSubmitKindView_BrowseFolder,
-        RemoteSubmitKindView_OpenVault,
-        RemoteSubmitKindView_RecoverAccess,
+      expect(api.submittedOps, [
+        'addWebDav',
+        'browseFolder',
+        'reauthorizeWebDav',
+        'browseFolder',
+        'connectDropbox',
+        'reauthorizeDropbox',
+        'browseFolder',
+        'openVault',
+        'recoverAccess',
       ]);
     });
 
@@ -637,13 +713,14 @@ void main() {
       final controller = RemoteSourcesController(host: host);
       addTearDown(controller.dispose);
 
-      api.resolveSubmitOverride = (_, _) => const RemoteSubmitOutcomeView(
+      api.addReply = () => const RemoteSubmitOutcomeView(
         navigation: RemoteSubmitNavigationView.unchanged(),
         error: RemoteSubmitErrorView.remote(error: RemoteErrorView.busy),
         clearCredentials: false,
         connectionsChanged: false,
         needsAccessRefresh: false,
         cancelled: false,
+        remoteBrowseChanged: false,
       );
       controller.openAddWebdav();
       final kept = await controller.submitWebdav(
@@ -741,40 +818,17 @@ void main() {
         );
 
         // 1. invalidUrl -> preserves credentials, restores _urlFocus after busy ends.
-        api.resolveSubmitQueue.addAll([
-          remoteOutcome(
-            error: const RemoteSubmitErrorView.remote(
-              error: RemoteErrorView.invalidUrl,
-            ),
-          ),
-          remoteOutcome(
-            error: const RemoteSubmitErrorView.remote(
-              error: RemoteErrorView.invalidConnection,
-            ),
-          ),
-          remoteOutcome(
-            error: const RemoteSubmitErrorView.remote(
-              error: RemoteErrorView.tlsFailed,
-            ),
-          ),
-          remoteOutcome(
-            navigation: const RemoteSubmitNavigationView.browser(
-              connectionId: 'dav-added-synthetic',
-              browseFolder: '/',
-            ),
-            clearCredentials: true,
-            connectionsChanged: true,
-          ),
-        ]);
-        final pendingUrl = Completer<CommandResultView>();
+        final pendingUrl = Completer<RemoteSubmitOutcomeView>();
         api.addReply = () => pendingUrl.future;
         await tester.ensureVisible(remoteKey('webdav-submit'));
         await tester.tap(remoteKey('webdav-submit'));
         await tester.pump();
         pendingUrl.complete(
-          remoteEvents([
-            const EventView.connectionFailed(error: RemoteErrorView.invalidUrl),
-          ]),
+          remoteOutcome(
+            error: const RemoteSubmitErrorView.remote(
+              error: RemoteErrorView.invalidUrl,
+            ),
+          ),
         );
         await tester.pumpAndSettle();
         expect(
@@ -788,11 +842,11 @@ void main() {
         expect(remoteInput(tester, 'webdav-url').focusNode.hasFocus, isTrue);
 
         // 2. invalidConnection while adding -> restores _nameFocus.
-        api.addReply = () => remoteEvents([
-          const EventView.connectionFailed(
+        api.addReply = () => remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
             error: RemoteErrorView.invalidConnection,
           ),
-        ]);
+        );
         await tapRemote(tester, 'webdav-submit');
         expect(remoteInput(tester, 'webdav-name').focusNode.hasFocus, isTrue);
         expect(
@@ -807,9 +861,11 @@ void main() {
           remoteInput(tester, 'webdav-password').focusNode.hasFocus,
           isTrue,
         );
-        api.addReply = () => remoteEvents([
-          const EventView.connectionFailed(error: RemoteErrorView.tlsFailed),
-        ]);
+        api.addReply = () => remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
+            error: RemoteErrorView.tlsFailed,
+          ),
+        );
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
         expect(
@@ -893,24 +949,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // Fail reauth once with networkUnavailable to enter network recovery view.
-        api.resolveSubmitQueue.addAll([
-          remoteOutcome(
-            error: const RemoteSubmitErrorView.remote(
-              error: RemoteErrorView.networkUnavailable,
-            ),
-            clearCredentials: true,
-            connectionsChanged: true,
-          ),
-          remoteOutcome(
-            navigation: const RemoteSubmitNavigationView.close(),
-            needsAccessRefresh: true,
-          ),
-        ]);
-        api.updateReply = () => remoteEvents([
-          const EventView.connectionFailed(
+        api.updateReply = () => remoteOutcome(
+          error: const RemoteSubmitErrorView.remote(
             error: RemoteErrorView.networkUnavailable,
           ),
-        ]);
+          clearCredentials: true,
+          connectionsChanged: true,
+        );
         await tester.enterText(remoteKey('webdav-username'), 'synthetic-user');
         await tester.enterText(
           remoteKey('webdav-password'),
@@ -922,7 +967,7 @@ void main() {
 
         // Start async recovery: recovery view must stay visible and busy instead of
         // clearing _error and flashing the WebDAV credential form.
-        final pendingRecovery = Completer<CommandResultView>();
+        final pendingRecovery = Completer<RemoteSubmitOutcomeView>();
         api.accessReply = (_) => pendingRecovery.future;
         await tester.tap(remoteKey('retry'));
         await tester.pump();
@@ -943,9 +988,10 @@ void main() {
         // Complete recovery successfully -> outcome closes modal cleanly.
         api.recent = [remoteVault(sourceKind: VaultSourceKindView.webDav)];
         pendingRecovery.complete(
-          remoteEvents([
-            const EventView.remoteVaultOpened(id: 'remote-synthetic'),
-          ]),
+          remoteOutcome(
+            navigation: const RemoteSubmitNavigationView.close(),
+            needsAccessRefresh: true,
+          ),
         );
         await tester.pumpAndSettle();
         expect(closedCount, 1);
@@ -961,8 +1007,10 @@ void main() {
       final controller = RemoteSourcesController(host: host);
       addTearDown(controller.dispose);
 
-      // Missing both ConnectionsChanged and ConnectionFailed must not be silent.
-      api.deleteReply = () => remoteEvents(const []);
+      // Rust maps missing both ConnectionsChanged and ConnectionFailed to explicit storage failure.
+      api.deleteReply = () => const DeleteConnectionOutcomeView.failed(
+        error: RemoteErrorView.storage,
+      );
       final missingOutcome = await controller.deleteConnectionById(
         syntheticWebdav.id,
       );
@@ -985,12 +1033,11 @@ void main() {
       expect(typedOutcome.deleted, isFalse);
       expect(typedOutcome.error, RemoteErrorView.notFound);
 
-      // Committed ConnectionsChanged + cleanup ConnectionFailed refreshes list while returning error.
+      // Cleanup failure after commit still refreshes list while returning error.
       api.connections = [syntheticDropbox];
-      api.deleteReply = () => remoteEvents([
-        const EventView.connectionsChanged(),
-        const EventView.connectionFailed(error: RemoteErrorView.keychain),
-      ]);
+      api.deleteReply = () => const DeleteConnectionOutcomeView.failed(
+        error: RemoteErrorView.keychain,
+      );
       final partialOutcome = await controller.deleteConnectionById(
         syntheticWebdav.id,
       );

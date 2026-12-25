@@ -8,7 +8,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -58,10 +57,9 @@ class _Api extends AccessFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiDiagnosticsExportDiagnosticLogs() async {
+  Future<void> crateApiDiagnosticsExportDiagnosticLogs() async {
     exports++;
     if (exportError case final failure?) throw failure;
-    return unchanged;
   }
 }
 
