@@ -707,7 +707,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     return res;
   }
 
-  SystemAutofillQueryResultView Function(SystemAutofillQueryView query)?
+  FutureOr<SystemAutofillQueryResultView> Function(
+    SystemAutofillQueryView query,
+  )?
   onSystemAutofillQuery;
   final systemAutofillQueries = <SystemAutofillQueryView>[];
 
@@ -796,6 +798,14 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     if (onSystemAutofillQuery case final cb?) return cb(query);
     return const SystemAutofillQueryResultView.locked(hasTargetVault: false);
   }
+
+  @override
+  bool crateApiWorkspaceSaveDraftSaveIssueBlocksSave({
+    required DraftSaveIssueView issue,
+  }) =>
+      issue == DraftSaveIssueView.externalModification ||
+      issue == DraftSaveIssueView.conflict ||
+      issue == DraftSaveIssueView.outcomeUncertain;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

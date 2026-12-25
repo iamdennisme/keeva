@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:keeva/src/rust/api/remote.dart';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_settings.dart';
+import 'package:keeva/pages/diagnostics_settings.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
@@ -26,6 +29,7 @@ class _Api extends AccessFixture {
   DiagnosticClearErrorView? clearError;
   DiagnosticExportErrorView? exportError;
   DiagnosticExportOutcomeView? exportOutcome;
+  Completer<bool>? toggleGate;
   final toggles = <bool>[];
 
   @override
@@ -45,6 +49,7 @@ class _Api extends AccessFixture {
     required bool enabled,
   }) async {
     toggles.add(enabled);
+    if (toggleGate case final gate?) return gate.future;
     if (persist) this.enabled = enabled;
     return persist;
   }
@@ -429,5 +434,39 @@ void main() {
       tester.widget<KStatusToast>(find.byType(KStatusToast)).tone,
       KToastTone.error,
     );
+  });
+
+  testWidgets('DiagnosticsSettings 在忙碌期间卸载不触发 locked-tree setState', (t) async {
+    final host = EffectHost(
+      const PlatformChannel(),
+      observeSystemEvents: false,
+    );
+    addTearDown(host.dispose);
+    final gate = Completer<bool>();
+    api.toggleGate = gate;
+    addTearDown(() => api.toggleGate = null);
+    final busyEvents = <bool>[];
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: DiagnosticsSettings(host: host, onBusyChanged: busyEvents.add),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('diagnostics-enabled')));
+    await t.pump();
+    expect(busyEvents, [true]);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    expect(t.takeException(), isNull);
+    await t.pump();
+    expect(busyEvents, [true, false]);
+
+    gate.complete(true);
+    await t.pump();
+    expect(t.takeException(), isNull);
   });
 }

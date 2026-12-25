@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/host/close_bindings.dart';
 import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/platform/platform_channel.dart';
@@ -208,12 +212,190 @@ void main() {
     expect(api.requests, ['close-id', 'close-id']);
     expect(api.decisions, isEmpty);
   });
+
+  testWidgets('WaitForSave 预订阅防丢唤醒，在 canRequestClose 为 false 时继续重试不误取消', (
+    t,
+  ) async {
+    await buildApp(t);
+    var allowRequest = true;
+    var calls = 0;
+    api.onRequestClose = (requestId, scope, unsubmitted) {
+      calls++;
+      if (calls == 1) {
+        allowRequest = false;
+        scheduleMicrotask(() {
+          api.uiHub.emitNotice(
+            GlobalNoticeView.closeSaveSettled(requestId: requestId),
+          );
+        });
+        return const CloseReplyView.waitForSave();
+      }
+      return const CloseReplyView.allow();
+    };
+    final approved = await handleCloseRequest(
+      host,
+      navigator,
+      'early-wake',
+      CloseScopeView.window,
+      canRequestClose: () => allowRequest,
+      hasUnsubmittedInput: () => false,
+    );
+    await t.pumpAndSettle();
+    expect(approved, isTrue);
+    expect(calls, 2);
+    expect(api.decisions, isEmpty);
+  });
+
+  testWidgets('捕获异常时回退 continueEditing，且在 Navigator 卸载或为空时不崩溃', (t) async {
+    await buildApp(t);
+    var calls = 0;
+    api.onRequestClose = (_, _, _) {
+      calls++;
+      if (calls == 1) return const CloseReplyView.confirm(canSave: true);
+      throw StateError('unexpected dart error');
+    };
+    api.save = const CloseReplyView.startSave();
+    final pending = request();
+    await t.pumpAndSettle();
+    await t.tap(find.text('保存并关闭'));
+    await t.pumpAndSettle();
+    expect(await pending, isFalse);
+    expect(api.decisions, [
+      ('close-id', CloseDecisionView.save),
+      ('close-id', CloseDecisionView.continueEditing),
+    ]);
+
+    api.reset();
+    api.status = const CloseReplyView.confirm(canSave: false);
+    expect(
+      await handleCloseRequestWithNavigator(
+        host,
+        null,
+        'nav-null',
+        CloseScopeView.window,
+        canRequestClose: () => true,
+        hasUnsubmittedInput: () => false,
+      ),
+      isFalse,
+    );
+    expect(api.decisions, [('nav-null', CloseDecisionView.continueEditing)]);
+
+    api.reset();
+    await buildApp(t);
+    var phase = 0;
+    api.onRequestClose = (_, _, _) => (++phase == 1)
+        ? const CloseReplyView.waitForSave()
+        : const CloseReplyView.allow();
+    final waitFuture = handleCloseRequestWithNavigator(
+      host,
+      navigator.currentState,
+      'nav-unmount',
+      CloseScopeView.window,
+      canRequestClose: () => true,
+      hasUnsubmittedInput: () => false,
+    );
+    await t.pump();
+    await t.pumpWidget(const SizedBox.shrink());
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.closeSaveSettled(requestId: 'nav-unmount'),
+    );
+    await t.pump();
+    expect(await waitFuture, isTrue);
+  });
+
+  testWidgets('attachMainCloseHandler 先同步卸载树再等待 drain 后释放 host', (t) async {
+    const uiChannel = MethodChannel('keeva/ui');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(uiChannel, null));
+
+    final events = <String>[];
+    final drainGate = Completer<void>();
+    final trackingHost = _DrainTrackingHost(
+      const _Platform(),
+      onDrain: () {
+        events.add('drain:start');
+        return drainGate.future.then((_) => events.add('drain:done'));
+      },
+      onDispose: () => events.add('dispose'),
+    );
+    navigator = GlobalKey<NavigatorState>();
+    await t.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        theme: keevaTheme(brightness: Brightness.light),
+        home: _DisposeRecorder(onDispose: () => events.add('unmount')),
+      ),
+    );
+    attachMainCloseHandler(
+      host: trackingHost,
+      platform: const _Platform(),
+      navigator: navigator,
+      canRequestClose: () => true,
+      hasUnsubmittedInput: () => false,
+    );
+
+    const codec = StandardMethodCodec();
+    Object? reply;
+    final closing = messenger.handlePlatformMessage(
+      uiChannel.name,
+      codec.encodeMethodCall(
+        const MethodCall('windowWillClose', {'windowId': 'main'}),
+      ),
+      (data) => reply = codec.decodeEnvelope(data!),
+    );
+    expect(events, ['unmount', 'drain:start']);
+    drainGate.complete();
+    await closing;
+    expect(reply, isTrue);
+    expect(events, ['unmount', 'drain:start', 'drain:done', 'dispose']);
+  });
+}
+
+class _DrainTrackingHost extends EffectHost {
+  _DrainTrackingHost(
+    super.platform, {
+    required this.onDrain,
+    required this.onDispose,
+  }) : super(observeSystemEvents: false);
+
+  final Future<void> Function() onDrain;
+  final VoidCallback onDispose;
+
+  @override
+  Future<void> drain() => onDrain();
+
+  @override
+  void dispose() {
+    onDispose();
+    super.dispose();
+  }
+}
+
+class _DisposeRecorder extends StatefulWidget {
+  const _DisposeRecorder({required this.onDispose});
+  final VoidCallback onDispose;
+
+  @override
+  State<_DisposeRecorder> createState() => _DisposeRecorderState();
+}
+
+class _DisposeRecorderState extends State<_DisposeRecorder> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class _CloseFixture extends AccessFixture {
   var status = const CloseReplyView.confirm(canSave: true);
   var save = const CloseReplyView.cancel();
   var afterSave = const CloseReplyView.cancel();
+  CloseReplyView Function(String, CloseScopeView, bool?)? onRequestClose;
   final activeRequests = <String>{};
   final requests = <String>[];
   final unsubmittedInputs = <bool?>[];
@@ -224,6 +406,7 @@ class _CloseFixture extends AccessFixture {
     status = const CloseReplyView.confirm(canSave: true);
     save = const CloseReplyView.cancel();
     afterSave = const CloseReplyView.cancel();
+    onRequestClose = null;
     activeRequests.clear();
     requests.clear();
     unsubmittedInputs.clear();
@@ -247,7 +430,8 @@ class _CloseFixture extends AccessFixture {
   }) {
     unsubmittedInputs.add(unsubmitted);
     requests.add(requestId);
-    switch (status) {
+    final reply = onRequestClose?.call(requestId, scope, unsubmitted) ?? status;
+    switch (reply) {
       case CloseReplyView_Allow() || CloseReplyView_Cancel():
         activeRequests.remove(requestId);
       case CloseReplyView_Confirm() ||
@@ -255,7 +439,7 @@ class _CloseFixture extends AccessFixture {
           CloseReplyView_WaitForSave():
         activeRequests.add(requestId);
     }
-    return status;
+    return reply;
   }
 
   @override

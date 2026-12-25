@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/pages/shared/totp_preview_card.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -107,5 +108,43 @@ void main() {
     expect(find.text('654 321'), findsOneWidget);
     expect(api.totpReads, hasLength(2));
     expect(api.totpCopies, isEmpty);
+  });
+
+  test('formatTotpCode、剩余秒数与 TotpCountdownController 生命周期行为', () async {
+    expect(formatTotpCode('123456', remainingMs: 5000), '123 456');
+    expect(formatTotpCode('12345678'), '1234 5678');
+    expect(formatTotpCode('123456', remainingMs: 0), '—');
+    expect(formatTotpCode(null, remainingMs: 5000), '—');
+    expect(totpRemainingSeconds(0), 0);
+    expect(totpRemainingSeconds(-500), 0);
+    expect(totpRemainingSeconds(1), 1);
+    expect(totpRemainingSeconds(1001), 2);
+
+    var now = DateTime.fromMillisecondsSinceEpoch(10_000);
+    var expiredCount = 0;
+    final controller = TotpCountdownController(
+      now: () => now,
+      onExpired: () => expiredCount++,
+    );
+    addTearDown(controller.dispose);
+
+    controller.update(10_025);
+    expect(controller.remainingMs, 25);
+    expect(controller.remainingSeconds, 1);
+
+    now = DateTime.fromMillisecondsSinceEpoch(10_030);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(expiredCount, greaterThanOrEqualTo(1));
+
+    final beforePause = expiredCount;
+    controller.handleLifecycleState(AppLifecycleState.paused);
+    controller.handleLifecycleState(
+      AppLifecycleState.resumed,
+      refreshOnResume: true,
+    );
+    expect(expiredCount, beforePause + 1);
+
+    controller.stop();
+    expect(controller.isActive, isFalse);
   });
 }

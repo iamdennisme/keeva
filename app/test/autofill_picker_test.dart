@@ -1876,5 +1876,180 @@ void main() {
         expect(codec.decodeEnvelope(secondReply!), isTrue);
       },
     );
+
+    testWidgets('切换请求忽略过期 completeFill 响应，确认中锁定关闭弹窗且不补发填充', (tester) async {
+      api.phase = AccessPhase.unlocked;
+      final completer = Completer<Map<String, Object?>?>();
+      const requestA = PendingSystemFillRequest(
+        mode: 'autofill',
+        appId: 'com.android.chrome',
+        webDomain: 'a.example.invalid',
+        webScheme: 'https',
+        targetLabel: 'a.example.invalid',
+      );
+      const requestB = PendingSystemFillRequest(
+        mode: 'credential_auth',
+        appId: 'com.android.chrome',
+        webDomain: 'b.example.invalid',
+        webScheme: 'https',
+        targetLabel: 'b.example.invalid',
+      );
+      var completeFillCalls = 0;
+      api.onSystemAutofillQuery = (q) =>
+          SystemAutofillQueryResultView.candidates(
+            targetLabel: q.target.webDomain ?? '',
+            showAppSearch: false,
+            items: [
+              SystemAutofillCandidateView(
+                entryToken: 'tok-${q.target.webDomain}',
+                title: 'Entry',
+                username: 'alice',
+                primaryDisplay: 'Entry',
+                secondaryDisplay: 'alice',
+                hasTotp: false,
+                matchLevel: SystemAutofillMatchLevelView.host,
+                requiresConfirmation: q.target.webDomain == 'b.example.invalid',
+              ),
+            ],
+          );
+
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const fillChannel = MethodChannel('keeva/system_fill');
+      messenger.setMockMethodCallHandler(fillChannel, (call) async {
+        if (call.method == 'completeFill') {
+          completeFillCalls++;
+          return completer.future;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(fillChannel, null));
+
+      final host = EffectHost(
+        _Platform(),
+        observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
+      addTearDown(host.dispose);
+      final req = ValueNotifier<PendingSystemFillRequest>(requestA);
+      addTearDown(req.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light)
+              .copyWith(platform: TargetPlatform.android),
+          home: ValueListenableBuilder<PendingSystemFillRequest>(
+            valueListenable: req,
+            builder: (_, current, _) => AutofillFlowPage(
+              host: host,
+              bridge: const AndroidFillBridge(),
+              request: current,
+              clock: () => BigInt.from(12_345),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('autofill-candidate-tok-a.example.invalid')),
+      );
+      await tester.pump();
+      expect(completeFillCalls, 1);
+
+      req.value = requestB;
+      await tester.pumpAndSettle();
+      final queriesForB = api.systemAutofillQueries.length;
+
+      completer.complete({'status': 'expired'});
+      await tester.pumpAndSettle();
+      expect(find.byType(KStatusToast), findsNothing);
+      expect(api.systemAutofillQueries.length, queriesForB);
+
+      await tester.tap(
+        find.byKey(const ValueKey('autofill-candidate-tok-b.example.invalid')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(KConfirmation), findsOneWidget);
+
+      api.phase = AccessPhase.locked;
+      api.uiHub.bumpAll();
+      await tester.pumpAndSettle();
+      expect(find.byType(KConfirmation), findsNothing);
+      expect(find.byType(UnlockPage), findsOneWidget);
+      expect(completeFillCalls, 1);
+    });
+
+    testWidgets('AutofillFlowPage 忽略晚到的过期搜索响应', (t) async {
+      api.phase = AccessPhase.unlocked;
+      final slow = Completer<SystemAutofillQueryResultView>();
+      final fast = Completer<SystemAutofillQueryResultView>();
+      api.onSystemAutofillQuery = (query) {
+        if (query.search == 'old') return slow.future;
+        if (query.search == 'new') return fast.future;
+        return Future.value(
+          const SystemAutofillQueryResultView.candidates(
+            targetLabel: 'Synthetic',
+            showAppSearch: true,
+            items: [],
+          ),
+        );
+      };
+
+      await mount(
+        t,
+        request: const PendingSystemFillRequest(
+          mode: 'credential_auth',
+          appId: 'com.example.app',
+        ),
+      );
+      final searchField = find.byType(EditableText);
+      await t.enterText(searchField, 'old');
+      await t.pump(const Duration(milliseconds: 250));
+      await t.enterText(searchField, 'new');
+      await t.pump(const Duration(milliseconds: 250));
+
+      fast.complete(
+        const SystemAutofillQueryResultView.candidates(
+          targetLabel: 'Synthetic',
+          showAppSearch: true,
+          items: [
+            SystemAutofillCandidateView(
+              entryToken: 'tok-new',
+              title: 'Fresh Entry',
+              username: 'fresh@example.invalid',
+              primaryDisplay: 'Fresh Entry',
+              hasTotp: false,
+              matchLevel: SystemAutofillMatchLevelView.host,
+              requiresConfirmation: false,
+            ),
+          ],
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Fresh Entry'), findsOneWidget);
+
+      slow.complete(
+        const SystemAutofillQueryResultView.candidates(
+          targetLabel: 'Synthetic',
+          showAppSearch: true,
+          items: [
+            SystemAutofillCandidateView(
+              entryToken: 'tok-old',
+              title: 'Stale Entry',
+              username: 'stale@example.invalid',
+              primaryDisplay: 'Stale Entry',
+              hasTotp: false,
+              matchLevel: SystemAutofillMatchLevelView.host,
+              requiresConfirmation: false,
+            ),
+          ],
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Fresh Entry'), findsOneWidget);
+      expect(find.text('Stale Entry'), findsNothing);
+    });
   });
 }

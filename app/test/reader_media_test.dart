@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/pages/workspace_attachment_preview.dart';
+import 'package:keeva/pages/workspace_media_requests.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -509,5 +514,45 @@ void main() {
     expect(workspaceKey('workspace-related-card'), findsNothing);
     expect(workspaceKey('workspace-history-detail'), findsNothing);
     expect(find.text('暂无历史版本'), findsNothing);
+  });
+
+  testWidgets('附件预览在中途卸载时清零已返回的图片字节', (t) async {
+    final gate = Completer<WorkspaceAttachmentPreviewView?>();
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    api.onAttachmentPreview = () => gate.future;
+    final origin = FocusNode();
+    addTearDown(origin.dispose);
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: WorkspaceAttachmentPreview(
+            request: ReadAttachmentRequest(
+              'synthetic',
+              origin,
+              attachmentView(
+                id: 'a1',
+                name: 'pic.png',
+                size: BigInt.from(4),
+                previewable: true,
+              ),
+            ),
+            session: 'fixture-session',
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const Key('workspace-attachment-loading')),
+      findsOneWidget,
+    );
+
+    await t.pumpWidget(const SizedBox.shrink());
+    gate.complete(WorkspaceAttachmentPreviewView.image(bytes: bytes));
+    await t.pump();
+    expect(bytes, everyElement(0));
+    expect(t.takeException(), isNull);
   });
 }

@@ -23,19 +23,7 @@ PAGE_NOTICE_LISTENERS = frozenset({
 RUST_LIB_API_IMPLS = frozenset({
     'app/test/app_settings_test.dart',
     'app/test/passkey_flow_test.dart',
-    'app/test/phase0_host_test.dart',
-    'app/test/phase1_draft_settings_test.dart',
-    'app/test/phase1_shell_test.dart',
-    'app/test/phase1_workspace_test.dart',
     'app/test/support/access_fixture.dart',
-    'app/test/wave_e1_autofill_picker_test.dart',
-    'app/test/wave_e1_shell_totp_menu_test.dart',
-    'app/test/wave_e2_controller_widgets_test.dart',
-    'app/test/wave_e2_nav_structure_test.dart',
-    'app/test/wave_e2_reader_widgets_test.dart',
-    'app/test/wave_e3_draft_test.dart',
-    'app/test/wave_e3_settings_test.dart',
-    'app/test/workspace_copy_feedback_test.dart',
 })
 FRB_SYNC_ALLOWLIST = frozenset({
     'access_view',
@@ -176,7 +164,6 @@ CHANNEL_CALL = re.compile(
 )
 RUST_IGNORE = re.compile(r'#\s*\[\s*(?:ignore\b|cfg_attr\s*\([^\]]*\bignore\b)')
 DART_SKIP = re.compile(r'\bskip\s*:')
-# Wave 4 will clean CAPTURE_SHOTS early-returns in app/integration_test/showcase_capture_test.dart.
 DART_INTEGRATION_SKIP = re.compile(
     r'\bskip\s*:(?!\s*!Platform\.is(?:Android|MacOS|Windows|Linux)\s*[,)])',
 )

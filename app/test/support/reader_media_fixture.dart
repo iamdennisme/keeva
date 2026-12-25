@@ -43,6 +43,7 @@ class ReaderMediaFixture extends GeneratorFixture {
   bool showMedia = true;
   bool failExport = false;
   Uint8List? imagePreviewBytes;
+  Future<WorkspaceAttachmentPreviewView?> Function()? onAttachmentPreview;
 
   void showPngPreview({bool damaged = false}) {
     imagePreviewBytes = damaged
@@ -61,6 +62,7 @@ class ReaderMediaFixture extends GeneratorFixture {
   void resetReaderMedia() {
     showMedia = true;
     imagePreviewBytes = null;
+    onAttachmentPreview = null;
     previewed.clear();
     exported.clear();
     failExport = false;
@@ -193,6 +195,7 @@ class ReaderMediaFixture extends GeneratorFixture {
       version: null,
       attachment: attachmentId,
     ));
+    if (onAttachmentPreview case final cb?) return cb();
     final bytes = imagePreviewBytes;
     return bytes == null
         ? const WorkspaceAttachmentPreviewView.text(

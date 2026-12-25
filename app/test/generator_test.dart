@@ -285,4 +285,21 @@ void main() {
     expect(workspaceKey('password'), findsOneWidget);
     expect(api.discards.single.$2, candidate);
   });
+
+  testWidgets('超长候选在候选区内可滚动且不溢出', (t) async {
+    await mountWorkspace(t, api, textScale: 1.5);
+    await tapWorkspace(t, 'workspace-generator');
+    api.randomValueOverride = 'x' * 128;
+    addTearDown(() => api.randomValueOverride = null);
+    await tapWorkspace(t, 'generator-regenerate');
+    final scroll = find.descendant(
+      of: workspaceKey('generator-candidate'),
+      matching: find.byType(Scrollable),
+    );
+    expect(
+      t.state<ScrollableState>(scroll).position.maxScrollExtent,
+      isPositive,
+    );
+    expect(t.takeException(), isNull);
+  });
 }

@@ -8,6 +8,7 @@ import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_navigation.dart';
 import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/pages/workspace_library_transfer.dart';
+import 'package:keeva/pages/workspace_library_transfer_dialogs.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
@@ -1024,5 +1025,33 @@ void main() {
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
+
+    testWidgets('CsvExportConfirmationDialog 防止双击或回车重复提交', (t) async {
+      final gate = Completer<VaultExportOutcomeView?>();
+      var calls = 0;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: CsvExportConfirmationDialog(
+              onSubmitPassword: (_, _) {
+                calls++;
+                return gate.future;
+              },
+              onClose: (_) {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('transfer-export-csv-confirm')));
+      await t.pump();
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      expect(calls, 1);
+
+      gate.complete(null);
+      await t.pumpAndSettle();
+    });
   });
 }

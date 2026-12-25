@@ -351,7 +351,15 @@ void main() {
     expect(tracker.revealedValue('pw'), 'secret2');
     tracker.handleLifecycleState(AppLifecycleState.detached);
     expect(tracker.revealedValue('pw'), isNull, reason: 'detached 须立即遮蔽');
-    expect(changes, 4);
+
+    tracker.toggle('pw', () => (value: 'secret3', deadlineMs: 20000));
+    tracker.handleLifecycleState(AppLifecycleState.paused);
+    expect(tracker.revealedValue('pw'), isNull, reason: 'paused 须立即遮蔽');
+
+    tracker.toggle('pw', () => (value: 'secret4', deadlineMs: 20000));
+    tracker.handleLifecycleState(AppLifecycleState.hidden);
+    expect(tracker.revealedValue('pw'), isNull, reason: 'hidden 须立即遮蔽');
+    expect(changes, 8);
   });
 
   testWidgets('7. 按下按钮不抢输入框焦点，输入框内按键不触发全局焦点框', (t) async {

@@ -377,6 +377,55 @@ void main() {
     final bigConfirm = t.getRect(find.widgetWithText(KButton, '移入回收站并保留历史记录'));
     expect(bigCancel.top, greaterThan(bigConfirm.bottom));
   });
+
+  testWidgets('KConfirmationController.dismiss 清理路由且防止旧 ask 误清空新弹窗', (t) async {
+    final controller = KConfirmationController();
+    addTearDown(controller.dispose);
+    late BuildContext hostContext;
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              hostContext = context;
+              return const Text('host');
+            },
+          ),
+        ),
+      ),
+    );
+
+    final firstAsk = controller.ask(hostContext, title: '确认一', action: '允许');
+    await t.pumpAndSettle();
+    expect(find.text('确认一'), findsOneWidget);
+    expect(
+      await controller.ask(hostContext, title: '并发拒绝', action: '允许'),
+      isFalse,
+    );
+
+    controller.dismiss();
+    final secondAsk = controller.ask(hostContext, title: '确认二', action: '继续');
+    await t.pumpAndSettle();
+    expect(await firstAsk, isFalse);
+    expect(find.text('确认一'), findsNothing);
+    expect(find.text('确认二'), findsOneWidget);
+    expect(
+      await controller.ask(hostContext, title: '确认三', action: '阻止'),
+      isFalse,
+    );
+
+    controller.dismiss();
+    await t.pumpAndSettle();
+    expect(await secondAsk, isFalse);
+
+    final thirdAsk = controller.ask(hostContext, title: '卸载保护', action: '确认');
+    await t.pumpAndSettle();
+    await t.pumpWidget(const SizedBox.shrink());
+    controller.dismiss();
+    expect(await thirdAsk, isFalse);
+  });
 }
 
 Widget _harness(

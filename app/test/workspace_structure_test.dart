@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/pages/workspace_navigation_items.dart'
+    show findGroupAncestorIds, flattenNavigationGroups, flattenRecycleGroups;
 import 'package:keeva/pages/workspace_structure.dart'
     show structureConfirmationDetail;
 import 'package:keeva/src/rust/api/vault.dart'
@@ -791,5 +793,57 @@ void main() {
         }
       },
     );
+
+    test('flattenNavigationGroups 与 findGroupAncestorIds 无深度上限遍历活动树和回收站', () {
+      GroupNodeView g(
+        String id,
+        String name, [
+        List<GroupNodeView> c = const [],
+      ]) => GroupNodeView(
+        id: id,
+        name: name,
+        children: c,
+        entryCount: 0,
+        removeMenu: RemoveMenuKindView.moveToRecycle,
+      );
+      final root = g('root', 'Root', [
+        g('g0', 'Work', [
+          g('g0-0', 'Ops', [
+            g('g0-0-0', 'Prod', [g('g0-0-0-0', 'Deep')]),
+          ]),
+        ]),
+      ]);
+      final expanded = flattenNavigationGroups(
+        root,
+        expanded: true,
+        expandedGroupIds: const {'g0', 'g0-0', 'g0-0-0'},
+      );
+      expect(expanded.map((i) => (i.group.id, i.depth)), [
+        ('g0', 0),
+        ('g0-0', 1),
+        ('g0-0-0', 2),
+        ('g0-0-0-0', 3),
+      ]);
+      final deleted = [
+        g('r1', 'Old', [
+          g('r1a', 'Nested', [g('r1a1', 'Leaf')]),
+        ]),
+      ];
+      expect(
+        flattenRecycleGroups(
+          deleted,
+          recycleExpanded: true,
+          expandedGroupIds: const {'r1', 'r1a'},
+        ).map((i) => i.group.id),
+        ['r1', 'r1a', 'r1a1'],
+      );
+      final active = findGroupAncestorIds(root, deleted, 'g0-0-0-0')!;
+      expect(active.inRecycle, isFalse);
+      expect(active.ancestorIds, ['g0', 'g0-0', 'g0-0-0']);
+      final recycled = findGroupAncestorIds(root, deleted, 'r1a1')!;
+      expect(recycled.inRecycle, isTrue);
+      expect(recycled.ancestorIds, ['r1', 'r1a']);
+      expect(findGroupAncestorIds(root, deleted, 'missing'), isNull);
+    });
   });
 }

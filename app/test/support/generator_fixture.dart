@@ -25,6 +25,7 @@ class GeneratorFixture extends AccessFixture {
   final copies = <(String?, BigInt)>[];
   final discards = <(String?, BigInt)>[];
   FutureOr<ClipboardCopyOutcomeView> Function()? copyReply;
+  String? randomValueOverride;
   bool refuseOptions = false;
   int _serial = 0;
   BigInt? get currentCandidate => _serial == 0 ? null : BigInt.from(_serial);
@@ -35,6 +36,7 @@ class GeneratorFixture extends AccessFixture {
     copies.clear();
     discards.clear();
     copyReply = null;
+    randomValueOverride = null;
     refuseOptions = false;
     _serial = 0;
   }
@@ -155,7 +157,7 @@ class GeneratorFixture extends AccessFixture {
     // UI fixtures are visible samples. Rust tests cover real randomness.
     return GeneratorCandidateView(
       id: BigInt.from(++_serial),
-      value: 'Keeva·合成示例',
+      value: randomValueOverride ?? 'Keeva·合成示例',
       entropyBits: 24,
     );
   }

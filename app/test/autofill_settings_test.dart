@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_detail_pane.dart' show SettingsNote;
+import 'package:keeva/pages/autofill_settings.dart';
+import 'package:keeva/platform/android_fill_bridge.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -31,10 +33,12 @@ AutofillView _view({
 class _Settings extends AccessFixture {
   var view = _view();
   AutofillView? replyView;
+  int viewReads = 0;
   final calls = <String>[];
   void reset() {
     view = _view();
     replyView = null;
+    viewReads = 0;
     calls.clear();
   }
 
@@ -45,7 +49,11 @@ class _Settings extends AccessFixture {
   }
 
   @override
-  AutofillView crateApiAutofillAutofillView() => view;
+  AutofillView crateApiAutofillAutofillView() {
+    viewReads++;
+    return view;
+  }
+
   @override
   Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled}) =>
       _reply('enable $enabled');
@@ -442,4 +450,40 @@ void main() {
       TargetPlatform.linux,
     }),
   );
+
+  testWidgets('Android 平台 AutofillSettings 不调用桌面 autofillView FFI', (t) async {
+    final host = EffectHost(
+      const PlatformChannel(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
+    addTearDown(host.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: Scaffold(
+          body: AutofillSettings(
+            host: host,
+            onBusyChanged: (_) {},
+            androidBridge: const _AndroidBridgeStub(),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    api.uiHub.bumpAll();
+    await t.pumpAndSettle();
+    expect(api.viewReads, 0);
+  });
+}
+
+class _AndroidBridgeStub extends AndroidFillBridge {
+  const _AndroidBridgeStub();
+  @override
+  Future<AndroidFillStatus?> getSystemFillStatus() async =>
+      const AndroidFillStatus(autofillEnabled: true);
 }

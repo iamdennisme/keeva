@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/host/window_presentation.dart';
+import 'package:keeva/platform/android_fill_bridge.dart';
 import 'package:keeva/platform/platform_channel.dart';
+import 'package:keeva/theme/theme.dart';
+import 'package:material_ui/material_ui.dart' show Brightness, ThemeMode;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -256,4 +260,160 @@ void main() {
     wipeBytes(writable.asUnmodifiableView());
     wipeBytes(null);
   });
+
+  group('AndroidFillBridge and AutofillBridgeController', () {
+    const fillChannel = MethodChannel('keeva/system_fill');
+    tearDown(() => messenger.setMockMethodCallHandler(fillChannel, null));
+
+    test('decodes system fill status, origin forwarding, null completeFill, and async handler', () async {
+      const bridge = AndroidFillBridge();
+      messenger.setMockMethodCallHandler(fillChannel, (call) async {
+        return switch (call.method) {
+          'getSystemFillStatus' => <String, Object?>{
+            'autofillEnabled': true,
+            'autofillSupported': false,
+          },
+          'completeFill' => null,
+          'getPendingFillRequest' => <String, Object?>{
+            'state': 'active',
+            'mode': 'credential_entry',
+            'appId': 'com.android.chrome',
+            'rawCallingOrigin': 'https://Sub.Example.INVALID:8443/path',
+            'webOriginVerifiedByOs': true,
+          },
+          _ => null,
+        };
+      });
+
+      expect((await bridge.getSystemFillStatus())?.autofillEnabled, isTrue);
+      final outcome = await bridge.completeFill(entryToken: 'tok-1');
+      expect(outcome.status, SystemFillStatus.failed);
+      expect(outcome.isDone, isFalse);
+
+      final req = (await bridge.getPendingFillRequest())!;
+      final query = req.toQuery();
+      expect(
+        query.target.rawVerifiedOrigin,
+        'https://Sub.Example.INVALID:8443/path',
+      );
+      expect(query.target.webOriginVerifiedByOs, isTrue);
+
+      var handlerCalls = 0;
+      bridge.setPendingFillRequestChangedHandler(() async {
+        handlerCalls++;
+        return true;
+      });
+      addTearDown(() => bridge.setPendingFillRequestChangedHandler(null));
+
+      const codec = StandardMethodCodec();
+      ByteData? reply;
+      await messenger.handlePlatformMessage(
+        'keeva/system_fill',
+        codec.encodeMethodCall(const MethodCall('pendingFillRequestChanged')),
+        (data) => reply = data,
+      );
+      expect(handlerCalls, 1);
+      expect(codec.decodeEnvelope(reply!), isTrue);
+    });
+
+    test('AutofillBridgeController clears old request synchronously and parks without cancelFill', () async {
+      const bridge = AndroidFillBridge();
+      final steps = <String>[];
+      final requests = <PendingSystemFillRequest?>[
+        const PendingSystemFillRequest(mode: 'autofill', appId: 'app.one'),
+        null,
+        const PendingSystemFillRequest(mode: 'autofill', appId: 'app.two'),
+      ];
+      var cancelCalls = 0;
+      messenger.setMockMethodCallHandler(fillChannel, (call) async {
+        if (call.method == 'getPendingFillRequest') {
+          steps.add('fetch');
+          final next = requests.removeAt(0);
+          if (next == null) return {'state': 'parked'};
+          return {'state': 'active', 'mode': next.mode, 'appId': next.appId};
+        }
+        if (call.method == 'cancelFill') cancelCalls++;
+        return null;
+      });
+
+      final controller = AutofillBridgeController(
+        bridge: bridge,
+        onRefreshPlatform: () async => steps.add('refresh'),
+      );
+      addTearDown(controller.dispose);
+      final observed = <String?>[];
+      controller.addListener(() => observed.add(controller.request?.appId));
+
+      await controller.reloadPendingRequest();
+      expect(steps, ['refresh', 'fetch']);
+      expect(controller.request?.appId, 'app.one');
+      final firstKey = controller.requestKey;
+
+      steps.clear();
+      observed.clear();
+      await controller.reloadPendingRequest();
+      expect(observed, [null]);
+      expect(controller.request, isNull);
+      expect(cancelCalls, 0);
+
+      await controller.reloadPendingRequest();
+      expect(controller.request?.appId, 'app.two');
+      expect(controller.requestKey, isNot(firstKey));
+    });
+  });
+
+  test(
+    'WindowPresentationSync deduplicates calls and catches platform failures',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(uiChannel, (call) async {
+        calls.add(call);
+        throw PlatformException(code: 'failed');
+      });
+      final sync = WindowPresentationSync();
+      const appearance = (
+        style: KColorStyle.ocean,
+        mode: ThemeMode.light,
+        material: KSurfaceMaterial.liquid,
+        pack: KIconPack.mingcute,
+      );
+
+      sync.sync(
+        platform: const PlatformChannel(),
+        enabled: true,
+        appearance: appearance,
+        platformBrightness: Brightness.light,
+        highContrast: false,
+      );
+      sync.sync(
+        platform: const PlatformChannel(),
+        enabled: true,
+        appearance: appearance,
+        platformBrightness: Brightness.dark,
+        highContrast: false,
+      );
+      sync.sync(
+        platform: const PlatformChannel(),
+        enabled: false,
+        appearance: appearance,
+        platformBrightness: Brightness.dark,
+        highContrast: false,
+      );
+      expect(calls, hasLength(1));
+
+      sync.sync(
+        platform: const PlatformChannel(),
+        enabled: true,
+        appearance: (
+          style: KColorStyle.violet,
+          mode: ThemeMode.dark,
+          material: KSurfaceMaterial.liquid,
+          pack: KIconPack.mingcute,
+        ),
+        platformBrightness: Brightness.dark,
+        highContrast: false,
+      );
+      expect(calls, hasLength(2));
+    },
+  );
 }

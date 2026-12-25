@@ -11,6 +11,7 @@ import 'support/workspace_harness.dart';
 
 class _PairingFixture extends WorkspaceStructureFixture {
   AutofillPairingView? pending;
+  Object? decideError;
   final decisions = <(String, bool)>[];
 
   @override
@@ -28,6 +29,7 @@ class _PairingFixture extends WorkspaceStructureFixture {
     required bool approved,
   }) async {
     decisions.add((id, approved));
+    if (decideError case final err?) throw err;
     pending = null;
     uiHub.bump(autofill: true);
   }
@@ -39,6 +41,7 @@ void main() {
   setUp(() {
     api.resetStructure();
     api.decisions.clear();
+    api.decideError = null;
     api.pending = const AutofillPairingView(id: 'synthetic-request-a');
   });
   final macOS = TargetPlatformVariant({
@@ -176,5 +179,13 @@ void main() {
     await t.tap(find.text('允许'));
     await t.pumpAndSettle();
     expect(api.decisions, [('after-generator', true)]);
+  }, variant: macOS);
+
+  testWidgets('配对决策抛出异常时显示错误提示', (t) async {
+    api.decideError = StateError('pairing failed');
+    await mount(t);
+    await t.tap(find.text('允许'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('k-toast')), findsOneWidget);
   }, variant: macOS);
 }

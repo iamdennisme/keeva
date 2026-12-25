@@ -456,16 +456,25 @@ mixin WorkspaceFixtureResponses {
     required String id,
   }) => id == 'aurora' ? _auroraIcon : null;
 
+  Future<void> Function(String session, BrowseScopeView scope)? onRemember;
+  Future<void> Function(String session, String id, bool favorite)? onFavorite;
+
   Future<void> crateApiWorkspaceWorkspaceRemember({
     required String session,
     required BrowseScopeView scope,
-  }) async => workspaceScopes.add(scope);
+  }) async {
+    workspaceScopes.add(scope);
+    if (onRemember case final cb?) await cb(session, scope);
+  }
 
   Future<void> crateApiWorkspaceWorkspaceFavorite({
     required String session,
     required String id,
     required bool favorite,
-  }) async => favoriteRequests.add((id, favorite));
+  }) async {
+    favoriteRequests.add((id, favorite));
+    if (onFavorite case final cb?) await cb(session, id, favorite);
+  }
 
   EntryDetailView crateApiWorkspaceWorkspaceEntry({
     required String session,

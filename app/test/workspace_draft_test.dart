@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_shell.dart';
+import 'package:keeva/pages/workspace_draft_fields.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -28,6 +29,7 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
   bool withCustomFields = false;
   EntryDetailView? savedEntry;
   GroupNodeView? customRoot;
+  int lockCalls = 0;
 
   @override
   void resetDraft() {
@@ -35,6 +37,13 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
     withCustomFields = false;
     savedEntry = null;
     customRoot = null;
+    lockCalls = 0;
+  }
+
+  @override
+  Future<void> crateApiSessionLock() async {
+    lockCalls++;
+    await super.crateApiSessionLock();
   }
 
   @override
@@ -1871,5 +1880,76 @@ void main() {
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-draft-undo'), findsNothing);
     expect(workspaceKey('workspace-draft-redo'), findsNothing);
+  });
+
+  testWidgets('DraftText 在敏感或曾敏感字段销毁时清空 TextEditingController', (t) async {
+    final sensitive = ValueNotifier<bool>(true);
+    addTearDown(sensitive.dispose);
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: sensitive,
+            builder: (_, isSensitive, _) => DraftText(
+              identity: 'pw',
+              accepted: 'synthetic-secret-value',
+              label: 'Password',
+              sensitive: isSensitive,
+              obscure: isSensitive,
+              onInput: (_, _) => true,
+              unaccepted: (_, _) {},
+              nextEditGroup: () => BigInt.one,
+            ),
+          ),
+        ),
+      ),
+    );
+    final controller = t
+        .widget<EditableText>(find.byType(EditableText))
+        .controller;
+    expect(controller.text, 'synthetic-secret-value');
+
+    sensitive.value = false;
+    await t.pump();
+    await t.pumpWidget(const SizedBox.shrink());
+    expect(controller.text, isEmpty);
+  });
+
+  testWidgets('未保存草稿手动锁定时提示确认，继续编辑保留草稿，丢弃并锁定执行锁定', (t) async {
+    await mountWorkspace(t, api);
+    await tapWorkspace(t, 'entry-synthetic');
+    await tapWorkspace(t, 'workspace-edit-entry');
+    final title = find.descendant(
+      of: workspaceKey('workspace-draft-title'),
+      matching: find.byType(EditableText),
+    );
+    await t.enterText(title, '未保存草稿');
+    await t.pumpAndSettle();
+
+    await tapWorkspace(t, 'lock');
+    expect(api.lockCalls, 0);
+    expect(find.byType(KConfirmation), findsOneWidget);
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(KConfirmation),
+        matching: find.widgetWithText(KButton, '继续编辑'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(api.lockCalls, 0);
+    expect(t.widget<EditableText>(title).controller.text, '未保存草稿');
+
+    await tapWorkspace(t, 'lock');
+    await t.tap(
+      find.descendant(
+        of: find.byType(KConfirmation),
+        matching: find.widgetWithText(KButton, '丢弃并锁定'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(api.lockCalls, 1);
   });
 }

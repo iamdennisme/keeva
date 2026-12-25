@@ -1668,5 +1668,56 @@ void main() {
       );
       expect(triggerRect.bottom, lessThanOrEqualTo(recoveryRect.top));
     });
+
+    testWidgets('disableAnimations 跳过或中止启动动画且不冻结欢迎页', (t) async {
+      final disableAnimations = ValueNotifier<bool>(false);
+      addTearDown(disableAnimations.dispose);
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: disableAnimations,
+              builder: (context, still, _) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: still),
+                child: UnlockPage(
+                  view: const AccessView(
+                    phase: AccessPhase.welcome,
+                    recent: [],
+                    actions: [
+                      AccessAction(
+                        kind: AccessIntentKind.openFile,
+                        enabled: true,
+                      ),
+                    ],
+                    autoQuickUnlockReady: false,
+                  ),
+                  onIntent: (_) {},
+                  onCreate: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await t.pump();
+      await t.pump(KDurations.splashHold + const Duration(milliseconds: 20));
+      await t.pump();
+      expect(find.byKey(const Key('splash')), findsOneWidget);
+
+      disableAnimations.value = true;
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(find.byKey(const Key('splash')), findsNothing);
+      expect(t.binding.transientCallbackCount, 0);
+
+      disableAnimations.value = false;
+      await t.pump();
+      expect(find.byKey(const Key('splash')), findsNothing);
+      expect(t.binding.transientCallbackCount, 0);
+      expect(await t.pumpAndSettle(), 1);
+    });
   });
 }

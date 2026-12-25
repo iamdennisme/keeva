@@ -531,6 +531,30 @@ void main() {
     expect(materialIcons, isEmpty);
     expect(find.byType(TextSelectionToolbarTextButton), findsWidgets);
   });
+
+  test('keevaTheme 缓存隔离外部列表修改且按上限淘汰', () {
+    final mutable = ['First'];
+    final a = keevaTheme(
+      brightness: Brightness.dark,
+      fontFamilyFallback: mutable,
+    );
+    mutable.add('Second');
+    final b = keevaTheme(
+      brightness: Brightness.dark,
+      fontFamilyFallback: mutable,
+    );
+    expect(identical(a, b), isFalse);
+    expect(a.textTheme.bodyMedium!.fontFamilyFallback, const ['First']);
+    expect(b.textTheme.bodyMedium!.fontFamilyFallback, const [
+      'First',
+      'Second',
+    ]);
+    final c = keevaTheme(
+      brightness: Brightness.dark,
+      fontFamilyFallback: const ['First'],
+    );
+    expect(identical(a, c), isTrue);
+  });
 }
 
 class _CountingCustomPainter extends CustomPainter {

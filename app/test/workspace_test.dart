@@ -1,14 +1,23 @@
 import 'package:keeva/src/rust/api/remote.dart';
 
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/pages/access_feedback.dart';
 import 'package:keeva/pages/app_settings.dart';
+import 'package:keeva/pages/shared/core_labels.dart';
+import 'package:keeva/pages/workspace_controller.dart';
+import 'package:keeva/pages/workspace_controller_operations.dart';
+import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
+import 'package:keeva/src/rust/api/workspace_draft.dart';
+import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -37,6 +46,8 @@ void main() {
     api.websiteRequests.clear();
     api.websiteError = null;
     api.favoriteRequests.clear();
+    api.onRemember = null;
+    api.onFavorite = null;
   });
 
   testWidgets('移动端设置路由返回后恢复键盘焦点', (t) async {
@@ -604,5 +615,120 @@ void main() {
 
     expect(hasVisibleEnd('@atlas.example'), isTrue);
     expect(hasVisibleEnd('华东'), isTrue);
+  });
+
+  test('枚举标签穷尽非空，名称回退和错误抑制路由正确', () {
+    for (final action in MenuItemActionView.values) {
+      expect(menuItemLabel(action), isNotEmpty);
+    }
+    for (final kind in TemplateFieldKindView.values) {
+      expect(templateFieldLabel(kind), isNotEmpty);
+    }
+    expect(fallbackVaultName('工作库', 'work.kdbx'), '工作库');
+    expect(fallbackVaultName('  ', 'work.kdbx'), 'work.kdbx');
+    expect(fallbackVaultName(null, '  '), isNotEmpty);
+    expect(fallbackFileName('secret.keyx'), 'secret.keyx');
+    expect(fallbackFileName('   '), isNotEmpty);
+    expect(fallbackSaveName(const ['LOG']), 'keeva-diagnostics.log');
+    expect(fallbackSaveName(const []), isNotEmpty);
+
+    expect(
+      workspaceOperationErrorText(DraftSaveIssueView.writeFailed),
+      isNotNull,
+    );
+    for (final blocked in [
+      DraftSaveIssueView.externalModification,
+      DraftSaveIssueView.conflict,
+      DraftSaveIssueView.outcomeUncertain,
+    ]) {
+      expect(workspaceOperationErrorText(blocked), isNotNull);
+      expect(
+        workspaceOperationErrorText(blocked, suppressBlockedSave: true),
+        isNull,
+      );
+    }
+    expect(workspaceOperationErrorText(StateError('unexpected')), isNotNull);
+
+    String? toast(
+      AccessIssueKind kind, {
+      OpenErrorView? open,
+      QuickUnlockErrorView? quick,
+    }) => accessToastText(
+      AccessIssue(
+        serial: BigInt.one,
+        kind: kind,
+        openError: open,
+        quickError: quick,
+      ),
+      'Touch ID',
+    );
+    expect(toast(AccessIssueKind.password), isNull);
+    expect(toast(AccessIssueKind.keyFile), isNull);
+    expect(
+      toast(AccessIssueKind.quick, quick: QuickUnlockErrorView.cancelled),
+      isNull,
+    );
+    expect(
+      quickUnlockEnableNotice(
+        QuickUnlockErrorView.cancelled,
+        BiometricMethod.touchId,
+      ),
+      isNull,
+    );
+    expect(toast(AccessIssueKind.open, open: OpenErrorView.notKdbx), isNotNull);
+    expect(toast(AccessIssueKind.unavailable), isNotNull);
+    expect(toast(AccessIssueKind.saveFailed), isNotNull);
+  });
+
+  test('workspaceRemember 忽略过期与被覆盖失败，workspaceFavorite 不覆盖已切换选择', () async {
+    final host = EffectHost(
+      const PlatformChannel(),
+      observeSystemEvents: false,
+    );
+    addTearDown(host.dispose);
+    final toasts = <String>[];
+    final controller = WorkspaceController(
+      host: host,
+      onToast: (msg, {bool isError = false}) => toasts.add(msg),
+    );
+    addTearDown(controller.dispose);
+    controller.initialize();
+
+    final first = Completer<void>();
+    final second = Completer<void>();
+    var call = 0;
+    api.onRemember = (_, _) {
+      call++;
+      if (call == 1) return first.future;
+      if (call == 2) return second.future;
+      return Future<void>.error(OpenErrorView.staleSession);
+    };
+
+    controller.navigate(const BrowseScopeView(kind: ScopeKindView.favorites));
+    controller.navigate(const BrowseScopeView(kind: ScopeKindView.recycle));
+    first.completeError(OpenErrorView.io);
+    await Future<void>.delayed(Duration.zero);
+    expect(toasts, isEmpty);
+
+    second.completeError(OpenErrorView.io);
+    await Future<void>.delayed(Duration.zero);
+    expect(toasts, hasLength(1));
+
+    controller.navigate(const BrowseScopeView(kind: ScopeKindView.all));
+    await Future<void>.delayed(Duration.zero);
+    expect(toasts, hasLength(1));
+
+    final e1 = workspaceRows[0];
+    final e2 = workspaceRows[1];
+    controller.select(e1);
+    final favGate = Completer<void>();
+    api.onFavorite = (_, _, _) => favGate.future;
+    final pending = controller.favorite(e1);
+    expect(controller.selectionFavorite, e1.favorite);
+    controller.select(e2);
+    favGate.complete();
+    await pending;
+    expect(controller.selected?.id, e2.id);
+    expect(controller.selectionFavorite, e2.favorite);
   });
 }

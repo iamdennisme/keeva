@@ -693,4 +693,87 @@ void main() {
     await t.pumpAndSettle();
     expect(picked, UnlockLandingView.totp);
   });
+
+  testWidgets('WorkspaceTotpList 遇到终止读取错误后停止 1Hz 轮询并在重试后恢复', (t) async {
+    var fail = true;
+    var batchCalls = 0;
+    api.totpBatchReply = (ids) {
+      batchCalls++;
+      if (fail) throw OpenErrorView.staleSession;
+      return [
+        for (final id in ids) EntryTotpCodeView(id: id, code: api.codeFor(id)),
+      ];
+    };
+    addTearDown(() => api.totpBatchReply = null);
+    final scroll = ScrollController();
+    final search = TextEditingController();
+    final focusNodes = List.generate(3, (_) => FocusNode());
+    addTearDown(() {
+      scroll.dispose();
+      search.dispose();
+      for (final node in focusNodes) {
+        node.dispose();
+      }
+    });
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: WorkspaceTotpList(
+            model: WorkspaceListModel(
+              session: 'fixture-session',
+              scope: const BrowseScopeView(kind: ScopeKindView.totp),
+              order: BrowseOrderView.title,
+              descending: false,
+              canWrite: true,
+              canAscend: false,
+              inRecycle: false,
+              compact: false,
+              single: false,
+              rail: false,
+              clock: () => DateTime(2026, 1, 1, 0, 0, 0, 500),
+            ),
+            controls: WorkspaceListControls(
+              searchController: search,
+              searchFocus: focusNodes[0],
+              drawerFocus: focusNodes[1],
+              newEntryFocus: focusNodes[2],
+              scrollController: scroll,
+              savedEntryKey: GlobalKey(),
+            ),
+            actions: WorkspaceListActions(
+              onOpenDrawer: () {},
+              onToggleRail: () {},
+              onBack: () {},
+              onQueryChanged: (_) {},
+              onClearQuery: () {},
+              onSortChanged: (_) {},
+              onSelectEntry: (_) {},
+              onNavigateScope: (_, {drill = false}) {},
+              onBeginNewEntry: () {},
+              onOpenStructure: (_) {},
+              onSubmitUndo: (_, _) {},
+              onRetry: () {},
+            ),
+            entries: [api.totpRows.first],
+            query: '',
+            padding: EdgeInsets.zero,
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.byKey(const Key('workspace-totp-read-error')), findsOneWidget);
+    expect(batchCalls, 1);
+
+    await t.pump(const Duration(seconds: 4));
+    expect(batchCalls, 1);
+
+    fail = false;
+    await t.tap(find.text('重试'));
+    await t.pump();
+    expect(batchCalls, 2);
+    expect(find.byKey(const Key('workspace-totp-read-error')), findsNothing);
+  });
 }

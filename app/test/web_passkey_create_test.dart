@@ -496,4 +496,12 @@ void main() {
       expect(api.confirmations, isEmpty);
     },
   );
+
+  testWidgets('取消失败时保留 WebPasskeyCreateDialog 并展示行内错误', (tester) async {
+    api.onCancel = (_) => throw PasskeySessionErrorView.expired;
+    await open(tester, _create());
+    await _tap(tester, 'autofill-cancel');
+    expect(find.byType(WebPasskeyCreateDialog), findsOneWidget);
+    expect(_key('web-passkey-inline-error'), findsOneWidget);
+  });
 }
