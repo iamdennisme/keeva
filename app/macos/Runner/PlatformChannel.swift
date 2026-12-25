@@ -111,9 +111,28 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     return true
   }
 
-  func setSecureInputActive(_ active: Bool) -> OSStatus? {
-    guard let window else { return nil }
-    return SecureKeyboardGuard.shared.setActive(active, for: window)
+  func emitSettingsViewEvent(_ payload: [String: Any]) {
+    _ = windowHandler.emitEvent?(payload)
+  }
+
+  func emitWindowInsets(windowId: String, metrics: WindowChromeMetrics) {
+    _ = windowHandler.emitEvent?([
+      "event": "windowInsetsChanged",
+      "windowId": windowId,
+      "insets": metrics.payload,
+    ])
+  }
+
+  private func targetWindow(for targetId: String) -> NSWindow? {
+    if targetId == "settings" {
+      return (NSApp.delegate as? AppDelegate)?.activeSettingsWindow()
+    }
+    return window
+  }
+
+  func setSecureInputActive(_ active: Bool, windowId: String) -> OSStatus? {
+    guard let target = targetWindow(for: windowId) else { return nil }
+    return SecureKeyboardGuard.shared.setActive(active, for: target)
   }
 
   func updateMenuItems(references: [String: String], hiddenIds: Set<String>) -> Bool {
@@ -130,18 +149,30 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     (NSApp.delegate as? AppDelegate)?.activateMainWindow() == true
   }
 
-  func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool {
-    guard let configurable = window as? WindowPresentationConfigurable else { return false }
+  func openSettingsView(argument: String?) -> Int? {
+    (NSApp.delegate as? AppDelegate)?.openSettingsView(argument: argument)
+  }
+
+  func closeSettingsView() -> Bool {
+    (NSApp.delegate as? AppDelegate)?.closeSettingsView() == true
+  }
+
+  func applyWindowPresentation(_ presentation: WindowPresentation, windowId: String) -> Bool {
+    guard let configurable = targetWindow(for: windowId) as? WindowPresentationConfigurable else { return false }
     return configurable.applyWindowPresentation(presentation)
   }
 
-  func closeWindow() -> Bool {
-    guard let window else { return false }
-    DispatchQueue.main.async { window.performClose(nil) }
+  func closeWindow(windowId: String) -> Bool {
+    guard let target = targetWindow(for: windowId) else { return false }
+    DispatchQueue.main.async { target.performClose(nil) }
     return true
   }
 
-  func currentWindowChromeMetrics() -> WindowChromeMetrics? {
+  func currentWindowChromeMetrics(windowId: String) -> WindowChromeMetrics? {
+    if windowId == "settings",
+       let settings = (NSApp.delegate as? AppDelegate)?.activeSettingsWindow() {
+      return settings.currentChromeMetrics()
+    }
     guard let window, let contentView = window.contentView else { return nil }
     let contentFrameInWindow = contentView.convert(contentView.bounds, to: nil)
     let controlFrames = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
@@ -162,44 +193,44 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     )
   }
 
-  func startWindowDrag() {
-    guard let window else { return }
-    let event = window.currentEvent ?? NSApp.currentEvent
-    if let event, event.window === window,
+  func startWindowDrag(windowId: String) {
+    guard let target = targetWindow(for: windowId) else { return }
+    let event = target.currentEvent ?? NSApp.currentEvent
+    if let event, event.window === target,
        event.type == .leftMouseDown || event.type == .leftMouseDragged {
-      window.performDrag(with: event)
+      target.performDrag(with: event)
     }
   }
 
-  func performTitlebarDoubleClick() {
-    guard let window else { return }
+  func performTitlebarDoubleClick(windowId: String) {
+    guard let target = targetWindow(for: windowId) else { return }
     let action = TitlebarDoubleClickAction.resolve(
       preference: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick"),
-      fullScreen: window.styleMask.contains(.fullScreen)
+      fullScreen: target.styleMask.contains(.fullScreen)
     )
     DispatchQueue.main.async {
       switch action {
       case .minimize:
-        window.miniaturize(nil)
+        target.miniaturize(nil)
       case .maximize:
-        window.performZoom(nil)
+        target.performZoom(nil)
       case .none:
         break
       }
     }
   }
 
-  func performWindowControl(_ action: String) -> Bool {
-    guard let window else { return false }
+  func performWindowControl(_ action: String, windowId: String) -> Bool {
+    guard let target = targetWindow(for: windowId) else { return false }
     switch action {
     case "minimize":
-      DispatchQueue.main.async { window.miniaturize(nil) }
+      DispatchQueue.main.async { target.miniaturize(nil) }
       return true
     case "maximize":
-      DispatchQueue.main.async { window.performZoom(nil) }
+      DispatchQueue.main.async { target.performZoom(nil) }
       return true
     case "close":
-      DispatchQueue.main.async { window.performClose(nil) }
+      DispatchQueue.main.async { target.performClose(nil) }
       return true
     default:
       return false

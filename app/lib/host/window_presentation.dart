@@ -73,15 +73,21 @@ class WindowPresentationSpec {
     required this.backgroundArgb,
   });
 
-  factory WindowPresentationSpec.forWindow({required KColors colors}) =>
-      WindowPresentationSpec(
-        title: 'Keeva',
-        initialWidth: KWindow.width,
-        initialHeight: KWindow.height,
-        minWidth: KWindow.minWidth,
-        minHeight: KWindow.minHeight,
-        backgroundArgb: colors.container.toARGB32(),
-      );
+  factory WindowPresentationSpec.forWindow({
+    required KColors colors,
+    String title = 'Keeva',
+    double initialWidth = KWindow.width,
+    double initialHeight = KWindow.height,
+    double minWidth = KWindow.minWidth,
+    double minHeight = KWindow.minHeight,
+  }) => WindowPresentationSpec(
+    title: title,
+    initialWidth: initialWidth,
+    initialHeight: initialHeight,
+    minWidth: minWidth,
+    minHeight: minHeight,
+    backgroundArgb: colors.container.toARGB32(),
+  );
 
   final String title;
   final double initialWidth;
@@ -123,6 +129,11 @@ class WindowPresentationSync {
     required KeevaAppearance appearance,
     required Brightness platformBrightness,
     required bool highContrast,
+    String title = 'Keeva',
+    double initialWidth = KWindow.width,
+    double initialHeight = KWindow.height,
+    double minWidth = KWindow.minWidth,
+    double minHeight = KWindow.minHeight,
   }) {
     if (!enabled) return;
     final effectiveBrightness = switch (appearance.mode) {
@@ -135,7 +146,14 @@ class WindowPresentationSync {
       highContrast: highContrast,
       style: appearance.style,
     );
-    final spec = WindowPresentationSpec.forWindow(colors: colors);
+    final spec = WindowPresentationSpec.forWindow(
+      colors: colors,
+      title: title,
+      initialWidth: initialWidth,
+      initialHeight: initialHeight,
+      minWidth: minWidth,
+      minHeight: minHeight,
+    );
     if (spec == _lastSpec && identical(platform, _lastPlatform)) return;
     _lastSpec = spec;
     _lastPlatform = platform;

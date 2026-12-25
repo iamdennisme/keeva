@@ -201,6 +201,27 @@ void main() {
     );
   });
 
+  test('openSettingsView and closeSettingsView forward arguments and fall back gracefully', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(uiChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'openSettingsView') return 2;
+      return null;
+    });
+    const main = PlatformChannel();
+    expect(await main.openSettingsView(argument: 'vault-general'), 2);
+    await main.closeSettingsView();
+    expect(calls.map((c) => c.method).toList(), [
+      'openSettingsView',
+      'closeSettingsView',
+    ]);
+    expect(calls[0].arguments, {'argument': 'vault-general'});
+
+    messenger.setMockMethodCallHandler(uiChannel, null);
+    expect(await main.openSettingsView(), isNull);
+    await main.closeSettingsView();
+  });
+
   test('wipeBytes zeroes writable buffers and ignores read-only views', () {
     final writable = Uint8List.fromList([1, 2, 3, 4]);
     wipeBytes(writable);

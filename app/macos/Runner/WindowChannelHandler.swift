@@ -2,15 +2,17 @@ import AppKit
 import Foundation
 
 protocol WindowChannelHost: AnyObject {
-  func setSecureInputActive(_ active: Bool) -> OSStatus?
+  func setSecureInputActive(_ active: Bool, windowId: String) -> OSStatus?
   func updateMenuItems(references: [String: String], hiddenIds: Set<String>) -> Bool
   func activateMainWindow() -> Bool
-  func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool
-  func closeWindow() -> Bool
-  func currentWindowChromeMetrics() -> WindowChromeMetrics?
-  func startWindowDrag()
-  func performTitlebarDoubleClick()
-  func performWindowControl(_ action: String) -> Bool
+  func applyWindowPresentation(_ presentation: WindowPresentation, windowId: String) -> Bool
+  func closeWindow(windowId: String) -> Bool
+  func currentWindowChromeMetrics(windowId: String) -> WindowChromeMetrics?
+  func startWindowDrag(windowId: String)
+  func performTitlebarDoubleClick(windowId: String)
+  func performWindowControl(_ action: String, windowId: String) -> Bool
+  func openSettingsView(argument: String?) -> Int?
+  func closeSettingsView() -> Bool
 }
 
 final class WindowChannelHandler: PlatformMethodHandling {
@@ -41,19 +43,28 @@ final class WindowChannelHandler: PlatformMethodHandling {
     }
   }
 
-  func emitWindowInsetsIfChanged() {
-    guard let host, let metrics = host.currentWindowChromeMetrics() else { return }
-    guard metrics != lastWindowChromeMetrics else { return }
-    if emitEvent?(["event": "windowInsetsChanged", "insets": metrics.payload]) == true {
-      lastWindowChromeMetrics = metrics
+  func emitWindowInsetsIfChanged(windowId: String = "main") {
+    guard let host, let metrics = host.currentWindowChromeMetrics(windowId: windowId) else { return }
+    if windowId == "main" {
+      guard metrics != lastWindowChromeMetrics else { return }
+      if emitEvent?(["event": "windowInsetsChanged", "windowId": windowId, "insets": metrics.payload]) == true {
+        lastWindowChromeMetrics = metrics
+      }
+      return
     }
+    _ = emitEvent?(["event": "windowInsetsChanged", "windowId": windowId, "insets": metrics.payload])
+  }
+
+  private static func targetWindowId(_ arguments: Any?) -> String {
+    (arguments as? [String: Any])?["windowId"] as? String ?? "main"
   }
 
   func handle(method: String, arguments: Any?, reply: @escaping PlatformReply) -> Bool {
     guard let host else { return false }
+    let windowId = Self.targetWindowId(arguments)
     switch method {
     case "closeWindow":
-      guard host.closeWindow() else {
+      guard host.closeWindow(windowId: windowId) else {
         reply(.failure(.invalidArgument))
         return true
       }
@@ -65,39 +76,47 @@ final class WindowChannelHandler: PlatformMethodHandling {
       }
       reply(.success(nil))
     case "windowInsets":
-      let metrics = host.currentWindowChromeMetrics() ?? .empty
-      lastWindowChromeMetrics = metrics
+      let metrics = host.currentWindowChromeMetrics(windowId: windowId) ?? .empty
+      if windowId == "main" {
+        lastWindowChromeMetrics = metrics
+      }
       reply(.success(metrics.payload))
     case "startWindowDrag":
-      host.startWindowDrag()
+      host.startWindowDrag(windowId: windowId)
       reply(.success(nil))
     case "performTitlebarDoubleClick":
-      host.performTitlebarDoubleClick()
+      host.performTitlebarDoubleClick(windowId: windowId)
       reply(.success(nil))
     case "performWindowControl":
       guard let args = arguments as? [String: Any],
             let action = args["action"] as? String,
-            host.performWindowControl(action) else {
+            host.performWindowControl(action, windowId: windowId) else {
         reply(.failure(.invalidArgument))
         return true
       }
       reply(.success(nil))
     case "setSecureInputActive":
-      handleSetSecureInputActive(arguments, host: host, reply: reply)
+      handleSetSecureInputActive(arguments, windowId: windowId, host: host, reply: reply)
     case "setMenuItems":
       handleSetMenuItems(arguments, host: host, reply: reply)
     case "setWindowPresentation":
-      handleSetWindowPresentation(arguments, host: host, reply: reply)
+      handleSetWindowPresentation(arguments, windowId: windowId, host: host, reply: reply)
+    case "openSettingsView":
+      let argument = (arguments as? [String: Any])?["argument"] as? String
+      reply(.success(host.openSettingsView(argument: argument)))
+    case "closeSettingsView":
+      _ = host.closeSettingsView()
+      reply(.success(nil))
     default:
       return false
     }
     return true
   }
 
-  private func handleSetSecureInputActive(_ arguments: Any?, host: WindowChannelHost, reply: @escaping PlatformReply) {
+  private func handleSetSecureInputActive(_ arguments: Any?, windowId: String, host: WindowChannelHost, reply: @escaping PlatformReply) {
     let args = arguments as? [String: Any] ?? [:]
     guard let active = PlatformChannelArguments.strictBool(args["active"]),
-          let status = host.setSecureInputActive(active) else {
+          let status = host.setSecureInputActive(active, windowId: windowId) else {
       reply(.failure(.invalidArgument))
       return
     }
@@ -135,10 +154,10 @@ final class WindowChannelHandler: PlatformMethodHandling {
     reply(.success(nil))
   }
 
-  private func handleSetWindowPresentation(_ arguments: Any?, host: WindowChannelHost, reply: @escaping PlatformReply) {
+  private func handleSetWindowPresentation(_ arguments: Any?, windowId: String, host: WindowChannelHost, reply: @escaping PlatformReply) {
     guard let args = arguments as? [String: Any],
           let presentation = WindowPresentation.parse(args, allowEmpty: false),
-          host.applyWindowPresentation(presentation) else {
+          host.applyWindowPresentation(presentation, windowId: windowId) else {
       reply(.failure(.invalidArgument))
       return
     }

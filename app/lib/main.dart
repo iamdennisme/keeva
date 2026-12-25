@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
@@ -9,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'host/close_bindings.dart';
 import 'host/effect_host.dart';
 import 'host/window_presentation.dart';
+import 'pages/app_settings.dart';
 import 'pages/app_shell.dart';
 import 'pages/app_shell_feedback.dart';
 import 'pages/autofill_picker.dart';
@@ -37,13 +40,28 @@ Future<void> main(List<String> args) async {
       precacheBrandMark(),
     ).wait;
     final host = EffectHost(platform, windowId: 'main');
-    runApp(bindMainWindow(host, platform));
+    if (usesDesktopWindows(defaultTargetPlatform) &&
+        binding.platformDispatcher.implicitView != null) {
+      runWidget(
+        MultiViewKeevaRoot(
+          host: host,
+          platform: platform,
+          implicitView: binding.platformDispatcher.implicitView!,
+        ),
+      );
+    } else {
+      runApp(bindMainWindow(host, platform));
+    }
   } finally {
     binding.allowFirstFrame();
   }
 }
 
-KeevaApp bindMainWindow(EffectHost host, PlatformChannel platform) {
+KeevaApp bindMainWindow(
+  EffectHost host,
+  PlatformChannel platform, {
+  Future<bool> Function(String? argument)? onOpenSettingsView,
+}) {
   final navigator = GlobalKey<NavigatorState>();
   final shell = GlobalKey<AppShellState>();
   attachMainCloseHandler(
@@ -60,7 +78,307 @@ KeevaApp bindMainWindow(EffectHost host, PlatformChannel platform) {
     platform: platform,
     navigatorKey: navigator,
     shellKey: shell,
+    onOpenSettingsView: onOpenSettingsView,
   );
+}
+
+class MultiViewKeevaRoot extends StatefulWidget {
+  const MultiViewKeevaRoot({
+    super.key,
+    required this.host,
+    required this.platform,
+    required this.implicitView,
+  });
+
+  final EffectHost host;
+  final PlatformChannel platform;
+  final FlutterView implicitView;
+
+  @override
+  State<MultiViewKeevaRoot> createState() => _MultiViewKeevaRootState();
+}
+
+class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
+    with WidgetsBindingObserver {
+  late final KeevaApp _mainApp = bindMainWindow(
+    widget.host,
+    widget.platform,
+    onOpenSettingsView: _openSettingsView,
+  );
+  late final StreamSubscription<Map<Object?, Object?>> _viewEvents;
+  final _settingsNavigator = GlobalKey<NavigatorState>();
+  final _settingsPage = GlobalKey<AppSettingsPageState>();
+  int? _settingsViewId;
+  String? _settingsArgument;
+  bool _confirmingSettingsClose = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _viewEvents = widget.platform.settingsViewEvents().listen(
+      _handleSettingsViewEvent,
+    );
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_viewEvents.cancel());
+    super.dispose();
+  }
+
+  Future<bool> _openSettingsView(String? argument) async {
+    final viewId = await widget.platform.openSettingsView(argument: argument);
+    if (viewId == null) return false;
+    if (!mounted) return true;
+    setState(() {
+      _settingsViewId = viewId;
+      _settingsArgument = argument;
+    });
+    if (argument != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _settingsPage.currentState?.openArgument(argument);
+      });
+    }
+    return true;
+  }
+
+  void _handleSettingsViewEvent(Map<Object?, Object?> event) {
+    if (!mounted) return;
+    switch (event['event']) {
+      case 'settingsViewOpened':
+        final id = event['viewId'];
+        if (id is int) {
+          setState(() {
+            _settingsViewId = id;
+            _settingsArgument = event['argument'] as String?;
+          });
+        }
+      case 'settingsViewArgument':
+        final argument = event['argument'] as String?;
+        if (argument != null) {
+          _settingsArgument = argument;
+          _settingsPage.currentState?.openArgument(argument);
+        }
+      case 'settingsViewClosed':
+        if (_settingsViewId != null) {
+          setState(() {
+            _settingsViewId = null;
+            _settingsArgument = null;
+          });
+        }
+      case 'settingsViewCloseRequested':
+        unawaited(_requestSettingsClose());
+    }
+  }
+
+  Future<void> _requestSettingsClose() async {
+    if (_confirmingSettingsClose || _settingsViewId == null) return;
+    final page = _settingsPage.currentState;
+    if (page == null || !page.hasUnsubmittedInput) {
+      await widget.platform.closeSettingsView();
+      return;
+    }
+    final nav = _settingsNavigator.currentState;
+    final ctx = page.context;
+    if (nav == null || !ctx.mounted) {
+      await widget.platform.closeSettingsView();
+      return;
+    }
+    _confirmingSettingsClose = true;
+    try {
+      final approved = await page.runCloseRequest(() async {
+        final confirmed = await nav.push(
+          confirmationRoute<bool>(
+            ctx,
+            cancelled: false,
+            builder: (choose) => KConfirmation(
+              key: const Key('settings-leave-confirmation'),
+              title: '放弃修改并关闭？',
+              detail: '当前无法保存，未保存的修改将丢失',
+              cancel: '继续编辑',
+              onCancel: () => choose(false),
+              action: '放弃并关闭',
+              onAction: () => choose(true),
+              danger: true,
+            ),
+          ),
+        );
+        return confirmed == true;
+      });
+      if (approved) await widget.platform.closeSettingsView();
+    } finally {
+      _confirmingSettingsClose = false;
+    }
+  }
+
+  FlutterView? _findView(int? id) {
+    if (id == null) return null;
+    for (final view in WidgetsBinding.instance.platformDispatcher.views) {
+      if (view.viewId == id) return view;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settingsView = _findView(_settingsViewId);
+    return ViewCollection(
+      views: [
+        View(view: widget.implicitView, child: _mainApp),
+        if (settingsView != null)
+          View(
+            key: ValueKey('settings-view-${settingsView.viewId}'),
+            view: settingsView,
+            child: SettingsViewApp(
+              host: widget.host,
+              platform: widget.platform.forWindow('settings'),
+              navigatorKey: _settingsNavigator,
+              pageKey: _settingsPage,
+              initialArgument: _settingsArgument,
+              onRequestClose: _requestSettingsClose,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class SettingsViewApp extends StatefulWidget {
+  const SettingsViewApp({
+    super.key,
+    required this.host,
+    required this.platform,
+    required this.navigatorKey,
+    required this.pageKey,
+    required this.onRequestClose,
+    this.initialArgument,
+  });
+
+  final EffectHost host;
+  final PlatformChannel platform;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final GlobalKey<AppSettingsPageState> pageKey;
+  final Future<void> Function() onRequestClose;
+  final String? initialArgument;
+
+  @override
+  State<SettingsViewApp> createState() => _SettingsViewAppState();
+}
+
+class _SettingsViewAppState extends State<SettingsViewApp>
+    with WidgetsBindingObserver {
+  late final StreamSubscription<void> _changes;
+  late final AppLifecycleListener _lifecycle;
+  late final _insets = WindowInsetsTracker((_) {
+    if (mounted) setState(() {});
+  });
+  final _presentation = WindowPresentationSync();
+  var _prefs = vault.settingsProjection();
+  late var _appearance = readAppearance(_prefs);
+
+  void _sync() {
+    if (!mounted) return;
+    final prefs = vault.settingsProjection();
+    final next = readAppearance(prefs);
+    _prefs = prefs;
+    if (next != _appearance) {
+      setState(() => _appearance = next);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_insets.sync(widget.platform)),
+      onShow: () => unawaited(_insets.sync(widget.platform)),
+    );
+    _changes = widget.host.settingsChanges.listen((_) => _sync());
+    unawaited(_insets.sync(widget.platform));
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_changes.cancel());
+    _insets.dispose();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dispatcher = WidgetsBinding.instance.platformDispatcher;
+    final platformBrightness =
+        MediaQuery.maybePlatformBrightnessOf(context) ??
+        dispatcher.platformBrightness;
+    final contrast =
+        MediaQuery.maybeHighContrastOf(context) ??
+        dispatcher.accessibilityFeatures.highContrast;
+    _presentation.sync(
+      platform: widget.platform,
+      enabled: usesDesktopWindows(defaultTargetPlatform),
+      appearance: _appearance,
+      platformBrightness: platformBrightness,
+      highContrast: contrast,
+      title: '设置',
+      initialWidth: KWindow.settingsWidth,
+      initialHeight: KWindow.settingsHeight,
+      minWidth: KWindow.settingsMinWidth,
+      minHeight: KWindow.settingsMinHeight,
+    );
+    final themes = buildKeevaThemes(
+      appearance: _appearance,
+      highContrast: contrast,
+      platform: defaultTargetPlatform,
+    );
+    final closeActivator = defaultTargetPlatform == TargetPlatform.macOS
+        ? const SingleActivator(LogicalKeyboardKey.keyW, meta: true)
+        : const SingleActivator(LogicalKeyboardKey.keyW, control: true);
+    return MaterialApp(
+      navigatorKey: widget.navigatorKey,
+      title: '设置',
+      debugShowCheckedModeBanner: false,
+      themeMode: _appearance.mode,
+      theme: themes.light,
+      darkTheme: themes.dark,
+      themeAnimationDuration: Duration.zero,
+      builder: (builderContext, child) => buildAppWindowChrome(
+        host: widget.host,
+        platform: widget.platform,
+        insets: _insets.current,
+        targetPlatform: Theme.of(builderContext).platform,
+        child: CallbackShortcuts(
+          bindings: {closeActivator: () => unawaited(widget.onRequestClose())},
+          child: child!,
+        ),
+      ),
+      home: AppSettingsPage(
+        key: widget.pageKey,
+        host: widget.host,
+        platform: widget.platform,
+        initialArgument: widget.initialArgument,
+      ),
+    );
+  }
 }
 
 /// Android 系统自动填充入口（`AutofillActivity` 独立引擎）。
@@ -185,6 +503,7 @@ class KeevaApp extends StatefulWidget {
     required this.platform,
     this.navigatorKey,
     this.shellKey,
+    this.onOpenSettingsView,
   }) : fillBridge = null,
        fillController = null,
        autofillHomeKey = null,
@@ -198,7 +517,8 @@ class KeevaApp extends StatefulWidget {
     this.navigatorKey,
     this.autofillHomeKey,
     this.navigatorObservers = const [],
-  }) : shellKey = null;
+  }) : shellKey = null,
+       onOpenSettingsView = null;
 
   final EffectHost host;
   final PlatformChannel platform;
@@ -208,6 +528,7 @@ class KeevaApp extends StatefulWidget {
   final AutofillBridgeController? fillController;
   final GlobalKey? autofillHomeKey;
   final List<NavigatorObserver> navigatorObservers;
+  final Future<bool> Function(String? argument)? onOpenSettingsView;
 
   @override
   State<KeevaApp> createState() => _KeevaAppState();
@@ -293,6 +614,7 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
       host: widget.host,
       platform: widget.platform,
       dismissOverlays: _mainRoutes.dismissOverlays,
+      onOpenSettingsView: widget.onOpenSettingsView,
     );
   }
 

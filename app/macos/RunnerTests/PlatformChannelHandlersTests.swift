@@ -14,13 +14,16 @@ private final class StubWindowHost: WindowChannelHost {
   var windowControlActions: [String] = []
   var appliedPresentations: [WindowPresentation] = []
   var closeWindowCallCount = 0
+  var openSettingsViewArguments: [String?] = []
+  var openSettingsViewResult: Int? = 2
+  var closeSettingsViewCallCount = 0
   var metrics = WindowChromeMetrics(
     topInset: 38,
     extendsIntoTitlebar: true,
     controlRects: [NSRect(x: 12, y: 12, width: 14, height: 14)]
   )
 
-  func setSecureInputActive(_ active: Bool) -> OSStatus? {
+  func setSecureInputActive(_ active: Bool, windowId: String) -> OSStatus? {
     secureInputTransitions.append(active)
     return secureInputStatus
   }
@@ -33,22 +36,32 @@ private final class StubWindowHost: WindowChannelHost {
 
   func activateMainWindow() -> Bool { activateResult }
 
-  func applyWindowPresentation(_ presentation: WindowPresentation) -> Bool {
+  func applyWindowPresentation(_ presentation: WindowPresentation, windowId: String) -> Bool {
     appliedPresentations.append(presentation)
     return true
   }
 
-  func closeWindow() -> Bool {
+  func closeWindow(windowId: String) -> Bool {
     closeWindowCallCount += 1
     return closeWindowResult
   }
-  func currentWindowChromeMetrics() -> WindowChromeMetrics? { metrics }
-  func startWindowDrag() { dragCount += 1 }
-  func performTitlebarDoubleClick() { doubleClickCount += 1 }
+  func currentWindowChromeMetrics(windowId: String) -> WindowChromeMetrics? { metrics }
+  func startWindowDrag(windowId: String) { dragCount += 1 }
+  func performTitlebarDoubleClick(windowId: String) { doubleClickCount += 1 }
 
-  func performWindowControl(_ action: String) -> Bool {
+  func performWindowControl(_ action: String, windowId: String) -> Bool {
     windowControlActions.append(action)
     return ["minimize", "maximize", "close"].contains(action)
+  }
+
+  func openSettingsView(argument: String?) -> Int? {
+    openSettingsViewArguments.append(argument)
+    return openSettingsViewResult
+  }
+
+  func closeSettingsView() -> Bool {
+    closeSettingsViewCallCount += 1
+    return true
   }
 }
 
@@ -83,6 +96,8 @@ final class PlatformChannelHandlersTests: XCTestCase {
       "setSecureInputActive",
       "setMenuItems",
       "setWindowPresentation",
+      "openSettingsView",
+      "closeSettingsView",
     ]
     for method in uiMethods {
       let claimed = handler.handle(method: method, arguments: nil) { _ in }
@@ -152,6 +167,11 @@ final class PlatformChannelHandlersTests: XCTestCase {
     _ = try invoke(windowHandler, method: "activateWindow").get()
     _ = try invoke(windowHandler, method: "closeWindow").get()
     XCTAssertEqual(windowHost.closeWindowCallCount, 1)
+    let openedViewId = try invoke(windowHandler, method: "openSettingsView", arguments: ["argument": "vault-general"]).get() as? Int
+    XCTAssertEqual(openedViewId, 2)
+    XCTAssertEqual(windowHost.openSettingsViewArguments, ["vault-general"])
+    _ = try invoke(windowHandler, method: "closeSettingsView").get()
+    XCTAssertEqual(windowHost.closeSettingsViewCallCount, 1)
     windowHost.closeWindowResult = false
     guard case .failure(let closeError) = try invoke(windowHandler, method: "closeWindow") else {
       return XCTFail("Expected invalidArgument when closeWindow fails")

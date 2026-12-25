@@ -9,6 +9,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   private var mainTeardownGroup: DispatchGroup?
   // Hold the active main window while attached; cleared during headless Option C teardown.
   private var residentWindow: MainFlutterWindow?
+  private var settingsWindow: SettingsViewWindow?
   private var statusItem: NSStatusItem?
   private var statusPresentation: StatusItemPresentation?
   private weak var trackingMenu: NSMenu?
@@ -118,7 +119,60 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
     return true
   }
 
+  func activeSettingsWindow() -> SettingsViewWindow? {
+    settingsWindow
+  }
+
+  func openSettingsView(argument: String?) -> Int? {
+    guard termination == .running,
+          let main = residentWindow,
+          let engine = main.engine else { return nil }
+    if let existing = settingsWindow, let id = existing.viewId {
+      existing.activate()
+      if let argument {
+        main.platform?.emitSettingsViewEvent([
+          "event": "settingsViewArgument",
+          "argument": argument,
+        ])
+      }
+      return id
+    }
+    guard let window = SettingsViewWindow.make(
+      engine: engine,
+      relativeTo: main,
+      onCloseRequested: { [weak self] in
+        self?.mainPlatform?.emitSettingsViewEvent(["event": "settingsViewCloseRequested"])
+      }
+    ), let viewId = window.viewId else { return nil }
+    window.onChromeMetricsChanged = { [weak self] metrics in
+      self?.mainPlatform?.emitWindowInsets(windowId: "settings", metrics: metrics)
+    }
+    settingsWindow = window
+    window.activate()
+    var payload: [String: Any] = [
+      "event": "settingsViewOpened",
+      "viewId": viewId,
+    ]
+    if let argument {
+      payload["argument"] = argument
+    }
+    main.platform?.emitSettingsViewEvent(payload)
+    refreshMenus()
+    return viewId
+  }
+
+  @discardableResult
+  func closeSettingsView() -> Bool {
+    guard let existing = settingsWindow else { return true }
+    settingsWindow = nil
+    existing.detachAndClose()
+    mainPlatform?.emitSettingsViewEvent(["event": "settingsViewClosed"])
+    refreshMenus()
+    return true
+  }
+
   func hideMainWindow() -> Bool {
+    closeSettingsView()
     switch engineLifecycle.requestTeardown() {
     case .alreadyHeadless, .alreadyDraining:
       return true
@@ -242,6 +296,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   func completeTermination() {
     guard termination == .running else { return }
     termination = .draining
+    closeSettingsView()
     _ = engineLifecycle.requestTermination()
     KeevaHostBridge.shared.cancelWindowOperations(closingStore: true)
 
@@ -316,14 +371,27 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
     )
   }
 
+  @objc func closeSettingsMenuWindow(_ sender: Any?) {
+    settingsWindow?.performClose(sender)
+  }
+
   private func bind(_ menu: NSMenu) {
     guard menu !== trackingMenu else { return }
     let status = statusItem?.menu === menu
     let foreground = foregroundPlatform
+    let settingsKey = !status && NSApp.keyWindow === settingsWindow && settingsWindow != nil
     let hiddenIds = (foreground ?? mainPlatform)?.hiddenMenuIds ?? []
     for item in menu.items {
       guard let id = item.identifier?.rawValue,
-            item.action == #selector(selectCommand(_:)) || Self.nativeTextActions.contains(id) else { continue }
+            item.action == #selector(selectCommand(_:)) || item.action == #selector(closeSettingsMenuWindow(_:)) || Self.nativeTextActions.contains(id) else { continue }
+      if settingsKey && id == "closeWindow" {
+        item.isHidden = false
+        item.target = self
+        item.action = #selector(closeSettingsMenuWindow(_:))
+        item.representedObject = nil
+        item.isEnabled = true
+        continue
+      }
       // Native panels retain the system responder chain for their own text fields.
       if !status, foreground == nil, NSApp.keyWindow != nil, Self.nativeTextActions.contains(id) {
         item.isHidden = false

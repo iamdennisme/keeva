@@ -40,10 +40,12 @@ class AppShell extends StatefulWidget {
     required this.host,
     required this.platform,
     this.dismissOverlays,
+    this.onOpenSettingsView,
   });
   final EffectHost host;
   final PlatformChannel platform;
   final VoidCallback? dismissOverlays;
+  final Future<bool> Function(String? argument)? onOpenSettingsView;
 
   @override
   State<AppShell> createState() => AppShellState();
@@ -475,6 +477,12 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _settings([String? argument]) async {
+    if (usesDesktopWindows(Theme.of(context).platform) &&
+        widget.onOpenSettingsView != null) {
+      final opened = await widget.onOpenSettingsView!(argument);
+      if (opened) return;
+      if (!mounted) return;
+    }
     if (_settingsRoute != null) {
       _settingsPageKey?.currentState?.openArgument(argument);
       return;

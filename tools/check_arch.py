@@ -135,6 +135,8 @@ UI_CHANNEL_METHODS = frozenset({
     'setSecureInputActive',
     'setMenuItems',
     'setWindowPresentation',
+    'openSettingsView',
+    'closeSettingsView',
 })
 ANDROID_FILL_METHODS = frozenset({
     'getSystemFillStatus',

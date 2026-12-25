@@ -204,6 +204,28 @@ class PlatformChannel {
   Future<void> closeWindow() =>
       _methods.invokeMethod<void>('closeWindow', _windowTarget);
 
+  /// 打开共享主引擎的独立设置视图窗口；宿主不支持时返回 `null`。
+  Future<int?> openSettingsView({String? argument}) async {
+    try {
+      final result = await _methods.invokeMethod<Object?>(
+        'openSettingsView',
+        argument == null ? null : {'argument': argument},
+      );
+      return result is int ? result : null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// 关闭共享主引擎的独立设置视图窗口。
+  Future<void> closeSettingsView() async {
+    try {
+      await _methods.invokeMethod<void>('closeSettingsView');
+    } on MissingPluginException {
+      // 未实现单引擎多视图设置窗口的平台保持静默回退。
+    }
+  }
+
   void setCloseHandler({
     Future<bool> Function(String id, String scope)? onRequestClose,
     Future<bool> Function(String windowId)? onWindowWillClose,
@@ -295,4 +317,15 @@ class PlatformChannel {
         final m = e! as Map;
         return DroppedFile(m['handle']! as String);
       });
+
+  Stream<Map<Object?, Object?>> settingsViewEvents() => _stream
+      .where(
+        (e) =>
+            e is Map &&
+            (e['event'] == 'settingsViewOpened' ||
+                e['event'] == 'settingsViewArgument' ||
+                e['event'] == 'settingsViewClosed' ||
+                e['event'] == 'settingsViewCloseRequested'),
+      )
+      .cast<Map<Object?, Object?>>();
 }

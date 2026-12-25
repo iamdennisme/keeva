@@ -40,6 +40,7 @@
 		4A10B2000000000000000028 /* SecureStoreTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A10B2000000000000000026 /* SecureStoreTypes.swift */; };
 		4A10B200000000000000002A /* WindowPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A10B2000000000000000029 /* WindowPresentation.swift */; };
 		4A10B200000000000000002B /* WindowPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A10B2000000000000000029 /* WindowPresentation.swift */; };
+		4A10B2000000000000000031 /* SettingsViewWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A10B2000000000000000030 /* SettingsViewWindow.swift */; };
 		3BDA6A000000000000000004 /* WebAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDA6A000000000000000003 /* WebAuth.swift */; };
 		3BDA6A000000000000000005 /* WebAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDA6A000000000000000003 /* WebAuth.swift */; };
 		3BDA6A000000000000000006 /* WebAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDA6A000000000000000003 /* WebAuth.swift */; };
@@ -143,6 +144,7 @@
 		4A10B2000000000000000020 /* FileOperationError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationError.swift; sourceTree = "<group>"; };
 		4A10B2000000000000000026 /* SecureStoreTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureStoreTypes.swift; sourceTree = "<group>"; };
 		4A10B2000000000000000029 /* WindowPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPresentation.swift; sourceTree = "<group>"; };
+		4A10B2000000000000000030 /* SettingsViewWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewWindow.swift; sourceTree = "<group>"; };
 		3BDA6A000000000000000003 /* WebAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuth.swift; sourceTree = "<group>"; };
 		3BDA6A000000000000000007 /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
 		3BDA6A000000000000000001 /* WebAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthTests.swift; sourceTree = "<group>"; };
@@ -299,6 +301,7 @@
 				933A5E4178504C9AA4B00004 /* ScreenCapture.swift */,
 				3BDA6A000000000000000003 /* WebAuth.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
+				4A10B2000000000000000030 /* SettingsViewWindow.swift */,
 				C2B0D3000000000000000001 /* MainEngineLifecycle.swift */,
 				4A10B2000000000000000019 /* PlatformChannel.swift */,
 				B1A0C2000000000000000001 /* Runner-Bridging-Header.h */,
@@ -622,6 +625,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
+				4A10B2000000000000000031 /* SettingsViewWindow.swift in Sources */,
 				C2B0D3000000000000000002 /* MainEngineLifecycle.swift in Sources */,
 				4A10B200000000000000001A /* PlatformChannel.swift in Sources */,
 				B1A0C2000000000000000003 /* KeevaHostCodec.swift in Sources */,
