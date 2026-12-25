@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart' show KSpace;
@@ -32,9 +30,7 @@ void main() {
         api.saveReply = (_) async {
           api.saveBlock = kind;
           api.uiHub.bumpAll();
-          return CommandResultView(
-            events: [EventView.save(event: SaveEventView.failed(issue: issue))],
-          );
+          throw issue;
         };
         await mountWorkspace(t, api);
         await tapWorkspace(t, 'entry-synthetic');

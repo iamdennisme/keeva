@@ -208,17 +208,13 @@ Future<StructureActionView?> commitWorkspaceStructureUndo({
   required void Function(String message) onError,
 }) async {
   try {
-    final response = await host.run(
-      workspaceUndoStructure(
-        session: session,
-        reference: reference,
-        direction: direction,
-      ),
+    final receipt = await workspaceUndoStructure(
+      session: session,
+      reference: reference,
+      direction: direction,
     );
     if (isDisposed()) return null;
-    final result = saveResult(response);
-    if (result is! SaveEventView_StructureSaved) throw saveIssue(response);
-    return result.action;
+    return receipt.action;
   } on Object catch (error) {
     if (!isDisposed()) {
       final message = workspaceOperationErrorText(
@@ -238,7 +234,7 @@ Future<void> reloadWorkspaceAfterBlock({
   required void Function(String message) onError,
 }) async {
   try {
-    await host.run(workspaceReloadAfterSaveBlock(session: session));
+    await workspaceReloadAfterSaveBlock(session: session);
   } on Object catch (error) {
     if (!isDisposed()) {
       onError(workspaceOperationErrorText(error)!);
@@ -253,11 +249,10 @@ Future<PostSaveResolution?> commitWorkspaceDraftSave({
   required BrowseScopeView currentScope,
   required bool Function() isSameSession,
 }) async {
-  final result = await host.run(
-    workspaceSaveDraft(session: session, revision: draft.revision),
+  final saved = await workspaceSaveDraft(
+    session: session,
+    revision: draft.revision,
   );
   if (!isSameSession()) return null;
-  final saved = saveResult(result);
-  if (saved is! SaveEventView_Saved) throw saveIssue(result);
   return resolvePostSave(saved: saved, currentScope: currentScope);
 }

@@ -10,8 +10,6 @@ import 'package:keeva/pages/workspace_view.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -251,13 +249,7 @@ void main() {
     await t.pumpAndSettle();
     api.menuItems = [item(MenuItemActionView.save)];
     resolve(MenuItemActionView.save);
-    api.saveReply = (_) async => CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
-        ),
-      ],
-    );
+    api.saveReply = (_) async => throw DraftSaveIssueView.writeFailed;
     await shortcut(t, LogicalKeyboardKey.keyS);
     expect(api.menuExecutions.map((e) => e.reference), [
       'R-newEntry',

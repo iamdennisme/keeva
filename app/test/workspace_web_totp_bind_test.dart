@@ -12,8 +12,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -292,20 +290,14 @@ void main() {
     final before = api.totpReads.length;
     api.saveReply = (_) async {
       api.uiHub.bump(workspace: true);
-      return const CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.saved(
-              entryId: 'synthetic',
-              groupId: 'work',
-              newlyCreated: false,
-              groupChanged: false,
-              targetScope: BrowseScopeView(kind: ScopeKindView.all),
-              clearSearch: false,
-              rememberScope: false,
-            ),
-          ),
-        ],
+      return const SavedDraftView(
+        entryId: 'synthetic',
+        groupId: 'work',
+        newlyCreated: false,
+        groupChanged: false,
+        targetScope: BrowseScopeView(kind: ScopeKindView.all),
+        clearSearch: false,
+        rememberScope: false,
       );
     };
     await tapWorkspace(t, 'workspace-edit-entry');

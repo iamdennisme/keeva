@@ -38,9 +38,7 @@ class _ControllerMockApi implements RustLibApi {
   int browseCalls = 0;
   Object? nextUndoError;
   Object? nextReloadError;
-  CommandResultView? nextUndoReply;
-  CommandResultView? nextReportEffectReply;
-  Object? nextReportEffectError;
+  StructureSaveReceiptView? nextUndoReply;
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) {
@@ -131,30 +129,21 @@ class _ControllerMockApi implements RustLibApi {
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveDraft({
+  Future<SavedDraftView> crateApiWorkspaceSaveWorkspaceSaveDraft({
     required String session,
     required String revision,
-  }) async => CommandResultView(
-    events: [
-      EventView.save(
-        event: SaveEventView.saved(
-          entryId: 'e1',
-          groupId: 'g-next',
-          newlyCreated: false,
-          groupChanged: true,
-          targetScope: BrowseScopeView(
-            kind: ScopeKindView.group,
-            value: 'g-next',
-          ),
-          clearSearch: false,
-          rememberScope: false,
-        ),
-      ),
-    ],
+  }) async => const SavedDraftView(
+    entryId: 'e1',
+    groupId: 'g-next',
+    newlyCreated: false,
+    groupChanged: true,
+    targetScope: BrowseScopeView(kind: ScopeKindView.group, value: 'g-next'),
+    clearSearch: false,
+    rememberScope: false,
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceUndoStructure({
+  Future<StructureSaveReceiptView> crateApiWorkspaceSaveWorkspaceUndoStructure({
     required String session,
     required BigInt reference,
     required StructureUndoDirectionView direction,
@@ -165,29 +154,22 @@ class _ControllerMockApi implements RustLibApi {
     }
     if (nextUndoReply case final reply?) return reply;
     uiHub.bumpAll();
-    return CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.structureSaved(
-            reference: reference,
-            action: direction == StructureUndoDirectionView.undo
-                ? StructureActionView.undo
-                : StructureActionView.redo,
-          ),
-        ),
-      ],
+    return StructureSaveReceiptView(
+      reference: reference,
+      action: direction == StructureUndoDirectionView.undo
+          ? StructureActionView.undo
+          : StructureActionView.redo,
     );
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
+  Future<void> crateApiWorkspaceSaveWorkspaceReloadAfterSaveBlock({
     required String session,
   }) async {
     if (nextReloadError case final error?) {
       nextReloadError = null;
       throw error;
     }
-    return const CommandResultView(events: []);
   }
 
   @override

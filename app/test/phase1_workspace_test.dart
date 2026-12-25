@@ -287,26 +287,20 @@ class _Phase1MockApi implements RustLibApi {
   }) => cancelledPreviews.add(reference);
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceSaveDraft({
+  Future<SavedDraftView> crateApiWorkspaceSaveWorkspaceSaveDraft({
     required String session,
     required String revision,
-  }) async => CommandResultView(
-    events: [
-      EventView.save(
-        event: SaveEventView.saved(
-          entryId: savedEntryIdReply,
-          groupId: 'g-target',
-          newlyCreated: true,
-          groupChanged: false,
-          targetScope: const BrowseScopeView(
-            kind: ScopeKindView.group,
-            value: 'g-target',
-          ),
-          clearSearch: true,
-          rememberScope: true,
-        ),
-      ),
-    ],
+  }) async => SavedDraftView(
+    entryId: savedEntryIdReply,
+    groupId: 'g-target',
+    newlyCreated: true,
+    groupChanged: false,
+    targetScope: const BrowseScopeView(
+      kind: ScopeKindView.group,
+      value: 'g-target',
+    ),
+    clearSearch: true,
+    rememberScope: true,
   );
 
   @override

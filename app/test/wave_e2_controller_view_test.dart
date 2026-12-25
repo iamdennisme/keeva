@@ -154,7 +154,7 @@ void _testNewlyCreatedSaveResolution() {
     kind: ScopeKindView.group,
     value: 'group-work',
   );
-  const saved = SaveEventView_Saved(
+  const saved = SavedDraftView(
     entryId: 'entry-1',
     groupId: 'group-ignored-if-rust-picks-other',
     newlyCreated: true,
@@ -181,7 +181,7 @@ void _testNewlyCreatedSaveResolution() {
 
 void _testKeptScopeSaveResolution() {
   const currentScope = BrowseScopeView(kind: ScopeKindView.tag, value: 'work');
-  const saved = SaveEventView_Saved(
+  const saved = SavedDraftView(
     entryId: 'entry-2',
     groupId: 'group-different',
     newlyCreated: false,
@@ -205,7 +205,7 @@ void _testNoRememberScopeRecompute() {
     kind: ScopeKindView.group,
     value: 'group-2',
   );
-  const saved = SaveEventView_Saved(
+  const saved = SavedDraftView(
     entryId: 'entry-3',
     groupId: 'group-2',
     newlyCreated: false,
@@ -446,7 +446,7 @@ void _testSeedAndDispose() {
 }
 
 void main() {
-  group('SaveEventView_Saved post-save resolution', () {
+  group('SavedDraftView post-save resolution', () {
     test(
       'uses Rust targetScope, clearSearch, rememberScope, and newlyCreated directly',
       _testNewlyCreatedSaveResolution,

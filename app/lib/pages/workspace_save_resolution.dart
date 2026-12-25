@@ -23,7 +23,7 @@ class PostSaveResolution {
 }
 
 PostSaveResolution resolvePostSave({
-  required SaveEventView_Saved saved,
+  required SavedDraftView saved,
   required BrowseScopeView currentScope,
 }) => PostSaveResolution(
   entryId: saved.entryId,

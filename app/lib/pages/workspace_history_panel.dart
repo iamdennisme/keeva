@@ -141,21 +141,16 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
     final entryId = widget.request.entryId;
     setState(() => _deleting = true);
     try {
-      final outcome = await widget.host.run(
-        workspaceDeleteHistory(
-          session: session,
-          entryId: entryId,
-          versionId: version.id,
-          confirmed: true,
-        ),
+      await workspaceDeleteHistory(
+        session: session,
+        entryId: entryId,
+        versionId: version.id,
+        confirmed: true,
       );
       if (!mounted ||
           widget.session != session ||
           widget.request.entryId != entryId) {
         return;
-      }
-      if (saveResult(outcome) is! SaveEventView_HistoryDeleted) {
-        throw saveIssue(outcome);
       }
       setState(() {
         _confirmDelete = null;

@@ -10,8 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -687,23 +685,17 @@ void main() {
         tags: const [],
       );
       api.current = null;
-      return CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.saved(
-              entryId: id!,
-              groupId: 'root',
-              newlyCreated: true,
-              groupChanged: false,
-              targetScope: const BrowseScopeView(
-                kind: ScopeKindView.group,
-                value: 'root',
-              ),
-              clearSearch: true,
-              rememberScope: true,
-            ),
-          ),
-        ],
+      return SavedDraftView(
+        entryId: id!,
+        groupId: 'root',
+        newlyCreated: true,
+        groupChanged: false,
+        targetScope: const BrowseScopeView(
+          kind: ScopeKindView.group,
+          value: 'root',
+        ),
+        clearSearch: true,
+        rememberScope: true,
       );
     };
     Color? tone(Finder scope) =>
@@ -1453,7 +1445,7 @@ void main() {
         state: DraftAttachmentStateView.added,
       ),
     ];
-    final request = Completer<CommandResultView>();
+    final request = Completer<SavedDraftView>();
     api.saveReply = (_) => request.future;
     await mountWorkspace(t, api, size: const Size(1280, 1500));
     await tapWorkspace(t, 'workspace-new-entry');
@@ -1494,12 +1486,22 @@ void main() {
         isNull,
       );
     }
-    request.complete(const CommandResultView(events: []));
+    request.complete(
+      const SavedDraftView(
+        entryId: 'synthetic',
+        groupId: 'work',
+        newlyCreated: true,
+        groupChanged: false,
+        targetScope: BrowseScopeView(kind: ScopeKindView.group, value: 'work'),
+        clearSearch: false,
+        rememberScope: false,
+      ),
+    );
     await t.pumpAndSettle();
   });
 
   testWidgets('等待实际保存回执，重复快捷键不提交，失败时保留输入', (t) async {
-    final request = Completer<CommandResultView>();
+    final request = Completer<SavedDraftView>();
     api.saveReply = (_) => request.future;
     await mountWorkspace(t, api);
     await tapWorkspace(t, 'entry-synthetic');
@@ -1523,15 +1525,7 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     expect(api.saved, ['fixture-revision-1']);
     expect(t.widget<EditableText>(title).readOnly, isTrue);
-    request.complete(
-      const CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
-          ),
-        ],
-      ),
-    );
+    request.completeError(DraftSaveIssueView.writeFailed);
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(title).controller.text, '等待保存的标题');
     expect(t.widget<KButton>(button).label, '重试保存');
@@ -1546,13 +1540,7 @@ void main() {
   });
 
   testWidgets('必填标题在原位显示错误，并把焦点交回标题', (t) async {
-    api.saveReply = (_) async => CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.failed(issue: DraftSaveIssueView.titleRequired),
-        ),
-      ],
-    );
+    api.saveReply = (_) async => throw DraftSaveIssueView.titleRequired;
     await mountWorkspace(t, api, size: const Size(390, 844), textScale: 1.3);
     await tapWorkspace(t, 'entry-synthetic');
     await tapWorkspace(t, 'workspace-edit-entry');
@@ -1572,23 +1560,14 @@ void main() {
   });
 
   testWidgets('手机新建保存成功后打开最终分组，清空原查询', (t) async {
-    api.saveReply = (_) async => CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.saved(
-            entryId: 'synthetic',
-            groupId: 'work',
-            newlyCreated: true,
-            groupChanged: false,
-            targetScope: BrowseScopeView(
-              kind: ScopeKindView.group,
-              value: 'work',
-            ),
-            clearSearch: true,
-            rememberScope: true,
-          ),
-        ),
-      ],
+    api.saveReply = (_) async => const SavedDraftView(
+      entryId: 'synthetic',
+      groupId: 'work',
+      newlyCreated: true,
+      groupChanged: false,
+      targetScope: BrowseScopeView(kind: ScopeKindView.group, value: 'work'),
+      clearSearch: true,
+      rememberScope: true,
     );
     await mountWorkspace(t, api, size: const Size(390, 844));
     await searchWorkspace(t, 'atlas');
@@ -1608,23 +1587,14 @@ void main() {
   });
 
   testWidgets('保存后只读一次完整列表，并将新条目滚入视野', (t) async {
-    api.saveReply = (_) async => CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.saved(
-            entryId: 'synthetic',
-            groupId: 'work',
-            newlyCreated: true,
-            groupChanged: false,
-            targetScope: BrowseScopeView(
-              kind: ScopeKindView.group,
-              value: 'work',
-            ),
-            clearSearch: true,
-            rememberScope: true,
-          ),
-        ),
-      ],
+    api.saveReply = (_) async => const SavedDraftView(
+      entryId: 'synthetic',
+      groupId: 'work',
+      newlyCreated: true,
+      groupChanged: false,
+      targetScope: BrowseScopeView(kind: ScopeKindView.group, value: 'work'),
+      clearSearch: true,
+      rememberScope: true,
     );
     api.browseReply = (call) {
       if (call.scope.value != 'work') return workspacePage();

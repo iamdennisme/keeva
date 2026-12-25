@@ -9,7 +9,6 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
-import 'draft_save_feedback.dart';
 import 'workspace_controller_operations.dart';
 import 'workspace_structure_menus.dart';
 
@@ -170,20 +169,15 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
       _submittedDestination = destination;
     });
     try {
-      final result = await widget.host.run(
-        workspaceCommitStructure(
-          session: session,
-          reference: preview.reference,
-          decision: StructureDecisionView(
-            confirmed: preview.needsConfirmation,
-            destination: destination,
-          ),
+      await workspaceCommitStructure(
+        session: session,
+        reference: preview.reference,
+        decision: StructureDecisionView(
+          confirmed: preview.needsConfirmation,
+          destination: destination,
         ),
       );
       if (!mounted || widget.session != session) return;
-      if (saveResult(result) is! SaveEventView_StructureSaved) {
-        throw saveIssue(result);
-      }
       _preview = null;
       widget.onSaved(
         preview.action,

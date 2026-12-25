@@ -468,7 +468,7 @@ class _ReaderRevealMockApi implements RustLibApi {
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceDeleteHistory({
+  Future<void> crateApiWorkspaceSaveWorkspaceDeleteHistory({
     required String session,
     required String entryId,
     required String versionId,

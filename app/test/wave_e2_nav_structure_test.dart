@@ -10,7 +10,6 @@ import 'package:keeva/pages/workspace_navigation_rows.dart';
 import 'package:keeva/pages/workspace_structure.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -635,7 +634,7 @@ class _StructureTaskMockApi extends Fake implements RustLibApi {
   StructurePreviewView? previewReply;
   StructureDestinationPageView? destinationReply;
   Object? nextCommitError;
-  CommandResultView? nextCommitReply;
+  StructureSaveReceiptView? nextCommitReply;
   int commitCalls = 0;
   final cancelledPreviews = <BigInt>[];
 
@@ -660,7 +659,8 @@ class _StructureTaskMockApi extends Fake implements RustLibApi {
   }) => cancelledPreviews.add(reference);
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceCommitStructure({
+  Future<StructureSaveReceiptView>
+  crateApiWorkspaceSaveWorkspaceCommitStructure({
     required String session,
     required BigInt reference,
     required StructureDecisionView decision,
@@ -671,15 +671,9 @@ class _StructureTaskMockApi extends Fake implements RustLibApi {
       throw error;
     }
     return nextCommitReply ??
-        CommandResultView(
-          events: [
-            EventView.save(
-              event: SaveEventView.structureSaved(
-                reference: reference,
-                action: StructureActionView.trash,
-              ),
-            ),
-          ],
+        StructureSaveReceiptView(
+          reference: reference,
+          action: StructureActionView.trash,
         );
   }
 
