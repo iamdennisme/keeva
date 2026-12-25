@@ -1,4 +1,4 @@
-//! Pure installer UI state and WebView2 command protocol.
+//! Pure installer UI state and command protocol.
 
 use serde::{Deserialize, Serialize};
 

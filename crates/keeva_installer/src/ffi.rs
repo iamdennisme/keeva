@@ -1,7 +1,9 @@
-//! Minimal C-ABI surface consumed by the Win32 WebView2 installer shell.
+//! Minimal C-ABI surface consumed by the Win32 Direct2D installer shell.
 
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
+
+pub type ProgressCallback = Option<extern "C" fn(*mut c_void, *const c_char)>;
 
 #[cfg(target_os = "windows")]
 use crate::cli::InstallerArgs;
@@ -15,8 +17,6 @@ use crate::state::{UiCommand, UiResponse};
 pub struct InstallerHandle {
     #[cfg(target_os = "windows")]
     engine: InstallerEngine<Win32SystemOps>,
-    #[cfg(target_os = "windows")]
-    html: String,
     #[cfg(not(target_os = "windows"))]
     _stub: (),
 }
@@ -49,37 +49,17 @@ pub extern "C" fn keeva_installer_create(
         let Ok(ops) = Win32SystemOps::from_current_exe() else {
             return ptr::null_mut();
         };
-        let (version, html) = match read_embedded_manifest_and_ui(&ops.exe_bytes) {
-            Ok((manifest, Some(ui))) => (manifest.version, ui),
+        let version = match read_embedded_manifest_and_ui(&ops.exe_bytes) {
+            Ok((manifest, _)) => manifest.version,
             _ => return ptr::null_mut(),
         };
         let engine = InstallerEngine::new(ops, args, version);
-        Box::into_raw(Box::new(InstallerHandle { engine, html }))
+        Box::into_raw(Box::new(InstallerHandle { engine }))
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (argc, argv);
         Box::into_raw(Box::new(InstallerHandle { _stub: () }))
-    }
-}
-
-/// # Safety
-/// `handle` must be a valid pointer returned by `keeva_installer_create`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn keeva_installer_initial_html(
-    handle: *const InstallerHandle,
-) -> *mut c_char {
-    #[cfg(target_os = "windows")]
-    {
-        let Some(h) = (unsafe { handle.as_ref() }) else {
-            return ptr::null_mut();
-        };
-        into_c_string(h.html.clone())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = handle;
-        into_c_string(String::new())
     }
 }
 
@@ -114,7 +94,21 @@ pub unsafe extern "C" fn keeva_installer_handle_message(
     handle: *mut InstallerHandle,
     json_utf8: *const c_char,
 ) -> *mut c_char {
-    let _ = (handle, json_utf8);
+    unsafe {
+        keeva_installer_handle_message_with_progress(handle, json_utf8, None, ptr::null_mut())
+    }
+}
+
+/// # Safety
+/// `handle` must be a valid pointer from `keeva_installer_create` and `json_utf8` a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keeva_installer_handle_message_with_progress(
+    handle: *mut InstallerHandle,
+    json_utf8: *const c_char,
+    on_progress: ProgressCallback,
+    user_data: *mut c_void,
+) -> *mut c_char {
+    let _ = (handle, json_utf8, on_progress, user_data);
     #[cfg(target_os = "windows")]
     {
         let (Some(h), false) = (unsafe { handle.as_mut() }, json_utf8.is_null()) else {
@@ -126,7 +120,16 @@ pub unsafe extern "C" fn keeva_installer_handle_message(
         let Ok(cmd) = serde_json::from_str::<UiCommand>(raw) else {
             return into_c_string(serde_json::to_string(&UiResponse::Noop).unwrap_or_default());
         };
-        let response = h.engine.handle_command(cmd);
+        let response = h.engine.handle_command_with_progress(cmd, |state| {
+            if let Some(cb) = on_progress
+                && let Ok(json) = serde_json::to_string(&UiResponse::State {
+                    state: state.clone(),
+                })
+                && let Ok(c_json) = CString::new(json)
+            {
+                cb(user_data, c_json.as_ptr());
+            }
+        });
         let text = serde_json::to_string(&response).unwrap_or_default();
         into_c_string(text)
     }

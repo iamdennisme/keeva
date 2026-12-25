@@ -1,4 +1,4 @@
-//! Pure-Rust Windows single-file installer engine and C-ABI bridge for WebView2.
+//! Pure-Rust Windows single-file installer engine and C-ABI bridge.
 
 pub mod cli;
 pub mod engine;

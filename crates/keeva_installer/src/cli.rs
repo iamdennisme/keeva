@@ -12,6 +12,7 @@ pub struct InstallerArgs {
     pub desktop_shortcut: bool,
     pub launch_after_install: bool,
     pub elevated_relaunch: bool,
+    pub close_running: bool,
 }
 
 impl InstallerArgs {
@@ -42,6 +43,7 @@ impl InstallerArgs {
                 "--desktop-shortcut" => args.desktop_shortcut = true,
                 "--launch" => args.launch_after_install = true,
                 "--elevated-relaunch" => args.elevated_relaunch = true,
+                "--close-running" => args.close_running = true,
                 unknown => {
                     return Err(format!("unknown argument: {unknown}"));
                 }
@@ -78,6 +80,9 @@ impl InstallerArgs {
         }
         if self.silent {
             out.push("--silent".to_owned());
+        }
+        if self.close_running {
+            out.push("--close-running".to_owned());
         }
         out
     }
