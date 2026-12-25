@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/remote.dart';
-import '../src/rust/api/session.dart' show createVaultValidated;
+import '../src/rust/api/session.dart'
+    show CreateVaultOutcomeView, createVaultValidated;
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/vault.dart' show passwordStrength;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph;
@@ -15,13 +15,14 @@ import 'create_vault_sections.dart';
 import 'remote_sources_controller.dart' show RemoteFolderPick;
 import 'shared/access_visuals.dart';
 
-typedef CreateVaultValidatedRunner = Future<CommandResultView> Function({
-  required String name,
-  required String master,
-  required String confirmation,
-  required bool generateKeyFile,
-  required CreateDestinationView destination,
-});
+typedef CreateVaultValidatedRunner =
+    Future<CreateVaultOutcomeView> Function({
+      required String name,
+      required String master,
+      required String confirmation,
+      required bool generateKeyFile,
+      required CreateDestinationView destination,
+    });
 
 class CreateVaultForm extends StatefulWidget {
   const CreateVaultForm({
@@ -38,7 +39,7 @@ class CreateVaultForm extends StatefulWidget {
   });
 
   final EffectHost? host;
-  final Future<void> Function(Future<CommandResultView> Function() submit)?
+  final Future<void> Function(Future<CreateVaultOutcomeView> Function() submit)?
   onSubmit;
   final CreateVaultValidatedRunner? createVault;
   final VoidCallback onCancel;
@@ -168,7 +169,7 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
             folderPath: remote.folderPath,
           );
     final runner = widget.createVault ?? createVaultValidated;
-    Future<CommandResultView> runValidated() => runner(
+    Future<CreateVaultOutcomeView> runValidated() => runner(
       name: _name.text,
       master: _master.text,
       confirmation: _confirm.text,
@@ -178,10 +179,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     try {
       if (widget.onSubmit case final onSubmit?) {
         await onSubmit(runValidated);
-      } else if (widget.host case final host?) {
-        final reply = await runValidated();
-        if (!mounted) return;
-        await host.run(reply);
       } else {
         await runValidated();
       }

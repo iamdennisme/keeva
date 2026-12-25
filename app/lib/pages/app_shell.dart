@@ -13,11 +13,7 @@ import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart'
-    show
-        CommandResultView,
-        GlobalNoticeView,
-        GlobalNoticeView_Locked,
-        UiLaunchIntentView;
+    show GlobalNoticeView, GlobalNoticeView_Locked, UiLaunchIntentView;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -524,22 +520,20 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     removeRouteSafely(route);
   }
 
-  Future<void> _runCreate(Future<CommandResultView> Function() submit) async {
+  Future<void> _runCreate(
+    Future<CreateVaultOutcomeView> Function() submit,
+  ) async {
     _coordinator.beginCreating();
     try {
-      final reply = await submit();
+      final outcome = await submit();
       if (!mounted) return;
-      final events = await widget.host.run(reply);
-      if (!mounted) return;
-      for (final event in events) {
-        switch (event) {
-          case EventView_Created():
-            _coordinator.handleCreatedEvent();
-          case EventView_CreateFailed(:final error, :final keyFile):
-            _coordinator.handleCreateFailedEvent(error, keyFile);
-          default:
-            break;
-        }
+      switch (outcome) {
+        case CreateVaultOutcomeView_Created():
+          _coordinator.handleCreatedEvent();
+        case CreateVaultOutcomeView_Failed(:final error, :final keyFile):
+          _coordinator.handleCreateFailedEvent(error, keyFile);
+        case CreateVaultOutcomeView_Cancelled():
+          break;
       }
     } finally {
       if (mounted) _coordinator.finishCreatingIfBusy();
@@ -582,7 +576,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onSettings: _settings,
         onEditMenuChanged: _queueMenuItems,
         host: widget.host,
-        onLock: () => widget.host.run(lock()),
+        onLock: () => unawaited(lock()),
       );
     }
     if (_coordinator.creating) {
@@ -602,7 +596,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       key: _coordinator.unlockFormKey,
       view: view,
       onTryAutoQuickUnlock: (presentation) =>
-          widget.host.run(tryAutoQuickUnlock(presentation: presentation)),
+          tryAutoQuickUnlock(presentation: presentation),
       onAutoQuickUnlockInput: reportAutoQuickUnlockInput,
       isAutoQuickUnlockUnobstructed: _isUnlockPageUnobstructed,
       onIntent: widget.host.submitAccessIntent,

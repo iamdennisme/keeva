@@ -220,10 +220,18 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     }
   }
 
-  void _onDrop(Future<List<EventView>> task) {
+  static Future<void> _discardDrop(Future<FileDropOutcomeView> task) async {
+    try {
+      await task;
+    } on Object {
+      // A revoked drop must still finish its host receipts. It owns no UI feedback.
+    }
+  }
+
+  void _onDrop(Future<FileDropOutcomeView> task) {
     if (_closed || !mounted || !_canRead) {
       // Rust receives the drop even when busy. Do not replace the first run.
-      unawaited(_discardRun(task));
+      unawaited(_discardDrop(task));
       return;
     }
     _sourceFocus = _focus.image;
@@ -232,8 +240,31 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     final revision = widget.revision;
     _startRead();
     unawaited(
-      _consumeRun(task, flight, revision, TotpSetupSourceView.dropImage),
+      _consumeDrop(task, flight, revision, TotpSetupSourceView.dropImage),
     );
+  }
+
+  Future<void> _consumeDrop(
+    Future<FileDropOutcomeView> task,
+    int flight,
+    String? revision,
+    TotpSetupSourceView source,
+  ) async {
+    try {
+      final outcome = await task;
+      if (!_owns(flight, revision)) return;
+      final status = switch (outcome) {
+        FileDropOutcomeView_TotpSetup(:final status) => status,
+        FileDropOutcomeView_Handled() => null,
+      };
+      _applyTotpStatus(status);
+    } on TotpSetupErrorView catch (error) {
+      if (_owns(flight, revision)) _fail(error, source);
+    } on Exception {
+      if (_owns(flight, revision)) {
+        _fail(TotpSetupErrorView.fileReadFailed, source);
+      }
+    }
   }
 
   Future<void> _consumeRun(
@@ -246,21 +277,25 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
       final events = await task;
       if (!_owns(flight, revision)) return;
       final status = events.whereType<EventView_TotpSetup>().lastOrNull?.status;
-      switch (status) {
-        case TotpSetupStatusView_Preview(:final preview):
-          _showPreview(preview);
-        case TotpSetupStatusView_Failed(:final source, :final error):
-          _fail(error, source);
-        case TotpSetupStatusView_Cancelled() || null:
-          setState(() => _busy = false);
-          _restoreSourceFocus();
-      }
+      _applyTotpStatus(status);
     } on TotpSetupErrorView catch (error) {
       if (_owns(flight, revision)) _fail(error, source);
     } on Exception {
       if (_owns(flight, revision)) {
         _fail(TotpSetupErrorView.fileReadFailed, source);
       }
+    }
+  }
+
+  void _applyTotpStatus(TotpSetupStatusView? status) {
+    switch (status) {
+      case TotpSetupStatusView_Preview(:final preview):
+        _showPreview(preview);
+      case TotpSetupStatusView_Failed(:final source, :final error):
+        _fail(error, source);
+      case TotpSetupStatusView_Cancelled() || null:
+        setState(() => _busy = false);
+        _restoreSourceFocus();
     }
   }
 

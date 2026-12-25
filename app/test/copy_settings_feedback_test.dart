@@ -16,31 +16,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/generator_fixture.dart';
 
-class _GeneratorCopyApi extends GeneratorFixture {
-  CommandResultView Function()? nextCopyReply;
-
-  @override
-  void resetGenerator() {
-    super.resetGenerator();
-    nextCopyReply = null;
-  }
-
-  @override
-  CommandResultView crateApiGeneratorGeneratorCopy({
-    String? session,
-    required BigInt id,
-  }) {
-    final base = super.crateApiGeneratorGeneratorCopy(session: session, id: id);
-    return nextCopyReply?.call() ?? base;
-  }
-}
-
 class _StubPlatform extends PlatformChannel {
   const _StubPlatform();
 }
 
 void main() {
-  final api = _GeneratorCopyApi();
+  final api = GeneratorFixture();
   RustLib.initMock(api: api);
 
   setUp(api.resetGenerator);
@@ -141,7 +122,7 @@ void main() {
         await t.pumpWidget(wrapPanel(host));
         await t.pumpAndSettle();
 
-        api.nextCopyReply = () => const CommandResultView(events: []);
+        api.copyReply = () => const ClipboardCopyOutcomeView.failed();
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pumpAndSettle();
         expect(find.text('复制失败，请重试'), findsOneWidget);
@@ -153,7 +134,7 @@ void main() {
           isNotNull,
         );
 
-        api.nextCopyReply = () =>
+        api.copyReply = () =>
             throw StateError('unexpected clipboard failure');
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pumpAndSettle();
@@ -177,7 +158,7 @@ void main() {
         await t.pumpWidget(wrapPanel(host));
         await t.pumpAndSettle();
 
-        api.nextCopyReply = () => const CommandResultView(events: []);
+        api.copyReply = () => const ClipboardCopyOutcomeView.failed();
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pump();
         await t.tap(find.byKey(const Key('generator-regenerate')));

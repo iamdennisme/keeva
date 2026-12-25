@@ -1,9 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/session.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/ui.dart';
@@ -13,29 +11,10 @@ import 'package:material_ui/material_ui.dart';
 import 'support/draft_fixture.dart';
 import 'support/workspace_harness.dart';
 
-class _CopyFixture extends WorkspaceDraftFixture {
-  List<EventView>? copyEvents;
-
-  @override
-  CommandResultView crateApiGeneratorGeneratorCopy({
-    String? session,
-    required BigInt id,
-  }) {
-    final reply = super.crateApiGeneratorGeneratorCopy(
-      session: session,
-      id: id,
-    );
-    return CommandResultView(events: copyEvents ?? reply.events);
-  }
-}
-
 void main() {
-  final api = _CopyFixture();
+  final api = WorkspaceDraftFixture();
   RustLib.initMock(api: api);
-  setUp(() {
-    api.resetDraft();
-    api.copyEvents = null;
-  });
+  setUp(api.resetDraft);
 
   Finder panelText(String text) => find.descendant(
     of: workspaceKey('password-generator'),
@@ -94,15 +73,16 @@ void main() {
     expect(api.discards.single, (api.random.first.session, candidate));
   });
 
-  testWidgets('复制失败或缺少回执时，候选卡不显示已复制', (t) async {
+  testWidgets('复制失败或抛出异常时，候选卡不显示已复制', (t) async {
     await mountWorkspace(t, api);
     await tapWorkspace(t, 'workspace-generator');
-    api.copyEvents = const [EventView.clipboardCopyFailed()];
+    api.copyReply = () => const ClipboardCopyOutcomeView.failed();
     await tapWorkspace(t, 'generator-copy');
     expect(panelText('复制失败，请重试'), findsOneWidget);
     expect(panelText('已复制'), findsNothing);
-    api.copyEvents = [];
+    api.copyReply = () => throw StateError('unexpected clipboard failure');
     await tapWorkspace(t, 'generator-copy');
+    expect(panelText('复制失败，请重试'), findsOneWidget);
     expect(panelText('已复制'), findsNothing);
   });
 
@@ -300,8 +280,7 @@ void main() {
     await mountWorkspace(t, api);
     await tapWorkspace(t, 'workspace-generator');
     final candidate = api.currentCandidate;
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
-    await host.run(lock());
+    await lock();
     await t.pumpAndSettle();
     expect(workspaceKey('password-generator'), findsNothing);
     expect(workspaceKey('password'), findsOneWidget);

@@ -781,9 +781,8 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
                   ? _buildUnlockedBody()
                   : AutofillUnlockView(
                       access: _access,
-                      onTryAutoQuickUnlock: (presentation) => widget.host.run(
-                        tryAutoQuickUnlock(presentation: presentation),
-                      ),
+                      onTryAutoQuickUnlock: (presentation) =>
+                          tryAutoQuickUnlock(presentation: presentation),
                       onAutoQuickUnlockInput: reportAutoQuickUnlockInput,
                       isAutoQuickUnlockUnobstructed: _isUnlockPageUnobstructed,
                       onIntent: widget.host.submitAccessIntent,

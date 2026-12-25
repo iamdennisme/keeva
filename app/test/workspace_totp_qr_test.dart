@@ -18,7 +18,6 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart' show unchanged;
 import 'support/draft_fixture.dart';
 import 'support/workspace_harness.dart';
 
@@ -123,7 +122,6 @@ void main() {
       delayedHost?.dispose();
       final pending = delayedHost?.pendingReads ?? const [];
       final prevRequest = api.totpRequest;
-      final prevDrop = api.totpDrop;
       final dropPlatform = _DropPlatform(sink.controller.stream);
       final rebuilt = _DelayedTotpHost(
         platform: dropPlatform,
@@ -137,13 +135,6 @@ void main() {
       if (prevRequest != null) {
         api.totpRequest = (s) {
           final r = prevRequest(s);
-          rebuilt.expectRead = true;
-          return r;
-        };
-      }
-      if (prevDrop != null) {
-        api.totpDrop = (c) {
-          final r = prevDrop(c);
           rebuilt.expectRead = true;
           return r;
         };
@@ -355,8 +346,8 @@ void main() {
   });
 
   testWidgets('W-01 窗口拖入在设置作用域处理，关闭后回到默认作用域', (t) async {
-    api.totpDrop = (_) => totpReply(
-      TotpSetupStatusView.preview(
+    api.totpDrop = (_) => FileDropOutcomeView.totpSetup(
+      status: TotpSetupStatusView.preview(
         preview: totpPreview(
           candidate: candidateA,
           source: TotpSetupSourceView.dropImage,
@@ -378,7 +369,7 @@ void main() {
     ]);
     await tapWorkspace(t, 'workspace-totp-confirm');
     expect(api.totpConfirmations.single.candidate, candidateA);
-    api.totpDrop = (_) => unchanged;
+    api.totpDrop = (_) => const FileDropOutcomeView.handled();
     sink.success({'event': 'fileDropped', 'handle': 'after-close'});
     await t.pumpAndSettle();
     await host(t).drain();
@@ -438,8 +429,8 @@ void main() {
   testWidgets('W-02 忙碌拖入不替换原读取任务', (t) async {
     final pending = Completer<CommandResultView>();
     delayedReads({candidateA: pending}, nativeDrops: true);
-    api.totpDrop = (_) => totpReply(
-      TotpSetupStatusView.preview(
+    api.totpDrop = (_) => FileDropOutcomeView.totpSetup(
+      status: TotpSetupStatusView.preview(
         preview: totpPreview(
           candidate: candidateB,
           source: TotpSetupSourceView.dropImage,
@@ -609,7 +600,7 @@ void main() {
     testWidgets('W-03 拖入立即${closeImmediately ? '关闭' : '取消'}时先受理拖入，重开可读取 B', (
       t,
     ) async {
-      final first = Completer<CommandResultView>();
+      final first = Completer<FileDropOutcomeView>();
       final second = Completer<CommandResultView>();
       final hostInstance = _DelayedTotpHost(
         observeSystemEvents: true,
@@ -617,13 +608,10 @@ void main() {
         attachUiFn: (_) => const Stream.empty(),
         detachUiFn: (_) {},
       );
-      hostInstance.pendingReads.addAll([first, second]);
+      hostInstance.pendingReads.add(second);
       delayedHost = hostInstance;
       addTearDown(hostInstance.dispose);
-      api.totpDrop = (_) {
-        hostInstance.expectRead = true;
-        return imageRead(candidateA);
-      };
+      api.totpDrop = (_) => first.future;
       api.totpRequest = (_) {
         hostInstance.expectRead = true;
         return imageRead(candidateB);
@@ -660,8 +648,8 @@ void main() {
         'begin/clipboardImage',
       ]);
       first.complete(
-        totpReply(
-          TotpSetupStatusView.preview(
+        FileDropOutcomeView.totpSetup(
+          status: TotpSetupStatusView.preview(
             preview: totpPreview(candidate: candidateA, code: '111111'),
           ),
         ),

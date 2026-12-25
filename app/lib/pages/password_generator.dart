@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/generator.dart';
-import '../src/rust/api/session_views.dart';
+import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -157,23 +157,25 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       _status = '';
     });
     try {
-      final events = await widget.host.run(
-        generatorCopy(session: widget.session, id: candidate.id),
+      final outcome = await generatorCopy(
+        session: widget.session,
+        id: candidate.id,
       );
       if (!mounted || !identical(candidate, _candidate)) return;
-      if (events.any((event) => event is EventView_ClipboardCopied)) {
-        setState(() {
-          _invalid = false;
-          _status = '已复制';
-        });
-        _copiedTimer = Timer(KDurations.copied, () {
-          if (mounted) setState(() => _status = '');
-        });
-      } else {
-        setState(() {
-          _invalid = true;
-          _status = '复制失败，请重试';
-        });
+      switch (outcome) {
+        case ClipboardCopyOutcomeView_Copied():
+          setState(() {
+            _invalid = false;
+            _status = '已复制';
+          });
+          _copiedTimer = Timer(KDurations.copied, () {
+            if (mounted) setState(() => _status = '');
+          });
+        case ClipboardCopyOutcomeView_Failed():
+          setState(() {
+            _invalid = true;
+            _status = '复制失败，请重试';
+          });
       }
     } on GeneratorErrorView catch (error) {
       if (mounted && identical(_candidate, candidate)) {
