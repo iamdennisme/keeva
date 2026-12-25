@@ -124,7 +124,9 @@ void showShellNoticeToast(
           error != RemoteErrorView.networkUnavailable) {
         showToast(context, remoteErrorText(error), tone: KToastTone.error);
       }
-    case GlobalNoticeView_Locked() || GlobalNoticeView_CloseSaveSettled():
+    case GlobalNoticeView_Locked() ||
+        GlobalNoticeView_CloseSaveSettled() ||
+        GlobalNoticeView_VaultEntriesUpdated():
       break;
   }
 }

@@ -85,12 +85,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _coordinator = AppShellCoordinator()..addListener(_onCoordinatorChanged);
     _accessUpdates = widget.host.accessChanges.listen((_) {
       if (!mounted) return;
-      final lockedFromUnlocked = _coordinator.refreshAccess();
-      if (lockedFromUnlocked) {
-        _introPlayed = true;
-        _dismissLockedUi();
-        _paintWhileHidden();
-      }
+      _syncLockedTransition();
       _nativeMenu.currentState?.queueRefresh();
     });
     _notices = widget.host.notices.listen(_onNotice);
@@ -354,8 +349,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           await widget.platform.closeWindow();
         }
       case MenuItemActionView.newVault:
+        _syncLockedTransition();
         _coordinator.openCreate();
       case MenuItemActionView.openVault:
+        _syncLockedTransition();
         _coordinator.prepareOpenVault();
         await _remoteSources();
       case MenuItemActionView.generator:
@@ -385,6 +382,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           MenuItemActionView.delete ||
           MenuItemActionView.selectAll:
         break;
+    }
+  }
+
+  void _syncLockedTransition() {
+    if (_coordinator.refreshAccess()) {
+      _introPlayed = true;
+      _dismissLockedUi();
+      _paintWhileHidden();
     }
   }
 
@@ -444,8 +449,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     switch (notice) {
       case GlobalNoticeView_Locked(:final reason):
         KStatusToast.dismiss(context);
-        _coordinator.handleLockedEvent();
-        _dismissLockedUi();
+        final preserveSwitchForm =
+            reason == LockReasonView.switched &&
+            (_coordinator.creating || _coordinator.remoteTaskOpen);
+        _coordinator.handleLockedEvent(preserveSwitchForm: preserveSwitchForm);
+        if (!preserveSwitchForm) _dismissLockedUi();
         _paintWhileHidden();
         _nativeMenu.currentState?.queueRefresh();
         final message = lockReasonText(reason);

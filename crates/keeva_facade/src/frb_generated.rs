@@ -6806,6 +6806,9 @@ impl SseDecode for crate::api::ui::GlobalNoticeView {
                     request_id: var_requestId,
                 };
             }
+            11 => {
+                return crate::api::ui::GlobalNoticeView::VaultEntriesUpdated;
+            }
             _ => {
                 unimplemented!("");
             }
@@ -12512,6 +12515,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ui::GlobalNoticeView {
             crate::api::ui::GlobalNoticeView::CloseSaveSettled { request_id } => {
                 [10.into_dart(), request_id.into_into_dart().into_dart()].into_dart()
             }
+            crate::api::ui::GlobalNoticeView::VaultEntriesUpdated => [11.into_dart()].into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -16808,6 +16812,9 @@ impl SseEncode for crate::api::ui::GlobalNoticeView {
             crate::api::ui::GlobalNoticeView::CloseSaveSettled { request_id } => {
                 <i32>::sse_encode(10, serializer);
                 <String>::sse_encode(request_id, serializer);
+            }
+            crate::api::ui::GlobalNoticeView::VaultEntriesUpdated => {
+                <i32>::sse_encode(11, serializer);
             }
             _ => {
                 unimplemented!("");

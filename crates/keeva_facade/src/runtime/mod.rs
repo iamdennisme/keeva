@@ -144,6 +144,10 @@ fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
         Event::CloseSaveSettled { request_id } => GlobalNoticeView::CloseSaveSettled {
             request_id: request_id.clone(),
         },
+        Event::Save(
+            keeva_core::save::Event::WebTotpSaved { .. }
+            | keeva_core::save::Event::PasskeyCreated { .. },
+        ) => GlobalNoticeView::VaultEntriesUpdated,
         _ => return None,
     })
 }

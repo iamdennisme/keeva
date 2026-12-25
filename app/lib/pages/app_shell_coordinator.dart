@@ -161,10 +161,10 @@ class AppShellCoordinator extends ChangeNotifier {
     _notify();
   }
 
-  void handleLockedEvent() {
+  void handleLockedEvent({bool preserveSwitchForm = false}) {
     _access = _readAccess();
     _connections = _readConnections();
-    _resetForms();
+    if (!preserveSwitchForm) _resetForms();
     _notify();
   }
 

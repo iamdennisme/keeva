@@ -93,6 +93,7 @@ class EffectHost {
   final _notices = StreamController<ui.GlobalNoticeView>.broadcast(sync: true);
   final _accessChanges = StreamController<void>.broadcast();
   final _workspaceChanges = StreamController<void>.broadcast();
+  final _vaultEntriesChanges = StreamController<void>.broadcast();
   final _settingsChanges = StreamController<void>.broadcast();
   final _autofillChanges = StreamController<void>.broadcast();
   final _diagnosticsChanges = StreamController<void>.broadcast();
@@ -122,6 +123,7 @@ class EffectHost {
   Stream<ui.GlobalNoticeView> get notices => _notices.stream;
   Stream<void> get accessChanges => _accessChanges.stream;
   Stream<void> get workspaceChanges => _workspaceChanges.stream;
+  Stream<void> get vaultEntriesChanges => _vaultEntriesChanges.stream;
   Stream<void> get settingsChanges => _settingsChanges.stream;
   Stream<void> get autofillChanges => _autofillChanges.stream;
   Stream<void> get diagnosticsChanges => _diagnosticsChanges.stream;
@@ -256,6 +258,10 @@ class EffectHost {
         _applyRevisions(revisions);
         for (final notice in notices) {
           if (_disposed) return;
+          if (notice is ui.GlobalNoticeView_VaultEntriesUpdated) {
+            _vaultEntriesChanges.add(null);
+            continue;
+          }
           _emitNoticeSync(notice);
         }
         if (!_disposed && intent != null) {
@@ -337,6 +343,7 @@ class EffectHost {
     }
     _accessChanges.close();
     _workspaceChanges.close();
+    _vaultEntriesChanges.close();
     _settingsChanges.close();
     _autofillChanges.close();
     _diagnosticsChanges.close();

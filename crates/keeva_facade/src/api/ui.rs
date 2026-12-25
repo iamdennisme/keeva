@@ -78,6 +78,7 @@ pub enum GlobalNoticeView {
     CloseSaveSettled {
         request_id: String,
     },
+    VaultEntriesUpdated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

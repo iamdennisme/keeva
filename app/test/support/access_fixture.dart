@@ -121,6 +121,13 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       canSaveWebTotpBindOverride ??
       (webTotpBind?.canSave ?? false);
 
+  bool _hasExternalEntrySave(CommandResultView res) => res.events.any(
+    (event) =>
+        event is EventView_Save &&
+        (event.event is SaveEventView_WebTotpSaved ||
+            event.event is SaveEventView_PasskeyCreated),
+  );
+
   @override
   Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
@@ -128,6 +135,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     webTotpConfirmations.add(input);
     final res = webTotpConfirm?.call(input) ?? changed;
     uiHub.bump(autofill: true);
+    if (_hasExternalEntrySave(res)) {
+      uiHub.emitNotice(const GlobalNoticeView.vaultEntriesUpdated());
+    }
     return res;
   }
 
@@ -157,6 +167,9 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     webTotpReadbackRetries.add((session: session, bindId: bindId));
     final res = webTotpReadbackRetry?.call(session, bindId) ?? changed;
     uiHub.bump(workspace: true, autofill: true);
+    if (_hasExternalEntrySave(res)) {
+      uiHub.emitNotice(const GlobalNoticeView.vaultEntriesUpdated());
+    }
     return res;
   }
 

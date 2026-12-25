@@ -25,6 +25,7 @@ class WorkspaceMutationCoordinator {
   final WorkspacePanelCoordinator panels = WorkspacePanelCoordinator();
 
   StreamSubscription<void>? _saveBlockUpdates;
+  StreamSubscription<void>? _vaultEntriesUpdates;
   LibrarySettingsView? publishedSettings;
   bool _confirmingLeave = false;
 
@@ -38,6 +39,14 @@ class WorkspaceMutationCoordinator {
   void attachHostListeners() {
     _store.searchFocus.addListener(_onSearchFocusChanged);
     _saveBlockUpdates = _store.host.workspaceChanges.listen(_onHostChanged);
+    _vaultEntriesUpdates = _store.host.vaultEntriesChanges.listen(
+      _onVaultEntriesChanged,
+    );
+  }
+
+  void _onVaultEntriesChanged(void _) {
+    if (_store.disposed || _store.start == null) return;
+    _browse.refreshSnapshot();
   }
 
   void _onHostChanged(void _) {
@@ -55,13 +64,8 @@ class WorkspaceMutationCoordinator {
       publishedSettings = poll.settings;
       _browse.refreshSnapshot();
       _store.onHistorySettingsChanged?.call();
-    } else {
-      if (_store.draft == null && _store.start != null) {
-        _browse.refreshSnapshot();
-      }
-      if (poll.errorMessage case final message?) {
-        _store.onToast?.call(message, isError: true);
-      }
+    } else if (poll.errorMessage case final message?) {
+      _store.onToast?.call(message, isError: true);
     }
   }
 
@@ -471,5 +475,6 @@ class WorkspaceMutationCoordinator {
   void dispose() {
     _store.searchFocus.removeListener(_onSearchFocusChanged);
     _saveBlockUpdates?.cancel();
+    _vaultEntriesUpdates?.cancel();
   }
 }

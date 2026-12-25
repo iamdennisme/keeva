@@ -117,6 +117,8 @@ sealed class GlobalNoticeView with _$GlobalNoticeView {
   }) = GlobalNoticeView_RemoteBrowseFailed;
   const factory GlobalNoticeView.closeSaveSettled({required String requestId}) =
       GlobalNoticeView_CloseSaveSettled;
+  const factory GlobalNoticeView.vaultEntriesUpdated() =
+      GlobalNoticeView_VaultEntriesUpdated;
 }
 
 enum UiLaunchIntentView { openMain, openGenerator, openSettings }

@@ -7022,6 +7022,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return GlobalNoticeView_CloseSaveSettled(
           requestId: dco_decode_String(raw[1]),
         );
+      case 11:
+        return GlobalNoticeView_VaultEntriesUpdated();
       default:
         throw Exception("unreachable");
     }
@@ -10768,6 +10770,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 10:
         var var_requestId = sse_decode_String(deserializer);
         return GlobalNoticeView_CloseSaveSettled(requestId: var_requestId);
+      case 11:
+        return GlobalNoticeView_VaultEntriesUpdated();
       default:
         throw UnimplementedError('');
     }
@@ -15133,6 +15137,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case GlobalNoticeView_CloseSaveSettled(requestId: final requestId):
         sse_encode_i_32(10, serializer);
         sse_encode_String(requestId, serializer);
+      case GlobalNoticeView_VaultEntriesUpdated():
+        sse_encode_i_32(11, serializer);
     }
   }
 
