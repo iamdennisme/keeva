@@ -8,9 +8,6 @@ import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/passkey.dart';
-import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart';
-import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -45,7 +42,7 @@ class AutofillFlowPage extends StatefulWidget {
     BigInt nowMs,
   )?
   passkeyPrepareCreateFn;
-  final FutureOr<CommandResultView> Function(
+  final Future<PasskeyCreateOutcomeView> Function(
     PasskeyCreateConfirmInput confirm,
     BigInt nowMs,
   )?
@@ -424,49 +421,46 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         target: target,
         overwriteConfirmed: overwriteConfirmed,
       );
-      final reply = confirmFn != null
+      final outcome = confirmFn != null
           ? await confirmFn(
               input,
               _nowMs() ?? BigInt.from(DateTime.now().millisecondsSinceEpoch),
             )
           : await passkeyConfirmCreate(confirm: input, nowMs: _nowMs());
-      final events = await widget.host.run(reply);
       if (!_isActiveGeneration(generation)) return;
-      final saved = events
-          .whereType<EventView_Save>()
-          .map((e) => e.event)
-          .whereType<SaveEventView_PasskeyCreated>()
-          .where((e) => e.sessionId == preview.sessionId)
-          .firstOrNull;
-      if (saved == null) {
-        final failed = saveResult(events);
-        final message = switch (failed) {
-          SaveEventView_Failed(:final issue) => draftSaveIssueText(issue),
-          _ => '保存通行密钥失败，未向网站返回注册结果',
-        };
-        setState(() {
-          _busy = false;
-          _saving = false;
-          _passkeyError = message;
-        });
-        return;
+      switch (outcome) {
+        case PasskeyCreateOutcomeView_Created(:final sessionId)
+            when sessionId == preview.sessionId:
+          final completion = await widget.bridge.completePasskeyCreate(
+            sessionId: sessionId,
+          );
+          if (!_isActiveGeneration(generation)) return;
+          if (!completion.isDone) {
+            setState(() {
+              _busy = false;
+              _saving = false;
+              _passkeyError = '通行密钥已保存到密码库，但无法返回给原应用或网站，请返回检查是否已生效';
+            });
+            return;
+          }
+          setState(() {
+            _busy = false;
+            _saving = false;
+          });
+        case PasskeyCreateOutcomeView_Failed(:final issue):
+          setState(() {
+            _busy = false;
+            _saving = false;
+            _passkeyError = draftSaveIssueText(issue);
+          });
+        case PasskeyCreateOutcomeView_Created() ||
+            PasskeyCreateOutcomeView_Unchanged():
+          setState(() {
+            _busy = false;
+            _saving = false;
+            _passkeyError = '保存通行密钥失败，未向网站返回注册结果';
+          });
       }
-      final completion = await widget.bridge.completePasskeyCreate(
-        sessionId: saved.sessionId,
-      );
-      if (!_isActiveGeneration(generation)) return;
-      if (!completion.isDone) {
-        setState(() {
-          _busy = false;
-          _saving = false;
-          _passkeyError = '通行密钥已保存到密码库，但无法返回给原应用或网站，请返回检查是否已生效';
-        });
-        return;
-      }
-      setState(() {
-        _busy = false;
-        _saving = false;
-      });
     } on PasskeySessionErrorView catch (error) {
       if (!_isActiveGeneration(generation)) return;
       setState(() {

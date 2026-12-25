@@ -6,7 +6,6 @@ import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_detail_pane.dart' show SettingsNote;
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/theme/theme.dart';
@@ -39,23 +38,20 @@ class _Settings extends AccessFixture {
     calls.clear();
   }
 
-  Future<CommandResultView> _reply(String call) async {
+  Future<void> _reply(String call) async {
     calls.add(call);
     view = replyView ?? view;
     uiHub.bump(autofill: true);
-    return changed;
   }
 
   @override
   AutofillView crateApiAutofillAutofillView() => view;
   @override
-  Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
-    required bool enabled,
-  }) => _reply('enable $enabled');
+  Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled}) =>
+      _reply('enable $enabled');
   @override
-  Future<CommandResultView> crateApiAutofillAutofillRevokeClient({
-    required String id,
-  }) => _reply('revoke $id');
+  Future<void> crateApiAutofillAutofillRevokeClient({required String id}) =>
+      _reply('revoke $id');
 }
 
 class _Platform extends PlatformChannel {}

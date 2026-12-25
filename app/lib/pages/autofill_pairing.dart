@@ -8,13 +8,12 @@ import '../ui/ui.dart';
 
 class PairingConfirmationPresenter {
   PairingConfirmationPresenter({
-    required this._host,
+    required EffectHost host,
     required this._contextGetter,
     required this._canPresent,
     required this._readPending,
   });
 
-  final EffectHost _host;
   final BuildContext? Function() _contextGetter;
   final bool Function() _canPresent;
   final AutofillPairingView? Function() _readPending;
@@ -81,9 +80,7 @@ class PairingConfirmationPresenter {
           !_disposed &&
           (_contextGetter()?.mounted ?? false)) {
         try {
-          await _host.run(
-            autofillDecidePairing(id: pending.id, approved: choice),
-          );
+          await autofillDecidePairing(id: pending.id, approved: choice);
         } on Object {
           failed = true;
           final ctx = _contextGetter();

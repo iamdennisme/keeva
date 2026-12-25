@@ -9,8 +9,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -242,15 +240,10 @@ void main() {
             clock: () => BigInt.from(1000),
             passkeyPrepareCreateFn: (_, _) =>
                 _preview(originVerifiedByBrowser: true, candidates: const []),
-            passkeyConfirmCreateFn: (_, _) => const CommandResultView(
-              events: [
-                EventView.save(
-                  event: SaveEventView.failed(
-                    issue: DraftSaveIssueView.outcomeUncertain,
-                  ),
+            passkeyConfirmCreateFn: (_, _) async =>
+                const PasskeyCreateOutcomeView.failed(
+                  issue: DraftSaveIssueView.outcomeUncertain,
                 ),
-              ],
-            ),
             passkeyCancelCreateFn: (_) {},
           ),
         ),
@@ -290,17 +283,8 @@ void main() {
             clock: () => BigInt.from(1000),
             passkeyPrepareCreateFn: (_, _) =>
                 _preview(originVerifiedByBrowser: true, candidates: const []),
-            passkeyConfirmCreateFn: (_, _) => const CommandResultView(
-              events: [
-                EventView.save(
-                  event: SaveEventView.passkeyCreated(
-                    sessionId: 'sess-1',
-                    entryId: 's/e-new',
-                    groupId: 'g-root',
-                  ),
-                ),
-              ],
-            ),
+            passkeyConfirmCreateFn: (_, _) async =>
+                const PasskeyCreateOutcomeView.created(sessionId: 'sess-1'),
             passkeyCancelCreateFn: (_) {},
           ),
         ),

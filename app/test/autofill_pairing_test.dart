@@ -2,12 +2,10 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_harness.dart';
 
@@ -25,14 +23,13 @@ class _PairingFixture extends WorkspaceStructureFixture {
   );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
+  Future<void> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   }) async {
     decisions.add((id, approved));
     pending = null;
     uiHub.bump(autofill: true);
-    return changed;
   }
 }
 

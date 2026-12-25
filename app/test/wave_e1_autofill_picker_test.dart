@@ -73,13 +73,12 @@ class _WaveE1AutofillApi implements RustLibApi {
   void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
+  Future<void> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   }) async {
     pairingDecisions.add((id, approved));
     uiHub.bump(autofill: true);
-    return const CommandResultView(events: []);
   }
 
   @override

@@ -345,17 +345,7 @@ void main() {
         ),
       );
       api.uiHub.bump(workspace: true, autofill: true);
-      return const CommandResultView(
-        events: [
-          EventView.save(
-            event: SaveEventView.webTotpSaved(
-              bindId: 'bind-1',
-              entryId: 'synthetic',
-              groupId: 'work',
-            ),
-          ),
-        ],
-      );
+      return const WebTotpBindOutcomeView.saved();
     };
     api.webTotpBind = bind();
     // Domain change refreshes the shell's cached pending bind.
@@ -490,13 +480,8 @@ void main() {
   });
 
   testWidgets('W-12 保存失败显示弹窗内 KNotice，面板保持待确认并保留输入', (t) async {
-    api.webTotpConfirm = (_) => const CommandResultView(
-      events: [
-        EventView.save(
-          event: SaveEventView.failed(issue: DraftSaveIssueView.conflict),
-        ),
-      ],
-    );
+    api.webTotpConfirm = (_) =>
+        const WebTotpBindOutcomeView.failed(issue: DraftSaveIssueView.conflict);
     await open(t, bind(entries: const []));
     await t.enterText(
       find.descendant(

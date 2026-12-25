@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/autofill.dart';
-import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'app_settings_detail_pane.dart' show SettingsNote;
@@ -84,15 +83,13 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     super.dispose();
   }
 
-  Future<void> _run(Future<CommandResultView> Function() action) async {
+  Future<void> _run(Future<void> Function() action) async {
     final view = _view;
     if (_running || view == null || view.busy) return;
     setState(() => _running = true);
     _syncBusy(true);
     try {
-      final reply = await action();
-      if (!mounted) return;
-      await widget.host.run(reply);
+      await action();
     } on Object {
       if (mounted) {
         KStatusToast.show(context, '更新自动填充设置失败', tone: KToastTone.error);

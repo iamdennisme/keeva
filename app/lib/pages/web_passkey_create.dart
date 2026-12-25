@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/passkey.dart';
-import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -172,7 +171,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
   }
 
   Future<void> _act(
-    FutureOr<CommandResultView> Function() action, {
+    FutureOr<void> Function() action, {
     bool leave = false,
   }) async {
     if (_busy || _closed) return;
@@ -182,8 +181,7 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     });
     var failed = false;
     try {
-      final reply = await action();
-      await widget.host.run(reply);
+      await action();
     } on PasskeySessionErrorView catch (error) {
       failed = true;
       if (mounted) {

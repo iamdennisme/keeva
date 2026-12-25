@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -160,7 +159,7 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
   }
 
   Future<void> _act(
-    FutureOr<CommandResultView> Function() action, {
+    FutureOr<WebTotpBindOutcomeView?> Function() action, {
     bool save = false,
     bool leave = false,
   }) async {
@@ -172,9 +171,9 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     });
     var failed = false;
     try {
-      final events = await widget.host.run(action());
+      final outcome = await action();
       if (!mounted) return;
-      if (saveResult(events) case SaveEventView_Failed(:final issue)) {
+      if (outcome case WebTotpBindOutcomeView_Failed(:final issue)) {
         failed = true;
         _showInlineError(draftSaveIssueText(issue));
       }
@@ -199,11 +198,15 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     }
   }
 
-  void _cancel() =>
-      _act(() => autofillCancelWebTotpBind(bindId: _view.bindId), leave: true);
+  void _cancel() => _act(() {
+    autofillCancelWebTotpBind(bindId: _view.bindId);
+    return null;
+  }, leave: true);
 
-  void _dismiss() =>
-      _act(() => autofillDismissWebTotpBind(bindId: _view.bindId), leave: true);
+  void _dismiss() => _act(() {
+    autofillDismissWebTotpBind(bindId: _view.bindId);
+    return null;
+  }, leave: true);
 
   void _recheck() => _act(
     () => workspaceRetryWebTotpReadback(

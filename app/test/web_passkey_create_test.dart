@@ -4,7 +4,6 @@ import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/web_passkey_create.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -16,8 +15,8 @@ class _CreateApi extends AccessFixture {
   WebPasskeyCreateView? create;
   final confirmations = <PasskeyCreateConfirmInput>[];
   final cancellations = <String>[];
-  CommandResultView Function(PasskeyCreateConfirmInput)? onConfirm;
-  CommandResultView Function(String)? onCancel;
+  void Function(PasskeyCreateConfirmInput)? onConfirm;
+  void Function(String)? onCancel;
 
   void resetCreate() {
     create = null;
@@ -31,19 +30,21 @@ class _CreateApi extends AccessFixture {
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() => create;
 
   @override
-  Future<CommandResultView> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
+  Future<void> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
   }) async {
     confirmations.add(input);
-    return onConfirm?.call(input) ?? changed;
+    onConfirm?.call(input);
+    uiHub.bump(autofill: true);
   }
 
   @override
-  CommandResultView crateApiPasskeyAutofillCancelWebPasskeyCreate({
+  void crateApiPasskeyAutofillCancelWebPasskeyCreate({
     required String sessionId,
   }) {
     cancellations.add(sessionId);
-    return onCancel?.call(sessionId) ?? changed;
+    onCancel?.call(sessionId);
+    uiHub.bump(autofill: true);
   }
 }
 
@@ -226,7 +227,6 @@ void main() {
             groupId: 'root-group',
           ),
         );
-        return changed;
       };
       await open(tester, _create());
       await tester.enterText(_key('passkey-new-title'), 'Synthetic title');
@@ -310,7 +310,6 @@ void main() {
       (tester) async {
         api.onCancel = (_) {
           api.create = null;
-          return changed;
         };
         await open(tester, _create());
         if (useEscape) {
@@ -379,7 +378,6 @@ void main() {
     ) async {
       api.onCancel = (_) {
         api.create = null;
-        return changed;
       };
       await open(tester, _create(phase: phase));
       expect(_key('web-passkey-create-terminal'), findsOneWidget);
