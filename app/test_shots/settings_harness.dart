@@ -110,7 +110,13 @@ Future<GlobalKey> mountSettingsShot(
     MockStreamHandler.inline(onListen: (_, _) {}),
   );
   const platform = PlatformChannel();
-  final host = EffectHost(platform, observeFileDrops: false);
+  final host = EffectHost(
+    platform,
+    observeSystemEvents: true,
+    observeFileDrops: false,
+    attachUiFn: api.uiHub.attach,
+    detachUiFn: api.uiHub.detach,
+  );
   addTearDown(host.dispose);
   final boundary = GlobalKey();
   final platformKind = defaultTargetPlatform == TargetPlatform.android

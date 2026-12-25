@@ -19,7 +19,7 @@ import 'workspace_transfer.dart';
 part 'ui.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `dispatch_reply_wait`, `dispatch_reply`, `publish_domain`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
 /// Atomically emits `UiPushFrameView::Bootstrap` as frame #0.
@@ -32,30 +32,18 @@ void detachUi({required String windowId}) =>
     RustLib.instance.api.crateApiUiDetachUi(windowId: windowId);
 
 class CommandResultView {
-  final BigInt stateSeq;
-  final bool changed;
-  final List<UiDomainView> domains;
   final List<EventView> events;
 
-  const CommandResultView({
-    required this.stateSeq,
-    required this.changed,
-    required this.domains,
-    required this.events,
-  });
+  const CommandResultView({required this.events});
 
   @override
-  int get hashCode =>
-      stateSeq.hashCode ^ changed.hashCode ^ domains.hashCode ^ events.hashCode;
+  int get hashCode => events.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is CommandResultView &&
           runtimeType == other.runtimeType &&
-          stateSeq == other.stateSeq &&
-          changed == other.changed &&
-          domains == other.domains &&
           events == other.events;
 }
 
@@ -130,8 +118,6 @@ sealed class GlobalNoticeView with _$GlobalNoticeView {
   const factory GlobalNoticeView.closeSaveSettled({required String requestId}) =
       GlobalNoticeView_CloseSaveSettled;
 }
-
-enum UiDomainView { access, workspace, settings, autofill, diagnostics }
 
 enum UiLaunchIntentView { openMain, openGenerator, openSettings }
 

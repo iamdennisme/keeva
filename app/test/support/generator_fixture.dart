@@ -176,6 +176,13 @@ class GeneratorFixture extends AccessFixture {
     required BigInt id,
   }) {
     copies.add((session, id));
+    uiHub.emitNotice(
+      GlobalNoticeView.clipboardCopied(
+        source: ClipboardSourceView.generator,
+        field: const ClipboardFieldView.generatedPassword(),
+        clearAfterMs: BigInt.from(30000),
+      ),
+    );
     return commandResult(
       events: [
         EventView.clipboardCopied(

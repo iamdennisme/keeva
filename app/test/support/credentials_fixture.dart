@@ -194,6 +194,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
         ? submission
         : null;
     nextSaveIssue = null;
+    uiHub.bump(workspace: true);
     return CredentialSaveRequestView(
       reference: submission,
       result: _outcome(issue),
@@ -208,6 +209,7 @@ class CredentialsFixture extends WorkspaceStructureFixture {
   }) async {
     verifications.add(reference);
     pendingCredentialsReadback = null;
+    uiHub.bump(workspace: true);
     return _outcome(null);
   }
 }

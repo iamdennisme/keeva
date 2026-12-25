@@ -25,7 +25,6 @@ class WorkspaceMutationCoordinator {
   final WorkspacePanelCoordinator panels = WorkspacePanelCoordinator();
 
   StreamSubscription<void>? _saveBlockUpdates;
-  StreamSubscription<EventView>? _webTotpSavedUpdates;
   LibrarySettingsView? publishedSettings;
   bool _confirmingLeave = false;
 
@@ -38,7 +37,6 @@ class WorkspaceMutationCoordinator {
 
   void attachHostListeners() {
     _store.searchFocus.addListener(_onSearchFocusChanged);
-    _webTotpSavedUpdates = _store.host.events.listen(_onHostEvent);
     _saveBlockUpdates = _store.host.workspaceChanges.listen(_onHostChanged);
   }
 
@@ -57,17 +55,13 @@ class WorkspaceMutationCoordinator {
       publishedSettings = poll.settings;
       _browse.refreshSnapshot();
       _store.onHistorySettingsChanged?.call();
-    } else if (poll.errorMessage case final message?) {
-      _store.onToast?.call(message, isError: true);
-    }
-  }
-
-  void _onHostEvent(EventView event) {
-    if (_store.disposed || _store.start == null) return;
-    if (event is EventView_Save &&
-        (event.event is SaveEventView_WebTotpSaved ||
-            event.event is SaveEventView_PasskeyCreated)) {
-      _browse.refreshSnapshot();
+    } else {
+      if (_store.draft == null && _store.start != null) {
+        _browse.refreshSnapshot();
+      }
+      if (poll.errorMessage case final message?) {
+        _store.onToast?.call(message, isError: true);
+      }
     }
   }
 
@@ -477,6 +471,5 @@ class WorkspaceMutationCoordinator {
   void dispose() {
     _store.searchFocus.removeListener(_onSearchFocusChanged);
     _saveBlockUpdates?.cancel();
-    _webTotpSavedUpdates?.cancel();
   }
 }

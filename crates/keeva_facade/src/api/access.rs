@@ -291,21 +291,18 @@ pub fn access_view() -> AccessView {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn report_window_visibility(
-    visibility: WindowVisibilityView,
-    page_unobstructed: bool,
-) -> CommandResultView {
-    dispatch_reply(core().report_window_visibility(visibility.into(), page_unobstructed))
+pub fn report_window_visibility(visibility: WindowVisibilityView, page_unobstructed: bool) {
+    let _ = dispatch_reply(core().report_window_visibility(visibility.into(), page_unobstructed));
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn report_auto_quick_unlock_input() -> CommandResultView {
-    dispatch_reply(core().report_auto_quick_unlock_input())
+pub fn report_auto_quick_unlock_input() {
+    let _ = dispatch_reply(core().report_auto_quick_unlock_input());
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn arm_auto_quick_unlock_for_autofill() -> CommandResultView {
-    dispatch_reply(core().arm_auto_quick_unlock_for_autofill())
+pub fn arm_auto_quick_unlock_for_autofill() {
+    let _ = dispatch_reply(core().arm_auto_quick_unlock_for_autofill());
 }
 
 pub fn try_auto_quick_unlock(presentation: UnlockPresentationView) -> CommandResultView {
@@ -636,7 +633,7 @@ mod drop_context_tests {
             assert!(matches!(reply.events.as_slice(), [EventView::TotpSetup {
                 status: TotpSetupStatusView::Failed { source: TotpSetupSourceView::DropImage, error }
             }] if *error == expected));
-            assert!(!reply.changed);
+            assert!(!core_reply.changed());
         }
     }
 }

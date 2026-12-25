@@ -106,7 +106,7 @@ abstract class RustLibApi extends BaseApi {
     required String password,
   });
 
-  CommandResultView crateApiAccessArmAutoQuickUnlockForAutofill();
+  void crateApiAccessArmAutoQuickUnlockForAutofill();
 
   Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId});
 
@@ -313,11 +313,11 @@ abstract class RustLibApi extends BaseApi {
     required UnavailableReasonView reason,
   });
 
-  CommandResultView crateApiSessionReportActivity({BigInt? nowMs});
+  void crateApiSessionReportActivity({BigInt? nowMs});
 
-  CommandResultView crateApiAccessReportAutoQuickUnlockInput();
+  void crateApiAccessReportAutoQuickUnlockInput();
 
-  CommandResultView crateApiAccessReportWindowVisibility({
+  void crateApiAccessReportWindowVisibility({
     required WindowVisibilityView visibility,
     required bool pageUnobstructed,
   });
@@ -821,7 +821,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiAccessArmAutoQuickUnlockForAutofill() {
+  void crateApiAccessArmAutoQuickUnlockForAutofill() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -829,7 +829,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAccessArmAutoQuickUnlockForAutofillConstMeta,
@@ -2535,7 +2535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiSessionReportActivity({BigInt? nowMs}) {
+  void crateApiSessionReportActivity({BigInt? nowMs}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -2544,7 +2544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiSessionReportActivityConstMeta,
@@ -2558,7 +2558,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "report_activity", argNames: ["nowMs"]);
 
   @override
-  CommandResultView crateApiAccessReportAutoQuickUnlockInput() {
+  void crateApiAccessReportAutoQuickUnlockInput() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -2566,7 +2566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAccessReportAutoQuickUnlockInputConstMeta,
@@ -2583,7 +2583,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiAccessReportWindowVisibility({
+  void crateApiAccessReportWindowVisibility({
     required WindowVisibilityView visibility,
     required bool pageUnobstructed,
   }) {
@@ -2596,7 +2596,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAccessReportWindowVisibilityConstMeta,
@@ -6330,14 +6330,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CommandResultView dco_decode_command_result_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return CommandResultView(
-      stateSeq: dco_decode_u_64(arr[0]),
-      changed: dco_decode_bool(arr[1]),
-      domains: dco_decode_list_ui_domain_view(arr[2]),
-      events: dco_decode_list_event_view(arr[3]),
-    );
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    return CommandResultView(events: dco_decode_list_event_view(arr[0]));
   }
 
   @protected
@@ -7329,12 +7324,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<UiDomainView> dco_decode_list_ui_domain_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_ui_domain_view).toList();
-  }
-
-  @protected
   List<VaultSummary> dco_decode_list_vault_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_vault_summary).toList();
@@ -7405,12 +7394,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MenuResultView dco_decode_menu_result_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return MenuResultView(
       action: dco_decode_opt_String(arr[0]),
       command: dco_decode_opt_box_autoadd_menu_item_action_view(arr[1]),
-      result: dco_decode_command_result_view(arr[2]),
     );
   }
 
@@ -7418,11 +7406,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MenuSnapshotView dco_decode_menu_snapshot_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
     return MenuSnapshotView(
       items: dco_decode_list_bound_menu_item_view(arr[0]),
-      result: dco_decode_command_result_view(arr[1]),
     );
   }
 
@@ -8662,12 +8649,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_u_8(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
-  }
-
-  @protected
-  UiDomainView dco_decode_ui_domain_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return UiDomainView.values[raw as int];
   }
 
   @protected
@@ -9959,16 +9940,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_stateSeq = sse_decode_u_64(deserializer);
-    var var_changed = sse_decode_bool(deserializer);
-    var var_domains = sse_decode_list_ui_domain_view(deserializer);
     var var_events = sse_decode_list_event_view(deserializer);
-    return CommandResultView(
-      stateSeq: var_stateSeq,
-      changed: var_changed,
-      domains: var_domains,
-      events: var_events,
-    );
+    return CommandResultView(events: var_events);
   }
 
   @protected
@@ -11266,20 +11239,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<UiDomainView> sse_decode_list_ui_domain_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <UiDomainView>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_ui_domain_view(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<VaultSummary> sse_decode_list_vault_summary(
     SseDeserializer deserializer,
   ) {
@@ -11384,20 +11343,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_command = sse_decode_opt_box_autoadd_menu_item_action_view(
       deserializer,
     );
-    var var_result = sse_decode_command_result_view(deserializer);
-    return MenuResultView(
-      action: var_action,
-      command: var_command,
-      result: var_result,
-    );
+    return MenuResultView(action: var_action, command: var_command);
   }
 
   @protected
   MenuSnapshotView sse_decode_menu_snapshot_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_items = sse_decode_list_bound_menu_item_view(deserializer);
-    var var_result = sse_decode_command_result_view(deserializer);
-    return MenuSnapshotView(items: var_items, result: var_result);
+    return MenuSnapshotView(items: var_items);
   }
 
   @protected
@@ -13080,13 +13033,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  UiDomainView sse_decode_ui_domain_view(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return UiDomainView.values[inner];
-  }
-
-  @protected
   UiLaunchIntentView sse_decode_ui_launch_intent_view(
     SseDeserializer deserializer,
   ) {
@@ -14491,9 +14437,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.stateSeq, serializer);
-    sse_encode_bool(self.changed, serializer);
-    sse_encode_list_ui_domain_view(self.domains, serializer);
     sse_encode_list_event_view(self.events, serializer);
   }
 
@@ -15593,18 +15536,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_ui_domain_view(
-    List<UiDomainView> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_ui_domain_view(item, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_list_vault_summary(
     List<VaultSummary> self,
     SseSerializer serializer,
@@ -15696,7 +15627,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.action, serializer);
     sse_encode_opt_box_autoadd_menu_item_action_view(self.command, serializer);
-    sse_encode_command_result_view(self.result, serializer);
   }
 
   @protected
@@ -15706,7 +15636,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_bound_menu_item_view(self.items, serializer);
-    sse_encode_command_result_view(self.result, serializer);
   }
 
   @protected
@@ -17190,12 +17119,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_u_8(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self);
-  }
-
-  @protected
-  void sse_encode_ui_domain_view(UiDomainView self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

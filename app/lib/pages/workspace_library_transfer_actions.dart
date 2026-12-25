@@ -30,7 +30,6 @@ class WorkspaceTransferController extends ChangeNotifier {
     this.onFocusPassword,
     this.onClearPassword,
   }) {
-    _events = host.events.listen(_onHostEvent);
     _changes = host.workspaceChanges.listen((_) => refreshStatus());
     _status = _readStatus(_session);
     _syncPhaseCaches(_status?.importPhase);
@@ -44,7 +43,6 @@ class WorkspaceTransferController extends ChangeNotifier {
   final VoidCallback? onFocusPassword;
   final VoidCallback? onClearPassword;
 
-  late final StreamSubscription<EventView> _events;
   late final StreamSubscription<void> _changes;
 
   String _session;
@@ -185,20 +183,6 @@ class WorkspaceTransferController extends ChangeNotifier {
     if (busy == _reportedBusy) return;
     _reportedBusy = busy;
     onBusyChanged?.call(busy);
-  }
-
-  void _onHostEvent(EventView event) {
-    if (_disposed) return;
-    switch (event) {
-      case EventView_ImportChanged() ||
-          EventView_ImportFailed() ||
-          EventView_VaultExported() ||
-          EventView_VaultExportFailed() ||
-          EventView_Save():
-        refreshStatus();
-      default:
-        break;
-    }
   }
 
   Future<void> _runImportStep(
@@ -394,7 +378,6 @@ class WorkspaceTransferController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     bestEffortCancelImport(host, _session, _status?.importPhase);
-    unawaited(_events.cancel());
     unawaited(_changes.cancel());
     super.dispose();
   }

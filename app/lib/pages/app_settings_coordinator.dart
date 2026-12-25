@@ -39,7 +39,6 @@ class AppSettingsCoordinator extends ChangeNotifier {
     this.onQuickUnlockNotice,
   }) {
     _snapshot = _readSnapshot(notifySessionChange: false);
-    _events = host.events.listen(_onEvent);
     _settingsChanges = host.settingsChanges.listen((_) => refresh());
     _accessChanges = host.accessChanges.listen((_) => refresh());
     _workspaceChanges = host.workspaceChanges.listen((_) => refresh());
@@ -53,7 +52,6 @@ class AppSettingsCoordinator extends ChangeNotifier {
   final VoidCallback? onSessionChanged;
   final ValueChanged<String>? onQuickUnlockNotice;
 
-  late final StreamSubscription<EventView> _events;
   late final StreamSubscription<void> _settingsChanges;
   late final StreamSubscription<void> _accessChanges;
   late final StreamSubscription<void> _workspaceChanges;
@@ -143,26 +141,6 @@ class AppSettingsCoordinator extends ChangeNotifier {
       notifySessionChange: true,
     );
     notifyListeners();
-  }
-
-  void _onEvent(EventView event) {
-    if (_disposed) return;
-    switch (event) {
-      case EventView_QuickUnlockEnabled() || EventView_QuickUnlockDisabled():
-        _updatingQuickUnlock = false;
-      case EventView_QuickUnlockEnableFailed(:final error):
-        _updatingQuickUnlock = false;
-        final notice = quickUnlockEnableNotice(
-          error,
-          _snapshot.access.biometric,
-        );
-        if (notice != null) onQuickUnlockNotice?.call(notice);
-      case EventView_Unlocked() || EventView_Locked() || EventView_Created():
-        break;
-      default:
-        return;
-    }
-    refresh();
   }
 
   Future<void> _savePreference(
@@ -293,7 +271,20 @@ class AppSettingsCoordinator extends ChangeNotifier {
     _updatingQuickUnlock = true;
     notifyListeners();
     try {
-      await host.run(setQuickUnlock(id: target.id, enabled: enabled));
+      final events = await host.run(
+        setQuickUnlock(id: target.id, enabled: enabled),
+      );
+      if (!_disposed) {
+        for (final event in events) {
+          if (event case EventView_QuickUnlockEnableFailed(:final error)) {
+            final notice = quickUnlockEnableNotice(
+              error,
+              _snapshot.access.biometric,
+            );
+            if (notice != null) onQuickUnlockNotice?.call(notice);
+          }
+        }
+      }
     } on Object {
       if (!_disposed) {
         onQuickUnlockNotice?.call(
@@ -311,7 +302,6 @@ class AppSettingsCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    unawaited(_events.cancel());
     unawaited(_settingsChanges.cancel());
     unawaited(_accessChanges.cancel());
     unawaited(_workspaceChanges.cancel());

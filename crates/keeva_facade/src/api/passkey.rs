@@ -639,8 +639,12 @@ mod tests {
             },
             overwrite_confirmed: false,
         });
-        assert!(!reply.changed);
-        assert!(!autofill_cancel_web_passkey_create("synthetic-unowned-session".into()).changed);
+        assert!(reply.events.is_empty());
+        assert!(
+            autofill_cancel_web_passkey_create("synthetic-unowned-session".into())
+                .events
+                .is_empty()
+        );
         assert!(autofill_web_passkey_create_view().is_none());
     }
 

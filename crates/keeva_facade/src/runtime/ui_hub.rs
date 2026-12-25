@@ -2,7 +2,6 @@
 //! and buffering consumable notices while the main engine is destroyed.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::api::ui::GlobalNoticeView;
@@ -55,16 +54,6 @@ pub(crate) enum UiDomain {
     Diagnostics,
 }
 
-impl UiDomain {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Access,
-        Self::Workspace,
-        Self::Settings,
-        Self::Autofill,
-        Self::Diagnostics,
-    ];
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum UiPushFrame {
     Bootstrap {
@@ -82,7 +71,9 @@ pub(crate) enum UiPushFrame {
 
 /// Callback invoked with pushed UI frames.
 /// Sinks must not call `attach`, `publish_*`, or `set_launch_intent` reentrantly;
-/// read-only queries (`is_main_attached`) and `detach` are safe because `inner` is unlocked.
+/// read-only queries (`is_main_attached`) and `UiSubscriptionHub::detach` directly
+/// (not `HostRuntime::detach_ui("main")`, which dispatches a visibility reply)
+/// are safe because `inner` is unlocked.
 pub(crate) type UiSink = Box<dyn Fn(UiPushFrame) -> bool + Send + Sync>;
 type SharedUiSink = Arc<dyn Fn(UiPushFrame) -> bool + Send + Sync>;
 
@@ -102,8 +93,6 @@ struct Inner {
 }
 
 pub(crate) struct UiSubscriptionHub {
-    // Kept temporarily in PR-1 for CommandResult.state_seq compatibility.
-    state_seq: AtomicU64,
     // Serializes all "main" attach/publish/intent sends and rollbacks.
     // Strict lock order: main_send_lock -> inner (drop inner before invoking sink).
     main_send_lock: Mutex<()>,
@@ -134,7 +123,6 @@ fn push_pending_notices(queue: &mut VecDeque<GlobalNoticeView>, notices: &[Globa
 impl UiSubscriptionHub {
     pub(crate) fn new() -> Self {
         Self {
-            state_seq: AtomicU64::new(0),
             main_send_lock: Mutex::new(()),
             inner: Mutex::new(Inner {
                 next_sink_id: 1,
@@ -263,19 +251,18 @@ impl UiSubscriptionHub {
         }
     }
 
-    pub(crate) fn publish_domain(&self, domain: UiDomain) -> u64 {
-        self.publish_domains_and_notices(&[domain], Vec::new())
+    pub(crate) fn publish_domain(&self, domain: UiDomain) {
+        self.publish_domains_and_notices(&[domain], Vec::new());
     }
 
     pub(crate) fn publish_domains_and_notices(
         &self,
         domains: &[UiDomain],
         notices: Vec<GlobalNoticeView>,
-    ) -> u64 {
+    ) {
         if domains.is_empty() && notices.is_empty() {
-            return 0;
+            return;
         }
-        let seq = self.state_seq.fetch_add(1, Ordering::AcqRel) + 1;
         let main_guard = self
             .main_send_lock
             .lock()
@@ -345,7 +332,6 @@ impl UiSubscriptionHub {
                 }
             }
         }
-        seq
     }
 }
 
@@ -355,7 +341,7 @@ mod tests {
     use crate::api::remote::RemoteErrorView;
     use crate::api::session_views::{ClipboardFieldView, ClipboardSourceView, LockReasonView};
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::thread;
 
     #[test]
@@ -543,11 +529,8 @@ mod tests {
     }
 
     #[test]
-    fn noop_publish_returns_zero_without_bumping_revisions() {
+    fn noop_publish_sends_no_frames_and_bumps_zero_revisions() {
         let hub = UiSubscriptionHub::new();
-        let seq = hub.publish_domain(UiDomain::Settings);
-        assert!(seq > 0);
-        assert_eq!(hub.publish_domains_and_notices(&[], Vec::new()), 0);
         let seen = Arc::new(Mutex::new(Vec::<UiPushFrame>::new()));
         let seen_ref = Arc::clone(&seen);
         hub.attach(
@@ -557,8 +540,16 @@ mod tests {
                 true
             }),
         );
-        match seen.lock().unwrap().first().unwrap() {
-            UiPushFrame::Bootstrap { revisions, .. } => {
+        hub.publish_domain(UiDomain::Settings);
+        hub.publish_domains_and_notices(&[], Vec::new());
+        let recorded = seen.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2, "expected bootstrap + 1 settings delta");
+        match &recorded[1] {
+            UiPushFrame::Delta {
+                revisions,
+                notices,
+                intent,
+            } => {
                 assert_eq!(
                     *revisions,
                     DomainRevisions {
@@ -566,8 +557,10 @@ mod tests {
                         ..Default::default()
                     }
                 );
+                assert!(notices.is_empty());
+                assert!(intent.is_none());
             }
-            UiPushFrame::Delta { .. } => panic!("expected bootstrap"),
+            UiPushFrame::Bootstrap { .. } => panic!("expected delta"),
         }
     }
 
@@ -872,13 +865,17 @@ mod tests {
         let (release_tx, release_rx) = mpsc::channel();
         let release_rx = Arc::new(Mutex::new(release_rx));
         let release_a = Arc::clone(&release_rx);
+        let blocked_first = Arc::new(AtomicBool::new(false));
+        let blocked_first_ref = Arc::clone(&blocked_first);
         hub.attach(
             MAIN_WINDOW_ID.to_owned(),
             Box::new(move |frame| match frame {
                 UiPushFrame::Bootstrap { .. } => true,
                 UiPushFrame::Delta { .. } => {
-                    started_tx.send(()).unwrap();
-                    release_a.lock().unwrap().recv().unwrap();
+                    if !blocked_first_ref.swap(true, Ordering::AcqRel) {
+                        started_tx.send(()).unwrap();
+                        release_a.lock().unwrap().recv().unwrap();
+                    }
                     false
                 }
             }),
@@ -929,13 +926,17 @@ mod tests {
         let (intent_release_tx, intent_release_rx) = mpsc::channel();
         let intent_release_rx = Arc::new(Mutex::new(intent_release_rx));
         let intent_release_a = Arc::clone(&intent_release_rx);
+        let intent_blocked_first = Arc::new(AtomicBool::new(false));
+        let intent_blocked_first_ref = Arc::clone(&intent_blocked_first);
         hub.attach(
             MAIN_WINDOW_ID.to_owned(),
             Box::new(move |frame| match frame {
                 UiPushFrame::Bootstrap { .. } => true,
                 UiPushFrame::Delta { .. } => {
-                    intent_started_tx.send(()).unwrap();
-                    intent_release_a.lock().unwrap().recv().unwrap();
+                    if !intent_blocked_first_ref.swap(true, Ordering::AcqRel) {
+                        intent_started_tx.send(()).unwrap();
+                        intent_release_a.lock().unwrap().recv().unwrap();
+                    }
                     false
                 }
             }),

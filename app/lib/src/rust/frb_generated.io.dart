@@ -660,9 +660,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_list_system_autofill_candidate_view(dynamic raw);
 
   @protected
-  List<UiDomainView> dco_decode_list_ui_domain_view(dynamic raw);
-
-  @protected
   List<VaultSummary> dco_decode_list_vault_summary(dynamic raw);
 
   @protected
@@ -1088,9 +1085,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_8(dynamic raw);
-
-  @protected
-  UiDomainView dco_decode_ui_domain_view(dynamic raw);
 
   @protected
   UiLaunchIntentView dco_decode_ui_launch_intent_view(dynamic raw);
@@ -1962,11 +1956,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_list_system_autofill_candidate_view(SseDeserializer deserializer);
 
   @protected
-  List<UiDomainView> sse_decode_list_ui_domain_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<VaultSummary> sse_decode_list_vault_summary(
     SseDeserializer deserializer,
   );
@@ -2502,9 +2491,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
-
-  @protected
-  UiDomainView sse_decode_ui_domain_view(SseDeserializer deserializer);
 
   @protected
   UiLaunchIntentView sse_decode_ui_launch_intent_view(
@@ -3613,12 +3599,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_ui_domain_view(
-    List<UiDomainView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_vault_summary(
     List<VaultSummary> self,
     SseSerializer serializer,
@@ -4271,9 +4251,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_ui_domain_view(UiDomainView self, SseSerializer serializer);
 
   @protected
   void sse_encode_ui_launch_intent_view(

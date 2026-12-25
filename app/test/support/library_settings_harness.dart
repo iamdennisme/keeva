@@ -60,7 +60,10 @@ Future<EffectHost> mountLibrarySettings(
     ..phase = AccessPhase.unlocked;
   final host = EffectHost(
     platform ?? const PlatformChannel(),
-    observeSystemEvents: false,
+    observeSystemEvents: true,
+    observeFileDrops: false,
+    attachUiFn: api.uiHub.attach,
+    detachUiFn: api.uiHub.detach,
   );
   addTearDown(host.dispose);
   await tester.pumpWidget(

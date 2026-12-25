@@ -814,6 +814,31 @@ class CheckArchTest(unittest.TestCase):
             [],
         )
 
+        legacy_comm = (
+            'let state_seq = 1;\n'
+            'fn take_ui_bootstrap() {}\n'
+            'struct UiBootstrapView {}\n'
+            'struct UiUpdateView {}\n'
+            'final _seenSeqs = {};\n'
+            'final _seenSeqOrder = [];\n'
+        )
+        for rel in (
+            'crates/keeva_facade/src/runtime/ui_hub.rs',
+            'app/lib/host/effect_host.dart',
+        ):
+            with self.subTest(rel=rel):
+                probs = check_arch.check_source(rel, legacy_comm)
+                self.assertEqual(len(probs), 6, probs)
+                self.assertTrue(all('通信层 v1' in p for p in probs), probs)
+        self.assertEqual(
+            check_arch.check_source('app/lib/src/rust/api/ui.dart', legacy_comm),
+            [],
+        )
+        self.assertEqual(
+            check_arch.check_source('crates/keeva_facade/src/runtime/ui_hub.rs', '#[cfg(test)]\nmod t { fn f() { let state_seq = 1; } }\n'),
+            [],
+        )
+
     def test_appdelegate_forbids_super_did_finish_and_will_terminate(self):
         bad = (
             'override func applicationDidFinishLaunching(_ notification: Notification) {\n'
@@ -868,12 +893,16 @@ class CheckArchTest(unittest.TestCase):
             1,
         )
         self.assertEqual(
-            len(check_arch.check_source('app/lib/pages/random_page.dart', 'final sub = host.events.listen((_) {});\n')),
+            len(check_arch.check_source('app/lib/pages/random_page.dart', 'final sub = host.notices.listen((_) {});\n')),
             1,
         )
         self.assertEqual(
-            check_arch.check_source('app/lib/pages/app_shell.dart', 'final sub = host.events.listen((_) {});\n'),
+            check_arch.check_source('app/lib/pages/app_shell.dart', 'final sub = host.notices.listen((_) {});\n'),
             [],
+        )
+        self.assertEqual(
+            check_arch.check_source('app/lib/pages/app_settings_coordinator.dart', 'final sub = host.notices.listen((_) {});\n')[0].count('PAGE_NOTICE_LISTENERS'),
+            1,
         )
         self.assertEqual(
             len(check_arch.check_source('app/test/new_fake_test.dart', 'class _Mock implements RustLibApi {}\n')),

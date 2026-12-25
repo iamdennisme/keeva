@@ -104,8 +104,11 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String session,
   }) async {
     pickFileCalls.add(session);
-    if (onPickFile case final handler?) return handler(session);
-    return commandResult(events: const [EventView.importChanged()]);
+    final res = onPickFile != null
+        ? onPickFile!(session)
+        : commandResult(events: const [EventView.importChanged()]);
+    uiHub.bump(workspace: true);
+    return res;
   }
 
   @override
@@ -114,8 +117,11 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String session,
   }) async {
     pickKeyFileCalls.add(session);
-    if (onPickKeyFile case final handler?) return handler(session);
-    return commandResult(events: const [EventView.importChanged()]);
+    final res = onPickKeyFile != null
+        ? onPickKeyFile!(session)
+        : commandResult(events: const [EventView.importChanged()]);
+    uiHub.bump(workspace: true);
+    return res;
   }
 
   @override
@@ -123,7 +129,11 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String session,
   }) {
     clearKeyFileCalls.add(session);
-    if (onClearKeyFile case final handler?) return handler(session);
+    if (onClearKeyFile case final handler?) {
+      final res = handler(session);
+      uiHub.bump(workspace: true);
+      return res;
+    }
     if (importPhase case ImportPhaseView_NeedsCredentials(
       :final fileName,
       :final error,
@@ -135,6 +145,7 @@ class TransferFixture extends WorkspaceStructureFixture {
         error: error,
       );
     }
+    uiHub.bump(workspace: true);
     return commandResult(events: const [EventView.importChanged()]);
   }
 
@@ -144,10 +155,11 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String password,
   }) async {
     unlockKdbxCalls.add((session: session, hasPassword: password.isNotEmpty));
-    if (onUnlockKdbx case final handler?) {
-      return await handler(session, password);
-    }
-    return commandResult(events: const [EventView.importChanged()]);
+    final res = onUnlockKdbx != null
+        ? await onUnlockKdbx!(session, password)
+        : commandResult(events: const [EventView.importChanged()]);
+    uiHub.bump(workspace: true);
+    return res;
   }
 
   @override
@@ -155,8 +167,13 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String session,
   }) {
     cancelCalls.add(session);
-    if (onCancelImport case final handler?) return handler(session);
+    if (onCancelImport case final handler?) {
+      final res = handler(session);
+      uiHub.bump(workspace: true);
+      return res;
+    }
     importPhase = const ImportPhaseView.idle();
+    uiHub.bump(workspace: true);
     return commandResult(events: const [EventView.importChanged()]);
   }
 
@@ -165,11 +182,14 @@ class TransferFixture extends WorkspaceStructureFixture {
     required String session,
   }) async {
     commitCalls.add(session);
-    if (onCommitImport case final handler?) return await handler(session);
+    if (onCommitImport case final handler?) {
+      final res = await handler(session);
+      uiHub.bump(workspace: true);
+      return res;
+    }
     importPhase = const ImportPhaseView.idle();
+    uiHub.bump(workspace: true);
     return commandResult(
-      changed: true,
-      domains: const [UiDomainView.workspace],
       events: [
         EventView.save(
           event: SaveEventView.importSaved(
@@ -199,9 +219,10 @@ class TransferFixture extends WorkspaceStructureFixture {
           ? null
           : currentPassword == expectedExportPassword,
     ));
-    if (onExportVault case final handler?) {
-      return handler(session, format, currentPassword);
-    }
-    return commandResult(events: [EventView.vaultExported(format: format)]);
+    final res = onExportVault != null
+        ? onExportVault!(session, format, currentPassword)
+        : commandResult(events: [EventView.vaultExported(format: format)]);
+    uiHub.bump(workspace: true);
+    return res;
   }
 }

@@ -57,7 +57,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final AppShellCoordinator _coordinator;
   late final StreamSubscription<void> _accessUpdates;
   StreamSubscription<void>? _autofillUpdates;
-  late final StreamSubscription<EventView> _events;
   late final StreamSubscription<GlobalNoticeView> _notices;
   late final StreamSubscription<UiLaunchIntentView> _intents;
   late final StreamSubscription<void> _reattachments;
@@ -94,7 +93,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
       _nativeMenu.currentState?.queueRefresh();
     });
-    _events = widget.host.events.listen(_onEvent);
     _notices = widget.host.notices.listen(_onNotice);
     _intents = widget.host.intents.listen(_onLaunchIntent);
     _reattachments = widget.host.reattachments.listen((_) => _onReattach());
@@ -161,13 +159,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _reportVisibility(WindowVisibilityView visibility) {
-    unawaited(
-      widget.host.run(
-        reportWindowVisibility(
-          visibility: visibility,
-          pageUnobstructed: _isUnlockPageUnobstructed(),
-        ),
-      ),
+    reportWindowVisibility(
+      visibility: visibility,
+      pageUnobstructed: _isUnlockPageUnobstructed(),
     );
   }
 
@@ -445,18 +439,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  void _onEvent(EventView event) {
-    if (!mounted) return;
-    switch (event) {
-      case EventView_Created():
-        _coordinator.handleCreatedEvent();
-      case EventView_CreateFailed(:final error, :final keyFile):
-        _coordinator.handleCreateFailedEvent(error, keyFile);
-      default:
-        break;
-    }
-  }
-
   void _onNotice(GlobalNoticeView notice) {
     if (!mounted) return;
     switch (notice) {
@@ -532,7 +514,18 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     try {
       final reply = await submit();
       if (!mounted) return;
-      await widget.host.run(reply);
+      final events = await widget.host.run(reply);
+      if (!mounted) return;
+      for (final event in events) {
+        switch (event) {
+          case EventView_Created():
+            _coordinator.handleCreatedEvent();
+          case EventView_CreateFailed(:final error, :final keyFile):
+            _coordinator.handleCreateFailedEvent(error, keyFile);
+          default:
+            break;
+        }
+      }
     } finally {
       if (mounted) _coordinator.finishCreatingIfBusy();
     }
@@ -552,7 +545,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _disposeBrowserAutofill();
     _touchGeneratorFocus.dispose();
     _accessUpdates.cancel();
-    _events.cancel();
     _notices.cancel();
     _intents.cancel();
     _reattachments.cancel();
@@ -596,8 +588,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       view: view,
       onTryAutoQuickUnlock: (presentation) =>
           widget.host.run(tryAutoQuickUnlock(presentation: presentation)),
-      onAutoQuickUnlockInput: () =>
-          unawaited(widget.host.run(reportAutoQuickUnlockInput())),
+      onAutoQuickUnlockInput: reportAutoQuickUnlockInput,
       isAutoQuickUnlockUnobstructed: _isUnlockPageUnobstructed,
       onIntent: widget.host.submitAccessIntent,
       onRemoteSources: _remoteSources,

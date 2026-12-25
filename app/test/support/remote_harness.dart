@@ -42,7 +42,10 @@ Future<({EffectHost host, GlobalKey boundary})> mountRemoteShell(
   const platform = RemoteTestPlatform();
   final host = EffectHost(
     platform,
-    observeSystemEvents: false,
+    observeSystemEvents: true,
+    observeFileDrops: false,
+    attachUiFn: api.uiHub.attach,
+    detachUiFn: api.uiHub.detach,
     clock: () => BigInt.from(424242),
   );
   addTearDown(host.dispose);

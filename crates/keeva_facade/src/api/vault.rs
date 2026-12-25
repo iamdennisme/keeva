@@ -426,7 +426,7 @@ mod remote_projection_tests {
     #[test]
     fn settings_projection_preserves_redirect_copy_and_role_glyph_remove_enums() {
         let reply = copy_dropbox_redirect_uri();
-        assert!(!reply.changed);
+        assert!(reply.events.is_empty());
         assert_eq!(
             FieldRoleView::from(FieldRole::Password),
             FieldRoleView::Password

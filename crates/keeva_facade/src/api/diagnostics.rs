@@ -521,12 +521,7 @@ mod tests {
             },
             |reply| {
                 let res = rt.submit_and_wait(reply);
-                CommandResultView {
-                    state_seq: res.state_seq,
-                    changed: res.changed,
-                    domains: res.domains.into_iter().map(Into::into).collect(),
-                    events: res.events,
-                }
+                CommandResultView { events: res.events }
             },
         )
         .unwrap();

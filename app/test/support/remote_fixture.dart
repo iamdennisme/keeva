@@ -55,11 +55,8 @@ VaultSummary remoteVault({
   canRevealInFileManager: false,
 );
 
-CommandResultView remoteEvents(List<EventView> events) => commandResult(
-  changed: true,
-  domains: const [UiDomainView.access],
-  events: events,
-);
+CommandResultView remoteEvents(List<EventView> events) =>
+    commandResult(events: events);
 
 RemoteSubmitOutcomeView remoteOutcome({
   RemoteSubmitNavigationView navigation =
@@ -149,6 +146,21 @@ class RemoteFixture extends AccessFixture {
     remoteCreateReply = null;
   }
 
+  CommandResultView _publishRemoteResult(CommandResultView res) {
+    uiHub.bump(access: true);
+    for (final event in res.events) {
+      switch (event) {
+        case EventView_ConnectionFailed(:final error):
+          uiHub.emitNotice(GlobalNoticeView.connectionFailed(error: error));
+        case EventView_RemoteBrowseFailed(:final error):
+          uiHub.emitNotice(GlobalNoticeView.remoteBrowseFailed(error: error));
+        default:
+          break;
+      }
+    }
+    return res;
+  }
+
   @override
   Future<CommandResultView> crateApiAccessSubmitAccessAt({
     required AccessIntent intent,
@@ -158,7 +170,10 @@ class RemoteFixture extends AccessFixture {
       intent: intent,
       nowMs: nowMs,
     );
-    return accessReply?.call(intent) ?? reply;
+    if (accessReply case final handler?) {
+      return _publishRemoteResult(await handler(intent));
+    }
+    return reply;
   }
 
   AccessRecoveryView? _recoveryFromProjectedActions(VaultSummary vault) {
@@ -225,8 +240,10 @@ class RemoteFixture extends AccessFixture {
       throw const RemoteSubmitErrorView.dropboxDisabled();
     }
     dropboxAuthRequests++;
-    return dropboxReply?.call() ??
-        remoteEvents([const EventView.dropboxAuthCancelled()]);
+    return _publishRemoteResult(
+      await (dropboxReply?.call() ??
+          remoteEvents([const EventView.dropboxAuthCancelled()])),
+    );
   }
 
   @override
@@ -283,7 +300,9 @@ class RemoteFixture extends AccessFixture {
     required String folderPath,
   }) async {
     folderRequests.add((connectionId: connectionId, folderPath: folderPath));
-    if (browseReplyRemote != null) return browseReplyRemote!(folderPath);
+    if (browseReplyRemote != null) {
+      return _publishRemoteResult(await browseReplyRemote!(folderPath));
+    }
     folder = RemoteBrowseView(
       connectionId: connectionId,
       folderPath: folderPath,
@@ -309,7 +328,9 @@ class RemoteFixture extends AccessFixture {
               ),
             ],
     );
-    return remoteEvents([const EventView.remoteBrowseChanged()]);
+    return _publishRemoteResult(
+      remoteEvents([const EventView.remoteBrowseChanged()]),
+    );
   }
 
   @override
@@ -325,7 +346,7 @@ class RemoteFixture extends AccessFixture {
       username: username,
     ));
     submittedSyntheticCredential = password == 'synthetic-credential';
-    if (addReply != null) return addReply!();
+    if (addReply != null) return _publishRemoteResult(await addReply!());
     const addedId = 'dav-added-synthetic';
     connections = [
       ...connections,
@@ -346,11 +367,13 @@ class RemoteFixture extends AccessFixture {
         ),
       ],
     );
-    return remoteEvents([
-      const EventView.connectionsChanged(),
-      const EventView.connectionAdded(id: addedId),
-      const EventView.remoteBrowseChanged(),
-    ]);
+    return _publishRemoteResult(
+      remoteEvents([
+        const EventView.connectionsChanged(),
+        const EventView.connectionAdded(id: addedId),
+        const EventView.remoteBrowseChanged(),
+      ]),
+    );
   }
 
   @override
@@ -361,12 +384,14 @@ class RemoteFixture extends AccessFixture {
   }) async {
     updates.add((connectionId: connectionId, username: username));
     submittedSyntheticCredential = password == 'synthetic-credential';
-    return updateReply?.call() ??
-        remoteEvents([
-          const EventView.connectionsChanged(),
-          EventView.connectionUpdated(id: connectionId),
-          EventView.remoteReauthorized(id: connectionId),
-        ]);
+    return _publishRemoteResult(
+      await (updateReply?.call() ??
+          remoteEvents([
+            const EventView.connectionsChanged(),
+            EventView.connectionUpdated(id: connectionId),
+            EventView.remoteReauthorized(id: connectionId),
+          ])),
+    );
   }
 
   @override
@@ -374,8 +399,10 @@ class RemoteFixture extends AccessFixture {
     required String connectionId,
   }) async {
     reauthorizations.add(connectionId);
-    return dropboxReply?.call() ??
-        remoteEvents([const EventView.dropboxAuthCancelled()]);
+    return _publishRemoteResult(
+      await (dropboxReply?.call() ??
+          remoteEvents([const EventView.dropboxAuthCancelled()])),
+    );
   }
 
   @override
@@ -383,8 +410,10 @@ class RemoteFixture extends AccessFixture {
     required String connectionId,
   }) async {
     deletions.add(connectionId);
-    return deleteReply?.call() ??
-        remoteEvents([const EventView.connectionsChanged()]);
+    return _publishRemoteResult(
+      await (deleteReply?.call() ??
+          remoteEvents([const EventView.connectionsChanged()])),
+    );
   }
 
   @override
@@ -400,7 +429,7 @@ class RemoteFixture extends AccessFixture {
       fileId: fileId,
       nowMs: nowMs ?? BigInt.zero,
     ));
-    if (openReply != null) return openReply!();
+    if (openReply != null) return _publishRemoteResult(await openReply!());
     recent = [
       remoteVault(
         sourceKind: connectionId == syntheticWebdav.id
@@ -409,8 +438,8 @@ class RemoteFixture extends AccessFixture {
       ),
     ];
     startup = syntheticRemoteVault.id;
-    return remoteEvents([
-      const EventView.remoteVaultOpened(id: 'remote-synthetic'),
-    ]);
+    return _publishRemoteResult(
+      remoteEvents([const EventView.remoteVaultOpened(id: 'remote-synthetic')]),
+    );
   }
 }

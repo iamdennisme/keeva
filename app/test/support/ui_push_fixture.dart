@@ -124,6 +124,14 @@ class FakeUiPushHub {
     _broadcastDelta();
   }
 
+  void bumpAll() => bump(
+    access: true,
+    workspace: true,
+    settings: true,
+    autofill: true,
+    diagnostics: true,
+  );
+
   void emitDelta({
     DomainRevisionsView? revisions,
     List<GlobalNoticeView> notices = const [],

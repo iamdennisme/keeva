@@ -2,7 +2,7 @@
 use keeva_core::{Core, menu};
 
 use super::session::core;
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::dispatch_reply;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuItemActionView {
@@ -141,17 +141,16 @@ pub struct BoundMenuItemView {
 
 pub struct MenuSnapshotView {
     pub items: Vec<BoundMenuItemView>,
-    pub result: CommandResultView,
 }
 
 pub struct MenuResultView {
     pub action: Option<String>,
     pub command: Option<MenuItemActionView>,
-    pub result: CommandResultView,
 }
 
 pub(crate) fn menu_snapshot_with(target: &Core, context: MenuContextView) -> MenuSnapshotView {
     let snapshot = target.menu_snapshot(context.into());
+    let _ = dispatch_reply(snapshot.reply);
     MenuSnapshotView {
         items: snapshot
             .items
@@ -164,7 +163,6 @@ pub(crate) fn menu_snapshot_with(target: &Core, context: MenuContextView) -> Men
                 reference: item.reference,
             })
             .collect(),
-        result: dispatch_reply(snapshot.reply),
     }
 }
 
@@ -174,10 +172,10 @@ pub(crate) fn menu_execute_with(
     context: &MenuContextView,
 ) -> MenuResultView {
     let result = target.menu_execute(reference, &context.clone_to_core());
+    let _ = dispatch_reply(result.reply);
     MenuResultView {
         action: result.action.map(str::to_owned),
         command: result.command.map(Into::into),
-        result: dispatch_reply(result.reply),
     }
 }
 

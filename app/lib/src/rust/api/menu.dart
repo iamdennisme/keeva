@@ -7,16 +7,6 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'remote.dart';
-import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
-
 // These functions are ignored because they are not marked as `pub`: `clone_to_core`, `menu_execute_with`, `menu_snapshot_with`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `eq`, `fmt`, `from`, `from`
 
@@ -151,12 +141,11 @@ enum MenuItemActionView {
 class MenuResultView {
   final String? action;
   final MenuItemActionView? command;
-  final CommandResultView result;
 
-  const MenuResultView({this.action, this.command, required this.result});
+  const MenuResultView({this.action, this.command});
 
   @override
-  int get hashCode => action.hashCode ^ command.hashCode ^ result.hashCode;
+  int get hashCode => action.hashCode ^ command.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -164,24 +153,21 @@ class MenuResultView {
       other is MenuResultView &&
           runtimeType == other.runtimeType &&
           action == other.action &&
-          command == other.command &&
-          result == other.result;
+          command == other.command;
 }
 
 class MenuSnapshotView {
   final List<BoundMenuItemView> items;
-  final CommandResultView result;
 
-  const MenuSnapshotView({required this.items, required this.result});
+  const MenuSnapshotView({required this.items});
 
   @override
-  int get hashCode => items.hashCode ^ result.hashCode;
+  int get hashCode => items.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is MenuSnapshotView &&
           runtimeType == other.runtimeType &&
-          items == other.items &&
-          result == other.result;
+          items == other.items;
 }

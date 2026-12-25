@@ -141,7 +141,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
           widget.request.appId;
       _access = accessView();
       if (_access.phase == AccessPhase.locked) {
-        unawaited(widget.host.run(armAutoQuickUnlockForAutofill()));
+        armAutoQuickUnlockForAutofill();
       }
       if (_access.phase == AccessPhase.unlocked) {
         final generation = _requestGeneration;
@@ -163,13 +163,9 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       AppLifecycleState.paused => WindowVisibilityView.hidden,
       AppLifecycleState.detached => WindowVisibilityView.detached,
     };
-    unawaited(
-      widget.host.run(
-        reportWindowVisibility(
-          visibility: visibility,
-          pageUnobstructed: _isUnlockPageUnobstructed(),
-        ),
-      ),
+    reportWindowVisibility(
+      visibility: visibility,
+      pageUnobstructed: _isUnlockPageUnobstructed(),
     );
   }
 
@@ -664,7 +660,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
 
   Future<void> _cancel() {
     if (_saving) return Future.value();
-    unawaited(widget.host.run(reportAutoQuickUnlockInput()));
+    reportAutoQuickUnlockInput();
     final sessionId = _passkeyCreate?.sessionId;
     if (sessionId != null) {
       final cancelFn =
@@ -788,9 +784,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
                       onTryAutoQuickUnlock: (presentation) => widget.host.run(
                         tryAutoQuickUnlock(presentation: presentation),
                       ),
-                      onAutoQuickUnlockInput: () => unawaited(
-                        widget.host.run(reportAutoQuickUnlockInput()),
-                      ),
+                      onAutoQuickUnlockInput: reportAutoQuickUnlockInput,
                       isAutoQuickUnlockUnobstructed: _isUnlockPageUnobstructed,
                       onIntent: widget.host.submitAccessIntent,
                       onCancel: _cancel,

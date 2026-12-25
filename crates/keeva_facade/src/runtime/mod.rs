@@ -34,9 +34,6 @@ use ui_hub::{MAIN_WINDOW_ID, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub
 use wake::{WakeScheduler, now_wall_ms};
 
 pub(crate) struct CommandResult {
-    pub(crate) state_seq: u64,
-    pub(crate) changed: bool,
-    pub(crate) domains: Vec<UiDomain>,
     pub(crate) events: Vec<EventView>,
 }
 
@@ -850,15 +847,15 @@ impl HostRuntime {
         }
     }
 
-    pub(crate) fn publish_domain(&self, domain: UiDomain) -> u64 {
-        self.ui_hub.publish_domain(domain)
+    pub(crate) fn publish_domain(&self, domain: UiDomain) {
+        self.ui_hub.publish_domain(domain);
     }
 
     pub(crate) fn submit_sync(&self, reply: Reply) -> CommandResult {
         let changed = reply.changed();
         let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
         let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
-        let state_seq = self.ui_hub.publish_domains_and_notices(&domains, notices);
+        self.ui_hub.publish_domains_and_notices(&domains, notices);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
         if has_work {
             if reply.http_tasks.is_empty()
@@ -890,53 +887,28 @@ impl HostRuntime {
         } else if refresh_status {
             self.refresh_background_status_async();
         }
-        CommandResult {
-            state_seq,
-            changed,
-            domains,
-            events,
-        }
+        CommandResult { events }
     }
 
     pub(crate) fn submit_and_wait(&self, reply: Reply) -> CommandResult {
-        let (changed, domains, events, state_seq) = self.drive_reply_sync(reply);
         CommandResult {
-            state_seq,
-            changed,
-            domains,
-            events,
+            events: self.drive_reply_sync(reply),
         }
     }
 
-    pub(crate) fn drive_reply_sync(
-        &self,
-        reply: Reply,
-    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64) {
-        let mut any_changed = reply.changed();
-        let (has_lock, has_unlock, mut all_domains, notices, mut all_events) =
-            map_events(reply.events);
-        let mut last_seq = self
-            .ui_hub
-            .publish_domains_and_notices(&all_domains, notices);
-        let mut should_refresh_status = any_changed || has_lock || has_unlock;
+    pub(crate) fn drive_reply_sync(&self, reply: Reply) -> Vec<EventView> {
+        let changed = reply.changed();
+        let (has_lock, has_unlock, domains, notices, mut all_events) = map_events(reply.events);
+        let mut should_refresh_status = changed || has_lock || has_unlock;
+        self.ui_hub.publish_domains_and_notices(&domains, notices);
 
-        let (more_changed, more_domains, more_events, more_seq, more_lock_or_unlock) =
+        let (more_changed, more_events, more_lock_or_unlock) =
             self.drain_work(reply.effects, reply.http_tasks);
-        if more_changed {
-            any_changed = true;
-            should_refresh_status = true;
-        }
-        for d in more_domains {
-            push_domain(&mut all_domains, d);
-        }
-        if more_lock_or_unlock {
+        if more_changed || more_lock_or_unlock {
             should_refresh_status = true;
         }
         if !more_events.is_empty() {
             all_events.extend(more_events);
-        }
-        if more_seq > last_seq {
-            last_seq = more_seq;
         }
         if should_refresh_status
             && !self.stopped.load(Ordering::Acquire)
@@ -945,14 +917,14 @@ impl HostRuntime {
             let snapshot = self.core.menu_snapshot(background_menu_context());
             self.drain_work(snapshot.reply.effects, snapshot.reply.http_tasks);
         }
-        (any_changed, all_domains, all_events, last_seq)
+        all_events
     }
 
     fn drain_work(
         &self,
         initial_effects: Vec<Effect>,
         initial_http: Vec<HttpTaskSpec>,
-    ) -> (bool, Vec<UiDomain>, Vec<EventView>, u64, bool) {
+    ) -> (bool, Vec<EventView>, bool) {
         let mut queue = VecDeque::new();
         for effect in initial_effects {
             queue.push_back(WorkItem::Effect(effect));
@@ -963,9 +935,7 @@ impl HostRuntime {
 
         let mut any_changed = false;
         let mut any_lock_or_unlock = false;
-        let mut all_domains = Vec::new();
         let mut all_events = Vec::new();
-        let mut last_seq = 0;
 
         while let Some(front) = queue.front() {
             if self.stopped.load(Ordering::Acquire) {
@@ -981,9 +951,7 @@ impl HostRuntime {
                             &mut queue,
                             &mut any_changed,
                             &mut any_lock_or_unlock,
-                            &mut all_domains,
                             &mut all_events,
-                            &mut last_seq,
                         );
                     }
                 }
@@ -1001,9 +969,7 @@ impl HostRuntime {
                         &mut queue,
                         &mut any_changed,
                         &mut any_lock_or_unlock,
-                        &mut all_domains,
                         &mut all_events,
-                        &mut last_seq,
                     );
                 }
                 continue;
@@ -1034,48 +1000,30 @@ impl HostRuntime {
                     &mut queue,
                     &mut any_changed,
                     &mut any_lock_or_unlock,
-                    &mut all_domains,
                     &mut all_events,
-                    &mut last_seq,
                 );
             }
         }
-        (
-            any_changed,
-            all_domains,
-            all_events,
-            last_seq,
-            any_lock_or_unlock,
-        )
+        (any_changed, all_events, any_lock_or_unlock)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn enqueue_followup(
         &self,
         reply: Reply,
         queue: &mut VecDeque<WorkItem>,
         any_changed: &mut bool,
         any_lock_or_unlock: &mut bool,
-        all_domains: &mut Vec<UiDomain>,
         all_events: &mut Vec<EventView>,
-        last_seq: &mut u64,
     ) {
-        let changed = reply.changed();
-        if changed {
+        if reply.changed() {
             *any_changed = true;
         }
         let (has_lock, has_unlock, domains, notices, events) = map_events(reply.events);
         if has_lock || has_unlock {
             *any_lock_or_unlock = true;
         }
-        for d in &domains {
-            push_domain(all_domains, *d);
-        }
         if !domains.is_empty() || !notices.is_empty() {
-            let seq = self.ui_hub.publish_domains_and_notices(&domains, notices);
-            if seq > *last_seq {
-                *last_seq = seq;
-            }
+            self.ui_hub.publish_domains_and_notices(&domains, notices);
         }
         all_events.extend(events);
         for effect in reply.effects {
@@ -2970,15 +2918,43 @@ mod tests {
     }
 
     #[test]
-    fn noop_submit_returns_zero_seq_after_domain_publish() {
+    fn noop_submit_sends_no_frames_and_bumps_zero_revisions_after_domain_publish() {
         let core = Arc::new(Core::new());
         let host = Arc::new(MockHost::default());
         let close = Arc::new(MockHost::default());
         let rt = HostRuntime::new_for_test(core, host, close, "zh-CN".into());
-        let seq = rt.publish_domain(UiDomain::Settings);
-        assert!(seq > 0);
-        assert_eq!(rt.submit_sync(Reply::default()).state_seq, 0);
-        assert_eq!(rt.submit_and_wait(Reply::default()).state_seq, 0);
+        let frames = Arc::new(Mutex::new(Vec::<ui_hub::UiPushFrame>::new()));
+        let rec = Arc::clone(&frames);
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                rec.lock().unwrap().push(frame);
+                true
+            }),
+        );
+        rt.publish_domain(UiDomain::Settings);
+        assert!(rt.submit_sync(Reply::default()).events.is_empty());
+        assert!(rt.submit_and_wait(Reply::default()).events.is_empty());
+        let recorded = frames.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2, "expected bootstrap + 1 settings delta");
+        match &recorded[1] {
+            ui_hub::UiPushFrame::Delta {
+                revisions,
+                notices,
+                intent,
+            } => {
+                assert_eq!(
+                    *revisions,
+                    ui_hub::DomainRevisions {
+                        settings: 1,
+                        ..Default::default()
+                    }
+                );
+                assert!(notices.is_empty());
+                assert!(intent.is_none());
+            }
+            ui_hub::UiPushFrame::Bootstrap { .. } => panic!("expected delta"),
+        }
     }
 
     #[test]

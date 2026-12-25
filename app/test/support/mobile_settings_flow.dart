@@ -25,7 +25,13 @@ Future<void> checkMobileSettingsReturn(
     MockStreamHandler.inline(onListen: (_, _) {}),
   );
   const platform = PlatformChannel();
-  final host = EffectHost(platform, observeSystemEvents: false);
+  final host = EffectHost(
+    platform,
+    observeSystemEvents: true,
+    observeFileDrops: false,
+    attachUiFn: api.uiHub.attach,
+    detachUiFn: api.uiHub.detach,
+  );
   addTearDown(host.dispose);
   const row = VaultSummary(
     sourceKind: VaultSourceKindView.local,
@@ -89,7 +95,7 @@ Future<void> checkMobileSettingsReturn(
   await tester.tap(find.text('设置'));
   await tester.pumpAndSettle();
   api.phase = AccessPhase.locked;
-  await host.run(changed);
+  api.uiHub.bump(access: true);
   await tester.pumpAndSettle();
   expect(key('settings-return'), findsNothing);
   expect(key('password'), findsOneWidget);

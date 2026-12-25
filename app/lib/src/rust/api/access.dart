@@ -23,7 +23,7 @@ part 'access.freezed.dart';
 
 AccessView accessView() => RustLib.instance.api.crateApiAccessAccessView();
 
-CommandResultView reportWindowVisibility({
+void reportWindowVisibility({
   required WindowVisibilityView visibility,
   required bool pageUnobstructed,
 }) => RustLib.instance.api.crateApiAccessReportWindowVisibility(
@@ -31,10 +31,10 @@ CommandResultView reportWindowVisibility({
   pageUnobstructed: pageUnobstructed,
 );
 
-CommandResultView reportAutoQuickUnlockInput() =>
+void reportAutoQuickUnlockInput() =>
     RustLib.instance.api.crateApiAccessReportAutoQuickUnlockInput();
 
-CommandResultView armAutoQuickUnlockForAutofill() =>
+void armAutoQuickUnlockForAutofill() =>
     RustLib.instance.api.crateApiAccessArmAutoQuickUnlockForAutofill();
 
 Future<CommandResultView> tryAutoQuickUnlock({

@@ -128,21 +128,3 @@ void showShellNoticeToast(
       break;
   }
 }
-
-void showShellEventToast(
-  BuildContext context,
-  EventView event, {
-  required bool remoteTaskOpen,
-  required bool showCopyToast,
-  bool showingRecovery = false,
-}) {
-  final notice = eventToGlobalNotice(event);
-  if (notice == null) return;
-  showShellNoticeToast(
-    context,
-    notice,
-    remoteTaskOpen: remoteTaskOpen,
-    showCopyToast: showCopyToast,
-    showingRecovery: showingRecovery,
-  );
-}

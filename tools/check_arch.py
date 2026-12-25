@@ -17,11 +17,8 @@ PAGE_PORTS = frozenset({
     'app_shell.dart',
     'native_menu.dart',
 })
-PAGE_EVENT_LISTENERS = frozenset({
-    'app/lib/pages/app_settings_coordinator.dart',
+PAGE_NOTICE_LISTENERS = frozenset({
     'app/lib/pages/app_shell.dart',
-    'app/lib/pages/workspace_controller_mutations.dart',
-    'app/lib/pages/workspace_library_transfer_actions.dart',
 })
 RUST_LIB_API_IMPLS = frozenset({
     'app/test/app_settings_test.dart',
@@ -201,6 +198,9 @@ _LEGACY_DUAL_WINDOW_SYMBOLS = re.compile(
     r'\b(?:SecondaryFlutterWindow|HeldSecondaryWindows|settingsMain|openSettingsWindow|closeSecondaryWindows|windowArguments)\b'
     r'|\bCloseScope\s*::\s*SecondaryWindow\b',
 )
+_LEGACY_COMM_V1_SYMBOLS = re.compile(
+    r'\b(?:state_seq|take_ui_bootstrap|UiBootstrapView|UiUpdateView|_seenSeqs|_seenSeqOrder)\b',
+)
 _CHROME_CLASSIFIER_REGEX = re.compile(
     r'/(?:[^/\n\\]|\\.)*\b(?:passwd|passcode|one[-_]?time[-_]?code|2fa|mfa|signin|sign[-_]?in|auth[-_]?code)\b(?:[^/\n\\]|\\.)*/[a-z]*'
     r'|\bnew\s+RegExp\s*\([^\n;]*(?:passwd|passcode|one[-_]?time[-_]?code|2fa|mfa|totp|password|username)'
@@ -209,7 +209,7 @@ _CHROME_CLASSIFIER_REGEX = re.compile(
 )
 _TARGET_PLATFORM_IOS = re.compile(r'\bTargetPlatform\s*\.\s*iOS\b')
 _RUST_LIB_API_IMPL = re.compile(r'\bimplements\s+RustLibApi\b')
-_HOST_EVENTS_LISTEN = re.compile(r'\bhost\s*\.\s*events\s*\.\s*listen\b')
+_HOST_NOTICES_LISTEN = re.compile(r'\bhost\s*\.\s*notices\s*\.\s*listen\b')
 _PY_COMMENT = re.compile(
     r"r?'''[\s\S]*?'''|r?\"\"\"[\s\S]*?\"\"\"|r?'(?:\\.|[^'\\])*'|r?\"(?:\\.|[^\"\\])*\"|#[^\n]*",
     re.S,
@@ -533,9 +533,9 @@ def check_source(relative, raw):
                 report(match.start(), '页面不得直接声明或使用原生通道（MethodChannel/EventChannel/BasicMessageChannel）；统一通过 app/lib/platform/ 薄代理转发')
             for match in re.finditer(r'\bHttpClient\b', masked_dart):
                 report(match.start(), '页面不得直接使用 HttpClient；网络传输统一走 keeva_facade 共享 Rust HTTPS 传输层')
-        if 'events' in raw and 'listen' in raw and relative not in PAGE_EVENT_LISTENERS:
-            for match in _HOST_EVENTS_LISTEN.finditer(mask(raw)):
-                report(match.start(), '页面不得直接调用 host.events.listen；请使用已登记的事件协调器或将监听登记到 check_arch.py PAGE_EVENT_LISTENERS')
+        if 'notices' in raw and 'listen' in raw and relative not in PAGE_NOTICE_LISTENERS:
+            for match in _HOST_NOTICES_LISTEN.finditer(mask(raw)):
+                report(match.start(), '页面不得直接调用 host.notices.listen；请使用已登记的全局通知宿主或将监听登记到 check_arch.py PAGE_NOTICE_LISTENERS')
 
     if relative.startswith('app/lib/ui/') and relative.endswith('.dart'):
         for match in IMPORT.finditer(mask(raw, strings=False)):
@@ -796,6 +796,14 @@ def check_source(relative, raw):
             )
             for match in _LEGACY_DUAL_WINDOW_SYMBOLS.finditer(prod_text):
                 report(match.start(), f'生产代码禁止残留已删除的双窗口设置符号 {match[0]}；设置页统一在主窗口内渲染')
+        if any(k in raw for k in ('state_seq', 'take_ui_bootstrap', 'UiBootstrapView', 'UiUpdateView', '_seenSeqs', '_seenSeqOrder')):
+            prod_text = (
+                _production_rust(raw, strings=False)
+                if relative.endswith('.rs')
+                else mask(raw, cpp=relative.endswith(('.h', '.hpp', '.hxx', '.cpp', '.cc', '.cxx', '.c', '.m', '.mm')), strings=False)
+            )
+            for match in _LEGACY_COMM_V1_SYMBOLS.finditer(prod_text):
+                report(match.start(), f'生产代码禁止重新引入已删除的通信层 v1 符号 {match[0]}；统一使用 DomainRevisions + GlobalNoticeView 推流')
 
     if relative.startswith('tools/tests/') and relative.endswith('.py') and ('skip' in raw or 'expectedFailure' in raw):
         py_code = _mask_python_code(raw)

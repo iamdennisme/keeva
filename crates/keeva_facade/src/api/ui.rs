@@ -14,27 +14,6 @@ use super::session_views::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiDomainView {
-    Access,
-    Workspace,
-    Settings,
-    Autofill,
-    Diagnostics,
-}
-
-impl From<UiDomain> for UiDomainView {
-    fn from(value: UiDomain) -> Self {
-        match value {
-            UiDomain::Access => Self::Access,
-            UiDomain::Workspace => Self::Workspace,
-            UiDomain::Settings => Self::Settings,
-            UiDomain::Autofill => Self::Autofill,
-            UiDomain::Diagnostics => Self::Diagnostics,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiLaunchIntentView {
     OpenMain,
     OpenGenerator,
@@ -144,9 +123,6 @@ impl From<UiPushFrame> for UiPushFrameView {
 }
 
 pub struct CommandResultView {
-    pub state_seq: u64,
-    pub changed: bool,
-    pub domains: Vec<UiDomainView>,
     pub events: Vec<EventView>,
 }
 
@@ -159,22 +135,9 @@ pub(crate) fn publish_domain(domain: UiDomain) {
 pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
     if let Some(rt) = HostRuntime::global() {
         let res = rt.submit_sync(reply);
-        CommandResultView {
-            state_seq: res.state_seq,
-            changed: res.changed,
-            domains: res.domains.into_iter().map(Into::into).collect(),
-            events: res.events,
-        }
+        CommandResultView { events: res.events }
     } else {
-        let changed = reply.changed();
         CommandResultView {
-            state_seq: 0,
-            changed,
-            domains: if changed {
-                UiDomain::ALL.into_iter().map(Into::into).collect()
-            } else {
-                Vec::new()
-            },
             events: reply
                 .events
                 .into_iter()
@@ -187,22 +150,9 @@ pub(crate) fn dispatch_reply(reply: Reply) -> CommandResultView {
 pub(crate) fn dispatch_reply_wait(reply: Reply) -> CommandResultView {
     if let Some(rt) = HostRuntime::global() {
         let res = rt.submit_and_wait(reply);
-        CommandResultView {
-            state_seq: res.state_seq,
-            changed: res.changed,
-            domains: res.domains.into_iter().map(Into::into).collect(),
-            events: res.events,
-        }
+        CommandResultView { events: res.events }
     } else {
-        let changed = reply.changed();
         CommandResultView {
-            state_seq: 0,
-            changed,
-            domains: if changed {
-                UiDomain::ALL.into_iter().map(Into::into).collect()
-            } else {
-                Vec::new()
-            },
             events: reply
                 .events
                 .into_iter()

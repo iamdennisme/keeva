@@ -140,8 +140,9 @@ fn wire__crate__api__access__arm_auto_quick_unlock_for_autofill_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok =
-                    Ok::<_, ()>(crate::api::access::arm_auto_quick_unlock_for_autofill())?;
+                let output_ok = Ok::<_, ()>({
+                    crate::api::access::arm_auto_quick_unlock_for_autofill();
+                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -2073,7 +2074,9 @@ fn wire__crate__api__session__report_activity_impl(
             let api_now_ms = <Option<u64>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::session::report_activity(api_now_ms))?;
+                let output_ok = Ok::<_, ()>({
+                    crate::api::session::report_activity(api_now_ms);
+                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -2102,7 +2105,9 @@ fn wire__crate__api__access__report_auto_quick_unlock_input_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::access::report_auto_quick_unlock_input())?;
+                let output_ok = Ok::<_, ()>({
+                    crate::api::access::report_auto_quick_unlock_input();
+                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -2134,10 +2139,12 @@ fn wire__crate__api__access__report_window_visibility_impl(
             let api_page_unobstructed = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::access::report_window_visibility(
-                    api_visibility,
-                    api_page_unobstructed,
-                ))?;
+                let output_ok = Ok::<_, ()>({
+                    crate::api::access::report_window_visibility(
+                        api_visibility,
+                        api_page_unobstructed,
+                    );
+                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -5710,16 +5717,8 @@ impl SseDecode for crate::api::vault::ColorStyleView {
 impl SseDecode for crate::api::ui::CommandResultView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_stateSeq = <u64>::sse_decode(deserializer);
-        let mut var_changed = <bool>::sse_decode(deserializer);
-        let mut var_domains = <Vec<crate::api::ui::UiDomainView>>::sse_decode(deserializer);
         let mut var_events = <Vec<crate::api::session_views::EventView>>::sse_decode(deserializer);
-        return crate::api::ui::CommandResultView {
-            state_seq: var_stateSeq,
-            changed: var_changed,
-            domains: var_domains,
-            events: var_events,
-        };
+        return crate::api::ui::CommandResultView { events: var_events };
     }
 }
 
@@ -7309,18 +7308,6 @@ impl SseDecode for Vec<crate::api::autofill::SystemAutofillCandidateView> {
     }
 }
 
-impl SseDecode for Vec<crate::api::ui::UiDomainView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::ui::UiDomainView>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::access::VaultSummary> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7460,11 +7447,9 @@ impl SseDecode for crate::api::menu::MenuResultView {
         let mut var_action = <Option<String>>::sse_decode(deserializer);
         let mut var_command =
             <Option<crate::api::menu::MenuItemActionView>>::sse_decode(deserializer);
-        let mut var_result = <crate::api::ui::CommandResultView>::sse_decode(deserializer);
         return crate::api::menu::MenuResultView {
             action: var_action,
             command: var_command,
-            result: var_result,
         };
     }
 }
@@ -7473,11 +7458,7 @@ impl SseDecode for crate::api::menu::MenuSnapshotView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_items = <Vec<crate::api::menu::BoundMenuItemView>>::sse_decode(deserializer);
-        let mut var_result = <crate::api::ui::CommandResultView>::sse_decode(deserializer);
-        return crate::api::menu::MenuSnapshotView {
-            items: var_items,
-            result: var_result,
-        };
+        return crate::api::menu::MenuSnapshotView { items: var_items };
     }
 }
 
@@ -9444,21 +9425,6 @@ impl SseDecode for u8 {
     }
 }
 
-impl SseDecode for crate::api::ui::UiDomainView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::ui::UiDomainView::Access,
-            1 => crate::api::ui::UiDomainView::Workspace,
-            2 => crate::api::ui::UiDomainView::Settings,
-            3 => crate::api::ui::UiDomainView::Autofill,
-            4 => crate::api::ui::UiDomainView::Diagnostics,
-            _ => unreachable!("Invalid variant for UiDomainView: {}", inner),
-        };
-    }
-}
-
 impl SseDecode for crate::api::ui::UiLaunchIntentView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11246,13 +11212,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::ColorStyleView>
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::ui::CommandResultView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.state_seq.into_into_dart().into_dart(),
-            self.changed.into_into_dart().into_dart(),
-            self.domains.into_into_dart().into_dart(),
-            self.events.into_into_dart().into_dart(),
-        ]
-        .into_dart()
+        [self.events.into_into_dart().into_dart()].into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
@@ -12940,7 +12900,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::menu::MenuResultView {
         [
             self.action.into_into_dart().into_dart(),
             self.command.into_into_dart().into_dart(),
-            self.result.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -12959,11 +12918,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::menu::MenuResultView>
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::menu::MenuSnapshotView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.items.into_into_dart().into_dart(),
-            self.result.into_into_dart().into_dart(),
-        ]
-        .into_dart()
+        [self.items.into_into_dart().into_dart()].into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
@@ -14750,27 +14705,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace_transfer::TransferS
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::ui::UiDomainView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Access => 0.into_dart(),
-            Self::Workspace => 1.into_dart(),
-            Self::Settings => 2.into_dart(),
-            Self::Autofill => 3.into_dart(),
-            Self::Diagnostics => 4.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ui::UiDomainView {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::ui::UiDomainView>
-    for crate::api::ui::UiDomainView
-{
-    fn into_into_dart(self) -> crate::api::ui::UiDomainView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::ui::UiLaunchIntentView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -15894,9 +15828,6 @@ impl SseEncode for crate::api::vault::ColorStyleView {
 impl SseEncode for crate::api::ui::CommandResultView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u64>::sse_encode(self.state_seq, serializer);
-        <bool>::sse_encode(self.changed, serializer);
-        <Vec<crate::api::ui::UiDomainView>>::sse_encode(self.domains, serializer);
         <Vec<crate::api::session_views::EventView>>::sse_encode(self.events, serializer);
     }
 }
@@ -17291,16 +17222,6 @@ impl SseEncode for Vec<crate::api::autofill::SystemAutofillCandidateView> {
     }
 }
 
-impl SseEncode for Vec<crate::api::ui::UiDomainView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::ui::UiDomainView>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::access::VaultSummary> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -17421,7 +17342,6 @@ impl SseEncode for crate::api::menu::MenuResultView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.action, serializer);
         <Option<crate::api::menu::MenuItemActionView>>::sse_encode(self.command, serializer);
-        <crate::api::ui::CommandResultView>::sse_encode(self.result, serializer);
     }
 }
 
@@ -17429,7 +17349,6 @@ impl SseEncode for crate::api::menu::MenuSnapshotView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::menu::BoundMenuItemView>>::sse_encode(self.items, serializer);
-        <crate::api::ui::CommandResultView>::sse_encode(self.result, serializer);
     }
 }
 
@@ -19135,25 +19054,6 @@ impl SseEncode for u8 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self).unwrap();
-    }
-}
-
-impl SseEncode for crate::api::ui::UiDomainView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::ui::UiDomainView::Access => 0,
-                crate::api::ui::UiDomainView::Workspace => 1,
-                crate::api::ui::UiDomainView::Settings => 2,
-                crate::api::ui::UiDomainView::Autofill => 3,
-                crate::api::ui::UiDomainView::Diagnostics => 4,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
     }
 }
 

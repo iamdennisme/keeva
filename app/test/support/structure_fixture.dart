@@ -96,10 +96,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
         ? reference
         : null;
     nextSettingsIssue = null;
+    uiHub.bump(workspace: true);
     return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: issue == null
@@ -221,10 +219,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     await commitGate?.future;
     undoAvailable = previews.last.kind == StructureIntentKindView.remove;
     if (undoAvailable) _simulateTrash();
+    uiHub.bump(workspace: true);
     return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.structureSaved(
@@ -267,10 +263,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     } else {
       browseReply = null;
     }
+    uiHub.bump(workspace: true);
     return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.structureSaved(
@@ -314,10 +308,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     required bool confirmed,
   }) async {
     deleted.add((entryId, versionId, confirmed));
+    uiHub.bump(workspace: true);
     return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: false,
-      domains: const [],
       events: [
         EventView.save(
           event: SaveEventView.historyDeleted(

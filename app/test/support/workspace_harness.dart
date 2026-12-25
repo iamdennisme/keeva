@@ -53,7 +53,15 @@ Future<GlobalKey> mountWorkspace(
     );
   }
   const platform = PlatformChannel();
-  final resolvedHost = host ?? EffectHost(platform, observeSystemEvents: false);
+  final resolvedHost =
+      host ??
+      EffectHost(
+        platform,
+        observeSystemEvents: true,
+        observeFileDrops: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
   if (host == null) addTearDown(resolvedHost.dispose);
   final boundary = GlobalKey();
   final appearance =

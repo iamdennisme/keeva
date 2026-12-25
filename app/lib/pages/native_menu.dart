@@ -337,7 +337,7 @@ class NativeMenuHostState extends State<NativeMenuHost> {
             visibility: visibility,
           );
     try {
-      await Future.wait([publish, widget.host.run(snapshot.result)]);
+      await publish;
       if (generation == _publishGeneration) _lastMenuFailureToast = null;
     } on MissingPluginException {
       // A widget test may have no native menu host.
@@ -361,8 +361,6 @@ class NativeMenuHostState extends State<NativeMenuHost> {
     final menuContext = _context();
     try {
       final snapshot = menuSnapshot(context: menuContext);
-      await widget.host.run(snapshot.result);
-      if (!mounted) return;
       for (final item in snapshot.items) {
         if (item.action == command) {
           await _onCommand(item.reference);
@@ -386,11 +384,6 @@ class NativeMenuHostState extends State<NativeMenuHost> {
     }
     try {
       final result = menuExecute(reference: reference, context: _context());
-      final commandResult = result.result;
-      if (commandResult.events.isNotEmpty || commandResult.changed) {
-        await widget.host.run(commandResult);
-      }
-      if (!mounted) return;
       await _dispatchMenuResult(result);
     } on MissingPluginException {
       // A widget test may have no native menu host.
