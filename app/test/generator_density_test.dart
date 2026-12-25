@@ -26,18 +26,26 @@ class _CandidateFixture extends WorkspaceDraftFixture {
 void main() {
   final api = _CandidateFixture();
   RustLib.initMock(api: api);
-  testWidgets('候选区随多行文本增高，超长文本在区内滚动', (t) async {
+  testWidgets('桌面生成器高度固定，超长候选在固定区滚动，切换模式和展开排除不跳动', (t) async {
     await mountWorkspace(t, api, textScale: 1.5);
     await tapWorkspace(t, 'workspace-generator');
-    double height() => t.getSize(workspaceKey('generator-candidate')).height;
-    final shortHeight = height();
+    double dialogHeight() =>
+        t.getSize(workspaceKey('password-generator')).height;
+    double candidateHeight() =>
+        t.getSize(workspaceKey('generator-candidate')).height;
+
+    final initialDialogHeight = dialogHeight();
+    final initialCandidateHeight = candidateHeight();
+
     api.sampleLength = 120;
     await tapWorkspace(t, 'generator-regenerate');
-    final longHeight = height();
-    expect(longHeight, greaterThan(shortHeight));
+    expect(candidateHeight(), initialCandidateHeight);
+    expect(dialogHeight(), initialDialogHeight);
+
     api.sampleLength = 128;
     await tapWorkspace(t, 'generator-regenerate');
-    expect(height(), longHeight);
+    expect(candidateHeight(), initialCandidateHeight);
+    expect(dialogHeight(), initialDialogHeight);
     final scroll = find.descendant(
       of: workspaceKey('generator-candidate'),
       matching: find.byType(Scrollable),
@@ -46,5 +54,14 @@ void main() {
       t.state<ScrollableState>(scroll).position.maxScrollExtent,
       isPositive,
     );
+
+    await tapWorkspace(t, 'generator-character-exclusions');
+    expect(dialogHeight(), initialDialogHeight);
+    await tapWorkspace(t, 'generator-character-exclusions');
+    expect(dialogHeight(), initialDialogHeight);
+
+    await t.tap(find.text('易记密码短语'));
+    await t.pumpAndSettle();
+    expect(dialogHeight(), initialDialogHeight);
   });
 }

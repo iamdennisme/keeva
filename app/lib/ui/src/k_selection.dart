@@ -259,11 +259,15 @@ class KToggleChoice extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.pill = false,
+    this.compact = false,
+    this.showCheck = true,
   });
 
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool pill, compact, showCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +293,9 @@ class KToggleChoice extends StatelessWidget {
         onPressed: () => onChanged(!value),
         builder: (_, hovered, pressed, ring) => Padding(
           padding: EdgeInsets.symmetric(
-            vertical: max(0, ui.metrics.target - KControlShared.toggleFace) / 2,
+            vertical: compact
+                ? 0
+                : max(0, ui.metrics.target - KControlShared.toggleFace) / 2,
           ),
           child: _surface(
             ui: ui,
@@ -300,7 +306,7 @@ class KToggleChoice extends StatelessWidget {
                     c.surface,
                     KStateOpacity.selectionFill,
                   )!,
-            cornerRadius: KRadius.row,
+            cornerRadius: pill ? KRadius.pill : KRadius.row,
             side: BorderSide(color: border),
             sheenColor: glass ? ui.workspaceSheen : null,
             gradient: glass
@@ -325,22 +331,31 @@ class KToggleChoice extends StatelessWidget {
             pressed: pressed,
             focusRing: ring,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: KControlShared.toggleFace,
+              constraints: BoxConstraints(
+                minHeight: compact
+                    ? KControlShared.circleFace
+                    : KControlShared.toggleFace,
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: KSpace.md),
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? KSpace.sm : KSpace.md,
+                ),
                 child: Row(
-                  spacing: KSpace.sm,
+                  spacing: compact ? KSpace.xs : KSpace.sm,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (value)
+                    if (value && showCheck)
                       GlyphIcon(Glyph.check, size: KIconSize.sm, color: ink),
                     Flexible(
                       child: Text(
                         label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: ui.style(ui.type.control, color: ink),
+                        style: ui.style(
+                          compact ? ui.type.caption : ui.type.control,
+                          color: ink,
+                        ),
                       ),
                     ),
                   ],

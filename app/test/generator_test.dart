@@ -55,7 +55,7 @@ void main() {
     expect(regenerate.size, copy.size);
     final first = api.currentCandidate;
 
-    await t.tap(find.text('符号'));
+    await t.tap(find.text('!@# 符号'));
     await t.pumpAndSettle();
     expect(api.random.last.classes, 7);
     final candidate = api.currentCandidate;
@@ -138,9 +138,8 @@ void main() {
     }
     final excluded = t.getRect(workspaceKey('generator-excluded'));
     final excludedLabel = t.getRect(panelText('排除指定字符'));
-    expect(t.getTopLeft(panelText('排除易混淆字符')).dx, excluded.left);
-    expect(excludedLabel.left, excluded.left);
-    expect(excluded.top - excludedLabel.bottom, KSpace.labelField);
+    expect(t.getTopLeft(panelText('排除易混淆字符')).dx, excludedLabel.left);
+    expect(excluded.left, greaterThan(excludedLabel.right));
     await tapWorkspace(t, 'generator-exclude-similar');
     final input = find.descendant(
       of: workspaceKey('generator-excluded'),

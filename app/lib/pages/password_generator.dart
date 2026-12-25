@@ -218,7 +218,9 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       key: const Key('password-generator'),
       title: '生成密码',
       compact: widget.compact,
+      scrollable: widget.compact,
       expandBody: !widget.compact,
+      bodyPadding: EdgeInsets.zero,
       maxWidth: widget.compact ? double.infinity : KGenerator.desktopWidth,
       maxHeight: widget.compact
           ? KGenerator.compactHeight
@@ -257,61 +259,94 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
     );
   }
 
-  Widget _body() => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      KSegmentedChoice(
-        options: const {_Mode.random: '随机密码', _Mode.phrase: '易记密码短语'},
-        selected: _mode,
-        onSelected: (mode) {
-          if (_mode == mode) return;
-          _change(() {
-            _dragging = false;
-            _mode = mode;
-          });
-        },
+  Widget _body() {
+    final top = Padding(
+      padding: const EdgeInsets.fromLTRB(KSpace.lg, 0, KSpace.lg, KSpace.md),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KSegmentedChoice(
+            options: const {_Mode.random: '随机密码', _Mode.phrase: '易记密码短语'},
+            selected: _mode,
+            onSelected: (mode) {
+              if (_mode == mode) return;
+              _change(() {
+                _dragging = false;
+                _mode = mode;
+              });
+            },
+          ),
+          const SizedBox(height: KSpace.md),
+          GeneratorResultCard(
+            candidate: _candidate,
+            dragging: _dragging,
+            copying: _copying,
+            status: _status,
+            invalid: _invalid,
+            onRegenerate: () => setState(_generate),
+            onCopy: _copy,
+          ),
+        ],
       ),
-      const SizedBox(height: KSpace.md),
-      GeneratorResultCard(
-        candidate: _candidate,
-        dragging: _dragging,
-        copying: _copying,
-        status: _status,
-        invalid: _invalid,
-        onRegenerate: () => setState(_generate),
-        onCopy: _copy,
-      ),
-      const SizedBox(height: KSpace.lg),
-      if (_mode == _Mode.random)
-        GeneratorRandomOptions(
-          limits: _limits,
-          length: _length,
-          classes: _classes,
-          showExclusions: _showExclusions,
-          excludeSimilar: _excludeSimilar,
-          excludedController: _excluded,
-          onLengthChanged: _setLength,
-          onDragStart: () => setState(() => _dragging = true),
-          onDragEnd: (length) => _change(() {
-            _dragging = false;
-            _length = length;
-          }),
-          onToggleClass: _toggleClass,
-          onToggleExclusions: () =>
-              setState(() => _showExclusions = !_showExclusions),
-          onExcludeSimilarChanged: (value) =>
-              _change(() => _excludeSimilar = value),
-          onExcludedChanged: () => setState(_generate),
-        )
-      else
-        GeneratorPhraseOptions(
-          limits: _limits,
-          words: _words,
-          separator: _separator,
-          onWordsChanged: (value) => _change(() => _words = value),
-          onSeparatorChanged: (value) => _change(() => _separator = value),
+    );
+    final options = _mode == _Mode.random
+        ? GeneratorRandomOptions(
+            limits: _limits,
+            length: _length,
+            classes: _classes,
+            showExclusions: _showExclusions,
+            excludeSimilar: _excludeSimilar,
+            excludedController: _excluded,
+            compactLayout: widget.compact,
+            onLengthChanged: _setLength,
+            onDragStart: () => setState(() => _dragging = true),
+            onDragEnd: (length) => _change(() {
+              _dragging = false;
+              _length = length;
+            }),
+            onToggleClass: _toggleClass,
+            onToggleExclusions: () =>
+                setState(() => _showExclusions = !_showExclusions),
+            onExcludeSimilarChanged: (value) =>
+                _change(() => _excludeSimilar = value),
+            onExcludedChanged: () => setState(_generate),
+          )
+        : GeneratorPhraseOptions(
+            limits: _limits,
+            words: _words,
+            separator: _separator,
+            onWordsChanged: (value) => _change(() => _words = value),
+            onSeparatorChanged: (value) => _change(() => _separator = value),
+          );
+    final divider = Divider(
+      height: KStroke.border,
+      color: KUi.of(context).colors.outline,
+    );
+    if (widget.compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          top,
+          divider,
+          Padding(padding: const EdgeInsets.all(KSpace.lg), child: options),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        top,
+        divider,
+        Expanded(
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.all(KSpace.lg),
+            child: options,
+          ),
         ),
-    ],
-  );
+      ],
+    );
+  }
 }

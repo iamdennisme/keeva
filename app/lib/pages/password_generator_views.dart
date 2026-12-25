@@ -25,26 +25,52 @@ class GeneratorResultCard extends StatelessWidget {
   final VoidCallback onRegenerate;
   final VoidCallback onCopy;
 
+  TextSpan _buildCandidateSpan(KUi ui, KColors c, String value) {
+    final base = ui.monospace(ui.type.body);
+    final spans = <InlineSpan>[];
+    for (final rune in value.runes) {
+      final ch = String.fromCharCode(rune);
+      final code = rune;
+      final Color? color = (code >= 48 && code <= 57)
+          ? c.primary
+          : ((code >= 65 && code <= 90) ||
+                (code >= 97 && code <= 122) ||
+                code == 32)
+          ? null
+          : c.orange;
+      spans.add(
+        TextSpan(
+          text: ch,
+          style: color == null ? null : TextStyle(color: color),
+        ),
+      );
+    }
+    return TextSpan(style: base, children: spans);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
-    final output = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: KGenerator.candidateMinHeight,
-        maxHeight: KGenerator.candidateMaxHeight,
-      ),
+    final text = candidate?.value ?? '—';
+    final output = SizedBox(
+      height: KGenerator.candidateMinHeight,
       child: SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.symmetric(
           horizontal: KSpace.xs,
           vertical: KSpace.xs,
         ),
-        child: Text(
-          candidate?.value ?? '—',
-          textDirection: TextDirection.ltr,
-          style: ui.monospace(ui.type.body),
-        ),
+        child: candidate == null
+            ? Text(
+                text,
+                textDirection: TextDirection.ltr,
+                style: ui.monospace(ui.type.body),
+              )
+            : Text.rich(
+                _buildCandidateSpan(ui, c, text),
+                textDirection: TextDirection.ltr,
+              ),
       ),
     );
     final canCopy = candidate != null && !dragging && !copying;
@@ -133,6 +159,7 @@ class GeneratorRandomOptions extends StatelessWidget {
     required this.showExclusions,
     required this.excludeSimilar,
     required this.excludedController,
+    this.compactLayout = false,
     required this.onLengthChanged,
     required this.onDragStart,
     required this.onDragEnd,
@@ -149,11 +176,19 @@ class GeneratorRandomOptions extends StatelessWidget {
     CharacterClassView.symbols: '符号',
   };
 
+  static const _shortCharacterTypes = {
+    CharacterClassView.uppercase: 'A-Z 大写',
+    CharacterClassView.lowercase: 'a-z 小写',
+    CharacterClassView.digits: '0-9 数字',
+    CharacterClassView.symbols: '!@# 符号',
+  };
+
   final GeneratorLimitsView limits;
   final int length;
   final CharacterClassesView classes;
   final bool showExclusions;
   final bool excludeSimilar;
+  final bool compactLayout;
   final TextEditingController excludedController;
   final ValueChanged<int> onLengthChanged;
   final VoidCallback onDragStart;
@@ -171,31 +206,85 @@ class GeneratorRandomOptions extends StatelessWidget {
     final ui = KUi.of(context);
     final c = ui.colors;
     final choices = _characterTypes.entries.toList();
+    final shortChoices = _shortCharacterTypes.entries.toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.md,
       children: [
         _lengthSection(ui),
-        for (var i = 0; i < choices.length; i += 2)
-          Row(
-            spacing: KSpace.sm,
-            children: [
-              for (final choice in choices.skip(i).take(2))
-                Expanded(
-                  child: KToggleChoice(
-                    label: choice.value,
-                    value: generatorCharacterClassesContains(
-                      classes: classes,
-                      class_: choice.key,
+        if (!compactLayout)
+          LayoutBuilder(
+            builder: (_, box) {
+              final fourColumns = box.maxWidth >= KGenerator.desktopWidth - 80;
+              if (fourColumns) {
+                return Row(
+                  spacing: KSpace.xs,
+                  children: [
+                    for (final choice in shortChoices)
+                      Expanded(
+                        child: KToggleChoice(
+                          label: choice.value,
+                          pill: true,
+                          compact: true,
+                          showCheck: false,
+                          value: generatorCharacterClassesContains(
+                            classes: classes,
+                            class_: choice.key,
+                          ),
+                          onChanged: (selected) =>
+                              onToggleClass(choice.key, selected),
+                        ),
+                      ),
+                  ],
+                );
+              }
+              return Column(
+                spacing: KSpace.sm,
+                children: [
+                  for (var i = 0; i < choices.length; i += 2)
+                    Row(
+                      spacing: KSpace.sm,
+                      children: [
+                        for (final choice in choices.skip(i).take(2))
+                          Expanded(
+                            child: KToggleChoice(
+                              label: choice.value,
+                              pill: true,
+                              value: generatorCharacterClassesContains(
+                                classes: classes,
+                                class_: choice.key,
+                              ),
+                              onChanged: (selected) =>
+                                  onToggleClass(choice.key, selected),
+                            ),
+                          ),
+                      ],
                     ),
-                    onChanged: (selected) =>
-                        onToggleClass(choice.key, selected),
+                ],
+              );
+            },
+          )
+        else
+          for (var i = 0; i < choices.length; i += 2)
+            Row(
+              spacing: KSpace.sm,
+              children: [
+                for (final choice in choices.skip(i).take(2))
+                  Expanded(
+                    child: KToggleChoice(
+                      label: choice.value,
+                      pill: true,
+                      value: generatorCharacterClassesContains(
+                        classes: classes,
+                        class_: choice.key,
+                      ),
+                      onChanged: (selected) =>
+                          onToggleClass(choice.key, selected),
+                    ),
                   ),
-                ),
-            ],
-          ),
-        _exclusionsHeader(ui, c),
-        if (showExclusions) ..._exclusionFields(ui, c),
+              ],
+            ),
+        _exclusionsSection(ui, c),
       ],
     );
   }
@@ -239,35 +328,67 @@ class GeneratorRandomOptions extends StatelessWidget {
     );
   }
 
-  Widget _exclusionsHeader(KUi ui, KColors c) => DecoratedBox(
+  Widget _exclusionsSection(KUi ui, KColors c) => DecoratedBox(
     decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: c.outline)),
+      color: ui.liquid
+          ? c.surface.withValues(alpha: KStateOpacity.settingsFill)
+          : c.surface,
+      borderRadius: BorderRadius.circular(KRadius.row),
+      border: Border.all(color: c.outline, width: KStroke.border),
     ),
-    child: Semantics(
-      expanded: showExclusions,
-      child: KListAction(
-        key: const Key('generator-character-exclusions'),
-        label: '字符排除',
-        onPressed: onToggleExclusions,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '字符排除',
-                style: ui.style(ui.type.control, color: c.onSurfaceVariant),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: showExclusions,
+          child: KListAction(
+            key: const Key('generator-character-exclusions'),
+            label: '字符排除',
+            onPressed: onToggleExclusions,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.md,
+                vertical: KSpace.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '字符排除',
+                      style: ui.style(
+                        ui.type.control,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  RotatedBox(
+                    quarterTurns: showExclusions ? 2 : 0,
+                    child: GlyphIcon(
+                      Glyph.chevron,
+                      size: KIconSize.md,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-            RotatedBox(
-              quarterTurns: showExclusions ? 2 : 0,
-              child: GlyphIcon(
-                Glyph.chevron,
-                size: KIconSize.md,
-                color: c.onSurfaceVariant,
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (showExclusions) ...[
+          Divider(height: KStroke.border, color: c.outline),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KSpace.md,
+              vertical: KSpace.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KSpace.sm,
+              children: _exclusionFields(ui, c),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 
@@ -277,24 +398,28 @@ class GeneratorRandomOptions extends StatelessWidget {
       compact: true,
       fill: Colors.transparent,
       title: '排除易混淆字符',
-      subtitle: '排除 I、l、O、o、0、1',
+      subtitle: 'I、l、O、o、0、1',
       value: excludeSimilar,
       onChanged: onExcludeSimilarChanged,
     ),
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KSpace.labelField,
+    Row(
+      spacing: KSpace.md,
       children: [
         Text(
           '排除指定字符',
           style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
         ),
-        KInputSurface(
-          key: const Key('generator-excluded'),
-          controller: excludedController,
-          semanticLabel: '排除指定字符',
-          hint: '仅限半角 ASCII，例如 @#%',
-          onChanged: (_) => onExcludedChanged(),
+        Expanded(
+          child: KInputSurface(
+            key: const Key('generator-excluded'),
+            controller: excludedController,
+            semanticLabel: '排除指定字符',
+            pill: true,
+            compact: true,
+            textAlign: TextAlign.end,
+            hint: '例如 @#%',
+            onChanged: (_) => onExcludedChanged(),
+          ),
         ),
       ],
     ),
