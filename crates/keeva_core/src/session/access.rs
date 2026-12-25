@@ -227,7 +227,7 @@ impl Core {
                 }
                 I::UnlockWithPassword { .. } | I::OpenOfflineCache(_) => {}
                 I::QuickUnlock(_) => {
-                    self.submit_quick_unlock(s, target.unwrap(), &mut reply);
+                    self.submit_quick_unlock(s, target.unwrap(), false, &mut reply);
                 }
             }
             (reply, forget)
@@ -400,6 +400,7 @@ impl Core {
         &self,
         s: &mut State,
         v: RecentVault,
+        auto: bool,
         reply: &mut Reply,
     ) {
         let Some(q) = self.recent().and_then(|r| r.registration(&v.id)) else {
@@ -484,6 +485,7 @@ impl Core {
             op_id,
             id: v.id,
             quick: q,
+            auto,
         });
     }
 }

@@ -80,6 +80,7 @@ uint32_t MapErrorCode(std::string_view code) {
   if (code == "outcomeUncertain") return KEEVA_OP_ERR_OUTCOME_UNCERTAIN;
   if (code == "unexpected") return KEEVA_OP_ERR_UNEXPECTED;
   if (code == "cancelled") return KEEVA_OP_ERR_CANCELLED;
+  if (code == "notForeground") return KEEVA_OP_ERR_NOT_FOREGROUND;
   if (code == "unavailable") return KEEVA_OP_ERR_UNAVAILABLE;
   if (code == "empty") return KEEVA_OP_ERR_EMPTY;
   return KEEVA_OP_ERR_FAILED;

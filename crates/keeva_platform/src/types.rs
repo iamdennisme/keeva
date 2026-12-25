@@ -238,6 +238,7 @@ impl KeychainPolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeychainError {
     Cancelled,
+    NotForeground,
     NotFound,
     Unavailable,
     Failed,

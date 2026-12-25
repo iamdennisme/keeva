@@ -159,6 +159,7 @@ pub enum DiagnosticReason {
     OutcomeUncertain,
     Unexpected,
     KeychainCancelled,
+    KeychainNotForeground,
     KeychainNotFound,
     KeychainUnavailable,
     KeychainFailed,
@@ -398,6 +399,7 @@ pub(crate) const fn reason_from_file_error(error: FileError) -> DiagnosticReason
 pub(crate) const fn reason_from_keychain_error(error: KeychainError) -> DiagnosticReason {
     match error {
         KeychainError::Cancelled => DiagnosticReason::KeychainCancelled,
+        KeychainError::NotForeground => DiagnosticReason::KeychainNotForeground,
         KeychainError::NotFound => DiagnosticReason::KeychainNotFound,
         KeychainError::Unavailable => DiagnosticReason::KeychainUnavailable,
         KeychainError::Failed => DiagnosticReason::KeychainFailed,

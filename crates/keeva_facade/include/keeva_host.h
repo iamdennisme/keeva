@@ -26,6 +26,7 @@ extern "C" {
 #define KEEVA_OP_ERR_UNAVAILABLE 11
 #define KEEVA_OP_ERR_FAILED 12
 #define KEEVA_OP_ERR_EMPTY 13
+#define KEEVA_OP_ERR_NOT_FOREGROUND 14
 
 /* System event codes passed to keeva_host_report_system_event. */
 #define KEEVA_SYS_EVENT_SCREEN_LOCKED 0

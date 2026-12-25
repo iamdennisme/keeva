@@ -730,7 +730,7 @@ extension SecureStore {
 
   struct Failure: Error, Equatable {
     enum Kind: String, Equatable {
-      case cancelled, notFound, unavailable, failed
+      case cancelled, notForeground, notFound, unavailable, failed
     }
 
     let kind: Kind
@@ -740,6 +740,7 @@ extension SecureStore {
     var details: [String: Any]? { systemError?.detailsDictionary }
 
     static let cancelled = Failure(.cancelled)
+    static let notForeground = Failure(.notForeground)
     static let notFound = Failure(.notFound)
     static let unavailable = Failure(.unavailable)
     static let failed = Failure(.failed)

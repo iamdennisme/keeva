@@ -66,6 +66,12 @@ impl AutoQuickUnlockState {
         self.suppress_until_ms = Some(now_ms.saturating_add(AUTO_QUICK_POST_BUSY_COOLDOWN_MS));
     }
 
+    /// Defers an auto quick unlock suppressed before presentation until the next foreground return.
+    pub(in crate::session) fn defer_until_foreground(&mut self) {
+        self.arm = AutoQuickArm::AwaitingResume;
+        self.suppress_until_ms = None;
+    }
+
     pub(in crate::session) fn on_start(&mut self) {
         self.arm = AutoQuickArm::Armed;
         self.suppress_until_ms = None;
@@ -301,7 +307,7 @@ impl Core {
                     return reply;
                 }
                 s.quick.auto_unlock.disarm_with_cooldown(now_ms);
-                self.submit_quick_unlock(s, target, &mut reply);
+                self.submit_quick_unlock(s, target, true, &mut reply);
                 reply
             })
         })
@@ -1204,5 +1210,103 @@ mod tests {
                 .iter()
                 .any(|a| a.kind == AccessActionKind::QuickUnlock)
         );
+    }
+
+    #[test]
+    fn auto_not_foreground_defers_silently_without_cooldown_until_next_foreground() {
+        let clock = TestClock::new(70_000);
+        let (_dir, core, _vault_id, account) = setup_enrolled_locked_core(clock.clone());
+
+        let first = core.try_auto_quick_unlock(ready_presentation());
+        let token = has_interactive_keychain_get(&first, &account).expect("first prompt");
+
+        // Host aborted before showing the prompt because the window lost foreground.
+        let reply = core.report(
+            Outcome::KeychainRead {
+                token,
+                result: Err(KeychainError::NotForeground),
+            },
+            clock.wall_ms(),
+        );
+        assert!(
+            !reply
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::QuickUnlockFailed(_)))
+        );
+        assert!(core.access_view().issue.is_none());
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        // Must not spin while already marked foreground before a new activation signal arrives.
+        let spin = core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&spin, &account).is_none());
+
+        // Switching away and returning to foreground within 800ms must re-arm and fire once.
+        clock.advance(50);
+        core.system_event(SystemEvent::AppDeactivated);
+        assert!(!core.access_view().auto_quick_unlock_ready);
+        let resume = core.system_event(SystemEvent::AppActivated);
+        let cap_token = resume.effects.iter().find_map(|e| match e {
+            Effect::BiometricCapability { token } => Some(*token),
+            _ => None,
+        });
+        if let Some(cap_token) = cap_token {
+            core.report(
+                Outcome::BiometricCapability {
+                    token: cap_token,
+                    method: Some(BiometricMethod::WindowsHello),
+                },
+                clock.wall_ms(),
+            );
+        }
+        assert!(core.access_view().auto_quick_unlock_ready);
+        let second = core.try_auto_quick_unlock(ready_presentation());
+        assert!(has_interactive_keychain_get(&second, &account).is_some());
+    }
+
+    #[test]
+    fn manual_not_foreground_does_not_arm_auto_unlock_or_show_error_issue() {
+        let clock = TestClock::new(80_000);
+        let (_dir, core, vault_id, account) = setup_enrolled_locked_core(clock.clone());
+
+        core.with(|s| {
+            let mut reply = Reply::default();
+            core.lock_state(s, &mut reply, LockReason::Manual);
+        });
+        let manual = core.submit_access_at(AccessIntent::QuickUnlock(vault_id), clock.wall_ms());
+        let token = has_interactive_keychain_get(&manual, &account).expect("manual prompt");
+
+        let reply = core.report(
+            Outcome::KeychainRead {
+                token,
+                result: Err(KeychainError::NotForeground),
+            },
+            clock.wall_ms(),
+        );
+        assert!(
+            reply
+                .events
+                .contains(&Event::QuickUnlockFailed(QuickUnlockError::Keychain(
+                    KeychainError::NotForeground
+                )))
+        );
+        assert!(core.access_view().issue.is_none());
+        assert!(!core.access_view().auto_quick_unlock_ready);
+
+        core.system_event(SystemEvent::AppDeactivated);
+        let resume = core.system_event(SystemEvent::AppActivated);
+        if let Some(cap_token) = resume.effects.iter().find_map(|e| match e {
+            Effect::BiometricCapability { token } => Some(*token),
+            _ => None,
+        }) {
+            core.report(
+                Outcome::BiometricCapability {
+                    token: cap_token,
+                    method: Some(BiometricMethod::WindowsHello),
+                },
+                clock.wall_ms(),
+            );
+        }
+        assert!(!core.access_view().auto_quick_unlock_ready);
     }
 }

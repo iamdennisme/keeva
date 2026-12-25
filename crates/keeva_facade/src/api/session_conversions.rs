@@ -8,7 +8,9 @@ use keeva_core::{
 impl From<QuickUnlockError> for QuickUnlockErrorView {
     fn from(e: QuickUnlockError) -> Self {
         match e {
-            QuickUnlockError::Keychain(KeychainError::Cancelled) => Self::Cancelled,
+            QuickUnlockError::Keychain(KeychainError::Cancelled | KeychainError::NotForeground) => {
+                Self::Cancelled
+            }
             QuickUnlockError::Keychain(KeychainError::NotFound | KeychainError::Unavailable) => {
                 Self::Unavailable
             }

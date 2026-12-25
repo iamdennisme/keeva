@@ -17,6 +17,7 @@ enum KeevaHostOpStatus: UInt32, Equatable {
   case unavailable = 11
   case failed = 12
   case empty = 13
+  case notForeground = 14
 }
 
 enum KeevaHostSystemEvent: UInt32, Equatable {
@@ -62,6 +63,7 @@ enum KeevaHostCodec {
   static func mapKeychainError(_ error: SecureStore.Failure.Kind) -> KeevaHostOpStatus {
     switch error {
     case .cancelled: return .cancelled
+    case .notForeground: return .notForeground
     case .notFound: return .notFound
     case .unavailable: return .unavailable
     case .failed: return .failed

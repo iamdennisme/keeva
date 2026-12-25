@@ -16,6 +16,7 @@ pub(in crate::session) enum PendingQuick {
         op_id: u64,
         id: String,
         quick: QuickUnlock,
+        auto: bool,
     },
 }
 
@@ -189,12 +190,17 @@ impl Core {
                     s.access.biometric = None;
                     s.refresh_capability(&mut reply);
                 }
+                let (level, outcome_kind) = if e == KeychainError::NotForeground {
+                    (DiagnosticLevel::INFO, DiagnosticOutcome::Skipped)
+                } else {
+                    (DiagnosticLevel::ERROR, DiagnosticOutcome::Failed)
+                };
                 self.diagnostics.record(
                     DiagnosticEvent::new(
-                        DiagnosticLevel::ERROR,
+                        level,
                         DiagnosticOp::QuickUnlockEnroll,
                         DiagnosticStage::DeviceAuth,
-                        DiagnosticOutcome::Failed,
+                        outcome_kind,
                         op_id,
                     )
                     .vault(Some(id))
@@ -366,7 +372,11 @@ impl Core {
             }
             s.tokens.remove(token);
             let Some(PendingQuick::Unlock {
-                op_id, id, quick, ..
+                op_id,
+                id,
+                quick,
+                auto,
+                ..
             }) = s.quick.pending.take()
             else {
                 unreachable!()
@@ -376,6 +386,7 @@ impl Core {
                 op_id,
                 &id,
                 quick.version,
+                auto,
                 result,
                 system_error,
                 &mut reply,
@@ -409,6 +420,7 @@ impl Core {
         op_id: u64,
         id: &str,
         version: u32,
+        auto: bool,
         result: Result<Zeroizing<Vec<u8>>, KeychainError>,
         system_error: Option<SystemErrorDetail>,
         reply: &mut Reply,
@@ -441,6 +453,31 @@ impl Core {
                     .system_error(system_error),
                 );
                 Some(None)
+            }
+            Err(KeychainError::NotForeground) => {
+                if auto {
+                    s.quick.auto_unlock.defer_until_foreground();
+                }
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::INFO,
+                        DiagnosticOp::UnlockQuick,
+                        DiagnosticStage::DeviceAuth,
+                        DiagnosticOutcome::Skipped,
+                        op_id,
+                    )
+                    .vault(Some(id.to_owned()))
+                    .reason(Some(DiagnosticReason::KeychainNotForeground))
+                    .system_error(system_error),
+                );
+                if !auto {
+                    reply
+                        .events
+                        .push(Event::QuickUnlockFailed(QuickUnlockError::Keychain(
+                            KeychainError::NotForeground,
+                        )));
+                }
+                None
             }
             Err(e) => {
                 if e == KeychainError::Unavailable {

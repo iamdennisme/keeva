@@ -86,7 +86,10 @@ final class KeevaHostBridge {
 
   private init() {
     let bundleID = Bundle.main.bundleIdentifier ?? "tech.taicheng.keeva"
-    self.store = SecureStore(service: bundleID + ".secure-store")
+    self.store = SecureStore(
+      service: bundleID + ".secure-store",
+      canPresentBiometrics: { await MainActor.run { NSApp.isActive && !NSApp.isHidden } }
+    )
   }
 
   var isInitialized: Bool {

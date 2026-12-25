@@ -323,6 +323,11 @@ class AndroidPlatformHostTest {
         assertEquals(9, AndroidPlatformHost.OP_ERR_UNEXPECTED)
         assertEquals(10, AndroidPlatformHost.OP_ERR_CANCELLED)
         assertEquals(11, AndroidPlatformHost.OP_ERR_UNAVAILABLE)
+        assertEquals(14, AndroidPlatformHost.OP_ERR_NOT_FOREGROUND)
+        assertEquals(
+            AndroidPlatformHost.OP_ERR_NOT_FOREGROUND,
+            AndroidPlatformHost.mapKeychainErrorStatus("notForeground"),
+        )
         assertEquals(12, AndroidPlatformHost.OP_ERR_FAILED)
         assertEquals(13, AndroidPlatformHost.OP_ERR_EMPTY)
 
@@ -546,7 +551,7 @@ class AndroidPlatformHostTest {
 
         val bioPutBytes = "secret".encodeToByteArray()
         assertEquals(
-            AndroidPlatformHost.OP_ERR_UNAVAILABLE,
+            AndroidPlatformHost.OP_ERR_NOT_FOREGROUND,
             harness.dispatch(
                 6,
                 "keychainPut",

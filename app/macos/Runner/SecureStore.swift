@@ -10,6 +10,7 @@ final class SecureStore {
   private let fileStore: RawKeyFileStore
   private let biometricStorage: InMemoryBiometricStorage
   private let makeContext: () -> BiometricAuthContext
+  private let canPresentBiometrics: @Sendable () async -> Bool
   private let lock = NSLock()
   private var contexts: [ObjectIdentifier: BiometricAuthContext] = [:]
   private var authGeneration: UInt64 = 0
@@ -21,10 +22,12 @@ final class SecureStore {
     makeContext: @escaping () -> BiometricAuthContext = { LABiometricAuthContext() },
     backend: KeychainBackend = DataProtectionKeychainBackend(),
     storageDirectory: URL = RawKeyFileStore.defaultBaseDirectoryURL(),
-    biometricStorage: InMemoryBiometricStorage = .shared
+    biometricStorage: InMemoryBiometricStorage = .shared,
+    canPresentBiometrics: @escaping @Sendable () async -> Bool = { true }
   ) {
     self.service = service
     self.makeContext = makeContext
+    self.canPresentBiometrics = canPresentBiometrics
     self.backend = backend
     self.biometricStorage = biometricStorage
     self.fileStore = RawKeyFileStore(
@@ -101,6 +104,10 @@ final class SecureStore {
       throw Failure(errSecInteractionNotAllowed)
     }
     try preflightBiometrics(using: context)
+    guard await canPresentBiometrics() else {
+      throw Failure.notForeground
+    }
+    try ensureContextActive(context)
     context.interactionNotAllowed = false
     do {
       guard try await context.evaluateBiometrics(localizedReason: prompt)

@@ -452,7 +452,7 @@ class AndroidPlatformHost internal constructor(
         }
         if (policy == AndroidSecureStore.POLICY_BIOMETRIC_PROTECTED && !hasActiveActivity()) {
             bytes.fill(0)
-            complete(OP_ERR_UNAVAILABLE, null, null, false)
+            complete(OP_ERR_NOT_FOREGROUND, null, null, false)
             return
         }
         secureStorePort.put(account, bytes, policy, prompt) { result ->
@@ -748,6 +748,7 @@ class AndroidPlatformHost internal constructor(
         const val OP_ERR_UNAVAILABLE = 11
         const val OP_ERR_FAILED = 12
         const val OP_ERR_EMPTY = 13
+        const val OP_ERR_NOT_FOREGROUND = 14
 
         // Must match `nativeReportSystemEvent` in `android_platform_jni.rs`.
         const val EVENT_SCREEN_LOCKED = 0
@@ -1131,6 +1132,7 @@ class AndroidPlatformHost internal constructor(
 
         internal fun mapKeychainErrorStatus(code: String): Int = when (code) {
             "cancelled" -> OP_ERR_CANCELLED
+            "notForeground" -> OP_ERR_NOT_FOREGROUND
             "notFound" -> OP_ERR_NOT_FOUND
             "unavailable" -> OP_ERR_UNAVAILABLE
             "unsupported" -> OP_ERR_UNSUPPORTED

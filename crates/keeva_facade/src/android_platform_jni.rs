@@ -34,6 +34,7 @@ const OP_ERR_OUTCOME_UNCERTAIN: u32 = 8;
 const OP_ERR_CANCELLED: u32 = 10;
 const OP_ERR_UNAVAILABLE: u32 = 11;
 const OP_ERR_EMPTY: u32 = 13;
+const OP_ERR_NOT_FOREGROUND: u32 = 14;
 
 struct OpCompletion {
     status: u32,
@@ -265,6 +266,7 @@ impl JniPlatformAdapter {
     ) -> PlatformFailure<KeychainError> {
         let error = match status {
             OP_ERR_CANCELLED => KeychainError::Cancelled,
+            OP_ERR_NOT_FOREGROUND => KeychainError::NotForeground,
             OP_ERR_NOT_FOUND => KeychainError::NotFound,
             OP_ERR_UNAVAILABLE | OP_ERR_UNSUPPORTED => KeychainError::Unavailable,
             _ => KeychainError::Failed,

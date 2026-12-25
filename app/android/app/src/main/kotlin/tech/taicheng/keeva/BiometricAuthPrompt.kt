@@ -6,6 +6,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 
@@ -59,8 +60,8 @@ internal class AndroidBiometricAuthenticator(
         callback: (BiometricAuthResult) -> Unit,
     ): BiometricAuthHandle {
         val activity = activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (activity == null) {
-            callback(BiometricAuthResult.Failed("unavailable"))
+        if (activity == null || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            callback(BiometricAuthResult.Failed("notForeground"))
             return BiometricAuthHandle {}
         }
         val completed = AtomicBoolean(false)
