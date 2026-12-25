@@ -271,18 +271,14 @@ class AppSettingsCoordinator extends ChangeNotifier {
     _updatingQuickUnlock = true;
     notifyListeners();
     try {
-      final events = await host.run(
-        setQuickUnlock(id: target.id, enabled: enabled),
-      );
+      final outcome = await setQuickUnlock(id: target.id, enabled: enabled);
       if (!_disposed) {
-        for (final event in events) {
-          if (event case EventView_QuickUnlockEnableFailed(:final error)) {
-            final notice = quickUnlockEnableNotice(
-              error,
-              _snapshot.access.biometric,
-            );
-            if (notice != null) onQuickUnlockNotice?.call(notice);
-          }
+        if (outcome case QuickUnlockOutcomeView_Failed(:final error)) {
+          final notice = quickUnlockEnableNotice(
+            error,
+            _snapshot.access.biometric,
+          );
+          if (notice != null) onQuickUnlockNotice?.call(notice);
         }
       }
     } on Object {

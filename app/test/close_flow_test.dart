@@ -5,9 +5,7 @@ import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/close.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
-import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -102,14 +100,8 @@ void main() {
   });
 
   testWidgets('保存失败后保留原窗口并显示原因', (t) async {
-    api.save = CloseReplyView.startSave(
-      result: commandResult(
-        events: const [
-          EventView.save(
-            event: SaveEventView.failed(issue: DraftSaveIssueView.writeFailed),
-          ),
-        ],
-      ),
+    api.save = const CloseReplyView.startSave(
+      immediateIssue: DraftSaveIssueView.writeFailed,
     );
     api.afterSave = const CloseReplyView.confirm(canSave: true);
     await buildApp(t);
@@ -146,24 +138,8 @@ void main() {
   });
 
   testWidgets('保存一次，收到放行后才关闭窗口', (t) async {
-    api.save = CloseReplyView.startSave(
-      result: commandResult(
-        events: const [
-          EventView.save(
-            event: SaveEventView.saved(
-              entryId: 'entry',
-              groupId: 'group',
-              newlyCreated: false,
-              groupChanged: false,
-              targetScope: BrowseScopeView(kind: ScopeKindView.all),
-              clearSearch: false,
-              rememberScope: false,
-            ),
-          ),
-        ],
-      ),
-    );
-    api.afterSave = CloseReplyView.allow(result: unchanged);
+    api.save = const CloseReplyView.startSave();
+    api.afterSave = const CloseReplyView.allow();
     await buildApp(t);
     bool? finished;
     final pending = request().then((value) => finished = value);
@@ -190,7 +166,7 @@ void main() {
 
   testWidgets('保存并关闭进行中显示加载弹窗，完成后消失', (t) async {
     api.status = const CloseReplyView.waitForSave();
-    api.afterSave = CloseReplyView.allow(result: unchanged);
+    api.afterSave = const CloseReplyView.allow();
     await buildApp(t);
     final pendingSave = Completer<CommandResultView>();
     final done = host.run(pendingSave.future);
@@ -199,7 +175,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('close-flow-saving')), findsOneWidget);
     expect(find.byKey(const Key('close-flow-saving-spinner')), findsOneWidget);
-    api.status = CloseReplyView.allow(result: unchanged);
+    api.status = const CloseReplyView.allow();
     pendingSave.complete(commandResult());
     api.uiHub.bump(workspace: true);
     api.uiHub.emitNotice(
@@ -300,7 +276,7 @@ class _CloseFixture extends AccessFixture {
     decisions.add((requestId, decision));
     final reply = switch (decision) {
       CloseDecisionView.continueEditing => const CloseReplyView.cancel(),
-      CloseDecisionView.discard => CloseReplyView.allow(result: unchanged),
+      CloseDecisionView.discard => const CloseReplyView.allow(),
       CloseDecisionView.save => () {
         status = afterSave;
         return save;

@@ -130,8 +130,6 @@ class _Phase0MockApi implements RustLibApi {
   MenuResultView Function(String reference, MenuContextView context)?
   onMenuExecute;
 
-  static const emptyReply = CommandResultView(events: []);
-
   void reset() {
     uiHub.reset();
     activities.clear();
@@ -396,7 +394,7 @@ void main() {
             });
             return const CloseReplyView.waitForSave();
           }
-          return const CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return const CloseReplyView.allow();
         };
 
         final approved = await handleCloseRequest(
@@ -441,7 +439,7 @@ void main() {
 
         var allow = false;
         mockApi.onRequestClose = (_, _, _) => allow
-            ? const CloseReplyView.allow(result: _Phase0MockApi.emptyReply)
+            ? const CloseReplyView.allow()
             : const CloseReplyView.waitForSave();
 
         bool? result;
@@ -516,9 +514,7 @@ void main() {
         await t.pump();
         expect(find.byKey(const Key('close-flow-saving')), findsOneWidget);
 
-        settledOutcome = CloseReplyView.allow(
-          result: _Phase0MockApi.emptyReply,
-        );
+        settledOutcome = const CloseReplyView.allow();
         // Host A finishes save with changed: true (CloseSaveSettled only on hostA).
         updatesB.add(
           UiPushFrameView.delta(
@@ -608,7 +604,7 @@ void main() {
         mockApi.onRequestClose = (_, _, _) {
           callCount++;
           if (callCount < 3) return const CloseReplyView.waitForSave();
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return CloseReplyView.allow();
         };
 
         bool? approved;
@@ -645,7 +641,7 @@ void main() {
             peerBController.add(null);
             return const CloseReplyView.waitForSave();
           }
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return CloseReplyView.allow();
         };
         final lostWakeOk = await handleCloseRequest(
           hostB,
@@ -718,7 +714,7 @@ void main() {
             spyHost.syncChanges.add(null);
             return const CloseReplyView.waitForSave();
           }
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return CloseReplyView.allow();
         };
 
         final approved = await handleCloseRequest(
@@ -776,7 +772,7 @@ void main() {
           if (calls == 2) {
             return const CloseReplyView.waitForSave();
           }
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return CloseReplyView.allow();
         };
 
         final pending = handleCloseRequest(
@@ -836,7 +832,7 @@ void main() {
         mockApi.onRequestClose = (_, _, _) =>
             const CloseReplyView.confirm(canSave: false);
         mockApi.onDecideClose = (_, _) =>
-            CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+            CloseReplyView.allow();
 
         final pending = handleCloseRequestWithNavigator(
           host,
@@ -914,7 +910,7 @@ void main() {
         mockApi.onRequestClose = (_, _, _) {
           waitPhase++;
           if (waitPhase == 1) return const CloseReplyView.waitForSave();
-          return CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+          return CloseReplyView.allow();
         };
 
         final unmountedPending = handleCloseRequestWithNavigator(
@@ -960,7 +956,7 @@ void main() {
           return const CloseReplyView.confirm(canSave: false);
         };
         mockApi.onDecideClose = (_, _) =>
-            CloseReplyView.allow(result: _Phase0MockApi.emptyReply);
+            CloseReplyView.allow();
 
         // Start close request while navKey.currentState is still null.
         expect(navKey.currentState, isNull);

@@ -13,8 +13,6 @@ import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/generator.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -376,7 +374,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
       _remote.crateApiRemoteRemoteBrowse();
 
   @override
-  Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
     required String connectionId,
     required String folderPath,
   }) => _remote.crateApiRemoteBrowseRemoteFolder(
@@ -385,18 +383,12 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
   );
 
   @override
-  RemoteSubmitOutcomeView crateApiRemoteResolveRemoteSubmit({
-    required RemoteSubmitKindView kind,
-    required List<EventView> events,
-  }) => _remote.crateApiRemoteResolveRemoteSubmit(kind: kind, events: events);
-
-  @override
   RemoteErrorView crateApiRemoteRemoteErrorForUnavailable({
     required UnavailableReasonView reason,
   }) => _remote.crateApiRemoteRemoteErrorForUnavailable(reason: reason);
 
   @override
-  Future<CommandResultView> crateApiRemoteOpenRemoteVault({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteOpenRemoteVault({
     required String connectionId,
     required String path,
     String? fileId,
@@ -690,7 +682,7 @@ class _ShowcaseRemoteApi extends RemoteFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteBrowseRemoteFolder({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
     required String connectionId,
     required String folderPath,
   }) async {
@@ -732,7 +724,13 @@ class _ShowcaseRemoteApi extends RemoteFixture {
               ),
             ],
     );
-    return remoteEvents([const EventView.remoteBrowseChanged()]);
+    return remoteOutcome(
+      navigation: RemoteSubmitNavigationView.browser(
+        connectionId: connectionId,
+        browseFolder: folderPath,
+      ),
+      remoteBrowseChanged: true,
+    );
   }
 }
 

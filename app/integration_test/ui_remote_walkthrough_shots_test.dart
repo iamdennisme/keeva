@@ -3,7 +3,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -50,14 +49,9 @@ void main() {
 
     final api = RemoteFixture();
     api.resetRemote();
-    api.addReply = () => remoteEvents([
-      const EventView.connectionFailed(error: RemoteErrorView.authExpired),
-    ]);
-    api.resolveSubmitQueue.add(
-      remoteOutcome(
-        error: const RemoteSubmitErrorView.remote(
-          error: RemoteErrorView.authExpired,
-        ),
+    api.addReply = () => remoteOutcome(
+      error: const RemoteSubmitErrorView.remote(
+        error: RemoteErrorView.authExpired,
       ),
     );
     RustLib.initMock(api: api);

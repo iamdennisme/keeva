@@ -55,7 +55,7 @@ class _FakeApi implements RustLibApi {
   final dropboxCalls = <String?>[];
   List<ConnectionSummaryView> connections = [];
   int beginAuthCalls = 0;
-  Completer<CommandResultView>? authReply;
+  Completer<RemoteSubmitOutcomeView>? authReply;
   final reauthorizedIds = <String>[];
   final deletedIds = <String>[];
   final activeCloseRequests = <String>{};
@@ -72,17 +72,26 @@ class _FakeApi implements RustLibApi {
       List.of(connections);
 
   @override
-  Future<CommandResultView> crateApiRemoteReauthorizeDropboxConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeDropboxConnection({
     required String connectionId,
+    required bool fromBrowser,
+    required String browseFolder,
   }) async {
     reauthorizedIds.add(connectionId);
     if (authReply case final pending?) return pending.future;
     uiHub.bumpAll();
-    return const CommandResultView(events: [EventView.connectionsChanged()]);
+    return const RemoteSubmitOutcomeView(
+      navigation: RemoteSubmitNavigationView.unchanged(),
+      clearCredentials: false,
+      connectionsChanged: true,
+      needsAccessRefresh: false,
+      cancelled: false,
+      remoteBrowseChanged: false,
+    );
   }
 
   @override
-  Future<CommandResultView> crateApiRemoteDeleteConnection({
+  Future<DeleteConnectionOutcomeView> crateApiRemoteDeleteConnection({
     required String connectionId,
   }) async {
     deletedIds.add(connectionId);
@@ -91,7 +100,7 @@ class _FakeApi implements RustLibApi {
         if (item.id != connectionId) item,
     ];
     uiHub.bumpAll();
-    return const CommandResultView(events: [EventView.connectionsChanged()]);
+    return const DeleteConnectionOutcomeView.deleted();
   }
 
   final saved = <ColorStyleView>[];
@@ -136,9 +145,7 @@ class _FakeApi implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiVaultSetCustomDropboxAppKey({
-    String? appKey,
-  }) async {
+  Future<void> crateApiVaultSetCustomDropboxAppKey({String? appKey}) async {
     dropboxCalls.add(appKey);
     await dropboxSaveGate?.future;
     if (dropboxError case final error?) throw error;
@@ -146,7 +153,6 @@ class _FakeApi implements RustLibApi {
     customDropboxAppKey = trimmed;
     dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
     uiHub.bumpAll();
-    return const CommandResultView(events: []);
   }
 
   @override
@@ -272,7 +278,7 @@ class _FakeApi implements RustLibApi {
   bool configured = false;
   final enabled = <BigInt?>[];
   final disabled = <String>[];
-  EventView? enableEvent;
+  QuickUnlockOutcomeView? enableOutcome;
 
   @override
   AccessView crateApiAccessAccessView() {
@@ -353,7 +359,7 @@ class _FakeApi implements RustLibApi {
       return const CloseReplyView.confirm(canSave: false);
     }
     activeCloseRequests.remove(requestId);
-    return const CloseReplyView.allow(result: CommandResultView(events: []));
+    return const CloseReplyView.allow();
   }
 
   @override
@@ -363,27 +369,27 @@ class _FakeApi implements RustLibApi {
   }) {
     activeCloseRequests.remove(requestId);
     return decision == CloseDecisionView.discard
-        ? const CloseReplyView.allow(result: CommandResultView(events: []))
+        ? const CloseReplyView.allow()
         : const CloseReplyView.cancel();
   }
 
   @override
-  Future<CommandResultView> crateApiAccessSetQuickUnlock({
+  Future<QuickUnlockOutcomeView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
     BigInt? nowMs,
   }) async {
     if (enabled) {
       this.enabled.add(nowMs);
-      final event = enableEvent;
-      if (event == null) return Completer<CommandResultView>().future;
+      final outcome = enableOutcome;
+      if (outcome == null) return Completer<QuickUnlockOutcomeView>().future;
       uiHub.bumpAll();
-      return CommandResultView(events: [event]);
+      return outcome;
     }
     disabled.add(id);
     configured = false;
     uiHub.bumpAll();
-    return const CommandResultView(events: [EventView.quickUnlockDisabled()]);
+    return const QuickUnlockOutcomeView.disabled();
   }
 
   @override
@@ -513,7 +519,7 @@ void main() {
       ..settingsReads.clear()
       ..session = 'session-a'
       ..configured = false
-      ..enableEvent = null
+      ..enableOutcome = null
       ..enabled.clear()
       ..disabled.clear()
       ..activeCloseRequests.clear()
@@ -1187,7 +1193,7 @@ void main() {
   testWidgets('开启成功：开关随 Rust 状态变为开', (tester) async {
     api
       ..unlocked = true
-      ..enableEvent = const EventView.quickUnlockEnabled();
+      ..enableOutcome = const QuickUnlockOutcomeView.enabled();
     var notified = 0;
     await pump(tester, openSecurity: true, onSettingsChanged: () => notified++);
     api.configured = true; // Rust 写入成功后登记。
@@ -1201,7 +1207,7 @@ void main() {
   testWidgets('开启失败：开关回到关，可以重试', (tester) async {
     api
       ..unlocked = true
-      ..enableEvent = const EventView.quickUnlockEnableFailed(
+      ..enableOutcome = const QuickUnlockOutcomeView.failed(
         error: QuickUnlockErrorView.unavailable,
       );
     await pump(tester, openSecurity: true);

@@ -19,7 +19,7 @@ import 'support/ui_push_fixture.dart';
 
 class _SettingsFixture extends AccessFixture {
   late MenuContextView menuContext;
-  Completer<CommandResultView>? pending;
+  Completer<QuickUnlockOutcomeView>? pending;
 
   @override
   MenuSnapshotView crateApiMenuMenuSnapshot({
@@ -56,23 +56,23 @@ class _SettingsFixture extends AccessFixture {
     bool? unsubmitted,
   }) => unsubmitted == true
       ? const CloseReplyView.confirm(canSave: false)
-      : CloseReplyView.allow(result: unchanged);
+      : const CloseReplyView.allow();
 
   @override
   CloseReplyView crateApiCloseDecideClose({
     required String requestId,
     required CloseDecisionView decision,
   }) => decision == CloseDecisionView.discard
-      ? CloseReplyView.allow(result: unchanged)
+      ? const CloseReplyView.allow()
       : const CloseReplyView.cancel();
 
   @override
-  Future<CommandResultView> crateApiAccessSetQuickUnlock({
+  Future<QuickUnlockOutcomeView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
     BigInt? nowMs,
   }) {
-    pending = Completer<CommandResultView>();
+    pending = Completer<QuickUnlockOutcomeView>();
     return pending!.future;
   }
 }
@@ -238,7 +238,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     expect(find.byType(AppSettingsPage), findsOneWidget);
-    api.pending!.complete(unchanged);
+    api.pending!.complete(const QuickUnlockOutcomeView.unchanged());
     await t.pumpAndSettle();
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();

@@ -24,6 +24,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 
@@ -295,7 +296,7 @@ void main() {
     api.localCreateReply = (name, _) {
       api.created.add(('grant-new', name));
       api.uiHub.bumpAll();
-      return const CommandResultView(events: [EventView.created()]);
+      return const CreateVaultOutcomeView.created();
     };
     addTearDown(() => api.localCreateReply = null);
     await fillCreate(tester, confirm: 'other');
@@ -316,7 +317,7 @@ void main() {
 
   testWidgets('新建等待保存面板时禁用密钥文件开关和取消', (tester) async {
     await pump(tester, const []);
-    final panel = Completer<CommandResultView>();
+    final panel = Completer<CreateVaultOutcomeView>();
     api.localCreateReply = (_, _) => panel.future;
     addTearDown(() => api.localCreateReply = null);
     final create = find.byKey(const Key('create'));
@@ -345,7 +346,7 @@ void main() {
     expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
     expect(create, findsNothing);
 
-    panel.complete(const CommandResultView(events: []));
+    panel.complete(const CreateVaultOutcomeView.cancelled());
     await tester.pumpAndSettle();
     expect(tester.widget<KSwitchRow>(keyFile).onChanged, isNotNull);
     expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
@@ -640,7 +641,7 @@ void main() {
       api.recent = [...api.recent, row];
       api.startup = row.id;
       api.uiHub.bumpAll();
-      return const CommandResultView(events: [EventView.created()]);
+      return const CreateVaultOutcomeView.created();
     };
     addTearDown(() => api.localCreateReply = null);
     await fillCreate(tester);
@@ -1319,7 +1320,6 @@ void main() {
       ..onTryAutoQuickUnlock = (_) {
         api.autoQuickUnlockReady = false;
         api.uiHub.bumpAll();
-        return const CommandResultView(events: []);
       };
     addTearDown(() {
       api

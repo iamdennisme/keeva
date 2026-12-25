@@ -10,8 +10,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -161,24 +159,6 @@ void main() {
           );
           await tapRemote(tester, 'more-${syntheticWebdav.id}');
           await _capture(tester, shell.boundary, 'manager-row-menu-$name');
-          api.resolveSubmitQueue.addAll([
-            remoteOutcome(
-              navigation: RemoteSubmitNavigationView.browser(
-                connectionId: syntheticWebdav.id,
-                browseFolder: '/',
-              ),
-            ),
-            remoteOutcome(
-              navigation: RemoteSubmitNavigationView.browser(
-                connectionId: syntheticWebdav.id,
-                browseFolder: '/团队',
-              ),
-            ),
-            remoteOutcome(
-              navigation: const RemoteSubmitNavigationView.close(),
-              needsAccessRefresh: true,
-            ),
-          ]);
           await tapRemote(tester, 'browse-${syntheticWebdav.id}');
           await tapRemote(tester, 'remote-entry-/团队');
           await _capture(tester, shell.boundary, 'browser-$name');
@@ -374,14 +354,6 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
-        api.resolveSubmitQueue.add(
-          remoteOutcome(
-            navigation: const RemoteSubmitNavigationView.browser(
-              connectionId: 'dav-synthetic',
-              browseFolder: '/',
-            ),
-          ),
-        );
         await tapRemote(tester, 'connection-dav-synthetic');
         await _capture(tester, single.boundary, 'picker-browse-direct-$suffix');
         await _unmount(tester);
@@ -422,14 +394,6 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
-        api.resolveSubmitQueue.add(
-          remoteOutcome(
-            navigation: const RemoteSubmitNavigationView.browser(
-              connectionId: 'dropbox-synthetic',
-              browseFolder: '/',
-            ),
-          ),
-        );
         await tapRemote(tester, 'connection-dropbox-synthetic');
         await _capture(
           tester,
@@ -445,7 +409,7 @@ void main() {
             folderPath: folderPath,
             entries: const [],
           );
-          return remoteEvents([const EventView.remoteBrowseChanged()]);
+          return remoteOutcome(remoteBrowseChanged: true);
         };
         final emptyCreate = await mountRemoteShell(
           tester,
@@ -454,14 +418,6 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'open');
-        api.resolveSubmitQueue.add(
-          remoteOutcome(
-            navigation: const RemoteSubmitNavigationView.browser(
-              connectionId: 'dav-synthetic',
-              browseFolder: '/',
-            ),
-          ),
-        );
         await tapRemote(tester, 'connection-dav-synthetic');
         await _capture(
           tester,
@@ -497,7 +453,7 @@ void main() {
     // 1. 打开密码库 -> 0 连接点击 Dropbox 等待态
     api.resetRemote();
     api.connections = [];
-    final pickerDropboxPending = Completer<CommandResultView>();
+    final pickerDropboxPending = Completer<RemoteSubmitOutcomeView>();
     api.dropboxReply = () => pickerDropboxPending.future;
     final pickerDropbox = await mountRemoteShell(
       tester,
@@ -514,15 +470,13 @@ void main() {
       pickerDropbox.boundary,
       'loading-picker-dropbox-liquid-ocean-light',
     );
-    pickerDropboxPending.complete(
-      remoteEvents([const EventView.dropboxAuthCancelled()]),
-    );
+    pickerDropboxPending.complete(remoteOutcome(cancelled: true));
     await tester.pumpAndSettle();
     await _unmount(tester);
 
     // 3. WebDAV 表单提交等待态
     api.resetRemote();
-    final webdavPending = Completer<CommandResultView>();
+    final webdavPending = Completer<RemoteSubmitOutcomeView>();
     api.addReply = () => webdavPending.future;
     final webdavSubmit = await mountRemoteShell(
       tester,
@@ -545,13 +499,6 @@ void main() {
       'synthetic-credential',
     );
     await tester.ensureVisible(remoteKey('webdav-submit'));
-    api.resolveSubmitQueue.add(
-      remoteOutcome(
-        error: const RemoteSubmitErrorView.remote(
-          error: RemoteErrorView.invalidUrl,
-        ),
-      ),
-    );
     await tester.tap(remoteKey('webdav-submit'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -561,16 +508,18 @@ void main() {
       'loading-webdav-submit-liquid-ocean-light',
     );
     webdavPending.complete(
-      remoteEvents([
-        const EventView.connectionFailed(error: RemoteErrorView.invalidUrl),
-      ]),
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
+          error: RemoteErrorView.invalidUrl,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await _unmount(tester);
 
     // 4. 远端目录浏览读取等待态
     api.resetRemote();
-    final browserPending = Completer<CommandResultView>();
+    final browserPending = Completer<RemoteSubmitOutcomeView>();
     api.browseReplyRemote = (_) => browserPending.future;
     final browserLoading = await mountRemoteShell(
       tester,
@@ -579,13 +528,6 @@ void main() {
       theme: theme,
     );
     await tapRemote(tester, 'open');
-    api.resolveSubmitQueue.add(
-      remoteOutcome(
-        error: const RemoteSubmitErrorView.remote(
-          error: RemoteErrorView.networkUnavailable,
-        ),
-      ),
-    );
     await tester.tap(remoteKey('connection-dav-synthetic'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -595,11 +537,11 @@ void main() {
       'loading-browser-liquid-ocean-light',
     );
     browserPending.complete(
-      remoteEvents([
-        const EventView.remoteBrowseFailed(
+      remoteOutcome(
+        error: const RemoteSubmitErrorView.remote(
           error: RemoteErrorView.networkUnavailable,
         ),
-      ]),
+      ),
     );
     await tester.pumpAndSettle();
     await _unmount(tester);

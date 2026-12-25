@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/remote.dart' show ConnectionKindView;
-import '../src/rust/api/session_views.dart';
+import '../src/rust/api/ui.dart' show ClipboardCopyOutcomeView_Copied;
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -99,9 +99,9 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     if (_copying) return;
     setState(() => _copying = true);
     try {
-      final events = await widget.host.run(copyDropboxRedirectUri());
+      final outcome = await copyDropboxRedirectUri();
       if (!mounted) return;
-      final copied = events.any((event) => event is EventView_ClipboardCopied);
+      final copied = outcome is ClipboardCopyOutcomeView_Copied;
       setState(() {
         _feedback = copied ? '已复制回调地址' : '复制回调地址失败，请手动选中复制';
         _feedbackError = !copied;
@@ -139,11 +139,9 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       _feedbackError = false;
     });
     try {
-      final reply = await setCustomDropboxAppKey(
+      await setCustomDropboxAppKey(
         appKey: resetToDefault ? null : trimmed,
       );
-      if (!mounted) return;
-      await widget.host.run(reply);
       if (!mounted) return;
       final next = settingsProjection();
       KStatusToast.show(

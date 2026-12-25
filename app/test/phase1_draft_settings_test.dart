@@ -77,8 +77,8 @@ class _Phase1MockApi implements RustLibApi {
 
   int settingsProjectionCalls = 0;
   int copyRedirectCalls = 0;
-  CommandResultView? copyRedirectReply;
-  Completer<CommandResultView>? setCustomDropboxCompleter;
+  ClipboardCopyOutcomeView? copyRedirectReply;
+  Completer<void>? setCustomDropboxCompleter;
   Object? setCustomDropboxError;
   final setCustomDropboxCalls = <String?>[];
 
@@ -286,30 +286,19 @@ class _Phase1MockApi implements RustLibApi {
   String crateApiVaultDropboxRedirectUri() => 'keeva://auth/dropbox';
 
   @override
-  CommandResultView crateApiVaultCopyDropboxRedirectUri() {
+  Future<ClipboardCopyOutcomeView> crateApiVaultCopyDropboxRedirectUri() async {
     copyRedirectCalls++;
     return copyRedirectReply ??
-        CommandResultView(
-          events: [
-            EventView.clipboardCopied(
-              source: ClipboardSourceView.entry,
-              field: const ClipboardFieldView.custom('Redirect URI'),
-              clearAfterMs: BigInt.zero,
-            ),
-          ],
-        );
+        ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero);
   }
 
   @override
-  Future<CommandResultView> crateApiVaultSetCustomDropboxAppKey({
-    String? appKey,
-  }) async {
+  Future<void> crateApiVaultSetCustomDropboxAppKey({String? appKey}) async {
     setCustomDropboxCalls.add(appKey);
     if (setCustomDropboxCompleter case final completer?) {
       return completer.future;
     }
     if (setCustomDropboxError case final error?) throw error;
-    return emptyReply;
   }
 
   @override
@@ -739,7 +728,7 @@ class _Phase1MockApi implements RustLibApi {
     closeRequests.add((requestId, scope, unsubmitted));
     final reply =
         onRequestClose?.call(requestId, scope, unsubmitted) ??
-        CloseReplyView.allow(result: emptyReply);
+        const CloseReplyView.allow();
     if (reply is CloseReplyView_Allow || reply is CloseReplyView_Cancel) {
       activeCloseRequests.remove(requestId);
     } else {
@@ -756,7 +745,7 @@ class _Phase1MockApi implements RustLibApi {
     closeDecisions.add((requestId, decision));
     final reply =
         onDecideClose?.call(requestId, decision) ??
-        CloseReplyView.allow(result: emptyReply);
+        const CloseReplyView.allow();
     if (reply is CloseReplyView_Allow || reply is CloseReplyView_Cancel) {
       activeCloseRequests.remove(requestId);
     } else {
@@ -868,9 +857,7 @@ void main() {
         expect(find.text('已复制回调地址'), findsOneWidget);
 
         // Copy failure event must show failure feedback, not false success.
-        api.copyRedirectReply = const CommandResultView(
-          events: [EventView.clipboardCopyFailed()],
-        );
+        api.copyRedirectReply = const ClipboardCopyOutcomeView.failed();
         await t.tap(find.byKey(const Key('dropbox-copy-redirect')));
         await t.pumpAndSettle();
         expect(find.text('已复制回调地址'), findsNothing);
@@ -880,7 +867,7 @@ void main() {
         );
 
         // Awaited setCustomDropboxAppKey handles unmount mid-flight without throwing.
-        final completer = Completer<CommandResultView>();
+        final completer = Completer<void>();
         api.setCustomDropboxCompleter = completer;
         await t.enterText(
           find.byKey(const Key('dropbox-app-key-input')),
@@ -894,7 +881,7 @@ void main() {
           isTrue,
         );
         await t.pumpWidget(const SizedBox.shrink());
-        completer.complete(_Phase1MockApi.emptyReply);
+        completer.complete();
         await t.pumpAndSettle();
         expect(closed, isEmpty);
         expect(t.takeException(), isNull);

@@ -70,7 +70,8 @@ class _SettingsPageApi extends Fake implements RustLibApi {
   bool canToggleQuickUnlock = false;
   BiometricMethod? biometric;
   String session = 'session-1';
-  Future<CommandResultView> Function(String id, bool enabled)? onSetQuickUnlock;
+  Future<QuickUnlockOutcomeView> Function(String id, bool enabled)?
+  onSetQuickUnlock;
 
   @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
@@ -152,13 +153,13 @@ class _SettingsPageApi extends Fake implements RustLibApi {
         );
 
   @override
-  Future<CommandResultView> crateApiAccessSetQuickUnlock({
+  Future<QuickUnlockOutcomeView> crateApiAccessSetQuickUnlock({
     required String id,
     required bool enabled,
     BigInt? nowMs,
   }) =>
       onSetQuickUnlock?.call(id, enabled) ??
-      Future.value(const CommandResultView(events: []));
+      Future.value(const QuickUnlockOutcomeView.unchanged());
 
   @override
   WorkspaceStartView crateApiWorkspaceWorkspaceStart({int? navigationDepth}) =>
@@ -354,7 +355,7 @@ class _SettingsPageApi extends Fake implements RustLibApi {
     required String requestId,
     required CloseDecisionView decision,
   }) => decision == CloseDecisionView.discard
-      ? const CloseReplyView.allow(result: CommandResultView(events: []))
+      ? const CloseReplyView.allow()
       : const CloseReplyView.cancel();
 }
 
@@ -1764,35 +1765,26 @@ void main() {
           );
           addTearDown(coordinator.dispose);
 
-          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
-            events: [
-              EventView.quickUnlockEnableFailed(
+          pageApi.onSetQuickUnlock = (_, _) async =>
+              const QuickUnlockOutcomeView.failed(
                 error: QuickUnlockErrorView.cancelled,
-              ),
-            ],
-          );
+              );
           await coordinator.toggleQuickUnlock(true);
           expect(notices, isEmpty);
           expect(coordinator.isUpdatingQuickUnlock, isFalse);
 
-          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
-            events: [
-              EventView.quickUnlockEnableFailed(
+          pageApi.onSetQuickUnlock = (_, _) async =>
+              const QuickUnlockOutcomeView.failed(
                 error: QuickUnlockErrorView.busy,
-              ),
-            ],
-          );
+              );
           await coordinator.toggleQuickUnlock(true);
           expect(notices, ['正在更新快速解锁，请稍候']);
           expect(coordinator.isUpdatingQuickUnlock, isFalse);
 
-          pageApi.onSetQuickUnlock = (_, _) async => const CommandResultView(
-            events: [
-              EventView.quickUnlockEnableFailed(
+          pageApi.onSetQuickUnlock = (_, _) async =>
+              const QuickUnlockOutcomeView.failed(
                 error: QuickUnlockErrorView.invalidated,
-              ),
-            ],
-          );
+              );
           await coordinator.toggleQuickUnlock(true);
           expect(notices, ['正在更新快速解锁，请稍候', '快速解锁已失效，请重新开启']);
           expect(coordinator.isUpdatingQuickUnlock, isFalse);
@@ -1823,7 +1815,7 @@ void main() {
           )..addListener(() => notifications++);
           addTearDown(coordinator.dispose);
 
-          final pending = Completer<CommandResultView>();
+          final pending = Completer<QuickUnlockOutcomeView>();
           pageApi.onSetQuickUnlock = (_, _) => pending.future;
           final future = coordinator.toggleQuickUnlock(true);
           expect(coordinator.isUpdatingQuickUnlock, isTrue);

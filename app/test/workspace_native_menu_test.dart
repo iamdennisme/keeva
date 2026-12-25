@@ -11,7 +11,6 @@ import 'package:flutter/services.dart'
         PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/native_menu.dart';
 import 'package:keeva/pages/workspace_view.dart';
@@ -19,6 +18,7 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart' show GlobalNoticeView;
 import 'package:keeva/src/rust/api/workspace.dart';
@@ -27,7 +27,6 @@ import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
@@ -182,10 +181,9 @@ void main() {
 
   testWidgets('桌面锁定时移除当前设置页', (t) async {
     await setupMenu(t, platform: TargetPlatform.macOS);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await tapWorkspace(t, 'workspace-settings');
     expect(find.byType(AppSettingsPage), findsOneWidget);
-    await host.run(api.crateApiSessionLock());
+    await api.crateApiSessionLock();
     await t.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
     expect(workspaceKey('password'), findsOneWidget);
@@ -193,13 +191,12 @@ void main() {
 
   testWidgets('隐藏的 macOS 窗口收到锁定后立即排帧', (t) async {
     await setupMenu(t);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     addTearDown(() {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     expect(t.binding.framesEnabled, isFalse);
-    await host.run(api.crateApiSessionLock());
+    await api.crateApiSessionLock();
     await t.idle();
     expect(t.binding.hasScheduledFrame, isTrue);
     await t.pump();
@@ -208,11 +205,10 @@ void main() {
 
   testWidgets('移动端锁定时移除当前设置页', (t) async {
     await setupMenu(t, platform: TargetPlatform.android);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     await tapWorkspace(t, 'workspace-settings');
     expect(workspaceKey('settings-return'), findsOneWidget);
     expect(calls.where((c) => c.method == 'openWindow'), isEmpty);
-    await host.run(api.crateApiSessionLock());
+    await api.crateApiSessionLock();
     await t.pumpAndSettle();
     expect(workspaceKey('settings-return'), findsNothing);
     expect(workspaceKey('password'), findsOneWidget);
@@ -357,8 +353,7 @@ void main() {
     await select(t, old);
     expect(api.menuExecutions.last.context.modal, isTrue);
     expect(api.began, isEmpty);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
-    await host.run(api.crateApiSessionLock());
+    await api.crateApiSessionLock();
     await t.idle();
     expect(api.menuContexts.last.modal, isFalse);
     expect(api.menuContexts.last.session, isNull);
@@ -408,7 +403,7 @@ void main() {
       api.recent = [...api.recent, row];
       api.startup = row.id;
       api.uiHub.bump(access: true);
-      return commandResult(events: const [EventView.created()]);
+      return const CreateVaultOutcomeView.created();
     };
     addTearDown(() => api.localCreateReply = null);
     await setupMenu(t, savePanel: savePanel);
@@ -711,10 +706,9 @@ void main() {
 
   testWidgets('非菜单 Switched 锁定在 CreateVaultForm 打开时会重置并关闭表单', (t) async {
     await setupMenu(t);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
     api.recent = const [];
     api.startup = null;
-    await host.run(api.crateApiSessionLock());
+    await api.crateApiSessionLock();
     await t.pumpAndSettle();
     await tapWorkspace(t, 'create');
     expect(workspaceKey('create-name'), findsOneWidget);
