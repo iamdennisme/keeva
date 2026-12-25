@@ -357,9 +357,104 @@ pub(crate) struct HostRuntime {
 
 static GLOBAL_RUNTIME: OnceLock<Arc<HostRuntime>> = OnceLock::new();
 
+#[derive(Default)]
+struct LocalSystemClock(keeva_core::SystemClock);
+
+impl keeva_core::Clock for LocalSystemClock {
+    fn wall_ms(&self) -> u64 {
+        self.0.wall_ms()
+    }
+
+    fn monotonic_ms(&self) -> u64 {
+        self.0.monotonic_ms()
+    }
+
+    fn local_utc_offset_secs(&self, wall_ms: u64) -> i32 {
+        local_utc_offset_secs(wall_ms)
+    }
+}
+
+#[cfg(unix)]
+fn local_utc_offset_secs(wall_ms: u64) -> i32 {
+    let Ok(secs) = libc::time_t::try_from(wall_ms / 1000) else {
+        return 0;
+    };
+    let mut tm = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // SAFETY: `secs` is a valid `time_t` pointer and `tm` is writable storage.
+    let ptr = unsafe { libc::localtime_r(&secs, tm.as_mut_ptr()) };
+    if ptr.is_null() {
+        return 0;
+    }
+    // SAFETY: `localtime_r` returned non-null, so `tm` is initialized.
+    let tm = unsafe { tm.assume_init() };
+    i32::try_from(tm.tm_gmtoff).unwrap_or(0)
+}
+
+#[cfg(windows)]
+fn local_utc_offset_secs(_wall_ms: u64) -> i32 {
+    #[repr(C)]
+    struct SystemTimeWin {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+
+    #[repr(C)]
+    struct TimeZoneInformation {
+        bias: i32,
+        standard_name: [u16; 32],
+        standard_date: SystemTimeWin,
+        standard_bias: i32,
+        daylight_name: [u16; 32],
+        daylight_date: SystemTimeWin,
+        daylight_bias: i32,
+    }
+
+    const TIME_ZONE_ID_UNKNOWN: u32 = 0;
+    const TIME_ZONE_ID_STANDARD: u32 = 1;
+    const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetTimeZoneInformation(lp_time_zone_information: *mut TimeZoneInformation) -> u32;
+    }
+
+    let mut info = std::mem::MaybeUninit::<TimeZoneInformation>::zeroed();
+    // SAFETY: `info` matches Win32 `TIME_ZONE_INFORMATION` layout and is writable.
+    let id = unsafe { GetTimeZoneInformation(info.as_mut_ptr()) };
+    // SAFETY: `info` was zero-initialized before the FFI call.
+    let info = unsafe { info.assume_init() };
+    let active_bias = match id {
+        TIME_ZONE_ID_DAYLIGHT => info.daylight_bias,
+        TIME_ZONE_ID_STANDARD => info.standard_bias,
+        TIME_ZONE_ID_UNKNOWN => 0,
+        _ => return 0,
+    };
+    info.bias
+        .checked_add(active_bias)
+        .and_then(|total_mins| total_mins.checked_neg())
+        .and_then(|offset_mins| offset_mins.checked_mul(60))
+        .unwrap_or(0)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn local_utc_offset_secs(_wall_ms: u64) -> i32 {
+    0
+}
+
 pub(crate) fn shared_core() -> Arc<Core> {
     static CORE: OnceLock<Arc<Core>> = OnceLock::new();
-    Arc::clone(CORE.get_or_init(|| Arc::new(Core::new())))
+    Arc::clone(CORE.get_or_init(|| {
+        Arc::new(Core::with_config_and_clock(
+            keeva_core::CoreConfig::from_env(),
+            Arc::new(LocalSystemClock::default()),
+        ))
+    }))
 }
 
 pub(crate) fn parse_biometric_capability(raw: &str) -> Option<keeva_platform::BiometricMethod> {
@@ -3140,6 +3235,24 @@ mod tests {
         assert_eq!(
             *log.lock().unwrap(),
             vec!["msg:0", "msg:1", "msg:2", "msg:3", "disc"]
+        );
+    }
+
+    #[test]
+    fn local_system_clock_offset_is_within_valid_timezone_range() {
+        use keeva_core::Clock;
+
+        let clock = LocalSystemClock::default();
+        let wall_ms = clock.wall_ms();
+        let offset = clock.local_utc_offset_secs(wall_ms);
+        assert!(
+            (-18 * 3600..=18 * 3600).contains(&offset),
+            "unexpected UTC offset: {offset}"
+        );
+        let extreme = clock.local_utc_offset_secs(u64::MAX);
+        assert!(
+            (-18 * 3600..=18 * 3600).contains(&extreme),
+            "unexpected extreme UTC offset: {extreme}"
         );
     }
 }

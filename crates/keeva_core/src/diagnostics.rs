@@ -14,15 +14,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use keeva_platform::{AppStorage, LogSlotStamp};
 
 pub use model::{
-    DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTIC_EXPORT_SUGGESTED_NAME, DIAGNOSTICS_DIR_NAME,
-    DIAGNOSTICS_FILE_NAME, DiagnosticClearError, DiagnosticExportError, DiagnosticExportOutcome,
-    DiagnosticLevel, DiagnosticMeta, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
-    DiagnosticRecord, DiagnosticStage, DiagnosticStatus, MAX_DIAGNOSTIC_FILE_BYTES,
-    MAX_DIAGNOSTIC_FILES,
+    DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME,
+    DiagnosticClearError, DiagnosticExportError, DiagnosticExportOutcome, DiagnosticLevel,
+    DiagnosticMeta, DiagnosticOp, DiagnosticOutcome, DiagnosticReason, DiagnosticRecord,
+    DiagnosticStage, DiagnosticStatus, MAX_DIAGNOSTIC_FILE_BYTES, MAX_DIAGNOSTIC_FILES,
 };
 pub(crate) use model::{
-    DiagnosticEvent, identity_fingerprint, reason_from_file_error, reason_from_keychain_error,
-    reason_from_open_error, reason_from_read_error,
+    DiagnosticEvent, diagnostic_export_suggested_name, identity_fingerprint,
+    reason_from_file_error, reason_from_keychain_error, reason_from_open_error,
+    reason_from_read_error,
 };
 
 use sanitize::{parse_complete_line, sanitize_record};

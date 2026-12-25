@@ -111,6 +111,9 @@ impl Core {
                 Err(err) => return Err(DiagnosticExportError::File(err)),
             }
             let op_id = self.diagnostics.next_op_id();
+            let wall_ms = self.clock.wall_ms();
+            let suggested_name =
+                diagnostic_export_suggested_name(wall_ms, self.clock.local_utc_offset_secs(wall_ms));
             state.exports.last_diagnostic = None;
             let (tx, effect) = ExportTx::begin(
                 state,
@@ -118,7 +121,7 @@ impl Core {
                 DiagnosticOp::DiagnosticExport,
                 op_id,
                 None,
-                DIAGNOSTIC_EXPORT_SUGGESTED_NAME.to_owned(),
+                suggested_name,
                 vec![DIAGNOSTIC_EXPORT_EXTENSION.to_owned()],
             );
             state.exports.pending_diagnostic = Some(tx);

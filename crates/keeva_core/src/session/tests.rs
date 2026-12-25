@@ -767,6 +767,45 @@ fn diagnostic_export_unclaimed_grant_discards_on_shutdown_and_rejects_duplicate_
 }
 
 #[test]
+fn diagnostic_export_suggested_name_uses_clock_local_time() {
+    struct FixedClock {
+        wall_ms: u64,
+        offset_secs: i32,
+    }
+    impl crate::Clock for FixedClock {
+        fn wall_ms(&self) -> u64 {
+            self.wall_ms
+        }
+        fn monotonic_ms(&self) -> u64 {
+            0
+        }
+        fn local_utc_offset_secs(&self, _wall_ms: u64) -> i32 {
+            self.offset_secs
+        }
+    }
+
+    let core = Core::with_config_and_clock(
+        CoreConfig::default(),
+        Arc::new(FixedClock {
+            wall_ms: 1_767_198_645_000,
+            offset_secs: 8 * 3600,
+        }),
+    );
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+    assert!(core.set_diagnostic_logging_enabled(true));
+
+    let started = core.export_diagnostic_logs().unwrap();
+    let suggested_name = started.effects.iter().find_map(|effect| match effect {
+        Effect::PickSaveFile { suggested_name, .. } => Some(suggested_name.as_str()),
+        _ => None,
+    });
+    assert_eq!(
+        suggested_name,
+        Some("keeva-diagnostics-20260101-003045.jsonl")
+    );
+}
+
+#[test]
 fn unowned_clipboard_write_clears_and_website_open_cleans_up_owner() {
     let core = Core::new();
     let unowned = core.report(

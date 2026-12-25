@@ -13,6 +13,53 @@ pub const MAX_DIAGNOSTIC_FILE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_DIAGNOSTIC_FILES: usize = 3;
 pub const DIAGNOSTIC_EXPORT_SUGGESTED_NAME: &str = "keeva-diagnostics.jsonl";
 pub const DIAGNOSTIC_EXPORT_EXTENSION: &str = "jsonl";
+const MAX_UTC_OFFSET_SECS: i64 = 18 * 3600;
+
+/// Formats a local-time default filename `keeva-diagnostics-YYYYMMDD-HHMMSS.jsonl`
+/// using pure-integer Gregorian conversion (Howard Hinnant's civil-from-days algorithm).
+/// Falls back to [`DIAGNOSTIC_EXPORT_SUGGESTED_NAME`] when the timestamp or offset is out of range.
+pub fn diagnostic_export_suggested_name(wall_ms: u64, utc_offset_secs: i32) -> String {
+    let Some((year, month, day, hour, minute, second)) =
+        local_datetime_components(wall_ms, utc_offset_secs)
+    else {
+        return DIAGNOSTIC_EXPORT_SUGGESTED_NAME.to_owned();
+    };
+    format!("keeva-diagnostics-{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}.jsonl")
+}
+
+fn local_datetime_components(wall_ms: u64, utc_offset_secs: i32) -> Option<(i64, u32, u32, u32, u32, u32)> {
+    let offset = i64::from(utc_offset_secs);
+    if !(-MAX_UTC_OFFSET_SECS..=MAX_UTC_OFFSET_SECS).contains(&offset) {
+        return None;
+    }
+    let utc_secs = i64::try_from(wall_ms / 1000).ok()?;
+    let local_secs = utc_secs.checked_add(offset)?;
+    let days = local_secs.div_euclid(86_400);
+    let secs_of_day = local_secs.rem_euclid(86_400) as u32;
+    let (year, month, day) = civil_from_days(days)?;
+    if !(0..=9999).contains(&year) {
+        return None;
+    }
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
+    Some((year, month, day, hour, minute, second))
+}
+
+fn civil_from_days(days: i64) -> Option<(i64, u32, u32)> {
+    let z = days.checked_add(719_468)?;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = (yoe as i64)
+        .checked_add(era.checked_mul(400)?)?
+        .checked_add(i64::from(m <= 2))?;
+    Some((y, m as u32, d as u32))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiagnosticLevel {
@@ -381,5 +428,69 @@ pub(crate) const fn reason_from_open_error(error: OpenError) -> DiagnosticReason
         OpenError::Unsupported => DiagnosticReason::Unsupported,
         OpenError::TooLarge => DiagnosticReason::TooLarge,
         OpenError::OutcomeUncertain => DiagnosticReason::OutcomeUncertain,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_export_suggested_name_formats_local_timestamps_and_fallbacks() {
+        assert_eq!(
+            diagnostic_export_suggested_name(0, 0),
+            "keeva-diagnostics-19700101-000000.jsonl"
+        );
+        // 2026-04-05 16:00:00Z at +08:00 crosses into 2026-04-06 00:00:00.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_775_404_800_000, 8 * 3600),
+            "keeva-diagnostics-20260406-000000.jsonl"
+        );
+        // 2025-12-31 16:30:45Z at +08:00 crosses into 2026-01-01 00:30:45.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_767_198_645_999, 8 * 3600),
+            "keeva-diagnostics-20260101-003045.jsonl"
+        );
+        // 2026-04-06 04:59:59Z at -05:00 crosses back into 2026-04-05 23:59:59.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_775_451_599_000, -5 * 3600),
+            "keeva-diagnostics-20260405-235959.jsonl"
+        );
+        // Leap day 2024-02-29 12:34:56Z.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_210_096_000, 0),
+            "keeva-diagnostics-20240229-123456.jsonl"
+        );
+        // Crossing into leap day from 2024-02-28 23:30:00Z at +01:00.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_163_000_000, 3600),
+            "keeva-diagnostics-20240229-003000.jsonl"
+        );
+        // Out-of-range year and timestamp fall back to the default filename.
+        assert_eq!(
+            diagnostic_export_suggested_name(u64::MAX, 0),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
+        assert_eq!(
+            diagnostic_export_suggested_name(253_402_300_800_000, 0),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
+        // Out-of-range UTC offsets fall back to the default filename.
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_210_096_000, 18 * 3600 + 1),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_210_096_000, -18 * 3600 - 1),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_210_096_000, i32::MAX),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
+        assert_eq!(
+            diagnostic_export_suggested_name(1_709_210_096_000, i32::MIN),
+            DIAGNOSTIC_EXPORT_SUGGESTED_NAME
+        );
     }
 }

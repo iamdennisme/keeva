@@ -64,10 +64,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::connections::{ConnectionKind, ConnectionRecord, ConnectionsStore};
 use crate::diagnostics::{
-    DIAGNOSTIC_EXPORT_EXTENSION, DIAGNOSTIC_EXPORT_SUGGESTED_NAME, DiagnosticClearError,
-    DiagnosticEvent, DiagnosticExportError, DiagnosticExportOutcome, DiagnosticLevel,
-    DiagnosticLogger, DiagnosticOp, DiagnosticOutcome, DiagnosticReason, DiagnosticStage,
-    DiagnosticStatus, reason_from_file_error, reason_from_keychain_error,
+    DIAGNOSTIC_EXPORT_EXTENSION, DiagnosticClearError, DiagnosticEvent, DiagnosticExportError,
+    DiagnosticExportOutcome, DiagnosticLevel, DiagnosticLogger, DiagnosticOp, DiagnosticOutcome,
+    DiagnosticReason, DiagnosticStage, DiagnosticStatus, diagnostic_export_suggested_name,
+    reason_from_file_error, reason_from_keychain_error,
 };
 use crate::http::HttpRequest;
 use crate::kdbx::{self, ReadError};

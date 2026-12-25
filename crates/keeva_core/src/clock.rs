@@ -6,6 +6,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub trait Clock: Send + Sync {
     fn wall_ms(&self) -> u64;
     fn monotonic_ms(&self) -> u64;
+    fn local_utc_offset_secs(&self, _wall_ms: u64) -> i32 {
+        0
+    }
 }
 
 /// Process-local monotonic origin; no OS or UI framework dependency.
