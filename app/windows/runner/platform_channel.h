@@ -30,18 +30,23 @@ class PlatformWindowHost {
  public:
   virtual ~PlatformWindowHost() = default;
   virtual HWND GetWindowHandle() const = 0;
-  virtual void ActivateWindow() = 0;
-  virtual void StartWindowDrag() = 0;
-  virtual void PerformTitlebarDoubleClick() = 0;
-  virtual bool PerformWindowControl(std::string_view action) = 0;
-  virtual WindowChromeInsets GetWindowChromeInsets() const = 0;
+  virtual void ActivateWindow(std::string_view window_id) = 0;
+  virtual void StartWindowDrag(std::string_view window_id) = 0;
+  virtual void PerformTitlebarDoubleClick(std::string_view window_id) = 0;
+  virtual bool PerformWindowControl(std::string_view window_id, std::string_view action) = 0;
+  virtual WindowChromeInsets GetWindowChromeInsets(std::string_view window_id) const = 0;
   virtual void ApplyWindowPresentation(
+      std::string_view window_id,
       const std::optional<std::wstring>& title,
       std::optional<double> min_width,
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) = 0;
-  virtual void RequestClose() = 0;
+  virtual void RequestClose(std::string_view window_id) = 0;
   virtual void NotifyUiAttached(const std::string& window_id, bool attached) = 0;
+  virtual std::optional<int64_t> MainViewId() const = 0;
+  virtual std::optional<int64_t> OpenSettingsView(
+      const std::optional<std::string>& argument) = 0;
+  virtual bool CloseSettingsView() = 0;
 };
 
 struct ChannelCallbackState {
@@ -64,9 +69,11 @@ class PlatformChannel {
   const std::string& window_id() const { return window_id_; }
 
   void DrainPostedCallbacks();
+  bool PostCallback(std::function<void()> task);
   void Shutdown();
 
-  void EmitWindowInsetsIfChanged();
+  void EmitWindowInsetsIfChanged(const std::string& window_id = "main");
+  bool EmitSettingsViewEvent(flutter::EncodableMap payload);
   bool EmitFileDrop(const std::string& handle);
 
   void InvokeRequestClose(
@@ -84,7 +91,7 @@ class PlatformChannel {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
   bool EmitEventMap(flutter::EncodableMap payload);
-  bool MatchesThisWindow(const flutter::EncodableMap* args) const;
+  std::optional<std::string> ResolveTargetWindowId(const flutter::EncodableMap* args) const;
 
   std::string window_id_;
   PlatformWindowHost* host_ = nullptr;

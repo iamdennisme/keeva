@@ -4,11 +4,14 @@
 #include <flutter/dart_project.h>
 #include <flutter_windows.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "platform_channel.h"
+#include "settings_view_window.h"
 #include "view_controller_ptr.h"
 #include "win32_window.h"
 
@@ -29,18 +32,24 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
   void CompleteApprovedClose() { AllowCloseAndDestroy(); }
 
   HWND GetWindowHandle() const override;
-  void ActivateWindow() override;
-  void StartWindowDrag() override;
-  void PerformTitlebarDoubleClick() override;
-  bool PerformWindowControl(std::string_view action) override;
-  WindowChromeInsets GetWindowChromeInsets() const override;
+  HWND ActiveDialogOwnerHandle() const;
+  void ActivateWindow(std::string_view window_id) override;
+  void StartWindowDrag(std::string_view window_id) override;
+  void PerformTitlebarDoubleClick(std::string_view window_id) override;
+  bool PerformWindowControl(std::string_view window_id, std::string_view action) override;
+  WindowChromeInsets GetWindowChromeInsets(std::string_view window_id) const override;
   void ApplyWindowPresentation(
+      std::string_view window_id,
       const std::optional<std::wstring>& title,
       std::optional<double> min_width,
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) override;
-  void RequestClose() override;
+  void RequestClose(std::string_view window_id) override;
   void NotifyUiAttached(const std::string& window_id, bool attached) override;
+  std::optional<int64_t> MainViewId() const override;
+  std::optional<int64_t> OpenSettingsView(
+      const std::optional<std::string>& argument) override;
+  bool CloseSettingsView() override;
 
  protected:
   bool OnCreate() override;
@@ -54,6 +63,7 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
 
  private:
   void HandleFileDrop(HDROP drop);
+  Win32Window* TargetWindow(std::string_view window_id) const;
 
   flutter::DartProject project_;
   std::wstring data_dir_;
@@ -64,6 +74,8 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
   };
   FlutterDesktopEngineRef engine_ = nullptr;
   keeva::win::ViewControllerPtr controller_;
+  std::optional<int64_t> main_view_id_;
+  std::unique_ptr<SettingsViewWindow> settings_window_;
   std::shared_ptr<FrameShowState> frame_show_state_ =
       std::make_shared<FrameShowState>(FrameShowState{this});
   std::unique_ptr<std::shared_ptr<FrameShowState>> frame_callback_context_;
