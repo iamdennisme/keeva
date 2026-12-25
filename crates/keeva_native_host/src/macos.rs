@@ -229,6 +229,17 @@ pub fn has_allowed_entitlements(
         .all(|(key, val)| *val && allowed.contains(&key.as_str()))
 }
 
+pub fn self_entitlements_allow_debug_peer(entitlements: Option<&[(String, bool)]>) -> bool {
+    entitlements.is_some_and(|entries| {
+        entries.iter().any(|(key, val)| {
+            *val && matches!(
+                key.as_str(),
+                "com.apple.security.get-task-allow" | "com.apple.security.cs.allow-jit"
+            )
+        })
+    })
+}
+
 fn cf_string(text: &str) -> Option<CfRef> {
     let ptr = unsafe {
         CFStringCreateWithBytes(
@@ -305,8 +316,14 @@ fn cf_entitlements_dict(ptr: *const c_void) -> Option<Vec<(String, bool)>> {
     Some(out)
 }
 
-fn self_leaf_certificate_sha1() -> Option<String> {
-    static CACHE: OnceLock<Option<String>> = OnceLock::new();
+#[derive(Clone)]
+struct SelfSigningInfo {
+    leaf_sha1: String,
+    allows_debug_peer: bool,
+}
+
+fn self_signing_info() -> Option<SelfSigningInfo> {
+    static CACHE: OnceLock<Option<SelfSigningInfo>> = OnceLock::new();
     CACHE
         .get_or_init(|| {
             let mut self_code: *const c_void = ptr::null();
@@ -359,7 +376,17 @@ fn self_leaf_certificate_sha1() -> Option<String> {
                 use std::fmt::Write;
                 let _ = write!(&mut hex, "{b:02x}");
             }
-            Some(hex)
+            let ent_dict_ptr =
+                unsafe { CFDictionaryGetValue(info.as_ptr(), kSecCodeInfoEntitlementsDict) };
+            let ent_dict = CfRef::from_get(ent_dict_ptr);
+            let ent_vec = ent_dict
+                .as_ref()
+                .and_then(|d| cf_entitlements_dict(d.as_ptr()));
+            let allows_debug_peer = self_entitlements_allow_debug_peer(ent_vec.as_deref());
+            Some(SelfSigningInfo {
+                leaf_sha1: hex,
+                allows_debug_peer,
+            })
         })
         .clone()
 }
@@ -385,9 +412,9 @@ pub fn resolve_sibling_app_bundle(helper_executable: &Path) -> Option<PathBuf> {
 }
 
 pub fn verify_sibling_app_bundle(app_path: &Path) -> Result<(), FileError> {
-    let leaf_sha1 = self_leaf_certificate_sha1().ok_or(FileError::PermissionDenied)?;
-    let rule =
-        peer_requirement_string(PeerKind::App, &leaf_sha1).ok_or(FileError::PermissionDenied)?;
+    let self_info = self_signing_info().ok_or(FileError::PermissionDenied)?;
+    let rule = peer_requirement_string(PeerKind::App, &self_info.leaf_sha1)
+        .ok_or(FileError::PermissionDenied)?;
     let rule_cf = cf_string(&rule).ok_or(FileError::PermissionDenied)?;
     let path_bytes = app_path.to_string_lossy();
     let url = CfRef::from_create(unsafe {
@@ -433,7 +460,7 @@ pub fn verify_sibling_app_bundle(app_path: &Path) -> Result<(), FileError> {
     let ent_vec = ent_dict
         .as_ref()
         .and_then(|d| cf_entitlements_dict(d.as_ptr()));
-    let allow_debug = cfg!(debug_assertions);
+    let allow_debug = self_info.allows_debug_peer;
     if !has_allowed_entitlements(
         PeerKind::App,
         !raw_entitlements.is_null(),
@@ -467,8 +494,9 @@ pub fn verify_peer(fd: c_int, peer: PeerKind) -> Result<(), FileError> {
     {
         return Err(FileError::PermissionDenied);
     }
-    let leaf_sha1 = self_leaf_certificate_sha1().ok_or(FileError::PermissionDenied)?;
-    let rule = peer_requirement_string(peer, &leaf_sha1).ok_or(FileError::PermissionDenied)?;
+    let self_info = self_signing_info().ok_or(FileError::PermissionDenied)?;
+    let rule =
+        peer_requirement_string(peer, &self_info.leaf_sha1).ok_or(FileError::PermissionDenied)?;
     let rule_cf = cf_string(&rule).ok_or(FileError::PermissionDenied)?;
     let token_bytes = unsafe {
         std::slice::from_raw_parts(token.as_ptr().cast::<u8>(), mem::size_of_val(&token))
@@ -524,7 +552,7 @@ pub fn verify_peer(fd: c_int, peer: PeerKind) -> Result<(), FileError> {
             .ok_or(FileError::PermissionDenied)?;
     let status = cf_number_u32(unsafe { CFDictionaryGetValue(info.as_ptr(), kSecCodeInfoStatus) })
         .ok_or(FileError::PermissionDenied)?;
-    let allow_debug = cfg!(debug_assertions);
+    let allow_debug = self_info.allows_debug_peer;
     if !has_active_hardened_runtime(static_flags, status, allow_debug) {
         return Err(FileError::PermissionDenied);
     }
@@ -751,12 +779,22 @@ pub(crate) fn run_helper(callbacks: *const MacOsHostCallbacks) -> c_int {
     };
     drop(stdin);
 
+    let last_connect_denied = std::cell::Cell::new(false);
     let outcome = run_bridge(
         first,
         Duration::from_millis(LAUNCH_POLL_INTERVAL_MS),
         Duration::from_millis(LAUNCH_WAIT_RUNNING_MS),
         Duration::from_millis(LAUNCH_WAIT_COLD_MS),
-        || connect_verified_app(DEFAULT_ENDPOINT).ok(),
+        || match connect_verified_app(DEFAULT_ENDPOINT) {
+            Ok(fd) => {
+                last_connect_denied.set(false);
+                Some(fd)
+            }
+            Err(err) => {
+                last_connect_denied.set(matches!(err, FileError::PermissionDenied));
+                None
+            }
+        },
         || {
             let Some(cb) = cb else { return false };
             let Some(f) = cb.is_app_running else {
@@ -784,6 +822,12 @@ pub(crate) fn run_helper(callbacks: *const MacOsHostCallbacks) -> c_int {
             unsafe { f(cb.user_data, app_c.as_ptr()) }
         },
         |reason: HostStatusReason| {
+            if reason != HostStatusReason::Ready && last_connect_denied.get() {
+                let _ = std::io::Write::write_all(
+                    &mut std::io::stderr(),
+                    b"keeva-native-host: IPC peer verification or socket permission denied\n",
+                );
+            }
             let mut stdout = std::io::stdout().lock();
             write_frame(&mut stdout, &encode_host_status_frame(reason))
         },
@@ -1017,6 +1061,46 @@ mod tests {
             matches!(status, Some(code) if code != 0),
             "expected non-zero kSecCodeInfoStatus, got {status:?}"
         );
+    }
+
+    #[test]
+    fn self_entitlements_allow_debug_peer_is_fail_closed() {
+        let release_app = vec![(
+            "com.apple.security.cs.disable-library-validation".to_owned(),
+            true,
+        )];
+        let false_task_allow = vec![("com.apple.security.get-task-allow".to_owned(), false)];
+        let false_jit = vec![("com.apple.security.cs.allow-jit".to_owned(), false)];
+        let unrelated = vec![(
+            "com.apple.security.cs.allow-dyld-environment-variables".to_owned(),
+            true,
+        )];
+        let debug_helper = vec![("com.apple.security.get-task-allow".to_owned(), true)];
+        let profile_app = vec![
+            ("com.apple.security.cs.allow-jit".to_owned(), true),
+            (
+                "com.apple.security.cs.disable-library-validation".to_owned(),
+                true,
+            ),
+        ];
+        let debug_app = vec![
+            ("com.apple.security.get-task-allow".to_owned(), true),
+            ("com.apple.security.cs.allow-jit".to_owned(), true),
+            (
+                "com.apple.security.cs.disable-library-validation".to_owned(),
+                true,
+            ),
+        ];
+
+        assert!(!self_entitlements_allow_debug_peer(None));
+        assert!(!self_entitlements_allow_debug_peer(Some(&[])));
+        assert!(!self_entitlements_allow_debug_peer(Some(&release_app)));
+        assert!(!self_entitlements_allow_debug_peer(Some(&false_task_allow)));
+        assert!(!self_entitlements_allow_debug_peer(Some(&false_jit)));
+        assert!(!self_entitlements_allow_debug_peer(Some(&unrelated)));
+        assert!(self_entitlements_allow_debug_peer(Some(&debug_helper)));
+        assert!(self_entitlements_allow_debug_peer(Some(&profile_app)));
+        assert!(self_entitlements_allow_debug_peer(Some(&debug_app)));
     }
 
     #[test]
