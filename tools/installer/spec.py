@@ -18,15 +18,18 @@ class MacOSSpec:
     arch: str
     install_app_path: str
     helper_rel_path: str
-    system_manifest_path: str
     user_manifest_rel_path: str
-    component_id: str
-    product_id: str
+    dmg_window_width: int
+    dmg_window_height: int
+    dmg_icon_size: int
+    dmg_app_x: int
+    dmg_app_y: int
+    dmg_apps_x: int
+    dmg_apps_y: int
 
 
 @dataclass(frozen=True)
 class WindowsSpec:
-    inno_min_version: str
     arches: tuple[str, ...]
     app_exe: str
     helper_exe: str
@@ -36,7 +39,9 @@ class WindowsSpec:
     chrome_manifest_filename: str
     app_id: str
     desktop_shortcut_default: bool
-    launch_after_install_default: bool
+    window_width: int
+    window_height: int
+    crt_dlls: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,9 @@ def _platform_spec(record_type, data):
             if not isinstance(value, list) or not value or any(type(item) is not str or not item for item in value):
                 raise ValueError(f'Invalid {record_type.__name__}.{field.name}')
             values[field.name] = tuple(value)
+        elif field.type is int:
+            if type(value) is not int or value <= 0:
+                raise ValueError(f'Invalid {record_type.__name__}.{field.name}')
         elif type(value) is not field.type or (field.type is str and not value):
             raise ValueError(f'Invalid {record_type.__name__}.{field.name}')
     return record_type(**values)

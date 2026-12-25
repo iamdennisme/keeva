@@ -1,5 +1,6 @@
 //! Shared Native Messaging Helper library and IPC primitives across desktop platforms.
 
+pub mod browser_host;
 pub mod framing;
 pub mod protocol;
 

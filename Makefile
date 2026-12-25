@@ -235,14 +235,14 @@ test-ui: sync-macos-signing
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	cd $(DESKTOP) && $(FLUTTER) test integration_test/macos_host_test.dart integration_test/real_rust_flow_test.dart -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
 
-# 打包现有签名应用。INSTALLER_IDENTITY 指定 Developer ID Installer 证书。
-# NOTARY_PROFILE 指定 notarytool 钥匙串配置。两者均留空时仅供本地验包。
+# 打包已签名的 Keeva.app 为极简拖拽式 DMG。DMG_SIGN_IDENTITY（或 KEEVA_MACOS_SIGN_IDENTITY）用于签名 DMG。
+# NOTARY_PROFILE 指定 notarytool 钥匙串配置。留空时仅供本地验包。
 APP_BUNDLE ?= $(CURDIR)/app/build/macos/Build/Products/Release/Keeva.app
 DMG_OUTPUT ?= $(CURDIR)/target/package/Keeva.dmg
 DEV_APP_BUNDLE ?= $(CURDIR)/app/build/macos/Build/Products/Debug/Keeva.app
-export INSTALLER_IDENTITY NOTARY_PROFILE
+export DMG_SIGN_IDENTITY NOTARY_PROFILE
 
-.PHONY: package-macos test-package-macos package-windows test-package-windows package-linux test-package-linux package-chrome register-chrome-dev unregister-chrome-dev register-chrome-dev-windows unregister-chrome-dev-windows register-chrome-dev-linux unregister-chrome-dev-linux uninstall-macos
+.PHONY: package-macos test-package-macos package-windows test-package-windows package-linux test-package-linux package-chrome register-chrome-dev unregister-chrome-dev register-chrome-dev-windows unregister-chrome-dev-windows register-chrome-dev-linux unregister-chrome-dev-linux
 WINDOWS_ARCH ?= x64
 WINDOWS_RUST_TARGET ?= $(if $(filter arm64,$(WINDOWS_ARCH)),aarch64-pc-windows-msvc,x86_64-pc-windows-msvc)
 WINDOWS_FLUTTER_TARGET := $(if $(filter arm64,$(WINDOWS_ARCH)),--target-platform windows-arm64,)
@@ -347,6 +347,3 @@ register-chrome-dev-linux:
 
 unregister-chrome-dev-linux:
 	$(PYTHON) -B tools/linux/chrome_host.py unregister
-
-uninstall-macos:
-	./tools/macos/uninstall.sh

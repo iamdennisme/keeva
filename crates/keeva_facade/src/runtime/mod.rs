@@ -37,6 +37,27 @@ fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn sync_macos_browser_host(register: bool) {
+    use keeva_native_host::browser_host::{
+        BrowserHostRegistry, DEFAULT_HOST_ID, HostRegistrationTarget, resolve_current_macos_helper,
+    };
+
+    let Some(helper) = resolve_current_macos_helper() else {
+        return;
+    };
+    let registry = BrowserHostRegistry::default_desktop();
+    if register {
+        let target = HostRegistrationTarget::default_for_helper(helper);
+        let _ = registry.register_all(&target);
+    } else {
+        let _ = registry.unregister_all(DEFAULT_HOST_ID);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sync_macos_browser_host(_register: bool) {}
+
 pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
     match event {
         Event::ConnectionsChanged
@@ -1073,6 +1094,9 @@ impl HostRuntime {
             Effect::WakeAt { at_ms } => (None, Some(at_ms)),
             Effect::LocalIpcListen { token, endpoint } => {
                 let res = self.ipc.listen(&endpoint);
+                if res.is_ok() {
+                    sync_macos_browser_host(true);
+                }
                 (
                     Some(Outcome::LocalIpcListening { token, result: res }),
                     None,
@@ -1080,6 +1104,9 @@ impl HostRuntime {
             }
             Effect::LocalIpcStop { token, endpoint } => {
                 let res = self.ipc.stop(&endpoint);
+                if !is_cleanup_drain && !self.core.autofill_view().enabled {
+                    sync_macos_browser_host(false);
+                }
                 (Some(Outcome::LocalIpcStopped { token, result: res }), None)
             }
             Effect::LocalIpcSend {

@@ -12,7 +12,6 @@ SPEC = load_spec()
 HOST = SPEC.host_id
 HELPER = Path(SPEC.macos.helper_rel_path)
 USER_MANIFEST = Path(SPEC.macos.user_manifest_rel_path)
-SYSTEM_MANIFEST = Path(SPEC.macos.system_manifest_path).relative_to('/')
 INSTALLED_APP = Path(SPEC.macos.install_app_path)
 
 

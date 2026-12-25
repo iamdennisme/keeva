@@ -79,8 +79,8 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 
 | Platform | Target baseline | Host and OS scope |
 | --- | --- | --- |
-| macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Data Protection Keychain, single-frame screen QR scan, tray, single-engine Settings, Rust Native Messaging Helper, Distribution PKG |
-| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Inno Setup 6.6+ |
+| macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Data Protection Keychain, single-frame screen QR scan, tray, single-engine Settings, Rust Native Messaging Helper, drag-to-Applications DMG |
+| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Rust + WebView2 single-file `setup.exe` |
 | Linux | `x64` or `arm64` desktop | GTK3 C++ runner, C-ABI bridge, `libsecret-1` keyring, XDG Desktop Portal screen QR scan, tray, single-engine Settings, Unix Domain Socket IPC, Rust Native Messaging Helper, `.deb` and `.tar.gz` |
 | Android | 12 / API 31+ (`arm64-v8a`, 16 KB pages) | Kotlin host, JNI bridge, SAF IO, Keystore biometrics, camera and gallery QR scan, `AutofillService`, `CredentialProviderService` (Android 14 / API 34+) |
 | Chrome | Desktop Chrome | Rust and WASM Noise pairing, two-phase read-only fill, same-origin relay, webpage QR scan, WebAuthn passkey chooser |
@@ -105,7 +105,7 @@ make test     # Rust workspace + fake-platform flows, Flutter widget and unit te
 - Flutter pinned in [`.flutter-version`](../.flutter-version) via [fenv](https://github.com/gavinliu/fenv). Override with `FLUTTER=flutter DART=dart` if needed.
 - Python 3 (plus `Pillow` for packaging, showcase generation, website asset sync, and installer tests).
 - macOS requires Xcode.
-- Windows requires Visual Studio, CMake, and Inno Setup 6.6+.
+- Windows requires Visual Studio, CMake, and the `Microsoft.Web.WebView2` SDK (for packaging `setup.exe`).
 - Linux requires `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `libayatana-appindicator3-dev`, `libgdk-pixbuf-2.0-dev`, `libpng-dev`, and `liblzma-dev`.
 - Android requires the Android SDK, NDK `28.2.13676358`, and the `aarch64-linux-android` Rust target.
 - Chrome extension builds require Node.js and the `wasm32-unknown-unknown` Rust target.

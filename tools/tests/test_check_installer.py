@@ -2,20 +2,19 @@
 import json
 import os
 import re
-import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image, ImageStat
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / 'tools') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tools'))
 
-from installer.assets import generate_macos_assets, generate_windows_assets
+from installer.assets import generate_macos_dmg_background, generate_windows_installer_ui
 from installer.checksums import sha256_file, verify_sha256sums, write_sha256sums
 from installer.chrome_manifest import (
     build_manifest, validate_helper_path, verify_manifest, write_manifest_atomic,
@@ -35,9 +34,11 @@ class InstallerSpecTest(unittest.TestCase):
         self.assertEqual(spec.app_name, 'Keeva')
         self.assertIn(f'version: {spec.version_short}+{spec.build_number}\n',
                       (ROOT / 'app/pubspec.yaml').read_text(encoding='utf-8'))
+        self.assertEqual(spec.macos.install_app_path, '/Applications/Keeva.app')
+        self.assertEqual((spec.macos.dmg_window_width, spec.macos.dmg_window_height), (600, 380))
         self.assertEqual(spec.windows.arches, ('x64', 'arm64'))
         self.assertFalse(spec.windows.desktop_shortcut_default)
-        self.assertFalse(spec.windows.launch_after_install_default)
+        self.assertEqual((spec.windows.window_width, spec.windows.window_height), (380, 276))
         with self.assertRaises(TypeError):
             spec.copy['install_title'] = 'changed'
 
@@ -152,81 +153,59 @@ class InstallerAssetsTest(unittest.TestCase):
         spec = load_spec()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            mac = generate_macos_assets(root / 'macos', spec)
-            win = generate_windows_assets(root / 'windows', spec)
-            mac_sizes = {
-                'background.png': (620, 418), 'background@2x.png': (1240, 836),
-                'background-dark.png': (620, 418), 'background-dark@2x.png': (1240, 836),
-            }
-            self.assertEqual(set(mac), set(mac_sizes) | {'welcome.html', 'conclusion.html'})
-            self.assertEqual(len(win), 8)
-            for name, size in mac_sizes.items():
-                self.assertEqual(mac[name].parent, root / 'macos')
-                with Image.open(mac[name]) as image:
-                    self.assertEqual(image.size, size)
-                    self.assertEqual(image.format, 'PNG')
-                    self.assertEqual(image.mode, 'RGBA')
-                    scale = size[0] // 620
-                    self.assertEqual(image.crop((0, 0, 172 * scale, size[1])).getchannel('A').getextrema(), (255, 255))
-                    self.assertEqual(image.crop((172 * scale, 0, size[0], size[1])).getchannel('A').getextrema(), (0, 0))
-            for theme in ('light', 'dark'):
-                for scale in (100, 200):
-                    for prefix, size in (('wizard', (164, 314)), ('wizard-small', (55, 55))):
-                        name = f'{prefix}-{theme}-{scale}.bmp'
-                        self.assertEqual(win[name].parent, root / 'windows')
-                        with Image.open(win[name]) as image:
-                            self.assertEqual(image.size, tuple(n * scale // 100 for n in size))
-                            self.assertEqual(image.mode, 'RGB')
-                            self.assertEqual(image.format, 'BMP')
-                        self.assertEqual(struct.unpack_from('<H', win[name].read_bytes(), 28)[0], 24)
-            for light, dark in ((mac['background.png'], mac['background-dark.png']),
-                                (win['wizard-light-100.bmp'], win['wizard-dark-100.bmp'])):
-                with Image.open(light) as light_image, Image.open(dark) as dark_image:
-                    if light.suffix == '.png':
-                        light_image = light_image.crop((0, 0, 172, 418))
-                        dark_image = dark_image.crop((0, 0, 172, 418))
-                    self.assertGreater(ImageStat.Stat(light_image.convert('L')).mean[0],
-                                       ImageStat.Stat(dark_image.convert('L')).mean[0])
-            tokens = json.loads((ROOT / 'design/tokens.json').read_text(encoding='utf-8'))
-            for name, keys in (
-                ('welcome.html', ('install_title', 'macos_target_label')),
-                ('conclusion.html', ('macos_done_title', 'macos_target_label')),
+            mac = generate_macos_dmg_background(root / 'macos', spec)
+            self.assertEqual(set(mac), {'dmg-background.png', 'dmg-background@2x.png'})
+            for name, expected_size in (
+                ('dmg-background.png', (600, 352)),
+                ('dmg-background@2x.png', (1200, 704)),
             ):
-                html = mac[name].read_text(encoding='utf-8')
-                self.assertNotIn(f'v{spec.version_short}', html)
-                self.assertNotIn('Apple 芯片', html)
-                self.assertIn(spec.macos.install_app_path, html)
-                for key in keys:
-                    self.assertIn(spec.copy[key], html)
-                self.assertIn('@media (prefers-color-scheme: dark)', html)
-                for theme in ('light', 'dark'):
-                    for role in ('container', 'primary', 'outline', 'on-surface', 'on-surface-variant', 'teal-c', 'on-teal-c'):
-                        self.assertIn(f'--{role}:{tokens["colors"][theme][role]}', html)
-                assert_no_forbidden_ui_terms(html, spec)
-                self.assertNotRegex(html.lower(), r'https?://|(?:src|href|style)\s*=|<script|@import')
-                style = re.search(r'<style>(.*?)</style>', html, re.S)[1]
-                for selector, body in re.findall(r'([^{}@]+)\{([^{}]+)\}', style):
-                    selector = selector.strip()
-                    if re.search(r'(?<![\w-])color\s*:', body):
-                        self.assertIn(selector, {'p.card-title', 'p.card-path', 'td.status-cell'}, selector)
-                    if selector in {'body', 'td.inner', 'td.status-row'}:
-                        self.assertNotRegex(body, r'background(?:-color)?\s*:', selector)
+                with Image.open(mac[name]) as image:
+                    self.assertEqual(image.size, expected_size)
+                    self.assertEqual(image.format, 'PNG')
+                    self.assertEqual(image.mode, 'RGB')
+
+            win = generate_windows_installer_ui(root / 'windows', spec)
+            self.assertEqual(set(win), {'installer.html'})
+            html = win['installer.html'].read_text(encoding='utf-8')
+            body_html = html.split('<script>', 1)[0]
+            assert_no_forbidden_ui_terms(body_html, spec)
+            self.assertIn('@media (prefers-color-scheme: dark)', html)
+            self.assertIn('data-width="380" data-height="276"', html)
+            self.assertIn(f'v{spec.version_short}', html)
+            self.assertIn(spec.copy['install_button'], html)
+            self.assertIn(spec.copy['open_app_button'], html)
+            self.assertIn(spec.copy['uninstall_keep_vaults'], html)
+            self.assertNotRegex(
+                html.lower().replace('http://www.w3.org/2000/svg', ''),
+                r'https?://',
+            )
+            tokens = json.loads((ROOT / 'design/tokens.json').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                for role in ('surface', 'container', 'outline', 'on-surface', 'on-surface-variant', 'teal-c', 'on-teal-c'):
+                    self.assertIn(tokens['colors'][theme][role], html)
+            # Ensure SVG defs clipPath is present and every HTML/SVG id is unique.
+            self.assertIn('km0-keeva-mark-clip', html)
+            self.assertIn('km5-keeva-mark-clip', html)
+            ids = re.findall(r'\bid="([^"]+)"', html)
+            self.assertEqual(len(ids), len(set(ids)), f'Duplicate ids found: {ids}')
+            self.assertIn('window.chrome.webview.postMessage', html)
+            self.assertTrue(re.search(r'\.hidden\s*\{\s*display:\s*none\s*!important;\s*\}', html))
 
 
 class InstallerChecksumsTest(unittest.TestCase):
     def test_sorted_checksums_round_trip_and_detect_tampering_or_missing_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            first, second = root / 'a.pkg', root / 'b.exe'
+            first, second = root / 'a.dmg', root / 'b.exe'
             first.write_bytes(b'synthetic macOS package')
             second.write_bytes(b'synthetic Windows package')
             sums = root / 'SHA256SUMS.txt'
             self.assertEqual(write_sha256sums(iter((second, first)), sums), sums)
             self.assertEqual(
                 sums.read_bytes(),
-                f'{sha256_file(first)}  a.pkg\n{sha256_file(second)}  b.exe\n'.encode('utf-8'),
+                f'{sha256_file(first)}  a.dmg\n{sha256_file(second)}  b.exe\n'.encode('utf-8'),
             )
-            self.assertEqual(verify_sha256sums(sums, root), ['a.pkg', 'b.exe'])
+            self.assertEqual(verify_sha256sums(sums, root), ['a.dmg', 'b.exe'])
             first.write_bytes(b'tampered')
             with self.assertRaises(ValueError):
                 verify_sha256sums(sums, root)
@@ -240,7 +219,7 @@ class InstallerChecksumsTest(unittest.TestCase):
             root = Path(temp)
             nested = root / 'nested'
             nested.mkdir()
-            first, duplicate = root / 'same.pkg', nested / 'same.pkg'
+            first, duplicate = root / 'same.dmg', nested / 'same.dmg'
             first.write_bytes(b'a')
             duplicate.write_bytes(b'b')
             for paths in ((first, duplicate), (nested,), (root / 'missing',), ()):
@@ -250,14 +229,14 @@ class InstallerChecksumsTest(unittest.TestCase):
     def test_parser_rejects_traversal_empty_malformed_and_duplicate_entries(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            artifact = root / 'safe.pkg'
+            artifact = root / 'safe.dmg'
             artifact.write_bytes(b'synthetic')
             digest = sha256_file(artifact)
-            invalid = ('', '\n', f'{digest}  ../safe.pkg\n', f'{digest}  sub/safe.pkg\n',
-                       f'{digest}  sub\\safe.pkg\n', f'{digest}  ..\n',
-                       f'{digest} safe.pkg\n', f'{digest.upper()}  safe.pkg\n',
-                       f'{digest}  safe.pkg\r\n', f'{digest}  safe.pkg',
-                       f'{digest}  safe.pkg\n{digest}  safe.pkg\n', 'invalid  safe.pkg\n')
+            invalid = ('', '\n', f'{digest}  ../safe.dmg\n', f'{digest}  sub/safe.dmg\n',
+                       f'{digest}  sub\\safe.dmg\n', f'{digest}  ..\n',
+                       f'{digest} safe.dmg\n', f'{digest.upper()}  safe.dmg\n',
+                       f'{digest}  safe.dmg\r\n', f'{digest}  safe.dmg',
+                       f'{digest}  safe.dmg\n{digest}  safe.dmg\n', 'invalid  safe.dmg\n')
             sums = root / 'SHA256SUMS.txt'
             for content in invalid:
                 with self.subTest(content=content):
@@ -268,11 +247,11 @@ class InstallerChecksumsTest(unittest.TestCase):
     def test_checksum_entry_cannot_escape_through_symlink(self):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as external:
             root = Path(temp)
-            target = Path(external) / 'external.pkg'
+            target = Path(external) / 'external.dmg'
             target.write_bytes(b'synthetic')
-            linked = root / 'linked.pkg'
+            linked = root / 'linked.dmg'
             sums = root / 'SHA256SUMS.txt'
-            sums.write_text(f'{sha256_file(target)}  linked.pkg\n', encoding='utf-8', newline='\n')
+            sums.write_text(f'{sha256_file(target)}  linked.dmg\n', encoding='utf-8', newline='\n')
             try:
                 linked.symlink_to(target)
             except OSError as exc:
