@@ -278,131 +278,6 @@ final class DataProtectionKeychainBackend: KeychainBackend {
   }
 }
 
-/// Standard macOS Login Keychain backend (without `kSecUseDataProtectionKeychain`) used as the
-/// non-plaintext fallback for `.deviceUnlocked` DEKs in Release builds lacking DPK entitlements.
-final class FileBasedKeychainBackend: KeychainBackend {
-  private let ops: SystemKeychainOps
-
-  init(ops: SystemKeychainOps = SystemKeychainOps()) {
-    self.ops = ops
-  }
-
-  static func makeAddQuery(
-    service: String,
-    account: String,
-    data: Data
-  ) -> [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-      kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-    ]
-  }
-
-  static func makeCopyQuery(service: String, account: String) -> [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-      kSecReturnData as String: true,
-      kSecMatchLimit as String: kSecMatchLimitOne,
-    ]
-  }
-
-  static func makeDeleteQuery(service: String, account: String) -> [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-  }
-
-  static func makeListQuery(service: String) -> [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecReturnAttributes as String: true,
-      kSecMatchLimit as String: kSecMatchLimitAll,
-    ]
-  }
-
-  func put(
-    service: String,
-    account: String,
-    data: Data,
-    policy: SecureStore.Policy,
-    context: BiometricAuthContext?
-  ) -> KeychainBackendResult<Void> {
-    guard policy == .deviceUnlocked else {
-      return .failure(.unavailable)
-    }
-    let query = Self.makeAddQuery(service: service, account: account, data: data)
-    var status = ops.add(query as CFDictionary)
-    if status == errSecDuplicateItem {
-      let deleteStatus = ops.delete(Self.makeDeleteQuery(service: service, account: account) as CFDictionary)
-      if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
-        return .failure(SecureStore.Failure(deleteStatus))
-      }
-      status = ops.add(query as CFDictionary)
-    }
-    return status == errSecSuccess ? .success(()) : .failure(SecureStore.Failure(status))
-  }
-
-  func get(
-    service: String,
-    account: String,
-    interactive: Bool,
-    prompt: String,
-    context: BiometricAuthContext?
-  ) -> KeychainBackendResult<Data> {
-    let query = Self.makeCopyQuery(service: service, account: account)
-    var item: CFTypeRef?
-    let status = ops.copyMatching(query as CFDictionary, &item)
-    guard status == errSecSuccess else {
-      return .failure(SecureStore.Failure(status))
-    }
-    guard let data = item as? Data, !data.isEmpty else {
-      NSLog("SecureStore login keychain get returned unexpected or empty payload")
-      return .failure(.failed)
-    }
-    return .success(data.withUnsafeBytes { Data($0) })
-  }
-
-  func delete(service: String, account: String) -> KeychainBackendResult<Void> {
-    let status = ops.delete(Self.makeDeleteQuery(service: service, account: account) as CFDictionary)
-    if status == errSecSuccess || status == errSecItemNotFound {
-      return .success(())
-    }
-    return .failure(SecureStore.Failure(status))
-  }
-
-  func list(service: String) -> KeychainBackendResult<[String]> {
-    var item: CFTypeRef?
-    let status = ops.copyMatching(Self.makeListQuery(service: service) as CFDictionary, &item)
-    if status == errSecItemNotFound {
-      return .success([])
-    }
-    guard status == errSecSuccess else {
-      return .failure(SecureStore.Failure(status))
-    }
-    guard let entries = item as? [[String: Any]] else {
-      NSLog("SecureStore login keychain list skipped unexpected attribute container")
-      return .success([])
-    }
-    var accounts = Set<String>()
-    for entry in entries {
-      guard let account = entry[kSecAttrAccount as String] as? String, !account.isEmpty else {
-        NSLog("SecureStore login keychain list skipped item with missing or empty account attribute")
-        continue
-      }
-      accounts.insert(account)
-    }
-    return .success(accounts.sorted())
-  }
-}
-
 /// Process-scoped RAM storage for biometric-protected DEKs when Keychain entitlements are unavailable.
 final class InMemoryBiometricStorage {
   struct Entry {
@@ -544,7 +419,8 @@ final class LABiometricAuthContext: BiometricAuthContext {
   }
 }
 
-/// Simple POSIX-safe raw-key file store used only when Data Protection Keychain returns -34018.
+/// POSIX-safe raw-key file store used for `.deviceUnlocked` DEKs when Data Protection Keychain
+/// returns -34018 (Debug and unsigned/self-signed Release builds).
 /// Stores opaque DEK bytes (already protecting Rust's KVSE\x01 AES-256-GCM envelope) with 0700/0600 modes.
 final class RawKeyFileStore {
   private struct StoredRecord: Codable {
