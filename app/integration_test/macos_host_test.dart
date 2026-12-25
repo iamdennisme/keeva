@@ -93,6 +93,14 @@ void main() {
     final status = await diagnostics.diagnosticStatus();
     expect(status.enabled, isA<bool>());
 
+    // Drain Frame 0 Bootstrap revisions from HostRuntime startup before measuring domain isolation.
+    await settle(t);
+    accessCount = 0;
+    workspaceCount = 0;
+    settingsCount = 0;
+    autofillCount = 0;
+    diagnosticsCount = 0;
+
     final nextStyle = initial.colorStyle == vault.ColorStyleView.violet
         ? vault.ColorStyleView.ocean
         : vault.ColorStyleView.violet;
