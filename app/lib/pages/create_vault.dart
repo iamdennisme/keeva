@@ -15,14 +15,13 @@ import 'create_vault_sections.dart';
 import 'remote_sources_controller.dart' show RemoteFolderPick;
 import 'shared/access_visuals.dart';
 
-typedef CreateVaultValidatedRunner =
-    Future<CreateVaultOutcomeView> Function({
-      required String name,
-      required String master,
-      required String confirmation,
-      required bool generateKeyFile,
-      required CreateDestinationView destination,
-    });
+typedef CreateVaultValidatedRunner = Future<CreateVaultOutcomeView> Function({
+  required String name,
+  required String master,
+  required String confirmation,
+  required bool generateKeyFile,
+  required CreateDestinationView destination,
+});
 
 class CreateVaultForm extends StatefulWidget {
   const CreateVaultForm({

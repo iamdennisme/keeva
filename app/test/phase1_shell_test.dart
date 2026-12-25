@@ -1658,9 +1658,8 @@ void main() {
           displayName: 'Busy DAV',
         ),
       ];
-      api.onDeleteConnection = (_) => const DeleteConnectionOutcomeView.failed(
-        error: RemoteErrorView.busy,
-      );
+      api.onDeleteConnection = (_) =>
+          const DeleteConnectionOutcomeView.failed(error: RemoteErrorView.busy);
       final deleteResult = await controller.deleteConnectionById('conn-busy');
       expect(deleteResult.deleted, isFalse);
       expect(deleteResult.error, RemoteErrorView.busy);

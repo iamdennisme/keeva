@@ -101,7 +101,7 @@ void main() {
 
       expect(find.byType(AppSettingsPage), findsOneWidget);
 
-      await host.run(lock());
+      await lock();
       await tester.pumpAndSettle();
       expect(find.byType(AppSettingsPage), findsNothing);
       expect(find.byType(UnlockPage), findsOneWidget);

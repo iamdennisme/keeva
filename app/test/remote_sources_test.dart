@@ -174,9 +174,8 @@ void main() {
       await tapRemote(tester, 'open');
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
-      api.addReply = () => remoteOutcome(
-        error: RemoteSubmitErrorView.remote(error: error),
-      );
+      api.addReply = () =>
+          remoteOutcome(error: RemoteSubmitErrorView.remote(error: error));
       await tapRemote(tester, 'webdav-submit');
       final fields = tester
           .widgetList<KField>(find.byType(KField))
@@ -338,9 +337,8 @@ void main() {
       );
       await tapRemote(tester, 'more-dav-synthetic');
       await tapRemote(tester, 'delete-dav-synthetic');
-      api.deleteReply = () => const DeleteConnectionOutcomeView.failed(
-        error: RemoteErrorView.busy,
-      );
+      api.deleteReply = () =>
+          const DeleteConnectionOutcomeView.failed(error: RemoteErrorView.busy);
       await tapRemote(tester, 'delete-connection-confirm');
       expect(api.deletions, ['dav-synthetic']);
       expect(

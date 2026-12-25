@@ -378,6 +378,24 @@ pub fn remote_error_for_unavailable(reason: UnavailableReasonView) -> RemoteErro
     domain::remote_error_for_unavailable(reason.into()).into()
 }
 
+fn delete_connection_outcome_from_events(events: &[domain::Event]) -> DeleteConnectionOutcomeView {
+    if let Some(error) = events.iter().rev().find_map(|e| match e {
+        domain::Event::ConnectionFailed(err) => Some((*err).into()),
+        _ => None,
+    }) {
+        return DeleteConnectionOutcomeView::Failed { error };
+    }
+    if events
+        .iter()
+        .any(|e| matches!(e, domain::Event::ConnectionsChanged))
+    {
+        return DeleteConnectionOutcomeView::Deleted;
+    }
+    DeleteConnectionOutcomeView::Failed {
+        error: RemoteErrorView::Storage,
+    }
+}
+
 pub fn delete_connection(
     connection_id: String,
 ) -> Result<DeleteConnectionOutcomeView, RemoteErrorView> {
@@ -386,21 +404,7 @@ pub fn delete_connection(
             .delete_connection(&connection_id)
             .map_err(RemoteErrorView::from)?,
     );
-    if let Some(error) = events.iter().rev().find_map(|e| match e {
-        domain::Event::ConnectionFailed(err) => Some((*err).into()),
-        _ => None,
-    }) {
-        return Ok(DeleteConnectionOutcomeView::Failed { error });
-    }
-    if events
-        .iter()
-        .any(|e| matches!(e, domain::Event::ConnectionsChanged))
-    {
-        return Ok(DeleteConnectionOutcomeView::Deleted);
-    }
-    Ok(DeleteConnectionOutcomeView::Failed {
-        error: RemoteErrorView::Storage,
-    })
+    Ok(delete_connection_outcome_from_events(&events))
 }
 
 pub fn browse_remote_folder(
@@ -582,5 +586,28 @@ mod tests {
             &[domain::Event::RemoteBrowseChanged],
         );
         assert!(browsed.remote_browse_changed);
+    }
+
+    #[test]
+    fn delete_connection_outcome_prioritizes_failure_and_defaults_empty_to_storage() {
+        assert_eq!(
+            delete_connection_outcome_from_events(&[]),
+            DeleteConnectionOutcomeView::Failed {
+                error: RemoteErrorView::Storage,
+            }
+        );
+        assert_eq!(
+            delete_connection_outcome_from_events(&[domain::Event::ConnectionsChanged]),
+            DeleteConnectionOutcomeView::Deleted
+        );
+        assert_eq!(
+            delete_connection_outcome_from_events(&[
+                domain::Event::ConnectionsChanged,
+                domain::Event::ConnectionFailed(domain::RemoteError::Keychain),
+            ]),
+            DeleteConnectionOutcomeView::Failed {
+                error: RemoteErrorView::Keychain,
+            }
+        );
     }
 }

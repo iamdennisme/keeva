@@ -1168,8 +1168,7 @@ void main() {
     );
     expect(shell.canRequestClose, isTrue);
     expect(shell.hasUnsubmittedInput, isTrue);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
-    await host.run(lock());
+    await lock();
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-draft-editor'), findsNothing);
 

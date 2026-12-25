@@ -398,8 +398,9 @@ class RemoteFixture extends AccessFixture {
     required String connectionId,
   }) async {
     deletions.add(connectionId);
-    final res = await (deleteReply?.call() ??
-        const DeleteConnectionOutcomeView.deleted());
+    final res =
+        await (deleteReply?.call() ??
+            const DeleteConnectionOutcomeView.deleted());
     uiHub.bump(access: true);
     if (res case DeleteConnectionOutcomeView_Failed(:final error)) {
       uiHub.emitNotice(GlobalNoticeView.connectionFailed(error: error));

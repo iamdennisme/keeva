@@ -180,8 +180,9 @@ class GeneratorFixture extends AccessFixture {
     required BigInt id,
   }) async {
     copies.add((session, id));
-    final outcome = await (copyReply?.call() ??
-        ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
+    final outcome =
+        await (copyReply?.call() ??
+            ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
     if (outcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
       uiHub.emitNotice(
         GlobalNoticeView.clipboardCopied(

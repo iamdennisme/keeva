@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -279,7 +278,7 @@ void main() {
     await t.tap(button);
     await t.pump();
     expect(workspaceKey('workspace-draft-lock'), findsNothing);
-    await t.widget<AppShell>(find.byType(AppShell)).host.run(lock());
+    await lock();
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-draft-editor'), findsNothing);
   });

@@ -550,7 +550,7 @@ void main() {
       expect(controller.error, RemoteErrorView.networkUnavailable);
     });
 
-    test('uses resolveRemoteSubmit across all 7 RemoteSubmitKindView flows without re-fetching browse on Add/Connect', () async {
+    test('resolves all 7 remote submit flows in Rust without re-fetching browse on Add/Connect', () async {
       final host = EffectHost(
         const RemoteTestPlatform(),
         observeSystemEvents: false,

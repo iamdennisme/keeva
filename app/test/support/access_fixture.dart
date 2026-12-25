@@ -734,7 +734,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   String crateApiVaultDropboxRedirectUri() => 'keeva://auth/dropbox';
 
   @override
-  Future<ClipboardCopyOutcomeView> crateApiVaultCopyDropboxRedirectUri() async =>
+  Future<ClipboardCopyOutcomeView>
+  crateApiVaultCopyDropboxRedirectUri() async =>
       await (copyDropboxRedirectReply?.call() ??
           ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
 

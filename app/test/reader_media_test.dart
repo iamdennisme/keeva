@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -414,8 +413,7 @@ void main() {
     expect(api.previewed.single.attachment, 'current-note');
     expect(api.previewed.single.version, isNull);
     expect(workspaceKey('workspace-attachment-content'), findsOneWidget);
-    final host = t.widget<AppShell>(find.byType(AppShell)).host;
-    await host.run(lock());
+    await lock();
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-attachment-content'), findsNothing);
     expect(workspaceKey('password'), findsOneWidget);
@@ -449,8 +447,7 @@ void main() {
       expect(api.imagePreviewBytes, everyElement(0));
       expect((cache.currentSize, cache.liveImageCount), cachedBefore);
       if (lockPreview) {
-        final host = t.widget<AppShell>(find.byType(AppShell)).host;
-        await host.run(lock());
+        await lock();
         await t.pumpAndSettle();
       } else {
         await tapWorkspace(t, 'workspace-media-close');

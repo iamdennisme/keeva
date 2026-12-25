@@ -7,7 +7,7 @@
 //!   `autofill_web_totp_bind_view`, `autofill_can_save_web_totp_bind`, `close_request_active`,
 //!   `generator_character_classes_*`, `generator_limits`, `generator_generate_{random,phrase}`,
 //!   `generator_discard`, `autofill_web_passkey_create_view`, `passkey_cancel_create`,
-//!   `list_connections`, `resolve_remote_submit`, `remote_error_for_unavailable`, `remote_browse`,
+//!   `list_connections`, `remote_error_for_unavailable`, `remote_browse`,
 //!   `workspace_read_totp`, `workspace_read_totp_codes`, `password_strength`,
 //!   `dropbox_redirect_uri`, `settings_projection`, `workspace_start`, `workspace_browse`,
 //!   `workspace_draft_groups`, `workspace_entry`, `workspace_reveal`, `workspace_icon`,
@@ -24,8 +24,8 @@
 //! - Non-blocking `dispatch_reply` commands (side effects queued on `SyncEffectWorker`):
 //!   `report_window_visibility`, `report_auto_quick_unlock_input`,
 //!   `arm_auto_quick_unlock_for_autofill`, `autofill_{cancel,dismiss}_web_totp_bind`,
-//!   `generator_copy`, `menu_snapshot`, `menu_execute`, `autofill_cancel_web_passkey_create`,
-//!   `report_activity`, `workspace_copy_totp`, `copy_dropbox_redirect_uri`, `workspace_copy`,
+//!   `menu_snapshot`, `menu_execute`, `autofill_cancel_web_passkey_create`,
+//!   `report_activity`, `workspace_copy_totp`, `workspace_copy`,
 //!   `workspace_open_website`, `workspace_decide_draft_attachment`,
 //!   `workspace_cancel_draft_totp_setup`, `workspace_history_copy`,
 //!   `workspace_clear_credential_key_file`, `workspace_import_{clear_key_file,cancel}`.

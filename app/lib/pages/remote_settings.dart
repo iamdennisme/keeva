@@ -139,9 +139,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       _feedbackError = false;
     });
     try {
-      await setCustomDropboxAppKey(
-        appKey: resetToDefault ? null : trimmed,
-      );
+      await setCustomDropboxAppKey(appKey: resetToDefault ? null : trimmed);
       if (!mounted) return;
       final next = settingsProjection();
       KStatusToast.show(

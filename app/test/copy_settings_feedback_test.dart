@@ -134,8 +134,7 @@ void main() {
           isNotNull,
         );
 
-        api.copyReply = () =>
-            throw StateError('unexpected clipboard failure');
+        api.copyReply = () => throw StateError('unexpected clipboard failure');
         await t.tap(find.byKey(const Key('generator-copy')));
         await t.pumpAndSettle();
         expect(find.text('复制失败，请重试'), findsOneWidget);

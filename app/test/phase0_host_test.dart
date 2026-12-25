@@ -831,8 +831,7 @@ void main() {
 
         mockApi.onRequestClose = (_, _, _) =>
             const CloseReplyView.confirm(canSave: false);
-        mockApi.onDecideClose = (_, _) =>
-            CloseReplyView.allow();
+        mockApi.onDecideClose = (_, _) => CloseReplyView.allow();
 
         final pending = handleCloseRequestWithNavigator(
           host,
@@ -955,8 +954,7 @@ void main() {
           if (phase == 1) return const CloseReplyView.waitForSave();
           return const CloseReplyView.confirm(canSave: false);
         };
-        mockApi.onDecideClose = (_, _) =>
-            CloseReplyView.allow();
+        mockApi.onDecideClose = (_, _) => CloseReplyView.allow();
 
         // Start close request while navKey.currentState is still null.
         expect(navKey.currentState, isNull);
