@@ -255,26 +255,27 @@ void main() {
     });
   }
 
-  testWidgets('export in progress suppresses premature indeterminate error toast', (
-    tester,
-  ) async {
-    api.hasLogs = true;
-    await open(tester, AccessPhase.welcome);
-    await tester.ensureVisible(settingsKey('diagnostics-export'));
-    await tester.pumpAndSettle();
-    api
-      ..exportInProgress = true
-      ..exportOutcome = null;
-    await tester.tap(settingsKey('diagnostics-export'));
-    await tester.pump();
-    await tester.pump();
-    expect(api.exports, 1);
-    expect(find.byType(KStatusToast), findsNothing);
-    expect(
-      tester.widget<KButton>(settingsKey('diagnostics-export')).busy,
-      isTrue,
-    );
-  });
+  testWidgets(
+    'export in progress suppresses premature indeterminate error toast',
+    (tester) async {
+      api.hasLogs = true;
+      await open(tester, AccessPhase.welcome);
+      await tester.ensureVisible(settingsKey('diagnostics-export'));
+      await tester.pumpAndSettle();
+      api
+        ..exportInProgress = true
+        ..exportOutcome = null;
+      await tester.tap(settingsKey('diagnostics-export'));
+      await tester.pump();
+      await tester.pump();
+      expect(api.exports, 1);
+      expect(find.byType(KStatusToast), findsNothing);
+      expect(
+        tester.widget<KButton>(settingsKey('diagnostics-export')).busy,
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('cancelled export clears busy state without toast', (
     tester,

@@ -27,7 +27,10 @@ pub fn diagnostic_export_suggested_name(wall_ms: u64, utc_offset_secs: i32) -> S
     format!("keeva-diagnostics-{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}.jsonl")
 }
 
-fn local_datetime_components(wall_ms: u64, utc_offset_secs: i32) -> Option<(i64, u32, u32, u32, u32, u32)> {
+fn local_datetime_components(
+    wall_ms: u64,
+    utc_offset_secs: i32,
+) -> Option<(i64, u32, u32, u32, u32, u32)> {
     let offset = i64::from(utc_offset_secs);
     if !(-MAX_UTC_OFFSET_SECS..=MAX_UTC_OFFSET_SECS).contains(&offset) {
         return None;

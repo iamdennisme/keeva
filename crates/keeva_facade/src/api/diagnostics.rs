@@ -367,7 +367,10 @@ mod tests {
         fn clipboard_clear_if_token(
             &self,
             _: &str,
-        ) -> (keeva_platform::ClipboardClearResult, Option<SystemErrorDetail>) {
+        ) -> (
+            keeva_platform::ClipboardClearResult,
+            Option<SystemErrorDetail>,
+        ) {
             (keeva_platform::ClipboardClearResult::Cleared, None)
         }
         fn clipboard_read_image(
@@ -454,7 +457,8 @@ mod tests {
         assert!(core.set_diagnostic_logging_enabled(true));
 
         let seen_domains = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Vec<UiDomain>>::new()));
-        let in_progress_during_pick = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let in_progress_during_pick =
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let published_before_pick_settled =
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let write_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
