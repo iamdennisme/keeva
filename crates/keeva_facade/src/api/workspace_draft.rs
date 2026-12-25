@@ -5,7 +5,7 @@ use keeva_core::{
 };
 
 use super::session::{FileErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
 use super::vault::{EntryGlyphKindView, FieldRoleView, PasskeySummaryView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,20 +213,34 @@ pub enum DraftAttachmentStatusView {
     ReadFailed { error: FileErrorView },
 }
 
+fn attachment_status_from_events(
+    events: Vec<keeva_core::Event>,
+) -> Option<DraftAttachmentStatusView> {
+    events.into_iter().rev().find_map(|event| match event {
+        keeva_core::Event::AttachmentPicker(status) => Some(status.into()),
+        _ => None,
+    })
+}
+
 pub fn workspace_pick_draft_attachment(
     session: String,
     revision: String,
     operation: u64,
-) -> Result<CommandResultView, DraftIssueView> {
+) -> Result<Option<DraftAttachmentStatusView>, DraftIssueView> {
     let revision = Revision::from_reference(&revision).ok_or(Error::StaleRevision)?;
-    Ok(dispatch_reply(
+    Ok(attachment_status_from_events(dispatch_reply_wait_events(
         core().pick_draft_attachment(&session, &revision, operation)?,
-    ))
+    )))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_decide_draft_attachment(token: u64, replace: bool) -> CommandResultView {
-    dispatch_reply(core().decide_draft_attachment(token, replace))
+pub fn workspace_decide_draft_attachment(
+    token: u64,
+    replace: bool,
+) -> Option<DraftAttachmentStatusView> {
+    attachment_status_from_events(dispatch_reply_events(
+        core().decide_draft_attachment(token, replace),
+    ))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,61 +310,66 @@ fn totp_revision(reference: Option<&str>) -> Result<Option<Revision>, TotpSetupE
         .transpose()
 }
 
+fn totp_setup_status_from_events(events: Vec<keeva_core::Event>) -> TotpSetupStatusView {
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            keeva_core::Event::TotpSetup(status) => Some(status.into()),
+            _ => None,
+        })
+        .unwrap_or(TotpSetupStatusView::Cancelled)
+}
+
 pub fn workspace_begin_draft_totp_pick_image(
     session: String,
     revision: Option<String>,
-) -> Result<CommandResultView, TotpSetupErrorView> {
+) -> Result<TotpSetupStatusView, TotpSetupErrorView> {
     let revision = totp_revision(revision.as_deref())?;
-    Ok(dispatch_reply(core().begin_draft_totp_pick_image(
-        &session,
-        revision.as_ref(),
-    )?))
+    Ok(totp_setup_status_from_events(dispatch_reply_wait_events(
+        core().begin_draft_totp_pick_image(&session, revision.as_ref())?,
+    )))
 }
 
 pub fn workspace_begin_draft_totp_clipboard_image(
     session: String,
     revision: Option<String>,
-) -> Result<CommandResultView, TotpSetupErrorView> {
+) -> Result<TotpSetupStatusView, TotpSetupErrorView> {
     let revision = totp_revision(revision.as_deref())?;
-    Ok(dispatch_reply(core().begin_draft_totp_clipboard_image(
-        &session,
-        revision.as_ref(),
-    )?))
+    Ok(totp_setup_status_from_events(dispatch_reply_wait_events(
+        core().begin_draft_totp_clipboard_image(&session, revision.as_ref())?,
+    )))
 }
 
 pub fn workspace_begin_draft_totp_screen_capture(
     session: String,
     revision: Option<String>,
     display_id: Option<u32>,
-) -> Result<CommandResultView, TotpSetupErrorView> {
+) -> Result<TotpSetupStatusView, TotpSetupErrorView> {
     let revision = totp_revision(revision.as_deref())?;
-    Ok(dispatch_reply(core().begin_draft_totp_screen_capture(
-        &session,
-        revision.as_ref(),
-        display_id,
-    )?))
+    Ok(totp_setup_status_from_events(dispatch_reply_wait_events(
+        core().begin_draft_totp_screen_capture(&session, revision.as_ref(), display_id)?,
+    )))
 }
 
 pub fn workspace_begin_draft_totp_photo_image(
     session: String,
     revision: Option<String>,
-) -> Result<CommandResultView, TotpSetupErrorView> {
+) -> Result<TotpSetupStatusView, TotpSetupErrorView> {
     let revision = totp_revision(revision.as_deref())?;
-    Ok(dispatch_reply(core().begin_draft_totp_photo_image(
-        &session,
-        revision.as_ref(),
-    )?))
+    Ok(totp_setup_status_from_events(dispatch_reply_wait_events(
+        core().begin_draft_totp_photo_image(&session, revision.as_ref())?,
+    )))
 }
 
 pub fn workspace_begin_draft_totp_camera_image(
     session: String,
     revision: Option<String>,
-) -> Result<CommandResultView, TotpSetupErrorView> {
+) -> Result<TotpSetupStatusView, TotpSetupErrorView> {
     let revision = totp_revision(revision.as_deref())?;
-    Ok(dispatch_reply(core().begin_draft_totp_camera_image(
-        &session,
-        revision.as_ref(),
-    )?))
+    Ok(totp_setup_status_from_events(dispatch_reply_wait_events(
+        core().begin_draft_totp_camera_image(&session, revision.as_ref())?,
+    )))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -401,8 +420,8 @@ pub fn workspace_confirm_draft_totp_candidate(
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_cancel_draft_totp_setup(session: String) -> CommandResultView {
-    dispatch_reply(core().cancel_draft_totp_setup(&session))
+pub fn workspace_cancel_draft_totp_setup(session: String) {
+    dispatch_reply_events(core().cancel_draft_totp_setup(&session));
 }
 
 #[cfg(test)]
@@ -776,5 +795,67 @@ mod totp_view_tests {
                 .unwrap()
                 .slow_save_warning
         );
+    }
+
+    #[test]
+    fn attachment_status_and_totp_setup_status_fold_last_matching_event() {
+        use keeva_core::{Event, FileError};
+
+        assert!(attachment_status_from_events(vec![]).is_none());
+        let attachment = attachment_status_from_events(vec![
+            Event::AttachmentPicker(draft::AttachmentPickerStatus::ReadFailed(
+                FileError::NotFound,
+            )),
+            Event::AttachmentPicker(draft::AttachmentPickerStatus::ConfirmReplacement {
+                token: 7,
+                name: Zeroizing::new("report.txt".into()),
+            }),
+        ]);
+        assert!(matches!(
+            attachment,
+            Some(DraftAttachmentStatusView::ConfirmReplacement { token: 7, name })
+                if name == "report.txt"
+        ));
+
+        assert!(matches!(
+            totp_setup_status_from_events(vec![]),
+            TotpSetupStatusView::Cancelled
+        ));
+        let preview = draft::TotpPreview {
+            candidate: 42,
+            source: draft::TotpSetupSource::PickImage,
+            issuer: None,
+            account: "alice".into(),
+            digits: 6,
+            period: 30,
+            code: Zeroizing::new("654321".into()),
+            valid_until_ms: 90_000,
+            replaces_existing: false,
+        };
+        let preview_status = totp_setup_status_from_events(vec![
+            Event::TotpSetup(draft::TotpSetupStatus::Failed {
+                source: draft::TotpSetupSource::PickImage,
+                error: draft::TotpSetupError::NoQrFound,
+            }),
+            Event::TotpSetup(draft::TotpSetupStatus::Preview(preview)),
+        ]);
+        assert!(matches!(
+            preview_status,
+            TotpSetupStatusView::Preview { preview } if preview.candidate == 42
+        ));
+        let failed_status = totp_setup_status_from_events(vec![
+            Event::TotpSetup(draft::TotpSetupStatus::Cancelled),
+            Event::TotpSetup(draft::TotpSetupStatus::Failed {
+                source: draft::TotpSetupSource::ClipboardImage,
+                error: draft::TotpSetupError::ClipboardEmpty,
+            }),
+        ]);
+        assert!(matches!(
+            failed_status,
+            TotpSetupStatusView::Failed {
+                source: TotpSetupSourceView::ClipboardImage,
+                error: TotpSetupErrorView::ClipboardEmpty,
+            }
+        ));
     }
 }

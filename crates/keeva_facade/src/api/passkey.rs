@@ -10,7 +10,8 @@ use keeva_core::{
 };
 
 use super::session::core;
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
+use super::workspace_save::DraftSaveIssueView;
 
 use keeva_core::passkey::decode_b64url_32;
 
@@ -456,13 +457,45 @@ pub fn autofill_web_passkey_create_view() -> Option<WebPasskeyCreateView> {
     core().web_passkey_create_view().map(Into::into)
 }
 
-pub fn autofill_confirm_web_passkey_create(input: PasskeyCreateConfirmInput) -> CommandResultView {
-    dispatch_reply(core().confirm_web_passkey_create(input.into()))
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PasskeyCreateOutcomeView {
+    Created { session_id: String },
+    Failed { issue: DraftSaveIssueView },
+    Unchanged,
+}
+
+fn passkey_create_outcome_from_events(events: Vec<keeva_core::Event>) -> PasskeyCreateOutcomeView {
+    let mut created = None;
+    let mut last_failed = None;
+    for event in events {
+        match event {
+            keeva_core::Event::Save(keeva_core::save::Event::PasskeyCreated {
+                session_id, ..
+            }) if created.is_none() => {
+                created = Some(session_id);
+            }
+            keeva_core::Event::Save(keeva_core::save::Event::Failed(issue)) => {
+                last_failed = Some(issue.into());
+            }
+            _ => {}
+        }
+    }
+    if let Some(session_id) = created {
+        PasskeyCreateOutcomeView::Created { session_id }
+    } else if let Some(issue) = last_failed {
+        PasskeyCreateOutcomeView::Failed { issue }
+    } else {
+        PasskeyCreateOutcomeView::Unchanged
+    }
+}
+
+pub fn autofill_confirm_web_passkey_create(input: PasskeyCreateConfirmInput) {
+    dispatch_reply_events(core().confirm_web_passkey_create(input.into()));
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_cancel_web_passkey_create(session_id: String) -> CommandResultView {
-    dispatch_reply(core().cancel_web_passkey_create(&session_id))
+pub fn autofill_cancel_web_passkey_create(session_id: String) {
+    dispatch_reply_events(core().cancel_web_passkey_create(&session_id));
 }
 
 pub fn passkey_query_assert(
@@ -490,10 +523,10 @@ pub fn passkey_prepare_create(
 pub fn passkey_confirm_create(
     confirm: PasskeyCreateConfirmInput,
     now_ms: Option<u64>,
-) -> Result<CommandResultView, PasskeySessionErrorView> {
+) -> Result<PasskeyCreateOutcomeView, PasskeySessionErrorView> {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
-    Ok(dispatch_reply(
-        core().passkey_confirm_create(&confirm.into(), now_ms)?,
+    Ok(passkey_create_outcome_from_events(
+        dispatch_reply_wait_events(core().passkey_confirm_create(&confirm.into(), now_ms)?),
     ))
 }
 
@@ -628,7 +661,7 @@ mod tests {
         let cancel_reply = core().cancel_web_passkey_create("synthetic-unowned-session");
         assert!(cancel_reply.effects.is_empty());
         assert!(!cancel_reply.changed());
-        let reply = autofill_confirm_web_passkey_create(PasskeyCreateConfirmInput {
+        autofill_confirm_web_passkey_create(PasskeyCreateConfirmInput {
             session_id: "synthetic-unowned-session".into(),
             target: PasskeyCreateTargetInput::NewLogin {
                 title: "Synthetic Login".into(),
@@ -637,12 +670,7 @@ mod tests {
             },
             overwrite_confirmed: false,
         });
-        assert!(reply.events.is_empty());
-        assert!(
-            autofill_cancel_web_passkey_create("synthetic-unowned-session".into())
-                .events
-                .is_empty()
-        );
+        autofill_cancel_web_passkey_create("synthetic-unowned-session".into());
         assert!(autofill_web_passkey_create_view().is_none());
     }
 
@@ -693,6 +721,50 @@ mod tests {
             confirm.target,
             PasskeyCreateTarget::Existing {
                 entry_id: "s/e".into()
+            }
+        );
+    }
+
+    #[test]
+    fn passkey_create_outcome_folds_created_failed_and_unchanged() {
+        use keeva_core::{Event, save};
+
+        let created = |session_id: &str| {
+            Event::Save(save::Event::PasskeyCreated {
+                session_id: session_id.into(),
+                entry: "e1".into(),
+                group: "g1".into(),
+            })
+        };
+        let failed = |issue| Event::Save(save::Event::Failed(issue));
+
+        assert_eq!(
+            passkey_create_outcome_from_events(vec![]),
+            PasskeyCreateOutcomeView::Unchanged
+        );
+        assert_eq!(
+            passkey_create_outcome_from_events(vec![created("pk-1")]),
+            PasskeyCreateOutcomeView::Created {
+                session_id: "pk-1".into(),
+            }
+        );
+        assert_eq!(
+            passkey_create_outcome_from_events(vec![
+                failed(save::Error::Busy),
+                failed(save::Error::Conflict),
+            ]),
+            PasskeyCreateOutcomeView::Failed {
+                issue: DraftSaveIssueView::Conflict,
+            }
+        );
+        assert_eq!(
+            passkey_create_outcome_from_events(vec![
+                failed(save::Error::Busy),
+                created("pk-first"),
+                created("pk-second"),
+            ]),
+            PasskeyCreateOutcomeView::Created {
+                session_id: "pk-first".into(),
             }
         );
     }

@@ -35,6 +35,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     clientIds: [],
   );
 
+  @override
   final uiHub = FakeUiPushHub();
 
   @override
@@ -45,19 +46,17 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
+  Future<void> crateApiAutofillAutofillSetEnabled({
     required bool enabled,
   }) async {
     uiHub.bump(autofill: true);
-    return unchanged;
   }
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillRevokeClient({
+  Future<void> crateApiAutofillAutofillRevokeClient({
     required String id,
   }) async {
     uiHub.bump(autofill: true);
-    return unchanged;
   }
 
   @override
@@ -92,8 +91,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   final webTotpCancels = <String>[];
   final webTotpDismisses = <String>[];
   final webTotpReadbackRetries = <({String session, String bindId})>[];
-  CommandResultView Function(WebTotpBindConfirmInput)? webTotpConfirm;
-  CommandResultView Function(String session, String bindId)?
+  WebTotpBindOutcomeView Function(WebTotpBindConfirmInput)? webTotpConfirm;
+  WebTotpBindOutcomeView Function(String session, String bindId)?
   webTotpReadbackRetry;
   bool? canSaveWebTotpBindOverride;
   bool Function(WebTotpBindConfirmInput input)? onCanSaveWebTotpBind;
@@ -121,53 +120,44 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       canSaveWebTotpBindOverride ??
       (webTotpBind?.canSave ?? false);
 
-  bool _hasExternalEntrySave(CommandResultView res) => res.events.any(
-    (event) =>
-        event is EventView_Save &&
-        (event.event is SaveEventView_WebTotpSaved ||
-            event.event is SaveEventView_PasskeyCreated),
-  );
-
   @override
-  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<WebTotpBindOutcomeView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
   }) async {
     webTotpConfirmations.add(input);
-    final res = webTotpConfirm?.call(input) ?? changed;
+    final res =
+        webTotpConfirm?.call(input) ?? const WebTotpBindOutcomeView.unchanged();
     uiHub.bump(autofill: true);
-    if (_hasExternalEntrySave(res)) {
+    if (res is WebTotpBindOutcomeView_Saved) {
       uiHub.emitNotice(const GlobalNoticeView.vaultEntriesUpdated());
     }
     return res;
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillCancelWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillCancelWebTotpBind({required String bindId}) {
     webTotpCancels.add(bindId);
     uiHub.bump(autofill: true);
-    return changed;
   }
 
   @override
-  CommandResultView crateApiAutofillAutofillDismissWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillDismissWebTotpBind({required String bindId}) {
     webTotpDismisses.add(bindId);
     uiHub.bump(autofill: true);
-    return changed;
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<WebTotpBindOutcomeView>
+  crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
   }) async {
     webTotpReadbackRetries.add((session: session, bindId: bindId));
-    final res = webTotpReadbackRetry?.call(session, bindId) ?? changed;
+    final res =
+        webTotpReadbackRetry?.call(session, bindId) ??
+        const WebTotpBindOutcomeView.unchanged();
     uiHub.bump(workspace: true, autofill: true);
-    if (_hasExternalEntrySave(res)) {
+    if (res is WebTotpBindOutcomeView_Saved) {
       uiHub.emitNotice(const GlobalNoticeView.vaultEntriesUpdated());
     }
     return res;

@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_media.dart';
 
-import 'access_fixture.dart';
 import 'generator_fixture.dart';
 import 'workspace_fixture.dart';
 
@@ -153,19 +153,31 @@ class ReaderMediaFixture extends GeneratorFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceMediaWorkspaceHistoryCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceMediaWorkspaceHistoryCopy({
     required String session,
     required String entryId,
     required String versionId,
     required String key,
-  }) {
+  }) async {
     copied.add((
       session: session,
       entry: entryId,
       version: versionId,
       key: key,
     ));
-    return unchanged;
+    final outcome = ClipboardCopyOutcomeView.copied(
+      clearAfterMs: BigInt.from(30000),
+    );
+    if (outcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
+          source: ClipboardSourceView.history,
+          field: clipboardFieldForKey(key),
+          clearAfterMs: clearAfterMs,
+        ),
+      );
+    }
+    return outcome;
   }
 
   @override
@@ -190,7 +202,7 @@ class ReaderMediaFixture extends GeneratorFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceMediaWorkspaceExportAttachment({
+  Future<void> crateApiWorkspaceMediaWorkspaceExportAttachment({
     required String session,
     required String entryId,
     required String attachmentId,
@@ -203,6 +215,5 @@ class ReaderMediaFixture extends GeneratorFixture {
       version: versionId,
       attachment: attachmentId,
     ));
-    return unchanged;
   }
 }

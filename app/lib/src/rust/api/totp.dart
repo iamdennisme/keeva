@@ -7,15 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'remote.dart';
 import 'session_views.dart';
 import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 
 TotpCodeView? workspaceReadTotp({
   required String session,
@@ -33,7 +26,7 @@ List<EntryTotpCodeView> workspaceReadTotpCodes({
   ids: ids,
 );
 
-CommandResultView workspaceCopyTotp({
+Future<ClipboardCopyOutcomeView> workspaceCopyTotp({
   required String session,
   required String id,
 }) => RustLib.instance.api.crateApiTotpWorkspaceCopyTotp(

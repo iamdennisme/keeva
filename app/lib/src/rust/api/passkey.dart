@@ -8,32 +8,25 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
-import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
 import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'passkey.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These functions are ignored because they are not marked as `pub`: `passkey_create_outcome_from_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
 
 WebPasskeyCreateView? autofillWebPasskeyCreateView() =>
     RustLib.instance.api.crateApiPasskeyAutofillWebPasskeyCreateView();
 
-Future<CommandResultView> autofillConfirmWebPasskeyCreate({
+Future<void> autofillConfirmWebPasskeyCreate({
   required PasskeyCreateConfirmInput input,
 }) => RustLib.instance.api.crateApiPasskeyAutofillConfirmWebPasskeyCreate(
   input: input,
 );
 
-CommandResultView autofillCancelWebPasskeyCreate({required String sessionId}) =>
-    RustLib.instance.api.crateApiPasskeyAutofillCancelWebPasskeyCreate(
-      sessionId: sessionId,
-    );
+void autofillCancelWebPasskeyCreate({required String sessionId}) => RustLib
+    .instance
+    .api
+    .crateApiPasskeyAutofillCancelWebPasskeyCreate(sessionId: sessionId);
 
 Future<PasskeyAssertQueryResultView> passkeyQueryAssert({
   required PasskeyRequestContextView request,
@@ -51,7 +44,7 @@ Future<PasskeyCreatePreviewView> passkeyPrepareCreate({
   nowMs: nowMs,
 );
 
-Future<CommandResultView> passkeyConfirmCreate({
+Future<PasskeyCreateOutcomeView> passkeyConfirmCreate({
   required PasskeyCreateConfirmInput confirm,
   BigInt? nowMs,
 }) => RustLib.instance.api.crateApiPasskeyPasskeyConfirmCreate(
@@ -190,6 +183,19 @@ class PasskeyCreateConfirmInput {
           sessionId == other.sessionId &&
           target == other.target &&
           overwriteConfirmed == other.overwriteConfirmed;
+}
+
+@freezed
+sealed class PasskeyCreateOutcomeView with _$PasskeyCreateOutcomeView {
+  const PasskeyCreateOutcomeView._();
+
+  const factory PasskeyCreateOutcomeView.created({required String sessionId}) =
+      PasskeyCreateOutcomeView_Created;
+  const factory PasskeyCreateOutcomeView.failed({
+    required DraftSaveIssueView issue,
+  }) = PasskeyCreateOutcomeView_Failed;
+  const factory PasskeyCreateOutcomeView.unchanged() =
+      PasskeyCreateOutcomeView_Unchanged;
 }
 
 class PasskeyCreatePreviewView {

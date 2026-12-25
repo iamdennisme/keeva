@@ -744,6 +744,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_diagnostic_export_outcome_view(dynamic raw);
 
   @protected
+  DraftAttachmentStatusView?
+  dco_decode_opt_box_autoadd_draft_attachment_status_view(dynamic raw);
+
+  @protected
   DraftSaveIssueView? dco_decode_opt_box_autoadd_draft_save_issue_view(
     dynamic raw,
   );
@@ -904,6 +908,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PasskeyCreateConfirmInput dco_decode_passkey_create_confirm_input(
     dynamic raw,
   );
+
+  @protected
+  PasskeyCreateOutcomeView dco_decode_passkey_create_outcome_view(dynamic raw);
 
   @protected
   PasskeyCreatePreviewView dco_decode_passkey_create_preview_view(dynamic raw);
@@ -1142,6 +1149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WebTotpBindErrorView dco_decode_web_totp_bind_error_view(dynamic raw);
+
+  @protected
+  WebTotpBindOutcomeView dco_decode_web_totp_bind_outcome_view(dynamic raw);
 
   @protected
   WebTotpBindPhaseView dco_decode_web_totp_bind_phase_view(dynamic raw);
@@ -2074,6 +2084,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DraftAttachmentStatusView?
+  sse_decode_opt_box_autoadd_draft_attachment_status_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DraftSaveIssueView? sse_decode_opt_box_autoadd_draft_save_issue_view(
     SseDeserializer deserializer,
   );
@@ -2254,6 +2270,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PasskeyCreateConfirmInput sse_decode_passkey_create_confirm_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PasskeyCreateOutcomeView sse_decode_passkey_create_outcome_view(
     SseDeserializer deserializer,
   );
 
@@ -2584,6 +2605,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WebTotpBindErrorView sse_decode_web_totp_bind_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WebTotpBindOutcomeView sse_decode_web_totp_bind_outcome_view(
     SseDeserializer deserializer,
   );
 
@@ -3764,6 +3790,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_draft_attachment_status_view(
+    DraftAttachmentStatusView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_draft_save_issue_view(
     DraftSaveIssueView? self,
     SseSerializer serializer,
@@ -3979,6 +4011,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_passkey_create_confirm_input(
     PasskeyCreateConfirmInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_passkey_create_outcome_view(
+    PasskeyCreateOutcomeView self,
     SseSerializer serializer,
   );
 
@@ -4381,6 +4419,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_web_totp_bind_error_view(
     WebTotpBindErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_web_totp_bind_outcome_view(
+    WebTotpBindOutcomeView self,
     SseSerializer serializer,
   );
 

@@ -8,26 +8,20 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
 import 'session_views.dart';
-import 'ui.dart';
-import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_draft.dart';
 import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'autofill.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `web_totp_bind_outcome_from_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 AutofillView autofillView() =>
     RustLib.instance.api.crateApiAutofillAutofillView();
 
-Future<CommandResultView> autofillSetEnabled({required bool enabled}) =>
+Future<void> autofillSetEnabled({required bool enabled}) =>
     RustLib.instance.api.crateApiAutofillAutofillSetEnabled(enabled: enabled);
 
-Future<CommandResultView> autofillDecidePairing({
+Future<void> autofillDecidePairing({
   required String id,
   required bool approved,
 }) => RustLib.instance.api.crateApiAutofillAutofillDecidePairing(
@@ -35,7 +29,7 @@ Future<CommandResultView> autofillDecidePairing({
   approved: approved,
 );
 
-Future<CommandResultView> autofillRevokeClient({required String id}) =>
+Future<void> autofillRevokeClient({required String id}) =>
     RustLib.instance.api.crateApiAutofillAutofillRevokeClient(id: id);
 
 WebTotpBindView? autofillWebTotpBindView() =>
@@ -46,21 +40,19 @@ bool autofillCanSaveWebTotpBind({required WebTotpBindConfirmInput input}) =>
       input: input,
     );
 
-Future<CommandResultView> autofillConfirmWebTotpBind({
+Future<WebTotpBindOutcomeView> autofillConfirmWebTotpBind({
   required WebTotpBindConfirmInput input,
 }) => RustLib.instance.api.crateApiAutofillAutofillConfirmWebTotpBind(
   input: input,
 );
 
-CommandResultView autofillCancelWebTotpBind({required String bindId}) => RustLib
-    .instance
-    .api
+void autofillCancelWebTotpBind({required String bindId}) => RustLib.instance.api
     .crateApiAutofillAutofillCancelWebTotpBind(bindId: bindId);
 
-CommandResultView autofillDismissWebTotpBind({required String bindId}) =>
-    RustLib.instance.api.crateApiAutofillAutofillDismissWebTotpBind(
-      bindId: bindId,
-    );
+void autofillDismissWebTotpBind({required String bindId}) => RustLib
+    .instance
+    .api
+    .crateApiAutofillAutofillDismissWebTotpBind(bindId: bindId);
 
 Future<SystemAutofillQueryResultView> systemAutofillQuery({
   required SystemAutofillQueryView query,
@@ -354,6 +346,18 @@ enum WebTotpBindErrorView {
   invalidConfig,
   saveFailed,
   readbackUncertain,
+}
+
+@freezed
+sealed class WebTotpBindOutcomeView with _$WebTotpBindOutcomeView {
+  const WebTotpBindOutcomeView._();
+
+  const factory WebTotpBindOutcomeView.saved() = WebTotpBindOutcomeView_Saved;
+  const factory WebTotpBindOutcomeView.failed({
+    required DraftSaveIssueView issue,
+  }) = WebTotpBindOutcomeView_Failed;
+  const factory WebTotpBindOutcomeView.unchanged() =
+      WebTotpBindOutcomeView_Unchanged;
 }
 
 @freezed

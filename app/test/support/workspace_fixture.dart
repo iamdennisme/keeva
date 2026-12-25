@@ -8,12 +8,20 @@ import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 
-import 'access_fixture.dart';
-
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_media.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
+
+import 'ui_push_fixture.dart';
+
+ClipboardFieldView clipboardFieldForKey(String key) => switch (key) {
+  'UserName' => const ClipboardFieldView.username(),
+  'Password' => const ClipboardFieldView.password(),
+  'URL' => const ClipboardFieldView.url(),
+  'Notes' => const ClipboardFieldView.notes(),
+  final other => ClipboardFieldView.custom(other),
+};
 
 FieldRoleView fieldRoleForName(String name) => switch (name) {
   'Title' => FieldRoleView.title,
@@ -343,6 +351,7 @@ typedef WorkspaceBrowseCall = ({
 });
 
 mixin WorkspaceFixtureResponses {
+  FakeUiPushHub get uiHub;
   StructureUndoStateView crateApiWorkspaceStructureWorkspaceStructureUndoState({
     required String session,
   }) => StructureUndoStateView(
@@ -490,13 +499,12 @@ mixin WorkspaceFixtureResponses {
     );
   }
 
-  CommandResultView crateApiWorkspaceWorkspaceOpenWebsite({
+  void crateApiWorkspaceWorkspaceOpenWebsite({
     required String session,
     required String id,
   }) {
     websiteRequests.add((session, id));
     if (websiteError case final error?) throw error;
-    return unchanged;
   }
 
   TotpCodeView? crateApiTotpWorkspaceReadTotp({
@@ -523,20 +531,44 @@ mixin WorkspaceFixtureResponses {
     return result;
   }
 
-  CommandResultView crateApiTotpWorkspaceCopyTotp({
+  Future<ClipboardCopyOutcomeView> crateApiTotpWorkspaceCopyTotp({
     required String session,
     required String id,
-  }) {
+  }) async {
     totpCopies.add((session, id));
-    return unchanged;
+    final outcome = ClipboardCopyOutcomeView.copied(
+      clearAfterMs: BigInt.from(30000),
+    );
+    if (outcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
+          source: ClipboardSourceView.entry,
+          field: const ClipboardFieldView.totp(),
+          clearAfterMs: clearAfterMs,
+        ),
+      );
+    }
+    return outcome;
   }
 
-  CommandResultView crateApiWorkspaceWorkspaceCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceWorkspaceCopy({
     required String session,
     required String id,
     required String key,
-  }) {
+  }) async {
     copiedFields.add((id, key));
-    return unchanged;
+    final outcome = ClipboardCopyOutcomeView.copied(
+      clearAfterMs: BigInt.from(30000),
+    );
+    if (outcome case ClipboardCopyOutcomeView_Copied(:final clearAfterMs)) {
+      uiHub.emitNotice(
+        GlobalNoticeView.clipboardCopied(
+          source: ClipboardSourceView.entry,
+          field: clipboardFieldForKey(key),
+          clearAfterMs: clearAfterMs,
+        ),
+      );
+    }
+    return outcome;
   }
 }

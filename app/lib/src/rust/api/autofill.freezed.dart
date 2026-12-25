@@ -314,6 +314,302 @@ as List<SystemAutofillCandidateView>,
 }
 
 /// @nodoc
+mixin _$WebTotpBindOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebTotpBindOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'WebTotpBindOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $WebTotpBindOutcomeViewCopyWith<$Res>  {
+$WebTotpBindOutcomeViewCopyWith(WebTotpBindOutcomeView _, $Res Function(WebTotpBindOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [WebTotpBindOutcomeView].
+extension WebTotpBindOutcomeViewPatterns on WebTotpBindOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( WebTotpBindOutcomeView_Saved value)?  saved,TResult Function( WebTotpBindOutcomeView_Failed value)?  failed,TResult Function( WebTotpBindOutcomeView_Unchanged value)?  unchanged,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved() when saved != null:
+return saved(_that);case WebTotpBindOutcomeView_Failed() when failed != null:
+return failed(_that);case WebTotpBindOutcomeView_Unchanged() when unchanged != null:
+return unchanged(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( WebTotpBindOutcomeView_Saved value)  saved,required TResult Function( WebTotpBindOutcomeView_Failed value)  failed,required TResult Function( WebTotpBindOutcomeView_Unchanged value)  unchanged,}){
+final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved():
+return saved(_that);case WebTotpBindOutcomeView_Failed():
+return failed(_that);case WebTotpBindOutcomeView_Unchanged():
+return unchanged(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( WebTotpBindOutcomeView_Saved value)?  saved,TResult? Function( WebTotpBindOutcomeView_Failed value)?  failed,TResult? Function( WebTotpBindOutcomeView_Unchanged value)?  unchanged,}){
+final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved() when saved != null:
+return saved(_that);case WebTotpBindOutcomeView_Failed() when failed != null:
+return failed(_that);case WebTotpBindOutcomeView_Unchanged() when unchanged != null:
+return unchanged(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  saved,TResult Function( DraftSaveIssueView issue)?  failed,TResult Function()?  unchanged,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved() when saved != null:
+return saved();case WebTotpBindOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case WebTotpBindOutcomeView_Unchanged() when unchanged != null:
+return unchanged();case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  saved,required TResult Function( DraftSaveIssueView issue)  failed,required TResult Function()  unchanged,}) {final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved():
+return saved();case WebTotpBindOutcomeView_Failed():
+return failed(_that.issue);case WebTotpBindOutcomeView_Unchanged():
+return unchanged();}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  saved,TResult? Function( DraftSaveIssueView issue)?  failed,TResult? Function()?  unchanged,}) {final _that = this;
+switch (_that) {
+case WebTotpBindOutcomeView_Saved() when saved != null:
+return saved();case WebTotpBindOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case WebTotpBindOutcomeView_Unchanged() when unchanged != null:
+return unchanged();case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class WebTotpBindOutcomeView_Saved extends WebTotpBindOutcomeView {
+  const WebTotpBindOutcomeView_Saved(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebTotpBindOutcomeView_Saved);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'WebTotpBindOutcomeView.saved()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class WebTotpBindOutcomeView_Failed extends WebTotpBindOutcomeView {
+  const WebTotpBindOutcomeView_Failed({required this.issue}): super._();
+  
+
+ final  DraftSaveIssueView issue;
+
+/// Create a copy of WebTotpBindOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$WebTotpBindOutcomeView_FailedCopyWith<WebTotpBindOutcomeView_Failed> get copyWith => _$WebTotpBindOutcomeView_FailedCopyWithImpl<WebTotpBindOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebTotpBindOutcomeView_Failed&&(identical(other.issue, issue) || other.issue == issue));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,issue);
+
+@override
+String toString() {
+  return 'WebTotpBindOutcomeView.failed(issue: $issue)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $WebTotpBindOutcomeView_FailedCopyWith<$Res> implements $WebTotpBindOutcomeViewCopyWith<$Res> {
+  factory $WebTotpBindOutcomeView_FailedCopyWith(WebTotpBindOutcomeView_Failed value, $Res Function(WebTotpBindOutcomeView_Failed) _then) = _$WebTotpBindOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ DraftSaveIssueView issue
+});
+
+
+
+
+}
+/// @nodoc
+class _$WebTotpBindOutcomeView_FailedCopyWithImpl<$Res>
+    implements $WebTotpBindOutcomeView_FailedCopyWith<$Res> {
+  _$WebTotpBindOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final WebTotpBindOutcomeView_Failed _self;
+  final $Res Function(WebTotpBindOutcomeView_Failed) _then;
+
+/// Create a copy of WebTotpBindOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? issue = null,}) {
+  return _then(WebTotpBindOutcomeView_Failed(
+issue: null == issue ? _self.issue : issue // ignore: cast_nullable_to_non_nullable
+as DraftSaveIssueView,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class WebTotpBindOutcomeView_Unchanged extends WebTotpBindOutcomeView {
+  const WebTotpBindOutcomeView_Unchanged(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebTotpBindOutcomeView_Unchanged);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'WebTotpBindOutcomeView.unchanged()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
 mixin _$WebTotpBindPhaseView {
 
 

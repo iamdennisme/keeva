@@ -12,7 +12,7 @@ import 'session_views.dart';
 part 'session.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 
 /// Runs on the default bridge worker, as local creation does.
 /// Validate vault creation inputs in Core before starting KDBX encoding or pickers.

@@ -1,8 +1,11 @@
 //! Workspace save commands and projections. Core owns publication and verification.
 use keeva_core::{draft::Revision, save};
 
+use super::autofill::{WebTotpBindOutcomeView, web_totp_bind_outcome_from_events};
 use super::session::core;
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{
+    CommandResultView, dispatch_reply, dispatch_reply_wait, dispatch_reply_wait_events,
+};
 use super::workspace::BrowseScopeView;
 use super::workspace_structure::{
     StructureActionView, StructureDecisionView, StructureUndoDirectionView,
@@ -76,9 +79,9 @@ pub fn workspace_reload_after_save_block(
 pub fn workspace_retry_web_totp_readback(
     session: String,
     bind_id: String,
-) -> Result<CommandResultView, DraftSaveIssueView> {
-    Ok(dispatch_reply(
-        core().retry_web_totp_readback(&session, &bind_id)?,
+) -> Result<WebTotpBindOutcomeView, DraftSaveIssueView> {
+    Ok(web_totp_bind_outcome_from_events(
+        dispatch_reply_wait_events(core().retry_web_totp_readback(&session, &bind_id)?),
     ))
 }
 

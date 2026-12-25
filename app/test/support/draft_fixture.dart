@@ -1,21 +1,18 @@
 import 'dart:async';
 
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 
-import 'access_fixture.dart';
 import 'reader_media_fixture.dart';
 import 'workspace_fixture.dart';
 
-CommandResultView attachmentReply({DraftAttachmentStatusView? status}) =>
-    commandResult(
-      events: [if (status != null) EventView.attachmentPicker(status: status)],
-    );
+DraftAttachmentStatusView? attachmentReply({
+  DraftAttachmentStatusView? status,
+}) => status;
 
 class WorkspaceDraftFixture extends ReaderMediaFixture {
   final began = <({String session, String? entryId, String? groupId})>[];
@@ -27,8 +24,8 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   final saved = <String>[];
   final attachmentPicks = <(String, BigInt)>[];
   final attachmentDecisions = <(BigInt, bool)>[];
-  CommandResultView Function()? attachmentRequest;
-  CommandResultView Function(bool)? attachmentDecision;
+  DraftAttachmentStatusView? Function()? attachmentRequest;
+  DraftAttachmentStatusView? Function(bool)? attachmentDecision;
   List<DraftAttachmentView> initialAttachments = const [];
   Future<CommandResultView> Function(String revision)? saveReply;
   List<DraftStandardFieldView> initialStandardFields = const [];
@@ -56,14 +53,14 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   final totpNewDraftConfirmations = <({String session, BigInt candidate})>[];
   final totpOrder = <String>[];
   final totpDrops = <({String handle, DropContextView? context})>[];
-  CommandResultView Function(TotpSetupSourceView)? totpRequest;
+  TotpSetupStatusView Function(TotpSetupSourceView)? totpRequest;
   TotpPreviewView Function()? totpManualPreview;
   TotpPreviewView Function(BigInt)? totpRefresh;
   DraftView Function(BigInt)? totpConfirmation;
   DraftView Function(BigInt)? totpNewDraftConfirmation;
   FutureOr<FileDropOutcomeView> Function(DropContextView?)? totpDrop;
 
-  CommandResultView _beginTotp(
+  TotpSetupStatusView _beginTotp(
     TotpSetupSourceView source,
     String session,
     String? revision, {
@@ -76,25 +73,25 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
       revision: revision,
       displayId: displayId,
     ));
-    return totpRequest?.call(source) ?? unchanged;
+    return totpRequest?.call(source) ?? const TotpSetupStatusView.cancelled();
   }
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
     required String session,
     String? revision,
   }) async => _beginTotp(TotpSetupSourceView.pickImage, session, revision);
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage({
     required String session,
     String? revision,
   }) async => _beginTotp(TotpSetupSourceView.clipboardImage, session, revision);
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
     required String session,
     String? revision,
@@ -107,14 +104,14 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
     required String session,
     String? revision,
   }) async => _beginTotp(TotpSetupSourceView.photoImage, session, revision);
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
     required String session,
     String? revision,
@@ -184,12 +181,11 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
+  void crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
     required String session,
   }) {
     totpOrder.add('cancel/$session');
     totpCancellations.add(session);
-    return unchanged;
   }
 
   @override
@@ -247,7 +243,8 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<DraftAttachmentStatusView?>
+  crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
@@ -257,7 +254,8 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
+  DraftAttachmentStatusView?
+  crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
   }) {
@@ -646,8 +644,7 @@ TotpPreviewView totpPreview({
   replacesExisting: replacesExisting,
 );
 
-CommandResultView totpReply(TotpSetupStatusView status) =>
-    commandResult(events: [EventView.totpSetup(status: status)]);
+TotpSetupStatusView totpReply(TotpSetupStatusView status) => status;
 
 DraftOrderedFieldView draftField(
   String name,

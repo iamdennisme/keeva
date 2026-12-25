@@ -7,14 +7,10 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'remote.dart';
 import 'session_views.dart';
 import 'ui.dart';
 import 'vault.dart';
 import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
 
@@ -78,7 +74,7 @@ RevealedFieldView workspaceReveal({
   key: key,
 );
 
-CommandResultView workspaceCopy({
+Future<ClipboardCopyOutcomeView> workspaceCopy({
   required String session,
   required String id,
   required String key,
@@ -94,13 +90,11 @@ Uint8List? workspaceIcon({required String session, required String id}) =>
       id: id,
     );
 
-CommandResultView workspaceOpenWebsite({
-  required String session,
-  required String id,
-}) => RustLib.instance.api.crateApiWorkspaceWorkspaceOpenWebsite(
-  session: session,
-  id: id,
-);
+void workspaceOpenWebsite({required String session, required String id}) =>
+    RustLib.instance.api.crateApiWorkspaceWorkspaceOpenWebsite(
+      session: session,
+      id: id,
+    );
 
 class BrowseEntryView {
   final String id;

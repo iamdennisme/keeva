@@ -25,9 +25,9 @@
 //!   `report_window_visibility`, `report_auto_quick_unlock_input`,
 //!   `arm_auto_quick_unlock_for_autofill`, `autofill_{cancel,dismiss}_web_totp_bind`,
 //!   `menu_snapshot`, `menu_execute`, `autofill_cancel_web_passkey_create`,
-//!   `report_activity`, `workspace_copy_totp`, `workspace_copy`,
-//!   `workspace_open_website`, `workspace_decide_draft_attachment`,
-//!   `workspace_cancel_draft_totp_setup`, `workspace_history_copy`,
+//!   `report_activity`, `workspace_open_website`,
+//!   `workspace_decide_draft_attachment`,
+//!   `workspace_cancel_draft_totp_setup`,
 //!   `workspace_clear_credential_key_file`, `workspace_import_{clear_key_file,cancel}`.
 
 pub mod access;

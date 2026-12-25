@@ -114,38 +114,30 @@ abstract class RustLibApi extends BaseApi {
     required WebTotpBindConfirmInput input,
   });
 
-  CommandResultView crateApiPasskeyAutofillCancelWebPasskeyCreate({
+  void crateApiPasskeyAutofillCancelWebPasskeyCreate({
     required String sessionId,
   });
 
-  CommandResultView crateApiAutofillAutofillCancelWebTotpBind({
-    required String bindId,
-  });
+  void crateApiAutofillAutofillCancelWebTotpBind({required String bindId});
 
-  Future<CommandResultView> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
+  Future<void> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
   });
 
-  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<WebTotpBindOutcomeView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
   });
 
-  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
+  Future<void> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   });
 
-  CommandResultView crateApiAutofillAutofillDismissWebTotpBind({
-    required String bindId,
-  });
+  void crateApiAutofillAutofillDismissWebTotpBind({required String bindId});
 
-  Future<CommandResultView> crateApiAutofillAutofillRevokeClient({
-    required String id,
-  });
+  Future<void> crateApiAutofillAutofillRevokeClient({required String id});
 
-  Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
-    required bool enabled,
-  });
+  Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled});
 
   AutofillView crateApiAutofillAutofillView();
 
@@ -286,7 +278,7 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiPasskeyPasskeyCancelCreate({required String sessionId});
 
-  Future<CommandResultView> crateApiPasskeyPasskeyConfirmCreate({
+  Future<PasskeyCreateOutcomeView> crateApiPasskeyPasskeyConfirmCreate({
     required PasskeyCreateConfirmInput confirm,
     BigInt? nowMs,
   });
@@ -417,31 +409,31 @@ abstract class RustLibApi extends BaseApi {
     required BigInt candidate,
   });
 
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
     required String session,
     String? revision,
   });
 
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage({
     required String session,
     String? revision,
   });
 
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
     required String session,
     String? revision,
   });
 
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
     required String session,
     String? revision,
   });
 
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
     required String session,
     String? revision,
@@ -457,7 +449,7 @@ abstract class RustLibApi extends BaseApi {
     String? selectedId,
   });
 
-  CommandResultView crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
+  void crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
     required String session,
   });
 
@@ -499,18 +491,19 @@ abstract class RustLibApi extends BaseApi {
     required BigInt candidate,
   });
 
-  CommandResultView crateApiWorkspaceWorkspaceCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceWorkspaceCopy({
     required String session,
     required String id,
     required String key,
   });
 
-  CommandResultView crateApiTotpWorkspaceCopyTotp({
+  Future<ClipboardCopyOutcomeView> crateApiTotpWorkspaceCopyTotp({
     required String session,
     required String id,
   });
 
-  CommandResultView crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
+  DraftAttachmentStatusView?
+  crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
   });
@@ -536,7 +529,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  Future<CommandResultView> crateApiWorkspaceMediaWorkspaceExportAttachment({
+  Future<void> crateApiWorkspaceMediaWorkspaceExportAttachment({
     required String session,
     required String entryId,
     String? versionId,
@@ -572,7 +565,7 @@ abstract class RustLibApi extends BaseApi {
     required String entryId,
   });
 
-  CommandResultView crateApiWorkspaceMediaWorkspaceHistoryCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceMediaWorkspaceHistoryCopy({
     required String session,
     required String entryId,
     required String versionId,
@@ -623,7 +616,7 @@ abstract class RustLibApi extends BaseApi {
     required String session,
   });
 
-  CommandResultView crateApiWorkspaceWorkspaceOpenWebsite({
+  void crateApiWorkspaceWorkspaceOpenWebsite({
     required String session,
     required String id,
   });
@@ -633,7 +626,8 @@ abstract class RustLibApi extends BaseApi {
     required String session,
   });
 
-  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<DraftAttachmentStatusView?>
+  crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
@@ -691,7 +685,8 @@ abstract class RustLibApi extends BaseApi {
     required BigInt reference,
   });
 
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<WebTotpBindOutcomeView>
+  crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
   });
@@ -907,7 +902,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiPasskeyAutofillCancelWebPasskeyCreate({
+  void crateApiPasskeyAutofillCancelWebPasskeyCreate({
     required String sessionId,
   }) {
     return handler.executeSync(
@@ -918,7 +913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiPasskeyAutofillCancelWebPasskeyCreateConstMeta,
@@ -935,9 +930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiAutofillAutofillCancelWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillCancelWebTotpBind({required String bindId}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -946,7 +939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillCancelWebTotpBindConstMeta,
@@ -963,7 +956,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
+  Future<void> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
   }) {
     return handler.executeNormal(
@@ -982,7 +975,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiPasskeyAutofillConfirmWebPasskeyCreateConstMeta,
@@ -999,7 +992,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillConfirmWebTotpBind({
+  Future<WebTotpBindOutcomeView> crateApiAutofillAutofillConfirmWebTotpBind({
     required WebTotpBindConfirmInput input,
   }) {
     return handler.executeNormal(
@@ -1015,7 +1008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_web_totp_bind_outcome_view,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillConfirmWebTotpBindConstMeta,
@@ -1032,7 +1025,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillDecidePairing({
+  Future<void> crateApiAutofillAutofillDecidePairing({
     required String id,
     required bool approved,
   }) {
@@ -1050,7 +1043,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillDecidePairingConstMeta,
@@ -1067,9 +1060,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiAutofillAutofillDismissWebTotpBind({
-    required String bindId,
-  }) {
+  void crateApiAutofillAutofillDismissWebTotpBind({required String bindId}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -1078,7 +1069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillDismissWebTotpBindConstMeta,
@@ -1095,9 +1086,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillRevokeClient({
-    required String id,
-  }) {
+  Future<void> crateApiAutofillAutofillRevokeClient({required String id}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1111,7 +1100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillRevokeClientConstMeta,
@@ -1128,9 +1117,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiAutofillAutofillSetEnabled({
-    required bool enabled,
-  }) {
+  Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1144,7 +1131,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAutofillAutofillSetEnabledConstMeta,
@@ -2320,7 +2307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiPasskeyPasskeyConfirmCreate({
+  Future<PasskeyCreateOutcomeView> crateApiPasskeyPasskeyConfirmCreate({
     required PasskeyCreateConfirmInput confirm,
     BigInt? nowMs,
   }) {
@@ -2341,7 +2328,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_passkey_create_outcome_view,
           decodeErrorData: sse_decode_passkey_session_error_view,
         ),
         constMeta: kCrateApiPasskeyPasskeyConfirmCreateConstMeta,
@@ -3344,7 +3331,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpCameraImage({
     required String session,
     String? revision,
@@ -3363,7 +3350,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_totp_setup_status_view,
           decodeErrorData: sse_decode_totp_setup_error_view,
         ),
         constMeta:
@@ -3382,7 +3369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpClipboardImage({
     required String session,
     String? revision,
@@ -3401,7 +3388,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_totp_setup_status_view,
           decodeErrorData: sse_decode_totp_setup_error_view,
         ),
         constMeta:
@@ -3420,7 +3407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPhotoImage({
     required String session,
     String? revision,
@@ -3439,7 +3426,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_totp_setup_status_view,
           decodeErrorData: sse_decode_totp_setup_error_view,
         ),
         constMeta:
@@ -3458,7 +3445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpPickImage({
     required String session,
     String? revision,
@@ -3477,7 +3464,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_totp_setup_status_view,
           decodeErrorData: sse_decode_totp_setup_error_view,
         ),
         constMeta:
@@ -3496,7 +3483,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView>
+  Future<TotpSetupStatusView>
   crateApiWorkspaceDraftWorkspaceBeginDraftTotpScreenCapture({
     required String session,
     String? revision,
@@ -3517,7 +3504,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_totp_setup_status_view,
           decodeErrorData: sse_decode_totp_setup_error_view,
         ),
         constMeta:
@@ -3581,7 +3568,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
+  void crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup({
     required String session,
   }) {
     return handler.executeSync(
@@ -3592,7 +3579,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta:
@@ -3849,26 +3836,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceWorkspaceCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceWorkspaceCopy({
     required String session,
     required String id,
     required String key,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(session, serializer);
           sse_encode_String(id, serializer);
           sse_encode_String(key, serializer);
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 100,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_clipboard_copy_outcome_view,
           decodeErrorData: sse_decode_open_error_view,
         ),
         constMeta: kCrateApiWorkspaceWorkspaceCopyConstMeta,
@@ -3885,24 +3873,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiTotpWorkspaceCopyTotp({
+  Future<ClipboardCopyOutcomeView> crateApiTotpWorkspaceCopyTotp({
     required String session,
     required String id,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(session, serializer);
           sse_encode_String(id, serializer);
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 101,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_clipboard_copy_outcome_view,
           decodeErrorData: sse_decode_open_error_view,
         ),
         constMeta: kCrateApiTotpWorkspaceCopyTotpConstMeta,
@@ -3919,7 +3908,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
+  DraftAttachmentStatusView?
+  crateApiWorkspaceDraftWorkspaceDecideDraftAttachment({
     required BigInt token,
     required bool replace,
   }) {
@@ -3936,7 +3926,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           )!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_draft_attachment_status_view,
           decodeErrorData: null,
         ),
         constMeta:
@@ -4094,7 +4085,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceMediaWorkspaceExportAttachment({
+  Future<void> crateApiWorkspaceMediaWorkspaceExportAttachment({
     required String session,
     required String entryId,
     String? versionId,
@@ -4116,7 +4107,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_open_error_view,
         ),
         constMeta: kCrateApiWorkspaceMediaWorkspaceExportAttachmentConstMeta,
@@ -4316,28 +4307,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceMediaWorkspaceHistoryCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceMediaWorkspaceHistoryCopy({
     required String session,
     required String entryId,
     required String versionId,
     required String key,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(session, serializer);
           sse_encode_String(entryId, serializer);
           sse_encode_String(versionId, serializer);
           sse_encode_String(key, serializer);
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 113,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_clipboard_copy_outcome_view,
           decodeErrorData: sse_decode_open_error_view,
         ),
         constMeta: kCrateApiWorkspaceMediaWorkspaceHistoryCopyConstMeta,
@@ -4666,7 +4658,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CommandResultView crateApiWorkspaceWorkspaceOpenWebsite({
+  void crateApiWorkspaceWorkspaceOpenWebsite({
     required String session,
     required String id,
   }) {
@@ -4683,7 +4675,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           )!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_open_error_view,
         ),
         constMeta: kCrateApiWorkspaceWorkspaceOpenWebsiteConstMeta,
@@ -4736,7 +4728,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceDraftWorkspacePickDraftAttachment({
+  Future<DraftAttachmentStatusView?>
+  crateApiWorkspaceDraftWorkspacePickDraftAttachment({
     required String session,
     required String revision,
     required BigInt operation,
@@ -4756,7 +4749,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_draft_attachment_status_view,
           decodeErrorData: sse_decode_draft_issue_view,
         ),
         constMeta: kCrateApiWorkspaceDraftWorkspacePickDraftAttachmentConstMeta,
@@ -5130,7 +5124,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
+  Future<WebTotpBindOutcomeView>
+  crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback({
     required String session,
     required String bindId,
   }) {
@@ -5148,7 +5143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_command_result_view,
+          decodeSuccessData: sse_decode_web_totp_bind_outcome_view,
           decodeErrorData: sse_decode_draft_save_issue_view,
         ),
         constMeta: kCrateApiWorkspaceSaveWorkspaceRetryWebTotpReadbackConstMeta,
@@ -7553,6 +7548,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DraftAttachmentStatusView?
+  dco_decode_opt_box_autoadd_draft_attachment_status_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_draft_attachment_status_view(raw);
+  }
+
+  @protected
   DraftSaveIssueView? dco_decode_opt_box_autoadd_draft_save_issue_view(
     dynamic raw,
   ) {
@@ -7913,6 +7917,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       target: dco_decode_passkey_create_target_input(arr[1]),
       overwriteConfirmed: dco_decode_bool(arr[2]),
     );
+  }
+
+  @protected
+  PasskeyCreateOutcomeView dco_decode_passkey_create_outcome_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return PasskeyCreateOutcomeView_Created(
+          sessionId: dco_decode_String(raw[1]),
+        );
+      case 1:
+        return PasskeyCreateOutcomeView_Failed(
+          issue: dco_decode_draft_save_issue_view(raw[1]),
+        );
+      case 2:
+        return PasskeyCreateOutcomeView_Unchanged();
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -8882,6 +8905,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WebTotpBindErrorView dco_decode_web_totp_bind_error_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return WebTotpBindErrorView.values[raw as int];
+  }
+
+  @protected
+  WebTotpBindOutcomeView dco_decode_web_totp_bind_outcome_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return WebTotpBindOutcomeView_Saved();
+      case 1:
+        return WebTotpBindOutcomeView_Failed(
+          issue: dco_decode_draft_save_issue_view(raw[1]),
+        );
+      case 2:
+        return WebTotpBindOutcomeView_Unchanged();
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -11614,6 +11654,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DraftAttachmentStatusView?
+  sse_decode_opt_box_autoadd_draft_attachment_status_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_draft_attachment_status_view(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   DraftSaveIssueView? sse_decode_opt_box_autoadd_draft_save_issue_view(
     SseDeserializer deserializer,
   ) {
@@ -12150,6 +12206,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       target: var_target,
       overwriteConfirmed: var_overwriteConfirmed,
     );
+  }
+
+  @protected
+  PasskeyCreateOutcomeView sse_decode_passkey_create_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_sessionId = sse_decode_String(deserializer);
+        return PasskeyCreateOutcomeView_Created(sessionId: var_sessionId);
+      case 1:
+        var var_issue = sse_decode_draft_save_issue_view(deserializer);
+        return PasskeyCreateOutcomeView_Failed(issue: var_issue);
+      case 2:
+        return PasskeyCreateOutcomeView_Unchanged();
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -13394,6 +13471,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return WebTotpBindErrorView.values[inner];
+  }
+
+  @protected
+  WebTotpBindOutcomeView sse_decode_web_totp_bind_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        return WebTotpBindOutcomeView_Saved();
+      case 1:
+        var var_issue = sse_decode_draft_save_issue_view(deserializer);
+        return WebTotpBindOutcomeView_Failed(issue: var_issue);
+      case 2:
+        return WebTotpBindOutcomeView_Unchanged();
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -15947,6 +16044,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_draft_attachment_status_view(
+    DraftAttachmentStatusView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_draft_attachment_status_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_draft_save_issue_view(
     DraftSaveIssueView? self,
     SseSerializer serializer,
@@ -16462,6 +16572,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.sessionId, serializer);
     sse_encode_passkey_create_target_input(self.target, serializer);
     sse_encode_bool(self.overwriteConfirmed, serializer);
+  }
+
+  @protected
+  void sse_encode_passkey_create_outcome_view(
+    PasskeyCreateOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case PasskeyCreateOutcomeView_Created(sessionId: final sessionId):
+        sse_encode_i_32(0, serializer);
+        sse_encode_String(sessionId, serializer);
+      case PasskeyCreateOutcomeView_Failed(issue: final issue):
+        sse_encode_i_32(1, serializer);
+        sse_encode_draft_save_issue_view(issue, serializer);
+      case PasskeyCreateOutcomeView_Unchanged():
+        sse_encode_i_32(2, serializer);
+    }
   }
 
   @protected
@@ -17476,6 +17604,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_web_totp_bind_outcome_view(
+    WebTotpBindOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case WebTotpBindOutcomeView_Saved():
+        sse_encode_i_32(0, serializer);
+      case WebTotpBindOutcomeView_Failed(issue: final issue):
+        sse_encode_i_32(1, serializer);
+        sse_encode_draft_save_issue_view(issue, serializer);
+      case WebTotpBindOutcomeView_Unchanged():
+        sse_encode_i_32(2, serializer);
+    }
   }
 
   @protected

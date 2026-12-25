@@ -13,7 +13,7 @@ import 'session_views.dart';
 import 'vault.dart';
 part 'remote.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `resolve_remote_events`
+// These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `delete_connection_outcome_from_events`, `resolve_remote_events`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 List<ConnectionSummaryView> listConnections() =>

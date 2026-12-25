@@ -1,6 +1,9 @@
 //! Typed inputs and projections for the unlocked workspace.
 use super::session::{OpenErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::{
+    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply_events,
+    dispatch_reply_wait_events,
+};
 use super::vault::{EntryDetailView, EntryGlyphKindView, GroupNodeView, RemoveMenuKindView};
 use super::workspace_draft::DraftTemplateView;
 use keeva_core::workspace::{DraftGroup, Order, Query, Row, Scope, WriteRestriction};
@@ -254,13 +257,14 @@ pub fn workspace_reveal(
         deadline_ms,
     })
 }
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_copy(
     session: String,
     id: String,
     key: String,
-) -> Result<CommandResultView, OpenErrorView> {
-    Ok(dispatch_reply(core().workspace_copy(&session, &id, &key)?))
+) -> Result<ClipboardCopyOutcomeView, OpenErrorView> {
+    Ok(clipboard_copy_outcome_from_events(
+        dispatch_reply_wait_events(core().workspace_copy(&session, &id, &key)?),
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -269,13 +273,9 @@ pub fn workspace_icon(session: String, id: String) -> Result<Option<Vec<u8>>, Op
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn workspace_open_website(
-    session: String,
-    id: String,
-) -> Result<CommandResultView, OpenErrorView> {
-    Ok(dispatch_reply(
-        core().workspace_open_website(&session, &id)?,
-    ))
+pub fn workspace_open_website(session: String, id: String) -> Result<(), OpenErrorView> {
+    dispatch_reply_events(core().workspace_open_website(&session, &id)?);
+    Ok(())
 }
 
 #[cfg(test)]

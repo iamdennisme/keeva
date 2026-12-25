@@ -1,7 +1,8 @@
 //! Autofill settings, pairing decisions, and local transport events.
 
 use super::session::core;
-use super::ui::{CommandResultView, dispatch_reply, dispatch_reply_wait};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
+use super::workspace_save::DraftSaveIssueView;
 
 pub enum AutofillIssueView {
     SecureStore,
@@ -36,16 +37,16 @@ pub fn autofill_view() -> AutofillView {
     }
 }
 
-pub fn autofill_set_enabled(enabled: bool) -> CommandResultView {
-    dispatch_reply_wait(core().autofill_set_enabled(enabled))
+pub fn autofill_set_enabled(enabled: bool) {
+    dispatch_reply_wait_events(core().autofill_set_enabled(enabled));
 }
 
-pub fn autofill_decide_pairing(id: String, approved: bool) -> CommandResultView {
-    dispatch_reply(core().autofill_decide_pairing(&id, approved))
+pub fn autofill_decide_pairing(id: String, approved: bool) {
+    dispatch_reply_events(core().autofill_decide_pairing(&id, approved));
 }
 
-pub fn autofill_revoke_client(id: String) -> CommandResultView {
-    dispatch_reply_wait(core().autofill_revoke_client(&id))
+pub fn autofill_revoke_client(id: String) {
+    dispatch_reply_wait_events(core().autofill_revoke_client(&id));
 }
 
 #[derive(Clone, Copy)]
@@ -155,18 +156,47 @@ pub fn autofill_can_save_web_totp_bind(input: WebTotpBindConfirmInput) -> bool {
     core().can_save_web_totp_bind(input.into())
 }
 
-pub fn autofill_confirm_web_totp_bind(input: WebTotpBindConfirmInput) -> CommandResultView {
-    dispatch_reply(core().confirm_web_totp_bind(input.into()))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebTotpBindOutcomeView {
+    Saved,
+    Failed { issue: DraftSaveIssueView },
+    Unchanged,
+}
+
+pub(crate) fn web_totp_bind_outcome_from_events(
+    events: Vec<keeva_core::Event>,
+) -> WebTotpBindOutcomeView {
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            keeva_core::Event::Save(keeva_core::save::Event::Failed(issue)) => {
+                Some(WebTotpBindOutcomeView::Failed {
+                    issue: issue.into(),
+                })
+            }
+            keeva_core::Event::Save(keeva_core::save::Event::WebTotpSaved { .. }) => {
+                Some(WebTotpBindOutcomeView::Saved)
+            }
+            _ => None,
+        })
+        .unwrap_or(WebTotpBindOutcomeView::Unchanged)
+}
+
+pub fn autofill_confirm_web_totp_bind(input: WebTotpBindConfirmInput) -> WebTotpBindOutcomeView {
+    web_totp_bind_outcome_from_events(dispatch_reply_wait_events(
+        core().confirm_web_totp_bind(input.into()),
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_cancel_web_totp_bind(bind_id: String) -> CommandResultView {
-    dispatch_reply(core().cancel_web_totp_bind(&bind_id))
+pub fn autofill_cancel_web_totp_bind(bind_id: String) {
+    dispatch_reply_events(core().cancel_web_totp_bind(&bind_id));
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_dismiss_web_totp_bind(bind_id: String) -> CommandResultView {
-    dispatch_reply(core().dismiss_web_totp_bind(&bind_id))
+pub fn autofill_dismiss_web_totp_bind(bind_id: String) {
+    dispatch_reply_events(core().dismiss_web_totp_bind(&bind_id));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -501,5 +531,62 @@ mod tests {
                 WebTotpBindPhaseView::Completed { filled: got, .. } if got == filled
             ));
         }
+    }
+
+    #[test]
+    fn web_totp_bind_outcome_folds_saved_failed_and_unchanged_matching_save_result() {
+        use super::{
+            DraftSaveIssueView, WebTotpBindOutcomeView, web_totp_bind_outcome_from_events,
+        };
+        use keeva_core::{Event, save};
+
+        let saved = || {
+            Event::Save(save::Event::WebTotpSaved {
+                bind_id: "b1".into(),
+                entry: "e1".into(),
+                group: "g1".into(),
+            })
+        };
+        let failed = |issue| Event::Save(save::Event::Failed(issue));
+
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![]),
+            WebTotpBindOutcomeView::Unchanged
+        );
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![Event::WebTotpBindChanged]),
+            WebTotpBindOutcomeView::Unchanged
+        );
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![saved()]),
+            WebTotpBindOutcomeView::Saved
+        );
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![failed(save::Error::ReadbackUnavailable)]),
+            WebTotpBindOutcomeView::Failed {
+                issue: DraftSaveIssueView::ReadbackUnavailable,
+            }
+        );
+        // Matches saveResult(events): last non-RecentSaveFailed save event wins.
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![
+                saved(),
+                failed(save::Error::ExternalModification),
+            ]),
+            WebTotpBindOutcomeView::Failed {
+                issue: DraftSaveIssueView::ExternalModification,
+            }
+        );
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![failed(save::Error::Busy), saved()]),
+            WebTotpBindOutcomeView::Saved
+        );
+        assert_eq!(
+            web_totp_bind_outcome_from_events(vec![
+                saved(),
+                Event::Save(save::Event::RecentSaveFailed),
+            ]),
+            WebTotpBindOutcomeView::Saved
+        );
     }
 }

@@ -8,17 +8,11 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
 import 'session_views.dart';
-import 'ui.dart';
 import 'vault.dart';
-import 'workspace.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'workspace_draft.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `totp_revision`, `workspace_begin_draft_with`
+// These functions are ignored because they are not marked as `pub`: `attachment_status_from_events`, `totp_revision`, `totp_setup_status_from_events`, `workspace_begin_draft_with`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 DraftView workspaceBeginDraft({
@@ -68,7 +62,7 @@ DraftView workspaceFillDraftPassword({
   candidateId: candidateId,
 );
 
-Future<CommandResultView> workspacePickDraftAttachment({
+Future<DraftAttachmentStatusView?> workspacePickDraftAttachment({
   required String session,
   required String revision,
   required BigInt operation,
@@ -78,7 +72,7 @@ Future<CommandResultView> workspacePickDraftAttachment({
   operation: operation,
 );
 
-CommandResultView workspaceDecideDraftAttachment({
+DraftAttachmentStatusView? workspaceDecideDraftAttachment({
   required BigInt token,
   required bool replace,
 }) => RustLib.instance.api.crateApiWorkspaceDraftWorkspaceDecideDraftAttachment(
@@ -86,7 +80,7 @@ CommandResultView workspaceDecideDraftAttachment({
   replace: replace,
 );
 
-Future<CommandResultView> workspaceBeginDraftTotpPickImage({
+Future<TotpSetupStatusView> workspaceBeginDraftTotpPickImage({
   required String session,
   String? revision,
 }) =>
@@ -95,7 +89,7 @@ Future<CommandResultView> workspaceBeginDraftTotpPickImage({
       revision: revision,
     );
 
-Future<CommandResultView> workspaceBeginDraftTotpClipboardImage({
+Future<TotpSetupStatusView> workspaceBeginDraftTotpClipboardImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -104,7 +98,7 @@ Future<CommandResultView> workspaceBeginDraftTotpClipboardImage({
       revision: revision,
     );
 
-Future<CommandResultView> workspaceBeginDraftTotpScreenCapture({
+Future<TotpSetupStatusView> workspaceBeginDraftTotpScreenCapture({
   required String session,
   String? revision,
   int? displayId,
@@ -115,7 +109,7 @@ Future<CommandResultView> workspaceBeginDraftTotpScreenCapture({
       displayId: displayId,
     );
 
-Future<CommandResultView> workspaceBeginDraftTotpPhotoImage({
+Future<TotpSetupStatusView> workspaceBeginDraftTotpPhotoImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -124,7 +118,7 @@ Future<CommandResultView> workspaceBeginDraftTotpPhotoImage({
       revision: revision,
     );
 
-Future<CommandResultView> workspaceBeginDraftTotpCameraImage({
+Future<TotpSetupStatusView> workspaceBeginDraftTotpCameraImage({
   required String session,
   String? revision,
 }) => RustLib.instance.api
@@ -177,10 +171,10 @@ DraftView workspaceConfirmDraftTotpCandidate({
       candidate: candidate,
     );
 
-CommandResultView workspaceCancelDraftTotpSetup({required String session}) =>
-    RustLib.instance.api.crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup(
-      session: session,
-    );
+void workspaceCancelDraftTotpSetup({required String session}) => RustLib
+    .instance
+    .api
+    .crateApiWorkspaceDraftWorkspaceCancelDraftTotpSetup(session: session);
 
 enum DraftAttachmentStateView { saved, added, replacement }
 
@@ -314,7 +308,7 @@ enum DraftIssueKindView {
   protectionFailed,
 }
 
-class DraftIssueView {
+class DraftIssueView implements FrbException {
   final DraftIssueKindView kind;
   final List<String> fields;
 

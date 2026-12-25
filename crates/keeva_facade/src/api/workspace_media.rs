@@ -1,6 +1,9 @@
 //! Session- and source-bound projections for history and attachment reading.
 use super::session::{OpenErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::{
+    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply_events,
+    dispatch_reply_wait_events,
+};
 use super::vault::EntryDetailView;
 use super::workspace::RevealedFieldView;
 use keeva_core::workspace_media::{AttachmentPreview, AttachmentView, HistoryVersion};
@@ -79,19 +82,20 @@ pub fn workspace_history_reveal(
     })
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_history_copy(
     session: String,
     entry_id: String,
     version_id: String,
     key: String,
-) -> Result<CommandResultView, OpenErrorView> {
-    Ok(dispatch_reply(core().workspace_history_copy(
-        &session,
-        &entry_id,
-        &version_id,
-        &key,
-    )?))
+) -> Result<ClipboardCopyOutcomeView, OpenErrorView> {
+    Ok(clipboard_copy_outcome_from_events(
+        dispatch_reply_wait_events(core().workspace_history_copy(
+            &session,
+            &entry_id,
+            &version_id,
+            &key,
+        )?),
+    ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -140,13 +144,14 @@ pub fn workspace_export_attachment(
     entry_id: String,
     version_id: Option<String>,
     attachment_id: String,
-) -> Result<CommandResultView, OpenErrorView> {
-    Ok(dispatch_reply(core().workspace_export_attachment(
+) -> Result<(), OpenErrorView> {
+    dispatch_reply_events(core().workspace_export_attachment(
         &session,
         &entry_id,
         version_id.as_deref(),
         &attachment_id,
-    )?))
+    )?);
+    Ok(())
 }
 
 #[cfg(test)]

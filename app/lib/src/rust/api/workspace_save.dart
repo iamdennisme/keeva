@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'autofill.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
@@ -42,7 +43,7 @@ Future<CommandResultView> workspaceReloadAfterSaveBlock({
 
 /// Retry only the authenticated readback of one unresolved web TOTP bind.
 /// Core never writes again. A wrong bind id returns `Expired`.
-Future<CommandResultView> workspaceRetryWebTotpReadback({
+Future<WebTotpBindOutcomeView> workspaceRetryWebTotpReadback({
   required String session,
   required String bindId,
 }) => RustLib.instance.api.crateApiWorkspaceSaveWorkspaceRetryWebTotpReadback(

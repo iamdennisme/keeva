@@ -1,6 +1,8 @@
 //! Entry TOTP intents. Only code and validity time cross the bridge.
 use super::session::{OpenErrorView, core};
-use super::ui::{CommandResultView, dispatch_reply};
+use super::ui::{
+    ClipboardCopyOutcomeView, clipboard_copy_outcome_from_events, dispatch_reply_wait_events,
+};
 
 pub struct TotpCodeView {
     pub code: String,
@@ -49,12 +51,11 @@ pub fn workspace_read_totp_codes(
         .collect())
 }
 
-#[flutter_rust_bridge::frb(sync)]
 pub fn workspace_copy_totp(
     session: String,
     id: String,
-) -> Result<CommandResultView, OpenErrorView> {
-    Ok(dispatch_reply(
-        core().workspace_copy_totp_now(&session, &id)?,
+) -> Result<ClipboardCopyOutcomeView, OpenErrorView> {
+    Ok(clipboard_copy_outcome_from_events(
+        dispatch_reply_wait_events(core().workspace_copy_totp_now(&session, &id)?),
     ))
 }

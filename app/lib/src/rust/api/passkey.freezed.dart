@@ -390,6 +390,336 @@ as List<PasskeyAssertCandidateView>,
 }
 
 /// @nodoc
+mixin _$PasskeyCreateOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PasskeyCreateOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'PasskeyCreateOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $PasskeyCreateOutcomeViewCopyWith<$Res>  {
+$PasskeyCreateOutcomeViewCopyWith(PasskeyCreateOutcomeView _, $Res Function(PasskeyCreateOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [PasskeyCreateOutcomeView].
+extension PasskeyCreateOutcomeViewPatterns on PasskeyCreateOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( PasskeyCreateOutcomeView_Created value)?  created,TResult Function( PasskeyCreateOutcomeView_Failed value)?  failed,TResult Function( PasskeyCreateOutcomeView_Unchanged value)?  unchanged,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created() when created != null:
+return created(_that);case PasskeyCreateOutcomeView_Failed() when failed != null:
+return failed(_that);case PasskeyCreateOutcomeView_Unchanged() when unchanged != null:
+return unchanged(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( PasskeyCreateOutcomeView_Created value)  created,required TResult Function( PasskeyCreateOutcomeView_Failed value)  failed,required TResult Function( PasskeyCreateOutcomeView_Unchanged value)  unchanged,}){
+final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created():
+return created(_that);case PasskeyCreateOutcomeView_Failed():
+return failed(_that);case PasskeyCreateOutcomeView_Unchanged():
+return unchanged(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( PasskeyCreateOutcomeView_Created value)?  created,TResult? Function( PasskeyCreateOutcomeView_Failed value)?  failed,TResult? Function( PasskeyCreateOutcomeView_Unchanged value)?  unchanged,}){
+final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created() when created != null:
+return created(_that);case PasskeyCreateOutcomeView_Failed() when failed != null:
+return failed(_that);case PasskeyCreateOutcomeView_Unchanged() when unchanged != null:
+return unchanged(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String sessionId)?  created,TResult Function( DraftSaveIssueView issue)?  failed,TResult Function()?  unchanged,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created() when created != null:
+return created(_that.sessionId);case PasskeyCreateOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case PasskeyCreateOutcomeView_Unchanged() when unchanged != null:
+return unchanged();case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String sessionId)  created,required TResult Function( DraftSaveIssueView issue)  failed,required TResult Function()  unchanged,}) {final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created():
+return created(_that.sessionId);case PasskeyCreateOutcomeView_Failed():
+return failed(_that.issue);case PasskeyCreateOutcomeView_Unchanged():
+return unchanged();}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String sessionId)?  created,TResult? Function( DraftSaveIssueView issue)?  failed,TResult? Function()?  unchanged,}) {final _that = this;
+switch (_that) {
+case PasskeyCreateOutcomeView_Created() when created != null:
+return created(_that.sessionId);case PasskeyCreateOutcomeView_Failed() when failed != null:
+return failed(_that.issue);case PasskeyCreateOutcomeView_Unchanged() when unchanged != null:
+return unchanged();case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class PasskeyCreateOutcomeView_Created extends PasskeyCreateOutcomeView {
+  const PasskeyCreateOutcomeView_Created({required this.sessionId}): super._();
+  
+
+ final  String sessionId;
+
+/// Create a copy of PasskeyCreateOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PasskeyCreateOutcomeView_CreatedCopyWith<PasskeyCreateOutcomeView_Created> get copyWith => _$PasskeyCreateOutcomeView_CreatedCopyWithImpl<PasskeyCreateOutcomeView_Created>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PasskeyCreateOutcomeView_Created&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,sessionId);
+
+@override
+String toString() {
+  return 'PasskeyCreateOutcomeView.created(sessionId: $sessionId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PasskeyCreateOutcomeView_CreatedCopyWith<$Res> implements $PasskeyCreateOutcomeViewCopyWith<$Res> {
+  factory $PasskeyCreateOutcomeView_CreatedCopyWith(PasskeyCreateOutcomeView_Created value, $Res Function(PasskeyCreateOutcomeView_Created) _then) = _$PasskeyCreateOutcomeView_CreatedCopyWithImpl;
+@useResult
+$Res call({
+ String sessionId
+});
+
+
+
+
+}
+/// @nodoc
+class _$PasskeyCreateOutcomeView_CreatedCopyWithImpl<$Res>
+    implements $PasskeyCreateOutcomeView_CreatedCopyWith<$Res> {
+  _$PasskeyCreateOutcomeView_CreatedCopyWithImpl(this._self, this._then);
+
+  final PasskeyCreateOutcomeView_Created _self;
+  final $Res Function(PasskeyCreateOutcomeView_Created) _then;
+
+/// Create a copy of PasskeyCreateOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? sessionId = null,}) {
+  return _then(PasskeyCreateOutcomeView_Created(
+sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class PasskeyCreateOutcomeView_Failed extends PasskeyCreateOutcomeView {
+  const PasskeyCreateOutcomeView_Failed({required this.issue}): super._();
+  
+
+ final  DraftSaveIssueView issue;
+
+/// Create a copy of PasskeyCreateOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PasskeyCreateOutcomeView_FailedCopyWith<PasskeyCreateOutcomeView_Failed> get copyWith => _$PasskeyCreateOutcomeView_FailedCopyWithImpl<PasskeyCreateOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PasskeyCreateOutcomeView_Failed&&(identical(other.issue, issue) || other.issue == issue));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,issue);
+
+@override
+String toString() {
+  return 'PasskeyCreateOutcomeView.failed(issue: $issue)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PasskeyCreateOutcomeView_FailedCopyWith<$Res> implements $PasskeyCreateOutcomeViewCopyWith<$Res> {
+  factory $PasskeyCreateOutcomeView_FailedCopyWith(PasskeyCreateOutcomeView_Failed value, $Res Function(PasskeyCreateOutcomeView_Failed) _then) = _$PasskeyCreateOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ DraftSaveIssueView issue
+});
+
+
+
+
+}
+/// @nodoc
+class _$PasskeyCreateOutcomeView_FailedCopyWithImpl<$Res>
+    implements $PasskeyCreateOutcomeView_FailedCopyWith<$Res> {
+  _$PasskeyCreateOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final PasskeyCreateOutcomeView_Failed _self;
+  final $Res Function(PasskeyCreateOutcomeView_Failed) _then;
+
+/// Create a copy of PasskeyCreateOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? issue = null,}) {
+  return _then(PasskeyCreateOutcomeView_Failed(
+issue: null == issue ? _self.issue : issue // ignore: cast_nullable_to_non_nullable
+as DraftSaveIssueView,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class PasskeyCreateOutcomeView_Unchanged extends PasskeyCreateOutcomeView {
+  const PasskeyCreateOutcomeView_Unchanged(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PasskeyCreateOutcomeView_Unchanged);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'PasskeyCreateOutcomeView.unchanged()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
 mixin _$PasskeyCreateTargetInput {
 
 

@@ -8,15 +8,10 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
-import 'remote.dart';
 import 'session_views.dart';
 import 'ui.dart';
 import 'vault.dart';
 import 'workspace.dart';
-import 'workspace_draft.dart';
-import 'workspace_save.dart';
-import 'workspace_structure.dart';
-import 'workspace_transfer.dart';
 part 'workspace_media.freezed.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`
@@ -51,7 +46,7 @@ RevealedFieldView workspaceHistoryReveal({
   key: key,
 );
 
-CommandResultView workspaceHistoryCopy({
+Future<ClipboardCopyOutcomeView> workspaceHistoryCopy({
   required String session,
   required String entryId,
   required String versionId,
@@ -83,7 +78,7 @@ Future<WorkspaceAttachmentPreviewView?> workspaceAttachmentPreview({
   attachmentId: attachmentId,
 );
 
-Future<CommandResultView> workspaceExportAttachment({
+Future<void> workspaceExportAttachment({
   required String session,
   required String entryId,
   String? versionId,
