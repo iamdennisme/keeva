@@ -25,12 +25,7 @@ class _CopyFixture extends WorkspaceDraftFixture {
       session: session,
       id: id,
     );
-    return CommandResultView(
-      stateSeq: BigInt.zero,
-      changed: reply.changed,
-      domains: reply.domains,
-      events: copyEvents ?? reply.events,
-    );
+    return CommandResultView(events: copyEvents ?? reply.events);
   }
 }
 

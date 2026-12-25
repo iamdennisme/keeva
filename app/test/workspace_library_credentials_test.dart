@@ -160,7 +160,7 @@ void main() {
   setUp(api.resetCredentials);
 
   testWidgets('只读长密钥文件名保留扩展名并提供完整名称', (t) async {
-    final host = await _openCredentials(t, api, phone: true, readOnly: true);
+    await _openCredentials(t, api, phone: true, readOnly: true);
     final name = '${'synthetic-' * 15}fixture.keyx';
     final vault = api.target!;
     api.target = VaultSummary(
@@ -172,14 +172,7 @@ void main() {
       keyFileName: name,
       canRevealInFileManager: false,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     final abbreviated = find.textContaining(RegExp(r'^.*….*\.keyx$'));
     expect(abbreviated, findsOneWidget);
@@ -549,17 +542,10 @@ void main() {
   });
 
   testWidgets('外部核对状态变化时表单清空草稿并恢复输入', (t) async {
-    final host = await _openCredentials(t, api);
+    await _openCredentials(t, api);
     await _fill(t);
     api.pendingCredentialsReadback = BigInt.from(453);
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(settingsKey('library-current-password'), findsNothing);
     expect(
@@ -571,14 +557,7 @@ void main() {
       issue: DraftSaveIssueView.emptyCredential,
       field: CredentialErrorFieldView.new_,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     for (final name in ['current', 'new', 'confirm']) {
       expect(_password(t, name).controller.text.isEmpty, isTrue);
@@ -621,7 +600,7 @@ void main() {
         displayName: '合成选择.keyx',
       ),
     );
-    final host = await _openCredentials(t, api);
+    await _openCredentials(t, api);
     await _fill(t);
     await _chooseKeyPolicy(t, '选择已有文件');
     await tapSettings(t, 'library-credentials-save');
@@ -631,14 +610,7 @@ void main() {
       issue: DraftSaveIssueView.emptyCredential,
       field: CredentialErrorFieldView.new_,
     );
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(api.released, [reference]);
     expect(api.releasedSessions, ['fixture-session']);
@@ -665,7 +637,7 @@ void main() {
     final barrier = Completer<void>();
     api.saveBarrier = barrier.future;
     api.nextSaveIssue = DraftSaveIssueView.currentCredentialRejected;
-    final host = await _openCredentials(t, api);
+    await _openCredentials(t, api);
     await _typePassword(t, 'current', 'synthetic-current');
     await _chooseKeyPolicy(t, '选择已有文件');
     await tapSettings(t, 'library-credentials-save');
@@ -673,14 +645,7 @@ void main() {
     await t.pump();
     expect(api.submissions, hasLength(1));
     api.currentSession = 'another-synthetic-session';
-    await host.run(
-      CommandResultView(
-        stateSeq: BigInt.zero,
-        changed: true,
-        domains: UiDomainView.values,
-        events: const [],
-      ),
-    );
+    api.uiHub.bumpAll();
     await t.pumpAndSettle();
     expect(api.released, isEmpty);
     barrier.complete();

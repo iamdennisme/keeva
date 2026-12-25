@@ -26,7 +26,7 @@ class _SettingsFixture extends AccessFixture {
     required MenuContextView context,
   }) {
     menuContext = context;
-    return MenuSnapshotView(items: const [], result: unchanged);
+    return const MenuSnapshotView(items: []);
   }
 
   @override
@@ -46,7 +46,6 @@ class _SettingsFixture extends AccessFixture {
         'vault-settings-ref' => MenuItemActionView.vaultSettings,
         _ => null,
       },
-      result: unchanged,
     );
   }
 
