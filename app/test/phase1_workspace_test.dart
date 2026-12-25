@@ -34,8 +34,6 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Phase1MockApi implements RustLibApi {
-  static final emptyReply = CommandResultView(events: []);
-
   WorkspaceStartView? startReply;
   BrowsePageView Function(
     BrowseScopeView scope,
@@ -190,11 +188,11 @@ class _Phase1MockApi implements RustLibApi {
   }
 
   @override
-  CommandResultView crateApiWorkspaceWorkspaceCopy({
+  Future<ClipboardCopyOutcomeView> crateApiWorkspaceWorkspaceCopy({
     required String session,
     required String id,
     required String key,
-  }) => emptyReply;
+  }) async => ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero);
 
   @override
   List<WorkspaceAttachmentView> crateApiWorkspaceMediaWorkspaceAttachments({
@@ -240,10 +238,10 @@ class _Phase1MockApi implements RustLibApi {
   }) => totpReply;
 
   @override
-  CommandResultView crateApiTotpWorkspaceCopyTotp({
+  Future<ClipboardCopyOutcomeView> crateApiTotpWorkspaceCopyTotp({
     required String session,
     required String id,
-  }) => emptyReply;
+  }) async => ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero);
 
   @override
   StructureUndoStateView crateApiWorkspaceStructureWorkspaceStructureUndoState({

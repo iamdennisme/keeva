@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/access.dart';
-import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../ui/ui.dart';
 import 'draft_save_feedback.dart';
@@ -95,11 +93,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     _releaseDrop = null;
     if (!_closed) {
       _resetSetupState();
-      // Revoke synchronously in Rust before yielding; run host effects & toast
-      // dismissal outside the build phase.
-      final oldHost = oldWidget.host;
-      final reply = workspaceCancelDraftTotpSetup(session: oldWidget.session);
-      scheduleMicrotask(() => _discardRun(oldHost.run(reply)));
+      workspaceCancelDraftTotpSetup(session: oldWidget.session);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _dismissToast();
       });
@@ -107,18 +101,8 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     }
   }
 
-  static Future<void> _discardRun(Future<List<EventView>> task) async {
-    try {
-      await task;
-    } on Object {
-      // A revoked run must still finish its host receipts. It owns no UI feedback.
-    }
-  }
-
-  void _cancelRust(String session, EffectHost host) {
-    // Revoke synchronously before the effect runner can yield to another dialog.
-    final reply = workspaceCancelDraftTotpSetup(session: session);
-    unawaited(_discardRun(host.run(reply)));
+  void _cancelRust(String session) {
+    workspaceCancelDraftTotpSetup(session: session);
   }
 
   void _resetSetupState({bool? manual}) {
@@ -133,14 +117,10 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     if (manual != null) _manual = manual;
   }
 
-  void _invalidate({
-    String? session,
-    EffectHost? host,
-    bool dismissToast = true,
-  }) {
+  void _invalidate({String? session, bool dismissToast = true}) {
     _resetSetupState();
     if (dismissToast) _dismissToast();
-    _cancelRust(session ?? widget.session, host ?? widget.host);
+    _cancelRust(session ?? widget.session);
   }
 
   void _close() {
@@ -199,7 +179,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
   }
 
   Future<void> _read(
-    FutureOr<CommandResultView> Function() request,
+    Future<TotpSetupStatusView> Function() request,
     TotpSetupSourceView source,
     FocusNode focus,
   ) async {
@@ -210,7 +190,9 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     final revision = widget.revision;
     _startRead();
     try {
-      await _consumeRun(widget.host.run(request()), flight, revision, source);
+      final status = await request();
+      if (!_owns(flight, revision)) return;
+      _applyTotpStatus(status);
     } on TotpSetupErrorView catch (error) {
       if (_owns(flight, revision)) _fail(error, source);
     } on Exception {
@@ -267,26 +249,6 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     }
   }
 
-  Future<void> _consumeRun(
-    Future<List<EventView>> task,
-    int flight,
-    String? revision,
-    TotpSetupSourceView source,
-  ) async {
-    try {
-      final events = await task;
-      if (!_owns(flight, revision)) return;
-      final status = events.whereType<EventView_TotpSetup>().lastOrNull?.status;
-      _applyTotpStatus(status);
-    } on TotpSetupErrorView catch (error) {
-      if (_owns(flight, revision)) _fail(error, source);
-    } on Exception {
-      if (_owns(flight, revision)) {
-        _fail(TotpSetupErrorView.fileReadFailed, source);
-      }
-    }
-  }
-
   void _applyTotpStatus(TotpSetupStatusView? status) {
     switch (status) {
       case TotpSetupStatusView_Preview(:final preview):
@@ -302,7 +264,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
   void _beginSource(
     TotpSetupSourceView source,
     FocusNode focus,
-    FutureOr<CommandResultView> Function(String session, String? revision) api,
+    Future<TotpSetupStatusView> Function(String session, String? revision) api,
   ) => _read(() => api(widget.session, widget.revision), source, focus);
 
   void _pickImage() => _beginSource(
@@ -347,7 +309,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     if (_closed) return;
     setState(_resetSetupState);
     _dismissToast();
-    _cancelRust(widget.session, widget.host);
+    _cancelRust(widget.session);
     _restoreSourceFocus();
   }
 
@@ -355,7 +317,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     if (_closed) return;
     setState(() => _resetSetupState(manual: false));
     _dismissToast();
-    _cancelRust(widget.session, widget.host);
+    _cancelRust(widget.session);
     _restoreSourceFocus();
   }
 
@@ -364,7 +326,7 @@ class _TotpSetupDialogState extends State<TotpSetupDialog>
     _sourceFocus = _focus.manual;
     setState(() => _resetSetupState(manual: true));
     _dismissToast();
-    _cancelRust(widget.session, widget.host);
+    _cancelRust(widget.session);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closed) _focus.input.requestFocus();
     });
