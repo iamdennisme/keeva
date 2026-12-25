@@ -322,28 +322,42 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
 
   Widget _buildFooter(BuildContext context, BrowsePageView page) {
     final ui = KUi.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: KSpace.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-              child: Text(
-                [
-                  if (page.groups.isNotEmpty) '${page.groups.length} 个分组',
-                  '${page.total} 个条目',
-                ].join(' · '),
-                style: ui
-                    .style(ui.type.caption, color: ui.colors.onSurfaceVariant)
-                    .copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(
+          height: KStroke.border,
+          thickness: KStroke.border,
+          color: ui.colors.outline,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: KSpace.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+                  child: Text(
+                    [
+                      if (page.groups.isNotEmpty) '${page.groups.length} 个分组',
+                      '${page.total} 个条目',
+                    ].join(' · '),
+                    style: ui
+                        .style(
+                          ui.type.caption,
+                          color: ui.colors.onSurfaceVariant,
+                        )
+                        .copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

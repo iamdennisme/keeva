@@ -1,5 +1,79 @@
 part of 'k_action.dart';
 
+class _InheritedSheetGroup extends InheritedWidget {
+  const _InheritedSheetGroup({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InheritedSheetGroup>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(_InheritedSheetGroup oldWidget) => false;
+}
+
+/// 移动端底部抽屉内的圆角分组卡片，自动在子项间插入细分隔线。
+class KSheetGroup extends StatelessWidget {
+  const KSheetGroup({super.key, required this.children, this.fill});
+
+  final List<Widget> children;
+  final Color? fill;
+
+  static bool contains(BuildContext context) =>
+      _InheritedSheetGroup.of(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final radius = BorderRadius.circular(
+      ui.liquid ? KRadius.liquidCard : KRadius.row,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill ?? c.container,
+        borderRadius: radius,
+        border: Border.all(color: c.outline, width: KStroke.border),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: _InheritedSheetGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0)
+                  Divider(
+                    height: KStroke.border,
+                    thickness: KStroke.border,
+                    color: c.outline,
+                  ),
+                child,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+List<Widget> _buildSheetMenuSections(List<Widget> items) {
+  final normal = <Widget>[];
+  final destructive = <Widget>[];
+  for (final item in items) {
+    if (item is KMenuRow && item.destructive) {
+      destructive.add(item);
+    } else {
+      normal.add(item);
+    }
+  }
+  return [
+    if (normal.isNotEmpty) KSheetGroup(children: normal),
+    if (destructive.isNotEmpty) KSheetGroup(children: destructive),
+  ];
+}
+
 class _InheritedSheetClose extends InheritedWidget {
   const _InheritedSheetClose({required this.close, required super.child});
 
@@ -129,7 +203,12 @@ class KMenuRow extends StatelessWidget {
     ],
   ];
 
-  List<Widget> _buildTrailing(KUi ui, double extent) {
+  List<Widget> _buildTrailing(
+    KUi ui,
+    double extent, {
+    required bool inSheet,
+    required bool inGroup,
+  }) {
     final c = ui.colors;
     return [
       if (status != null) ...[
@@ -144,11 +223,29 @@ class KMenuRow extends StatelessWidget {
       ],
       if (selected && !leadingCheck && showSelectedCheck) ...[
         const SizedBox(width: KSpace.sm),
-        GlyphIcon(
-          Glyph.check,
-          size: ui.metrics.buttonIcon,
-          color: c.onPrimaryContainer,
-        ),
+        if (inSheet)
+          SizedBox.square(
+            dimension: KControlShared.previewCheck,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.primary,
+              ),
+              child: Center(
+                child: GlyphIcon(
+                  Glyph.check,
+                  size: KIconSize.sm,
+                  color: c.onPrimary,
+                ),
+              ),
+            ),
+          )
+        else
+          GlyphIcon(
+            Glyph.check,
+            size: ui.metrics.buttonIcon,
+            color: c.onPrimaryContainer,
+          ),
       ],
       if (trailingActions.isNotEmpty) ...[
         const SizedBox(width: KSpace.sm),
@@ -157,17 +254,25 @@ class KMenuRow extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: trailingActions),
         ),
       ] else
-        const SizedBox(width: KControlShared.menuPadH),
+        SizedBox(width: inGroup ? KSpace.md : KControlShared.menuPadH),
     ];
   }
 
-  Widget _buildRowContent(KUi ui, Color ink, double extent) {
+  Widget _buildRowContent(
+    KUi ui,
+    Color ink,
+    double extent, {
+    required bool inSheet,
+    required bool inGroup,
+  }) {
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: extent),
       child: Padding(
         padding: settingsRow
             ? const EdgeInsetsDirectional.only(start: KSpace.lg, end: KSpace.xs)
-            : const EdgeInsetsDirectional.only(start: KControlShared.menuPadH),
+            : EdgeInsetsDirectional.only(
+                start: inGroup ? KSpace.md : KControlShared.menuPadH,
+              ),
         child: Row(
           children: [
             ..._buildLeading(ui, ink),
@@ -188,7 +293,7 @@ class KMenuRow extends StatelessWidget {
                     ),
               ),
             ),
-            ..._buildTrailing(ui, extent),
+            ..._buildTrailing(ui, extent, inSheet: inSheet, inGroup: inGroup),
           ],
         ),
       ),
@@ -209,10 +314,23 @@ class KMenuRow extends StatelessWidget {
     final fill = selected ? c.primaryContainer : c.surface.withValues(alpha: 0);
     final menu = MenuController.maybeOf(context);
     final sheetClose = _InheritedSheetClose.maybeOf(context);
+    final inSheet = sheetClose != null;
+    final inGroup = _InheritedSheetGroup.of(context);
     final extent = max(
-      settingsRow ? ui.metrics.settingsRow : ui.metrics.menuRow,
+      settingsRow
+          ? ui.metrics.settingsRow
+          : inSheet
+          ? max(KControlShared.sheetOptionHeight, ui.metrics.menuRow)
+          : ui.metrics.menuRow,
       minHeight ?? 0.0,
     );
+    final rowCornerRadius = inGroup
+        ? 0.0
+        : settingsRow
+        ? KRadius.row
+        : inSheet && ui.liquid
+        ? KRadius.liquidRow
+        : KRadius.tag;
     final hasTrailingActions = trailingActions.isNotEmpty;
     final pressHandler = onPressed == null
         ? null
@@ -238,17 +356,21 @@ class KMenuRow extends StatelessWidget {
           hovered: hovered && !destructive,
           pressed: pressed,
           focusRing: ring,
-          cornerRadius: settingsRow ? KRadius.row : KRadius.tag,
-          child: _buildRowContent(ui, ink, extent),
+          cornerRadius: rowCornerRadius,
+          child: _buildRowContent(
+            ui,
+            ink,
+            extent,
+            inSheet: inSheet,
+            inGroup: inGroup,
+          ),
         ),
       );
     }
     return DecoratedBox(
       decoration: kCornerDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(
-          settingsRow ? KRadius.row : KRadius.tag,
-        ),
+        borderRadius: BorderRadius.circular(rowCornerRadius),
       ),
       child: Row(
         children: [
@@ -266,7 +388,7 @@ class KMenuRow extends StatelessWidget {
                 hovered: hovered && !destructive,
                 pressed: pressed,
                 focusRing: ring,
-                cornerRadius: settingsRow ? KRadius.row : KRadius.tag,
+                cornerRadius: rowCornerRadius,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: extent),
                   child: Padding(
@@ -348,6 +470,7 @@ Future<T?> showKBottomSheet<T>(
   String? semanticLabel,
   bool showClose = false,
   bool dismissible = true,
+  bool grouped = false,
   double maxHeight = double.infinity,
   EdgeInsetsGeometry? bodyPadding,
   required Widget Function(BuildContext context, VoidCallback close) builder,
@@ -377,12 +500,19 @@ Future<T?> showKBottomSheet<T>(
         maxHeight: maxHeight,
         bodyPadding:
             bodyPadding ??
-            const EdgeInsets.fromLTRB(
-              KSpace.lg - KControlShared.menuPadH,
-              KSpace.sm,
-              KSpace.lg - KControlShared.menuPadH,
-              KSpace.md,
-            ),
+            (grouped
+                ? const EdgeInsets.fromLTRB(
+                    KSpace.lg,
+                    KSpace.md,
+                    KSpace.lg,
+                    KSpace.lg,
+                  )
+                : const EdgeInsets.fromLTRB(
+                    KSpace.lg - KControlShared.menuPadH,
+                    KSpace.sm,
+                    KSpace.lg - KControlShared.menuPadH,
+                    KSpace.lg,
+                  )),
         child: _InheritedSheetClose(
           close: closeSheet,
           child: Builder(

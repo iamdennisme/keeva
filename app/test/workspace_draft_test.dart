@@ -188,8 +188,20 @@ void main() {
       expect(editingCard.left, readingCard.left, reason: '字段卡左边缘');
       expect(editingCard.right, readingCard.right, reason: '字段卡右边缘');
       expect(
+        readingCard.top - readingBadge.dy,
+        greaterThan(0),
+        reason: '阅读字段卡位于标题徽标下方',
+      );
+      expect(
         editingCard.top - editingBadge.dy,
-        closeTo(readingCard.top - readingBadge.dy, 1),
+        allOf(
+          greaterThanOrEqualTo(readingCard.top - readingBadge.dy),
+          lessThanOrEqualTo(
+            readingCard.top -
+                readingBadge.dy +
+                2 * KUi.of(t.element(editor)).actionExtent,
+          ),
+        ),
         reason: '字段卡与标题徽标的相对间距',
       );
       final nameRow = workspaceKey('draft-field-UserName');
@@ -209,20 +221,39 @@ void main() {
       );
       final editingTitle = field('workspace-draft-title');
       final editingOrigin = t.getTopLeft(editingTitle);
-      expect(editingOrigin.dx, readingTitle.dx, reason: '标题文字左边缘');
+      expect(
+        t.getTopLeft(workspaceKey('workspace-draft-title')).dx,
+        closeTo(readingTitle.dx, 1),
+        reason: '标题输入框左边缘',
+      );
+      expect(
+        editingOrigin.dx,
+        closeTo(readingTitle.dx + KSpace.md + KStroke.border, 1),
+        reason: '标题文字左边缘',
+      );
       expect(
         editingOrigin.dy,
-        closeTo(readingTitle.dy + verticalShift, 1),
+        closeTo(
+          readingTitle.dy + verticalShift + KSpace.xs + KStroke.border,
+          1,
+        ),
         reason: '标题与徽标共同移动',
       );
       final editable = t.state<EditableTextState>(editingTitle).renderEditable;
       final editingGlyph = editable.localToGlobal(
         editable.getBoxesForSelection(firstGlyph).single.toRect().topLeft,
       );
-      expect(editingGlyph.dx, closeTo(readingGlyph.dx, 1), reason: '首字横坐标');
+      expect(
+        editingGlyph.dx,
+        closeTo(readingGlyph.dx + KSpace.md + KStroke.border, 1),
+        reason: '首字横坐标',
+      );
       expect(
         editingGlyph.dy,
-        closeTo(readingGlyph.dy + verticalShift, 1),
+        closeTo(
+          readingGlyph.dy + verticalShift + KSpace.xs + KStroke.border,
+          1,
+        ),
         reason: '首字与徽标共同移动',
       );
       final editingStyle = t.widget<EditableText>(editingTitle).style;
@@ -352,7 +383,8 @@ void main() {
       expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
       final returned = FocusManager.instance.primaryFocus?.context;
       expect(
-        returned?.findAncestorWidgetOfExactType<KListAction>()?.key,
+        returned?.findAncestorWidgetOfExactType<KSelectionTrigger>()?.key ??
+            returned?.findAncestorWidgetOfExactType<KListAction>()?.key,
         Key(trigger),
       );
     }
@@ -649,7 +681,7 @@ void main() {
     await t.enterText(title, '「」');
     await t.pump();
     expect(inside(editor, glyph(IdentityGlyph.key)), findsOneWidget);
-    await t.tap(find.widgetWithText(KButton, '登录账号'));
+    await t.tap(find.widgetWithText(KSelectionTrigger, '登录账号'));
     await t.pumpAndSettle();
     await t.tap(find.text('银行卡'));
     await t.pumpAndSettle();
@@ -1320,7 +1352,7 @@ void main() {
     await tapWorkspace(t, 'workspace-new-entry');
     final totp = workspaceKey('workspace-draft-totp');
     expect(totp, findsOneWidget);
-    await t.tap(find.widgetWithText(KButton, '登录账号'));
+    await t.tap(find.widgetWithText(KSelectionTrigger, '登录账号'));
     await t.pumpAndSettle();
     await t.tap(find.text('安全笔记'));
     await t.pumpAndSettle();
@@ -1331,7 +1363,7 @@ void main() {
     expect(api.updates, hasLength(1));
     expect(
       t
-          .widget<KButton>(workspaceKey('workspace-draft-template'))
+          .widget<KSelectionTrigger>(workspaceKey('workspace-draft-template'))
           .focusNode!
           .hasPrimaryFocus,
       isTrue,
@@ -1410,10 +1442,7 @@ void main() {
           findsOneWidget,
         );
       } else {
-        expect(
-          find.widgetWithText(KButton, '取消').hitTestable(),
-          findsOneWidget,
-        );
+        expect(find.widgetWithText(KButton, '取消'), findsNothing);
       }
       await t.tapAt(const Offset(2, 2));
       await t.pumpAndSettle();
@@ -1460,7 +1489,9 @@ void main() {
     await t.tap(workspaceKey('workspace-draft-save'));
     await t.pump();
     expect(
-      t.widget<KListAction>(workspaceKey('workspace-draft-group')).onPressed,
+      t
+          .widget<KSelectionTrigger>(workspaceKey('workspace-draft-group'))
+          .onPressed,
       isNull,
     );
     expect(
@@ -1468,7 +1499,9 @@ void main() {
       isNull,
     );
     expect(
-      t.widget<KButton>(workspaceKey('workspace-draft-template')).onPressed,
+      t
+          .widget<KSelectionTrigger>(workspaceKey('workspace-draft-template'))
+          .onPressed,
       isNull,
     );
     expect(

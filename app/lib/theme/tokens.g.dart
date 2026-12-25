@@ -848,7 +848,7 @@ abstract final class KSpace {
   static const double xl = 24.0;
   static const double xxl = 32.0;
   static const double iconLabel = 6.0;
-  static const double labelField = 6.0;
+  static const double labelField = 10.0;
   static const double related = 8.0;
   static const double fieldGap = 16.0;
   static const double rowGap = 10.0;
@@ -1257,10 +1257,10 @@ abstract final class KConfirm {
 /// 密码生成任务面板的几何。
 abstract final class KGenerator {
   static const double desktopWidth = 416.0;
-  static const double desktopHeight = 516.0;
-  static const double compactHeight = 650.0;
-  static const double candidateMinHeight = 44.0;
-  static const double candidateMaxHeight = 44.0;
+  static const double desktopHeight = 452.0;
+  static const double compactHeight = 480.0;
+  static const double candidateMinHeight = 60.0;
+  static const double candidateMaxHeight = 60.0;
 }
 
 /// 历史和附件阅读面板的几何。

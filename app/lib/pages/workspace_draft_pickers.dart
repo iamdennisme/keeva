@@ -258,24 +258,81 @@ class _DraftGroupPickerState extends State<DraftGroupPicker> {
     ],
   );
 
-  Widget _buildGroupRow(KUi ui, DraftGroupView group) => Padding(
-    padding: EdgeInsetsDirectional.only(
-      start: group.depth.clamp(0, kSidebarIndentCap) * KSpace.md,
-    ),
-    child: KMenuRow(
-      key: Key('draft-group-${group.id}'),
-      label: _labelFor(group),
-      selected: group.id == _selectedId,
-      settingsRow: true,
-      leading: IdentityGlyphIcon(
-        IdentityGlyph.folder,
-        color: group.id == _selectedId
-            ? ui.colors.onPrimaryContainer
-            : ui.colors.primary,
+  Widget _buildGroupRow(KUi ui, DraftGroupView group, {required bool compact}) {
+    final selected = group.id == _selectedId;
+    final indent = group.depth.clamp(0, kSidebarIndentCap) * KSpace.md;
+    if (compact) {
+      final c = ui.colors;
+      return KListAction(
+        key: Key('draft-group-${group.id}'),
+        label: _labelFor(group),
+        selected: selected,
+        cornerRadius: 0,
+        minHeight: KControlShared.sheetOptionHeight,
+        onPressed: () => widget.onSelect(group.id, _labelFor(group)),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            KSpace.md + indent,
+            KSpace.sm,
+            KSpace.md,
+            KSpace.sm,
+          ),
+          child: Row(
+            spacing: KSpace.sm,
+            children: [
+              IdentityGlyphIcon(
+                IdentityGlyph.folder,
+                size: ui.metrics.buttonIcon,
+                color: selected ? c.onPrimaryContainer : c.primary,
+              ),
+              Expanded(
+                child: Text(
+                  _labelFor(group),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.style(
+                    ui.type.control,
+                    color: selected ? c.onPrimaryContainer : c.onSurface,
+                  ),
+                ),
+              ),
+              if (selected)
+                SizedBox.square(
+                  dimension: KControlShared.previewCheck,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c.primary,
+                    ),
+                    child: Center(
+                      child: GlyphIcon(
+                        Glyph.check,
+                        size: KIconSize.sm,
+                        color: c.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: indent),
+      child: KMenuRow(
+        key: Key('draft-group-${group.id}'),
+        label: _labelFor(group),
+        selected: selected,
+        settingsRow: true,
+        leading: IdentityGlyphIcon(
+          IdentityGlyph.folder,
+          color: selected ? ui.colors.onPrimaryContainer : ui.colors.primary,
+        ),
+        onPressed: () => setState(() => _selectedId = group.id),
       ),
-      onPressed: () => setState(() => _selectedId = group.id),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -292,12 +349,21 @@ class _DraftGroupPickerState extends State<DraftGroupPicker> {
     );
     return KDialogShell(
       title: '所属分组',
-      focusClose: true,
+      showClose: !widget.compact,
+      focusClose: !widget.compact,
       compact: widget.compact,
-      scrollable: groups == null,
+      scrollable: groups == null || widget.compact,
       maxHeight: KReadMedia.historyHeight,
       onClose: widget.onClose,
-      footer: _buildFooter(select),
+      bodyPadding: widget.compact
+          ? const EdgeInsets.fromLTRB(
+              KSpace.lg,
+              KSpace.md,
+              KSpace.lg,
+              KSpace.lg,
+            )
+          : null,
+      footer: widget.compact ? null : _buildFooter(select),
       child: groups == null
           ? Column(
               mainAxisSize: MainAxisSize.min,
@@ -314,13 +380,21 @@ class _DraftGroupPickerState extends State<DraftGroupPicker> {
                 KButton('重试', onPressed: () => setState(_load)),
               ],
             )
+          : widget.compact
+          ? KSheetGroup(
+              children: [
+                for (final group in groups)
+                  _buildGroupRow(ui, group, compact: true),
+              ],
+            )
           : ListView.separated(
+              padding: EdgeInsets.zero,
               primary: false,
               shrinkWrap: groups.length <= 12,
               itemCount: groups.length,
               separatorBuilder: (_, _) => const SizedBox(height: KSpace.xs),
               itemBuilder: (context, index) =>
-                  _buildGroupRow(ui, groups[index]),
+                  _buildGroupRow(ui, groups[index], compact: false),
             ),
     );
   }

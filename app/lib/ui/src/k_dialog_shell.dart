@@ -249,16 +249,20 @@ class KDialogShell extends StatelessWidget {
                 left: isCompact,
                 right: isCompact,
                 bottom: isCompact,
-                child: Semantics(
-                  scopesRoute: true,
-                  namesRoute: routeLabel != null,
-                  explicitChildNodes: true,
-                  label: routeLabel,
-                  child: FocusScope(
-                    autofocus: true,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) =>
-                          _contents(context, constraints, isCompact),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: Semantics(
+                    scopesRoute: true,
+                    namesRoute: routeLabel != null,
+                    explicitChildNodes: true,
+                    label: routeLabel,
+                    child: FocusScope(
+                      autofocus: true,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            _contents(context, constraints, isCompact),
+                      ),
                     ),
                   ),
                 ),

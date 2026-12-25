@@ -1,6 +1,6 @@
 part of 'k_action.dart';
 
-enum KStatusTone { neutral, warning, error }
+enum KStatusTone { neutral, success, warning, error }
 
 /// 状态色块（如「只读」「不可用」「回收站」）：tone 决定底色与文字色，圆角与内边距来自 token。
 class KStatusChip extends StatelessWidget {
@@ -9,12 +9,14 @@ class KStatusChip extends StatelessWidget {
     required this.label,
     required this.tone,
     this.glyph,
+    this.identityGlyph,
     this.pill = false,
   });
 
   final String label;
   final KStatusTone tone;
   final Glyph? glyph;
+  final IdentityGlyph? identityGlyph;
   final bool pill;
 
   @override
@@ -23,10 +25,16 @@ class KStatusChip extends StatelessWidget {
     final c = ui.colors;
     final (bg, fg) = switch (tone) {
       KStatusTone.neutral => (c.neutralC, c.onNeutralC),
+      KStatusTone.success => (c.tealC, c.onTealC),
       KStatusTone.error => (c.roseC, c.onRoseC),
       KStatusTone.warning => (c.orangeC, c.onOrangeC),
     };
     final text = Text(label, style: ui.style(ui.type.caption, color: fg));
+    final icon = identityGlyph != null
+        ? IdentityGlyphIcon(identityGlyph!, size: KIconSize.sm, color: fg)
+        : glyph != null
+        ? GlyphIcon(glyph!, size: KIconSize.sm, color: fg)
+        : null;
     return DecoratedBox(
       decoration: pill
           ? BoxDecoration(
@@ -42,12 +50,12 @@ class KStatusChip extends StatelessWidget {
           horizontal: KControlShared.chipPadH,
           vertical: KControlShared.chipPadV,
         ),
-        child: glyph == null
+        child: icon == null
             ? text
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GlyphIcon(glyph!, size: KIconSize.sm, color: fg),
+                  icon,
                   const SizedBox(width: KSpace.xs),
                   Flexible(child: text),
                 ],
@@ -132,6 +140,7 @@ class KSelectionTrigger extends StatelessWidget {
     final c = ui.colors;
     return switch (leadingTone) {
       KStatusTone.neutral => (c.neutralC, c.onNeutralC),
+      KStatusTone.success => (c.tealC, c.onTealC),
       KStatusTone.error => (c.errorContainer, c.onErrorContainer),
       KStatusTone.warning => (c.orangeC, c.onOrangeC),
       null when liquidTrigger => (c.primary, c.onPrimary),
@@ -150,6 +159,7 @@ class KSelectionTrigger extends StatelessWidget {
         : chevronSize;
     final dotColor = switch (leadingTone) {
       KStatusTone.neutral => ui.colors.onSurfaceVariant,
+      KStatusTone.success => ui.colors.teal,
       KStatusTone.warning => ui.colors.orange,
       KStatusTone.error => ui.colors.error,
       null => null,

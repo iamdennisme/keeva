@@ -443,18 +443,175 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     }
   }
 
+  Widget _buildDrawerFooterAction(
+    KUi ui, {
+    required Key key,
+    required String label,
+    required Glyph glyph,
+    required Color fill,
+    required Color border,
+    required VoidCallback onTap,
+    bool emphasized = false,
+  }) {
+    final c = ui.colors;
+    final ink = emphasized ? c.onSurface : c.onSurfaceVariant;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(KRadius.pill),
+        border: Border.all(color: border, width: KStroke.border),
+      ),
+      child: KListAction(
+        key: key,
+        label: label,
+        minHeight: ui.actionExtent,
+        cornerRadius: KRadius.pill,
+        onPressed: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: KSpace.xs,
+              children: [
+                GlyphIcon(glyph, size: KIconSize.md, color: ink),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui
+                        .style(ui.type.control, color: c.onSurface)
+                        .copyWith(
+                          fontWeight: emphasized ? KTypeTokens.medium : null,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawerSections(KUi ui, List<NavItem> items) {
+    final c = ui.colors;
+    final model = widget.model;
+    final primary = <Widget>[];
+    final groups = <Widget>[];
+    final tools = <Widget>[];
+    for (final item in items) {
+      switch (item) {
+        case NavAllItem() ||
+            NavFavoritesItem() ||
+            NavTotpItem() ||
+            NavPasskeyItem() ||
+            NavTagsItem():
+          primary.add(_buildPrimaryItem(ui, item, false));
+        case NavGroupItem():
+          groups.add(_buildGroupItem(ui, item, false));
+        case NavGeneratorItem() || NavRecycleItem():
+          tools.add(_buildPrimaryItem(ui, item, false));
+        default:
+          break;
+      }
+    }
+    return ListView(
+      padding: EdgeInsets.zero,
+      key: const PageStorageKey('navigation'),
+      children: [
+        if (primary.isNotEmpty) KSheetGroup(fill: c.surface, children: primary),
+        if (model.hasVault && (groups.isNotEmpty || model.canWrite)) ...[
+          const SizedBox(height: KSpace.md),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: KSpace.sm,
+              bottom: KSpace.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '分组',
+                    style: ui.style(
+                      KTypeTokens.settingsSection,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (model.canWrite && model.rootGroup != null)
+                  KButton(
+                    '新建',
+                    key: const Key('workspace-new-group'),
+                    glyph: Glyph.plus,
+                    kind: KButtonKind.quiet,
+                    layout: KButtonLayout.compact,
+                    onPressed: () => _openCreateGroup(model.rootGroup!.id),
+                  ),
+              ],
+            ),
+          ),
+          if (groups.isNotEmpty) KSheetGroup(fill: c.surface, children: groups),
+        ],
+        if (tools.isNotEmpty) ...[
+          const SizedBox(height: KSpace.md),
+          KSheetGroup(fill: c.surface, children: tools),
+        ],
+      ],
+    );
+  }
+
   List<Widget> _buildFooter(KUi ui) {
     final c = ui.colors;
     final model = widget.model;
+    final rule = Divider(
+      key: const Key('workspace-navigation-footer-rule'),
+      color: ui.liquid || model.drawer
+          ? c.outline.withValues(alpha: KStateOpacity.navigationDivider)
+          : c.outline,
+      thickness: KStroke.border,
+      height: KStroke.border,
+    );
+    if (model.drawer) {
+      return [
+        rule,
+        const SizedBox(height: KSpace.sm),
+        Row(
+          spacing: KSpace.sm,
+          children: [
+            if (widget.actions.onOpenSettings case final openSettings?)
+              Expanded(
+                child: _buildDrawerFooterAction(
+                  ui,
+                  key: const Key('workspace-settings'),
+                  label: '设置',
+                  glyph: Glyph.settings,
+                  fill: c.surface,
+                  border: c.outline,
+                  onTap: openSettings,
+                ),
+              ),
+            Expanded(
+              child: _buildDrawerFooterAction(
+                ui,
+                key: const Key('lock'),
+                label: '锁定',
+                glyph: Glyph.lock,
+                fill: c.containerHigh,
+                border: c.outlineStrong.withValues(
+                  alpha: KStateOpacity.navigationDivider,
+                ),
+                emphasized: true,
+                onTap: widget.actions.onLock,
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
     return [
-      Divider(
-        key: const Key('workspace-navigation-footer-rule'),
-        color: ui.liquid || model.drawer
-            ? c.outline.withValues(alpha: KStateOpacity.navigationDivider)
-            : c.outline,
-        thickness: KStroke.border,
-        height: KStroke.border,
-      ),
+      rule,
       const SizedBox(height: KSpace.sm),
       if (widget.actions.onOpenSettings case final openSettings?) ...[
         NavigationRow(
@@ -473,8 +630,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
         key: const Key('lock'),
         label: '锁定',
         icon: const GlyphIcon(Glyph.lock),
-        fill: c.primaryContainer,
-        ink: c.onPrimaryContainer,
+        fill: c.container,
+        ink: c.onSurface,
         rail: model.rail,
         drawer: model.drawer,
         tonalCommand: true,
@@ -544,20 +701,29 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                   ),
                   if (!drawer) const SizedBox(height: KSpace.lg),
                   Expanded(
-                    child: ListView.builder(
-                      key: PageStorageKey(rail ? 'rail' : 'navigation'),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final built = _buildItem(ui, items[index], pointerRail);
-                        if (rail && !pointerRail && index > 0) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: KSpace.xs),
-                            child: built,
-                          );
-                        }
-                        return built;
-                      },
-                    ),
+                    child: drawer
+                        ? _buildDrawerSections(ui, items)
+                        : ListView.builder(
+                            padding: EdgeInsets.zero,
+                            key: PageStorageKey(rail ? 'rail' : 'navigation'),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final built = _buildItem(
+                                ui,
+                                items[index],
+                                pointerRail,
+                              );
+                              if (rail && !pointerRail && index > 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: KSpace.xs,
+                                  ),
+                                  child: built,
+                                );
+                              }
+                              return built;
+                            },
+                          ),
                   ),
                   ..._buildFooter(ui),
                 ],

@@ -22,6 +22,7 @@ class VaultInfoPanel extends StatelessWidget {
     this.showReveal = true,
     this.beside,
     this.alignLeft,
+    this.maxWidth,
     this.status,
     this.writeRestriction,
     this.alwaysShowFileName = false,
@@ -30,6 +31,7 @@ class VaultInfoPanel extends StatelessWidget {
   final Rect anchor;
   final double? beside;
   final double? alignLeft;
+  final double? maxWidth;
   final Object groupId;
   final VoidCallback onClose;
   final VoidCallback? onReveal;
@@ -53,10 +55,11 @@ class VaultInfoPanel extends StatelessWidget {
             0.0,
             KConfirm.compactMax,
           )
-        : (size.width - inset * 2).clamp(0.0, KPopover.infoWidth);
+        : (size.width - inset * 2).clamp(0.0, maxWidth ?? KPopover.infoWidth);
     final body = VaultInfoBody(
       key: compact ? const Key('vault-info-panel') : null,
       vault: vault,
+      compact: compact,
       showReveal: showReveal,
       onReveal: onReveal,
       onForget: onForget,
@@ -89,11 +92,14 @@ class VaultInfoPanel extends StatelessWidget {
             ink: colors.onPrimaryContainer,
             compact: true,
           ),
-          headerDivider: true,
-          showClose: true,
-          closeKey: const Key('vault-info-close'),
-          closeLabel: '关闭密码库信息',
-          focusClose: true,
+          headerDivider: false,
+          showClose: false,
+          bodyPadding: const EdgeInsets.fromLTRB(
+            KSpace.lg,
+            KSpace.md,
+            KSpace.lg,
+            KSpace.lg,
+          ),
           onClose: onClose,
           child: body,
         ),
@@ -113,7 +119,7 @@ class VaultInfoPanel extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(KPopover.infoPad),
+          padding: const EdgeInsets.all(KControlShared.menuInset),
           child: body,
         ),
       ),

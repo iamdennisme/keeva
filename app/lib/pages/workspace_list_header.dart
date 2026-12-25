@@ -345,12 +345,20 @@ class WorkspaceListHeader extends StatelessWidget {
       leadingCheck: true,
       selectedStatus: Semantics(
         label: model.descending ? '降序' : '升序',
-        child: RotatedBox(
-          quarterTurns: model.descending ? 0 : 2,
-          child: GlyphIcon(
-            Glyph.chevron,
-            size: KIconSize.sm,
-            color: c.onPrimaryContainer,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(KRadius.pill),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KControlShared.chipPadH,
+              vertical: KControlShared.chipPadV,
+            ),
+            child: Text(
+              model.descending ? '降序 ↓' : '升序 ↑',
+              style: ui.style(ui.type.caption, color: c.onPrimaryContainer),
+            ),
           ),
         ),
       ),

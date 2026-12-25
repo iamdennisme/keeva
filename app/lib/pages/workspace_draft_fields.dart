@@ -293,21 +293,40 @@ class DraftFieldRow extends StatelessWidget {
             adaptiveSheet: true,
             sheetTitle: label,
             menuChildren: [
-              KMenuRow(
-                key: Key('draft-protect-$name'),
-                label: field.isProtected ? '取消保护此字段' : '保护此字段',
-                selected: field.isProtected,
-                leading: GlyphIcon(field.isProtected ? Glyph.lock : Glyph.eye),
-                onPressed: readOnly
-                    ? null
-                    : () => callbacks.onApply(
-                        DraftChangeView(
-                          kind: DraftChangeKindView.setProtection,
-                          field: name,
-                          flag: !field.isProtected,
+              if (compact)
+                KSwitchRow(
+                  key: Key('draft-protect-$name'),
+                  leading: const GlyphIcon(Glyph.lock),
+                  title: '保护此字段',
+                  value: field.isProtected,
+                  onChanged: readOnly
+                      ? null
+                      : (value) => callbacks.onApply(
+                          DraftChangeView(
+                            kind: DraftChangeKindView.setProtection,
+                            field: name,
+                            flag: value,
+                          ),
                         ),
-                      ),
-              ),
+                )
+              else
+                KMenuRow(
+                  key: Key('draft-protect-$name'),
+                  label: field.isProtected ? '取消保护此字段' : '保护此字段',
+                  selected: false,
+                  leading: GlyphIcon(
+                    field.isProtected ? Glyph.eye : Glyph.lock,
+                  ),
+                  onPressed: readOnly
+                      ? null
+                      : () => callbacks.onApply(
+                          DraftChangeView(
+                            kind: DraftChangeKindView.setProtection,
+                            field: name,
+                            flag: !field.isProtected,
+                          ),
+                        ),
+                ),
               KMenuRow(
                 key: Key('draft-remove-$name'),
                 label: '移除$label',

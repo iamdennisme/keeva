@@ -62,8 +62,31 @@ class WorkspaceDraftIdentity extends StatelessWidget {
   final VoidCallback onPickGroup;
   final ValueChanged<DraftTemplateView> onSelectTemplate;
 
-  Widget _buildMetadata(KUi ui, DraftView draft) {
-    final ink = ui.colors.onSurfaceVariant;
+  Widget _templateOptionIcon(BuildContext context, DraftTemplateView choice) {
+    final c = KUi.of(context).colors;
+    final (glyph, fill, ink) = switch (choice) {
+      DraftTemplateView.login => (IdentityGlyph.key, c.blueC, c.onBlueC),
+      DraftTemplateView.secureNote => (
+        IdentityGlyph.note,
+        c.orangeC,
+        c.onOrangeC,
+      ),
+      DraftTemplateView.bankCard => (IdentityGlyph.card, c.roseC, c.onRoseC),
+      DraftTemplateView.identity => (
+        IdentityGlyph.identity,
+        c.tealC,
+        c.onTealC,
+      ),
+      DraftTemplateView.server => (
+        IdentityGlyph.terminal,
+        c.neutralC,
+        c.onNeutralC,
+      ),
+    };
+    return workspaceFieldBadge(context, IdentityGlyphIcon(glyph), fill, ink);
+  }
+
+  Widget _buildMetadata(BuildContext context, KUi ui, DraftView draft) {
     final currentGroup = controller.currentGroupName(
       entryGroupId: entry?.groupId,
       entryGroupName: entry?.groupName,
@@ -73,43 +96,33 @@ class WorkspaceDraftIdentity extends StatelessWidget {
       runSpacing: KSpace.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        KListAction(
+        KSelectionTrigger(
           key: const Key('workspace-draft-group'),
-          label: '所属分组，$currentGroup',
+          style: KSelectionTriggerStyle.compactField,
+          pill: true,
           focusNode: focus.group,
+          label: currentGroup,
+          semanticLabel: '所属分组，$currentGroup',
           onPressed: controller.isBusy ? null : onPickGroup,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: KSpace.iconLabel,
-            children: [
-              GlyphIcon(Glyph.folder, color: ink, size: KIconSize.sm),
-              Flexible(
-                child: Text(
-                  currentGroup,
-                  style: ui.style(ui.type.caption, color: ink),
-                ),
-              ),
-              GlyphIcon(Glyph.chevron, color: ink, size: KIconSize.sm),
-            ],
-          ),
         ),
         if (draft.template case final template? when draft.entryId == null)
           KOptionMenu<DraftTemplateView>(
             focusNode: focus.template,
             value: template,
             options: templateLabels,
+            optionLeading: (choice) => _templateOptionIcon(context, choice),
             openOnArrow: !controller.isBusy,
             sheetTitle: '选择条目类型',
             onChanged: (choice) {
               if (!controller.isBusy) onSelectTemplate(choice);
             },
-            builder: (_, menu, fieldFocus) => KButton(
-              templateLabels[template]!,
+            builder: (_, menu, fieldFocus) => KSelectionTrigger(
               key: const Key('workspace-draft-template'),
+              style: KSelectionTriggerStyle.compactField,
+              pill: true,
               focusNode: fieldFocus,
-              textRole: ui.type.caption,
-              kind: KButtonKind.quiet,
-              trailingGlyph: Glyph.chevron,
+              open: menu.isOpen,
+              label: templateLabels[template]!,
               onPressed: controller.isBusy
                   ? null
                   : () => menu.isOpen ? menu.close() : menu.open(),
@@ -174,7 +187,7 @@ class WorkspaceDraftIdentity extends StatelessWidget {
         ),
         _ => null,
       },
-      metadata: _buildMetadata(ui, draft),
+      metadata: _buildMetadata(context, ui, draft),
     );
   }
 }

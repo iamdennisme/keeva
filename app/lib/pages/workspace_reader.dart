@@ -108,6 +108,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         key: const Key('workspace-favorite'),
         label: widget.favorite ? '取消收藏' : '收藏条目',
         glyph: Glyph.star,
+        style: KIconActionStyle.liquidToolbar,
         selected: widget.favorite,
         onPressed: widget.onFavorite,
       ),
@@ -122,7 +123,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
       children: [
         KIconAction(
           key: const Key('workspace-back'),
-          style: KIconActionStyle.standard,
+          style: KIconActionStyle.liquidToolbar,
           label: '返回',
           glyph: Glyph.back,
           onPressed: back,
@@ -276,33 +277,22 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         onWebsite: entry.recycled ? null : _openWebsite,
       );
 
-  Widget _buildTagList(KUi ui, List<String> tags) {
-    final c = ui.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: KSpace.lg),
-      child: Wrap(
-        spacing: KSpace.sm,
-        runSpacing: KSpace.sm,
-        children: [
-          for (final tag in tags)
-            Container(
-              decoration: kCornerDecoration(
-                color: c.tealC,
-                borderRadius: BorderRadius.circular(KRadius.chip),
-              ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: KControlShared.chipPadH,
-                vertical: KControlShared.chipPadV,
-              ),
-              child: Text(
-                tag,
-                style: ui.style(ui.type.caption, color: c.onTealC),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _buildTagList(KUi ui, List<String> tags) => Padding(
+    padding: const EdgeInsets.only(top: KSpace.lg),
+    child: Wrap(
+      spacing: KSpace.sm,
+      runSpacing: KSpace.sm,
+      children: [
+        for (final tag in tags)
+          KStatusChip(
+            label: tag,
+            tone: KStatusTone.success,
+            identityGlyph: IdentityGlyph.tag,
+            pill: true,
+          ),
+      ],
+    ),
+  );
 
   Widget _buildModifiedDate(KUi ui, DateTime modifiedDate) => Padding(
     padding: const EdgeInsets.only(top: KSpace.lg),
@@ -396,21 +386,15 @@ class _WorkspaceReadingLocation extends StatelessWidget {
     if (label.isEmpty) return const SizedBox.shrink();
     final ui = KUi.of(context);
     final ink = ui.colors.onSurfaceVariant;
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: ui.actionExtent),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: KSpace.iconLabel,
-          children: [
-            GlyphIcon(Glyph.folder, size: KIconSize.sm, color: ink),
-            Flexible(
-              child: Text(label, style: ui.style(ui.type.caption, color: ink)),
-            ),
-          ],
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: KSpace.iconLabel,
+      children: [
+        GlyphIcon(Glyph.folder, size: KIconSize.sm, color: ink),
+        Flexible(
+          child: Text(label, style: ui.style(ui.type.caption, color: ink)),
         ),
-      ),
+      ],
     );
   }
 }

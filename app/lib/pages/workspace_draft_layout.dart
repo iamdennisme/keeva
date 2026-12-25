@@ -202,7 +202,7 @@ class WorkspaceDraftShell extends StatelessWidget {
         key: const Key('workspace-draft-cancel'),
         label: '返回',
         glyph: Glyph.back,
-        style: KIconActionStyle.standard,
+        style: KIconActionStyle.liquidToolbar,
         onPressed: controller.isBusy ? null : onCancel,
       ),
       const Spacer(),

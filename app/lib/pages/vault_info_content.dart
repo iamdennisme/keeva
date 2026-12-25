@@ -15,6 +15,7 @@ class VaultInfoBody extends StatelessWidget {
     super.key,
     required this.vault,
     required this.showReveal,
+    this.compact = false,
     this.onReveal,
     this.onForget,
     this.forgetKey,
@@ -24,6 +25,7 @@ class VaultInfoBody extends StatelessWidget {
   });
 
   final VaultSummary vault;
+  final bool compact;
 
   /// Keeps the file name row even when it equals the vault name.
   final bool alwaysShowFileName;
@@ -57,56 +59,99 @@ class VaultInfoBody extends StatelessWidget {
     final fileName = fallbackFileName(vault.fileName);
     final showFileName = alwaysShowFileName || vault.label != fileName;
     final hasActions = showFinder || onForget != null;
+    final infoRows = <Widget>[
+      if (showFileName) _textRow('文件名', fileName, muted, valueStyle),
+      if (vault.directory.trim().isNotEmpty)
+        _stackedRow('所在文件夹', vault.directory, muted, valueStyle),
+      if (sourceWidget != null) _widgetRow('来源', sourceWidget, muted),
+      if (writeRestriction == WriteRestrictionView.offlineCache)
+        _textRow('模式', '离线缓存 · 只读', muted, valueStyle),
+      _widgetRow('格式版本', version, muted),
+      if (status case final reason?
+          when writeRestriction != WriteRestrictionView.offlineCache)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+          child: Text(reason, style: muted),
+        ),
+    ];
+    final actionRows = <Widget>[
+      if (showFinder)
+        KMenuRow(
+          key: const Key('vault-info-reveal'),
+          label: fileManagerRevealLabel(Theme.of(context).platform),
+          leading: GlyphIcon(
+            Glyph.folder,
+            size: ui.metrics.buttonIcon,
+            color: colors.primary,
+          ),
+          closeOnPressed: false,
+          onPressed: onReveal,
+        ),
+      if (onForget case final forget?)
+        KMenuRow(
+          key: forgetKey,
+          label: '从最近打开中移除',
+          destructive: true,
+          leading: GlyphIcon(
+            Glyph.removeItem,
+            size: ui.metrics.buttonIcon,
+            color: colors.error,
+          ),
+          closeOnPressed: false,
+          onPressed: forget,
+        ),
+    ];
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KSpace.sm,
+        children: [
+          KSheetGroup(
+            children: [
+              for (final row in infoRows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.md,
+                    vertical: KSpace.xs,
+                  ),
+                  child: row,
+                ),
+            ],
+          ),
+          if (hasActions) KSheetGroup(children: actionRows),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showFileName) _textRow('文件名', fileName, muted, valueStyle),
-        if (vault.directory.trim().isNotEmpty)
-          _stackedRow('所在文件夹', vault.directory, muted, valueStyle),
-        if (sourceWidget != null) _widgetRow('来源', sourceWidget, muted),
-        if (writeRestriction == WriteRestrictionView.offlineCache)
-          _textRow('模式', '离线缓存 · 只读', muted, valueStyle),
-        _widgetRow('格式版本', version, muted),
-        if (status case final reason?
-            when writeRestriction != WriteRestrictionView.offlineCache) ...[
-          const SizedBox(height: KSpace.xs),
-          Text(reason, style: muted),
-        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KControlShared.menuPadH,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: infoRows,
+          ),
+        ),
         if (hasActions) ...[
           const SizedBox(height: KSpace.xs),
-          Divider(
-            height: KStroke.border,
-            thickness: KStroke.border,
-            color: colors.outline,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KControlShared.menuPadH,
+            ),
+            child: Divider(
+              height: KStroke.border,
+              thickness: KStroke.border,
+              color: colors.outline,
+            ),
           ),
           const SizedBox(height: KSpace.xs),
         ],
-        if (showFinder)
-          KMenuRow(
-            key: const Key('vault-info-reveal'),
-            label: fileManagerRevealLabel(Theme.of(context).platform),
-            leading: GlyphIcon(
-              Glyph.folder,
-              size: ui.metrics.buttonIcon,
-              color: colors.primary,
-            ),
-            closeOnPressed: false,
-            onPressed: onReveal,
-          ),
-        if (onForget case final forget?)
-          KMenuRow(
-            key: forgetKey,
-            label: '从最近打开中移除',
-            destructive: true,
-            leading: GlyphIcon(
-              Glyph.removeItem,
-              size: ui.metrics.buttonIcon,
-              color: colors.error,
-            ),
-            closeOnPressed: false,
-            onPressed: forget,
-          ),
+        ...actionRows,
       ],
     );
   }

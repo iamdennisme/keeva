@@ -48,34 +48,37 @@ class WorkspaceNavigationVaultIdentity extends StatelessWidget {
             },
           );
     if (rail) return Column(spacing: KSpace.xs, children: [mark, ?info]);
-    return Row(
-      children: [
-        mark,
-        const SizedBox(width: KSpace.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: ui.style(KTypeTokens.workspaceVaultTitle),
-              ),
-              if (readOnly)
-                const Padding(
-                  padding: EdgeInsets.only(top: KSpace.xs),
-                  child: KStatusChip(
-                    label: '只读',
-                    tone: KStatusTone.warning,
-                    pill: true,
-                  ),
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: KSpace.sm),
+      child: Row(
+        children: [
+          mark,
+          const SizedBox(width: KSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.style(KTypeTokens.workspaceVaultTitle),
                 ),
-            ],
+                if (readOnly)
+                  const Padding(
+                    padding: EdgeInsets.only(top: KSpace.xs),
+                    child: KStatusChip(
+                      label: '只读',
+                      tone: KStatusTone.warning,
+                      pill: true,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        ?info,
-      ],
+          ?info,
+        ],
+      ),
     );
   }
 }
@@ -95,7 +98,7 @@ class _VaultBrandMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = KUi.of(context).colors;
     return Padding(
-      padding: const EdgeInsets.all(KSpace.xs),
+      padding: EdgeInsets.all(rail ? KSpace.xs : 0),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -103,8 +106,8 @@ class _VaultBrandMark extends StatelessWidget {
             borderRadius: BorderRadius.circular(KRadius.chip),
             child: Image.asset(
               'assets/branding/keeva-mark.png',
-              width: KIconSize.entrySlot,
-              height: KIconSize.entrySlot,
+              width: rail ? KIconSize.entrySlot : KIconSize.navSlot,
+              height: rail ? KIconSize.entrySlot : KIconSize.navSlot,
               semanticLabel: rail ? (readOnly ? '$label，只读' : label) : null,
             ),
           ),
@@ -263,6 +266,7 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
           anchor: anchor,
           beside: widget.rail ? KLayout.rail : null,
           alignLeft: KSpace.sm,
+          maxWidth: widget.rail ? null : KLayout.sidebar - KSpace.lg,
           groupId: _portal,
           status: widget.status,
           writeRestriction: widget.writeRestriction,

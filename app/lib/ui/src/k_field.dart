@@ -297,7 +297,7 @@ class _KInputSurfaceState extends State<KInputSurface> {
     );
     final growing = widget.grow && !widget.obscure;
     final extent = inline
-        ? ui.line(role)
+        ? null
         : widget.compact
         ? KControlShared.circleFace
         : ui.fieldExtent;
@@ -308,7 +308,7 @@ class _KInputSurfaceState extends State<KInputSurface> {
     final radius = BorderRadius.circular(
       capsule
           ? KRadius.pill
-          : ui.liquid && !inline
+          : ui.liquid
           ? KRadius.liquidField
           : KRadius.control,
     );
@@ -332,6 +332,10 @@ class _KInputSurfaceState extends State<KInputSurface> {
         ? Colors.transparent
         : focused
         ? focusedFill
+        : inline
+        ? (ui.liquid
+              ? c.glassSurface.withValues(alpha: ui.liquidTone.searchFill)
+              : c.container)
         : widget.enabled
         ? restingFill
         : c.containerHigh;
@@ -347,11 +351,13 @@ class _KInputSurfaceState extends State<KInputSurface> {
         : null;
     final field = Container(
       key: const Key('k-input-surface'),
-      height: growing ? null : extent,
-      constraints: growing ? BoxConstraints(minHeight: extent) : null,
-      decoration: inline
-          ? null
-          : capsule
+      height: growing || inline ? null : extent,
+      constraints: growing
+          ? BoxConstraints(minHeight: extent ?? ui.line(role))
+          : inline
+          ? BoxConstraints(minHeight: ui.line(role))
+          : null,
+      decoration: capsule
           ? BoxDecoration(
               gradient: fillGradient,
               color: fillColor,
@@ -366,7 +372,10 @@ class _KInputSurfaceState extends State<KInputSurface> {
             ),
       // 描边加粗时内边距减掉多出的宽度，文字位置不跳。
       padding: inline
-          ? EdgeInsets.zero
+          ? EdgeInsets.symmetric(
+              horizontal: KSpace.md - borderExtra,
+              vertical: KSpace.xs - borderExtra,
+            )
           : EdgeInsetsDirectional.only(
               start: m.fieldPadH - borderExtra,
               top: growing ? m.fieldPadV - borderExtra : 0,
@@ -476,38 +485,6 @@ class _KInputSurfaceState extends State<KInputSurface> {
           )
         : surface;
 
-    if (inline) {
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          surface,
-          if (focused || widget.error)
-            Positioned.fill(
-              left: -KSpace.xs,
-              top: -KSpace.xs,
-              right: -KSpace.xs,
-              bottom: -KSpace.xs,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: kCornerDecoration(
-                    side: outlineSide,
-                    borderRadius: radius,
-                    shadows: !hc && focused
-                        ? [
-                            KShadow.fieldFocus.resolve(
-                              color.withValues(
-                                alpha: KStateOpacity.fieldFocusShadow,
-                              ),
-                            ),
-                          ]
-                        : null,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    }
     final focusShadow = !hc && focused
         ? [
             KShadow.fieldFocus.resolve(

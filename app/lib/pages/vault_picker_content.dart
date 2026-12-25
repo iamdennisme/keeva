@@ -31,7 +31,7 @@ String vaultPickerTriggerLabel(
   return file;
 }
 
-double vaultMenuChromeHeight(KUi ui) {
+double vaultMenuChromeHeight(KUi ui, {bool inSheet = false}) {
   final header =
       KSpace.xs +
       max(
@@ -41,7 +41,9 @@ double vaultMenuChromeHeight(KUi ui) {
       KSpace.sm;
   final divider = 2 * KSpace.xs + KStroke.border;
   final action = max(
-    ui.metrics.menuRow,
+    inSheet
+        ? max(KControlShared.sheetOptionHeight, ui.metrics.menuRow)
+        : ui.metrics.menuRow,
     ui.line(ui.type.control).ceilToDouble(),
   );
   return 2 * KControlShared.menuInset + header + divider + 2 * action;

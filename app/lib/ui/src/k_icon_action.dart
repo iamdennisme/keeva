@@ -140,8 +140,11 @@ class KIconAction extends StatelessWidget {
         !removing &&
         active &&
         (result || (round && ui.liquid) || glyph == Glyph.generateAction);
+    final copied = result && glyph == Glyph.check;
     final foreground = removing
         ? c.onRoseC
+        : copied
+        ? c.onTealC
         : close && active
         ? c.onSurface
         : highlight
@@ -149,6 +152,8 @@ class KIconAction extends StatelessWidget {
         : ink;
     final background = removing
         ? c.roseC
+        : copied
+        ? c.tealC
         : highlight
         ? c.primaryContainer.withValues(
             alpha: result || ui.liquid ? KStateOpacity.iconHighlight : 1,

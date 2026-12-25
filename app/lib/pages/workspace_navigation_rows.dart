@@ -55,8 +55,11 @@ class NavigationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
+    final inGroup = KSheetGroup.contains(context);
     final liquidLock = tonalCommand && ui.liquid;
-    final radius = liquidLock
+    final radius = inGroup
+        ? 0.0
+        : liquidLock
         ? KRadius.pill
         : ui.liquid
         ? KRadius.row
@@ -68,8 +71,8 @@ class NavigationRow extends StatelessWidget {
           : selected
           ? c.surface
           : fill,
-      ink: liquidLock
-          ? c.primary
+      ink: tonalCommand
+          ? c.onSurfaceVariant
           : selected
           ? selectedInk
           : ink,
@@ -120,6 +123,9 @@ class NavigationRow extends StatelessWidget {
     final content = Padding(
       padding: EdgeInsetsDirectional.only(start: start, end: KSpace.sm),
       child: Row(
+        mainAxisAlignment: tonalCommand
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
         children: [
           if (showDisclosureSlot) ...[
             _buildDisclosure(ui),
@@ -127,27 +133,39 @@ class NavigationRow extends StatelessWidget {
           ],
           mark,
           SizedBox(width: showDisclosureSlot ? KSpace.sm : KSpace.md),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: ui
-                  .style(
-                    ui.type.navigation,
-                    color: tonalCommand
-                        ? ink
-                        : selected
-                        ? c.onPrimaryContainer
-                        : c.onSurface,
-                  )
-                  .copyWith(
-                    fontWeight: tonalCommand || selected
-                        ? KTypeTokens.medium
-                        : null,
-                  ),
+          if (tonalCommand)
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui
+                    .style(ui.type.navigation, color: ink)
+                    .copyWith(fontWeight: KTypeTokens.medium),
+              ),
+            )
+          else
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui
+                    .style(
+                      ui.type.navigation,
+                      color: selected ? c.onPrimaryContainer : c.onSurface,
+                    )
+                    .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
+              ),
             ),
-          ),
+          if (drawer && group && hasChildren) ...[
+            const SizedBox(width: KSpace.sm),
+            GlyphIcon(
+              Glyph.chevronRight,
+              size: KIconSize.sm,
+              color: selected ? c.onPrimaryContainer : c.onSurfaceVariant,
+            ),
+          ],
           if (count case final value?) ...[
             const SizedBox(width: KSpace.sm),
             Text(
@@ -225,34 +243,14 @@ class NavigationRow extends StatelessWidget {
     final c = ui.colors;
     return DecoratedBox(
       decoration: kCornerDecoration(
-        color: fill,
-        gradient: liquidLock
-            ? KSurfaceGradient(
-                KLiquid.actionAngle,
-                colors: [
-                  Color.lerp(
-                    c.primaryContainer,
-                    c.surface,
-                    KStateOpacity.buttonTop,
-                  )!,
-                  Color.lerp(
-                    c.primaryContainer,
-                    c.primary,
-                    KStateOpacity.tonalBottom,
-                  )!,
-                ],
-              )
-            : null,
+        color: c.containerHigh,
         borderRadius: BorderRadius.circular(radius),
-        side: liquidLock
-            ? BorderSide(
-                color: Color.lerp(
-                  ui.workspaceRim,
-                  c.primary,
-                  KStateOpacity.tonalRim,
-                )!,
-              )
-            : BorderSide.none,
+        side: BorderSide(
+          color: c.outlineStrong.withValues(
+            alpha: KStateOpacity.navigationDivider,
+          ),
+          width: KStroke.border,
+        ),
       ),
       child: child,
     );

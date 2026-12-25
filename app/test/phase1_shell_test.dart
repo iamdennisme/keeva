@@ -1173,14 +1173,14 @@ void main() {
         await t.pumpAndSettle();
 
         expect(api.randomClassesCalls.last, 15);
-        for (final label in ['a-z 小写', '0-9 数字', '!@# 符号']) {
+        for (final label in ['a-z', '0-9', '!@#']) {
           await t.tap(find.text(label));
           await t.pumpAndSettle();
         }
         expect(api.randomClassesCalls.last, 1);
 
         // Attempting to deselect the final active class delegates to Rust toggle and shows invalid error.
-        await t.tap(find.text('A-Z 大写'));
+        await t.tap(find.text('A-Z'));
         await t.pumpAndSettle();
         expect(api.toggleLog.last, 'uppercase:false');
         expect(find.textContaining('请至少保留一类字符'), findsOneWidget);

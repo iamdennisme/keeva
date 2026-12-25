@@ -55,7 +55,7 @@ void main() {
     expect(regenerate.size, copy.size);
     final first = api.currentCandidate;
 
-    await t.tap(find.text('!@# 符号'));
+    await t.tap(find.text('!@#'));
     await t.pumpAndSettle();
     expect(api.random.last.classes, 7);
     final candidate = api.currentCandidate;
@@ -129,17 +129,23 @@ void main() {
     final copy = workspaceKey('generator-copy');
     final position = t.getCenter(copy) - t.getCenter(panelText('候选密码'));
     await tapWorkspace(t, 'generator-character-exclusions');
-    final ui = KUi.of(t.element(copy));
-    for (final label in ['候选密码', '密码长度', '排除指定字符']) {
+    final exclusionsModal = workspaceKey('generator-exclusions-dialog');
+    expect(exclusionsModal, findsOneWidget);
+    final ui = KUi.of(t.element(exclusionsModal));
+    for (final label in ['候选密码', '密码长度']) {
       expect(
         t.widget<Text>(panelText(label)).style,
         ui.style(ui.type.fieldLabel, color: ui.colors.onSurfaceVariant),
       );
     }
-    final excluded = t.getRect(workspaceKey('generator-excluded'));
-    final excludedLabel = t.getRect(panelText('排除指定字符'));
-    expect(t.getTopLeft(panelText('排除易混淆字符')).dx, excludedLabel.left);
-    expect(excluded.left, greaterThan(excludedLabel.right));
+    expect(
+      t
+          .widget<Text>(
+            find.descendant(of: exclusionsModal, matching: find.text('排除指定字符')),
+          )
+          .style,
+      ui.style(ui.type.fieldLabel, color: ui.colors.onSurfaceVariant),
+    );
     await tapWorkspace(t, 'generator-exclude-similar');
     final input = find.descendant(
       of: workspaceKey('generator-excluded'),
@@ -151,7 +157,9 @@ void main() {
     await t.pumpAndSettle();
     expect(api.random.last.excluded, '@#%');
     expect(api.random.last.excludeSimilar, isFalse);
-    expect(find.textContaining('请至少保留一类字符'), findsOneWidget);
+    expect(find.textContaining('请至少保留一类字符'), findsWidgets);
+    await tapWorkspace(t, 'generator-exclusions-done');
+    expect(workspaceKey('generator-exclusions-dialog'), findsNothing);
     expect(
       t.widget<KIconAction>(workspaceKey('generator-copy')).onPressed,
       isNull,
@@ -194,6 +202,14 @@ void main() {
     await mountWorkspace(t, api, size: const Size(390, 740), textScale: 1.3);
     await searchWorkspace(t, 'atlas');
     await tapWorkspace(t, 'workspace-drawer');
+    await t.scrollUntilVisible(
+      workspaceKey('workspace-generator'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tapWorkspace(t, 'workspace-generator');
     final sheetSurface = find
         .descendant(
@@ -206,8 +222,8 @@ void main() {
     await t.tap(find.text('易记密码短语'));
     await t.pumpAndSettle();
     final phraseHeight = t.getSize(sheetSurface).height;
-    expect(phraseHeight, lessThan(randomHeight));
-    expect(phraseHeight, lessThan(KGenerator.compactHeight));
+    expect(phraseHeight, randomHeight);
+    expect(phraseHeight, lessThanOrEqualTo(KGenerator.compactHeight));
     for (final label in ['单词数量', '分隔符']) {
       expect(
         t.getTopLeft(panelText(label)).dx,

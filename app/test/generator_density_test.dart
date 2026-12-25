@@ -56,8 +56,10 @@ void main() {
     );
 
     await tapWorkspace(t, 'generator-character-exclusions');
+    expect(workspaceKey('generator-exclusions-dialog'), findsOneWidget);
     expect(dialogHeight(), initialDialogHeight);
-    await tapWorkspace(t, 'generator-character-exclusions');
+    await tapWorkspace(t, 'generator-exclusions-done');
+    expect(workspaceKey('generator-exclusions-dialog'), findsNothing);
     expect(dialogHeight(), initialDialogHeight);
 
     await t.tap(find.text('易记密码短语'));

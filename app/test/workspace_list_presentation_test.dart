@@ -59,11 +59,14 @@ void main() {
       expect(navigation.left, label == '窄屏' ? KSpace.lg : KSpace.md);
       expect(navigation.height, greaterThanOrEqualTo(metrics.settingsRow));
       expect(all.top - navigation.bottom, label == '窄屏' ? 0 : KSpace.lg);
-      expect(favorites.top - all.bottom, label == '窄屏' ? 0 : KSpace.xs);
+      expect(
+        favorites.top - all.bottom,
+        label == '窄屏' ? KStroke.border : KSpace.xs,
+      );
       expect(settings.top - rule.bottom, KSpace.sm);
-      expect(lock.top - settings.bottom, KSpace.xs);
-
       if (label == '窄屏') {
+        expect(lock.top, settings.top);
+        expect(lock.left - settings.right, closeTo(KSpace.sm, 0.5));
         for (final key in [
           'group-all',
           'group-work',
@@ -72,16 +75,18 @@ void main() {
         ]) {
           expect(
             t.getSize(workspaceKey(key)).height,
-            greaterThanOrEqualTo(KControlMetrics.pointer.settingsRow),
+            greaterThanOrEqualTo(
+              key == 'lock'
+                  ? KControlMetrics.touch.target
+                  : KControlMetrics.pointer.settingsRow,
+            ),
           );
         }
         final lastGroup = t.getRect(workspaceKey('group-finance'));
         final generator = t.getRect(workspaceKey('workspace-generator'));
-        final divider = t.getRect(
-          workspaceKey('workspace-drawer-generator-rule'),
-        );
-        expect(divider.top - lastGroup.bottom, 0);
-        expect(generator.top - divider.bottom, 0);
+        expect(generator.top, greaterThan(lastGroup.bottom));
+      } else {
+        expect(lock.top - settings.bottom, KSpace.xs);
       }
       if (label == '桌面') {
         final tags = t.getRect(workspaceKey('workspace-tags'));
@@ -380,21 +385,17 @@ void main() {
     final selected = find.widgetWithText(KMenuRow, '标题');
     final direction = find.descendant(
       of: selected,
-      matching: find.byWidgetPredicate(
-        (w) => w is GlyphIcon && w.glyph == Glyph.chevron,
-      ),
+      matching: find.text('升序 ↑'),
     );
     final ui = KUi.of(t.element(direction));
-    expect(t.widget<GlyphIcon>(direction).color, ui.colors.onPrimaryContainer);
+    expect(
+      t.widget<Text>(direction).style?.color,
+      ui.colors.onPrimaryContainer,
+    );
     expect(
       t.getCenter(direction).dx,
       greaterThan(t.getTopRight(find.text('标题')).dx),
     );
-    final rotation = find.ancestor(
-      of: direction,
-      matching: find.byType(RotatedBox),
-    );
-    expect(t.widget<RotatedBox>(rotation).quarterTurns, 2);
     final mark = find.descendant(
       of: selected,
       matching: find.byWidgetPredicate(
@@ -658,7 +659,7 @@ void main() {
     expect(rect.bottom, closeTo(size.height, 1));
     expect(
       find.descendant(of: shell, matching: workspaceKey('vault-info-close')),
-      findsOneWidget,
+      findsNothing,
     );
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();

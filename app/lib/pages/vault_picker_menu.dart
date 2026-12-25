@@ -267,8 +267,11 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     final ui = KUi.of(context);
     final view = MediaQuery.of(context);
     final sheetMax = view.size.height - view.padding.vertical - KSpace.md;
-    final maxSheetList = (sheetMax - vaultMenuChromeHeight(ui) - KSpace.xl)
-        .clamp(KPopover.listMin, KPopover.menuMax);
+    final maxSheetList =
+        (sheetMax - vaultMenuChromeHeight(ui, inSheet: true) - KSpace.xl).clamp(
+          KPopover.listMin,
+          KPopover.menuMax,
+        );
     _sheetOpen = true;
     _notifyOverlayState();
     try {

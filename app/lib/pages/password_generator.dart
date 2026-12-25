@@ -53,9 +53,9 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
   GeneratorCandidateView? _candidate;
   String _status = '';
   bool _invalid = false;
-  bool _showExclusions = false;
   bool _dragging = false;
   bool _copying = false;
+  bool _copied = false;
   Timer? _copiedTimer;
 
   CharacterClassesView _initialClasses(int bits) {
@@ -80,6 +80,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
 
   void _generate() {
     _copiedTimer?.cancel();
+    _copied = false;
     _candidate = null;
     try {
       _candidate = switch (_mode) {
@@ -135,6 +136,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
         _generate();
       } on GeneratorErrorView catch (error) {
         _copiedTimer?.cancel();
+        _copied = false;
         _invalid = true;
         _status = _errorText(error);
       }
@@ -154,6 +156,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
     _copiedTimer?.cancel();
     setState(() {
       _copying = true;
+      _copied = false;
       _status = '';
     });
     try {
@@ -166,14 +169,16 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
         case ClipboardCopyOutcomeView_Copied():
           setState(() {
             _invalid = false;
-            _status = '已复制';
+            _copied = true;
+            _status = '';
           });
           _copiedTimer = Timer(KDurations.copied, () {
-            if (mounted) setState(() => _status = '');
+            if (mounted) setState(() => _copied = false);
           });
         case ClipboardCopyOutcomeView_Failed():
           setState(() {
             _invalid = true;
+            _copied = false;
             _status = '复制失败，请重试';
           });
       }
@@ -181,6 +186,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       if (mounted && identical(_candidate, candidate)) {
         setState(() {
           _candidate = null;
+          _copied = false;
           _status = _errorText(error);
           _invalid = true;
         });
@@ -188,6 +194,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
     } on Object {
       if (mounted && identical(_candidate, candidate)) {
         setState(() {
+          _copied = false;
           _status = '复制失败，请重试';
           _invalid = true;
         });
@@ -218,8 +225,8 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       key: const Key('password-generator'),
       title: '生成密码',
       compact: widget.compact,
-      scrollable: widget.compact,
-      expandBody: !widget.compact,
+      scrollable: false,
+      expandBody: true,
       bodyPadding: EdgeInsets.zero,
       maxWidth: widget.compact ? double.infinity : KGenerator.desktopWidth,
       maxHeight: widget.compact
@@ -259,9 +266,47 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
     );
   }
 
+  Future<void> _openExclusionsModal() async {
+    StateSetter? refreshModal;
+    await Navigator.of(context).push(
+      KModalRoute<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: '排除字符',
+        sheetTransition: widget.compact,
+        builder: (modalContext) => StatefulBuilder(
+          builder: (modalContext, setModalState) {
+            refreshModal = setModalState;
+            return GeneratorExclusionsDialog(
+              compact: widget.compact,
+              excludeSimilar: _excludeSimilar,
+              excludedController: _excluded,
+              error: _invalid && _status.isNotEmpty ? _status : null,
+              onExcludeSimilarChanged: (value) {
+                _change(() => _excludeSimilar = value);
+                refreshModal?.call(() {});
+              },
+              onExcludedChanged: () {
+                setState(_generate);
+                refreshModal?.call(() {});
+              },
+              onClose: () => Navigator.of(modalContext).pop(),
+            );
+          },
+        ),
+      ),
+    );
+    refreshModal = null;
+  }
+
   Widget _body() {
     final top = Padding(
-      padding: const EdgeInsets.fromLTRB(KSpace.lg, 0, KSpace.lg, KSpace.md),
+      padding: const EdgeInsets.fromLTRB(
+        KSpace.lg,
+        KSpace.md,
+        KSpace.lg,
+        KSpace.md,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,6 +327,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
             candidate: _candidate,
             dragging: _dragging,
             copying: _copying,
+            copied: _copied,
             status: _status,
             invalid: _invalid,
             onRegenerate: () => setState(_generate),
@@ -295,10 +341,8 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
             limits: _limits,
             length: _length,
             classes: _classes,
-            showExclusions: _showExclusions,
             excludeSimilar: _excludeSimilar,
-            excludedController: _excluded,
-            compactLayout: widget.compact,
+            excludedText: _excluded.text,
             onLengthChanged: _setLength,
             onDragStart: () => setState(() => _dragging = true),
             onDragEnd: (length) => _change(() {
@@ -306,11 +350,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
               _length = length;
             }),
             onToggleClass: _toggleClass,
-            onToggleExclusions: () =>
-                setState(() => _showExclusions = !_showExclusions),
-            onExcludeSimilarChanged: (value) =>
-                _change(() => _excludeSimilar = value),
-            onExcludedChanged: () => setState(_generate),
+            onOpenExclusions: _openExclusionsModal,
           )
         : GeneratorPhraseOptions(
             limits: _limits,
@@ -323,17 +363,6 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       height: KStroke.border,
       color: KUi.of(context).colors.outline,
     );
-    if (widget.compact) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          divider,
-          Padding(padding: const EdgeInsets.all(KSpace.lg), child: options),
-        ],
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

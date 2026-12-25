@@ -77,6 +77,7 @@ class StructureMenu extends StatelessWidget {
           key: buttonKey,
           label: label,
           glyph: Glyph.more,
+          style: KIconActionStyle.liquidToolbar,
           onPressed: menu.open,
         );
       }
@@ -101,15 +102,16 @@ class StructureMenu extends StatelessWidget {
 KMenuRow _removeMenuRow({
   Key? key,
   required RemoveMenuKindView removeMenu,
+  required bool compact,
   required VoidCallback onPressed,
 }) => KMenuRow(
   minHeight: KPopover.contextRow,
   key: key,
   label: switch (removeMenu) {
-    RemoveMenuKindView.moveToRecycle => '移入回收站…',
-    RemoveMenuKindView.deletePermanently => '永久删除…',
+    RemoveMenuKindView.moveToRecycle => compact ? '移入回收站' : '移入回收站…',
+    RemoveMenuKindView.deletePermanently => compact ? '永久删除' : '永久删除…',
   },
-  destructive: removeMenu == RemoveMenuKindView.deletePermanently,
+  destructive: true,
   leading: const GlyphIcon(Glyph.trash),
   onPressed: onPressed,
 );
@@ -128,6 +130,7 @@ class EntryStructureMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     void open(StructureIntentKindView action) =>
         onOpen(StructureRequest.entry(action, entry.id));
 
@@ -146,13 +149,14 @@ class EntryStructureMenu extends StatelessWidget {
           KMenuRow(
             minHeight: KPopover.contextRow,
             key: const Key('workspace-entry-move'),
-            label: '移动…',
+            label: compact ? '移动到分组' : '移动…',
             leading: const GlyphIcon(Glyph.move),
             onPressed: () => open(StructureIntentKindView.move),
           ),
         _removeMenuRow(
           key: const Key('workspace-entry-remove'),
           removeMenu: entry.removeMenu,
+          compact: compact,
           onPressed: () => open(StructureIntentKindView.remove),
         ),
       ],
@@ -180,6 +184,7 @@ class GroupStructureMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     void open(StructureIntentKindView action) =>
         onOpen(StructureRequest.group(action, group));
 
@@ -197,7 +202,7 @@ class GroupStructureMenu extends StatelessWidget {
         else ...[
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: '新建子分组…',
+            label: compact ? '新建子分组' : '新建子分组…',
             leading: const GlyphIcon(Glyph.folderAdd),
             onPressed: () => onOpen(
               StructureRequest(
@@ -211,7 +216,7 @@ class GroupStructureMenu extends StatelessWidget {
           ),
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: '重命名…',
+            label: compact ? '重命名' : '重命名…',
             reserveLeading: true,
             onPressed: () => onOpen(
               StructureRequest(
@@ -226,13 +231,14 @@ class GroupStructureMenu extends StatelessWidget {
           ),
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: '移动…',
+            label: compact ? '移动到分组' : '移动…',
             leading: const GlyphIcon(Glyph.move),
             onPressed: () => open(StructureIntentKindView.move),
           ),
         ],
         _removeMenuRow(
           removeMenu: removeMenu,
+          compact: compact,
           onPressed: () => open(StructureIntentKindView.remove),
         ),
       ],

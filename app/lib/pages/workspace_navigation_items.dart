@@ -322,38 +322,40 @@ List<NavItem> buildNavigationItems({
     expandedGroupIds: expandedGroupIds,
     expandVersion: expandVersion,
   );
-  if (drawer && hasVault) {
+  if (drawer) {
+    items.add(
+      const NavDividerItem(
+        dividerKey: Key('workspace-drawer-generator-rule'),
+        height: KSpace.lg,
+        useBorderThickness: true,
+      ),
+    );
+    if (hasVault) items.add(const NavGeneratorItem(railGap: 0));
+    items.add(const NavRecycleItem());
+  }
+  if (!drawer) {
+    final treeRecycle = !rail && recycleGroups.isNotEmpty;
     items
       ..add(
-        const NavDividerItem(
-          dividerKey: Key('workspace-drawer-generator-rule'),
-          height: KSpace.lg,
-          useBorderThickness: true,
-        ),
+        pointerRail
+            ? const NavPointerRailRecycleDividerItem()
+            : const NavDividerItem(height: KSpace.lg, useBorderThickness: true),
       )
-      ..add(const NavGeneratorItem(railGap: 0));
-  }
-  final treeRecycle = !rail && !drawer && recycleGroups.isNotEmpty;
-  items
-    ..add(
-      pointerRail
-          ? const NavPointerRailRecycleDividerItem()
-          : const NavDividerItem(height: KSpace.lg, useBorderThickness: true),
-    )
-    ..add(
-      NavRecycleItem(
-        hasChildren: treeRecycle,
-        isExpanded: treeRecycle && recycleExpanded,
-      ),
-    );
-  if (treeRecycle) {
-    items.addAll(
-      flattenRecycleGroups(
-        recycleGroups,
-        recycleExpanded: recycleExpanded,
-        expandedGroupIds: expandedGroupIds,
-      ),
-    );
+      ..add(
+        NavRecycleItem(
+          hasChildren: treeRecycle,
+          isExpanded: treeRecycle && recycleExpanded,
+        ),
+      );
+    if (treeRecycle) {
+      items.addAll(
+        flattenRecycleGroups(
+          recycleGroups,
+          recycleExpanded: recycleExpanded,
+          expandedGroupIds: expandedGroupIds,
+        ),
+      );
+    }
   }
   return items;
 }

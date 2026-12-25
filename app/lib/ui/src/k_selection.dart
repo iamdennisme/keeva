@@ -142,11 +142,9 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
     final trackRadius = BorderRadius.circular(
       glass ? KRadius.pill : KRadius.navigationMark,
     );
-    final trackFill = glass
-        ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
-        : c.containerHigh;
+    final trackFill = c.containerHigh;
     final trackSide = glass
-        ? BorderSide(color: ui.workspaceRim)
+        ? BorderSide(color: c.outline, width: KStroke.border)
         : settingsStyle
         ? BorderSide(
             color: MediaQuery.highContrastOf(context)
@@ -276,9 +274,11 @@ class KToggleChoice extends StatelessWidget {
     this.pill = false,
     this.compact = false,
     this.showCheck = true,
+    this.semanticLabel,
   });
 
   final String label;
+  final String? semanticLabel;
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool pill, compact, showCheck;
@@ -304,6 +304,7 @@ class KToggleChoice extends StatelessWidget {
     return Semantics(
       checked: value,
       child: _KPressable(
+        semanticLabel: semanticLabel,
         onPressed: () => onChanged(!value),
         builder: (_, hovered, pressed, ring) => Padding(
           padding: EdgeInsets.symmetric(
@@ -366,10 +367,16 @@ class KToggleChoice extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: ui.style(
-                          compact ? ui.type.caption : ui.type.control,
-                          color: ink,
-                        ),
+                        style: ui
+                            .style(
+                              compact ? ui.type.caption : ui.type.control,
+                              color: ink,
+                            )
+                            .copyWith(
+                              fontWeight: compact && !showCheck && value
+                                  ? KTypeTokens.medium
+                                  : null,
+                            ),
                       ),
                     ),
                   ],
@@ -451,6 +458,7 @@ class _KSliderState extends State<KSlider> {
           child: Slider(
             label: widget.label,
             focusNode: _focus,
+            padding: EdgeInsets.zero,
             value: widget.value.toDouble(),
             min: widget.min.toDouble(),
             max: widget.max.toDouble(),

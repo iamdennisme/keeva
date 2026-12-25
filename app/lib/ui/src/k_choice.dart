@@ -353,9 +353,8 @@ class KSelectRow<T extends Object> extends StatelessWidget {
     await showKBottomSheet<void>(
       context,
       title: title,
-      builder: (_, close) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      grouped: true,
+      builder: (_, close) => KSheetGroup(
         children: [
           for (final entry in options.entries)
             KMenuRow(

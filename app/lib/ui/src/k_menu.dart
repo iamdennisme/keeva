@@ -67,12 +67,15 @@ class _KMenuAnchorState extends State<KMenuAnchor> {
     await showKBottomSheet<void>(
       context,
       title: widget.sheetTitle,
+      grouped: true,
       builder: (_, close) {
         _closeSheet = close;
+        final sections = _buildSheetMenuSections(widget.menuChildren);
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.menuChildren,
+          spacing: KSpace.sm,
+          children: sections,
         );
       },
     );
@@ -213,30 +216,38 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
     await showKBottomSheet<void>(
       context,
       title: widget.sheetTitle,
+      grouped: true,
       builder: (_, close) {
         _closeSheet = close;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.sm,
           children: [
-            for (final key in keys)
-              Semantics(
-                selected: key == widget.value,
-                child: KMenuRow(
-                  key: widget.optionKey?.call(key),
-                  leading: widget.optionLeading?.call(key),
-                  label: widget.options[key]!,
-                  selected: key == widget.value,
-                  leadingCheck: false,
-                  status: key == widget.value ? widget.selectedStatus : null,
-                  minHeight: KControlShared.sheetOptionHeight,
-                  closeOnPressed: false,
-                  onPressed: () {
-                    close();
-                    widget.onChanged(key);
-                  },
-                ),
-              ),
+            KSheetGroup(
+              children: [
+                for (final key in keys)
+                  Semantics(
+                    selected: key == widget.value,
+                    child: KMenuRow(
+                      key: widget.optionKey?.call(key),
+                      leading: widget.optionLeading?.call(key),
+                      label: widget.options[key]!,
+                      selected: key == widget.value,
+                      leadingCheck: false,
+                      status: key == widget.value
+                          ? widget.selectedStatus
+                          : null,
+                      minHeight: KControlShared.sheetOptionHeight,
+                      closeOnPressed: false,
+                      onPressed: () {
+                        close();
+                        widget.onChanged(key);
+                      },
+                    ),
+                  ),
+              ],
+            ),
             ?widget.footer,
           ],
         );

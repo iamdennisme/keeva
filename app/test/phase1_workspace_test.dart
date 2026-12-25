@@ -767,10 +767,8 @@ void main() {
 
         expect(find.byKey(const Key('group-work')), findsOneWidget);
         expect(find.byKey(const Key('group-ops')), findsNothing);
-        expect(
-          find.byKey(const Key('workspace-drawer-generator-rule')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('workspace-generator')), findsOneWidget);
+        expect(find.byKey(const Key('workspace-recycle')), findsOneWidget);
       },
     );
   });

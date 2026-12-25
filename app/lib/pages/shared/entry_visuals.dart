@@ -152,7 +152,7 @@ class WorkspaceEntryToolbar extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: ui.actionExtent),
           child: Row(
-            spacing: KSpace.xs,
+            spacing: KSpace.sm,
             children: [
               for (final (index, child) in children.indexed)
                 index == 0 ? KPageHeader.opticalLeading(child: child) : child,
@@ -246,21 +246,23 @@ class WorkspaceFieldsHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final row = Row(
+      children: [
+        Expanded(
+          child: Text(
+            '字段',
+            style: ui
+                .style(ui.type.control, color: ui.colors.onSurfaceVariant)
+                .copyWith(fontWeight: KTypeTokens.medium),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+    if (trailing == null) return row;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: ui.actionExtent),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '字段',
-              style: ui
-                  .style(ui.type.control, color: ui.colors.onSurfaceVariant)
-                  .copyWith(fontWeight: KTypeTokens.medium),
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
+      child: row,
     );
   }
 }

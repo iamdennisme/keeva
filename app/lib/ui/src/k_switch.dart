@@ -1,6 +1,9 @@
+import 'dart:math' show max;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.g.dart';
+import 'k_action.dart' show KSheetGroup;
 import 'k_context.dart';
 import 'k_focus.dart';
 
@@ -13,6 +16,7 @@ class KSwitchRow extends StatelessWidget {
     required this.onChanged,
     this.focusNode,
     this.subtitle,
+    this.leading,
     this.fill,
     this.padding,
     this.compact = false,
@@ -21,6 +25,7 @@ class KSwitchRow extends StatelessWidget {
   final FocusNode? focusNode;
   final String title;
   final String? subtitle;
+  final Widget? leading;
   final Color? fill;
   final EdgeInsetsGeometry? padding;
   final bool compact;
@@ -30,23 +35,55 @@ class KSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final inGroup = KSheetGroup.contains(context);
+    final ink = onChanged == null ? ui.disabled : ui.colors.onSurface;
     return _SwitchAction(
       focusNode: focusNode,
       label: title,
       hint: subtitle,
-      fill: fill ?? ui.colors.container,
+      square: inGroup,
+      fill: fill ?? (inGroup ? Colors.transparent : ui.colors.container),
       value: value,
       onChanged: onChanged,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: compact ? ui.metrics.target : ui.metrics.settingsRow,
+          minHeight: inGroup
+              ? max(KControlShared.sheetOptionHeight, ui.metrics.menuRow)
+              : compact
+              ? ui.metrics.target
+              : ui.metrics.settingsRow,
         ),
         child: Padding(
           padding:
-              padding ?? (compact ? EdgeInsets.zero : ui.settingsRowPadding),
+              padding ??
+              (inGroup
+                  ? const EdgeInsets.symmetric(
+                      horizontal: KSpace.md,
+                      vertical: KSpace.sm,
+                    )
+                  : compact
+                  ? EdgeInsets.zero
+                  : ui.settingsRowPadding),
           child: Row(
-            spacing: KSpace.md,
             children: [
+              if (leading case final icon?) ...[
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: ui.metrics.buttonIcon,
+                    minHeight: ui.metrics.buttonIcon,
+                  ),
+                  child: IconTheme.merge(
+                    data: IconThemeData(
+                      color: onChanged == null
+                          ? ui.disabled
+                          : ui.colors.onSurfaceVariant,
+                      size: ui.metrics.buttonIcon,
+                    ),
+                    child: Center(child: icon),
+                  ),
+                ),
+                const SizedBox(width: KControlShared.menuIconGap),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,10 +92,8 @@ class KSwitchRow extends StatelessWidget {
                     Text(
                       title,
                       style: ui.style(
-                        ui.settingsRowTitle,
-                        color: onChanged == null
-                            ? ui.disabled
-                            : ui.colors.onSurface,
+                        inGroup ? ui.type.control : ui.settingsRowTitle,
+                        color: ink,
                       ),
                     ),
                     if (subtitle != null) ...[
@@ -76,6 +111,7 @@ class KSwitchRow extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: KSpace.md),
               _SwitchTrack(value: value, enabled: onChanged != null),
             ],
           ),
@@ -151,6 +187,7 @@ class _SwitchAction extends StatefulWidget {
     required this.label,
     this.hint,
     this.compact = false,
+    this.square = false,
     required this.fill,
     required this.value,
     required this.onChanged,
@@ -161,6 +198,7 @@ class _SwitchAction extends StatefulWidget {
   final FocusNode? focusNode;
   final String? hint;
   final bool compact;
+  final bool square;
   final Color fill;
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -208,9 +246,9 @@ class _SwitchActionState extends State<_SwitchAction> {
     final ui = KUi.of(context);
     final c = ui.colors;
     final enabled = _enabled;
-    final radius = BorderRadius.circular(
-      widget.compact ? KRadius.pill : KRadius.row,
-    );
+    final radius = widget.square
+        ? BorderRadius.zero
+        : BorderRadius.circular(widget.compact ? KRadius.pill : KRadius.row);
     final showRing =
         KFocusVisibility.keyboardOf(context) && _focused && enabled;
     Widget face = DecoratedBox(

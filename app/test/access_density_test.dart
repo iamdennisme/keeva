@@ -130,7 +130,7 @@ void main() {
       size: const Size(390, 844),
     );
     final title = t.getRect(find.text(name));
-    expect(find.byKey(const Key('vault-info-close')), findsOneWidget);
+    expect(find.byKey(const Key('vault-info-close')), findsNothing);
     expect(title.height, greaterThan(40));
     expect(title.right, lessThan(390));
   });
