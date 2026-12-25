@@ -1212,7 +1212,7 @@ impl HostRuntime {
                     .unwrap_or_else(|e| e.into_inner())
                     .clone();
                 let result = if let Some(storage) = storage {
-                    secure_store::keychain_list(&*storage)
+                    secure_store::keychain_list(&*storage, &*self.platform)
                 } else {
                     self.platform.keychain_list()
                 };

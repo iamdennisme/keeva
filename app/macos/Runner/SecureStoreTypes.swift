@@ -42,10 +42,52 @@ struct SystemKeychainOps {
 
 /// Thin macOS Data Protection Keychain backend storing only the opaque DEK bytes.
 final class DataProtectionKeychainBackend: KeychainBackend {
-  private let ops: SystemKeychainOps
+  private static let dataProtectionEntitlementKeys = [
+    "keychain-access-groups",
+    "com.apple.application-identifier",
+    "com.apple.security.application-groups",
+  ]
 
-  init(ops: SystemKeychainOps = SystemKeychainOps()) {
+  private let ops: SystemKeychainOps
+  private let entitled: Bool
+
+  convenience init() {
+    self.init(
+      ops: SystemKeychainOps(),
+      entitled: Self.processHasDataProtectionEntitlement()
+    )
+  }
+
+  init(ops: SystemKeychainOps, entitled: Bool = true) {
     self.ops = ops
+    self.entitled = entitled
+  }
+
+  static func processHasDataProtectionEntitlement() -> Bool {
+    guard let task = SecTaskCreateFromSelf(nil) else { return false }
+    for key in dataProtectionEntitlementKeys {
+      guard let value = SecTaskCopyValueForEntitlement(task, key as CFString, nil) else {
+        continue
+      }
+      if hasNonEmptyEntitlementValue(value) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private static func hasNonEmptyEntitlementValue(_ value: CFTypeRef) -> Bool {
+    let typeID = CFGetTypeID(value)
+    if typeID == CFStringGetTypeID(), let string = value as? String {
+      return !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    if typeID == CFArrayGetTypeID(), let array = value as? [Any] {
+      return array.contains { element in
+        guard let string = element as? String else { return false }
+        return !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      }
+    }
+    return false
   }
 
   static func makeAddQuery(
@@ -130,6 +172,7 @@ final class DataProtectionKeychainBackend: KeychainBackend {
     policy: SecureStore.Policy,
     context: BiometricAuthContext?
   ) -> KeychainBackendResult<Void> {
+    guard entitled else { return .missingEntitlement }
     let query: [String: Any]
     do {
       query = try Self.makeAddQuery(
@@ -163,6 +206,7 @@ final class DataProtectionKeychainBackend: KeychainBackend {
     prompt: String,
     context: BiometricAuthContext?
   ) -> KeychainBackendResult<Data> {
+    guard entitled else { return .missingEntitlement }
     let laContext = context?.nativeContext
     if let laContext {
       laContext.interactionNotAllowed = !interactive
@@ -191,6 +235,7 @@ final class DataProtectionKeychainBackend: KeychainBackend {
   }
 
   func delete(service: String, account: String) -> KeychainBackendResult<Void> {
+    guard entitled else { return .missingEntitlement }
     let status = ops.delete(Self.makeDeleteQuery(service: service, account: account) as CFDictionary)
     if status == errSecItemNotFound {
       return .success(())
@@ -199,6 +244,7 @@ final class DataProtectionKeychainBackend: KeychainBackend {
   }
 
   func list(service: String) -> KeychainBackendResult<[String]> {
+    guard entitled else { return .missingEntitlement }
     var item: CFTypeRef?
     let status = ops.copyMatching(Self.makeListQuery(service: service) as CFDictionary, &item)
     if status == errSecMissingEntitlement {

@@ -1,6 +1,6 @@
 //! Unified SecureStore orchestration over `AppStorage` (`KVSE\x01`) and OS key store (32B DEK).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
 
 use keeva_core::secure_envelope::{self, DEK_LEN, INDEX_KEY, MAX_ENVELOPE_BYTES};
@@ -150,18 +150,24 @@ pub(crate) fn keychain_delete(
 
 pub(crate) fn keychain_list(
     storage: &dyn AppStorage,
+    platform: &dyn Platform,
 ) -> PlatformResult<Vec<String>, KeychainError> {
     let index = load_index(storage);
-    let mut out = Vec::with_capacity(index.accounts.len());
+    let mut local = Vec::with_capacity(index.accounts.len());
     for (account, entry) in index.accounts {
         if storage
             .check_private_file(&entry.key, MAX_ENVELOPE_BYTES)
             .unwrap_or(false)
         {
-            out.push(account);
+            local.push(account);
         }
     }
-    Ok(out)
+    if local.is_empty() {
+        return Ok(Vec::new());
+    }
+    let native: HashSet<String> = platform.keychain_list()?.into_iter().collect();
+    local.retain(|account| native.contains(account));
+    Ok(local)
 }
 
 #[cfg(test)]
@@ -183,6 +189,7 @@ mod tests {
         put_calls: AtomicUsize,
         list_calls: AtomicUsize,
         fail_put: Mutex<Option<KeychainError>>,
+        fail_list: Mutex<Option<KeychainError>>,
     }
 
     impl Platform for DekStore {
@@ -261,6 +268,9 @@ mod tests {
         }
         fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
             self.list_calls.fetch_add(1, Ordering::Relaxed);
+            if let Some(err) = *self.fail_list.lock().unwrap() {
+                return Err(PlatformFailure::new(err));
+            }
             Ok(self.items.lock().unwrap().keys().cloned().collect())
         }
         fn biometric_capability(&self) -> Option<BiometricMethod> {
@@ -345,8 +355,11 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(keychain_list(&storage).unwrap(), ["bio-acct", "dev-acct"]);
-        assert_eq!(platform.list_calls.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            keychain_list(&storage, &platform).unwrap(),
+            ["bio-acct", "dev-acct"]
+        );
+        assert_eq!(platform.list_calls.load(Ordering::Relaxed), 1);
 
         // Non-interactive biometric read must fail before touching OS keychain.
         let before = platform.get_calls.load(Ordering::Relaxed);
@@ -391,12 +404,12 @@ mod tests {
             .error,
             KeychainError::NotFound
         );
-        assert_eq!(keychain_list(&storage).unwrap(), ["dev-acct"]);
+        assert_eq!(keychain_list(&storage, &platform).unwrap(), ["dev-acct"]);
 
         // Idempotent delete.
         keychain_delete(&storage, &platform, "dev-acct").unwrap();
         keychain_delete(&storage, &platform, "dev-acct").unwrap();
-        assert!(keychain_list(&storage).unwrap().is_empty());
+        assert!(keychain_list(&storage, &platform).unwrap().is_empty());
 
         // Failed OS put leaves storage clean.
         *platform.fail_put.lock().unwrap() = Some(KeychainError::Cancelled);
@@ -413,7 +426,7 @@ mod tests {
             .error,
             KeychainError::Cancelled
         );
-        assert!(keychain_list(&storage).unwrap().is_empty());
+        assert!(keychain_list(&storage, &platform).unwrap().is_empty());
     }
 
     #[test]
@@ -421,7 +434,8 @@ mod tests {
         let storage = MemoryAppStorage::new();
         let platform = DekStore::default();
         storage.write_atomic(INDEX_KEY, b"{corrupt").unwrap();
-        assert!(keychain_list(&storage).unwrap().is_empty());
+        assert!(keychain_list(&storage, &platform).unwrap().is_empty());
+        assert_eq!(platform.list_calls.load(Ordering::Relaxed), 0);
 
         let payload = vec![0xABu8; 64 * 1024];
         for idx in 0..50 {
@@ -438,12 +452,66 @@ mod tests {
         let get_before = platform.get_calls.load(Ordering::Relaxed);
         let list_before = platform.list_calls.load(Ordering::Relaxed);
         let start = Instant::now();
-        let listed = keychain_list(&storage).unwrap();
+        let listed = keychain_list(&storage, &platform).unwrap();
         let elapsed = start.elapsed();
         assert_eq!(listed.len(), 50);
         assert_eq!(platform.get_calls.load(Ordering::Relaxed), get_before);
-        assert_eq!(platform.list_calls.load(Ordering::Relaxed), list_before);
+        assert_eq!(platform.list_calls.load(Ordering::Relaxed), list_before + 1);
         assert!(elapsed.as_millis() < 50, "keychain_list took {elapsed:?}");
+    }
+
+    #[test]
+    fn keychain_list_excludes_envelopes_missing_from_os_keychain() {
+        let storage = MemoryAppStorage::new();
+        let platform = DekStore::default();
+        keychain_put(
+            &storage,
+            &platform,
+            "bio-acct",
+            b"synthetic-bio-secret",
+            KeychainPolicy::BiometricProtected,
+            Some(KeychainPromptKind::Enroll),
+        )
+        .unwrap();
+        keychain_put(
+            &storage,
+            &platform,
+            "dev-acct",
+            b"synthetic-device-secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap();
+
+        // Simulate restart where RAM biometric DEK disappeared while .kvse remains on disk.
+        platform.items.lock().unwrap().remove("bio-acct");
+        let bio_key = secure_envelope::storage_key("bio-acct").unwrap();
+        assert_eq!(keychain_list(&storage, &platform).unwrap(), ["dev-acct"]);
+        assert!(storage.exists(&bio_key).unwrap());
+    }
+
+    #[test]
+    fn keychain_list_propagates_os_keychain_error() {
+        let storage = MemoryAppStorage::new();
+        let platform = DekStore::default();
+        keychain_put(
+            &storage,
+            &platform,
+            "dev-acct",
+            b"synthetic-device-secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap();
+        let dev_key = secure_envelope::storage_key("dev-acct").unwrap();
+
+        *platform.fail_list.lock().unwrap() = Some(KeychainError::Unavailable);
+        let err = keychain_list(&storage, &platform).unwrap_err();
+        assert_eq!(err.error, KeychainError::Unavailable);
+        assert!(storage.exists(&dev_key).unwrap());
+
+        *platform.fail_list.lock().unwrap() = None;
+        assert_eq!(keychain_list(&storage, &platform).unwrap(), ["dev-acct"]);
     }
 
     #[test]
@@ -577,7 +645,7 @@ mod tests {
             h.join().unwrap();
         }
 
-        let listed = keychain_list(&*storage).unwrap();
+        let listed = keychain_list(&*storage, &*platform).unwrap();
         assert_eq!(listed.len(), 120);
         for t in 0..6 {
             for i in 0..20 {
@@ -694,6 +762,7 @@ mod tests {
         assert!(!platform.items.lock().unwrap().contains_key("rollback-acct"));
         let env_key = secure_envelope::storage_key("rollback-acct").unwrap();
         assert!(!storage.exists(&env_key).unwrap());
-        assert!(keychain_list(&storage).unwrap().is_empty());
+        assert!(keychain_list(&storage, &platform).unwrap().is_empty());
+        assert_eq!(platform.list_calls.load(Ordering::Relaxed), 0);
     }
 }

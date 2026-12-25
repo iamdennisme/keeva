@@ -24,6 +24,7 @@ final class SecureStore {
   private var contexts: [ObjectIdentifier: BiometricAuthContext] = [:]
   private var authGeneration: UInt64 = 0
   private var closing = false
+  private var dpkUnavailable = false
 
   init(
     service: String,
@@ -48,6 +49,14 @@ final class SecureStore {
 
   func currentAuthGeneration() -> UInt64 {
     lock.withLock { authGeneration }
+  }
+
+  private func isDPKUnavailable() -> Bool {
+    lock.withLock { dpkUnavailable }
+  }
+
+  private func markDPKUnavailable() {
+    lock.withLock { dpkUnavailable = true }
   }
 
   func cancelAuthentication(closingStore: Bool = false) {
@@ -154,17 +163,21 @@ final class SecureStore {
 
     switch policy {
     case .deviceUnlocked:
-      switch backend.put(
-        service: service,
-        account: account,
-        data: secret,
-        policy: .deviceUnlocked,
-        context: nil
-      ) {
+      let primaryResult: KeychainBackendResult<Void> = isDPKUnavailable()
+        ? .missingEntitlement
+        : backend.put(
+          service: service,
+          account: account,
+          data: secret,
+          policy: .deviceUnlocked,
+          context: nil
+        )
+      switch primaryResult {
       case .success:
         biometricStorage.delete(service: service, account: account)
         try? fileStore.delete(account: account)
       case .missingEntitlement:
+        markDPKUnavailable()
         if allowPlaintextFileFallback {
           try fileStore.write(account: account, data: secret)
           biometricStorage.delete(service: service, account: account)
@@ -196,17 +209,21 @@ final class SecureStore {
       try await withContext(expectedGeneration: expectedGeneration) { context in
         let domainState = try await authenticateBiometrics(using: context, prompt: prompt)
         try ensureContextActive(context)
-        switch backend.put(
-          service: service,
-          account: account,
-          data: secret,
-          policy: .biometricProtected,
-          context: context
-        ) {
+        let primaryResult: KeychainBackendResult<Void> = isDPKUnavailable()
+          ? .missingEntitlement
+          : backend.put(
+            service: service,
+            account: account,
+            data: secret,
+            policy: .biometricProtected,
+            context: context
+          )
+        switch primaryResult {
         case .success:
           biometricStorage.delete(service: service, account: account)
           try? fileStore.delete(account: account)
         case .missingEntitlement:
+          markDPKUnavailable()
           try ensureContextActive(context)
           biometricStorage.set(secret, domainState: domainState, service: service, account: account)
           try? fileStore.delete(account: account)
@@ -227,17 +244,21 @@ final class SecureStore {
   ) async throws -> Data {
     let interactive = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     return try await withContext(expectedGeneration: expectedGeneration) { context in
-      switch backend.get(
-        service: service,
-        account: account,
-        interactive: interactive,
-        prompt: prompt,
-        context: context
-      ) {
+      let primaryResult: KeychainBackendResult<Data> = isDPKUnavailable()
+        ? .missingEntitlement
+        : backend.get(
+          service: service,
+          account: account,
+          interactive: interactive,
+          prompt: prompt,
+          context: context
+        )
+      switch primaryResult {
       case .success(let data):
         guard !data.isEmpty else { throw Failure.failed }
         return data
       case .missingEntitlement:
+        markDPKUnavailable()
         break
       case .failure(let failure) where failure.kind == .notFound:
         throw failure
@@ -299,10 +320,14 @@ final class SecureStore {
   func delete(_ account: String) throws {
     guard !account.isEmpty else { return }
     var primaryMissingEntitlement = false
-    switch backend.delete(service: service, account: account) {
+    let primaryResult: KeychainBackendResult<Void> = isDPKUnavailable()
+      ? .missingEntitlement
+      : backend.delete(service: service, account: account)
+    switch primaryResult {
     case .success:
       break
     case .missingEntitlement:
+      markDPKUnavailable()
       primaryMissingEntitlement = true
     case .failure(let failure) where failure.kind == .notFound:
       break
@@ -326,10 +351,14 @@ final class SecureStore {
   }
 
   func list() throws -> [String] {
-    switch backend.list(service: service) {
+    let primaryResult: KeychainBackendResult<[String]> = isDPKUnavailable()
+      ? .missingEntitlement
+      : backend.list(service: service)
+    switch primaryResult {
     case .success(let primary):
       return Set(primary).sorted()
     case .missingEntitlement:
+      markDPKUnavailable()
       break
     case .failure(let failure):
       throw failure
