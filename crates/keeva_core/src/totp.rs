@@ -29,14 +29,37 @@ pub struct Code {
     pub digits: u8,
 }
 
+fn strip_ascii_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = text.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &text[prefix.len()..])
+}
+
+pub(crate) fn is_otpauth_uri(text: &str) -> bool {
+    strip_ascii_prefix(text, "otpauth://").is_some()
+}
+
+pub(crate) fn is_hotp_uri(text: &str) -> bool {
+    strip_ascii_prefix(text, "otpauth://hotp/").is_some()
+}
+
+pub(crate) fn normalize_totp_uri(uri: &str) -> Option<Zeroizing<String>> {
+    const PREFIX: &str = "otpauth://totp/";
+    let rest = strip_ascii_prefix(uri, PREFIX)?;
+    let mut normalized = Zeroizing::new(String::with_capacity(uri.len()));
+    normalized.push_str(PREFIX);
+    normalized.push_str(rest);
+    Some(normalized)
+}
+
 impl Config {
     fn parse(uri: &str) -> Option<Self> {
         if uri.len() > MAX_URI_BYTES {
             return None;
         }
-        let rest = uri.strip_prefix("otpauth://totp/")?;
+        let rest = strip_ascii_prefix(uri, "otpauth://totp/")?;
         let (label, query) = rest.split_once('?')?;
-        if percent_decode(label)?.is_empty() {
+        if percent_decode(label, false)?.is_empty() {
             return None;
         }
 
@@ -47,9 +70,9 @@ impl Config {
         for pair in query.split('&') {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             match key {
-                "secret" if seed.is_none() => seed = Some(base32(&percent_decode(value)?)?),
+                "secret" if seed.is_none() => seed = Some(base32(&percent_decode(value, true)?)?),
                 "algorithm" if algorithm.is_none() => {
-                    let decoded = percent_decode(value)?;
+                    let decoded = percent_decode(value, true)?;
                     let normalized = std::str::from_utf8(&decoded)
                         .ok()?
                         .trim()
@@ -64,7 +87,7 @@ impl Config {
                 }
                 "digits" if digits.is_none() => {
                     digits = Some(
-                        std::str::from_utf8(&percent_decode(value)?)
+                        std::str::from_utf8(&percent_decode(value, true)?)
                             .ok()?
                             .parse()
                             .ok()?,
@@ -72,7 +95,7 @@ impl Config {
                 }
                 "period" if period.is_none() => {
                     period = Some(
-                        std::str::from_utf8(&percent_decode(value)?)
+                        std::str::from_utf8(&percent_decode(value, true)?)
                             .ok()?
                             .parse()
                             .ok()?,
@@ -138,7 +161,7 @@ fn truncate(mut mac: impl Mac, message: &[u8; 8]) -> u32 {
     u32::from_be_bytes(block)
 }
 
-fn percent_decode(value: &str) -> Option<Zeroizing<Vec<u8>>> {
+fn percent_decode(value: &str, plus_as_space: bool) -> Option<Zeroizing<Vec<u8>>> {
     let mut decoded = Zeroizing::new(Vec::with_capacity(value.len()));
     let mut bytes = value.bytes();
     while let Some(byte) = bytes.next() {
@@ -146,6 +169,8 @@ fn percent_decode(value: &str) -> Option<Zeroizing<Vec<u8>>> {
             let high = char::from(bytes.next()?).to_digit(16)? as u8;
             let low = char::from(bytes.next()?).to_digit(16)? as u8;
             (high << 4) | low
+        } else if plus_as_space && byte == b'+' {
+            b' '
         } else {
             byte
         });
@@ -163,7 +188,7 @@ fn base32(encoded: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let mut pending = 0_u16;
     let mut padded = false;
     for byte in encoded.iter().copied() {
-        if byte.is_ascii_whitespace() {
+        if byte.is_ascii_whitespace() || byte == b'-' {
             continue;
         }
         if byte == b'=' {
@@ -195,8 +220,8 @@ fn base32(encoded: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
 /// Extract preview fields only after the shared configuration rules accept the URI.
 pub(crate) fn preview_metadata(uri: &str) -> Option<(Option<String>, String, u8, u32)> {
     let config = Config::parse(uri)?;
-    let (label, query) = uri.strip_prefix("otpauth://totp/")?.split_once('?')?;
-    let label = percent_decode(label)?;
+    let (label, query) = strip_ascii_prefix(uri, "otpauth://totp/")?.split_once('?')?;
+    let label = percent_decode(label, false)?;
     let label = std::str::from_utf8(&label).ok()?;
     let (label_issuer, account) = match label.split_once(':') {
         Some((issuer, account)) => (Some(issuer.to_owned()), account.to_owned()),
@@ -208,7 +233,7 @@ pub(crate) fn preview_metadata(uri: &str) -> Option<(Option<String>, String, u8,
     });
     let issuer = match query_issuer {
         Some(value) => {
-            let value = percent_decode(value)?;
+            let value = percent_decode(value, true)?;
             Some(std::str::from_utf8(&value).ok()?.to_owned())
         }
         None => label_issuer,
@@ -226,12 +251,18 @@ pub(super) fn prepare_configuration(input: &str) -> Option<Zeroizing<String>> {
     if input.len() > MAX_URI_BYTES {
         return None;
     }
-    if input.starts_with("otpauth://") {
-        return accepts_configuration(input).then(|| Zeroizing::new(input.to_owned()));
+    if let Some(normalized) = normalize_totp_uri(input) {
+        return accepts_configuration(&normalized).then_some(normalized);
+    }
+    if is_otpauth_uri(input) {
+        return None;
     }
     let mut uri = Zeroizing::new(String::with_capacity(PREFIX.len() + input.len()));
     uri.push_str(PREFIX);
-    for character in input.chars().filter(|character| !character.is_whitespace()) {
+    for character in input
+        .chars()
+        .filter(|character| !character.is_whitespace() && *character != '-')
+    {
         let character = character.to_ascii_uppercase();
         if !matches!(character, 'A'..='Z' | '2'..='7' | '=') {
             return None;
@@ -332,5 +363,108 @@ mod tests {
             assert_eq!(current.digits, digits);
             assert_eq!(current.code.len(), usize::from(digits));
         }
+    }
+
+    #[test]
+    fn scheme_and_host_are_case_insensitive_while_preserving_label_and_query_case() {
+        let seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        for uri in [
+            format!("OTPAUTH://TOTP/Acme:Alice@Example.com?secret={seed}&issuer=AcmeCorp"),
+            format!("OtpAuth://Totp/Acme:Alice@Example.com?secret={seed}&issuer=AcmeCorp"),
+        ] {
+            assert!(accepts_configuration(&uri));
+            assert_eq!(code_at(&uri, 59_999).unwrap().code.as_str(), "287082");
+            let (issuer, account, digits, period) = preview_metadata(&uri).unwrap();
+            assert_eq!(issuer.as_deref(), Some("AcmeCorp"));
+            assert_eq!(account, "Alice@Example.com");
+            assert_eq!((digits, period), (6, 30));
+
+            let prepared = prepare_configuration(&uri).unwrap();
+            assert_eq!(
+                prepared.as_str(),
+                format!("otpauth://totp/Acme:Alice@Example.com?secret={seed}&issuer=AcmeCorp")
+            );
+        }
+
+        assert!(!accepts_configuration(
+            "OTPAUTH://HOTP/Synthetic?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        ));
+        assert!(
+            prepare_configuration(
+                "OTPAUTH://HOTP/Synthetic?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+            )
+            .is_none()
+        );
+        assert!(is_hotp_uri("OTPAUTH://HOTP/Synthetic?secret=AAAA"));
+        assert!(is_hotp_uri("OtpAuth://Hotp/Synthetic?secret=AAAA"));
+    }
+
+    #[test]
+    fn hyphen_grouped_base32_keys_and_query_secrets_are_normalized() {
+        let expected_uri = "otpauth://totp/Keeva?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        for raw in [
+            "GEZD-GNBV-GY3T-QOJQ-GEZD-GNBV-GY3T-QOJQ",
+            " gezd-gnbv gy3t-qojq-gezd gnbv-gy3t-qojq ",
+        ] {
+            let prepared = prepare_configuration(raw).unwrap();
+            assert_eq!(prepared.as_str(), expected_uri);
+            assert_eq!(code_at(&prepared, 59_999).unwrap().code.as_str(), "287082");
+        }
+
+        let uri_with_hyphens =
+            "otpauth://totp/Synthetic?secret=GEZD-GNBV-GY3T-QOJQ-GEZD-GNBV-GY3T-QOJQ";
+        assert!(accepts_configuration(uri_with_hyphens));
+        assert_eq!(
+            code_at(uri_with_hyphens, 59_999).unwrap().code.as_str(),
+            "287082"
+        );
+
+        for invalid in [
+            "---",
+            " - - ",
+            "JBSW-1234-!!!!",
+            "GEZD=-GNBV",
+            "otpauth://totp/Synthetic?secret=---",
+            "otpauth://totp/Synthetic?secret=JBSW-1234",
+        ] {
+            assert!(prepare_configuration(invalid).is_none());
+            assert!(!accepts_configuration(invalid));
+        }
+
+        let oversized = format!(
+            "otpauth://totp/Synthetic?secret={}",
+            "-".repeat(MAX_BASE32_BYTES + 1)
+        );
+        assert!(!accepts_configuration(&oversized));
+    }
+
+    #[test]
+    fn query_decodes_plus_as_space_while_path_label_preserves_literal_plus() {
+        let seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        let uri =
+            format!("otpauth://totp/Acme:alice+work@example.com?secret={seed}&issuer=My+Company");
+        let (issuer, account, digits, period) = preview_metadata(&uri).unwrap();
+        assert_eq!(issuer.as_deref(), Some("My Company"));
+        assert_eq!(account, "alice+work@example.com");
+        assert_eq!((digits, period), (6, 30));
+
+        let encoded_plus =
+            format!("otpauth://totp/A+B:alice+work@example.com?secret={seed}&issuer=A%2BB");
+        let (issuer, account, _, _) = preview_metadata(&encoded_plus).unwrap();
+        assert_eq!(issuer.as_deref(), Some("A+B"));
+        assert_eq!(account, "alice+work@example.com");
+
+        let label_issuer_plus =
+            format!("otpauth://totp/C++%20Club:bob+tag@example.com?secret={seed}");
+        let (issuer, account, _, _) = preview_metadata(&label_issuer_plus).unwrap();
+        assert_eq!(issuer.as_deref(), Some("C++ Club"));
+        assert_eq!(account, "bob+tag@example.com");
+
+        let plus_spaced_secret =
+            "otpauth://totp/Synthetic?secret=GEZD+GNBV+GY3T+QOJQ+GEZD+GNBV+GY3T+QOJQ";
+        assert_eq!(
+            code_at(plus_spaced_secret, 59_999).unwrap().code.as_str(),
+            "287082"
+        );
     }
 }
