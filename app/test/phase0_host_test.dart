@@ -1304,7 +1304,7 @@ void main() {
             matching: find.byKey(const Key('entry-identity')),
           ),
         );
-        return (box.decoration! as BoxDecoration).color!;
+        return (box.decoration! as ShapeDecoration).color!;
       }
 
       expect(bgOf('slot-0'), c.roseC);

@@ -117,11 +117,9 @@ class RemoteConnectionsView extends StatelessWidget {
                 SizedBox.square(
                   dimension: KIconSize.entrySlot,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: kCornerDecoration(
                       color: ui.colors.containerHigh,
-                      borderRadius: BorderRadius.circular(
-                        KRadius.navigationMark,
-                      ),
+                      borderRadius: BorderRadius.circular(KRadius.chip),
                     ),
                     child: Center(
                       child: IconTheme(

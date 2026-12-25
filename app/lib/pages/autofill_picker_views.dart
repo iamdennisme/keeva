@@ -295,7 +295,7 @@ class _PickerCandidateRow extends StatelessWidget {
       top: isFirst ? const Radius.circular(KRadius.row) : Radius.zero,
       bottom: isLast ? const Radius.circular(KRadius.row) : Radius.zero,
     );
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: radius,
       child: DecoratedBox(
         decoration: BoxDecoration(

@@ -188,11 +188,20 @@ void main() {
             of: find.widgetWithText(KButton, label),
             matching: find.byKey(const Key('k-action-surface')),
           );
-          final face =
-              t.widget<DecoratedBox>(finder).decoration as BoxDecoration;
-          expect(face.gradient != null, glass);
+          final face = t.widget<DecoratedBox>(finder).decoration;
+          final gradient = switch (face) {
+            BoxDecoration(:final gradient) => gradient,
+            ShapeDecoration(:final gradient) => gradient,
+            _ => null,
+          };
+          final color = switch (face) {
+            BoxDecoration(:final color) => color,
+            ShapeDecoration(:final color) => color,
+            _ => null,
+          };
+          expect(gradient != null, glass);
           if (label == '放弃并关闭') {
-            expect(face.color, c.errorContainer);
+            expect(color, c.errorContainer);
             expect(
               t.widget<Text>(find.text(label)).style?.color,
               c.onErrorContainer,

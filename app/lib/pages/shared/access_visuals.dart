@@ -62,7 +62,7 @@ class AccessHeading extends StatelessWidget {
       children: [
         Opacity(
           opacity: showMark ? 1 : 0,
-          child: ClipRRect(
+          child: ClipRSuperellipse(
             key: markKey,
             borderRadius: BorderRadius.circular(KRadius.entryDetail),
             child: Image.asset(

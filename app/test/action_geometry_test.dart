@@ -87,8 +87,11 @@ void main() {
         KControlShared.fileButtonPadH,
       );
       final fileFace =
-          t.widget<DecoratedBox>(_face(file)).decoration as BoxDecoration;
-      expect(fileFace.borderRadius, BorderRadius.circular(KRadius.control));
+          t.widget<DecoratedBox>(_face(file)).decoration as ShapeDecoration;
+      expect(
+        (fileFace.shape as RoundedSuperellipseBorder).borderRadius,
+        BorderRadius.circular(KRadius.control),
+      );
     });
   }
 

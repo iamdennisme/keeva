@@ -424,9 +424,9 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     return Container(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: ui.colors.surface,
-        border: Border.all(color: ui.colors.outline),
+        side: BorderSide(color: ui.colors.outline),
         borderRadius: BorderRadius.circular(KRadius.control),
       ),
       padding: const EdgeInsets.all(KSpace.md),

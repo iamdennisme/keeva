@@ -555,7 +555,7 @@ void main() {
         expect(decorations[i].color, expectedActive);
       }
       for (var i = active; i < 5; i++) {
-        final border = decorations[i].shape as RoundedRectangleBorder;
+        final border = decorations[i].shape as RoundedSuperellipseBorder;
         expect(border.side.style, BorderStyle.solid);
       }
     }
@@ -802,7 +802,11 @@ void main() {
           matching: find.byKey(const Key('k-action-surface')),
         ),
       );
-      return (box.decoration as BoxDecoration).color ?? const Color(0x00000000);
+      return switch (box.decoration) {
+        BoxDecoration(:final color) => color ?? const Color(0x00000000),
+        ShapeDecoration(:final color) => color ?? const Color(0x00000000),
+        _ => const Color(0x00000000),
+      };
     }
 
     await t.pumpWidget(
@@ -932,10 +936,11 @@ void main() {
     final tip = t.widget<Tooltip>(find.byType(Tooltip));
     final ctx = t.element(find.byType(Tooltip));
     final theme = TooltipTheme.of(ctx);
-    final deco = (tip.decoration ?? theme.decoration)! as BoxDecoration;
+    final deco = (tip.decoration ?? theme.decoration)! as ShapeDecoration;
     final colors = KeevaTokens.of(ctx).colors;
     expect(deco.color, colors.surface);
-    expect(deco.border, Border.all(color: colors.outline));
+    final shape = deco.shape as RoundedSuperellipseBorder;
+    expect(shape.side, BorderSide(color: colors.outline));
     expect((tip.textStyle ?? theme.textStyle)?.color, colors.onSurface);
     expect(
       tip.padding ?? theme.padding,
@@ -944,7 +949,7 @@ void main() {
         horizontal: KControlShared.tooltipPadH,
       ),
     );
-    expect(deco.borderRadius, BorderRadius.circular(KRadius.tooltip));
+    expect(shape.borderRadius, BorderRadius.circular(KRadius.tooltip));
     expect(tip.excludeFromSemantics, isTrue);
     expect(tip.waitDuration ?? theme.waitDuration, KDurations.tooltip);
   });
@@ -1212,18 +1217,16 @@ void main() {
         );
         final c = KUi.of(t.element(find.byKey(const Key('danger-capsule'))))
             .colors;
-        BoxDecoration surfaceOf(String key) =>
-            t
-                    .widget<DecoratedBox>(
-                      find.descendant(
-                        of: find.byKey(Key(key)),
-                        matching: find.byKey(const Key('k-action-surface')),
-                      ),
-                    )
-                    .decoration
-                as BoxDecoration;
+        Decoration surfaceOf(String key) => t
+            .widget<DecoratedBox>(
+              find.descendant(
+                of: find.byKey(Key(key)),
+                matching: find.byKey(const Key('k-action-surface')),
+              ),
+            )
+            .decoration;
 
-        final capsuleDeco = surfaceOf('danger-capsule');
+        final capsuleDeco = surfaceOf('danger-capsule') as BoxDecoration;
         expect(capsuleDeco.color, c.errorContainer);
         expect(capsuleDeco.borderRadius, BorderRadius.circular(KRadius.pill));
         expect(capsuleDeco.border, isNotNull);
@@ -1232,9 +1235,12 @@ void main() {
           c.onErrorContainer,
         );
 
-        final plainDeco = surfaceOf('danger-plain');
+        final plainDeco = surfaceOf('danger-plain') as ShapeDecoration;
         expect(plainDeco.color?.a, 0);
-        expect(plainDeco.border, isNull);
+        expect(
+          (plainDeco.shape as RoundedSuperellipseBorder).side,
+          BorderSide.none,
+        );
         expect(t.widget<Text>(find.text('移除')).style?.color, c.error);
       },
     );

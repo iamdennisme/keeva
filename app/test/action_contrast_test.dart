@@ -21,14 +21,24 @@ void _expectContrast(
     of: control,
     matching: workspaceKey('k-action-surface'),
   );
-  final decoration = t.widget<DecoratedBox>(face).decoration as BoxDecoration;
+  final decoration = t.widget<DecoratedBox>(face).decoration;
   final foreground = ink.computeLuminance();
-  for (final color in decoration.gradient?.colors ?? [decoration.color!]) {
-    final background = color.computeLuminance();
+  final gradient = switch (decoration) {
+    BoxDecoration(:final gradient) => gradient as LinearGradient?,
+    ShapeDecoration(:final gradient) => gradient as LinearGradient?,
+    _ => null,
+  };
+  final color = switch (decoration) {
+    BoxDecoration(:final color) => color,
+    ShapeDecoration(:final color) => color,
+    _ => null,
+  };
+  for (final bg in gradient?.colors ?? [color!]) {
+    final background = bg.computeLuminance();
     final ratio =
         (max(foreground, background) + .05) /
         (min(foreground, background) + .05);
-    expect(ratio, greaterThanOrEqualTo(minimum), reason: '$ink on $color');
+    expect(ratio, greaterThanOrEqualTo(minimum), reason: '$ink on $bg');
   }
 }
 

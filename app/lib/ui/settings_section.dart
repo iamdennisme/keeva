@@ -82,27 +82,30 @@ class SettingsRows extends StatelessWidget {
     final c = ui.colors;
     final highContrast = MediaQuery.highContrastOf(context);
     final dividerInset = ui.touch ? KSpace.lg : KSpace.md;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+    final borderRadius = BorderRadius.circular(radius);
+    return ClipRSuperellipse(
+      borderRadius: borderRadius,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          color: ui.liquid
-              ? c.surface.withValues(alpha: ui.liquidTone.settingsCard)
-              : c.surface,
-          border: ui.liquid
-              ? Border(
+        decoration: ui.liquid
+            ? BoxDecoration(
+                borderRadius: borderRadius,
+                color: c.surface.withValues(alpha: ui.liquidTone.settingsCard),
+                border: Border(
                   top: BorderSide(
                     color: c.surface.withValues(
                       alpha: KStateOpacity.settingsRim,
                     ),
                   ),
-                )
-              : Border.all(
+                ),
+              )
+            : kCornerDecoration(
+                borderRadius: borderRadius,
+                color: c.surface,
+                side: BorderSide(
                   color: highContrast ? c.outlineStrong : c.outline,
                   width: highContrast ? KStroke.progress : KStroke.border,
                 ),
-        ),
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

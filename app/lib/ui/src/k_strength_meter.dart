@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/tokens.g.dart';
+import '../../theme/theme.dart';
 import 'k_context.dart';
 
 /// 仅展示 Rust 返回的强度分值。不接收密码，也不评估密码。
@@ -67,18 +67,16 @@ class KStrengthMeter extends StatelessWidget {
                 for (var index = 0; index < _labels.length; index++)
                   Expanded(
                     child: DecoratedBox(
-                      decoration: ShapeDecoration(
+                      decoration: kCornerDecoration(
                         color: index <= score ? activeColor : trackFill,
-                        shape: RoundedRectangleBorder(
-                          side: index <= score
-                              ? BorderSide.none
-                              : BorderSide(
-                                  color: c.outline,
-                                  width: KStroke.border,
-                                ),
-                          borderRadius: BorderRadius.circular(
-                            KRadius.strengthBar,
-                          ),
+                        side: index <= score
+                            ? BorderSide.none
+                            : BorderSide(
+                                color: c.outline,
+                                width: KStroke.border,
+                              ),
+                        borderRadius: BorderRadius.circular(
+                          KRadius.strengthBar,
                         ),
                       ),
                     ),

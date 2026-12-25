@@ -104,7 +104,9 @@ void main() {
         for (final cb in coloredBoxes) cb.color,
         for (final db in decoratedBoxes)
           if (db.decoration is BoxDecoration)
-            ?(db.decoration as BoxDecoration).color,
+            ?(db.decoration as BoxDecoration).color
+          else if (db.decoration is ShapeDecoration)
+            ?(db.decoration as ShapeDecoration).color,
       ];
       expect(
         opaqueColors.any(
@@ -452,7 +454,13 @@ void main() {
             )
             .first,
       );
-      final border = (box.decoration as BoxDecoration).border;
+      final border = switch (box.decoration) {
+        BoxDecoration(:final border?) => border,
+        ShapeDecoration(shape: final RoundedSuperellipseBorder shape)
+            when shape.side != BorderSide.none =>
+          shape.side,
+        _ => null,
+      };
       expect(border, isNotNull, reason: '$material hc=$hc 下卡片须有可见边框');
     }
   });

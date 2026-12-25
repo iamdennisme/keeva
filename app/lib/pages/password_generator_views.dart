@@ -75,47 +75,50 @@ class GeneratorResultCard extends StatelessWidget {
     );
     final canCopy = candidate != null && !dragging && !copying;
     final radius = BorderRadius.circular(KRadius.control);
-    return Container(
-      decoration: BoxDecoration(
-        color: ui.liquid
-            ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
-            : c.containerHigh,
-        borderRadius: radius,
-        border: Border.all(color: ui.liquid ? ui.workspaceRim : c.outline),
-      ),
-      foregroundDecoration: ui.liquid
-          ? BoxDecoration(
-              borderRadius: radius,
-              border: Border(top: BorderSide(color: ui.workspaceSheen)),
-            )
-          : null,
-      padding: const EdgeInsets.all(KSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: KSpace.xs,
-        children: [
-          _headerRow(ui, canCopy),
-          if (canCopy)
-            KListAction(
-              key: const Key('generator-candidate'),
-              label: '复制候选密码',
-              onPressed: onCopy,
-              child: output,
-            )
-          else
-            output,
-          if (status.isNotEmpty)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                status,
-                style: ui.style(
-                  ui.type.caption,
-                  color: invalid ? c.error : c.primary,
+    return ClipRSuperellipse(
+      borderRadius: radius,
+      child: Container(
+        decoration: kCornerDecoration(
+          color: ui.liquid
+              ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
+              : c.containerHigh,
+          borderRadius: radius,
+          side: BorderSide(color: ui.liquid ? ui.workspaceRim : c.outline),
+        ),
+        foregroundDecoration: ui.liquid
+            ? BoxDecoration(
+                borderRadius: radius,
+                border: Border(top: BorderSide(color: ui.workspaceSheen)),
+              )
+            : null,
+        padding: const EdgeInsets.all(KSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.xs,
+          children: [
+            _headerRow(ui, canCopy),
+            if (canCopy)
+              KListAction(
+                key: const Key('generator-candidate'),
+                label: '复制候选密码',
+                onPressed: onCopy,
+                child: output,
+              )
+            else
+              output,
+            if (status.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  status,
+                  style: ui.style(
+                    ui.type.caption,
+                    color: invalid ? c.error : c.primary,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -329,12 +332,12 @@ class GeneratorRandomOptions extends StatelessWidget {
   }
 
   Widget _exclusionsSection(KUi ui, KColors c) => DecoratedBox(
-    decoration: BoxDecoration(
+    decoration: kCornerDecoration(
       color: ui.liquid
           ? c.surface.withValues(alpha: ui.liquidTone.settingsCard)
           : c.surface,
       borderRadius: BorderRadius.circular(KRadius.row),
-      border: Border.all(color: c.outline, width: KStroke.border),
+      side: BorderSide(color: c.outline, width: KStroke.border),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

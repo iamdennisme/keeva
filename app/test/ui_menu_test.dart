@@ -188,7 +188,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration)
+                as ShapeDecoration)
             .color!;
     bool ring(String k) => find
         .descendant(
@@ -216,17 +216,22 @@ void main() {
     final r = t.getRect(find.byKey(const Key('trigger')));
     final box = t.getRect(find.byType(SizedBox).first);
     expect(r.center.dx, moreOrLessEquals(box.center.dx, epsilon: .5));
-    Color fill() =>
-        (t
-                    .widget<DecoratedBox>(
-                      find.descendant(
-                        of: find.byKey(const Key('trigger')),
-                        matching: find.byKey(const Key('k-action-surface')),
-                      ),
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color!;
+    Color fill() {
+      final decoration = t
+          .widget<DecoratedBox>(
+            find.descendant(
+              of: find.byKey(const Key('trigger')),
+              matching: find.byKey(const Key('k-action-surface')),
+            ),
+          )
+          .decoration;
+      return switch (decoration) {
+        BoxDecoration(:final color) => color!,
+        ShapeDecoration(:final color) => color!,
+        _ => throw StateError('unexpected decoration: $decoration'),
+      };
+    }
+
     final closed = fill();
     await t.tap(find.byKey(const Key('trigger')));
     await t.pumpAndSettle();
@@ -335,8 +340,11 @@ void main() {
                   ),
                 )
                 .decoration
-            as BoxDecoration;
-    expect(deco.borderRadius, BorderRadius.circular(KRadius.chip));
+            as ShapeDecoration;
+    expect(
+      (deco.shape as RoundedSuperellipseBorder).borderRadius,
+      BorderRadius.circular(KRadius.chip),
+    );
   });
 
   testWidgets('图标按钮 autofocus：出现即获得焦点', (t) async {

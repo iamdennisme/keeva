@@ -255,18 +255,18 @@ class _EntryBadgeState extends State<EntryBadge> {
       height: slot,
       alignment: Alignment.center,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: inverted
             ? c.surface
             : _image == null
             ? fill
             : c.neutralC,
-        border: inverted
-            ? Border.all(
+        side: inverted
+            ? BorderSide(
                 color: solid.withValues(alpha: KStateOpacity.selectionRim),
                 width: KStroke.border,
               )
-            : null,
+            : BorderSide.none,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: _image == null

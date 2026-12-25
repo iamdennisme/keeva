@@ -700,7 +700,7 @@ void main() {
       );
     };
     Color? tone(Finder scope) =>
-        (t.widget<Container>(mark(scope)).decoration! as BoxDecoration).color;
+        (t.widget<Container>(mark(scope)).decoration! as ShapeDecoration).color;
     await mountWorkspace(t, api, size: phone);
     await tapWorkspace(t, 'workspace-new-entry');
     final uuid = api.current!.draftId;

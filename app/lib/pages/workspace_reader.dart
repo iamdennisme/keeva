@@ -286,7 +286,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         children: [
           for (final tag in tags)
             Container(
-              decoration: BoxDecoration(
+              decoration: kCornerDecoration(
                 color: c.tealC,
                 borderRadius: BorderRadius.circular(KRadius.chip),
               ),
@@ -354,12 +354,12 @@ class WorkspaceEmptyReader extends StatelessWidget {
                 width: KIconSize.entrySlotDetail,
                 height: KIconSize.entrySlotDetail,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
+                decoration: kCornerDecoration(
                   color: ui.liquid
                       ? c.surface.withValues(alpha: KStateOpacity.emptyMarkFill)
                       : c.containerHigh,
                   borderRadius: BorderRadius.circular(KRadius.emptyMark),
-                  border: Border.all(
+                  side: BorderSide(
                     color: ui.liquid
                         ? c.outline.withValues(
                             alpha: KStateOpacity.emptyMarkOutline,

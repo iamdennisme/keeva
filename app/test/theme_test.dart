@@ -113,7 +113,7 @@ void main() {
           );
           final clip = find.descendant(
             of: surface,
-            matching: find.byType(ClipRRect),
+            matching: find.byType(ClipRSuperellipse),
           );
           expect(clip, findsOneWidget);
           expect(
@@ -136,12 +136,13 @@ void main() {
             final fill = tester.widget<DecoratedBox>(
               find.descendant(of: surface, matching: find.byType(DecoratedBox)),
             );
-            final decoration = fill.decoration as BoxDecoration;
+            final decoration = fill.decoration as ShapeDecoration;
             expect(decoration.color, base);
             if (kind == KGlassKind.toast) {
+              final shape = decoration.shape as RoundedSuperellipseBorder;
               expect(
-                decoration.border,
-                Border.all(
+                shape.side,
+                BorderSide(
                   color: highContrast
                       ? ui.colors.outlineStrong
                       : ui.colors.outline,
@@ -291,15 +292,24 @@ void main() {
             final face = tester.widget<DecoratedBox>(
               find.byKey(const Key('k-action-surface')),
             );
-            final decoration = face.decoration as BoxDecoration;
-            final gradient = decoration.gradient! as LinearGradient;
+            final decoration = face.decoration;
+            final gradient = switch (decoration) {
+              BoxDecoration(:final gradient) => gradient! as LinearGradient,
+              ShapeDecoration(:final gradient) => gradient! as LinearGradient,
+              _ => throw StateError('unexpected decoration: $decoration'),
+            };
+            final shadows = switch (decoration) {
+              BoxDecoration(:final boxShadow) => boxShadow!,
+              ShapeDecoration(:final shadows) => shadows!,
+              _ => throw StateError('unexpected decoration: $decoration'),
+            };
             expect(
               gradient.colors.first.computeLuminance(),
               greaterThanOrEqualTo(gradient.colors.last.computeLuminance()),
               reason: label,
             );
             expect(
-              decoration.boxShadow!.single.color.computeLuminance(),
+              shadows.single.color.computeLuminance(),
               lessThan(0.05),
               reason: label,
             );

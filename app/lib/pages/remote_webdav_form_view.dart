@@ -227,10 +227,10 @@ class WebdavFormView extends StatelessWidget {
 
   Widget _reauthCard(KUi ui) => Container(
     padding: const EdgeInsets.all(KSpace.md),
-    decoration: BoxDecoration(
+    decoration: kCornerDecoration(
       color: ui.colors.container,
       borderRadius: BorderRadius.circular(KRadius.standardCard),
-      border: Border.all(color: ui.colors.outline, width: KStroke.border),
+      side: BorderSide(color: ui.colors.outline, width: KStroke.border),
     ),
     child: Row(
       spacing: KSpace.md,
@@ -266,13 +266,10 @@ class WebdavFormView extends StatelessWidget {
         else
           Container(
             padding: const EdgeInsets.all(KSpace.lg),
-            decoration: BoxDecoration(
+            decoration: kCornerDecoration(
               color: ui.colors.container,
               borderRadius: BorderRadius.circular(KRadius.standardCard),
-              border: Border.all(
-                color: ui.colors.outline,
-                width: KStroke.border,
-              ),
+              side: BorderSide(color: ui.colors.outline, width: KStroke.border),
             ),
             child: fields,
           ),

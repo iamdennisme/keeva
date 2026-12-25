@@ -444,7 +444,11 @@ void main() {
         final boxes = t.widgetList<DecoratedBox>(
           find.descendant(of: rowFinder, matching: find.byType(DecoratedBox)),
         );
-        return (boxes.first.decoration as BoxDecoration).color;
+        return switch (boxes.first.decoration) {
+          BoxDecoration(:final color) => color,
+          ShapeDecoration(:final color) => color,
+          _ => null,
+        };
       }
 
       final restColor = rowFill();

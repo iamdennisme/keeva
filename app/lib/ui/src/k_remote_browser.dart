@@ -99,10 +99,10 @@ class KRemoteBrowser extends StatelessWidget {
           horizontal: KSpace.sm,
           vertical: KSpace.xs,
         ),
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: ui.colors.container,
           borderRadius: BorderRadius.circular(KRadius.control),
-          border: Border.all(color: ui.colors.outline, width: KStroke.border),
+          side: BorderSide(color: ui.colors.outline, width: KStroke.border),
         ),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -205,10 +205,10 @@ class KRemoteBrowser extends StatelessWidget {
   }) {
     return Container(
       padding: const EdgeInsets.all(KSpace.xs),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: ui.colors.container,
-        borderRadius: BorderRadius.circular(KRadius.standardCard),
-        border: Border.all(color: ui.colors.outline, width: KStroke.border),
+        borderRadius: BorderRadius.circular(KRadius.liquidCard),
+        side: BorderSide(color: ui.colors.outline, width: KStroke.border),
       ),
       child: ListView.builder(
         primary: false,

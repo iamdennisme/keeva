@@ -224,7 +224,7 @@ class NavigationRow extends StatelessWidget {
   }) {
     final c = ui.colors;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: fill,
         gradient: liquidLock
             ? KSurfaceGradient(
@@ -244,15 +244,15 @@ class NavigationRow extends StatelessWidget {
               )
             : null,
         borderRadius: BorderRadius.circular(radius),
-        border: liquidLock
-            ? Border.all(
+        side: liquidLock
+            ? BorderSide(
                 color: Color.lerp(
                   ui.workspaceRim,
                   c.primary,
                   KStateOpacity.tonalRim,
                 )!,
               )
-            : null,
+            : BorderSide.none,
       ),
       child: child,
     );
@@ -277,10 +277,10 @@ class NavigationIcon extends StatelessWidget {
     width: KIconSize.navSlot,
     height: KIconSize.navSlot,
     alignment: Alignment.center,
-    decoration: BoxDecoration(
+    decoration: kCornerDecoration(
       color: fill,
       borderRadius: BorderRadius.circular(KRadius.tag),
-      border: border == null ? null : Border.all(color: border!),
+      side: border == null ? BorderSide.none : BorderSide(color: border!),
     ),
     child: IconTheme.merge(
       data: IconThemeData(size: KIconSize.md, color: ink),

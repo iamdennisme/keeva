@@ -93,7 +93,7 @@ class KRemoteMark extends StatelessWidget {
       width: compact ? KIconSize.lg : KIconSize.entrySlot,
       height: compact ? KIconSize.lg : KIconSize.entrySlot,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(
           compact ? KRadius.chip : KRadius.navigationMark,
@@ -117,10 +117,10 @@ class KRemoteGroup extends StatelessWidget {
     final ui = KUi.of(context);
     return Container(
       padding: const EdgeInsets.all(KSpace.xs),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: ui.colors.container,
-        borderRadius: BorderRadius.circular(KRadius.standardCard),
-        border: Border.all(color: ui.colors.outline, width: KStroke.border),
+        borderRadius: BorderRadius.circular(KRadius.liquidCard),
+        side: BorderSide(color: ui.colors.outline, width: KStroke.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

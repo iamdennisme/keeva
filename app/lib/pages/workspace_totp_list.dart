@@ -431,7 +431,7 @@ class _TotpDesktopCard extends StatelessWidget {
                 horizontal: KSpace.sm,
                 vertical: KSpace.xs,
               ),
-              decoration: BoxDecoration(
+              decoration: kCornerDecoration(
                 color: copyBg,
                 borderRadius: BorderRadius.circular(KRadius.tag),
               ),
@@ -537,10 +537,10 @@ class _TotpDesktopCard extends StatelessWidget {
         onTap: onSelect,
         child: Container(
           padding: const EdgeInsets.all(KSpace.sm),
-          decoration: BoxDecoration(
+          decoration: kCornerDecoration(
             color: cardBg,
             borderRadius: BorderRadius.circular(KRadius.entryDetail),
-            border: Border.all(
+            side: BorderSide(
               color: isSelected ? dividerColor : c.outline,
               width: KStroke.border,
             ),
@@ -694,10 +694,10 @@ class _TotpCompactCard extends StatelessWidget {
       onLongPress: onOpenDetail,
       child: Container(
         padding: const EdgeInsets.all(KSpace.md),
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(KRadius.entryDetail),
-          border: Border.all(color: c.outline, width: KStroke.border),
+          side: BorderSide(color: c.outline, width: KStroke.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -818,7 +818,7 @@ class _TotpCompactCard extends StatelessWidget {
                                     horizontal: KControlShared.chipPadH,
                                     vertical: KControlShared.chipPadV,
                                   ),
-                                  decoration: BoxDecoration(
+                                  decoration: kCornerDecoration(
                                     color: c.tealC,
                                     borderRadius: BorderRadius.circular(
                                       KRadius.chip,

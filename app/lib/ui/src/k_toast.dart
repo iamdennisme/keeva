@@ -176,6 +176,7 @@ class _KStatusToastState extends State<KStatusToast> {
     );
     final topPad = (rowHeight - firstLine) / 2;
     return KGlassSurface(
+      capsule: ui.liquid && !contrast,
       borderRadius: ui.liquid && !contrast
           ? BorderRadius.circular(KControlShared.toastPadV + rowHeight / 2)
           : null,

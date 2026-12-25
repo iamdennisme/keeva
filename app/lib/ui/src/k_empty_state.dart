@@ -34,7 +34,7 @@ class KEmptyState extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.all(KSpace.md),
-            decoration: BoxDecoration(
+            decoration: kCornerDecoration(
               color: iconFill ?? c.containerHigh,
               borderRadius: BorderRadius.circular(KRadius.entryDetail),
             ),

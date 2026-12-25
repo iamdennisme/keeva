@@ -180,7 +180,7 @@ class PaletteChoicePreview extends StatelessWidget {
   Widget _mark(Color color, {double height = KSpace.xs}) => SizedBox(
     height: height,
     child: DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: color,
         borderRadius: BorderRadius.circular(KRadius.check),
       ),
@@ -285,11 +285,11 @@ class PaletteChoicePreview extends StatelessWidget {
         : KLayout.settingsPalettePreviewHeight,
     child: DecoratedBox(
       position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.outline),
+      decoration: kCornerDecoration(
+        side: BorderSide(color: colors.outline),
         borderRadius: BorderRadius.circular(KRadius.chip),
       ),
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(KRadius.chip),
         child: compact ? _compactBody() : _desktopBody(context),
       ),

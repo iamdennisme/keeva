@@ -202,45 +202,62 @@ Widget _surface({
   required Widget child,
 }) {
   final radius = BorderRadius.circular(cornerRadius);
+  final capsule = cornerRadius >= KRadius.pill;
   Color stateColor(Color color) =>
       ui.overlay(color, foreground, hovered: hovered, pressed: pressed);
+  final inner = sheen || sheenColor != null
+      ? DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border(
+              top: BorderSide(color: sheenColor ?? ui.liquidSheen),
+            ),
+          ),
+          child: child,
+        )
+      : child;
   Widget box = DecoratedBox(
     key: const Key('k-action-surface'),
-    decoration: BoxDecoration(
-      color: stateColor(fill),
-      gradient: _stateGradient(gradient, stateColor, hovered || pressed),
-      borderRadius: radius,
-      border: side == BorderSide.none ? null : Border.fromBorderSide(side),
-      boxShadow: shadow,
-    ),
-    child: sheen || sheenColor != null
-        ? DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border(
-                top: BorderSide(color: sheenColor ?? ui.liquidSheen),
-              ),
-            ),
-            child: child,
+    decoration: capsule
+        ? BoxDecoration(
+            color: stateColor(fill),
+            gradient: _stateGradient(gradient, stateColor, hovered || pressed),
+            borderRadius: radius,
+            border: side == BorderSide.none
+                ? null
+                : Border.fromBorderSide(side),
+            boxShadow: shadow,
           )
-        : child,
+        : kCornerDecoration(
+            color: stateColor(fill),
+            gradient: _stateGradient(gradient, stateColor, hovered || pressed),
+            borderRadius: radius,
+            side: side,
+            shadows: shadow,
+          ),
+    child: !capsule && (sheen || sheenColor != null)
+        ? ClipRSuperellipse(borderRadius: radius, child: inner)
+        : inner,
   );
   if (focusRing) {
+    final ringSide = BorderSide(
+      color: fill == ui.colors.primary
+          ? ui.colors.onPrimary
+          : fill == ui.colors.error
+          ? ui.colors.onError
+          : ui.colors.primary,
+      width: KStroke.focus,
+    );
     box = DecoratedBox(
       key: const Key('k-focus-ring'),
       position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(
-          color: fill == ui.colors.primary
-              ? ui.colors.onPrimary
-              : fill == ui.colors.error
-              ? ui.colors.onError
-              : ui.colors.primary,
-          width: KStroke.focus,
-        ),
-      ),
+      decoration: capsule
+          ? BoxDecoration(
+              borderRadius: radius,
+              border: Border.fromBorderSide(ringSide),
+            )
+          : kCornerDecoration(borderRadius: radius, side: ringSide),
       child: box,
     );
   }

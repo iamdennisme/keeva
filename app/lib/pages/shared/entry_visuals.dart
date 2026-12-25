@@ -47,11 +47,9 @@ Widget workspaceFieldBadge(
   return Container(
     width: size,
     height: size,
-    decoration: BoxDecoration(
+    decoration: kCornerDecoration(
       color: fill,
-      borderRadius: BorderRadius.circular(
-        compact ? KRadius.liquidCheck : KRadius.tag,
-      ),
+      borderRadius: BorderRadius.circular(compact ? KRadius.chip : KRadius.tag),
     ),
     alignment: Alignment.center,
     child: IconTheme.merge(

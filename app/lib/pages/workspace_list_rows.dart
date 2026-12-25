@@ -382,7 +382,7 @@ class WorkspaceListBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: KIconSize.listBadge,
     height: KIconSize.listBadge,
-    decoration: BoxDecoration(
+    decoration: kCornerDecoration(
       color: fill,
       borderRadius: BorderRadius.circular(KRadius.control),
     ),

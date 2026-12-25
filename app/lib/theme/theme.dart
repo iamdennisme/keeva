@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import 'k_shape.dart';
 import 'tokens.g.dart';
 
+export 'k_shape.dart';
 export 'tokens.g.dart';
 
 /// Material 组件之外的 Keeva 角色：分类色、收藏、反色提示等。
@@ -281,9 +283,7 @@ ThemeData keevaTheme({
         borderRadius: BorderRadius.circular(KRadius.control),
         borderSide: BorderSide(color: color, width: width),
       );
-  final controlShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(KRadius.control),
-  );
+  final controlShape = kCornerShape(BorderRadius.circular(KRadius.control));
   final controlSize = Size(0, metrics.target);
 
   final theme = ThemeData(
@@ -340,11 +340,11 @@ ThemeData keevaTheme({
         vertical: KControlShared.tooltipPadV,
       ),
       textStyle: t(type.caption, c.onSurface),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(KRadius.tooltip),
-        border: Border.all(color: c.outline),
-        boxShadow: [KShadow.tooltip.resolve(c.tooltipShadow)],
+        side: BorderSide(color: c.outline),
+        shadows: [KShadow.tooltip.resolve(c.tooltipShadow)],
       ),
     ),
     extensions: [

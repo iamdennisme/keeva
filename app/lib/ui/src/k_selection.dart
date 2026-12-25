@@ -82,7 +82,7 @@ class _CheckMark extends StatelessWidget {
     return SizedBox.square(
       dimension: KControlShared.checkBox,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: value
               ? stroke
               : ui.liquid
@@ -101,10 +101,10 @@ class _CheckMark extends StatelessWidget {
                   ],
                 )
               : null,
-          border: ui.liquid && value && enabled
-              ? null
-              : Border.all(color: stroke, width: KStroke.progress),
-          borderRadius: BorderRadius.circular(KRadius.liquidCheck),
+          side: ui.liquid && value && enabled
+              ? BorderSide.none
+              : BorderSide(color: stroke, width: KStroke.progress),
+          borderRadius: BorderRadius.circular(KRadius.chip),
         ),
         child: value
             ? GlyphIcon(Glyph.check, size: KIconSize.sm, color: c.onPrimary)
@@ -139,35 +139,49 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
         ? KControlShared.segmentTouchFace
         : KControlShared.segmentFace;
     final inset = (ui.metrics.target - face) / 2;
+    final trackRadius = BorderRadius.circular(
+      glass ? KRadius.pill : KRadius.navigationMark,
+    );
+    final trackFill = glass
+        ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
+        : c.containerHigh;
+    final trackSide = glass
+        ? BorderSide(color: ui.workspaceRim)
+        : settingsStyle
+        ? BorderSide(
+            color: MediaQuery.highContrastOf(context)
+                ? c.outlineStrong
+                : c.outline,
+            width: KStroke.border,
+          )
+        : BorderSide.none;
     return Stack(
       children: [
         Positioned.fill(
           top: inset,
           bottom: inset,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: glass
-                  ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
-                  : c.containerHigh,
-              border: glass
-                  ? Border.all(color: ui.workspaceRim)
-                  : settingsStyle
-                  ? Border.all(
-                      color: MediaQuery.highContrastOf(context)
-                          ? c.outlineStrong
-                          : c.outline,
-                      width: KStroke.border,
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(KRadius.navigationMark),
-            ),
+            decoration: glass
+                ? BoxDecoration(
+                    color: trackFill,
+                    border: Border.fromBorderSide(trackSide),
+                    borderRadius: trackRadius,
+                  )
+                : kCornerDecoration(
+                    color: trackFill,
+                    side: trackSide,
+                    borderRadius: trackRadius,
+                  ),
             child: glass
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                        KRadius.navigationMark,
+                ? ClipRRect(
+                    borderRadius: trackRadius,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: trackRadius,
+                        border: Border(
+                          top: BorderSide(color: ui.workspaceSheen),
+                        ),
                       ),
-                      border: Border(top: BorderSide(color: ui.workspaceSheen)),
                     ),
                   )
                 : null,
@@ -410,11 +424,11 @@ class _KSliderState extends State<KSlider> {
       listenable: _focus,
       builder: (context, slider) => DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           borderRadius: BorderRadius.circular(KRadius.control),
-          border: keyboard && _focus.hasFocus
-              ? Border.all(color: c.primary, width: KStroke.focus)
-              : null,
+          side: keyboard && _focus.hasFocus
+              ? BorderSide(color: c.primary, width: KStroke.focus)
+              : BorderSide.none,
         ),
         child: slider!,
       ),

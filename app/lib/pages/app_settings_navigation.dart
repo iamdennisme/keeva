@@ -398,7 +398,7 @@ class SettingsNavigationPane extends StatelessWidget {
                 ),
                 if (readOnly)
                   DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: kCornerDecoration(
                       color: ui.colors.containerHigh,
                       borderRadius: BorderRadius.circular(KRadius.tag),
                     ),

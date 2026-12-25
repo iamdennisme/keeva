@@ -46,7 +46,7 @@ class UnlockSplashMark extends StatelessWidget {
       target = (logo.localToGlobal(Offset.zero, ancestor: stack) & logo.size)
           .translate(0, -riseOffset);
     }
-    final mark = ClipRRect(
+    final mark = ClipRSuperellipse(
       borderRadius: BorderRadius.circular(
         KBrand.markRadiusSplash -
             (KBrand.markRadiusSplash - KRadius.entryDetail) * fly,

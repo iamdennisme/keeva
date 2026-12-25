@@ -297,7 +297,7 @@ class _WorkspaceAttachmentPreviewState
               onPressed: _exporting ? null : () => unawaited(_export()),
             )
           : null,
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(KRadius.row),
         child: ColoredBox(color: ui.colors.container, child: _content(ui)),
       ),

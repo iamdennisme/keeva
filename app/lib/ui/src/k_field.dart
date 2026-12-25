@@ -303,17 +303,18 @@ class _KInputSurfaceState extends State<KInputSurface> {
         : ui.fieldExtent;
     final quietIdle = widget.quiet && !focused && !_hovered && !widget.error;
     final borderExtra = quietIdle ? 0.0 : width - KStroke.border;
-    final outline = quietIdle
-        ? Border.all(color: Colors.transparent, width: KStroke.border)
-        : Border.all(color: color, width: width);
     final liquidPill = widget.pill && ui.liquid && !inline;
+    final capsule = widget.pill && !inline;
     final radius = BorderRadius.circular(
-      widget.pill && !inline
+      capsule
           ? KRadius.pill
           : ui.liquid && !inline
           ? KRadius.liquidField
           : KRadius.control,
     );
+    final outlineSide = quietIdle
+        ? const BorderSide(color: Colors.transparent, width: KStroke.border)
+        : BorderSide(color: color, width: width);
     final restingFill = ui.liquid
         ? ui.dark
               ? c.glassInput.withValues(alpha: ui.liquidTone.input)
@@ -325,34 +326,43 @@ class _KInputSurfaceState extends State<KInputSurface> {
     final searchFill = c.glassSurface.withValues(
       alpha: ui.liquidTone.searchFill,
     );
+    final fillColor = liquidPill && widget.enabled && !quietIdle
+        ? null
+        : quietIdle
+        ? Colors.transparent
+        : focused
+        ? focusedFill
+        : widget.enabled
+        ? restingFill
+        : c.containerHigh;
+    final fillGradient = liquidPill && widget.enabled
+        ? KSurfaceGradient(
+            KLiquid.searchAngle,
+            colors: [
+              Color.alphaBlend(ui.workspaceSheen, searchFill),
+              searchFill,
+            ],
+            stops: const [0, KLiquid.searchSheenStop],
+          )
+        : null;
     final field = Container(
       key: const Key('k-input-surface'),
       height: growing ? null : extent,
       constraints: growing ? BoxConstraints(minHeight: extent) : null,
       decoration: inline
           ? null
-          : BoxDecoration(
-              gradient: liquidPill && widget.enabled
-                  ? KSurfaceGradient(
-                      KLiquid.searchAngle,
-                      colors: [
-                        Color.alphaBlend(ui.workspaceSheen, searchFill),
-                        searchFill,
-                      ],
-                      stops: const [0, KLiquid.searchSheenStop],
-                    )
-                  : null,
-              color: liquidPill && widget.enabled && !quietIdle
-                  ? null
-                  : quietIdle
-                  ? Colors.transparent
-                  : focused
-                  ? focusedFill
-                  : widget.enabled
-                  ? restingFill
-                  : c.containerHigh,
+          : capsule
+          ? BoxDecoration(
+              gradient: fillGradient,
+              color: fillColor,
               borderRadius: radius,
-              border: outline,
+              border: Border.fromBorderSide(outlineSide),
+            )
+          : kCornerDecoration(
+              gradient: fillGradient,
+              color: fillColor,
+              borderRadius: radius,
+              side: outlineSide,
             ),
       // 描边加粗时内边距减掉多出的宽度，文字位置不跳。
       padding: inline
@@ -479,10 +489,10 @@ class _KInputSurfaceState extends State<KInputSurface> {
               bottom: -KSpace.xs,
               child: IgnorePointer(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: outline,
+                  decoration: kCornerDecoration(
+                    side: outlineSide,
                     borderRadius: radius,
-                    boxShadow: !hc && focused
+                    shadows: !hc && focused
                         ? [
                             KShadow.fieldFocus.resolve(
                               color.withValues(
@@ -498,17 +508,17 @@ class _KInputSurfaceState extends State<KInputSurface> {
         ],
       );
     }
+    final focusShadow = !hc && focused
+        ? [
+            KShadow.fieldFocus.resolve(
+              color.withValues(alpha: KStateOpacity.fieldFocusShadow),
+            ),
+          ]
+        : null;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: !hc && focused
-            ? [
-                KShadow.fieldFocus.resolve(
-                  color.withValues(alpha: KStateOpacity.fieldFocusShadow),
-                ),
-              ]
-            : null,
-      ),
+      decoration: capsule
+          ? BoxDecoration(borderRadius: radius, boxShadow: focusShadow)
+          : kCornerDecoration(borderRadius: radius, shadows: focusShadow),
       child: hoveredSurface,
     );
   }

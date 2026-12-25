@@ -151,7 +151,7 @@ class AppearanceSettingsSection extends StatelessWidget {
 
   Widget _iconBadge(KIconPack pack, IdentityGlyph g, Color fill, Color ink) =>
       DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(KRadius.tag),
         ),

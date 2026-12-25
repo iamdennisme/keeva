@@ -233,7 +233,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
         width: KIconSize.entrySlot,
         height: KIconSize.entrySlot,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: ui.colors.tealC,
           borderRadius: BorderRadius.circular(KRadius.control),
         ),

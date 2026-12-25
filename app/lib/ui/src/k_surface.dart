@@ -54,10 +54,12 @@ class KGlassSurface extends StatelessWidget {
     super.key,
     required this.kind,
     this.borderRadius,
+    this.capsule = false,
     required this.child,
   });
   final BorderRadiusGeometry? borderRadius;
   final KGlassKind kind;
+  final bool capsule;
   final Widget child;
 
   static bool isNestedBlur(BuildContext context) =>
@@ -92,7 +94,7 @@ class KGlassSurface extends StatelessWidget {
     final sheen = ui.workspaceSheen;
     final nested = isNestedBlur(ui.context);
     final blur = ui.liquid && !nested;
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: radius,
       child: _blurredFill(
         enabled: blur,
@@ -153,7 +155,7 @@ class KGlassSurface extends StatelessWidget {
           : KRadius.row,
     );
     final surface = DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         borderRadius: radius,
         color: ui.liquid
             ? ui.colors.glassSurface.withValues(
@@ -161,13 +163,13 @@ class KGlassSurface extends StatelessWidget {
               )
             : ui.colors.surface,
       ),
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: radius,
         child: DecoratedBox(
           position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
+          decoration: kCornerDecoration(
             borderRadius: radius,
-            border: Border.all(
+            side: BorderSide(
               color: ui.liquid ? ui.workspaceRim : ui.colors.outline,
             ),
           ),
@@ -233,57 +235,66 @@ class KGlassSurface extends StatelessWidget {
         borderRadius ??
         BorderRadius.circular(switch (kind) {
           KGlassKind.card => KRadius.standardCard,
-          KGlassKind.menu => KRadius.popover,
+          KGlassKind.menu => KRadius.liquidMenu,
           KGlassKind.toast => KRadius.notice,
           KGlassKind.dialog => KRadius.dialog,
         });
+    final shadows = kind == KGlassKind.dialog
+        ? [
+            KShadow.dialog.resolve(
+              c.shadowNeutral.withValues(alpha: KStateOpacity.dialogShadow),
+            ),
+          ]
+        : menu && !solidContrast
+        ? [
+            KShadow.menuContact.resolve(
+              c.shadowNeutral.withValues(
+                alpha: ui.dark
+                    ? KStateOpacity.menuContactDark
+                    : KStateOpacity.menuContactLight,
+              ),
+            ),
+            KShadow.liquidMenu.resolve(
+              c.shadowNeutral.withValues(
+                alpha: ui.dark
+                    ? KStateOpacity.menuAmbientDark
+                    : KStateOpacity.menuAmbientLight,
+              ),
+            ),
+          ]
+        : toast && !solidContrast
+        ? [
+            KShadow.toast.resolve(
+              c.shadowNeutral.withValues(alpha: KStateOpacity.toastShadow),
+            ),
+          ]
+        : null;
+    final side = BorderSide(
+      color: solidContrast ? c.outlineStrong : c.outline,
+      width: solidContrast ? KStroke.progress : KStroke.border,
+    );
+    final inner = Stack(
+      alignment: Alignment.topLeft,
+      fit: StackFit.passthrough,
+      children: [child],
+    );
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surface,
-        boxShadow: kind == KGlassKind.dialog
-            ? [
-                KShadow.dialog.resolve(
-                  c.shadowNeutral.withValues(alpha: KStateOpacity.dialogShadow),
-                ),
-              ]
-            : menu && !solidContrast
-            ? [
-                KShadow.menuContact.resolve(
-                  c.shadowNeutral.withValues(
-                    alpha: ui.dark
-                        ? KStateOpacity.menuContactDark
-                        : KStateOpacity.menuContactLight,
-                  ),
-                ),
-                KShadow.liquidMenu.resolve(
-                  c.shadowNeutral.withValues(
-                    alpha: ui.dark
-                        ? KStateOpacity.menuAmbientDark
-                        : KStateOpacity.menuAmbientLight,
-                  ),
-                ),
-              ]
-            : toast && !solidContrast
-            ? [
-                KShadow.toast.resolve(
-                  c.shadowNeutral.withValues(alpha: KStateOpacity.toastShadow),
-                ),
-              ]
-            : null,
-        borderRadius: radius,
-        border: Border.all(
-          color: solidContrast ? c.outlineStrong : c.outline,
-          width: solidContrast ? KStroke.progress : KStroke.border,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          alignment: Alignment.topLeft,
-          fit: StackFit.passthrough,
-          children: [child],
-        ),
-      ),
+      decoration: capsule
+          ? BoxDecoration(
+              color: c.surface,
+              boxShadow: shadows,
+              borderRadius: radius,
+              border: Border.fromBorderSide(side),
+            )
+          : kCornerDecoration(
+              color: c.surface,
+              shadows: shadows,
+              borderRadius: radius,
+              side: side,
+            ),
+      child: capsule
+          ? ClipRRect(borderRadius: radius, child: inner)
+          : ClipRSuperellipse(borderRadius: radius, child: inner),
     );
   }
 
@@ -347,35 +358,64 @@ class KGlassSurface extends StatelessWidget {
                 radius.resolve(Directionality.of(ui.context)),
                 workspaceFinish ? ui.workspaceRim : ui.liquidRim,
                 workspaceFinish ? ui.workspaceRimBottom : ui.liquidRimBottom,
+                capsule: capsule,
               ),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: workspaceFinish
-                ? KSurfaceGradient(
-                    KLiquid.panelSheenAngle,
-                    colors: [sheen, clear],
-                    stops: const [0, KLiquid.panelSheenStop],
-                  )
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: kind == KGlassKind.card
-                        ? [sheen, clear, clear, ui.liquidCardBottomSheen]
-                        : [sheen, clear],
-                    stops: kind == KGlassKind.card
-                        ? const [
-                            0,
-                            KLiquid.cardSheenStart,
-                            KLiquid.cardSheenEnd,
-                            1,
-                          ]
-                        : const [0, KLiquid.surfaceSheenStop],
-                  ),
-            borderRadius: radius,
-            border: kind == KGlassKind.menu
-                ? Border.all(color: c.outline, width: KLiquid.rimStroke)
-                : null,
-          ),
+          decoration: capsule
+              ? BoxDecoration(
+                  gradient: workspaceFinish
+                      ? KSurfaceGradient(
+                          KLiquid.panelSheenAngle,
+                          colors: [sheen, clear],
+                          stops: const [0, KLiquid.panelSheenStop],
+                        )
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: kind == KGlassKind.card
+                              ? [sheen, clear, clear, ui.liquidCardBottomSheen]
+                              : [sheen, clear],
+                          stops: kind == KGlassKind.card
+                              ? const [
+                                  0,
+                                  KLiquid.cardSheenStart,
+                                  KLiquid.cardSheenEnd,
+                                  1,
+                                ]
+                              : const [0, KLiquid.surfaceSheenStop],
+                        ),
+                  borderRadius: radius,
+                  border: kind == KGlassKind.menu
+                      ? Border.all(color: c.outline, width: KLiquid.rimStroke)
+                      : null,
+                )
+              : kCornerDecoration(
+                  gradient: workspaceFinish
+                      ? KSurfaceGradient(
+                          KLiquid.panelSheenAngle,
+                          colors: [sheen, clear],
+                          stops: const [0, KLiquid.panelSheenStop],
+                        )
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: kind == KGlassKind.card
+                              ? [sheen, clear, clear, ui.liquidCardBottomSheen]
+                              : [sheen, clear],
+                          stops: kind == KGlassKind.card
+                              ? const [
+                                  0,
+                                  KLiquid.cardSheenStart,
+                                  KLiquid.cardSheenEnd,
+                                  1,
+                                ]
+                              : const [0, KLiquid.surfaceSheenStop],
+                        ),
+                  borderRadius: radius,
+                  side: kind == KGlassKind.menu
+                      ? BorderSide(color: c.outline, width: KLiquid.rimStroke)
+                      : BorderSide.none,
+                ),
           child: const SizedBox.expand(),
         ),
       ),
@@ -401,43 +441,43 @@ class KGlassSurface extends StatelessWidget {
     final (corner, blur, opacity, shadow) = _liquidSpec(ui);
     final radius = borderRadius ?? BorderRadius.circular(corner);
     final fillBox = _buildFillBox(ui, radius, opacity);
-    final clipped = ClipRRect(
-      borderRadius: radius,
-      child: Stack(
-        alignment: Alignment.topLeft,
-        fit: StackFit.passthrough,
-        children: [
-          Positioned.fill(
-            child: nested
-                ? fillBox
-                : BackdropFilter(
-                    filter: drawing.ImageFilter.blur(
-                      sigmaX: blur,
-                      sigmaY: blur,
-                      tileMode: drawing.TileMode.clamp,
-                    ),
-                    child: fillBox,
+    final content = Stack(
+      alignment: Alignment.topLeft,
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: nested
+              ? fillBox
+              : BackdropFilter(
+                  filter: drawing.ImageFilter.blur(
+                    sigmaX: blur,
+                    sigmaY: blur,
+                    tileMode: drawing.TileMode.clamp,
                   ),
-          ),
-          _KGlassBlurScope(active: true, child: scopedChild),
-        ],
-      ),
-    );
-    if (kind == KGlassKind.menu) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            KShadow.menuContact.resolve(
-              ui.colors.shadowNeutral.withValues(
-                alpha: ui.dark
-                    ? KStateOpacity.menuContactDark
-                    : KStateOpacity.menuContactLight,
-              ),
-            ),
-            shadow,
-          ],
+                  child: fillBox,
+                ),
         ),
+        _KGlassBlurScope(active: true, child: scopedChild),
+      ],
+    );
+    final clipped = capsule
+        ? ClipRRect(borderRadius: radius, child: content)
+        : ClipRSuperellipse(borderRadius: radius, child: content);
+    if (kind == KGlassKind.menu) {
+      final menuShadows = [
+        KShadow.menuContact.resolve(
+          ui.colors.shadowNeutral.withValues(
+            alpha: ui.dark
+                ? KStateOpacity.menuContactDark
+                : KStateOpacity.menuContactLight,
+          ),
+        ),
+        shadow,
+      ];
+      return DecoratedBox(
+        decoration: capsule
+            ? BoxDecoration(borderRadius: radius, boxShadow: menuShadows)
+            : kCornerDecoration(borderRadius: radius, shadows: menuShadows),
         child: clipped,
       );
     }
@@ -445,6 +485,7 @@ class KGlassSurface extends StatelessWidget {
       painter: _OuterShadowPainter(
         radius.resolve(Directionality.of(context)),
         shadow,
+        capsule: capsule,
       ),
       child: clipped,
     );
@@ -452,15 +493,22 @@ class KGlassSurface extends StatelessWidget {
 }
 
 class _GlassRimPainter extends CustomPainter {
-  const _GlassRimPainter(this.radius, this.top, this.bottom);
+  const _GlassRimPainter(
+    this.radius,
+    this.top,
+    this.bottom, {
+    this.capsule = false,
+  });
 
   final BorderRadius radius;
   final Color top, bottom;
+  final bool capsule;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
+    final strokeRect = rect.deflate(KLiquid.rimStroke / 2);
     final paint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -469,24 +517,27 @@ class _GlassRimPainter extends CustomPainter {
       ).createShader(rect)
       ..style = PaintingStyle.stroke
       ..strokeWidth = KLiquid.rimStroke;
-    canvas.drawRRect(
-      radius.toRRect(rect.deflate(KLiquid.rimStroke / 2)),
-      paint,
-    );
+    if (capsule) {
+      canvas.drawRRect(radius.toRRect(strokeRect), paint);
+    } else {
+      canvas.drawRSuperellipse(kToRSuperellipse(radius, strokeRect), paint);
+    }
   }
 
   @override
   bool shouldRepaint(_GlassRimPainter oldDelegate) =>
       radius != oldDelegate.radius ||
       top != oldDelegate.top ||
-      bottom != oldDelegate.bottom;
+      bottom != oldDelegate.bottom ||
+      capsule != oldDelegate.capsule;
 }
 
 class _OuterShadowPainter extends CustomPainter {
-  const _OuterShadowPainter(this.radius, this.shadow);
+  const _OuterShadowPainter(this.radius, this.shadow, {this.capsule = false});
 
   final BorderRadius radius;
   final BoxShadow shadow;
+  final bool capsule;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -494,7 +545,6 @@ class _OuterShadowPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final shadowRect = rect.shift(shadow.offset).inflate(shadow.spreadRadius);
     if (shadowRect.isEmpty) return;
-    final card = radius.toRRect(rect);
     final pad =
         shadow.blurRadius * 2 +
         shadow.offset.distance +
@@ -502,8 +552,12 @@ class _OuterShadowPainter extends CustomPainter {
         2;
     final clip = Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(rect.inflate(pad))
-      ..addRRect(card);
+      ..addRect(rect.inflate(pad));
+    if (capsule) {
+      clip.addRRect(radius.toRRect(rect));
+    } else {
+      clip.addRSuperellipse(kToRSuperellipse(radius, rect));
+    }
     final paint = Paint()
       ..color = shadow.color
       ..maskFilter = shadow.blurSigma > 0
@@ -511,13 +565,19 @@ class _OuterShadowPainter extends CustomPainter {
           : null;
     canvas.save();
     canvas.clipPath(clip);
-    canvas.drawRRect(radius.toRRect(shadowRect), paint);
+    if (capsule) {
+      canvas.drawRRect(radius.toRRect(shadowRect), paint);
+    } else {
+      canvas.drawRSuperellipse(kToRSuperellipse(radius, shadowRect), paint);
+    }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_OuterShadowPainter oldDelegate) =>
-      radius != oldDelegate.radius || shadow != oldDelegate.shadow;
+      radius != oldDelegate.radius ||
+      shadow != oldDelegate.shadow ||
+      capsule != oldDelegate.capsule;
 }
 
 /// 工作区与弹窗共用的遮罩。裁剪只覆盖遮罩所在的视口。

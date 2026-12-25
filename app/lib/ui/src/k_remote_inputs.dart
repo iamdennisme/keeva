@@ -36,7 +36,7 @@ class KRemoteCopyBar extends StatelessWidget {
             KSpace.xs,
             KSpace.xs,
           ),
-          decoration: BoxDecoration(
+          decoration: kCornerDecoration(
             color: ui.colors.containerHigh,
             borderRadius: BorderRadius.circular(KRadius.control),
           ),
@@ -166,14 +166,14 @@ class KCreateLocationField extends StatelessWidget {
         ),
         const SizedBox(height: KSpace.labelField),
         DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: kCornerDecoration(
             color: open
                 ? c.surface
                 : enabled
                 ? restingFill
                 : c.containerHigh,
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: borderColor, width: borderWidth),
+            side: BorderSide(color: borderColor, width: borderWidth),
           ),
           child: enabled && onPressed != null
               ? KListAction(

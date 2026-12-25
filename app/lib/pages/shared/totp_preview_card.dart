@@ -215,10 +215,10 @@ class TotpPreviewCard extends StatelessWidget {
     return Container(
       key: Key('$keyPrefix-preview'),
       padding: const EdgeInsets.all(KSpace.md),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: c.container,
         borderRadius: BorderRadius.circular(KRadius.notice),
-        border: Border.all(color: c.outline, width: KStroke.border),
+        side: BorderSide(color: c.outline, width: KStroke.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

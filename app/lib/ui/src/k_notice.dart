@@ -121,7 +121,8 @@ class KNotice extends StatelessWidget {
         ),
       ],
     );
-    return DecoratedBox(
+    final heroRadius = BorderRadius.circular(KRadius.notice);
+    final heroBox = DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
         gradient: ui.liquid
@@ -137,7 +138,7 @@ class KNotice extends StatelessWidget {
                 top: BorderSide(color: ui.liquidSheen, width: KStroke.border),
               )
             : null,
-        borderRadius: BorderRadius.circular(KRadius.notice),
+        borderRadius: heroRadius,
       ),
       child: Padding(
         padding: const EdgeInsets.all(KSpace.lg),
@@ -152,7 +153,7 @@ class KNotice extends StatelessWidget {
                 SizedBox.square(
                   dimension: KIconSize.entrySlot,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: kCornerDecoration(
                       color: Color.lerp(fill, iconColor, KStateOpacity.pressed),
                       borderRadius: BorderRadius.circular(KRadius.tag),
                     ),
@@ -183,6 +184,7 @@ class KNotice extends StatelessWidget {
         ),
       ),
     );
+    return ClipRSuperellipse(borderRadius: heroRadius, child: heroBox);
   }
 
   Widget _buildCompact(
@@ -223,10 +225,10 @@ class KNotice extends StatelessWidget {
     return Semantics(
       liveRegion: announce,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(KRadius.notice),
-          border: Border.all(color: borderColor, width: KStroke.border),
+          side: BorderSide(color: borderColor, width: KStroke.border),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(

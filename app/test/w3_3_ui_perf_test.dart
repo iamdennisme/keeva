@@ -345,7 +345,7 @@ void main() {
         find.byKey(const Key('entry-valid-0')),
       );
       final selectedContainer = selectedGesture.child! as Container;
-      final decoration = selectedContainer.decoration! as BoxDecoration;
+      final decoration = selectedContainer.decoration! as ShapeDecoration;
       final expectedColors = keevaColors(
         brightness: Brightness.light,
         highContrast: false,

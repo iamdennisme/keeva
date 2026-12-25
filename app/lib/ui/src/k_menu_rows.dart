@@ -244,7 +244,7 @@ class KMenuRow extends StatelessWidget {
       );
     }
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(
           settingsRow ? KRadius.row : KRadius.tag,

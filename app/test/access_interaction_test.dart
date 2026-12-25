@@ -1030,12 +1030,13 @@ void main() {
       of: find.byKey(const Key('password')),
       matching: find.byKey(const Key('k-input-surface')),
     );
-    final box = tester.widget<Container>(surface).decoration! as BoxDecoration;
+    final box =
+        tester.widget<Container>(surface).decoration! as ShapeDecoration;
     // 禁用：底色 containerHigh（H5 navigation），描边保持常态 1px，无焦点描边。
     expect(box.color, c.containerHigh);
-    final border = box.border! as Border;
-    expect(border.top.color, c.outline);
-    expect(border.top.width, KStroke.border);
+    final side = (box.shape as RoundedSuperellipseBorder).side;
+    expect(side.color, c.outline);
+    expect(side.width, KStroke.border);
   });
 
   testWidgets('提交解锁即清空密码框（H5 submit 清空 value），错误提示保留', (tester) async {
@@ -1265,7 +1266,12 @@ void main() {
       );
       if (ring.evaluate().isEmpty) return BorderSide.none;
       final d = tester.widget<DecoratedBox>(ring.first).decoration;
-      return ((d as BoxDecoration).border! as Border).top;
+      return switch (d) {
+        BoxDecoration(:final border?) => (border as Border).top,
+        ShapeDecoration(shape: final RoundedSuperellipseBorder shape) =>
+          shape.side,
+        _ => BorderSide.none,
+      };
     }
 
     addTearDown(
@@ -1608,15 +1614,22 @@ void main() {
           matching: find.byKey(const Key('k-action-surface')),
         )
         .first;
-    final surfaceColor =
-        (tester.widget<DecoratedBox>(surface).decoration as BoxDecoration)
-            .color;
+    final surfaceDec = tester.widget<DecoratedBox>(surface).decoration;
+    final surfaceColor = switch (surfaceDec) {
+      BoxDecoration(:final color) => color,
+      ShapeDecoration(:final color) => color,
+      _ => null,
+    };
     if (surfaceColor != null && surfaceColor.a > 0) return surfaceColor;
     final outer = find
         .descendant(of: row, matching: find.byType(DecoratedBox))
         .first;
     final outerDec = tester.widget<DecoratedBox>(outer).decoration;
-    return outerDec is BoxDecoration ? outerDec.color : surfaceColor;
+    return switch (outerDec) {
+      BoxDecoration(:final color) => color,
+      ShapeDecoration(:final color) => color,
+      _ => surfaceColor,
+    };
   }
 
   testWidgets('最近库仅徽标使用身份色，当前行保留选中色', (tester) async {
@@ -1791,7 +1804,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration)
+                as ShapeDecoration)
             .color;
     expect(chip("status-b"), c.orangeC);
     expect(chip("status-c"), c.roseC);

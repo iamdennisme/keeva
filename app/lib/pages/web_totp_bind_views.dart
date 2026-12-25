@@ -68,7 +68,7 @@ class WebTotpSourceCard extends StatelessWidget {
     return Container(
       key: const Key('workspace-web-totp-source'),
       padding: const EdgeInsets.all(KSpace.md),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: ui.colors.container,
         borderRadius: BorderRadius.circular(KRadius.control),
       ),

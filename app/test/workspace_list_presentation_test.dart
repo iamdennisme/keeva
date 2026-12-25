@@ -271,9 +271,12 @@ void main() {
     final mark = t.widget<Container>(
       find.descendant(of: first, matching: workspaceKey('entry-identity')),
     );
-    final decoration = mark.decoration! as BoxDecoration;
+    final decoration = mark.decoration! as ShapeDecoration;
     expect(decoration.color, KUi.of(t.element(first)).colors.surface);
-    expect(decoration.border, isNotNull);
+    expect(
+      (decoration.shape as RoundedSuperellipseBorder).side,
+      isNot(BorderSide.none),
+    );
   });
 
   testWidgets('范围计数使用全库投影，搜索后收藏更新计数', (t) async {
@@ -596,7 +599,7 @@ void main() {
             )
             .first,
       );
-      final color = (box.decoration! as BoxDecoration).color;
+      final color = (box.decoration! as ShapeDecoration).color;
       expect(palette, contains(color));
       used.add(color!);
     }
@@ -850,7 +853,7 @@ void main() {
         matching: find.byKey(const Key('k-action-surface')),
       );
       final decoration =
-          t.widget<DecoratedBox>(surface).decoration as BoxDecoration;
+          t.widget<DecoratedBox>(surface).decoration as ShapeDecoration;
       expect(decoration.color!.a, 0, reason: glyph.name);
     }
   });

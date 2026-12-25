@@ -118,9 +118,9 @@ class TotpSetupDropzone extends StatelessWidget {
     );
     return DecoratedBox(
       key: const Key('workspace-totp-dropzone'),
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: ui.colors.container,
-        border: Border.all(color: ui.colors.outline),
+        side: BorderSide(color: ui.colors.outline),
         borderRadius: BorderRadius.circular(KRadius.control),
       ),
       child: canRead

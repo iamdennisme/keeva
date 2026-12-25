@@ -277,7 +277,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
             Container(
               width: KIconSize.entrySlotDetailCompact,
               height: KIconSize.entrySlotDetailCompact,
-              decoration: BoxDecoration(
+              decoration: kCornerDecoration(
                 color: ui.colors.container,
                 borderRadius: BorderRadius.circular(KRadius.row),
               ),

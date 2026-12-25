@@ -212,7 +212,7 @@ class KNavigationItem extends StatelessWidget {
     final mark = SizedBox.square(
       dimension: KIconSize.lg,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: kCornerDecoration(
           color: iconFill,
           borderRadius: BorderRadius.circular(KRadius.navigationMark),
         ),
@@ -385,7 +385,7 @@ class KSelectRow<T extends Object> extends StatelessWidget {
           double.infinity,
         );
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: kCornerDecoration(
         color: fill ?? ui.colors.container,
         borderRadius: BorderRadius.circular(KRadius.row),
       ),

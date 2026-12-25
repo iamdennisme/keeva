@@ -99,7 +99,7 @@ class _VaultBrandMark extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: BorderRadius.circular(KRadius.chip),
             child: Image.asset(
               'assets/branding/keeva-mark.png',
@@ -116,10 +116,10 @@ class _VaultBrandMark extends StatelessWidget {
                 message: '只读',
                 excludeFromSemantics: true,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: kCornerDecoration(
                     color: c.orangeC,
                     borderRadius: BorderRadius.circular(KRadius.chip),
-                    border: Border.all(color: c.container),
+                    side: BorderSide(color: c.container),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(KSpace.xs / 2),

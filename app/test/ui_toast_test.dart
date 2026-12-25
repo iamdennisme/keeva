@@ -239,13 +239,13 @@ void main() {
                               .first,
                         )
                         .decoration
-                    as BoxDecoration;
+                    as ShapeDecoration;
             expect(box.color, c.surface);
             expect(
-              (box.border! as Border).top.color,
+              (box.shape as RoundedSuperellipseBorder).side.color,
               contrast ? c.outlineStrong : c.outline,
             );
-            if (contrast) expect(box.boxShadow, isNull);
+            if (contrast) expect(box.shadows, isNull);
           }
         }
         KStatusToast.dismiss(context);

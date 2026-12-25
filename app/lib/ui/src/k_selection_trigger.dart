@@ -28,10 +28,15 @@ class KStatusChip extends StatelessWidget {
     };
     final text = Text(label, style: ui.style(ui.type.caption, color: fg));
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(pill ? KRadius.pill : KRadius.chip),
-      ),
+      decoration: pill
+          ? BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(KRadius.pill),
+            )
+          : kCornerDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(KRadius.chip),
+            ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: KControlShared.chipPadH,

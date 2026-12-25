@@ -269,11 +269,9 @@ Widget buildAppWindowChrome({
                 final radius = BorderRadius.circular(KRadius.dialog);
                 return DecoratedBox(
                   position: DecorationPosition.foreground,
-                  decoration: ShapeDecoration(
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: radius,
-                      side: BorderSide(color: rimColor, width: KStroke.border),
-                    ),
+                  decoration: kCornerDecoration(
+                    borderRadius: radius,
+                    side: BorderSide(color: rimColor, width: KStroke.border),
                   ),
                   child: ClipRSuperellipse(borderRadius: radius, child: chrome),
                 );

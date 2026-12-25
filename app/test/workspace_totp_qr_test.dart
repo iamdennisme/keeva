@@ -527,7 +527,8 @@ void main() {
     final box = find
         .descendant(of: card, matching: find.byType(DecoratedBox))
         .first;
-    final decoration = t.widget<DecoratedBox>(box).decoration as BoxDecoration;
+    final decoration =
+        t.widget<DecoratedBox>(box).decoration as ShapeDecoration;
     final colors = KUi.of(t.element(card)).colors;
     expect(decoration.color, colors.orangeC);
     expect(find.byType(KStatusToast), findsNothing);

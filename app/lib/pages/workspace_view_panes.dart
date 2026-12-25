@@ -251,7 +251,7 @@ Widget _buildCompactDrawer({
   elevation: 0,
   shadowColor: Colors.transparent,
   surfaceTintColor: Colors.transparent,
-  shape: const RoundedRectangleBorder(
+  shape: const RoundedSuperellipseBorder(
     borderRadius: BorderRadiusDirectional.horizontal(
       end: Radius.circular(KRadius.dialog),
     ),
