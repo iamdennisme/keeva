@@ -142,13 +142,6 @@ void main() {
       if (appearanceBtn.evaluate().isNotEmpty) {
         await tapKey(t, 'settings-category-appearance');
         await shot(t, '05_settings_appearance');
-
-        final unlockLanding = find.byKey(const Key('settings-unlock-landing'));
-        if (unlockLanding.evaluate().isNotEmpty) {
-          await t.ensureVisible(unlockLanding);
-          await _pumpFrames(t, 4);
-          await shot(t, '06_settings_appearance_scrolled');
-        }
         if (compact) {
           final backBtn = find.byKey(const Key('settings-back'));
           if (backBtn.evaluate().isNotEmpty) await tapKey(t, 'settings-back');

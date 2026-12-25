@@ -148,10 +148,17 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
             decoration: BoxDecoration(
               color: glass
                   ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
-                  : settingsStyle
-                  ? c.container
                   : c.containerHigh,
-              border: glass ? Border.all(color: ui.workspaceRim) : null,
+              border: glass
+                  ? Border.all(color: ui.workspaceRim)
+                  : settingsStyle
+                  ? Border.all(
+                      color: MediaQuery.highContrastOf(context)
+                          ? c.outlineStrong
+                          : c.outline,
+                      width: KStroke.border,
+                    )
+                  : null,
               borderRadius: BorderRadius.circular(KRadius.navigationMark),
             ),
             child: glass

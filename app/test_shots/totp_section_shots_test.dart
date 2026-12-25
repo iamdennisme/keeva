@@ -298,7 +298,7 @@ void main() {
     );
     await tapWorkspace(t, 'workspace-drawer');
     await tapWorkspace(t, 'workspace-settings');
-    await selectSettingsCategory(t, 'appearance');
+    await selectSettingsCategory(t, 'advanced');
     await t.ensureVisible(workspaceKey('settings-unlock-landing'));
     await t.pumpAndSettle();
     await capture(t, b1, 'settings-appearance-light', prefix: 'totp-');
@@ -310,7 +310,7 @@ void main() {
       mobile: true,
       brightness: Brightness.dark,
     );
-    await selectSettingsCategory(t, 'appearance');
+    await selectSettingsCategory(t, 'advanced');
     await t.ensureVisible(workspaceKey('settings-unlock-landing'));
     await t.pumpAndSettle();
     await capture(t, b2, 'settings-appearance-compact-dark', prefix: 'totp-');

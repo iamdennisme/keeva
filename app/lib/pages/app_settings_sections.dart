@@ -20,7 +20,8 @@ import 'workspace_library_settings.dart';
 
 export 'app_settings_appearance.dart';
 export 'app_settings_detail_pane.dart' show SettingsNote;
-export 'app_settings_navigation.dart' show kClipboardOptions, kIdleOptions;
+export 'app_settings_navigation.dart'
+    show kClipboardOptions, kIdleOptions, kUnlockLandingOptions;
 
 class SecuritySettingsSection extends StatelessWidget {
   const SecuritySettingsSection({
@@ -48,56 +49,90 @@ class SecuritySettingsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final gap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
+    final quickUnlockSection = SettingsSection(
+      title: '快速解锁',
+      child: SettingsRows(
+        children: [
+          QuickUnlockSettingRow(
+            projection: projection,
+            access: access,
+            busy: quickUnlockBusy,
+            onToggle: onToggleQuickUnlock,
+          ),
+        ],
+      ),
+    );
+    final autoLockSection = SettingsSection(
+      title: '自动锁定',
+      child: SettingsRows(
+        children: [
+          IdleTimeoutSettingRow(
+            value: projection.idleTimeout,
+            busy: preferencesBusy,
+            onChanged: onIdleTimeout,
+          ),
+          LockOnScreenSleepSettingRow(
+            value: projection.lockOnScreenSleep,
+            busy: preferencesBusy,
+            onChanged: onLockOnScreenSleep,
+          ),
+        ],
+      ),
+    );
+    final clipboardSection = SettingsSection(
+      title: '剪贴板',
+      child: SettingsRows(
+        children: [
+          ClipboardTimeoutSettingRow(
+            value: projection.clipboardTimeout,
+            busy: preferencesBusy,
+            onChanged: onClipboardTimeout,
+          ),
+        ],
+      ),
+    );
+    final quickUnlockUnavailable =
+        !projection.quickUnlockConfigured &&
+        access.phase != AccessPhase.restoring &&
+        biometricName(access.biometric) == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSection(
-          title: '快速解锁',
-          child: SettingsRows(
-            children: [
-              QuickUnlockSettingRow(
-                projection: projection,
-                access: access,
-                busy: quickUnlockBusy,
-                onToggle: onToggleQuickUnlock,
-              ),
-            ],
-          ),
-        ),
-        gap,
-        SettingsSection(
-          title: '自动锁定',
-          child: SettingsRows(
-            children: [
-              IdleTimeoutSettingRow(
-                value: projection.idleTimeout,
-                busy: preferencesBusy,
-                onChanged: onIdleTimeout,
-              ),
-              LockOnScreenSleepSettingRow(
-                value: projection.lockOnScreenSleep,
-                busy: preferencesBusy,
-                onChanged: onLockOnScreenSleep,
-              ),
-            ],
-          ),
-        ),
-        gap,
-        SettingsSection(
-          title: '剪贴板',
-          child: SettingsRows(
-            children: [
-              ClipboardTimeoutSettingRow(
-                value: projection.clipboardTimeout,
-                busy: preferencesBusy,
-                onChanged: onClipboardTimeout,
-              ),
-            ],
-          ),
-        ),
-      ],
+      children: quickUnlockUnavailable
+          ? [autoLockSection, gap, clipboardSection, gap, quickUnlockSection]
+          : [quickUnlockSection, gap, autoLockSection, gap, clipboardSection],
     );
   }
+}
+
+class UnlockLandingSettingSection extends StatelessWidget {
+  const UnlockLandingSettingSection({
+    super.key,
+    required this.value,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  final UnlockLandingView value;
+  final bool busy;
+  final ValueChanged<UnlockLandingView> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: '启动',
+    child: SettingsRows(
+      children: [
+        KSelectRow<UnlockLandingView>(
+          key: const Key('settings-unlock-landing'),
+          fill: Colors.transparent,
+          title: '解锁后默认打开',
+          subtitle: '仅影响本机，上次停留仅记录全部、收藏或二次验证码',
+          value: value,
+          options: kUnlockLandingOptions,
+          onChanged: busy ? null : onChanged,
+        ),
+      ],
+    ),
+  );
 }
 
 class AdvancedSettingsSection extends StatelessWidget {
@@ -106,19 +141,24 @@ class AdvancedSettingsSection extends StatelessWidget {
     required this.host,
     required this.projection,
     required this.busy,
+    required this.preferencesBusy,
     required this.onOpenDropboxAppKey,
+    required this.onUnlockLanding,
     required this.onApplicationBusyChanged,
   });
 
   final EffectHost host;
   final SettingsProjectionView projection;
   final bool busy;
+  final bool preferencesBusy;
   final VoidCallback onOpenDropboxAppKey;
+  final ValueChanged<UnlockLandingView> onUnlockLanding;
   final ValueChanged<bool> onApplicationBusyChanged;
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final gap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -126,11 +166,17 @@ class AdvancedSettingsSection extends StatelessWidget {
           host: host,
           onBusyChanged: onApplicationBusyChanged,
         ),
-        SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg),
+        gap,
         DropboxAppKeySettingsSection(
           projection: projection,
           busy: busy,
           onOpenDropboxAppKey: onOpenDropboxAppKey,
+        ),
+        gap,
+        UnlockLandingSettingSection(
+          value: projection.unlockLanding,
+          busy: preferencesBusy,
+          onChanged: onUnlockLanding,
         ),
       ],
     );
@@ -255,35 +301,15 @@ class ClipboardTimeoutSettingRow extends StatelessWidget {
   final ValueChanged<ClipboardTimeoutView> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        KSelectRow(
-          key: const Key('settings-clipboard-time'),
-          fill: Colors.transparent,
-          title: '自动清除剪贴板',
-          value: value,
-          options: kClipboardOptions,
-          onChanged: busy ? null : onChanged,
-        ),
-        Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            ui.settingsRowPadding.resolve(Directionality.of(context)).left,
-            0,
-            ui.settingsRowPadding.resolve(Directionality.of(context)).right,
-            KSpace.sm,
-          ),
-          child: Text(
-            '延长时长仅对新复制内容生效',
-            style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => KSelectRow(
+    key: const Key('settings-clipboard-time'),
+    fill: Colors.transparent,
+    title: '自动清除剪贴板',
+    subtitle: '延长时长仅对新复制内容生效',
+    value: value,
+    options: kClipboardOptions,
+    onChanged: busy ? null : onChanged,
+  );
 }
 
 Widget buildPreferenceSettingsSection({
@@ -308,8 +334,6 @@ Widget buildPreferenceSettingsSection({
           unawaited(coordinator.changeSurfaceMaterial(v, onFailure: onFailure)),
       onIconPack: (v) =>
           unawaited(coordinator.changeIconPack(v, onFailure: onFailure)),
-      onUnlockLanding: (v) =>
-          unawaited(coordinator.changeUnlockLanding(v, onFailure: onFailure)),
     ),
     SettingsCategory.security => SecuritySettingsSection(
       projection: projection,
@@ -360,7 +384,11 @@ Widget buildApplicationSettingsSection({
     host: host,
     projection: snapshot.projection,
     busy: busy,
+    preferencesBusy: busy,
     onOpenDropboxAppKey: onOpenDropboxAppKey,
+    onUnlockLanding: (v) => unawaited(
+      coordinator.changeUnlockLanding(v, onFailure: onPreferenceFailure),
+    ),
     onApplicationBusyChanged: onApplicationBusyChanged,
   ),
   _ => throw StateError('Expected an application category'),

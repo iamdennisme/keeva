@@ -792,7 +792,6 @@ void main() {
             _themed(
               SingleChildScrollView(
                 child: AppearanceSettingsSection(
-                  onUnlockLanding: (_) {},
                   projection: _projection(),
                   compact: compact,
                   busy: false,

@@ -1674,6 +1674,33 @@ void main() {
     }
   });
 
+  testWidgets('快速解锁不可用且未配置时置底，可用或已配置时保持首位', (tester) async {
+    api.unlocked = true;
+    await pump(tester, openSecurity: true, quickUnlockMethod: null);
+    expect(
+      tester.getTopLeft(keyed('settings-idle')).dy,
+      lessThan(tester.getTopLeft(keyed('quick-unlock-unavailable')).dy),
+    );
+
+    api.configured = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(keyed('quick-unlock-switch')).dy,
+      lessThan(tester.getTopLeft(keyed('settings-idle')).dy),
+    );
+  });
+
+  testWidgets('解锁后默认打开位于高级分类而非外观分类', (tester) async {
+    await pump(tester);
+    expect(keyed('settings-unlock-landing'), findsNothing);
+    await select(tester, 'advanced');
+    expect(keyed('settings-unlock-landing'), findsOneWidget);
+  });
+
   testWidgets('外观偏好保存期间保持控件可用不闪灰，但阻止并发写入与关闭', (tester) async {
     api.style = ColorStyleView.violet;
     final gate = Completer<void>();

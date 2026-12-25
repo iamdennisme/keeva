@@ -8,12 +8,10 @@ class KChoice extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.preview,
-    this.trailingCheck = false,
   });
 
   final String label;
   final Widget? preview;
-  final bool trailingCheck;
   final bool selected;
   final VoidCallback? onPressed;
 
@@ -51,14 +49,7 @@ class KChoice extends StatelessWidget {
       ),
     );
     final content = hasPreview
-        ? Padding(
-            padding: trailingCheck
-                ? const EdgeInsetsDirectional.only(
-                    end: KControlShared.previewCheck + KSpace.xs,
-                  )
-                : EdgeInsets.zero,
-            child: text,
-          )
+        ? text
         : Row(
             children: [
               _RadioMark(
@@ -120,12 +111,7 @@ class KChoice extends StatelessWidget {
                       body,
                       if (selected)
                         PositionedDirectional(
-                          top: trailingCheck
-                              ? null
-                              : KControlShared.previewCheckInset,
-                          bottom: trailingCheck
-                              ? KControlShared.previewCheckInset
-                              : null,
+                          top: KControlShared.previewCheckInset,
                           end: KControlShared.previewCheckInset,
                           child: SizedBox.square(
                             dimension: KControlShared.previewCheck,
@@ -345,6 +331,7 @@ class KSelectRow<T extends Object> extends StatelessWidget {
   const KSelectRow({
     super.key,
     required this.title,
+    this.subtitle,
     required this.value,
     required this.options,
     required this.onChanged,
@@ -355,6 +342,7 @@ class KSelectRow<T extends Object> extends StatelessWidget {
   final Color? fill;
   final bool compact;
   final String title;
+  final String? subtitle;
   final T value;
   final Map<T, String> options;
   final ValueChanged<T>? onChanged;
@@ -451,13 +439,32 @@ class KSelectRow<T extends Object> extends StatelessWidget {
                                 : null,
                           ),
                     );
-              final label = Text(
+              final titleText = Text(
                 title,
                 style: ui.style(
                   ui.settingsRowTitle,
                   color: enabled ? ui.colors.onSurface : ui.disabled,
                 ),
               );
+              final label = subtitle == null
+                  ? titleText
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        titleText,
+                        const SizedBox(height: KSpace.xs),
+                        Text(
+                          subtitle!,
+                          style: ui.style(
+                            ui.type.rowSubtitle,
+                            color: enabled
+                                ? ui.colors.onSurfaceVariant
+                                : ui.disabled,
+                          ),
+                        ),
+                      ],
+                    );
               if (!useSheet &&
                   constraints.maxWidth < ui.metrics.menuWidth + KSpace.xxl) {
                 return Column(

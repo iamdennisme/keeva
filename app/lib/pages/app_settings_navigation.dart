@@ -4,7 +4,11 @@ import '../host/effect_host.dart' show supportsSystemAutofillSettings;
 import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/vault.dart'
-    show ClipboardTimeoutView, IdleTimeoutView, SettingsProjectionView;
+    show
+        ClipboardTimeoutView,
+        IdleTimeoutView,
+        SettingsProjectionView,
+        UnlockLandingView;
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -24,6 +28,12 @@ const kClipboardOptions = {
   ClipboardTimeoutView.fifteenSeconds: '15 秒',
   ClipboardTimeoutView.thirtySeconds: '30 秒',
   ClipboardTimeoutView.oneMinute: '1 分钟',
+};
+
+const kUnlockLandingOptions = {
+  UnlockLandingView.all: '全部',
+  UnlockLandingView.totp: '二次验证码',
+  UnlockLandingView.lastSection: '上次停留的栏目',
 };
 
 enum SettingsCategory {

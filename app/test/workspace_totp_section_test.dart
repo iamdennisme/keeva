@@ -5,7 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
-import 'package:keeva/pages/app_settings_appearance.dart';
+import 'package:keeva/pages/app_settings_sections.dart';
 import 'package:keeva/pages/shared/totp_preview_card.dart';
 import 'package:keeva/pages/workspace_controller.dart';
 import 'package:keeva/pages/workspace_models.dart';
@@ -673,7 +673,7 @@ void main() {
     expect(workspaceKey('workspace-draft-save'), findsOneWidget);
   });
 
-  testWidgets('外观设置页底部包含解锁后默认打开选择行', (t) async {
+  testWidgets('启动设置组包含解锁后默认打开选择行与精简说明', (t) async {
     UnlockLandingView? picked;
     await t.pumpWidget(
       MaterialApp(
@@ -684,31 +684,10 @@ void main() {
         ),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: AppearanceSettingsSection(
-              projection: SettingsProjectionView(
-                colorStyle: ColorStyleView.ocean,
-                appearanceMode: AppearanceModeView.light,
-                surfaceMaterial: SurfaceMaterialView.liquid,
-                iconPack: IconPackView.mingcute,
-                unlockLanding: UnlockLandingView.all,
-                idleTimeout: IdleTimeoutView.fiveMinutes,
-                lockOnScreenSleep: true,
-                clipboardTimeout: ClipboardTimeoutView.thirtySeconds,
-                diagnosticLoggingEnabled: false,
-                dropboxEnabled: false,
-                hasBuiltinDropboxAppKey: false,
-                canChangeDropboxAppKey: true,
-                canResetDropboxAppKey: false,
-                quickUnlockConfigured: false,
-                canToggleQuickUnlock: false,
-              ),
-              compact: false,
+            child: UnlockLandingSettingSection(
+              value: UnlockLandingView.all,
               busy: false,
-              onColorStyle: (_) {},
-              onAppearanceMode: (_) {},
-              onSurfaceMaterial: (_) {},
-              onIconPack: (_) {},
-              onUnlockLanding: (v) => picked = v,
+              onChanged: (v) => picked = v,
             ),
           ),
         ),
@@ -716,6 +695,7 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('解锁后默认打开'), findsOneWidget);
+    expect(find.text('仅影响本机，上次停留仅记录全部、收藏或二次验证码'), findsOneWidget);
     final selectRow = workspaceKey('settings-unlock-landing');
     expect(selectRow, findsOneWidget);
     final trigger = find.descendant(
