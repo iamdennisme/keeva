@@ -21,12 +21,12 @@ import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
+import 'package:keeva/src/rust/api/workspace_transfer.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -248,13 +248,16 @@ class _F8Api extends AccessFixture {
   );
 
   @override
-  Future<CommandResultView> crateApiWorkspaceSaveWorkspaceUndoStructure({
+  Future<StructureSaveReceiptView> crateApiWorkspaceSaveWorkspaceUndoStructure({
     required String session,
     required BigInt reference,
     required StructureUndoDirectionView direction,
   }) async {
     undoCalls++;
-    return changed;
+    return StructureSaveReceiptView(
+      reference: reference,
+      action: StructureActionView.undo,
+    );
   }
 }
 
@@ -597,7 +600,7 @@ void main() {
   });
 
   testWidgets('CsvExportConfirmationDialog prevents double submit', (t) async {
-    final gate = Completer<CommandResultView?>();
+    final gate = Completer<VaultExportOutcomeView?>();
     var calls = 0;
     await t.pumpWidget(
       MaterialApp(

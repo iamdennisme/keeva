@@ -8,8 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/src/rust/api/close.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart' show KDurations;
@@ -33,9 +31,8 @@ void main() {
     matching: find.byType(EditableText),
   );
 
-  CommandResultView failedWith(DraftSaveIssueView issue) => CommandResultView(
-    events: [EventView.save(event: SaveEventView.failed(issue: issue))],
-  );
+  Future<SavedDraftView> failedWith(DraftSaveIssueView issue) =>
+      Future.error(issue);
 
   Future<GlobalKey> mountDirtyDraft(
     WidgetTester t,
@@ -78,15 +75,7 @@ void main() {
         api.saveBlock = SaveBlockKindView.externalModification;
         api.saveReply = (_) async {
           api.uiHub.bumpAll();
-          return const CommandResultView(
-            events: [
-              EventView.save(
-                event: SaveEventView.failed(
-                  issue: DraftSaveIssueView.externalModification,
-                ),
-              ),
-            ],
-          );
+          throw DraftSaveIssueView.externalModification;
         };
         await tapWorkspace(t, 'workspace-draft-save');
         await t.pumpAndSettle();
@@ -94,13 +83,12 @@ void main() {
         await t.pumpWidget(const SizedBox.shrink());
 
         final failedDraft = await mountDirtyDraft(t, size, theme);
-        api.saveReply = (_) async => failedWith(DraftSaveIssueView.writeFailed);
+        api.saveReply = (_) => failedWith(DraftSaveIssueView.writeFailed);
         await tapWorkspace(t, 'workspace-draft-save');
         await capture(t, failedDraft, 'draft-save-failed-$surface-$name');
         await t.pump(KDurations.toast);
 
-        api.saveReply = (_) async =>
-            failedWith(DraftSaveIssueView.titleRequired);
+        api.saveReply = (_) => failedWith(DraftSaveIssueView.titleRequired);
         await t.enterText(titleField(), '');
         await t.pumpAndSettle();
         await tapWorkspace(t, 'workspace-draft-save');

@@ -1,4 +1,4 @@
-import 'dart:async' show Completer, unawaited;
+import 'dart:async' show Completer, StreamController, unawaited;
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -21,7 +21,6 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -30,6 +29,9 @@ import 'package:material_ui/material_ui.dart';
 import 'support/access_fixture.dart';
 
 class _AutofillApi extends AccessFixture {
+  Completer<FileDropOutcomeView>? pendingFileDrop;
+  bool fileDropStarted = false;
+
   void resetAutofill() {
     recent = const [
       VaultSummary(
@@ -49,6 +51,21 @@ class _AutofillApi extends AccessFixture {
     intents.clear();
     systemAutofillQueries.clear();
     onSystemAutofillQuery = null;
+    pendingFileDrop = null;
+    fileDropStarted = false;
+  }
+
+  @override
+  Future<FileDropOutcomeView> crateApiAccessFileDropped({
+    required String handle,
+    DropContextView? context,
+  }) async {
+    final completer = pendingFileDrop;
+    if (completer != null) {
+      fileDropStarted = true;
+      return completer.future;
+    }
+    return super.crateApiAccessFileDropped(handle: handle, context: context);
   }
 }
 
@@ -59,6 +76,15 @@ class _Platform extends PlatformChannel {
   Stream<WindowInsets> windowInsetsChanges() => const Stream.empty();
   @override
   Future<void> reattachEventStream() async {}
+}
+
+class _DropPlatform extends _Platform {
+  final drops = StreamController<DroppedFile>.broadcast();
+
+  @override
+  Stream<DroppedFile> fileDrops() => drops.stream;
+
+  Future<void> close() => drops.close();
 }
 
 class _ModalProbe extends StatefulWidget {
@@ -1421,11 +1447,17 @@ void main() {
           );
         });
 
-        final host = EffectHost(_Platform(), observeSystemEvents: false);
+        final dropPlatform = _DropPlatform();
+        addTearDown(dropPlatform.close);
+        final host = EffectHost(
+          dropPlatform,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
         final bound = bindAutofillApp(
           host: host,
-          platform: _Platform(),
+          platform: dropPlatform,
           bridge: const AndroidFillBridge(),
           initialRequest: defaultRequest,
         );
@@ -1442,9 +1474,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(KStatusToast), findsOneWidget);
 
-        // Start an in-flight EffectHost task that finishes within 150ms.
-        final pendingHostReply = Completer<CommandResultView>();
-        final hostTask = host.run(pendingHostReply.future);
+        // Start an in-flight file drop tracked by EffectHost.drain() that finishes within 150ms.
+        final pendingHostReply = Completer<FileDropOutcomeView>();
+        api.pendingFileDrop = pendingHostReply;
+        dropPlatform.drops.add(const DroppedFile('pending-drop'));
+        await tester.idle();
+        expect(api.fileDropStarted, isTrue);
 
         parked = true;
         ByteData? wireReply;
@@ -1465,9 +1500,9 @@ void main() {
         expect(find.byType(AutofillFlowPage), findsNothing);
         expect(wireReply, isNull);
 
-        // Complete EffectHost task < 150ms -> still waits for final frame before acking true.
-        pendingHostReply.complete(const CommandResultView(events: []));
-        await hostTask;
+        // Complete EffectHost drop task < 150ms -> still waits for final frame before acking true.
+        pendingHostReply.complete(const FileDropOutcomeView.handled());
+        await host.drain();
         await tester.idle();
         expect(wireReply, isNull);
 
@@ -1503,11 +1538,17 @@ void main() {
           );
         });
 
-        final host = EffectHost(_Platform(), observeSystemEvents: false);
+        final dropPlatform = _DropPlatform();
+        addTearDown(dropPlatform.close);
+        final host = EffectHost(
+          dropPlatform,
+          attachUiFn: api.uiHub.attach,
+          detachUiFn: api.uiHub.detach,
+        );
         addTearDown(host.dispose);
         final bound = bindAutofillApp(
           host: host,
-          platform: _Platform(),
+          platform: dropPlatform,
           bridge: const AndroidFillBridge(),
           initialRequest: defaultRequest,
         );
@@ -1516,8 +1557,11 @@ void main() {
         await tester.pumpWidget(bound.app);
         await tester.pumpAndSettle();
 
-        final stuckReply = Completer<CommandResultView>();
-        final stuckTask = host.run(stuckReply.future);
+        final stuckReply = Completer<FileDropOutcomeView>();
+        api.pendingFileDrop = stuckReply;
+        dropPlatform.drops.add(const DroppedFile('stuck-drop'));
+        await tester.idle();
+        expect(api.fileDropStarted, isTrue);
 
         ByteData? wireReply;
         final pushFuture = tester.binding.defaultBinaryMessenger
@@ -1538,9 +1582,9 @@ void main() {
         expect(wireReply, isNotNull);
         expect(codec.decodeEnvelope(wireReply!), isFalse);
 
-        // Complete the synthetic in-flight task while still inside FakeAsync.
-        stuckReply.complete(const CommandResultView(events: []));
-        await stuckTask;
+        // Complete the synthetic in-flight drop while still inside FakeAsync.
+        stuckReply.complete(const FileDropOutcomeView.handled());
+        await host.drain();
       },
     );
 

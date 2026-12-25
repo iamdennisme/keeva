@@ -6,7 +6,6 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -102,12 +101,12 @@ class _CredentialsRetryFixture extends CredentialsFixture {
   }
 
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   }) {
     releasedSessions.add(session);
-    return super.crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile(
+    super.crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile(
       session: session,
       reference: reference,
     );
@@ -137,8 +136,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
   }
 
   @override
-  Future<CommandResultView>
-  crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
+  Future<void> crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback({
     required String session,
     required BigInt reference,
   }) async {
@@ -147,7 +145,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
       verifications.add(reference);
       throw DraftSaveIssueView.busy;
     }
-    return super.crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback(
+    await super.crateApiWorkspaceSaveWorkspaceRetryCredentialsReadback(
       session: session,
       reference: reference,
     );

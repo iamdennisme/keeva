@@ -8,23 +8,43 @@ import 'package:keeva/main.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
-import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/credentials_fixture.dart';
 import 'support/library_settings_harness.dart';
 
-class _ReleaseFixture extends CredentialsFixture {
+class _DropPlatform extends PlatformChannel {
+  _DropPlatform() : super(windowId: 'main');
+
+  final drops = StreamController<DroppedFile>.broadcast();
+
   @override
-  CommandResultView crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
+  Stream<DroppedFile> fileDrops() => drops.stream;
+
+  Future<void> close() => drops.close();
+}
+
+class _ReleaseFixture extends CredentialsFixture {
+  final pendingDrop = Completer<FileDropOutcomeView>();
+  final dropStarted = Completer<void>();
+
+  @override
+  Future<FileDropOutcomeView> crateApiAccessFileDropped({
+    required String handle,
+    DropContextView? context,
+  }) {
+    if (!dropStarted.isCompleted) dropStarted.complete();
+    return pendingDrop.future;
+  }
+
+  @override
+  void crateApiWorkspaceSaveWorkspaceClearCredentialKeyFile({
     required String session,
     required BigInt reference,
   }) {
     released.add(reference);
-    return unchanged;
   }
 }
 
@@ -59,7 +79,8 @@ void main() {
       ),
     );
 
-    const platform = PlatformChannel(windowId: 'main');
+    final platform = _DropPlatform();
+    addTearDown(platform.close);
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockStreamHandler(
       const EventChannel('keeva/ui/events'),
@@ -80,10 +101,10 @@ void main() {
     final host = EffectHost(
       platform,
       windowId: 'main',
-      observeSystemEvents: false,
+      observeSystemEvents: true,
     );
-    final pendingRelease = Completer<CommandResultView>();
-    final pendingTask = host.run(pendingRelease.future);
+    platform.drops.add(const DroppedFile('pending-drop'));
+    await api.dropStarted.future;
 
     await t.pumpWidget(bindMainWindow(host, platform));
     await t.pumpAndSettle();
@@ -118,8 +139,7 @@ void main() {
     await t.idle();
     expect(api.released, [selected]);
     expect(reply, isNull, reason: '宿主必须等待未完成任务结束');
-    pendingRelease.complete(unchanged);
-    await pendingTask;
+    api.pendingDrop.complete(const FileDropOutcomeView.handled());
     await closing;
     expect(reply, isTrue);
   });

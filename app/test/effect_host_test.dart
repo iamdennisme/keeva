@@ -163,7 +163,7 @@ void main() {
     },
   );
 
-  test('push stream is sole driver of notices and domain changes while host.run returns events directly', () async {
+  test('push stream drives notices and domain changes', () async {
     final hub = FakeUiPushHub();
     final platform = _DropPlatform();
     addTearDown(() async {
@@ -191,22 +191,6 @@ void main() {
     host.autofillChanges.listen((_) => autofillChanges++);
     host.diagnosticsChanges.listen((_) => diagnosticsChanges++);
 
-    final returned = await host.run(
-      commandResult(
-        events: const [
-          EventView.locked(reason: LockReasonView.idle),
-          EventView.clipboardCleared(),
-          EventView.created(),
-        ],
-      ),
-    );
-    await Future<void>.delayed(Duration.zero);
-
-    expect(returned, const [
-      EventView.locked(reason: LockReasonView.idle),
-      EventView.clipboardCleared(),
-      EventView.created(),
-    ]);
     expect(notices, isEmpty);
     expect(accessChanges, 0);
     expect(workspaceChanges, 0);
@@ -224,27 +208,6 @@ void main() {
       GlobalNoticeView.locked(reason: LockReasonView.idle),
     ]);
     expect(accessChanges, 1);
-  });
-
-  test('unattached host.run returns events without firing notices or domain streams', () async {
-    final platform = _DropPlatform();
-    addTearDown(platform.close);
-    final host = EffectHost(platform, observeSystemEvents: false);
-    addTearDown(host.dispose);
-
-    final notices = <GlobalNoticeView>[];
-    var changes = 0;
-    host.notices.listen(notices.add);
-    host.accessChanges.listen((_) => changes++);
-
-    final returned = await host.run(
-      commandResult(events: const [EventView.clipboardCleared()]),
-    );
-    await Future<void>.delayed(Duration.zero);
-
-    expect(returned, const [EventView.clipboardCleared()]);
-    expect(notices, isEmpty);
-    expect(changes, 0);
   });
 
   test(
@@ -341,11 +304,6 @@ void main() {
     controller.addError(StateError('synthetic stream failure'));
     await controller.close();
     await Future<void>.delayed(Duration.zero);
-
-    final returned = await host.run(
-      commandResult(events: const [EventView.created()]),
-    );
-    expect(returned, const [EventView.created()]);
 
     host.dispose();
     expect(detached, isTrue);

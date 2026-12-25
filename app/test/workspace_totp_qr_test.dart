@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
@@ -10,7 +9,6 @@ import 'package:keeva/pages/app_shell.dart';
 import 'package:keeva/pages/workspace_totp_setup.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
-import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -20,19 +18,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/draft_fixture.dart';
 import 'support/workspace_harness.dart';
-
-class _PhaseRecordingHost extends EffectHost {
-  _PhaseRecordingHost()
-    : super(const PlatformChannel(), observeSystemEvents: false);
-
-  final runPhases = <SchedulerPhase>[];
-
-  @override
-  Future<List<EventView>> run(FutureOr<CommandResultView> response) {
-    runPhases.add(SchedulerBinding.instance.schedulerPhase);
-    return super.run(response);
-  }
-}
 
 class _DropSink {
   final controller = StreamController<DroppedFile>.broadcast(sync: true);
@@ -705,17 +690,8 @@ void main() {
 
   testWidgets('W-03 其他宿主任务的事件不能呈现设置候选', (t) async {
     await openSetup(t);
-    await host(t).run(
-      CommandResultView(
-        events: [
-          EventView.totpSetup(
-            status: TotpSetupStatusView.preview(
-              preview: totpPreview(candidate: candidateA),
-            ),
-          ),
-        ],
-      ),
-    );
+    api.uiHub.bump(workspace: true);
+    api.uiHub.emitNotice(const GlobalNoticeView.clipboardCleared());
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-totp-preview'), findsNothing);
     expect(api.totpConfirmations, isEmpty);
@@ -854,7 +830,10 @@ void main() {
       api.totpRequest = (_) => totpReply(failure);
       final revision = ValueNotifier<String>('fixture-revision-0');
       addTearDown(revision.dispose);
-      final host = _PhaseRecordingHost();
+      final host = EffectHost(
+        const PlatformChannel(),
+        observeSystemEvents: false,
+      );
       addTearDown(host.dispose);
 
       await t.pumpWidget(
@@ -883,14 +862,12 @@ void main() {
       expect(find.byType(KStatusToast), findsNothing);
       expect(workspaceKey('workspace-totp-inline-error'), findsOneWidget);
 
-      host.runPhases.clear();
       revision.value = 'fixture-revision-1';
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expect(find.byType(KStatusToast), findsNothing);
       expect(workspaceKey('workspace-totp-inline-error'), findsNothing);
       expect(api.totpCancellations, ['fixture-session']);
-      expect(host.runPhases, isEmpty);
 
       // Show inline error again, then enter manual mode (_enterManual):
       // inline error must clear and Rust cancel must still execute cleanly.

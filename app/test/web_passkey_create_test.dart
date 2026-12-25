@@ -89,7 +89,7 @@ const _existing = PasskeyCreateCandidateView(
 );
 
 class _CreateHarness {
-  _CreateHarness(this.tester)
+  _CreateHarness(this.tester, this.api)
     : host = EffectHost(const _NoopPlatform(), observeSystemEvents: false) {
     presenter = WebPasskeyCreatePresenter(
       host: host,
@@ -99,6 +99,7 @@ class _CreateHarness {
   }
 
   final WidgetTester tester;
+  final _CreateApi api;
   final EffectHost host;
   late final WebPasskeyCreatePresenter presenter;
   BuildContext? context;
@@ -142,7 +143,7 @@ class _CreateHarness {
   }
 
   Future<void> refresh() async {
-    await host.run(changed);
+    api.uiHub.bump(autofill: true);
     presenter.refresh(autofillWebPasskeyCreateView());
     await tester.pumpAndSettle();
   }
@@ -167,7 +168,7 @@ void main() {
     WebPasskeyCreateView view,
   ) async {
     api.create = view;
-    final harness = _CreateHarness(tester);
+    final harness = _CreateHarness(tester, api);
     await harness.mount(saving: view.phase is WebPasskeyCreatePhaseView_Saving);
     return harness;
   }
@@ -195,7 +196,7 @@ void main() {
   testWidgets('a missing projection does not present a create modal', (
     tester,
   ) async {
-    final harness = _CreateHarness(tester);
+    final harness = _CreateHarness(tester, api);
     await harness.mount();
     harness.presenter.schedule();
     await tester.pumpAndSettle();
@@ -208,7 +209,7 @@ void main() {
     tester,
   ) async {
     api.create = _create();
-    final harness = _CreateHarness(tester)..canPresent = false;
+    final harness = _CreateHarness(tester, api)..canPresent = false;
     await harness.mount();
     expect(find.byType(WebPasskeyCreateDialog), findsNothing);
     harness.canPresent = true;

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/host/effect_host.dart';
@@ -168,20 +166,16 @@ void main() {
     api.status = const CloseReplyView.waitForSave();
     api.afterSave = const CloseReplyView.allow();
     await buildApp(t);
-    final pendingSave = Completer<CommandResultView>();
-    final done = host.run(pendingSave.future);
     final closing = request(scope: CloseScopeView.window);
     await t.pump();
     await t.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('close-flow-saving')), findsOneWidget);
     expect(find.byKey(const Key('close-flow-saving-spinner')), findsOneWidget);
     api.status = const CloseReplyView.allow();
-    pendingSave.complete(commandResult());
     api.uiHub.bump(workspace: true);
     api.uiHub.emitNotice(
       const GlobalNoticeView.closeSaveSettled(requestId: 'close-id'),
     );
-    await done;
     await t.pumpAndSettle();
     expect(await closing, isTrue);
     expect(find.byKey(const Key('close-flow-saving')), findsNothing);
@@ -190,8 +184,6 @@ void main() {
   testWidgets('WaitForSave 在保存失败或会话失效时遵循 Core Cancel，不自行推断成功', (t) async {
     api.status = const CloseReplyView.waitForSave();
     await buildApp(t);
-    final pendingSave = Completer<CommandResultView>();
-    final done = host.run(pendingSave.future);
     final closing = request(scope: CloseScopeView.window);
     await t.pump();
     await t.pump(const Duration(milliseconds: 50));
@@ -206,12 +198,10 @@ void main() {
 
     // Real terminal CloseSaveSettled with Core returning Cancel -> returns false.
     api.status = const CloseReplyView.cancel();
-    pendingSave.complete(commandResult());
     api.uiHub.bump(workspace: true);
     api.uiHub.emitNotice(
       const GlobalNoticeView.closeSaveSettled(requestId: 'close-id'),
     );
-    await done;
     await t.pumpAndSettle();
     expect(await closing, isFalse);
     expect(find.byKey(const Key('close-flow-saving')), findsNothing);

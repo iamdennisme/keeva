@@ -1,10 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show VoidCallback;
 
-import '../host/effect_host.dart';
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/workspace_save.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import 'draft_save_feedback.dart';
 
@@ -81,11 +77,7 @@ String importFormatSourceLabel(ImportPreviewView preview) {
   return '$formatLabel · $hintLabel';
 }
 
-void bestEffortCancelImport(
-  EffectHost host,
-  String session,
-  ImportPhaseView? phase,
-) {
+void bestEffortCancelImport(String session, ImportPhaseView? phase) {
   final hasPending = switch (phase) {
     ImportPhaseView_NeedsCredentials() ||
     ImportPhaseView_Ready() ||
@@ -95,8 +87,7 @@ void bestEffortCancelImport(
   };
   if (!hasPending) return;
   try {
-    final reply = workspaceImportCancel(session: session);
-    unawaited(host.run(reply).catchError((Object _) => const <EventView>[]));
+    workspaceImportCancel(session: session);
   } on Object {
     // Teardown must stay silent when session is already locked or busy.
   }
@@ -126,41 +117,37 @@ Future<void> runGuardedTransferOp({
 }
 
 Future<({bool saved, String? successToast, String? errorToast})>
-commitVaultImport({required EffectHost host, required String session}) async {
-  final events = await host.run(workspaceCommitImport(session: session));
-  final result = saveResult(events);
-  if (result is SaveEventView_ImportSaved) {
-    return (
-      saved: true,
-      successToast:
-          '已导入 ${result.importedEntries} 个条目到「${result.targetGroupName}」',
-      errorToast: null,
-    );
-  }
-  final issue = saveIssue(events);
-  return (
-    saved: false,
-    successToast: null,
-    errorToast: draftSaveIssueText(issue),
-  );
+commitVaultImport({required String session}) async {
+  final outcome = await workspaceCommitImport(session: session);
+  return switch (outcome) {
+    ImportCommitOutcomeView_Saved(
+      :final importedEntries,
+      :final targetGroupName,
+    ) =>
+      (
+        saved: true,
+        successToast: '已导入 $importedEntries 个条目到「$targetGroupName」',
+        errorToast: null,
+      ),
+    ImportCommitOutcomeView_Failed(:final issue) => (
+      saved: false,
+      successToast: null,
+      errorToast: draftSaveIssueText(issue),
+    ),
+  };
 }
 
-/// Extracts toast feedback from vault export events; returns nulls when cancelled.
-({String? successToast, String? errorToast}) resolveExportEvents(
-  List<EventView> events,
-) {
-  for (final event in events) {
-    if (event case EventView_VaultExported(:final format)) {
-      return (
-        successToast: format == ExportFormatView.kdbx
-            ? '已导出 KDBX 副本'
-            : '已导出明文 CSV',
-        errorToast: null,
-      );
-    }
-    if (event case EventView_VaultExportFailed(:final error)) {
-      return (successToast: null, errorToast: transferFailureText(error));
-    }
-  }
-  return (successToast: null, errorToast: null);
-}
+/// Extracts toast feedback from vault export outcome; returns nulls when cancelled.
+({String? successToast, String? errorToast}) resolveExportOutcome(
+  VaultExportOutcomeView outcome,
+) => switch (outcome) {
+  VaultExportOutcomeView_Exported(:final format) => (
+    successToast: format == ExportFormatView.kdbx ? '已导出 KDBX 副本' : '已导出明文 CSV',
+    errorToast: null,
+  ),
+  VaultExportOutcomeView_Cancelled() => (successToast: null, errorToast: null),
+  VaultExportOutcomeView_Failed(:final error) => (
+    successToast: null,
+    errorToast: transferFailureText(error),
+  ),
+};

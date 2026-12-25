@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
 
 import '../host/effect_host.dart';
-import '../src/rust/api/session_views.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../ui/ui.dart';
 import 'workspace_library_transfer_feedback.dart';
@@ -101,7 +99,7 @@ class WorkspaceTransferController extends ChangeNotifier {
     _writable = writable;
     _hasSaveBlock = hasSaveBlock;
     if (sessionChanged) {
-      bestEffortCancelImport(host, previousSession, previousPhase);
+      bestEffortCancelImport(previousSession, previousPhase);
       onClearPassword?.call();
       _revealKdbxPassword = false;
       _localCredentialError = null;
@@ -187,7 +185,7 @@ class WorkspaceTransferController extends ChangeNotifier {
 
   Future<void> _runImportStep(
     TransferImportOp op,
-    FutureOr<CommandResultView> Function(String session) invoke, {
+    FutureOr<ImportStepOutcomeView?> Function(String session) invoke, {
     bool clearCredentialError = false,
     bool inlineWrongPassword = false,
     VoidCallback? onSuccess,
@@ -204,18 +202,15 @@ class WorkspaceTransferController extends ChangeNotifier {
       isActive: () => !_disposed && _session == session,
       refreshStatus: refreshStatus,
       run: () async {
-        final events = await host.run(invoke(session));
+        final outcome = await invoke(session);
         if (_disposed || _session != session) return;
         refreshStatus();
-        for (final event in events) {
-          if (event case EventView_ImportFailed(:final error)) {
-            final shownInline =
-                _status?.importPhase is ImportPhaseView_NeedsCredentials &&
-                resolveCredentialsError().$1 != null;
-            if (!shownInline) {
-              onToast(transferFailureText(error), KToastTone.error);
-            }
-            break;
+        if (outcome case ImportStepOutcomeView_Failed(:final error)) {
+          final shownInline =
+              _status?.importPhase is ImportPhaseView_NeedsCredentials &&
+              resolveCredentialsError().$1 != null;
+          if (!shownInline) {
+            onToast(transferFailureText(error), KToastTone.error);
           }
         }
         onSuccess?.call();
@@ -263,11 +258,10 @@ class WorkspaceTransferController extends ChangeNotifier {
 
   Future<void> clearKeyFile() async {
     if (isBusy || !_writable || _hasSaveBlock) return;
-    await _runImportStep(
-      TransferImportOp.clearKeyFile,
-      (s) => workspaceImportClearKeyFile(session: s),
-      clearCredentialError: true,
-    );
+    await _runImportStep(TransferImportOp.clearKeyFile, (s) {
+      workspaceImportClearKeyFile(session: s);
+      return null;
+    }, clearCredentialError: true);
   }
 
   Future<void> unlockKdbx(String password) async {
@@ -291,7 +285,10 @@ class WorkspaceTransferController extends ChangeNotifier {
     if (isBusy) return;
     await _runImportStep(
       TransferImportOp.cancel,
-      (s) => workspaceImportCancel(session: s),
+      (s) {
+        workspaceImportCancel(session: s);
+        return null;
+      },
       clearCredentialError: true,
       onSuccess: () {
         onClearPassword?.call();
@@ -313,7 +310,7 @@ class WorkspaceTransferController extends ChangeNotifier {
       isActive: () => !_disposed && _session == session,
       refreshStatus: refreshStatus,
       run: () async {
-        final outcome = await commitVaultImport(host: host, session: session);
+        final outcome = await commitVaultImport(session: session);
         if (_disposed || _session != session) return;
         if (outcome.saved) _lastReady = null;
         refreshStatus();
@@ -343,7 +340,7 @@ class WorkspaceTransferController extends ChangeNotifier {
 
   Future<void> executeExport(
     ExportFormatView format,
-    FutureOr<CommandResultView> Function(String session) invoke,
+    FutureOr<VaultExportOutcomeView> Function(String session) invoke,
   ) async {
     final session = _session;
     _exportingFormat = format;
@@ -353,9 +350,9 @@ class WorkspaceTransferController extends ChangeNotifier {
       isActive: () => !_disposed && _session == session,
       refreshStatus: refreshStatus,
       run: () async {
-        final events = await host.run(invoke(session));
+        final result = await invoke(session);
         if (_disposed || _session != session) return;
-        final outcome = resolveExportEvents(events);
+        final outcome = resolveExportOutcome(result);
         if (outcome.successToast case final msg?) {
           onToast(msg, KToastTone.success);
         } else if (outcome.errorToast case final msg?) {
@@ -377,7 +374,7 @@ class WorkspaceTransferController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    bestEffortCancelImport(host, _session, _status?.importPhase);
+    bestEffortCancelImport(_session, _status?.importPhase);
     unawaited(_changes.cancel());
     super.dispose();
   }

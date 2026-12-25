@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
-import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -25,23 +24,20 @@ class LibraryCredentialBridge {
   final VoidCallback onRefresh;
   final BuildContext Function() toastContext;
 
-  Future<LibraryKeyFile?> selectKeyFile(Future<CommandResultView> reply) async {
-    final events = await host.run(reply);
-    return switch (saveResult(events)) {
-      SaveEventView_CredentialKeyFilePicked(:final selection) => (
-        name: fallbackFileName(selection.displayName),
-        reference: selection.reference,
-      ),
-      SaveEventView_CredentialKeyFileFailed(:final issue) => throw issue,
-      _ => null,
-    };
+  Future<LibraryKeyFile?> selectKeyFile(
+    Future<CredentialKeyFileSelectionView?> reply,
+  ) async {
+    final selection = await reply;
+    if (selection == null) return null;
+    return (
+      name: fallbackFileName(selection.displayName),
+      reference: selection.reference,
+    );
   }
 
   Future<void> releaseKeyFile(BigInt reference) async {
     try {
-      await host.run(
-        workspaceClearCredentialKeyFile(session: session, reference: reference),
-      );
+      workspaceClearCredentialKeyFile(session: session, reference: reference);
     } on DraftSaveIssueView catch (issue) {
       if (isMounted() && issue != DraftSaveIssueView.expired) {
         showToast(
@@ -54,14 +50,11 @@ class LibraryCredentialBridge {
   }
 
   Future<CredentialSaveResult> finishSave(
-    Future<CommandResultView> Function() request, {
+    Future<void> Function() request, {
     bool retry = false,
   }) async {
     try {
-      final events = await host.run(request());
-      if (saveResult(events) is! SaveEventView_CredentialsSaved) {
-        throw saveIssue(events);
-      }
+      await request();
       return (issue: null, verify: false);
     } on DraftSaveIssueView catch (issue) {
       final verify =
@@ -97,13 +90,9 @@ class LibraryCredentialBridge {
         return error;
       }
     },
-    submit: (change) => finishSave(() async {
-      final req = await workspaceChangeCredentials(
-        session: session,
-        change: change,
-      );
-      return req.result;
-    }),
+    submit: (change) => finishSave(
+      () => workspaceChangeCredentials(session: session, change: change),
+    ),
     verify: () {
       final reference = pendingCredentialsReadback();
       if (reference == null) {
