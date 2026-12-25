@@ -205,3 +205,24 @@ test('bridge uses random channel event names and ignores static un-channelled re
   }));
   assert.equal(f.ports.length, 0);
 });
+
+test('synchronous port.postMessage throw on candidate or unlock click cleans chooser and rejects', () => {
+  for (const status of [
+    { status: 'passkeyCandidates', rpId: 'example.com', origin: 'https://example.com', items: [{ entryToken: 'tok', username: 'alice' }] },
+    { status: 'locked' },
+  ]) {
+    const f = fixture();
+    f.begin();
+    f.status(status);
+    f.ports[0].postMessage = () => { throw new Error('Extension context invalidated.'); };
+    assert.doesNotThrow(() => buttons(f)[0].click(true));
+    assert.equal(f.document.documentElement.children.length, 0);
+    assert.deepEqual({ ...f.responses.at(-1) }, {
+      channel: f.channel,
+      id: 'page-id',
+      action: 'reject',
+      code: 'cancelled',
+      exception: 'NotAllowedError',
+    });
+  }
+});
