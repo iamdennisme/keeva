@@ -1733,4 +1733,10 @@ void main() {
     expect(page.isBusy, isFalse);
     expect(page.canRequestClose, isTrue);
   });
+
+  testWidgets('安全与剪贴板页面不显示冗余剪贴板延长副标题', (tester) async {
+    await pump(tester, openSecurity: true);
+    expect(find.text('自动清除剪贴板'), findsOneWidget);
+    expect(find.text('延长时长仅对新复制内容生效'), findsNothing);
+  });
 }

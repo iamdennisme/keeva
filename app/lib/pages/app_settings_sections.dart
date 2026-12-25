@@ -305,7 +305,6 @@ class ClipboardTimeoutSettingRow extends StatelessWidget {
     key: const Key('settings-clipboard-time'),
     fill: Colors.transparent,
     title: '自动清除剪贴板',
-    subtitle: '延长时长仅对新复制内容生效',
     value: value,
     options: kClipboardOptions,
     onChanged: busy ? null : onChanged,
