@@ -1658,8 +1658,8 @@ void main() {
     await tester.tap(remoteKey('add-dropbox'));
     await tester.pump();
     expect(remoteKey('add-dropbox-loading'), findsOneWidget);
-    expect(remoteKey('remote-connections-loading'), findsOneWidget);
-    expect(find.text('正在连接 Dropbox…'), findsOneWidget);
+    expect(remoteKey('remote-connections-loading'), findsNothing);
+    expect(find.text('正在连接 Dropbox…'), findsNothing);
     connectPending.complete(
       remoteEvents([const EventView.dropboxAuthCancelled()]),
     );
@@ -1677,8 +1677,8 @@ void main() {
     await tester.tap(remoteKey('reauth-dropbox-synthetic'));
     await tester.pump();
     expect(remoteKey('reauth-loading-dropbox-synthetic'), findsOneWidget);
-    expect(remoteKey('remote-connections-loading'), findsOneWidget);
-    expect(find.text('正在重新授权 Dropbox…'), findsOneWidget);
+    expect(remoteKey('remote-connections-loading'), findsNothing);
+    expect(find.text('正在重新授权 Dropbox…'), findsNothing);
     expect(remoteKey('add-dropbox-loading'), findsNothing);
     expect(
       tester

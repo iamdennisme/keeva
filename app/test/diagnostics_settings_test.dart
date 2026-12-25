@@ -342,7 +342,7 @@ void main() {
     expect(exportBtn.kind, KButtonKind.neutral);
     expect(exportBtn.capsule, isTrue);
     expect(clearBtn.label, '清除');
-    expect(clearBtn.kind, KButtonKind.neutral);
+    expect(clearBtn.kind, KButtonKind.danger);
     expect(clearBtn.capsule, isTrue);
 
     api.persist = false;

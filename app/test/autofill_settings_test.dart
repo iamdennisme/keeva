@@ -126,10 +126,13 @@ void main() {
     (t) async {
       api.view = _view(enabled: true, issue: AutofillIssueView.connection);
       await open(t);
-      expect(find.text('无法连接自动填充服务'), findsOneWidget);
+      expect(find.text('自动填充服务未能启动'), findsOneWidget);
+      expect(find.text('服务未启动'), findsNothing);
+      expect(find.text('已授权浏览器'), findsNothing);
       api.replyView = _view(enabled: true, listening: true);
       await tapSettings(t, 'autofill-retry');
       expect(api.calls, ['enable true']);
+      expect(find.text('已授权浏览器'), findsOneWidget);
       expect(find.text('暂无已授权扩展'), findsOneWidget);
       expect(settingsKey('autofill-retry'), findsNothing);
     },
@@ -220,6 +223,11 @@ void main() {
       expect(settingsKey('settings-category-autofill'), findsOneWidget);
       await tapSettings(tester, 'settings-category-autofill');
       expect(find.text('Chrome 扩展'), findsOneWidget);
+      expect(find.text('启用浏览器自动填充'), findsOneWidget);
+      expect(find.text('已授权浏览器'), findsNothing);
+      expect(find.byType(SettingsNote), findsNothing);
+      api.replyView = _view(enabled: true, listening: true);
+      await tapSettings(tester, 'autofill-enabled');
       expect(find.text('已授权浏览器'), findsOneWidget);
       expect(find.byType(SettingsNote), findsOneWidget);
     },
@@ -244,7 +252,7 @@ void main() {
       expect(t.widget<KNotice>(find.byType(KNotice)).tone, KNoticeTone.error);
       final retry = t.widget<KButton>(settingsKey('autofill-retry'));
       expect(retry.label, '重试');
-      expect(retry.kind, KButtonKind.tonal);
+      expect(retry.kind, KButtonKind.secondary);
 
       final revoke = t.widget<KButton>(
         settingsKey('autofill-revoke-client01-synthetic'),
@@ -392,16 +400,41 @@ void main() {
       );
       await host.run(changed);
       await t.pumpAndSettle();
-      expect(find.text('服务未启动'), findsOneWidget);
-      expect(find.text('无法连接自动填充服务'), findsOneWidget);
+      expect(find.text('服务未启动'), findsNothing);
+      expect(find.text('自动填充服务未能启动'), findsOneWidget);
       expect(settingsKey('autofill-retry'), findsOneWidget);
+      expect(settingsKey('autofill-revoke-$client'), findsOneWidget);
 
       api.replyView = _view(enabled: true, listening: true, clients: [client]);
       await tapSettings(t, 'autofill-retry');
       expect(api.calls, ['enable true']);
+      expect(find.text('自动填充服务未能启动'), findsNothing);
       expect(find.text('服务未启动'), findsNothing);
       expect(settingsKey('autofill-retry'), findsNothing);
       expect(settingsKey('autofill-revoke-$client'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
+
+  testWidgets(
+    '停用后连接错误显示无法连接文案，无错误未监听显示服务未启动',
+    (t) async {
+      api.view = _view(issue: AutofillIssueView.connection);
+      final host = await open(t);
+      expect(find.text('无法连接自动填充服务'), findsOneWidget);
+      expect(find.text('自动填充服务未能启动'), findsNothing);
+      expect(find.text('已授权浏览器'), findsNothing);
+
+      api.view = _view(enabled: true, listening: false);
+      await host.run(changed);
+      await t.pumpAndSettle();
+      expect(find.text('服务未启动'), findsOneWidget);
+      expect(find.text('自动填充服务未能启动'), findsNothing);
+      expect(find.text('已授权浏览器'), findsNothing);
     },
     variant: TargetPlatformVariant({
       TargetPlatform.macOS,

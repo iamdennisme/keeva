@@ -131,12 +131,17 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     final ui = KUi.of(context);
     final view = _view!;
     final busy = _running || view.busy;
+    final showClients =
+        view.clientIds.isNotEmpty ||
+        (view.enabled && view.listening && view.issue == null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildServiceSection(view, busy),
-        SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg),
-        _buildClientsSection(view, busy),
+        if (showClients) ...[
+          SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg),
+          _buildClientsSection(view, busy),
+        ],
       ],
     );
   }
@@ -145,7 +150,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     final ui = KUi.of(context);
     final status = busy
         ? '正在更新…'
-        : view.enabled && !view.listening
+        : view.enabled && !view.listening && view.issue == null
         ? '服务未启动'
         : null;
     return SettingsSection(
@@ -156,7 +161,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
             key: const Key('autofill-enabled'),
             focusNode: _enabledFocus,
             fill: Colors.transparent,
-            title: '开启',
+            title: '启用浏览器自动填充',
             subtitle: status,
             value: view.enabled,
             onChanged: busy
@@ -168,13 +173,14 @@ class _AutofillSettingsState extends State<AutofillSettings> {
               padding: ui.settingsRowPadding,
               child: KNotice(
                 tone: KNoticeTone.error,
-                body: _issueText(issue),
+                body: _issueText(view, issue),
                 actions: [
                   KButton(
                     '重试',
                     key: const Key('autofill-retry'),
-                    kind: KButtonKind.tonal,
+                    kind: KButtonKind.secondary,
                     layout: KButtonLayout.compact,
+                    busy: busy,
                     onPressed: busy
                         ? null
                         : () => _run(
@@ -194,17 +200,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     child: SettingsRows(
       children: [
         if (view.clientIds.isEmpty)
-          SettingsNote(
-            !view.enabled
-                ? '开启后显示'
-                : view.issue == AutofillIssueView.secureStore
-                ? '无法访问系统安全存储'
-                : !view.listening
-                ? '服务未启动，请重试'
-                : view.busy
-                ? '正在刷新…'
-                : '暂无已授权扩展',
-          ),
+          SettingsNote(view.busy ? '正在刷新…' : '暂无已授权扩展'),
         for (final id in view.clientIds)
           _AuthorizedBrowserRow(
             key: ValueKey(id),
@@ -215,10 +211,12 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     ),
   );
 
-  String _issueText(AutofillIssueView issue) => switch (issue) {
-    AutofillIssueView.secureStore => '无法访问系统安全存储',
-    AutofillIssueView.connection => '无法连接自动填充服务',
-  };
+  String _issueText(AutofillView view, AutofillIssueView issue) =>
+      switch (issue) {
+        AutofillIssueView.secureStore => '无法访问系统安全存储',
+        AutofillIssueView.connection =>
+          view.enabled && !view.listening ? '自动填充服务未能启动' : '无法连接自动填充服务',
+      };
 }
 
 class _AndroidAutofillSettings extends StatefulWidget {

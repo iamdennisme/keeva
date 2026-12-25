@@ -307,7 +307,7 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
                     '清除',
                     key: const Key('diagnostics-clear'),
                     focusNode: _clearFocus,
-                    kind: KButtonKind.neutral,
+                    kind: KButtonKind.danger,
                     capsule: true,
                     busy: _clearing || _status.clearing,
                     onPressed: canClear ? _clear : null,

@@ -81,7 +81,11 @@ class RemoteConnectionsView extends StatelessWidget {
               ),
             ),
             if (loading)
-              KSpinner(key: loadingKey)
+              Semantics(
+                liveRegion: true,
+                label: '正在连接 $label…',
+                child: KSpinner(key: loadingKey),
+              )
             else
               GlyphIcon(
                 Glyph.chevronRight,
@@ -261,10 +265,14 @@ class RemoteConnectionsView extends StatelessWidget {
       ),
       if (busyKind == RemoteBusyKind.reauthorizeDropbox &&
           busyConnectionId == connection.id)
-        SizedBox.square(
-          key: Key('reauth-loading-${connection.id}'),
-          dimension: ui.metrics.target,
-          child: const Center(child: KSpinner()),
+        Semantics(
+          liveRegion: true,
+          label: '正在重新授权 ${connection.displayName}…',
+          child: SizedBox.square(
+            key: Key('reauth-loading-${connection.id}'),
+            dimension: ui.metrics.target,
+            child: const Center(child: KSpinner()),
+          ),
         )
       else
         _connectionMenu(connection),
@@ -307,9 +315,6 @@ class RemoteConnectionsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    final dropboxBusy =
-        busyKind == RemoteBusyKind.connectDropbox ||
-        busyKind == RemoteBusyKind.reauthorizeDropbox;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -330,17 +335,6 @@ class RemoteConnectionsView extends StatelessWidget {
         ],
         _sectionHeading(ui, '添加连接'),
         _providerGroup(ui),
-        if (dropboxBusy) ...[
-          const SizedBox(height: KSpace.md),
-          KRemoteStatus(
-            key: const Key('remote-connections-loading'),
-            message: busyKind == RemoteBusyKind.reauthorizeDropbox
-                ? '正在重新授权 Dropbox…'
-                : '正在连接 Dropbox…',
-            error: false,
-            loading: true,
-          ),
-        ],
         if (dropboxDisabled) ...[
           const SizedBox(height: KSpace.md),
           KRemoteStatus(
