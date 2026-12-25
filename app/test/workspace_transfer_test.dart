@@ -632,6 +632,54 @@ void main() {
     );
 
     testWidgets(
+      'CSV export dialog clears password and blocks cancel/Escape while export is in flight',
+      (tester) async {
+        final gate = Completer<VaultExportOutcomeView>();
+        addTearDown(() {
+          if (!gate.isCompleted) {
+            gate.complete(const VaultExportOutcomeView.cancelled());
+          }
+        });
+        api.expectedExportPassword = 'synthetic-master';
+        api.onExportVault = (_, format, password) {
+          expect(format, ExportFormatView.csv);
+          return gate.future;
+        };
+
+        await mountTransfer(tester);
+        await tester.tap(keyed('transfer-export-csv'));
+        await tester.pumpAndSettle();
+
+        final passwordEditable = find.descendant(
+          of: keyed('transfer-export-csv-password'),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(passwordEditable, 'synthetic-master');
+        await tester.tap(keyed('transfer-export-csv-confirm'));
+        await tester.pump();
+
+        expect(
+          tester.widget<EditableText>(passwordEditable).controller.text,
+          isEmpty,
+        );
+        expect(
+          tester.widget<KButton>(keyed('transfer-export-csv-cancel')).onPressed,
+          isNull,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(keyed('transfer-export-csv-dialog'), findsOneWidget);
+
+        gate.complete(
+          const VaultExportOutcomeView.exported(format: ExportFormatView.csv),
+        );
+        await tester.pumpAndSettle();
+        expect(keyed('transfer-export-csv-dialog'), findsNothing);
+        expect(find.text('已导出明文 CSV'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'unexpected Object exception shows generic error toast instead of failing silently',
       (tester) async {
         api.onPickFile = (_) => throw StateError('synthetic unexpected');
@@ -671,7 +719,7 @@ void main() {
     );
 
     testWidgets(
-      'save-blocked disables import with notice while keeping export enabled and commit SaveEventView_Failed shows error toast',
+      'save-blocked disables import with notice while keeping export enabled and commit failure shows error toast',
       (tester) async {
         api.saveBlock = SaveBlockKindView.externalModification;
         await mountTransfer(

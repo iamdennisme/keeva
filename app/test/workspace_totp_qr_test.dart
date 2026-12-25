@@ -821,7 +821,7 @@ void main() {
   });
 
   testWidgets(
-    'TOTP _invalidate 将 host.run 与 toast.dismiss 移出 setState 与 didUpdateWidget 构建期并保持取消语义',
+    'TOTP _invalidate 将取消与 toast.dismiss 移出 setState 与 didUpdateWidget 构建期并保持取消语义',
     (t) async {
       const failure = TotpSetupStatusView.failed(
         source: TotpSetupSourceView.clipboardImage,

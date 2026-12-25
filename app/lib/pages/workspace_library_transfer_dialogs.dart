@@ -45,10 +45,12 @@ class _CsvExportConfirmationDialogState
 
   Future<void> _confirm() async {
     if (_closing || _submitting) return;
+    final submitted = _password.text;
+    _password.clear();
     setState(() => _submitting = true);
     VaultExportOutcomeView? reply;
     try {
-      reply = await widget.onSubmitPassword(_password.text, (message) {
+      reply = await widget.onSubmitPassword(submitted, (message) {
         if (!mounted) return;
         setState(() => _error = message);
         _passwordFocus.requestFocus();
@@ -68,7 +70,7 @@ class _CsvExportConfirmationDialogState
       key: const Key('transfer-export-csv-cancel'),
       kind: KButtonKind.neutral,
       layout: KButtonLayout.confirmation,
-      onPressed: () => widget.onClose(null),
+      onPressed: _submitting ? null : () => widget.onClose(null),
     );
     final action = KButton(
       '导出明文 CSV',
@@ -99,46 +101,52 @@ class _CsvExportConfirmationDialogState
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
-    return KDialogShell(
-      key: const Key('transfer-export-csv-dialog'),
-      title: '导出明文 CSV？',
-      compact: compact,
-      maxWidth: KLayout.dialogMax,
-      showClose: false,
-      onClose: () => widget.onClose(null),
-      footer: _buildFooter(ui, compact),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: KSpace.fieldGap,
-        children: [
-          const KNotice(
-            key: Key('transfer-export-csv-warning'),
-            tone: KNoticeTone.warning,
-            body: '密码将以明文保存，不含回收站、附件和历史版本',
-          ),
-          KField(
-            label: '当前主密码',
-            fieldKey: const Key('transfer-export-csv-password'),
-            controller: _password,
-            focusNode: _passwordFocus,
-            sensitive: true,
-            obscure: !_reveal,
-            autofocus: true,
-            reserveValidationSpace: false,
-            error: _error,
-            trailing: KIconAction(
-              key: const Key('transfer-export-csv-password-toggle'),
-              glyph: _reveal ? Glyph.eyeOff : Glyph.eye,
-              label: _reveal ? '隐藏当前主密码' : '显示当前主密码',
-              onPressed: () => setState(() => _reveal = !_reveal),
+    return PopScope<VaultExportOutcomeView?>(
+      canPop: !_submitting,
+      child: KDialogShell(
+        key: const Key('transfer-export-csv-dialog'),
+        title: '导出明文 CSV？',
+        compact: compact,
+        maxWidth: KLayout.dialogMax,
+        showClose: false,
+        onClose: _submitting ? null : () => widget.onClose(null),
+        footer: _buildFooter(ui, compact),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.fieldGap,
+          children: [
+            const KNotice(
+              key: Key('transfer-export-csv-warning'),
+              tone: KNoticeTone.warning,
+              body: '密码将以明文保存，不含回收站、附件和历史版本',
             ),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            onSubmitted: (_) => _confirm(),
-          ),
-        ],
+            KField(
+              label: '当前主密码',
+              fieldKey: const Key('transfer-export-csv-password'),
+              controller: _password,
+              focusNode: _passwordFocus,
+              sensitive: true,
+              obscure: !_reveal,
+              enabled: !_submitting,
+              autofocus: true,
+              reserveValidationSpace: false,
+              error: _error,
+              trailing: KIconAction(
+                key: const Key('transfer-export-csv-password-toggle'),
+                glyph: _reveal ? Glyph.eyeOff : Glyph.eye,
+                label: _reveal ? '隐藏当前主密码' : '显示当前主密码',
+                onPressed: _submitting
+                    ? null
+                    : () => setState(() => _reveal = !_reveal),
+              ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onSubmitted: (_) => _confirm(),
+            ),
+          ],
+        ),
       ),
     );
   }

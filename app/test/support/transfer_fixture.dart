@@ -36,7 +36,7 @@ class TransferFixture extends WorkspaceStructureFixture {
   onUnlockKdbx;
   void Function(String session)? onCancelImport;
   FutureOr<ImportCommitOutcomeView> Function(String session)? onCommitImport;
-  VaultExportOutcomeView Function(
+  FutureOr<VaultExportOutcomeView> Function(
     String session,
     ExportFormatView format,
     String? password,
@@ -207,7 +207,7 @@ class TransferFixture extends WorkspaceStructureFixture {
           : currentPassword == expectedExportPassword,
     ));
     final res = onExportVault != null
-        ? onExportVault!(session, format, currentPassword)
+        ? await onExportVault!(session, format, currentPassword)
         : VaultExportOutcomeView.exported(format: format);
     uiHub.bump(workspace: true);
     return res;
