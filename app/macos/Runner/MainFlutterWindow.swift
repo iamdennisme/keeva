@@ -5,6 +5,8 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
   private(set) var platform: PlatformChannel?
   private(set) var engine: FlutterEngine?
   private(set) var controller: FlutterViewController?
+  private(set) var isMultiViewEnabled = false
+  private(set) var mainViewId: Int?
   private var didStartEngine = false
   private var didShutDownEngine = false
   private var isRestoringBounds = false
@@ -50,6 +52,13 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
     let engine = FlutterEngine(name: "keeva.main", project: project, allowHeadlessExecution: true)
     self.engine = engine
     didShutDownEngine = false
+    let multiViewSelector = Selector(("enableMultiView"))
+    if engine.responds(to: multiViewSelector) {
+      _ = engine.perform(multiViewSelector)
+      isMultiViewEnabled = true
+    } else {
+      isMultiViewEnabled = false
+    }
 
     let surface = WindowPresentation.defaultCanvasColor
     self.backgroundColor = surface
@@ -94,6 +103,7 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
 
     let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
     self.controller = controller
+    self.mainViewId = Int(controller.viewIdentifier)
     controller.backgroundColor = self.backgroundColor
     let windowFrame = self.frame
     self.contentViewController = controller
@@ -113,6 +123,8 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
     engine = nil
     controller = nil
     platform = nil
+    isMultiViewEnabled = false
+    mainViewId = nil
     startupReveal = nil
     return taken
   }

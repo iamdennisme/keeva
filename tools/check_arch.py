@@ -135,6 +135,7 @@ UI_CHANNEL_METHODS = frozenset({
     'setSecureInputActive',
     'setMenuItems',
     'setWindowPresentation',
+    'mainViewId',
     'openSettingsView',
     'closeSettingsView',
 })

@@ -11,6 +11,7 @@ protocol WindowChannelHost: AnyObject {
   func startWindowDrag(windowId: String)
   func performTitlebarDoubleClick(windowId: String)
   func performWindowControl(_ action: String, windowId: String) -> Bool
+  func mainViewId() -> Int?
   func openSettingsView(argument: String?) -> Int?
   func closeSettingsView() -> Bool
 }
@@ -101,12 +102,18 @@ final class WindowChannelHandler: PlatformMethodHandling {
       handleSetMenuItems(arguments, host: host, reply: reply)
     case "setWindowPresentation":
       handleSetWindowPresentation(arguments, windowId: windowId, host: host, reply: reply)
+    case "mainViewId":
+      reply(.success(host.mainViewId()))
     case "openSettingsView":
       let argument = (arguments as? [String: Any])?["argument"] as? String
-      reply(.success(host.openSettingsView(argument: argument)))
+      DispatchQueue.main.async { [weak host] in
+        reply(.success(host?.openSettingsView(argument: argument)))
+      }
     case "closeSettingsView":
-      _ = host.closeSettingsView()
-      reply(.success(nil))
+      DispatchQueue.main.async { [weak host] in
+        _ = host?.closeSettingsView()
+        reply(.success(nil))
+      }
     default:
       return false
     }

@@ -126,6 +126,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
   func openSettingsView(argument: String?) -> Int? {
     guard termination == .running,
           let main = residentWindow,
+          main.isMultiViewEnabled,
           let engine = main.engine else { return nil }
     if let existing = settingsWindow, let id = existing.viewId {
       existing.activate()

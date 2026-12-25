@@ -159,8 +159,10 @@ class PlatformChannel {
 
   Future<void> reattachEventStream() => _hub.reattach();
 
-  Future<void> setSecureInputActive(bool active) =>
-      _methods.invokeMethod<void>('setSecureInputActive', {'active': active});
+  Future<void> setSecureInputActive(bool active) => _methods.invokeMethod<void>(
+    'setSecureInputActive',
+    {'windowId': ?windowId, 'active': active},
+  );
 
   Future<void> setMenuItems(
     Map<String, bool> items, {
@@ -203,6 +205,16 @@ class PlatformChannel {
   /// 关闭当前窗口。
   Future<void> closeWindow() =>
       _methods.invokeMethod<void>('closeWindow', _windowTarget);
+
+  /// 查询宿主主窗口绑定的 `FlutterView` ID；宿主不支持时返回 `null`。
+  Future<int?> probeMainViewId() async {
+    try {
+      final result = await _methods.invokeMethod<Object?>('mainViewId');
+      return result is int ? result : null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   /// 打开共享主引擎的独立设置视图窗口；宿主不支持时返回 `null`。
   Future<int?> openSettingsView({String? argument}) async {

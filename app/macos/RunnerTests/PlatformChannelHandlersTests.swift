@@ -14,6 +14,7 @@ private final class StubWindowHost: WindowChannelHost {
   var windowControlActions: [String] = []
   var appliedPresentations: [WindowPresentation] = []
   var closeWindowCallCount = 0
+  var mainViewIdResult: Int? = 1
   var openSettingsViewArguments: [String?] = []
   var openSettingsViewResult: Int? = 2
   var closeSettingsViewCallCount = 0
@@ -53,6 +54,8 @@ private final class StubWindowHost: WindowChannelHost {
     windowControlActions.append(action)
     return ["minimize", "maximize", "close"].contains(action)
   }
+
+  func mainViewId() -> Int? { mainViewIdResult }
 
   func openSettingsView(argument: String?) -> Int? {
     openSettingsViewArguments.append(argument)
@@ -96,6 +99,7 @@ final class PlatformChannelHandlersTests: XCTestCase {
       "setSecureInputActive",
       "setMenuItems",
       "setWindowPresentation",
+      "mainViewId",
       "openSettingsView",
       "closeSettingsView",
     ]
@@ -167,6 +171,8 @@ final class PlatformChannelHandlersTests: XCTestCase {
     _ = try invoke(windowHandler, method: "activateWindow").get()
     _ = try invoke(windowHandler, method: "closeWindow").get()
     XCTAssertEqual(windowHost.closeWindowCallCount, 1)
+    let resolvedMainViewId = try invoke(windowHandler, method: "mainViewId").get() as? Int
+    XCTAssertEqual(resolvedMainViewId, 1)
     let openedViewId = try invoke(windowHandler, method: "openSettingsView", arguments: ["argument": "vault-general"]).get() as? Int
     XCTAssertEqual(openedViewId, 2)
     XCTAssertEqual(windowHost.openSettingsViewArguments, ["vault-general"])

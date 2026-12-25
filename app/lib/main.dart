@@ -35,18 +35,21 @@ Future<void> main(List<String> args) async {
   registerFontLicenses();
   try {
     const platform = PlatformChannel();
-    await (
+    final desktop = usesDesktopWindows(defaultTargetPlatform);
+    final (_, _, probedMainViewId) = await (
       RustLib.init(externalLibrary: _rustLibrary()),
       precacheBrandMark(),
+      desktop ? platform.probeMainViewId() : Future<int?>.value(),
     ).wait;
+    final mainViewId =
+        probedMainViewId ?? binding.platformDispatcher.implicitView?.viewId;
     final host = EffectHost(platform, windowId: 'main');
-    if (usesDesktopWindows(defaultTargetPlatform) &&
-        binding.platformDispatcher.implicitView != null) {
+    if (desktop && mainViewId != null) {
       runWidget(
         MultiViewKeevaRoot(
           host: host,
           platform: platform,
-          implicitView: binding.platformDispatcher.implicitView!,
+          mainViewId: mainViewId,
         ),
       );
     } else {
@@ -87,12 +90,12 @@ class MultiViewKeevaRoot extends StatefulWidget {
     super.key,
     required this.host,
     required this.platform,
-    required this.implicitView,
+    required this.mainViewId,
   });
 
   final EffectHost host;
   final PlatformChannel platform;
-  final FlutterView implicitView;
+  final int mainViewId;
 
   @override
   State<MultiViewKeevaRoot> createState() => _MultiViewKeevaRootState();
@@ -228,10 +231,16 @@ class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
 
   @override
   Widget build(BuildContext context) {
+    final mainView = _findView(widget.mainViewId);
     final settingsView = _findView(_settingsViewId);
     return ViewCollection(
       views: [
-        View(view: widget.implicitView, child: _mainApp),
+        if (mainView != null)
+          View(
+            key: ValueKey('main-view-${mainView.viewId}'),
+            view: mainView,
+            child: _mainApp,
+          ),
         if (settingsView != null)
           View(
             key: ValueKey('settings-view-${settingsView.viewId}'),
