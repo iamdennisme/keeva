@@ -4,6 +4,7 @@
 //! disk I/O or spawn per-call OS threads; reply side effects run through `HostRuntime`'s bounded
 //! background `SyncEffectWorker` (pure `WakeAt` replies schedule directly on `WakeScheduler`):
 //! - Pure reads / validation / formatting: `access_view`, `autofill_view`,
+//!   `update_state`,
 //!   `autofill_web_totp_bind_view`, `autofill_can_save_web_totp_bind`, `close_request_active`,
 //!   `generator_character_classes_*`, `generator_limits`, `generator_generate_{random,phrase}`,
 //!   `generator_discard`, `autofill_web_passkey_create_view`, `passkey_cancel_create`,
@@ -43,6 +44,7 @@ pub(crate) mod session_conversions;
 pub mod session_views;
 pub mod totp;
 pub mod ui;
+pub mod update;
 pub mod vault;
 mod vault_conversions;
 pub mod workspace;

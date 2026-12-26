@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use keeva_core::{CloseCoordinationKind, CloseScope, SystemEvent};
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Platform,
-    PlatformFailure, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
+    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -75,6 +76,8 @@ pub struct KeevaPlatformVTable {
 
     pub open_url: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
     pub open_web_auth: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
+    pub install_package:
+        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
 
     pub release_reference: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
     pub discard_handle: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
@@ -217,6 +220,20 @@ impl CPlatformAdapter {
             OP_ERR_CANCELLED => WebAuthError::Cancelled,
             OP_ERR_UNSUPPORTED => WebAuthError::Unsupported,
             _ => WebAuthError::Failed,
+        };
+        PlatformFailure::with_system_error(error, sys)
+    }
+
+    fn map_install_package_err(
+        status: u32,
+        sys: Option<SystemErrorDetail>,
+    ) -> PlatformFailure<InstallPackageError> {
+        let error = match status {
+            OP_ERR_NOT_FOUND => InstallPackageError::NotFound,
+            OP_ERR_PERMISSION_DENIED => InstallPackageError::PermissionDenied,
+            OP_ERR_INVALID_REFERENCE => InstallPackageError::VerificationFailed,
+            OP_ERR_UNSUPPORTED => InstallPackageError::Unsupported,
+            _ => InstallPackageError::Failed,
         };
         PlatformFailure::with_system_error(error, sys)
     }
@@ -825,6 +842,31 @@ impl Platform for CPlatformAdapter {
         Ok(Zeroizing::new(text))
     }
 
+    fn install_package(
+        &self,
+        package_path: &str,
+        kind: PackageKind,
+    ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
+        let Some(f) = self.vtable.install_package else {
+            return Err(PlatformFailure::new(InstallPackageError::Unsupported));
+        };
+        let (Some(path), Some(kind_c)) = (try_cstr(package_path), try_cstr(kind.wire_name()))
+        else {
+            return Err(PlatformFailure::new(InstallPackageError::Failed));
+        };
+        let (op_id, rx) = self.ops.allocate();
+        unsafe { f(self.vtable.user_data, op_id, path.as_ptr(), kind_c.as_ptr()) };
+        let comp = self.wait_op(rx);
+        if comp.status != OP_OK {
+            return Err(Self::map_install_package_err(
+                comp.status,
+                comp.system_error,
+            ));
+        }
+        crate::runtime::update::parse_install_package_outcome(&comp.payload)
+            .map_err(|err| PlatformFailure::with_system_error(err, comp.system_error))
+    }
+
     fn reveal_in_file_manager(&self, reference: &str) {
         if let (Some(f), Some(r)) = (self.vtable.reveal_in_file_manager, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
@@ -1166,6 +1208,7 @@ mod tests {
             capture_camera_image: None,
             open_url: None,
             open_web_auth: None,
+            install_package: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,
@@ -1291,6 +1334,7 @@ mod tests {
             capture_camera_image: None,
             open_url: None,
             open_web_auth: Some(mock_web_auth),
+            install_package: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,

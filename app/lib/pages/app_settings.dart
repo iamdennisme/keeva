@@ -521,6 +521,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               canLeaveRoute: routeCanPop,
               projection: snapshot.projection,
               diagnostics: snapshot.diagnostics,
+              updateState: snapshot.updateState,
               accessTarget: snapshot.access.target,
               vaultCount: snapshot.access.recent.length,
               storageCount: snapshot.connections.length,

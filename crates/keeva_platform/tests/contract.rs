@@ -12,9 +12,9 @@ mod fake;
 use fake::{FakePlatform, FileFailure, KeychainFailure};
 use keeva_platform::{
     BANNED_WORDS, ClipboardClearResult, CloseScope, Effect, EffectClass, FileError, FileRead,
-    ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Outcome, Platform,
-    PlatformFailure, SystemErrorDetail, SystemErrorDomain, WebAuthError, drive_effects,
-    execute_effect,
+    ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
+    KeychainPromptKind, Outcome, PackageKind, Platform, PlatformFailure, SystemErrorDetail,
+    SystemErrorDomain, WebAuthError, drive_effects, execute_effect,
 };
 use std::collections::BTreeSet;
 use zeroize::Zeroizing;
@@ -91,6 +91,81 @@ fn web_auth_preserves_each_failure_kind_token_and_whitelisted_detail() {
     let platform = FakePlatform::default();
     let result = platform.open_web_auth("https://synthetic.invalid/auth", "keeva-test");
     assert_eq!(result, Err(PlatformFailure::new(WebAuthError::Unsupported)));
+}
+
+#[test]
+fn install_package_forwards_parameters_and_preserves_outcomes_and_errors() {
+    assert!(CAPABILITIES.contains(&"installPackage"));
+    for outcome in [
+        InstallPackageOutcome::Launched {
+            needs_termination: true,
+        },
+        InstallPackageOutcome::Launched {
+            needs_termination: false,
+        },
+        InstallPackageOutcome::FallbackOpened {
+            hint: Some("sudo apt install ./Keeva.deb".into()),
+        },
+        InstallPackageOutcome::PermissionRequired,
+    ] {
+        let platform = FakePlatform::default();
+        platform.set_next_install_package(Ok(outcome.clone()));
+        let effect = Effect::InstallPackage {
+            token: 77,
+            package_path: "/tmp/Keeva-1.2.0.dmg".into(),
+            kind: PackageKind::MacosDmg,
+        };
+        assert_eq!(effect.capability_name(), Some("installPackage"));
+        assert_eq!(effect.execution_class(), EffectClass::InteractiveUi);
+        let (receipt, wake) = execute_effect(&platform, effect);
+        assert_eq!(wake, None);
+        assert_eq!(
+            receipt,
+            Some(Outcome::PackageInstalled {
+                token: 77,
+                result: Ok(outcome),
+            })
+        );
+        assert_eq!(
+            platform.install_package_requests(),
+            vec![("/tmp/Keeva-1.2.0.dmg".into(), PackageKind::MacosDmg)]
+        );
+    }
+
+    for err in [
+        InstallPackageError::NotFound,
+        InstallPackageError::PermissionDenied,
+        InstallPackageError::VerificationFailed,
+        InstallPackageError::Unsupported,
+        InstallPackageError::Failed,
+    ] {
+        let platform = FakePlatform::default();
+        platform.set_next_install_package(Err(err));
+        let (receipt, _) = execute_effect(
+            &platform,
+            Effect::InstallPackage {
+                token: 88,
+                package_path: "/tmp/Keeva.apk".into(),
+                kind: PackageKind::AndroidApk,
+            },
+        );
+        assert_eq!(
+            receipt,
+            Some(Outcome::PackageInstalled {
+                token: 88,
+                result: Err(err),
+            })
+        );
+    }
+    for kind in [
+        PackageKind::MacosDmg,
+        PackageKind::WindowsInstaller,
+        PackageKind::LinuxTarGz,
+        PackageKind::LinuxDeb,
+        PackageKind::AndroidApk,
+    ] {
+        assert_eq!(PackageKind::from_wire_name(kind.wire_name()), Some(kind));
+    }
 }
 
 #[test]
@@ -254,6 +329,11 @@ fn capability_inventory_matches_effects() {
             token,
             auth_url: Zeroizing::default(),
             callback_scheme: String::new(),
+        },
+        InstallPackage {
+            token,
+            package_path: String::new(),
+            kind: PackageKind::MacosDmg,
         },
         RevealInFileManager { reference },
         SetStatusItem { item: None },

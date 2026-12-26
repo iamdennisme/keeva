@@ -8,6 +8,7 @@ export 'src/k_confirmation.dart';
 export 'src/k_empty_state.dart';
 export 'src/k_modal_route.dart';
 export 'src/k_notice.dart';
+export 'src/k_progress_bar.dart';
 export 'src/k_remote_browser.dart';
 export 'src/k_field.dart';
 export 'src/k_tooltip.dart';

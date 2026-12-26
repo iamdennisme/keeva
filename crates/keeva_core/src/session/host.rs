@@ -273,9 +273,18 @@ impl Core {
         request_id: &str,
         approved: bool,
     ) -> close::CloseCoordinationStep {
+        self.advance_close_coordination_with_status(request_id, approved)
+            .0
+    }
+
+    pub fn advance_close_coordination_with_status(
+        &self,
+        request_id: &str,
+        approved: bool,
+    ) -> (close::CloseCoordinationStep, bool) {
         self.with(|state| {
             if state.access.stopped {
-                return close::CloseCoordinationStep::NoOp;
+                return (close::CloseCoordinationStep::NoOp, false);
             }
             let now_ms = self.clock.monotonic_ms();
             let (step, aborted) = state
@@ -286,14 +295,21 @@ impl Core {
             if aborted {
                 close::cancel_pending_close_for_request(self, state, request_id);
             }
-            step
+            (step, aborted)
         })
     }
 
     pub fn timeout_close_coordination(&self, request_id: &str) -> close::CloseCoordinationStep {
+        self.timeout_close_coordination_with_status(request_id).0
+    }
+
+    pub fn timeout_close_coordination_with_status(
+        &self,
+        request_id: &str,
+    ) -> (close::CloseCoordinationStep, bool) {
         self.with(|state| {
             if state.access.stopped {
-                return close::CloseCoordinationStep::NoOp;
+                return (close::CloseCoordinationStep::NoOp, false);
             }
             let now_ms = self.clock.monotonic_ms();
             let (step, revoked) = state
@@ -303,7 +319,7 @@ impl Core {
             if revoked {
                 close::cancel_pending_close_for_request(self, state, request_id);
             }
-            step
+            (step, revoked)
         })
     }
 

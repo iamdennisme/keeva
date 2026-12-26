@@ -36,6 +36,7 @@ pub struct DomainRevisionsView {
     pub settings: u64,
     pub autofill: u64,
     pub diagnostics: u64,
+    pub update: u64,
 }
 
 impl From<DomainRevisions> for DomainRevisionsView {
@@ -46,6 +47,7 @@ impl From<DomainRevisions> for DomainRevisionsView {
             settings: value.settings,
             autofill: value.autofill,
             diagnostics: value.diagnostics,
+            update: value.update,
         }
     }
 }

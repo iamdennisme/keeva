@@ -289,6 +289,7 @@ impl From<SettingsProjection> for SettingsProjectionView {
             lock_on_screen_sleep: projection.lock_on_screen_sleep,
             clipboard_timeout: projection.clipboard_timeout.into(),
             diagnostic_logging_enabled: projection.diagnostic_logging_enabled,
+            auto_check_updates: projection.auto_check_updates,
             dropbox_enabled: projection.dropbox_enabled,
             has_builtin_dropbox_app_key: projection.has_builtin_dropbox_app_key,
             custom_dropbox_app_key: projection.custom_dropbox_app_key,

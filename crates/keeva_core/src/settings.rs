@@ -136,6 +136,17 @@ pub struct SettingsSnapshot {
     pub clipboard_timeout: ClipboardTimeout,
     #[serde(default)]
     pub diagnostic_logging_enabled: bool,
+    #[serde(
+        default = "default_true",
+        deserialize_with = "deserialize_bool_default_true"
+    )]
+    pub auto_check_updates: bool,
+    #[serde(default)]
+    pub skipped_update_version: Option<String>,
+    #[serde(default)]
+    pub last_update_check_ms: Option<u64>,
+    #[serde(default)]
+    pub remind_update_after_ms: Option<u64>,
     #[serde(default)]
     pub dropbox_app_key: Option<String>,
     #[serde(default)]
@@ -170,6 +181,10 @@ impl std::fmt::Debug for SettingsSnapshot {
                 "last_local_vault_dir_present",
                 &self.last_local_vault_dir.is_some(),
             )
+            .field("auto_check_updates", &self.auto_check_updates)
+            .field("skipped_update_version", &self.skipped_update_version)
+            .field("last_update_check_ms", &self.last_update_check_ms)
+            .field("remind_update_after_ms", &self.remind_update_after_ms)
             .finish()
     }
 }
@@ -266,6 +281,18 @@ where
     Ok(T::deserialize(value).unwrap_or_default())
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn deserialize_bool_default_true<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_bool().unwrap_or(true))
+}
+
 impl Default for SettingsSnapshot {
     fn default() -> Self {
         Self {
@@ -279,6 +306,10 @@ impl Default for SettingsSnapshot {
             lock_on_screen_sleep: true,
             clipboard_timeout: ClipboardTimeout::default(),
             diagnostic_logging_enabled: false,
+            auto_check_updates: true,
+            skipped_update_version: None,
+            last_update_check_ms: None,
+            remind_update_after_ms: None,
             dropbox_app_key: None,
             provider_client_ids: BTreeMap::new(),
             last_local_vault_dir: None,

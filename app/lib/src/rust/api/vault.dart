@@ -12,7 +12,7 @@ import 'ui.dart';
 part 'vault.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `dir_is_writable_probe`, `read_source_bytes_for_relocate`, `sync_appearance_side_effects`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 评估新主密码强度（新建库强度条）。不保存密码。
 StrengthView passwordStrength({required String password}) =>
@@ -287,6 +287,7 @@ class SettingsProjectionView {
   final bool lockOnScreenSleep;
   final ClipboardTimeoutView clipboardTimeout;
   final bool diagnosticLoggingEnabled;
+  final bool autoCheckUpdates;
   final bool dropboxEnabled;
   final bool hasBuiltinDropboxAppKey;
   final String? customDropboxAppKey;
@@ -306,6 +307,7 @@ class SettingsProjectionView {
     required this.lockOnScreenSleep,
     required this.clipboardTimeout,
     required this.diagnosticLoggingEnabled,
+    required this.autoCheckUpdates,
     required this.dropboxEnabled,
     required this.hasBuiltinDropboxAppKey,
     this.customDropboxAppKey,
@@ -327,6 +329,7 @@ class SettingsProjectionView {
       lockOnScreenSleep.hashCode ^
       clipboardTimeout.hashCode ^
       diagnosticLoggingEnabled.hashCode ^
+      autoCheckUpdates.hashCode ^
       dropboxEnabled.hashCode ^
       hasBuiltinDropboxAppKey.hashCode ^
       customDropboxAppKey.hashCode ^
@@ -350,6 +353,7 @@ class SettingsProjectionView {
           lockOnScreenSleep == other.lockOnScreenSleep &&
           clipboardTimeout == other.clipboardTimeout &&
           diagnosticLoggingEnabled == other.diagnosticLoggingEnabled &&
+          autoCheckUpdates == other.autoCheckUpdates &&
           dropboxEnabled == other.dropboxEnabled &&
           hasBuiltinDropboxAppKey == other.hasBuiltinDropboxAppKey &&
           customDropboxAppKey == other.customDropboxAppKey &&

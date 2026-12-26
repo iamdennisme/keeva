@@ -51,6 +51,7 @@ impl Core {
                 lock_on_screen_sleep: snapshot.lock_on_screen_sleep,
                 clipboard_timeout: snapshot.clipboard_timeout,
                 diagnostic_logging_enabled: snapshot.diagnostic_logging_enabled,
+                auto_check_updates: snapshot.auto_check_updates,
                 dropbox_enabled,
                 has_builtin_dropbox_app_key,
                 custom_dropbox_app_key,
@@ -274,6 +275,24 @@ impl Core {
             |s| s.clipboard_timeout = timeout,
             || self.with(|state| state.change_clipboard_timeout(timeout)),
         )
+    }
+
+    pub fn set_auto_check_updates(&self, enabled: bool) -> bool {
+        self.update_settings_logged(DiagnosticReason::SettingAutoCheckUpdates, |s| {
+            s.auto_check_updates = enabled
+        })
+    }
+
+    pub fn set_last_update_check_ms(&self, checked_at_ms: Option<u64>) -> bool {
+        self.update_settings_then(|s| s.last_update_check_ms = checked_at_ms, || {})
+    }
+
+    pub fn set_skipped_update_version(&self, version: Option<String>) -> bool {
+        self.update_settings_then(|s| s.skipped_update_version = version, || {})
+    }
+
+    pub fn set_remind_update_after_ms(&self, remind_after_ms: Option<u64>) -> bool {
+        self.update_settings_then(|s| s.remind_update_after_ms = remind_after_ms, || {})
     }
 
     fn update_settings_logged(

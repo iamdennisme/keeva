@@ -28,6 +28,11 @@ pub(crate) struct CloseRuntimeDriver {
     active_timeout: Mutex<Option<PendingTimeout>>,
 }
 
+pub(crate) struct CloseStepHooks<C, A> {
+    pub(crate) on_commit: C,
+    pub(crate) on_abort: A,
+}
+
 impl CloseRuntimeDriver {
     pub(crate) fn new() -> Self {
         Self {
@@ -36,40 +41,40 @@ impl CloseRuntimeDriver {
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
-    pub(crate) fn begin(
+    pub(crate) fn begin<C: FnOnce() -> bool, A: FnOnce()>(
         &self,
         core: &Core,
         callbacks: &dyn CloseHostCallbacks,
         kind: CloseCoordinationKind,
         now_ms: u64,
-        on_commit: impl FnOnce(),
+        hooks: CloseStepHooks<C, A>,
     ) -> CloseCoordinationStep {
         let step = core.begin_close_coordination(kind);
-        self.apply_step(core, callbacks, step.clone(), now_ms, on_commit);
+        self.apply_step(core, callbacks, step.clone(), false, now_ms, hooks);
         step
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
-    pub(crate) fn report_window_result(
+    pub(crate) fn report_window_result<C: FnOnce() -> bool, A: FnOnce()>(
         &self,
         core: &Core,
         callbacks: &dyn CloseHostCallbacks,
         request_id: &str,
         approved: bool,
         now_ms: u64,
-        on_commit: impl FnOnce(),
+        hooks: CloseStepHooks<C, A>,
     ) -> CloseCoordinationStep {
-        let step = core.advance_close_coordination(request_id, approved);
-        self.apply_step(core, callbacks, step.clone(), now_ms, on_commit);
+        let (step, aborted) = core.advance_close_coordination_with_status(request_id, approved);
+        self.apply_step(core, callbacks, step.clone(), aborted, now_ms, hooks);
         step
     }
 
-    pub(crate) fn check_timeout(
+    pub(crate) fn check_timeout<C: FnOnce() -> bool, A: FnOnce()>(
         &self,
         core: &Core,
         callbacks: &dyn CloseHostCallbacks,
         now_ms: u64,
-        on_commit: impl FnOnce(),
+        hooks: CloseStepHooks<C, A>,
     ) -> Option<u64> {
         let expired_id = {
             let guard = self
@@ -83,15 +88,18 @@ impl CloseRuntimeDriver {
             }
         };
         if let Some(request_id) = expired_id {
-            let step = core.timeout_close_coordination(&request_id);
+            let (step, revoked) = core.timeout_close_coordination_with_status(&request_id);
             if matches!(step, CloseCoordinationStep::NoOp) {
                 self.active_timeout
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
+                if revoked {
+                    (hooks.on_abort)();
+                }
                 return None;
             }
-            self.apply_step(core, callbacks, step, now_ms, on_commit);
+            self.apply_step(core, callbacks, step, revoked, now_ms, hooks);
         }
         self.active_timeout
             .lock()
@@ -100,13 +108,14 @@ impl CloseRuntimeDriver {
             .map(|p| p.deadline_ms)
     }
 
-    fn apply_step(
+    fn apply_step<C: FnOnce() -> bool, A: FnOnce()>(
         &self,
         core: &Core,
         callbacks: &dyn CloseHostCallbacks,
         step: CloseCoordinationStep,
+        aborted: bool,
         now_ms: u64,
-        on_commit: impl FnOnce(),
+        hooks: CloseStepHooks<C, A>,
     ) {
         match step {
             CloseCoordinationStep::PromptWindow {
@@ -129,14 +138,16 @@ impl CloseRuntimeDriver {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
-                on_commit();
-                callbacks.complete_termination();
+                if (hooks.on_commit)() {
+                    callbacks.complete_termination();
+                }
             }
             CloseCoordinationStep::AbortTerminate => {
                 self.active_timeout
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
+                (hooks.on_abort)();
             }
             CloseCoordinationStep::StartQueuedTermination => {
                 self.active_timeout
@@ -144,9 +155,17 @@ impl CloseRuntimeDriver {
                     .unwrap_or_else(|e| e.into_inner())
                     .take();
                 let next = core.begin_close_coordination(CloseCoordinationKind::Termination);
-                self.apply_step(core, callbacks, next, now_ms, on_commit);
+                self.apply_step(core, callbacks, next, false, now_ms, hooks);
             }
-            CloseCoordinationStep::NoOp => {}
+            CloseCoordinationStep::NoOp => {
+                if aborted {
+                    self.active_timeout
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take();
+                    (hooks.on_abort)();
+                }
+            }
         }
     }
 }

@@ -45,6 +45,7 @@ class AndroidPlatformHost internal constructor(
     private val eventReporter: (eventCode: Int) -> Unit,
     private val wakeReporter: () -> Unit,
     private val onClose: () -> Unit = {},
+    private val packageInstaller: PackageInstallerHelper? = null,
 ) {
     private val closed = AtomicBoolean(false)
 
@@ -271,6 +272,7 @@ class AndroidPlatformHost internal constructor(
                 "captureCameraImage" -> dispatchImageRead(argJson, method, ::complete)
                 "openURL" -> dispatchOpenUrl(argJson, ::complete)
                 "openWebAuth" -> dispatchOpenWebAuth(argJson, ::complete)
+                "installPackage" -> dispatchInstallPackage(argJson, ::complete)
                 else -> {
                     bytes?.fill(0)
                     complete(OP_ERR_UNSUPPORTED)
@@ -670,6 +672,21 @@ class AndroidPlatformHost internal constructor(
         })
     }
 
+    private fun dispatchInstallPackage(
+        argJson: String,
+        complete: (Int, ByteArray?, WireSystemError?, Boolean) -> Unit,
+    ) {
+        val helper = packageInstaller ?: run {
+            complete(OP_ERR_UNSUPPORTED, null, null, false)
+            return
+        }
+        val obj = parseJson(argJson)
+        val path = obj?.stringOrNull("path") ?: ""
+        val kind = obj?.stringOrNull("kind") ?: ""
+        val result = helper.installPackage(path, kind)
+        complete(result.status, result.payload, null, false)
+    }
+
     private fun completeFileError(
         error: Throwable,
         complete: (Int, ByteArray?, WireSystemError?, Boolean) -> Unit,
@@ -1049,6 +1066,7 @@ class AndroidPlatformHost internal constructor(
                         safExecutor.shutdown()
                         imageExecutor.shutdown()
                     },
+                    packageInstaller = PackageInstallerHelper(AndroidPackageInstallEnv(appContext)),
                 )
                 created.registerLifecycle(application)
                 created.systemEventMonitor = SystemEventMonitor(appContext) { eventName ->

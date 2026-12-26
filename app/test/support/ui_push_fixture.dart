@@ -18,6 +18,7 @@ class FakeUiPushHub {
   BigInt _settings = BigInt.zero;
   BigInt _autofill = BigInt.zero;
   BigInt _diagnostics = BigInt.zero;
+  BigInt _update = BigInt.zero;
 
   UiLaunchIntentView? _pendingIntent;
   final List<GlobalNoticeView> _pendingNotices = [];
@@ -33,6 +34,7 @@ class FakeUiPushHub {
     settings: _settings,
     autofill: _autofill,
     diagnostics: _diagnostics,
+    update: _update,
   );
 
   bool get isMainAttached => _sinks.containsKey(mainWindowId);
@@ -114,13 +116,22 @@ class FakeUiPushHub {
     bool settings = false,
     bool autofill = false,
     bool diagnostics = false,
+    bool update = false,
   }) {
     if (access) _access += BigInt.one;
     if (workspace) _workspace += BigInt.one;
     if (settings) _settings += BigInt.one;
     if (autofill) _autofill += BigInt.one;
     if (diagnostics) _diagnostics += BigInt.one;
-    if (!access && !workspace && !settings && !autofill && !diagnostics) return;
+    if (update) _update += BigInt.one;
+    if (!access &&
+        !workspace &&
+        !settings &&
+        !autofill &&
+        !diagnostics &&
+        !update) {
+      return;
+    }
     _broadcastDelta();
   }
 
@@ -130,6 +141,7 @@ class FakeUiPushHub {
     settings: true,
     autofill: true,
     diagnostics: true,
+    update: true,
   );
 
   void emitDelta({

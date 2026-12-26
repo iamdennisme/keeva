@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import LocalAuthentication
 
-enum KeevaHostOpStatus: UInt32, Equatable {
+enum KeevaHostOpStatus: UInt32, Error, Equatable {
   case ok = 0
   case notFound = 1
   case permissionDenied = 2

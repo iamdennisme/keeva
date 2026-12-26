@@ -1,11 +1,17 @@
 #include "rust_host.h"
 
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <glib.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -667,6 +673,7 @@ KeevaPlatformVTable RustHost::BuildVTable() {
 
   t.open_url = &RustHost::CbOpenUrl;
   t.open_web_auth = &RustHost::CbOpenWebAuth;
+  t.install_package = &RustHost::CbInstallPackage;
 
   t.release_reference = &RustHost::CbReleaseReference;
   t.discard_handle = &RustHost::CbDiscardHandle;
@@ -1368,6 +1375,176 @@ void RustHost::CbOpenWebAuth(
           }
         });
     SecureWipe(auth);
+  });
+}
+
+bool WriteAllFd(int fd, const char* data, size_t len) {
+  size_t written = 0;
+  while (written < len) {
+    const ssize_t n = ::write(fd, data + written, len - written);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return false;
+    }
+    if (n == 0) {
+      return false;
+    }
+    written += static_cast<size_t>(n);
+  }
+  return true;
+}
+
+bool SpawnDetached(const std::string& executable, const std::vector<std::string>& args) {
+  if (executable.empty() || args.empty()) {
+    return false;
+  }
+  std::vector<char*> c_argv;
+  c_argv.reserve(args.size() + 1);
+  for (const auto& arg : args) {
+    c_argv.push_back(const_cast<char*>(arg.c_str()));
+  }
+  c_argv.push_back(nullptr);
+
+  long max_fd_long = ::sysconf(_SC_OPEN_MAX);
+  if (max_fd_long < 64) {
+    max_fd_long = 1024;
+  } else if (max_fd_long > 65536) {
+    max_fd_long = 65536;
+  }
+  const int max_fd = static_cast<int>(max_fd_long);
+
+  const pid_t pid = ::fork();
+  if (pid < 0) {
+    return false;
+  }
+  if (pid == 0) {
+    (void)::setsid();
+    const pid_t grand = ::fork();
+    if (grand < 0) {
+      ::_exit(127);
+    }
+    if (grand > 0) {
+      ::_exit(0);
+    }
+    const int devnull = ::open("/dev/null", O_RDWR);
+    if (devnull >= 0) {
+      (void)::dup2(devnull, STDIN_FILENO);
+      (void)::dup2(devnull, STDOUT_FILENO);
+      (void)::dup2(devnull, STDERR_FILENO);
+      if (devnull > STDERR_FILENO) {
+        ::close(devnull);
+      }
+    }
+    for (int fd = 3; fd < max_fd; ++fd) {
+      ::close(fd);
+    }
+    ::execv(executable.c_str(), c_argv.data());
+    ::_exit(127);
+  }
+
+  int status = 0;
+  pid_t waited = -1;
+  do {
+    waited = ::waitpid(pid, &status, 0);
+  } while (waited < 0 && errno == EINTR);
+  return waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+std::string EncodeInstallLaunchedJson(bool needs_termination) {
+  std::string out = "{";
+  bool first = true;
+  AppendJsonFieldString(&out, &first, "status", "launched");
+  AppendJsonFieldBool(&out, &first, "needs_termination", needs_termination);
+  out.push_back('}');
+  return out;
+}
+
+std::string EncodeInstallFallbackJson(std::string_view hint) {
+  std::string out = "{";
+  bool first = true;
+  AppendJsonFieldString(&out, &first, "status", "fallback_opened");
+  AppendJsonFieldString(&out, &first, "hint", hint);
+  out.push_back('}');
+  return out;
+}
+
+void RustHost::CbInstallPackage(
+    void* user_data, uint64_t op_id, const char* package_path, const char* kind) {
+  auto* self = static_cast<RustHost*>(user_data);
+  if (self == nullptr) return;
+  auto path = CopyCStr(package_path);
+  auto pkg_kind = CopyCStr(kind);
+  self->RunAsync([self, op_id, path = std::move(path), pkg_kind = std::move(pkg_kind)]() {
+    const auto validation = ValidateLinuxPackagePath(path, pkg_kind);
+    if (validation == LinuxPackageValidationError::kUnsupportedKind) {
+      self->CompleteEmpty(op_id, KEEVA_OP_ERR_UNSUPPORTED);
+      return;
+    }
+    if (validation == LinuxPackageValidationError::kInvalidPath) {
+      self->CompleteEmpty(op_id, KEEVA_OP_ERR_INVALID_REFERENCE);
+      return;
+    }
+
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) != 0) {
+      const int err = errno;
+      if (err == ENOENT) {
+        self->CompleteEmpty(op_id, KEEVA_OP_ERR_NOT_FOUND, "posix", static_cast<int32_t>(err));
+      } else {
+        self->CompleteEmpty(
+            op_id, KEEVA_OP_ERR_INVALID_REFERENCE, "posix", static_cast<int32_t>(err));
+      }
+      return;
+    }
+    if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
+      self->CompleteEmpty(op_id, KEEVA_OP_ERR_INVALID_REFERENCE);
+      return;
+    }
+
+    if (pkg_kind == "linux_tar_gz") {
+      const std::string script =
+          BuildLinuxTarGzUpdaterScript(path, static_cast<uint64_t>(::getpid()));
+      const char* tmp_dir = g_get_tmp_dir();
+      std::string tmpl = std::string(tmp_dir != nullptr ? tmp_dir : "/tmp");
+      if (tmpl.empty() || tmpl.back() != '/') {
+        tmpl.push_back('/');
+      }
+      tmpl += "keeva-update-XXXXXX";
+      const int fd = ::mkstemp(tmpl.data());
+      if (fd < 0) {
+        self->CompleteEmpty(op_id, KEEVA_OP_ERR_IO, "posix", static_cast<int32_t>(errno));
+        return;
+      }
+      const bool chmod_ok = (::fchmod(fd, 0700) == 0);
+      const bool write_ok = chmod_ok && WriteAllFd(fd, script.data(), script.size());
+      const int write_err = errno;
+      const bool close_ok = (::close(fd) == 0);
+      if (!chmod_ok || !write_ok || !close_ok) {
+        const int err = !close_ok ? errno : write_err;
+        ::unlink(tmpl.c_str());
+        self->CompleteEmpty(op_id, KEEVA_OP_ERR_IO, "posix", static_cast<int32_t>(err));
+        return;
+      }
+      if (!SpawnDetached("/bin/sh", {"/bin/sh", tmpl})) {
+        ::unlink(tmpl.c_str());
+        self->CompleteEmpty(op_id, KEEVA_OP_ERR_FAILED);
+        return;
+      }
+      self->CompleteUtf8(op_id, KEEVA_OP_OK, EncodeInstallLaunchedJson(true));
+      return;
+    }
+
+    // pkg_kind == "linux_deb"
+    gchar* xdg_open = g_find_program_in_path("xdg-open");
+    if (xdg_open != nullptr) {
+      const std::string exe(xdg_open);
+      g_free(xdg_open);
+      (void)SpawnDetached(exe, {exe, path});
+    }
+    const std::string hint = BuildLinuxDebInstallHint(path);
+    self->CompleteUtf8(op_id, KEEVA_OP_OK, EncodeInstallFallbackJson(hint));
   });
 }
 

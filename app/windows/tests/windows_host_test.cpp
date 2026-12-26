@@ -15,6 +15,7 @@
 #include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
+#include "rust_host.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "single_instance.h"
@@ -1353,6 +1354,45 @@ void TestHelloForegroundAndRestorePolicies() {
   ::DestroyWindow(hidden_win);
 }
 
+void TestInstallPackageValidationAndCommandLine() {
+  using keeva::win::BuildWindowsInstallerCommandLine;
+  using keeva::win::IsValidWindowsInstallerPath;
+  using keeva::win::QuoteWindowsCommandLineArg;
+
+  CHECK(IsValidWindowsInstallerPath(R"(C:\Users\demo\AppData\Local\Temp\KeevaSetup.exe)"));
+  CHECK(IsValidWindowsInstallerPath(R"(D:/Updates/Keeva-1.1.2.EXE)"));
+  CHECK(IsValidWindowsInstallerPath(R"(c:\dir with spaces\Keeva Setup (1.1.2).ExE)"));
+
+  CHECK(!IsValidWindowsInstallerPath(""));
+  CHECK(!IsValidWindowsInstallerPath(R"(\\server\share\KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath("//server/share/KeevaSetup.exe"));
+  CHECK(!IsValidWindowsInstallerPath(R"(\\?\C:\Temp\KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(\\.\C:\Temp\KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath("KeevaSetup.exe"));
+  CHECK(!IsValidWindowsInstallerPath(R"(relative\KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(C:KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(\KeevaSetup.exe)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(C:\Temp\.exe)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(C:\Temp\KeevaSetup.msi)"));
+  CHECK(!IsValidWindowsInstallerPath(R"(C:\Temp\KeevaSetup.exe.txt)"));
+  CHECK(!IsValidWindowsInstallerPath("C:\\Temp\\KeevaSetup.exe\n"));
+  CHECK(!IsValidWindowsInstallerPath("C:\\Temp\\Keeva\tSetup.exe"));
+  std::string path_with_nul = R"(C:\Temp\Keeva)";
+  path_with_nul.push_back('\0');
+  path_with_nul.append("Setup.exe");
+  CHECK(!IsValidWindowsInstallerPath(path_with_nul));
+
+  CHECK(QuoteWindowsCommandLineArg(R"(C:\Temp\KeevaSetup.exe)") ==
+        R"("C:\Temp\KeevaSetup.exe")");
+  CHECK(QuoteWindowsCommandLineArg(R"(C:\Program Files\Keeva\)") ==
+        R"("C:\Program Files\Keeva\\")");
+  CHECK(QuoteWindowsCommandLineArg(R"(C:\dir\"quoted\path\)") ==
+        R"("C:\dir\\\"quoted\path\\")");
+
+  CHECK(BuildWindowsInstallerCommandLine(R"(C:\Temp\Keeva Setup.exe)") ==
+        R"("C:\Temp\Keeva Setup.exe" --silent --close-running --launch)");
+}
+
 }  // namespace
 
 int main() {
@@ -1387,6 +1427,7 @@ int main() {
   TestSecureStoreDekRecordsAndPolicies(dir);
   // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestWindowBoundsHooksAndWorkAreaClamping();
+  TestInstallPackageValidationAndCommandLine();
   if (g_failures > 0) {
     std::fprintf(stderr, "Total failures: %d\n", g_failures);
     return 1;

@@ -16,6 +16,7 @@ pub(crate) struct DomainRevisions {
     pub(crate) settings: u64,
     pub(crate) autofill: u64,
     pub(crate) diagnostics: u64,
+    pub(crate) update: u64,
 }
 
 impl DomainRevisions {
@@ -26,6 +27,7 @@ impl DomainRevisions {
             UiDomain::Settings => self.settings = self.settings.saturating_add(1),
             UiDomain::Autofill => self.autofill = self.autofill.saturating_add(1),
             UiDomain::Diagnostics => self.diagnostics = self.diagnostics.saturating_add(1),
+            UiDomain::Update => self.update = self.update.saturating_add(1),
         }
     }
 
@@ -52,6 +54,7 @@ pub(crate) enum UiDomain {
     Settings,
     Autofill,
     Diagnostics,
+    Update,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

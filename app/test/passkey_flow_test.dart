@@ -9,6 +9,7 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/update.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
@@ -16,6 +17,46 @@ import 'package:material_ui/material_ui.dart';
 
 class _PasskeyTestApi implements RustLibApi {
   AccessPhase phase = AccessPhase.unlocked;
+
+  final _updateState = UpdateStateView(
+    currentVersion: '1.1.1',
+    currentBuild: BigInt.from(4),
+    phase: UpdatePhaseView.idle,
+    downloadedBytes: BigInt.zero,
+    totalBytes: BigInt.zero,
+    showBanner: false,
+  );
+
+  @override
+  UpdateStateView crateApiUpdateUpdateState() => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCheck({
+    required bool manual,
+  }) async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateDownload() async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCancelDownload() async =>
+      _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateInstall() async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateRemindLater() async =>
+      _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateSkipVersion() async =>
+      _updateState;
+
+  @override
+  Future<bool> crateApiUpdateSetAutoCheckUpdates({
+    required bool enabled,
+  }) async => true;
 
   @override
   AccessView crateApiAccessAccessView() => AccessView(

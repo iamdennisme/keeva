@@ -8,6 +8,7 @@ import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
+import '../src/rust/api/update.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -17,6 +18,7 @@ class AppSettingsSnapshot {
   const AppSettingsSnapshot({
     required this.projection,
     required this.diagnostics,
+    this.updateState,
     required this.access,
     required this.connections,
     required this.session,
@@ -27,6 +29,7 @@ class AppSettingsSnapshot {
 
   final SettingsProjectionView projection;
   final DiagnosticStatusView diagnostics;
+  final UpdateStateView? updateState;
   final AccessView access;
   final List<ConnectionSummaryView> connections;
   final String? session;
@@ -48,6 +51,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
     _diagnosticsChanges = host.diagnosticsChanges.listen(
       (_) => unawaited(_refreshDiagnostics()),
     );
+    _updateChanges = host.updateChanges.listen((_) => _refreshUpdateState());
     unawaited(_refreshDiagnostics());
   }
 
@@ -59,6 +63,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
   late final StreamSubscription<void> _accessChanges;
   late final StreamSubscription<void> _workspaceChanges;
   late final StreamSubscription<void> _diagnosticsChanges;
+  late final StreamSubscription<void> _updateChanges;
   late AppSettingsSnapshot _snapshot;
   DiagnosticStatusView _diagnostics = const DiagnosticStatusView(
     enabled: false,
@@ -86,6 +91,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
       _snapshot = AppSettingsSnapshot(
         projection: _snapshot.projection,
         diagnostics: next,
+        updateState: _snapshot.updateState,
         access: _snapshot.access,
         connections: _snapshot.connections,
         session: _snapshot.session,
@@ -128,9 +134,16 @@ class AppSettingsCoordinator extends ChangeNotifier {
         session != previousSession) {
       onSessionChanged?.call();
     }
+    UpdateStateView? currentUpdate;
+    try {
+      currentUpdate = updateState();
+    } on Object {
+      // Ignore transient lookup failures during shutdown or mocked tests.
+    }
     return AppSettingsSnapshot(
       projection: projection,
       diagnostics: _diagnostics,
+      updateState: currentUpdate,
       access: access,
       connections: connections,
       session: session,
@@ -138,6 +151,28 @@ class AppSettingsCoordinator extends ChangeNotifier {
       writable: writable,
       saveBlock: saveBlock,
     );
+  }
+
+  void _refreshUpdateState() {
+    if (_disposed) return;
+    UpdateStateView? nextUpdate;
+    try {
+      nextUpdate = updateState();
+    } on Object {
+      return;
+    }
+    _snapshot = AppSettingsSnapshot(
+      projection: _snapshot.projection,
+      diagnostics: _snapshot.diagnostics,
+      updateState: nextUpdate,
+      access: _snapshot.access,
+      connections: _snapshot.connections,
+      session: _snapshot.session,
+      library: _snapshot.library,
+      writable: _snapshot.writable,
+      saveBlock: _snapshot.saveBlock,
+    );
+    notifyListeners();
   }
 
   void refresh() {
@@ -308,6 +343,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
     unawaited(_accessChanges.cancel());
     unawaited(_workspaceChanges.cancel());
     unawaited(_diagnosticsChanges.cancel());
+    unawaited(_updateChanges.cancel());
     super.dispose();
   }
 }

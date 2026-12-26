@@ -4,8 +4,9 @@ use std::sync::Mutex;
 
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Platform,
-    PlatformFailure, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
+    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use zeroize::Zeroizing;
 
@@ -96,6 +97,8 @@ struct Inner {
     opened_url: Option<String>,
     next_web_auth: Option<Result<String, WebAuthError>>,
     web_auth_requests: Vec<(String, String)>,
+    next_install_package: Option<Result<InstallPackageOutcome, InstallPackageError>>,
+    install_package_requests: Vec<(String, PackageKind)>,
     revealed: Vec<String>,
     next_file_failure: Option<FileFailure>,
     next_keychain_failure: Option<KeychainFailure>,
@@ -304,6 +307,17 @@ impl FakePlatform {
 
     pub fn web_auth_requests(&self) -> Vec<(String, String)> {
         self.lock().web_auth_requests.clone()
+    }
+
+    pub fn set_next_install_package(
+        &self,
+        result: Result<InstallPackageOutcome, InstallPackageError>,
+    ) {
+        self.lock().next_install_package = Some(result);
+    }
+
+    pub fn install_package_requests(&self) -> Vec<(String, PackageKind)> {
+        self.lock().install_package_requests.clone()
     }
 
     pub fn set_next_clipboard_image(&self, result: Result<Vec<u8>, ImageReadError>) {
@@ -823,6 +837,22 @@ impl Platform for FakePlatform {
             Ok(url) => Ok(Zeroizing::new(url)),
             Err(error) => Err(PlatformFailure::with_system_error(error, injected)),
         }
+    }
+
+    fn install_package(
+        &self,
+        package_path: &str,
+        kind: PackageKind,
+    ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
+        let mut s = self.lock();
+        s.install_package_requests
+            .push((package_path.to_owned(), kind));
+        let injected = s.next_system_error.take();
+        let result = s
+            .next_install_package
+            .take()
+            .unwrap_or(Err(InstallPackageError::Unsupported));
+        result.map_err(|error| PlatformFailure::with_system_error(error, injected))
     }
 
     fn reveal_in_file_manager(&self, reference: &str) {

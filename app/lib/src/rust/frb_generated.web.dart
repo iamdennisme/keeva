@@ -18,6 +18,7 @@ import 'api/session.dart';
 import 'api/session_views.dart';
 import 'api/totp.dart';
 import 'api/ui.dart';
+import 'api/update.dart';
 import 'api/vault.dart';
 import 'api/workspace.dart';
 import 'api/workspace_draft.dart';
@@ -312,6 +313,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnlockPresentationView dco_decode_box_autoadd_unlock_presentation_view(
     dynamic raw,
   );
+
+  @protected
+  UpdateErrorView dco_decode_box_autoadd_update_error_view(dynamic raw);
+
+  @protected
+  UpdateReleaseView dco_decode_box_autoadd_update_release_view(dynamic raw);
 
   @protected
   VaultSummary dco_decode_box_autoadd_vault_summary(dynamic raw);
@@ -870,6 +877,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UpdateErrorView? dco_decode_opt_box_autoadd_update_error_view(dynamic raw);
+
+  @protected
+  UpdateReleaseView? dco_decode_opt_box_autoadd_update_release_view(
+    dynamic raw,
+  );
+
+  @protected
   VaultSummary? dco_decode_opt_box_autoadd_vault_summary(dynamic raw);
 
   @protected
@@ -1147,6 +1162,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnlockPresentationView dco_decode_unlock_presentation_view(dynamic raw);
+
+  @protected
+  UpdateErrorView dco_decode_update_error_view(dynamic raw);
+
+  @protected
+  UpdatePhaseView dco_decode_update_phase_view(dynamic raw);
+
+  @protected
+  UpdateReleaseView dco_decode_update_release_view(dynamic raw);
+
+  @protected
+  UpdateStateView dco_decode_update_state_view(dynamic raw);
 
   @protected
   VaultExportOutcomeView dco_decode_vault_export_outcome_view(dynamic raw);
@@ -1552,6 +1579,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnlockPresentationView sse_decode_box_autoadd_unlock_presentation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateErrorView sse_decode_box_autoadd_update_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateReleaseView sse_decode_box_autoadd_update_release_view(
     SseDeserializer deserializer,
   );
 
@@ -2256,6 +2293,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UpdateErrorView? sse_decode_opt_box_autoadd_update_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateReleaseView? sse_decode_opt_box_autoadd_update_release_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   VaultSummary? sse_decode_opt_box_autoadd_vault_summary(
     SseDeserializer deserializer,
   );
@@ -2633,6 +2680,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnlockPresentationView sse_decode_unlock_presentation_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  UpdateErrorView sse_decode_update_error_view(SseDeserializer deserializer);
+
+  @protected
+  UpdatePhaseView sse_decode_update_phase_view(SseDeserializer deserializer);
+
+  @protected
+  UpdateReleaseView sse_decode_update_release_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateStateView sse_decode_update_state_view(SseDeserializer deserializer);
 
   @protected
   VaultExportOutcomeView sse_decode_vault_export_outcome_view(
@@ -3139,6 +3200,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_unlock_presentation_view(
     UnlockPresentationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_update_error_view(
+    UpdateErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_update_release_view(
+    UpdateReleaseView self,
     SseSerializer serializer,
   );
 
@@ -4025,6 +4098,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_update_error_view(
+    UpdateErrorView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_update_release_view(
+    UpdateReleaseView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_vault_summary(
     VaultSummary? self,
     SseSerializer serializer,
@@ -4486,6 +4571,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_unlock_presentation_view(
     UnlockPresentationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_error_view(
+    UpdateErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_phase_view(
+    UpdatePhaseView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_release_view(
+    UpdateReleaseView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_state_view(
+    UpdateStateView self,
     SseSerializer serializer,
   );
 

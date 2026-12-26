@@ -287,6 +287,7 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         capture_camera_image: None,
         open_url: None,
         open_web_auth: None,
+        install_package: None,
         release_reference: Some(cb_release_reference),
         discard_handle: None,
         discard_save_grant: None,

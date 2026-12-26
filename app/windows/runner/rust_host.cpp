@@ -1384,6 +1384,7 @@ KeevaPlatformVTable AppHost::BuildVTable() {
 
   vt.open_url = &AppHost::CbOpenUrl;
   vt.open_web_auth = &AppHost::CbOpenWebAuth;
+  vt.install_package = &AppHost::CbInstallPackage;
 
   vt.release_reference = &AppHost::CbReleaseReference;
   vt.discard_handle = &AppHost::CbDiscardHandle;
@@ -1751,6 +1752,85 @@ void AppHost::CbOpenWebAuth(void* user_data, uint64_t op_id, const char* auth_ur
     });
     SecureWipe(url_copy);
   });
+}
+
+void AppHost::CbInstallPackage(void* user_data, uint64_t op_id, const char* package_path,
+                               const char* kind) {
+  auto* self = static_cast<AppHost*>(user_data);
+  if (kind == nullptr || std::string_view(kind) != "windows_installer") {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_UNSUPPORTED, nullptr, 0, nullptr, 0);
+    return;
+  }
+  if (package_path == nullptr) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_INVALID_REFERENCE, nullptr, 0, nullptr, 0);
+    return;
+  }
+  const std::string_view path_sv(package_path);
+  if (!IsValidWindowsInstallerPath(path_sv)) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_INVALID_REFERENCE, nullptr, 0, nullptr, 0);
+    return;
+  }
+#ifdef _WIN32
+  auto wide_path = Utf16FromUtf8(path_sv);
+  if (!wide_path.has_value()) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_INVALID_REFERENCE, nullptr, 0, nullptr, 0);
+    return;
+  }
+  const DWORD attrs = ::GetFileAttributesW(wide_path->c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES) {
+    const DWORD err = ::GetLastError();
+    const uint32_t status =
+        (err == ERROR_ACCESS_DENIED) ? KEEVA_OP_ERR_PERMISSION_DENIED : KEEVA_OP_ERR_NOT_FOUND;
+    self->rust_.CompleteOp(op_id, status, nullptr, 0, "win32", static_cast<int32_t>(err));
+    return;
+  }
+  if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
+      (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_INVALID_REFERENCE, nullptr, 0, nullptr, 0);
+    return;
+  }
+  const std::string cmd_utf8 = BuildWindowsInstallerCommandLine(path_sv);
+  auto cmd_wide = Utf16FromUtf8(cmd_utf8);
+  if (!cmd_wide.has_value()) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_INVALID_REFERENCE, nullptr, 0, nullptr, 0);
+    return;
+  }
+  std::vector<wchar_t> cmd_buf(cmd_wide->begin(), cmd_wide->end());
+  cmd_buf.push_back(L'\0');
+
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  const BOOL created = ::CreateProcessW(
+      wide_path->c_str(),
+      cmd_buf.data(),
+      nullptr,
+      nullptr,
+      FALSE,
+      DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+      nullptr,
+      nullptr,
+      &si,
+      &pi);
+  if (!created) {
+    const DWORD err = ::GetLastError();
+    const uint32_t status =
+        (err == ERROR_ACCESS_DENIED)
+            ? KEEVA_OP_ERR_PERMISSION_DENIED
+            : ((err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND)
+                   ? KEEVA_OP_ERR_NOT_FOUND
+                   : KEEVA_OP_ERR_FAILED);
+    self->rust_.CompleteOp(op_id, status, nullptr, 0, "win32", static_cast<int32_t>(err));
+    return;
+  }
+  ::CloseHandle(pi.hThread);
+  ::CloseHandle(pi.hProcess);
+  constexpr std::string_view kLaunchedJson =
+      R"({"status":"launched","needs_termination":true})";
+  self->CompleteOpOkString(op_id, kLaunchedJson);
+#else
+  self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_UNSUPPORTED, nullptr, 0, nullptr, 0);
+#endif
 }
 
 void AppHost::CbReleaseReference(void* user_data, const char* reference) {}

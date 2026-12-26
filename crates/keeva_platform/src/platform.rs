@@ -1,7 +1,8 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, Effect, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Outcome,
-    PlatformFailure, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
+    KeychainPolicy, KeychainPromptKind, Outcome, PackageKind, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use std::collections::VecDeque;
 use zeroize::Zeroizing;
@@ -87,6 +88,13 @@ pub trait Platform: Send + Sync {
         auth_url: &str,
         callback_scheme: &str,
     ) -> PlatformResult<Zeroizing<String>, WebAuthError>;
+    fn install_package(
+        &self,
+        _package_path: &str,
+        _kind: PackageKind,
+    ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
+        Err(PlatformFailure::new(InstallPackageError::Unsupported))
+    }
     fn reveal_in_file_manager(&self, reference: &str);
 }
 
@@ -305,6 +313,13 @@ fn execute_external_and_window_effect(platform: &dyn Platform, effect: Effect) -
             platform.open_web_auth(&auth_url, &callback_scheme),
             |result| Outcome::WebAuthOpened { token, result },
         ),
+        Effect::InstallPackage {
+            token,
+            package_path,
+            kind,
+        } => result_dispatch(platform.install_package(&package_path, kind), |result| {
+            Outcome::PackageInstalled { token, result }
+        }),
         Effect::RevealInFileManager { reference } => {
             platform.reveal_in_file_manager(&reference);
             DispatchResult::Immediate(None)
@@ -360,6 +375,7 @@ pub fn execute_effect(platform: &dyn Platform, effect: Effect) -> (Option<Outcom
         | Effect::CaptureCameraImage { .. } => execute_clipboard_and_image_effect(platform, effect),
         Effect::OpenUrl { .. }
         | Effect::OpenWebAuth { .. }
+        | Effect::InstallPackage { .. }
         | Effect::RevealInFileManager { .. }
         | Effect::SetStatusItem { .. }
         | Effect::ActivateWindow

@@ -1585,5 +1585,27 @@ class LinuxArchRulesTest(unittest.TestCase):
         self.assertIn('GTEST_SKIP', problems[0])
 
 
+class VersionParityGateTest(unittest.TestCase):
+    def test_version_parity_passes_when_synced_and_rejects_mismatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            _write(tmp, 'app/pubspec.yaml', 'name: keeva\nversion: 1.1.1+4\n')
+            _write(tmp, 'Cargo.toml', '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "1.1.1"\n')
+            _write(tmp, 'tests/interop/Cargo.toml', '[package]\nname = "a"\nversion = "1.1.1"\n')
+            _write(tmp, 'extensions/chrome/crypto/wasm/Cargo.toml', '[package]\nname = "b"\nversion = "1.1.1"\n')
+            _write(tmp, 'extensions/chrome/test/interop/Cargo.toml', '[package]\nname = "c"\nversion = "1.1.1"\n')
+            _write(tmp, 'extensions/chrome/manifest.json', json.dumps({'version': '1.1.1'}))
+            self.assertEqual(check_arch.check_version_parity(tmp), [])
+
+            _write(tmp, 'Cargo.toml', '[workspace.package]\nversion = "0.1.0"\n')
+            _write(tmp, 'extensions/chrome/manifest.json', json.dumps({'version': '1.1.2'}))
+            probs = check_arch.check_version_parity(tmp)
+            self.assertEqual(len(probs), 2, probs)
+            self.assertTrue(any('Cargo.toml' in p and '0.1.0' in p for p in probs))
+            self.assertTrue(any('extensions/chrome/manifest.json' in p and '1.1.2' in p for p in probs))
+
+        self.assertEqual(check_arch.check_version_parity(ROOT), [])
+
+
 if __name__ == '__main__':
     unittest.main()

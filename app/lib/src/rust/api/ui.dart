@@ -13,7 +13,7 @@ import 'session_views.dart';
 part 'ui.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `clipboard_copy_outcome_from_events`, `dispatch_reply_events`, `dispatch_reply_wait_events`, `publish_domain`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Attaches a Flutter engine UI sink to the persistent in-process `HostRuntime`.
 /// Atomically emits `UiPushFrameView::Bootstrap` as frame #0.
@@ -42,6 +42,7 @@ class DomainRevisionsView {
   final BigInt settings;
   final BigInt autofill;
   final BigInt diagnostics;
+  final BigInt update;
 
   const DomainRevisionsView({
     required this.access,
@@ -49,6 +50,7 @@ class DomainRevisionsView {
     required this.settings,
     required this.autofill,
     required this.diagnostics,
+    required this.update,
   });
 
   static Future<DomainRevisionsView> default_() =>
@@ -60,7 +62,8 @@ class DomainRevisionsView {
       workspace.hashCode ^
       settings.hashCode ^
       autofill.hashCode ^
-      diagnostics.hashCode;
+      diagnostics.hashCode ^
+      update.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -71,7 +74,8 @@ class DomainRevisionsView {
           workspace == other.workspace &&
           settings == other.settings &&
           autofill == other.autofill &&
-          diagnostics == other.diagnostics;
+          diagnostics == other.diagnostics &&
+          update == other.update;
 }
 
 @freezed

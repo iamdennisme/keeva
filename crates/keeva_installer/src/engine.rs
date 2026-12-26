@@ -249,6 +249,9 @@ impl<S: SystemOps> InstallerEngine<S> {
     pub fn run_silent(&mut self) -> Result<(), SystemError> {
         let mut noop = |_: &UiState| {};
         if self.args.uninstall {
+            if let Some(res) = self.maybe_relaunch_silent_elevated(true) {
+                return res;
+            }
             self.execute_uninstall_with_progress(true, &mut noop)?;
         } else {
             if self
@@ -259,12 +262,32 @@ impl<S: SystemOps> InstallerEngine<S> {
             {
                 return Err(SystemError::Message(CROSS_SCOPE_ERROR.to_owned()));
             }
+            if let Some(res) = self.maybe_relaunch_silent_elevated(false) {
+                return res;
+            }
             self.execute_install_with_progress(true, &mut noop)?;
             if self.args.launch_after_install {
                 let _ = self.ops.launch_app(&self.state.install_dir);
             }
         }
         Ok(())
+    }
+
+    fn maybe_relaunch_silent_elevated(&self, uninstall: bool) -> Option<Result<(), SystemError>> {
+        if self.state.scope != InstallScope::AllUsers || self.ops.is_elevated() {
+            return None;
+        }
+        if self.args.elevated_relaunch {
+            return Some(Err(SystemError::PermissionDenied));
+        }
+        let mut relaunch_args = self.args.clone();
+        relaunch_args.all_users = true;
+        relaunch_args.silent = true;
+        relaunch_args.close_running = true;
+        relaunch_args.desktop_shortcut = self.state.desktop_shortcut;
+        relaunch_args.uninstall = uninstall;
+        let elevated = relaunch_args.to_elevated_args(&self.state.install_dir);
+        Some(self.ops.relaunch_elevated(&elevated))
     }
 
     fn begin_install_with_progress(
@@ -1001,17 +1024,7 @@ pub mod win32 {
         fn relaunch_elevated(&self, args: &[String]) -> Result<(), SystemError> {
             let op = wide_null("runas");
             let file = wide_null(&self.self_exe.to_string_lossy());
-            let joined = args
-                .iter()
-                .map(|a| {
-                    if a.contains(' ') {
-                        format!("\"{a}\"")
-                    } else {
-                        a.clone()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
+            let joined = build_windows_command_line_args(args);
             let params = wide_null(&joined);
             let result = unsafe {
                 ShellExecuteW(
@@ -1174,6 +1187,38 @@ pub mod win32 {
     }
 }
 
+pub fn quote_windows_command_line_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.bytes().any(|b| matches!(b, b' ' | b'\t' | b'"')) {
+        return arg.to_owned();
+    }
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+        } else if ch == '"' {
+            out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+            out.push('"');
+            backslashes = 0;
+        } else {
+            out.extend(std::iter::repeat_n('\\', backslashes));
+            backslashes = 0;
+            out.push(ch);
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
+}
+
+pub fn build_windows_command_line_args(args: &[String]) -> String {
+    args.iter()
+        .map(|arg| quote_windows_command_line_arg(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1186,6 +1231,8 @@ mod tests {
         running: bool,
         user_install: Option<InstalledRecord>,
         all_install: Option<InstalledRecord>,
+        relaunch_error: Option<SystemError>,
+        elevate_calls: Vec<Vec<String>>,
         events: Vec<String>,
     }
 
@@ -1267,10 +1314,12 @@ mod tests {
             Ok(())
         }
         fn relaunch_elevated(&self, args: &[String]) -> Result<(), SystemError> {
-            self.0
-                .borrow_mut()
-                .events
-                .push(format!("elevate:{}", args.join(" ")));
+            let mut st = self.0.borrow_mut();
+            st.elevate_calls.push(args.to_vec());
+            st.events.push(format!("elevate:{}", args.join(" ")));
+            if let Some(err) = st.relaunch_error.clone() {
+                return Err(err);
+            }
             Ok(())
         }
         fn launch_app(&self, dir: &str) -> Result<(), SystemError> {
@@ -1498,5 +1547,245 @@ mod tests {
         assert!(mock.0.borrow().events.iter().any(|e| {
             e.starts_with("elevate:") && e.contains("--all-users") && e.contains("--close-running")
         }));
+    }
+
+    #[test]
+    fn silent_all_users_upgrade_relaunches_elevated_without_local_extract_or_launch() {
+        let state = MockState {
+            elevated: false,
+            running: true,
+            all_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Program Files\Keeva".to_owned(),
+                scope: InstallScope::AllUsers,
+            }),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            silent: true,
+            close_running: false,
+            launch_after_install: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Ok(()));
+        let st = mock.0.borrow();
+        assert_eq!(
+            st.elevate_calls,
+            vec![vec![
+                "--elevated-relaunch",
+                "--all-users",
+                "--dir",
+                r"C:\Program Files\Keeva",
+                "--launch",
+                "--silent",
+                "--close-running",
+            ]]
+        );
+        assert!(!st.events.iter().any(|e| e.starts_with("extract:")));
+        assert!(!st.events.iter().any(|e| e.starts_with("launch:")));
+        assert!(!st.events.contains(&"close_running".to_owned()));
+    }
+
+    #[test]
+    fn silent_all_users_upgrade_propagates_uac_cancelled() {
+        let state = MockState {
+            elevated: false,
+            all_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Program Files\Keeva".to_owned(),
+                scope: InstallScope::AllUsers,
+            }),
+            relaunch_error: Some(SystemError::PermissionDenied),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            silent: true,
+            launch_after_install: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Err(SystemError::PermissionDenied));
+        let st = mock.0.borrow();
+        assert_eq!(st.elevate_calls.len(), 1);
+        assert!(!st.events.iter().any(|e| e.starts_with("extract:")));
+        assert!(!st.events.iter().any(|e| e.starts_with("launch:")));
+    }
+
+    #[test]
+    fn silent_all_users_upgrade_with_elevated_relaunch_flag_prevents_loop() {
+        let state = MockState {
+            elevated: false,
+            all_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Program Files\Keeva".to_owned(),
+                scope: InstallScope::AllUsers,
+            }),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            all_users: true,
+            silent: true,
+            close_running: true,
+            launch_after_install: true,
+            elevated_relaunch: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Err(SystemError::PermissionDenied));
+        let st = mock.0.borrow();
+        assert!(st.elevate_calls.is_empty());
+        assert!(!st.events.iter().any(|e| e.starts_with("extract:")));
+        assert!(!st.events.iter().any(|e| e.starts_with("launch:")));
+    }
+
+    #[test]
+    fn silent_all_users_elevated_upgrade_installs_and_launches() {
+        let state = MockState {
+            elevated: true,
+            running: true,
+            all_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Program Files\Keeva".to_owned(),
+                scope: InstallScope::AllUsers,
+            }),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            all_users: true,
+            silent: true,
+            close_running: true,
+            launch_after_install: true,
+            elevated_relaunch: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Ok(()));
+        let st = mock.0.borrow();
+        assert!(st.elevate_calls.is_empty());
+        assert!(st.events.contains(&"close_running".to_owned()));
+        assert!(
+            st.events
+                .contains(&r"extract:C:\Program Files\Keeva".to_owned())
+        );
+        assert!(
+            st.events
+                .contains(&r"launch:C:\Program Files\Keeva".to_owned())
+        );
+    }
+
+    #[test]
+    fn silent_current_user_upgrade_installs_and_launches_without_elevation() {
+        let state = MockState {
+            elevated: false,
+            running: true,
+            user_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Users\demo\AppData\Local\Programs\Keeva".to_owned(),
+                scope: InstallScope::CurrentUser,
+            }),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            silent: true,
+            close_running: true,
+            launch_after_install: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Ok(()));
+        let st = mock.0.borrow();
+        assert!(st.elevate_calls.is_empty());
+        assert!(st.events.contains(&"close_running".to_owned()));
+        assert!(
+            st.events
+                .contains(&r"extract:C:\Users\demo\AppData\Local\Programs\Keeva".to_owned())
+        );
+        assert!(
+            st.events
+                .contains(&r"launch:C:\Users\demo\AppData\Local\Programs\Keeva".to_owned())
+        );
+    }
+
+    #[test]
+    fn silent_all_users_uninstall_relaunches_elevated_with_uninstall_flags() {
+        let state = MockState {
+            elevated: false,
+            running: true,
+            all_install: Some(InstalledRecord {
+                version: "1.1.1".to_owned(),
+                install_dir: r"C:\Program Files\Keeva".to_owned(),
+                scope: InstallScope::AllUsers,
+            }),
+            ..MockState::default()
+        };
+        let mock = MockOps(Rc::new(RefCell::new(state)));
+        let args = InstallerArgs {
+            uninstall: true,
+            silent: true,
+            ..InstallerArgs::default()
+        };
+        let mut engine = InstallerEngine::new(mock.clone(), args, "1.1.2".to_owned());
+
+        let res = engine.run_silent();
+        assert_eq!(res, Ok(()));
+        let st = mock.0.borrow();
+        assert_eq!(
+            st.elevate_calls,
+            vec![vec![
+                "--elevated-relaunch",
+                "--uninstall",
+                "--uninstall-dir",
+                r"C:\Program Files\Keeva",
+                "--silent",
+                "--close-running",
+            ]]
+        );
+        assert!(!st.events.contains(&"unreg_browser".to_owned()));
+        assert!(!st.events.contains(&"unreg_sys".to_owned()));
+        assert!(!st.events.iter().any(|e| e.starts_with("rmdir:")));
+    }
+
+    #[test]
+    fn quote_windows_command_line_arg_handles_backslashes_tabs_and_quotes() {
+        assert_eq!(quote_windows_command_line_arg("--silent"), "--silent");
+        assert_eq!(
+            quote_windows_command_line_arg(r"C:\Program Files\Keeva\"),
+            r#""C:\Program Files\Keeva\\""#
+        );
+        assert_eq!(
+            quote_windows_command_line_arg("C:\\Users\\demo\\Tab\tDir"),
+            "\"C:\\Users\\demo\\Tab\tDir\""
+        );
+        assert_eq!(
+            quote_windows_command_line_arg("C:\\Keeva\" --bogus"),
+            "\"C:\\Keeva\\\" --bogus\""
+        );
+        let args = vec![
+            "--elevated-relaunch".to_owned(),
+            "--all-users".to_owned(),
+            "--dir".to_owned(),
+            r"C:\Program Files\Keeva\".to_owned(),
+            "--silent".to_owned(),
+        ];
+        assert_eq!(
+            build_windows_command_line_args(&args),
+            r#"--elevated-relaunch --all-users --dir "C:\Program Files\Keeva\\" --silent"#
+        );
     }
 }

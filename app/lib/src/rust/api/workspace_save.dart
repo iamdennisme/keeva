@@ -12,7 +12,7 @@ import 'workspace.dart';
 import 'workspace_structure.dart';
 
 // These functions are ignored because they are not marked as `pub`: `credential_key_file_from_events`, `credentials_saved_from_events`, `history_deleted_from_events`, `last_save_event`, `library_settings_saved_from_events`, `save_issue_from_event`, `saved_draft_from_events`, `structure_receipt_from_events`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 该保存错误是否提供「重试保存」。判定只在 Rust，UI 不按枚举自行推断。
 bool draftSaveIssueRetryable({required DraftSaveIssueView issue}) => RustLib

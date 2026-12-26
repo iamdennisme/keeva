@@ -22,6 +22,7 @@
 #include "../../../crates/keeva_facade/include/keeva_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
+#include "rust_host.h"
 #include "screen_capture.h"
 #include "secure_store.h"
 #include "theme_policy.h"
@@ -547,6 +548,66 @@ void TestWindowBoundsAndHostAbi() {
   CHECK(small_clamped.width == 200 && small_clamped.height == 150);
 }
 
+void TestInstallPackageHelpers() {
+  // Single-quote POSIX shell escaping.
+  CHECK(ShellSingleQuote("/tmp/keeva.deb") == "'/tmp/keeva.deb'");
+  CHECK(ShellSingleQuote("/tmp/it's a test.deb") == "'/tmp/it'\\''s a test.deb'");
+  CHECK(ShellSingleQuote("/tmp/$(rm -rf /).tar.gz") == "'/tmp/$(rm -rf /).tar.gz'");
+  CHECK(ShellSingleQuote("") == "''");
+
+  // Package path validation.
+  CHECK(ValidateLinuxPackagePath("/tmp/Keeva-1.2.0.tar.gz", "linux_tar_gz") ==
+        LinuxPackageValidationError::kNone);
+  CHECK(ValidateLinuxPackagePath("/tmp/keeva_1.2.0_amd64.deb", "linux_deb") ==
+        LinuxPackageValidationError::kNone);
+  CHECK(ValidateLinuxPackagePath("/tmp/keeva.dmg", "macos_dmg") ==
+        LinuxPackageValidationError::kUnsupportedKind);
+  CHECK(ValidateLinuxPackagePath("/tmp/keeva.deb", "") ==
+        LinuxPackageValidationError::kUnsupportedKind);
+  CHECK(ValidateLinuxPackagePath("", "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("relative/keeva.tar.gz", "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("//tmp/keeva.tar.gz", "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("/tmp/../keeva.tar.gz", "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("/tmp/keeva.deb", "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("/tmp/keeva.tar.gz", "linux_deb") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("/tmp/bad\nname.deb", "linux_deb") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath(std::string_view("/tmp/bad\0.tar.gz", 16), "linux_tar_gz") ==
+        LinuxPackageValidationError::kInvalidPath);
+  CHECK(ValidateLinuxPackagePath("/tmp/del\x7f.deb", "linux_deb") ==
+        LinuxPackageValidationError::kInvalidPath);
+
+  // .deb install hint generation.
+  CHECK(BuildLinuxDebInstallHint("/tmp/keeva_1.2.0.deb") ==
+        "sudo apt install '/tmp/keeva_1.2.0.deb'");
+  CHECK(BuildLinuxDebInstallHint("/tmp/user's build.deb") ==
+        "sudo apt install '/tmp/user'\\''s build.deb'");
+
+  // .tar.gz detached updater script generation.
+  const std::string script =
+      BuildLinuxTarGzUpdaterScript("/tmp/Keeva's-1.2.0.tar.gz", 4242);
+  CHECK(script.rfind("#!/bin/sh\nset -eu\n", 0) == 0);
+  CHECK(script.find("PID=4242\n") != std::string::npos);
+  CHECK(script.find("ARCHIVE='/tmp/Keeva'\\''s-1.2.0.tar.gz'\n") != std::string::npos);
+  CHECK(script.find("kill -0 \"$PID\"") != std::string::npos);
+  CHECK(script.find("WORK=\"$(mktemp -d)\"") != std::string::npos);
+  CHECK(script.find("[ ! -f \"$ARCHIVE\" ] || [ -L \"$ARCHIVE\" ]") != std::string::npos);
+  CHECK(script.find("tar -xzf \"$ARCHIVE\" -C \"$WORK\"") != std::string::npos);
+  CHECK(script.find("\"$WORK\"/Keeva-*/install.sh") != std::string::npos);
+  CHECK(script.find("[ -f \"$candidate\" ] && [ ! -L \"$candidate\" ]") != std::string::npos);
+  CHECK(script.find("bash \"$INSTALL_SH\"") != std::string::npos);
+  CHECK(script.find("${XDG_DATA_HOME:-$HOME/.local/share}/keeva-app/keeva") != std::string::npos);
+  CHECK(script.find("nohup \"$BIN\" >/dev/null 2>&1 </dev/null &") != std::string::npos);
+  CHECK(script.find("rm -rf -- \"$WORK\"") != std::string::npos);
+  CHECK(script.find("rm -f -- \"$SELF\"") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -558,6 +619,7 @@ int main() {
   // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestChromeGeometryAndThemePolicy();
   TestWindowBoundsAndHostAbi();
+  TestInstallPackageHelpers();
   if (g_failures != 0) {
     std::fprintf(stderr, "Linux host tests failed: %d failure(s)\n", g_failures);
     return 1;

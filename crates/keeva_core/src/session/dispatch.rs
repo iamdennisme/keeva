@@ -98,7 +98,8 @@ impl Core {
             | Outcome::PhotoImagePicked { token, .. }
             | Outcome::CameraImageCaptured { token, .. }
             | Outcome::UrlOpened { token, .. }
-            | Outcome::WebAuthOpened { token, .. } => Some(*token),
+            | Outcome::WebAuthOpened { token, .. }
+            | Outcome::PackageInstalled { token, .. } => Some(*token),
             Outcome::Woke => None,
             Outcome::WithSystemError { outcome, .. } => Self::outcome_token(outcome),
         }

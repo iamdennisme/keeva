@@ -45,6 +45,120 @@ struct HostCallbackState {
   int active_workers = 0;
 };
 
+enum class LinuxPackageValidationError {
+  kNone,
+  kUnsupportedKind,
+  kInvalidPath,
+};
+
+inline bool EndsWithAscii(std::string_view text, std::string_view suffix) {
+  return text.size() >= suffix.size() &&
+         text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+inline std::string ShellSingleQuote(std::string_view value) {
+  std::string out;
+  out.reserve(value.size() + 2);
+  out.push_back('\'');
+  for (const char ch : value) {
+    if (ch == '\'') {
+      out.append("'\\''");
+    } else {
+      out.push_back(ch);
+    }
+  }
+  out.push_back('\'');
+  return out;
+}
+
+inline LinuxPackageValidationError ValidateLinuxPackagePath(
+    std::string_view path, std::string_view kind) {
+  std::string_view expected_suffix;
+  if (kind == "linux_tar_gz") {
+    expected_suffix = ".tar.gz";
+  } else if (kind == "linux_deb") {
+    expected_suffix = ".deb";
+  } else {
+    return LinuxPackageValidationError::kUnsupportedKind;
+  }
+  if (path.empty() || path.front() != '/' ||
+      (path.size() >= 2 && path[1] == '/')) {
+    return LinuxPackageValidationError::kInvalidPath;
+  }
+  size_t seg_start = 1;
+  while (seg_start <= path.size()) {
+    const size_t seg_end = path.find('/', seg_start);
+    const std::string_view segment =
+        seg_end == std::string_view::npos
+            ? path.substr(seg_start)
+            : path.substr(seg_start, seg_end - seg_start);
+    if (segment == "..") {
+      return LinuxPackageValidationError::kInvalidPath;
+    }
+    if (seg_end == std::string_view::npos) {
+      break;
+    }
+    seg_start = seg_end + 1;
+  }
+  for (const unsigned char ch : path) {
+    if (ch < 0x20 || ch == 0x7F) {
+      return LinuxPackageValidationError::kInvalidPath;
+    }
+  }
+  if (!EndsWithAscii(path, expected_suffix)) {
+    return LinuxPackageValidationError::kInvalidPath;
+  }
+  return LinuxPackageValidationError::kNone;
+}
+
+inline std::string BuildLinuxDebInstallHint(std::string_view path) {
+  return "sudo apt install " + ShellSingleQuote(path);
+}
+
+inline std::string BuildLinuxTarGzUpdaterScript(
+    std::string_view package_path, uint64_t pid) {
+  std::string script;
+  script.reserve(512 + package_path.size());
+  script += "#!/bin/sh\n";
+  script += "set -eu\n";
+  script += "PID=" + std::to_string(pid) + "\n";
+  script += "ARCHIVE=" + ShellSingleQuote(package_path) + "\n";
+  script += "SELF=\"$0\"\n";
+  script += "WORK=\"$(mktemp -d)\"\n";
+  script += "cleanup() {\n";
+  script += "  rm -rf -- \"$WORK\"\n";
+  script += "  rm -f -- \"$SELF\"\n";
+  script += "}\n";
+  script += "trap cleanup EXIT\n";
+  script += "if [ \"$PID\" -gt 0 ]; then\n";
+  script += "  i=0\n";
+  script += "  while [ \"$i\" -lt 300 ] && kill -0 \"$PID\" 2>/dev/null; do\n";
+  script += "    sleep 0.1\n";
+  script += "    i=$((i + 1))\n";
+  script += "  done\n";
+  script += "fi\n";
+  script += "if [ ! -f \"$ARCHIVE\" ] || [ -L \"$ARCHIVE\" ]; then\n";
+  script += "  exit 1\n";
+  script += "fi\n";
+  script += "tar -xzf \"$ARCHIVE\" -C \"$WORK\"\n";
+  script += "INSTALL_SH=\"\"\n";
+  script += "for candidate in \"$WORK\"/Keeva-*/install.sh; do\n";
+  script += "  if [ -f \"$candidate\" ] && [ ! -L \"$candidate\" ]; then\n";
+  script += "    INSTALL_SH=\"$candidate\"\n";
+  script += "    break\n";
+  script += "  fi\n";
+  script += "done\n";
+  script += "if [ -z \"$INSTALL_SH\" ]; then\n";
+  script += "  exit 1\n";
+  script += "fi\n";
+  script += "bash \"$INSTALL_SH\"\n";
+  script += "BIN=\"${XDG_DATA_HOME:-$HOME/.local/share}/keeva-app/keeva\"\n";
+  script += "if [ -x \"$BIN\" ]; then\n";
+  script += "  nohup \"$BIN\" >/dev/null 2>&1 </dev/null &\n";
+  script += "fi\n";
+  return script;
+}
+
 class RustHost {
  public:
   RustHost();
@@ -166,6 +280,8 @@ class RustHost {
   static void CbOpenUrl(void* user_data, uint64_t op_id, const char* url);
   static void CbOpenWebAuth(
       void* user_data, uint64_t op_id, const char* auth_url, const char* callback_scheme);
+  static void CbInstallPackage(
+      void* user_data, uint64_t op_id, const char* package_path, const char* kind);
 
   static void CbReleaseReference(void* user_data, const char* reference);
   static void CbDiscardHandle(void* user_data, const char* handle);

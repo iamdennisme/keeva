@@ -500,6 +500,7 @@ void main() {
               settings: BigInt.zero,
               autofill: BigInt.zero,
               diagnostics: BigInt.zero,
+              update: BigInt.zero,
             ),
             notices: const [
               GlobalNoticeView.locked(reason: LockReasonView.manual),

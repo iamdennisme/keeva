@@ -61,6 +61,7 @@ final class KeevaHostBridge {
   let files = ScopedFiles()
   let drops = DroppedFileHandles()
   private let pasteboard: ClipboardPasteboard = SystemClipboardPasteboard()
+  private let packageInstaller = MacosPackageInstaller()
   private let readQueue = DispatchQueue(
     label: "tech.taicheng.keeva.file-access.read",
     qos: .userInitiated,
@@ -232,6 +233,7 @@ final class KeevaHostBridge {
       capture_camera_image: keevaCaptureCameraImage,
       open_url: keevaOpenURL,
       open_web_auth: keevaOpenWebAuth,
+      install_package: keevaInstallPackage,
       release_reference: keevaReleaseReference,
       discard_handle: keevaDiscardHandle,
       discard_save_grant: keevaDiscardSaveGrant,
@@ -729,6 +731,22 @@ final class KeevaHostBridge {
     }
   }
 
+  fileprivate func handleInstallPackage(opId: UInt64, packagePath: String, kind: String) {
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      guard let self else { return }
+      switch self.packageInstaller.install(packagePath: packagePath, kind: kind) {
+      case .success(let outcome):
+        guard let payload = outcome.jsonPayload else {
+          self.completeOp(opId, status: .failed)
+          return
+        }
+        self.completeOp(opId, status: .ok, payload: payload)
+      case .failure(let status):
+        self.completeOp(opId, status: status)
+      }
+    }
+  }
+
   // MARK: - Immediate fire-and-forget operations
 
   fileprivate func handleDiscardHandle(_ handle: String) {
@@ -1052,6 +1070,20 @@ private func keevaOpenWebAuth(
     opId: opId,
     authURL: cString(authURL),
     callbackScheme: cString(callbackScheme)
+  )
+}
+
+private func keevaInstallPackage(
+  _ userData: UnsafeMutableRawPointer?,
+  _ opId: UInt64,
+  _ packagePath: UnsafePointer<CChar>?,
+  _ kind: UnsafePointer<CChar>?
+) {
+  guard let bridge = bridgeFromUserData(userData) else { return }
+  bridge.handleInstallPackage(
+    opId: opId,
+    packagePath: cString(packagePath),
+    kind: cString(kind)
   )
 }
 

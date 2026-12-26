@@ -167,6 +167,7 @@ pub struct SettingsProjectionView {
     pub lock_on_screen_sleep: bool,
     pub clipboard_timeout: ClipboardTimeoutView,
     pub diagnostic_logging_enabled: bool,
+    pub auto_check_updates: bool,
     pub dropbox_enabled: bool,
     pub has_builtin_dropbox_app_key: bool,
     pub custom_dropbox_app_key: Option<String>,
@@ -192,6 +193,7 @@ impl std::fmt::Debug for SettingsProjectionView {
                 "diagnostic_logging_enabled",
                 &self.diagnostic_logging_enabled,
             )
+            .field("auto_check_updates", &self.auto_check_updates)
             .field("dropbox_enabled", &self.dropbox_enabled)
             .field(
                 "has_builtin_dropbox_app_key",
@@ -735,6 +737,7 @@ mod remote_projection_tests {
             lock_on_screen_sleep: true,
             clipboard_timeout: ClipboardTimeout::ThirtySeconds,
             diagnostic_logging_enabled: false,
+            auto_check_updates: true,
             dropbox_enabled,
             has_builtin_dropbox_app_key,
             can_reset_dropbox_app_key: can_change_dropbox_app_key

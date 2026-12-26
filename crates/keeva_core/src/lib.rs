@@ -3,6 +3,15 @@
 
 #![forbid(unsafe_code)]
 
+pub const APP_VERSION: &str = env!("APP_VERSION");
+pub const APP_BUILD_NUMBER_STR: &str = env!("APP_BUILD_NUMBER");
+
+pub fn app_build_number() -> u64 {
+    APP_BUILD_NUMBER_STR
+        .parse::<u64>()
+        .expect("APP_BUILD_NUMBER emitted by build.rs must be a valid u64")
+}
+
 pub mod autofill;
 pub use autofill::system::{
     OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, SystemAssistNode, SystemFieldHint,
@@ -40,6 +49,7 @@ mod strength;
 mod template;
 pub mod totp;
 mod transfer;
+pub mod update;
 mod url;
 mod view;
 
@@ -55,9 +65,9 @@ pub use kdbx::{KdfKind, inspect_kdf};
 pub use kdbx::{MAX_DATABASE_BYTES, MAX_PASSWORD_BYTES, ReadError, inspect_header, read};
 pub use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, Effect, FileError,
-    FileIdentity, FileRead, FileSelection, ImageReadError, KeychainError, KeychainPolicy,
-    LocalIpcEvent, Outcome, SaveGrant, SystemErrorDetail, SystemErrorDomain, SystemEvent, Token,
-    WebAuthError,
+    FileIdentity, FileRead, FileSelection, ImageReadError, InstallPackageError,
+    InstallPackageOutcome, KeychainError, KeychainPolicy, LocalIpcEvent, Outcome, PackageKind,
+    SaveGrant, SystemErrorDetail, SystemErrorDomain, SystemEvent, Token, WebAuthError,
 };
 pub use recent::UnavailableReason;
 pub use remote::dropbox::{
@@ -112,4 +122,34 @@ pub(crate) fn write_json(
     storage
         .write_atomic(key, &data)
         .map_err(keeva_platform::AppStorageWriteError::into_io)
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn app_version_and_build_number_come_from_pubspec() {
+        let pubspec_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/pubspec.yaml");
+        let content = std::fs::read_to_string(&pubspec_path).expect("read app/pubspec.yaml");
+        let raw = content
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("version")
+                    .and_then(|rest| rest.trim_start_matches([' ', '\t']).strip_prefix(':'))
+            })
+            .expect("top-level version line in app/pubspec.yaml");
+        let value = raw.split('#').next().unwrap_or("").trim();
+        let (expected_version, expected_build_str) = value
+            .split_once('+')
+            .expect("version: X.Y.Z+B in app/pubspec.yaml");
+        let expected_build: u64 = expected_build_str
+            .trim()
+            .parse()
+            .expect("numeric build number");
+        assert_eq!(APP_VERSION, expected_version.trim());
+        assert_eq!(APP_BUILD_NUMBER_STR, expected_build_str.trim());
+        assert_eq!(app_build_number(), expected_build);
+    }
 }

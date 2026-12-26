@@ -9,6 +9,7 @@ import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
+import 'about_update_settings.dart';
 import 'app_settings_appearance.dart';
 import 'app_settings_coordinator.dart';
 import 'app_settings_detail_pane.dart';
@@ -398,6 +399,12 @@ Widget buildApplicationSettingsSection({
       coordinator.changeUnlockLanding(v, onFailure: onPreferenceFailure),
     ),
     onApplicationBusyChanged: onApplicationBusyChanged,
+  ),
+  SettingsCategory.about => AboutUpdateSettings(
+    host: host,
+    autoCheckUpdates: snapshot.projection.autoCheckUpdates,
+    initialState: snapshot.updateState,
+    onAutoCheckChanged: (_) => coordinator.refresh(),
   ),
   _ => throw StateError('Expected an application category'),
 };

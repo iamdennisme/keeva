@@ -28,6 +28,7 @@ import 'remote_sources.dart';
 import 'shared/entry_visuals.dart';
 import 'shared/workspace_menu_port.dart';
 import 'unlock_page.dart';
+import 'update_banner.dart';
 import 'web_passkey_create.dart';
 import 'web_totp_bind.dart';
 import 'workspace_view.dart';
@@ -656,6 +657,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final ui = KUi.of(context);
     final unlocked = _coordinator.isUnlocked;
     final generatorOpen = _coordinator.generatorOpen;
+    final chrome = KWindowChrome.directionalPaddingOf(context);
     final content = _buildBodyPage(ui, _coordinator.access);
     final scaffold = KWindowChrome.systemOverlay(
       brightness: Theme.of(context).brightness,
@@ -685,6 +687,29 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
               child: ExcludeSemantics(
                 excluding: generatorOpen,
                 child: scaffold,
+              ),
+            ),
+            PositionedDirectional(
+              start: KSpace.lg + chrome.start,
+              end: KSpace.lg + chrome.end,
+              bottom: KSpace.lg + chrome.bottom,
+              child: Offstage(
+                offstage: generatorOpen,
+                child: ExcludeFocus(
+                  excluding: generatorOpen,
+                  child: ExcludeSemantics(
+                    excluding: generatorOpen,
+                    child: Align(
+                      alignment: AlignmentDirectional.bottomEnd,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: KLayout.toastMax,
+                        ),
+                        child: UpdateBanner(host: widget.host),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
             if (generatorOpen)

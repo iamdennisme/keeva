@@ -1,0 +1,672 @@
+import 'package:flutter/services.dart' show EventChannel;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/pages/about_update_settings.dart';
+import 'package:keeva/pages/app_settings.dart';
+import 'package:keeva/pages/update_banner.dart';
+import 'package:keeva/platform/platform_channel.dart';
+import 'package:keeva/src/rust/api/update.dart' hide updateState;
+import 'package:keeva/src/rust/frb_generated.dart';
+import 'package:keeva/theme/theme.dart';
+import 'package:keeva/ui/ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/access_fixture.dart';
+
+class _UpdateTestApi extends AccessFixture {
+  final checkCalls = <bool>[];
+  int downloadCalls = 0;
+  int cancelCalls = 0;
+  int installCalls = 0;
+  int remindCalls = 0;
+  int skipCalls = 0;
+  final autoCheckCalls = <bool>[];
+
+  UpdateStateView? nextAfterAction;
+
+  void resetUpdateCalls() {
+    checkCalls.clear();
+    downloadCalls = 0;
+    cancelCalls = 0;
+    installCalls = 0;
+    remindCalls = 0;
+    skipCalls = 0;
+    autoCheckCalls.clear();
+    nextAfterAction = null;
+    autoCheckUpdates = true;
+    updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.idle,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+  }
+
+  UpdateStateView _advance() {
+    final next = nextAfterAction;
+    if (next != null) {
+      updateState = next;
+    }
+    uiHub.bump(update: true);
+    return updateState;
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCheck({
+    required bool manual,
+  }) async {
+    checkCalls.add(manual);
+    return _advance();
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateDownload() async {
+    downloadCalls++;
+    return _advance();
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCancelDownload() async {
+    cancelCalls++;
+    return _advance();
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateInstall() async {
+    installCalls++;
+    return _advance();
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateRemindLater() async {
+    remindCalls++;
+    updateState = UpdateStateView(
+      currentVersion: updateState.currentVersion,
+      currentBuild: updateState.currentBuild,
+      phase: updateState.phase,
+      available: updateState.available,
+      downloadedBytes: updateState.downloadedBytes,
+      totalBytes: updateState.totalBytes,
+      lastCheckedMs: updateState.lastCheckedMs,
+      fallbackHint: updateState.fallbackHint,
+      error: updateState.error,
+      showBanner: false,
+    );
+    uiHub.bump(update: true);
+    return updateState;
+  }
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateSkipVersion() async {
+    skipCalls++;
+    updateState = UpdateStateView(
+      currentVersion: updateState.currentVersion,
+      currentBuild: updateState.currentBuild,
+      phase: UpdatePhaseView.upToDate,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+    uiHub.bump(update: true);
+    return updateState;
+  }
+
+  @override
+  Future<bool> crateApiUpdateSetAutoCheckUpdates({
+    required bool enabled,
+  }) async {
+    autoCheckCalls.add(enabled);
+    autoCheckUpdates = enabled;
+    uiHub.bump(settings: true);
+    return true;
+  }
+}
+
+UpdateReleaseView _sampleRelease() => UpdateReleaseView(
+  version: '1.2.0',
+  buildNumber: BigInt.from(8),
+  publishedAt: '2026-12-25T10:00:00Z',
+  releaseUrl: 'https://github.com/taicheng/keeva/releases/tag/v1.2.0',
+  notes: '• 新增跨平台自动更新\n• 优化液态玻璃材质性能',
+  fileSize: BigInt.from(18 * 1024 * 1024),
+);
+
+void main() {
+  final api = _UpdateTestApi();
+  RustLib.initMock(api: api);
+
+  EffectHost makeHost(WidgetTester tester) {
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('keeva/ui/events'),
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    final host = EffectHost(
+      const PlatformChannel(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
+    addTearDown(host.dispose);
+    return host;
+  }
+
+  Widget wrap(
+    Widget child, {
+    TargetPlatform platform = TargetPlatform.macOS,
+    bool disableAnimations = false,
+  }) => MaterialApp(
+    theme: keevaTheme(brightness: Brightness.light)
+        .copyWith(platform: platform),
+    builder: (context, inner) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(disableAnimations: disableAnimations),
+      child: inner!,
+    ),
+    home: Scaffold(body: child),
+  );
+
+  setUp(() {
+    api.uiHub.reset();
+    api.resetUpdateCalls();
+  });
+
+  testWidgets('KProgressBar exposes determinate and indeterminate semantics', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(
+        const KProgressBar(
+          key: Key('det'),
+          value: 0.426,
+          semanticLabel: '下载进度',
+        ),
+      ),
+    );
+    final detNode = tester.getSemantics(find.byKey(const Key('det')));
+    expect(detNode.label, '下载进度');
+    expect(detNode.value, '43%');
+
+    await tester.pumpWidget(
+      wrap(
+        const KProgressBar(key: Key('indet'), semanticLabel: '正在检查更新'),
+        disableAnimations: true,
+      ),
+    );
+    await tester.pump();
+    final indetNode = tester.getSemantics(find.byKey(const Key('indet')));
+    expect(indetNode.label, '正在检查更新');
+    expect(indetNode.value, isEmpty);
+  });
+
+  testWidgets('about category displays version, build, channel and toggle', (
+    tester,
+  ) async {
+    final host = makeHost(tester);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 620);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(wrap(AppSettingsPage(host: host)));
+    await tester.pumpAndSettle();
+
+    final aboutCategory = find.byKey(const Key('settings-category-about'));
+    expect(aboutCategory, findsOneWidget);
+    await tester.ensureVisible(aboutCategory);
+    await tester.tap(aboutCategory);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-detail-about')), findsOneWidget);
+    expect(find.text('v1.1.1 (Build 4)'), findsOneWidget);
+    expect(find.byKey(const Key('update-channel-chip')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-auto-check-updates')));
+    await tester.pumpAndSettle();
+    expect(api.autoCheckCalls, [false]);
+    expect(api.autoCheckUpdates, isFalse);
+  });
+
+  testWidgets('handles all UpdatePhaseView states and invokes FRB actions', (
+    tester,
+  ) async {
+    final host = makeHost(tester);
+    final release = _sampleRelease();
+
+    // 1. idle -> check update
+    await tester.pumpWidget(
+      wrap(AboutUpdateSettings(host: host, autoCheckUpdates: true)),
+    );
+    await tester.pumpAndSettle();
+    api.nextAfterAction = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.upToDate,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+    await tester.tap(find.byKey(const Key('update-check-button')));
+    await tester.pumpAndSettle();
+    expect(api.checkCalls, [true]);
+    expect(find.text('已是最新版本'), findsOneWidget);
+
+    // 2. checking (indeterminate)
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.checking,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('正在检查更新…'), findsOneWidget);
+    expect(find.byKey(const Key('update-progress-bar')), findsOneWidget);
+
+    // 3. available -> download / remind / skip
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.available,
+      available: release,
+      downloadedBytes: BigInt.zero,
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    api.nextAfterAction = null;
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+    expect(find.text('18.0 MiB'), findsOneWidget);
+    expect(find.textContaining('新增跨平台自动更新'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('update-download-button')));
+    await tester.pumpAndSettle();
+    expect(api.downloadCalls, 1);
+
+    await tester.tap(find.byKey(const Key('update-remind-later-button')));
+    await tester.pumpAndSettle();
+    expect(api.remindCalls, 1);
+
+    await tester.tap(find.byKey(const Key('update-skip-version-button')));
+    await tester.pumpAndSettle();
+    expect(api.skipCalls, 1);
+
+    // 4. downloading -> determinate progress + cancel
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.downloading,
+      available: release,
+      downloadedBytes: BigInt.from(9 * 1024 * 1024),
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('9.0 MiB / 18.0 MiB'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-cancel-button')));
+    await tester.pumpAndSettle();
+    expect(api.cancelCalls, 1);
+
+    // 5. verifying
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.verifying,
+      available: release,
+      downloadedBytes: release.fileSize,
+      totalBytes: release.fileSize,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('正在校验安装包签名与哈希…'), findsOneWidget);
+
+    // 6. readyToInstall (macOS vs Android label)
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.readyToInstall,
+      available: release,
+      downloadedBytes: release.fileSize,
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    expect(find.text('立即安装并重启'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-install-button')));
+    await tester.pumpAndSettle();
+    expect(api.installCalls, 1);
+
+    // 7. installing
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.installing,
+      available: release,
+      downloadedBytes: release.fileSize,
+      totalBytes: release.fileSize,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('正在启动安装程序…'), findsOneWidget);
+
+    // 8. fallbackOpened
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.fallbackOpened,
+      fallbackHint: '已在浏览器打开 GitHub Releases',
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    expect(find.text('已在浏览器打开 GitHub Releases'), findsOneWidget);
+
+    // 9. permissionRequired
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.permissionRequired,
+      available: release,
+      downloadedBytes: release.fileSize,
+      totalBytes: release.fileSize,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    expect(find.text('需要安装权限'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-install-button')));
+    await tester.pumpAndSettle();
+    expect(api.installCalls, 2);
+  });
+
+  testWidgets('error phase renders localized copy for every UpdateErrorView', (
+    tester,
+  ) async {
+    final host = makeHost(tester);
+    for (final error in UpdateErrorView.values) {
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.error,
+        error: error,
+        downloadedBytes: BigInt.zero,
+        totalBytes: BigInt.zero,
+        showBanner: false,
+      );
+      await tester.pumpWidget(
+        wrap(
+          AboutUpdateSettings(
+            key: ValueKey(error),
+            host: host,
+            autoCheckUpdates: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(updateErrorText(error)), findsOneWidget);
+      if (error == UpdateErrorView.keyNotConfigured) {
+        expect(find.text('当前构建未配置生产更新签名公钥'), findsOneWidget);
+      }
+    }
+  });
+
+  testWidgets(
+    'UpdateBanner hides/shows, opens detail sheet, reminds and skips',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.available,
+        available: release,
+        downloadedBytes: BigInt.zero,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(960, 640);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        wrap(
+          Stack(
+            children: [
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: UpdateBanner(host: host),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(api.checkCalls, [false]);
+      expect(find.byKey(const Key('update-banner')), findsOneWidget);
+      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('update-banner-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-detail-sheet')), findsOneWidget);
+      expect(find.textContaining('优化液态玻璃材质性能'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('update-sheet-download')));
+      await tester.pumpAndSettle();
+      expect(api.downloadCalls, 1);
+
+      await tester.tap(find.byKey(const Key('update-sheet-remind')));
+      await tester.pumpAndSettle();
+      expect(api.remindCalls, 1);
+      expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
+      expect(find.byKey(const Key('update-banner')), findsNothing);
+
+      // Re-show and test skip from banner
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.available,
+        available: release,
+        downloadedBytes: BigInt.zero,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+      api.uiHub.bump(update: true);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-banner')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('update-banner-skip')));
+      await tester.pumpAndSettle();
+      expect(api.skipCalls, 1);
+      expect(find.byKey(const Key('update-banner')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'UpdateBanner stacks cleanly at desktop 520px and textScale 2.0',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.available,
+        available: release,
+        downloadedBytes: BigInt.zero,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomRight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: KLayout.toastMax),
+                child: UpdateBanner(host: host, autoCheckOnMount: false),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final titleSize = tester.getSize(find.text('发现新版本 v1.2.0'));
+      final bannerSize = tester.getSize(find.byKey(const Key('update-banner')));
+      expect(titleSize.width, greaterThan(150));
+      expect(bannerSize.height, lessThan(320));
+    },
+  );
+
+  testWidgets(
+    'UpdateBanner hides dismiss buttons during downloading/verifying/installing',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      for (final phase in [
+        UpdatePhaseView.downloading,
+        UpdatePhaseView.verifying,
+        UpdatePhaseView.installing,
+      ]) {
+        api.updateState = UpdateStateView(
+          currentVersion: '1.1.1',
+          currentBuild: BigInt.from(4),
+          phase: phase,
+          available: release,
+          downloadedBytes: BigInt.from(1024),
+          totalBytes: release.fileSize,
+          showBanner: true,
+        );
+        await tester.pumpWidget(
+          wrap(
+            UpdateBanner(
+              key: ValueKey(phase),
+              host: host,
+              autoCheckOnMount: false,
+            ),
+            disableAnimations: true,
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('update-banner-open')), findsOneWidget);
+        expect(find.byKey(const Key('update-banner-remind')), findsNothing);
+        expect(find.byKey(const Key('update-banner-skip')), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'UpdateDetailSheet hides dismiss buttons during downloading/verifying/installing',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      for (final phase in [
+        UpdatePhaseView.downloading,
+        UpdatePhaseView.verifying,
+        UpdatePhaseView.installing,
+      ]) {
+        api.updateState = UpdateStateView(
+          currentVersion: '1.1.1',
+          currentBuild: BigInt.from(4),
+          phase: phase,
+          available: release,
+          downloadedBytes: BigInt.from(1024),
+          totalBytes: release.fileSize,
+          showBanner: true,
+        );
+        await tester.pumpWidget(
+          wrap(
+            UpdateDetailSheet(key: ValueKey(phase), host: host, onClose: () {}),
+            disableAnimations: true,
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('update-sheet-remind')), findsNothing);
+        expect(find.byKey(const Key('update-sheet-skip')), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'AboutUpdateSettings preserves newer local state across stale parent rebuilds',
+    (tester) async {
+      final host = makeHost(tester);
+      final upToDate = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.upToDate,
+        downloadedBytes: BigInt.zero,
+        totalBytes: BigInt.zero,
+        showBanner: false,
+      );
+      final available = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.available,
+        available: _sampleRelease(),
+        downloadedBytes: BigInt.zero,
+        totalBytes: BigInt.from(18 * 1024 * 1024),
+        showBanner: true,
+      );
+      await tester.pumpWidget(
+        wrap(
+          AboutUpdateSettings(
+            host: host,
+            autoCheckUpdates: true,
+            initialState: upToDate,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      api.nextAfterAction = available;
+      await tester.tap(find.byKey(const Key('update-check-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+
+      final staleCopy = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.upToDate,
+        downloadedBytes: BigInt.zero,
+        totalBytes: BigInt.zero,
+        showBanner: false,
+      );
+      await tester.pumpWidget(
+        wrap(
+          AboutUpdateSettings(
+            host: host,
+            autoCheckUpdates: true,
+            initialState: staleCopy,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+    },
+  );
+}

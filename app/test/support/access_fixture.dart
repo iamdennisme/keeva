@@ -13,6 +13,7 @@ import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
+import 'package:keeva/src/rust/api/update.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -21,6 +22,51 @@ import 'ui_push_fixture.dart';
 import 'workspace_fixture.dart';
 
 class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
+  bool autoCheckUpdates = true;
+  UpdateStateView updateState = UpdateStateView(
+    currentVersion: '1.1.1',
+    currentBuild: BigInt.from(4),
+    phase: UpdatePhaseView.idle,
+    downloadedBytes: BigInt.zero,
+    totalBytes: BigInt.zero,
+    showBanner: false,
+  );
+
+  @override
+  UpdateStateView crateApiUpdateUpdateState() => updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCheck({
+    required bool manual,
+  }) async => updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateDownload() async => updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCancelDownload() async =>
+      updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateInstall() async => updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateRemindLater() async =>
+      updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateSkipVersion() async =>
+      updateState;
+
+  @override
+  Future<bool> crateApiUpdateSetAutoCheckUpdates({
+    required bool enabled,
+  }) async {
+    autoCheckUpdates = enabled;
+    uiHub.bump(settings: true);
+    return true;
+  }
+
   @override
   AutofillView crateApiAutofillAutofillView() => const AutofillView(
     enabled: false,
@@ -486,6 +532,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       lockOnScreenSleep: true,
       clipboardTimeout: ClipboardTimeoutView.thirtySeconds,
       diagnosticLoggingEnabled: false,
+      autoCheckUpdates: autoCheckUpdates,
       dropboxEnabled: enabled,
       hasBuiltinDropboxAppKey: hasBuiltinDropboxAppKey,
       customDropboxAppKey: custom.isEmpty ? null : custom,

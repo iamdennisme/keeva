@@ -4,8 +4,61 @@
 //! URL/header/redirect/budget/timeout/post-send-uncertainty policy and delegates
 //! single-hop network I/O to [`HttpTransport`].
 
-use std::{fmt, time::Duration};
+use std::{
+    fmt,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use zeroize::Zeroizing;
+
+pub const MAX_STREAM_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
+pub const DEFAULT_UPDATE_MAX_BYTES: u64 = 256 * 1024 * 1024;
+const STREAM_MAX_TIMEOUT_MS: u64 = 900_000;
+const STREAM_READ_CHUNK_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamError {
+    Http(HttpError),
+    Cancelled,
+    HostNotAllowed,
+    Io,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamSinkError {
+    Cancelled,
+    Io,
+}
+
+pub type StreamChunkSink<'a> = dyn FnMut(&[u8], Option<u64>) -> Result<(), StreamSinkError> + 'a;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct StreamGetRequest {
+    pub url: String,
+    pub headers: Vec<HttpHeader>,
+    pub allowed_hosts: Vec<String>,
+    pub max_response_bytes: u64,
+    pub connect_timeout_ms: u64,
+    pub total_timeout_ms: u64,
+}
+
+impl fmt::Debug for StreamGetRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StreamGetRequest")
+            .field("allowed_hosts_len", &self.allowed_hosts.len())
+            .field("max_response_bytes", &self.max_response_bytes)
+            .field("connect_timeout_ms", &self.connect_timeout_ms)
+            .field("total_timeout_ms", &self.total_timeout_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamGetOutcome {
+    pub status: u16,
+    pub content_length: Option<u64>,
+    pub bytes_written: u64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HttpMethod {
@@ -226,6 +279,188 @@ pub fn execute(
         Ok(response) => (Ok(response), None),
         Err(Failure(error, detail)) => (Err(error), detail),
     }
+}
+
+/// Executes a bounded streaming HTTPS GET with a per-hop host allowlist and cancellation flag.
+///
+/// Leaves [`execute`] untouched for small in-memory requests while supporting large
+/// installer downloads up to [`MAX_STREAM_DOWNLOAD_BYTES`].
+pub fn execute_streaming_get(
+    request: StreamGetRequest,
+    transport: &dyn HttpTransport,
+    clock: &dyn crate::Clock,
+    cancel: &AtomicBool,
+    on_chunk: &mut StreamChunkSink<'_>,
+) -> (
+    Result<StreamGetOutcome, StreamError>,
+    Option<crate::SystemErrorDetail>,
+) {
+    match perform_streaming_get(request, transport, clock, cancel, on_chunk) {
+        Ok(outcome) => (Ok(outcome), None),
+        Err((error, detail)) => (Err(error), detail),
+    }
+}
+
+fn is_host_allowed(url: &url::Url, allowed_hosts: &[String]) -> bool {
+    if allowed_hosts.is_empty() {
+        return false;
+    }
+    if url.port().is_some_and(|port| port != 443) {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    allowed_hosts
+        .iter()
+        .any(|allowed| !allowed.is_empty() && host.eq_ignore_ascii_case(allowed))
+}
+
+fn perform_streaming_get(
+    request: StreamGetRequest,
+    transport: &dyn HttpTransport,
+    clock: &dyn crate::Clock,
+    cancel: &AtomicBool,
+    on_chunk: &mut StreamChunkSink<'_>,
+) -> Result<StreamGetOutcome, (StreamError, Option<crate::SystemErrorDetail>)> {
+    if cancel.load(Ordering::Acquire) {
+        return Err((StreamError::Cancelled, None));
+    }
+    let mut url = secure_url(&request.url).map_err(|e| (StreamError::Http(e), None))?;
+    if !is_host_allowed(&url, &request.allowed_hosts) {
+        return Err((StreamError::HostNotAllowed, None));
+    }
+    let mut outbound_headers =
+        prepare_outbound_headers(&request.headers).map_err(|e| (StreamError::Http(e), None))?;
+    let total_budget_ms = request
+        .total_timeout_ms
+        .clamp(MIN_TIMEOUT_MS, STREAM_MAX_TIMEOUT_MS);
+    let connect_budget_ms = request
+        .connect_timeout_ms
+        .clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
+    let cap = request.max_response_bytes.min(MAX_STREAM_DOWNLOAD_BYTES);
+    let started_ms = clock.monotonic_ms();
+
+    for hops in 0..=MAX_REDIRECTS {
+        if cancel.load(Ordering::Acquire) {
+            return Err((StreamError::Cancelled, None));
+        }
+        let remaining_ms = if hops == 0 {
+            total_budget_ms
+        } else {
+            total_budget_ms.saturating_sub(clock.monotonic_ms().saturating_sub(started_ms))
+        };
+        if remaining_ms == 0 {
+            return Err((StreamError::Http(HttpError::Timeout), None));
+        }
+        let wire_req = HttpWireRequest {
+            method: HttpMethod::Get,
+            url: url.as_str(),
+            headers: &outbound_headers,
+            body: &[],
+            connect_timeout: Duration::from_millis(connect_budget_ms.min(remaining_ms)),
+            io_timeout: Duration::from_millis(remaining_ms),
+            max_response_bytes: cap,
+        };
+        let mut response = transport.send_once(&wire_req).map_err(|failure| {
+            let Failure(err, detail) = map_wire_failure(failure, false);
+            (StreamError::Http(err), detail)
+        })?;
+        let headers = allowed_headers(&response.headers)
+            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
+        if matches!(response.status, 301 | 302 | 303 | 307 | 308)
+            && let Some(location) = headers
+                .iter()
+                .find(|header| header.name == "location")
+                .map(|header| header.value.as_str())
+        {
+            if hops == MAX_REDIRECTS {
+                return Err((StreamError::Http(HttpError::TooManyRedirects), None));
+            }
+            if location.chars().any(char::is_control) {
+                return Err((StreamError::Http(HttpError::InvalidUrl), None));
+            }
+            let next = url
+                .join(location)
+                .map_err(|_| (StreamError::Http(HttpError::InvalidUrl), None))?;
+            let next = secure_url(next.as_str()).map_err(|e| (StreamError::Http(e), None))?;
+            if !is_host_allowed(&next, &request.allowed_hosts) {
+                return Err((StreamError::HostNotAllowed, None));
+            }
+            if next.origin() != url.origin() {
+                outbound_headers.retain(|(name, _)| {
+                    !name.eq_ignore_ascii_case("authorization")
+                        && !name.eq_ignore_ascii_case("cookie")
+                        && !name.eq_ignore_ascii_case("proxy-authorization")
+                });
+            }
+            url = next;
+            continue;
+        }
+        validate_response_encoding(&headers)
+            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
+        let declared = parse_declared_content_length(&headers, cap)
+            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
+        let body_declared = if response.status == 304 {
+            None
+        } else {
+            declared
+        };
+        if !(200..300).contains(&response.status) {
+            return Ok(StreamGetOutcome {
+                status: response.status,
+                content_length: body_declared,
+                bytes_written: 0,
+            });
+        }
+        let mut chunk = vec![0u8; STREAM_READ_CHUNK_BYTES];
+        let mut bytes_written: u64 = 0;
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Err((StreamError::Cancelled, None));
+            }
+            let count = read_next_chunk(
+                response.body.as_mut(),
+                &mut chunk,
+                started_ms,
+                total_budget_ms,
+                false,
+                clock,
+            )
+            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
+            if count == 0 {
+                break;
+            }
+            let next_total = bytes_written.saturating_add(count as u64);
+            if next_total > cap {
+                return Err((StreamError::Http(HttpError::TooLarge), None));
+            }
+            if let Some(expected) = body_declared
+                && next_total > expected
+            {
+                return Err((StreamError::Http(HttpError::Network), None));
+            }
+            on_chunk(&chunk[..count], body_declared).map_err(|sink_err| match sink_err {
+                StreamSinkError::Cancelled => (StreamError::Cancelled, None),
+                StreamSinkError::Io => (StreamError::Io, None),
+            })?;
+            bytes_written = next_total;
+        }
+        if let Some(expected) = body_declared
+            && bytes_written != expected
+        {
+            return Err((StreamError::Http(HttpError::Network), None));
+        }
+        if clock.monotonic_ms().saturating_sub(started_ms) >= total_budget_ms {
+            return Err((StreamError::Http(HttpError::Timeout), None));
+        }
+        return Ok(StreamGetOutcome {
+            status: response.status,
+            content_length: body_declared,
+            bytes_written,
+        });
+    }
+    Err((StreamError::Http(HttpError::TooManyRedirects), None))
 }
 
 fn perform_request(
@@ -1726,5 +1961,208 @@ mod tests {
             );
             assert!(t.recorded().is_empty());
         }
+    }
+
+    fn base_stream_request(url: &str, allowed_hosts: &[&str]) -> StreamGetRequest {
+        StreamGetRequest {
+            url: url.to_owned(),
+            headers: Vec::new(),
+            allowed_hosts: allowed_hosts.iter().map(|s| (*s).to_owned()).collect(),
+            max_response_bytes: DEFAULT_UPDATE_MAX_BYTES,
+            connect_timeout_ms: 1_000,
+            total_timeout_ms: 600_000,
+        }
+    }
+
+    #[test]
+    fn streaming_get_enforces_host_allowlist_on_initial_url_and_redirect_hops() {
+        let clock = FakeClock::new(0);
+        let cancel = AtomicBool::new(false);
+
+        let t = FakeTransport::new();
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://github.com/a.dmg", &[]),
+            &t,
+            &clock,
+            &cancel,
+            &mut |_, _| Ok(()),
+        );
+        assert_eq!(res, Err(StreamError::HostNotAllowed));
+        assert!(t.recorded().is_empty());
+
+        let t = FakeTransport::new();
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://evil.example/a.dmg", &["github.com"]),
+            &t,
+            &clock,
+            &cancel,
+            &mut |_, _| Ok(()),
+        );
+        assert_eq!(res, Err(StreamError::HostNotAllowed));
+        assert!(t.recorded().is_empty());
+
+        let t = FakeTransport::new();
+        t.push(Ok(wire_response(
+            302,
+            &[("Location", b"https://evil.example/payload.dmg")],
+            b"",
+        )));
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://github.com/a.dmg", &["github.com"]),
+            &t,
+            &clock,
+            &cancel,
+            &mut |_, _| Ok(()),
+        );
+        assert_eq!(res, Err(StreamError::HostNotAllowed));
+        assert_eq!(t.recorded().len(), 1);
+
+        let t = FakeTransport::new();
+        t.push(Ok(wire_response(
+            302,
+            &[("Location", b"https://objects.githubusercontent.com/file")],
+            b"",
+        )));
+        t.push(Ok(wire_response(
+            200,
+            &[("Content-Length", b"5")],
+            b"hello",
+        )));
+        let mut req = base_stream_request(
+            "https://github.com/a.dmg",
+            &["github.com", "objects.githubusercontent.com"],
+        );
+        req.headers.push(HttpHeader {
+            name: "Authorization".to_owned(),
+            value: Zeroizing::new("Bearer synthetic".to_owned()),
+        });
+        let mut out = Vec::new();
+        let (res, _) = execute_streaming_get(req, &t, &clock, &cancel, &mut |chunk, _| {
+            out.extend_from_slice(chunk);
+            Ok(())
+        });
+        assert_eq!(
+            res,
+            Ok(StreamGetOutcome {
+                status: 200,
+                content_length: Some(5),
+                bytes_written: 5,
+            })
+        );
+        assert_eq!(out, b"hello");
+        let recorded = t.recorded();
+        assert_eq!(recorded.len(), 2);
+        assert!(
+            !recorded[1]
+                .headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+        );
+    }
+
+    #[test]
+    fn streaming_get_accepts_large_cap_supports_cancellation_and_rejects_overflow() {
+        let clock = FakeClock::new(0);
+        let t = FakeTransport::new();
+        t.push_fn(|req| {
+            assert_eq!(req.max_response_bytes, DEFAULT_UPDATE_MAX_BYTES);
+            assert!(req.max_response_bytes > crate::MAX_DATABASE_BYTES as u64);
+            assert!(req.io_timeout.as_millis() as u64 > MAX_TIMEOUT_MS);
+            Ok(wire_response(200, &[("Content-Length", b"4")], b"data"))
+        });
+        let cancel = AtomicBool::new(false);
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://github.com/a.dmg", &["github.com"]),
+            &t,
+            &clock,
+            &cancel,
+            &mut |_, _| Ok(()),
+        );
+        assert!(res.is_ok());
+
+        let t = FakeTransport::new();
+        t.push(Ok(HttpWireResponse {
+            status: 200,
+            headers: vec![("Content-Length".to_owned(), Zeroizing::new(b"10".to_vec()))],
+            body: Box::new(SliceWireBody::from_slice(b"0123456789").with_max_chunk(3)),
+        }));
+        let cancel = AtomicBool::new(false);
+        let mut seen = 0usize;
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://github.com/a.dmg", &["github.com"]),
+            &t,
+            &clock,
+            &cancel,
+            &mut |chunk, _| {
+                seen += chunk.len();
+                cancel.store(true, Ordering::Release);
+                Ok(())
+            },
+        );
+        assert_eq!(res, Err(StreamError::Cancelled));
+        assert_eq!(seen, 3);
+
+        let t = FakeTransport::new();
+        t.push(Ok(wire_response(
+            200,
+            &[("Content-Length", b"100")],
+            b"abc",
+        )));
+        let mut req = base_stream_request("https://github.com/a.dmg", &["github.com"]);
+        req.max_response_bytes = 10;
+        let (res, _) =
+            execute_streaming_get(req, &t, &clock, &AtomicBool::new(false), &mut |_, _| Ok(()));
+        assert_eq!(res, Err(StreamError::Http(HttpError::TooLarge)));
+
+        let t = FakeTransport::new();
+        t.push(Ok(wire_response(200, &[], b"12345678901")));
+        let mut req = base_stream_request("https://github.com/a.dmg", &["github.com"]);
+        req.max_response_bytes = 10;
+        let (res, _) =
+            execute_streaming_get(req, &t, &clock, &AtomicBool::new(false), &mut |_, _| Ok(()));
+        assert_eq!(res, Err(StreamError::Http(HttpError::TooLarge)));
+    }
+
+    #[test]
+    fn streaming_get_rejects_non_443_port_and_strips_cookie_and_proxy_auth_on_redirect() {
+        let clock = FakeClock::new(0);
+        let t = FakeTransport::new();
+        let (res, _) = execute_streaming_get(
+            base_stream_request("https://github.com:9443/a.dmg", &["github.com"]),
+            &t,
+            &clock,
+            &AtomicBool::new(false),
+            &mut |_, _| Ok(()),
+        );
+        assert_eq!(res, Err(StreamError::HostNotAllowed));
+        assert!(t.recorded().is_empty());
+
+        let t = FakeTransport::new();
+        t.push(Ok(wire_response(
+            302,
+            &[("Location", b"https://objects.githubusercontent.com/pkg.dmg")],
+            b"",
+        )));
+        t.push(Ok(wire_response(200, &[("Content-Length", b"2")], b"ok")));
+        let mut req = base_stream_request(
+            "https://github.com/pkg.dmg",
+            &["github.com", "objects.githubusercontent.com"],
+        );
+        req.headers.push(HttpHeader {
+            name: "Cookie".to_owned(),
+            value: Zeroizing::new("session=synthetic".to_owned()),
+        });
+        req.headers.push(HttpHeader {
+            name: "Proxy-Authorization".to_owned(),
+            value: Zeroizing::new("Basic c3ludGhldGlj".to_owned()),
+        });
+        let (res, _) =
+            execute_streaming_get(req, &t, &clock, &AtomicBool::new(false), &mut |_, _| Ok(()));
+        assert!(res.is_ok());
+        let recorded = t.recorded();
+        assert_eq!(recorded.len(), 2);
+        assert!(recorded[1].headers.iter().all(|(k, _)| {
+            !k.eq_ignore_ascii_case("cookie") && !k.eq_ignore_ascii_case("proxy-authorization")
+        }));
     }
 }

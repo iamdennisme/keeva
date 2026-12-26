@@ -65,6 +65,7 @@ extern "C" {
  * - clipboard_read_image / capture_screen_image / pick_photo_image / capture_camera_image: raw PNG bytes
  * - open_url: 1 byte (0 or 1)
  * - open_web_auth: UTF-8 callback URL bytes
+ * - install_package: JSON {"status":"launched","needs_termination":bool} | {"status":"fallback_opened","hint"?:string} | {"status":"permission_required"}
  *
  * sys_domain: nullable UTF-8 whitelisted domain string (e.g. "cocoa", "posix", "win32", "h_result").
  *
@@ -100,6 +101,7 @@ typedef struct KeevaPlatformVTable {
 
   void (*open_url)(void *user_data, uint64_t op_id, const char *url);
   void (*open_web_auth)(void *user_data, uint64_t op_id, const char *auth_url, const char *callback_scheme);
+  void (*install_package)(void *user_data, uint64_t op_id, const char *package_path, const char *kind);
 
   /* Immediate fire-and-forget OS operations. */
   void (*release_reference)(void *user_data, const char *reference);

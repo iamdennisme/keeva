@@ -26,12 +26,14 @@ DomainRevisionsView _revs({
   int settings = 0,
   int autofill = 0,
   int diagnostics = 0,
+  int update = 0,
 }) => DomainRevisionsView(
   access: BigInt.from(access),
   workspace: BigInt.from(workspace),
   settings: BigInt.from(settings),
   autofill: BigInt.from(autofill),
   diagnostics: BigInt.from(diagnostics),
+  update: BigInt.from(update),
 );
 
 void main() {

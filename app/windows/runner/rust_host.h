@@ -46,6 +46,74 @@ std::string EncodeCreatedFileJson(const CreatedFileInfo& info);
 std::vector<uint8_t> EncodeReadFilePayload(const FileReadInfo& info);
 std::string DetectOsLocale();
 
+inline bool IsValidWindowsInstallerPath(std::string_view path) {
+  if (path.empty()) {
+    return false;
+  }
+  for (const unsigned char ch : path) {
+    if (ch < 0x20 || ch == 0x7F) {
+      return false;
+    }
+  }
+  if (path.size() >= 2 &&
+      ((path[0] == '\\' && path[1] == '\\') || (path[0] == '/' && path[1] == '/'))) {
+    return false;
+  }
+  if (path.size() < 4) {
+    return false;
+  }
+  const unsigned char drive = static_cast<unsigned char>(path[0]);
+  const bool is_alpha = (drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z');
+  if (!is_alpha || path[1] != ':' || (path[2] != '\\' && path[2] != '/')) {
+    return false;
+  }
+  const size_t last_sep = path.find_last_of("\\/");
+  if (last_sep == std::string_view::npos) {
+    return false;
+  }
+  const std::string_view filename = path.substr(last_sep + 1);
+  if (filename.size() <= 4) {
+    return false;
+  }
+  const std::string_view ext = filename.substr(filename.size() - 4);
+  const auto ascii_lower = [](char c) -> char {
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+  };
+  return ext[0] == '.' && ascii_lower(ext[1]) == 'e' && ascii_lower(ext[2]) == 'x' &&
+         ascii_lower(ext[3]) == 'e';
+}
+
+inline std::string QuoteWindowsCommandLineArg(std::string_view arg) {
+  std::string out;
+  out.reserve(arg.size() + 2);
+  out.push_back('"');
+  size_t backslashes = 0;
+  for (const char ch : arg) {
+    if (ch == '\\') {
+      ++backslashes;
+    } else if (ch == '"') {
+      out.append(backslashes * 2 + 1, '\\');
+      out.push_back('"');
+      backslashes = 0;
+    } else {
+      if (backslashes > 0) {
+        out.append(backslashes, '\\');
+        backslashes = 0;
+      }
+      out.push_back(ch);
+    }
+  }
+  if (backslashes > 0) {
+    out.append(backslashes * 2, '\\');
+  }
+  out.push_back('"');
+  return out;
+}
+
+inline std::string BuildWindowsInstallerCommandLine(std::string_view package_path) {
+  return QuoteWindowsCommandLineArg(package_path) + " --silent --close-running --launch";
+}
+
 class RustHost {
  public:
   RustHost() = default;
@@ -206,6 +274,8 @@ class AppHost {
   static void CbOpenUrl(void* user_data, uint64_t op_id, const char* url);
   static void CbOpenWebAuth(void* user_data, uint64_t op_id, const char* auth_url,
                             const char* callback_scheme);
+  static void CbInstallPackage(void* user_data, uint64_t op_id, const char* package_path,
+                               const char* kind);
 
   static void CbReleaseReference(void* user_data, const char* reference);
   static void CbDiscardHandle(void* user_data, const char* handle);

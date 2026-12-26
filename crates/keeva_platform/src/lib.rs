@@ -15,9 +15,10 @@ pub use storage::{
 };
 pub use types::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, FileError, FileIdentity,
-    FileRead, FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind,
-    LocalIpcEvent, PlatformFailure, PlatformResult, SaveGrant, StatusItem, StatusItemAction,
-    SystemErrorDetail, SystemErrorDomain, SystemEvent, Token, WebAuthError,
+    FileRead, FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome,
+    KeychainError, KeychainPolicy, KeychainPromptKind, LocalIpcEvent, PackageKind, PlatformFailure,
+    PlatformResult, SaveGrant, StatusItem, StatusItemAction, SystemErrorDetail, SystemErrorDomain,
+    SystemEvent, Token, WebAuthError,
 };
 
 pub const CAPABILITIES: &[&str] = &[
@@ -48,6 +49,7 @@ pub const CAPABILITIES: &[&str] = &[
     "requestApplicationTermination",
     "openURL",
     "openWebAuth",
+    "installPackage",
     "revealInFileManager",
 ];
 

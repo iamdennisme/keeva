@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart' show supportsSystemAutofillSettings;
 import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
+import '../src/rust/api/update.dart';
 import '../src/rust/api/vault.dart'
     show
         ClipboardTimeoutView,
@@ -43,6 +44,7 @@ enum SettingsCategory {
   vaults('密码库', IdentityGlyph.vault),
   storage('存储', IdentityGlyph.globe),
   advanced('高级', IdentityGlyph.terminal),
+  about('关于与更新', IdentityGlyph.globe),
   general('常规', IdentityGlyph.vault, LibrarySettingsSection.general),
   credentials('密码与密钥', IdentityGlyph.lock, LibrarySettingsSection.credentials),
   transfer('导入与导出', IdentityGlyph.folder, LibrarySettingsSection.transfer);
@@ -54,7 +56,7 @@ enum SettingsCategory {
   final LibrarySettingsSection? section;
 
   (Color, Color) mark(KColors c) => switch (this) {
-    appearance || general || vaults => (c.blueC, c.onBlueC),
+    appearance || general || vaults || about => (c.blueC, c.onBlueC),
     autofill => (c.orangeC, c.onOrangeC),
     security || transfer || storage => (c.tealC, c.onTealC),
     advanced => (c.neutralC, c.onNeutralC),
@@ -128,6 +130,7 @@ class SettingsNavigationPane extends StatelessWidget {
     required this.canLeaveRoute,
     required this.projection,
     required this.diagnostics,
+    this.updateState,
     required this.accessTarget,
     this.vaultCount = 0,
     this.storageCount = 0,
@@ -146,6 +149,7 @@ class SettingsNavigationPane extends StatelessWidget {
   final bool canLeaveRoute;
   final SettingsProjectionView projection;
   final DiagnosticStatusView diagnostics;
+  final UpdateStateView? updateState;
   final VaultSummary? accessTarget;
   final int vaultCount;
   final int storageCount;
@@ -201,6 +205,11 @@ class SettingsNavigationPane extends StatelessWidget {
           false => null,
         };
         return logPart == null ? switchPart : '$switchPart · $logPart';
+      case SettingsCategory.about:
+        final version = updateState?.currentVersion;
+        return version != null && version.isNotEmpty
+            ? 'Keeva v$version · 稳定版'
+            : 'Keeva · 稳定版';
     }
   }
 
@@ -259,7 +268,10 @@ class SettingsNavigationPane extends StatelessWidget {
             SettingsCategory.values.where((c) => c.section != null),
             readOnly: !writable,
           ),
-        _categoryGroup(ui, compact, '系统', [SettingsCategory.advanced]),
+        _categoryGroup(ui, compact, '系统', [
+          SettingsCategory.advanced,
+          SettingsCategory.about,
+        ]),
       ],
     );
   }

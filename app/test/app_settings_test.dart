@@ -23,6 +23,7 @@ import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
+import 'package:keeva/src/rust/api/update.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -108,6 +109,49 @@ class _FakeApi implements RustLibApi {
   @override
   String crateApiVaultDropboxRedirectUri() => 'keeva://auth/dropbox';
 
+  final UpdateStateView _updateState = UpdateStateView(
+    currentVersion: '1.1.1',
+    currentBuild: BigInt.from(4),
+    phase: UpdatePhaseView.idle,
+    downloadedBytes: BigInt.zero,
+    totalBytes: BigInt.zero,
+    showBanner: false,
+  );
+
+  @override
+  UpdateStateView crateApiUpdateUpdateState() => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCheck({
+    required bool manual,
+  }) async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateDownload() async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateCancelDownload() async =>
+      _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateInstall() async => _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateRemindLater() async =>
+      _updateState;
+
+  @override
+  Future<UpdateStateView> crateApiUpdateUpdateSkipVersion() async =>
+      _updateState;
+
+  @override
+  Future<bool> crateApiUpdateSetAutoCheckUpdates({
+    required bool enabled,
+  }) async {
+    uiHub.bump(settings: true);
+    return true;
+  }
+
   @override
   String crateApiWorkspaceSaveFormatHistorySizeMib({
     required PlatformInt64 bytes,
@@ -125,6 +169,7 @@ class _FakeApi implements RustLibApi {
         lockOnScreenSleep: screenLock,
         clipboardTimeout: clipboard,
         diagnosticLoggingEnabled: false,
+        autoCheckUpdates: true,
         dropboxEnabled:
             dropboxEnabled ||
             hasBuiltinDropboxAppKey ||
@@ -1424,7 +1469,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('侧栏精确显示 6 个应用分类与 3 个当前密码库分类，无独立剪贴板/远端/历史/诊断分类', (tester) async {
+  testWidgets('侧栏精确显示 7 个应用分类与 3 个当前密码库分类，无独立剪贴板/远端/历史/诊断分类', (tester) async {
     api.unlocked = true;
     await pump(
       tester,
@@ -1434,7 +1479,7 @@ void main() {
     final sidebar = keyed('settings-category-sidebar');
     expect(
       find.descendant(of: sidebar, matching: find.byType(KNavigationItem)),
-      findsNWidgets(9),
+      findsNWidgets(10),
     );
     for (final id in [
       'appearance',
@@ -1443,6 +1488,7 @@ void main() {
       'vaults',
       'storage',
       'advanced',
+      'about',
       'general',
       'credentials',
       'transfer',
@@ -1622,5 +1668,16 @@ void main() {
     await pump(tester, openSecurity: true);
     expect(find.text('自动清除剪贴板'), findsOneWidget);
     expect(find.text('延长时长仅对新复制内容生效'), findsNothing);
+  });
+
+  testWidgets('updateChanges 推送不会触发 workspaceStart 重读', (tester) async {
+    api.unlocked = true;
+    await pump(tester);
+    final before = api.workspaceReads;
+    expect(before, greaterThan(0));
+    api.uiHub.bump(update: true);
+    api.uiHub.bump(update: true);
+    await tester.pump();
+    expect(api.workspaceReads, before);
   });
 }

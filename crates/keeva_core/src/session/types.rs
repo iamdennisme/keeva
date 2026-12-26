@@ -225,6 +225,7 @@ pub struct SettingsProjection {
     pub lock_on_screen_sleep: bool,
     pub clipboard_timeout: crate::ClipboardTimeout,
     pub diagnostic_logging_enabled: bool,
+    pub auto_check_updates: bool,
     pub dropbox_enabled: bool,
     pub has_builtin_dropbox_app_key: bool,
     pub custom_dropbox_app_key: Option<String>,
@@ -250,6 +251,7 @@ impl std::fmt::Debug for SettingsProjection {
                 "diagnostic_logging_enabled",
                 &self.diagnostic_logging_enabled,
             )
+            .field("auto_check_updates", &self.auto_check_updates)
             .field("dropbox_enabled", &self.dropbox_enabled)
             .field(
                 "has_builtin_dropbox_app_key",

@@ -106,6 +106,7 @@ class EffectHost {
   final _settingsChanges = StreamController<void>.broadcast();
   final _autofillChanges = StreamController<void>.broadcast();
   final _diagnosticsChanges = StreamController<void>.broadcast();
+  final _updateChanges = StreamController<void>.broadcast();
   final _intents = StreamController<ui.UiLaunchIntentView>.broadcast();
   final _reattachments = StreamController<void>.broadcast();
   final _bootstrapped = Completer<void>();
@@ -124,6 +125,7 @@ class EffectHost {
   BigInt _seenSettings = BigInt.zero;
   BigInt _seenAutofill = BigInt.zero;
   BigInt _seenDiagnostics = BigInt.zero;
+  BigInt _seenUpdate = BigInt.zero;
   ui.UiLaunchIntentView? _initialIntent;
   bool _initialIntentConsumed = false;
   List<ui.GlobalNoticeView> _pendingNotices = const [];
@@ -137,6 +139,7 @@ class EffectHost {
   Stream<void> get settingsChanges => _settingsChanges.stream;
   Stream<void> get autofillChanges => _autofillChanges.stream;
   Stream<void> get diagnosticsChanges => _diagnosticsChanges.stream;
+  Stream<void> get updateChanges => _updateChanges.stream;
   Stream<ui.UiLaunchIntentView> get intents => _intents.stream;
   Stream<void> get reattachments => _reattachments.stream;
   Future<void> get bootstrapped => _bootstrapped.future;
@@ -227,6 +230,10 @@ class EffectHost {
     if (!_disposed && incoming.diagnostics > _seenDiagnostics) {
       _seenDiagnostics = incoming.diagnostics;
       _diagnosticsChanges.add(null);
+    }
+    if (!_disposed && incoming.update > _seenUpdate) {
+      _seenUpdate = incoming.update;
+      _updateChanges.add(null);
     }
   }
 
@@ -364,6 +371,7 @@ class EffectHost {
     _settingsChanges.close();
     _autofillChanges.close();
     _diagnosticsChanges.close();
+    _updateChanges.close();
     _intents.close();
     _reattachments.close();
     if (!_bootstrapped.isCompleted) _bootstrapped.complete();

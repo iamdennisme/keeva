@@ -212,6 +212,7 @@ pub enum DiagnosticReason {
     SettingLockOnScreenSleep,
     SettingClipboardTimeout,
     SettingDiagnosticLogging,
+    SettingAutoCheckUpdates,
     SettingDropbox,
 }
 

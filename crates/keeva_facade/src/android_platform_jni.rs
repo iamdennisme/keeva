@@ -13,8 +13,9 @@ use jni::sys::{jboolean, jint, jlong};
 use keeva_core::SystemEvent;
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Platform,
-    PlatformFailure, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
+    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use zeroize::Zeroizing;
 
@@ -656,6 +657,39 @@ impl Platform for JniPlatformAdapter {
             .map_err(|_| PlatformFailure::new(WebAuthError::Failed))?
             .to_owned();
         Ok(Zeroizing::new(url))
+    }
+
+    fn install_package(
+        &self,
+        package_path: &str,
+        kind: PackageKind,
+    ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
+        #[derive(serde::Serialize)]
+        struct Wire<'a> {
+            path: &'a str,
+            kind: &'a str,
+        }
+        let json_bytes = serde_json::to_vec(&Wire {
+            path: package_path,
+            kind: kind.wire_name(),
+        })
+        .map(Zeroizing::new)
+        .map_err(|_| PlatformFailure::new(InstallPackageError::Failed))?;
+        let arg = std::str::from_utf8(&json_bytes)
+            .map_err(|_| PlatformFailure::new(InstallPackageError::Failed))?;
+        let comp = self.call_op_json("installPackage", arg);
+        if comp.status != OP_OK {
+            let err = match comp.status {
+                OP_ERR_NOT_FOUND => InstallPackageError::NotFound,
+                OP_ERR_PERMISSION_DENIED => InstallPackageError::PermissionDenied,
+                OP_ERR_INVALID_REFERENCE => InstallPackageError::VerificationFailed,
+                OP_ERR_UNSUPPORTED => InstallPackageError::Unsupported,
+                _ => InstallPackageError::Failed,
+            };
+            return Err(PlatformFailure::with_system_error(err, comp.system_error));
+        }
+        crate::runtime::update::parse_install_package_outcome(&comp.payload)
+            .map_err(|err| PlatformFailure::with_system_error(err, comp.system_error))
     }
 
     fn reveal_in_file_manager(&self, _: &str) {}

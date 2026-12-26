@@ -7,6 +7,7 @@ pub(crate) mod labels;
 pub(crate) mod loopback_auth;
 pub(crate) mod secure_store;
 pub(crate) mod ui_hub;
+pub(crate) mod update;
 pub(crate) mod wake;
 pub(crate) mod window_bounds;
 
@@ -28,7 +29,7 @@ use keeva_platform::{
 use crate::api::ui::GlobalNoticeView;
 use crate::http::transport;
 use crate::local_ipc::{LocalIpcServer, MAX_PENDING_EVENTS};
-use close_driver::{CloseHostCallbacks, CloseRuntimeDriver};
+use close_driver::{CloseHostCallbacks, CloseRuntimeDriver, CloseStepHooks};
 use ui_hub::{MAIN_WINDOW_ID, UiDomain, UiLaunchIntent, UiSink, UiSubscriptionHub};
 use wake::{WakeScheduler, now_wall_ms};
 
@@ -423,6 +424,7 @@ pub(crate) struct HostRuntime {
     wake: WakeScheduler,
     sync_worker: SyncEffectWorker,
     ui_hub: UiSubscriptionHub,
+    updates: update::UpdateService,
     close_driver: CloseRuntimeDriver,
     stopped: AtomicBool,
     support_dir_started: AtomicBool,
@@ -690,9 +692,11 @@ impl HostRuntime {
             && !support_dir.is_empty()
             && !rt.support_dir_started.swap(true, Ordering::AcqRel)
         {
-            let storage: Arc<dyn AppStorage> = Arc::new(crate::app_storage::FsAppStorage::new(
-                keeva_core::app_data_dir_from_support(std::path::Path::new(&support_dir)),
-            ));
+            let app_data_dir =
+                keeva_core::app_data_dir_from_support(std::path::Path::new(&support_dir));
+            rt.updates.set_updates_dir(&app_data_dir);
+            let storage: Arc<dyn AppStorage> =
+                Arc::new(crate::app_storage::FsAppStorage::new(app_data_dir));
             *rt.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&storage));
             let reply = rt.core.start(storage);
             rt.submit_sync_events(reply);
@@ -747,6 +751,7 @@ impl HostRuntime {
             wake,
             sync_worker: SyncEffectWorker::new(),
             ui_hub: UiSubscriptionHub::new(),
+            updates: update::UpdateService::new(),
             close_driver: CloseRuntimeDriver::new(),
             stopped: AtomicBool::new(false),
             support_dir_started: AtomicBool::new(false),
@@ -764,6 +769,10 @@ impl HostRuntime {
 
     pub(crate) fn platform(&self) -> &Arc<dyn Platform> {
         &self.platform
+    }
+
+    pub(crate) fn updates(&self) -> &update::UpdateService {
+        &self.updates
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -896,17 +905,51 @@ impl HostRuntime {
         }
     }
 
+    fn commit_termination_for_close(&self) -> bool {
+        let Some(pending) = self.updates.take_pending_install() else {
+            self.shutdown();
+            return true;
+        };
+        if let Err(err) = self.updates.verify_pending_install(&pending) {
+            self.updates.fail_pending_install(self, err);
+            return false;
+        }
+        if let Some(rt) = self.runtime_self.get().and_then(std::sync::Weak::upgrade) {
+            let pending_bg = pending.clone();
+            let spawned = thread::Builder::new()
+                .name("keeva-update-install".to_owned())
+                .spawn(move || {
+                    rt.shutdown();
+                    let _ = rt
+                        .platform
+                        .install_package(&pending_bg.path, pending_bg.kind);
+                    rt.close_callbacks.complete_termination();
+                });
+            if spawned.is_ok() {
+                return false;
+            }
+        }
+        self.shutdown();
+        let _ = self.platform.install_package(&pending.path, pending.kind);
+        true
+    }
+
     #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn begin_close_coordination(
         &self,
         kind: CloseCoordinationKind,
     ) -> CloseCoordinationStep {
         let now_ms = now_wall_ms();
-        let step =
-            self.close_driver
-                .begin(&self.core, &*self.close_callbacks, kind, now_ms, || {
-                    self.shutdown()
-                });
+        let step = self.close_driver.begin(
+            &self.core,
+            &*self.close_callbacks,
+            kind,
+            now_ms,
+            CloseStepHooks {
+                on_commit: || self.commit_termination_for_close(),
+                on_abort: || self.updates.abort_pending_install(self),
+            },
+        );
         if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
         }
@@ -926,7 +969,10 @@ impl HostRuntime {
             request_id,
             approved,
             now_ms,
-            || self.shutdown(),
+            CloseStepHooks {
+                on_commit: || self.commit_termination_for_close(),
+                on_abort: || self.updates.abort_pending_install(self),
+            },
         );
         if let CloseCoordinationStep::PromptWindow { timeout_ms, .. } = &step {
             self.wake.schedule(now_ms.saturating_add(*timeout_ms));
@@ -1398,12 +1444,15 @@ impl HostRuntime {
         }
         let reply = self.core.report(Outcome::Woke, now_ms);
         self.submit_sync_events(reply);
-        if let Some(deadline) =
-            self.close_driver
-                .check_timeout(&self.core, &*self.close_callbacks, now_ms, || {
-                    self.shutdown()
-                })
-        {
+        if let Some(deadline) = self.close_driver.check_timeout(
+            &self.core,
+            &*self.close_callbacks,
+            now_ms,
+            CloseStepHooks {
+                on_commit: || self.commit_termination_for_close(),
+                on_abort: || self.updates.abort_pending_install(self),
+            },
+        ) {
             self.wake.schedule(deadline);
         }
     }
@@ -1797,6 +1846,363 @@ mod tests {
         let step2 = rt.report_window_close_result(&r1, true);
         assert!(matches!(step2, CloseCoordinationStep::CommitTerminate));
         assert_eq!(host.state.lock().unwrap().committed, 1);
+    }
+
+    #[test]
+    fn update_install_aborts_on_cancelled_close_and_shuts_down_before_install_when_approved() {
+        use keeva_core::update::{ArtifactEntry, UpdatePhase, UpdateReleaseInfo};
+        use keeva_platform::{InstallPackageError, InstallPackageOutcome, PackageKind};
+        use std::time::Duration;
+
+        struct OrderHost {
+            inner: MockHost,
+            events: Arc<Mutex<Vec<&'static str>>>,
+            done_tx: Mutex<Option<mpsc::Sender<()>>>,
+        }
+
+        impl Platform for OrderHost {
+            fn pick_open_file(
+                &self,
+                e: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(e)
+            }
+            fn pick_save_file(
+                &self,
+                s: &str,
+                e: &[String],
+                initial_directory: Option<&str>,
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(s, e, initial_directory)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, h: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(h)
+            }
+            fn release_reference(&self, r: &str) {
+                self.inner.release_reference(r);
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h);
+            }
+            fn read_file(&self, r: &str, m: u64) -> PlatformResult<FileRead, FileError> {
+                self.inner.read_file(r, m)
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g);
+            }
+            fn keychain_put(
+                &self,
+                a: &str,
+                b: &[u8],
+                p: KeychainPolicy,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_put(a, b, p, k)
+            }
+            fn keychain_get(
+                &self,
+                a: &str,
+                i: bool,
+                k: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.inner.keychain_get(a, i, k)
+            }
+            fn keychain_delete(&self, a: &str) -> PlatformResult<(), KeychainError> {
+                self.inner.keychain_delete(a)
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                self.inner.keychain_list()
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.inner.biometric_capability()
+            }
+            fn clipboard_write(&self, t: &str, c: bool) -> Option<String> {
+                self.inner.clipboard_write(t, c)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                t: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(t)
+            }
+            fn clipboard_read_image(
+                &self,
+                e: u32,
+                m: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(e, m)
+            }
+            fn capture_screen_image(
+                &self,
+                d: Option<u32>,
+                x: bool,
+                e: u32,
+                m: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_screen_image(d, x, e, m)
+            }
+            fn pick_photo_image(
+                &self,
+                e: u32,
+                m: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(e, m)
+            }
+            fn capture_camera_image(
+                &self,
+                e: u32,
+                m: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(e, m)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                if item.is_none() {
+                    self.events.lock().unwrap().push("shutdown_status_cleared");
+                }
+                self.inner.set_status_item(item);
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window();
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window();
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination();
+            }
+            fn open_url(&self, u: &str) -> bool {
+                self.inner.open_url(u)
+            }
+            fn open_web_auth(
+                &self,
+                u: &str,
+                s: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(u, s)
+            }
+            fn install_package(
+                &self,
+                _path: &str,
+                _kind: PackageKind,
+            ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
+                self.events.lock().unwrap().push("install_package");
+                Ok(InstallPackageOutcome::Launched {
+                    needs_termination: true,
+                })
+            }
+            fn reveal_in_file_manager(&self, r: &str) {
+                self.inner.reveal_in_file_manager(r);
+            }
+        }
+
+        impl CloseHostCallbacks for OrderHost {
+            fn prompt_window_close(
+                &self,
+                request_id: &str,
+                window_id: &str,
+                scope: keeva_core::CloseScope,
+            ) {
+                self.inner.prompt_window_close(request_id, window_id, scope);
+            }
+            fn complete_termination(&self) {
+                self.events.lock().unwrap().push("complete_termination");
+                if let Some(tx) = self.done_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+
+        let payload = b"synthetic-installer-bytes";
+        let sha = {
+            use sha2::Digest as _;
+            update::hex_lower(&sha2::Sha256::digest(payload))
+        };
+        let target = update::detect_update_target();
+        let make_info = || UpdateReleaseInfo {
+            version: "9.9.9".to_owned(),
+            build_number: 99,
+            published_at: "2026-12-26T00:00:00Z".to_owned(),
+            release_url: "https://github.com/iamdennisme/keeva/releases/tag/v9.9.9".to_owned(),
+            notes: "Synthetic update".to_owned(),
+            artifact: ArtifactEntry {
+                url: format!(
+                    "https://github.com/iamdennisme/keeva/releases/download/v9.9.9/{}",
+                    target.expected_filename("9.9.9")
+                ),
+                filename: target.expected_filename("9.9.9"),
+                size: payload.len() as u64,
+                sha256: sha.clone(),
+            },
+        };
+
+        // 1. User cancels close prompt -> no install_package, phase reverts to ReadyToInstall.
+        let dir1 = tempfile::tempdir().unwrap();
+        let events1 = Arc::new(Mutex::new(Vec::new()));
+        let host1 = Arc::new(OrderHost {
+            inner: MockHost::default(),
+            events: Arc::clone(&events1),
+            done_tx: Mutex::new(None),
+        });
+        let rt1 = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host1.clone(),
+            host1.clone(),
+            "en-US".into(),
+        );
+        rt1.updates().set_updates_dir(dir1.path());
+        rt1.updates().seed_ready_for_test(make_info(), payload);
+        let snap = rt1.updates().install(&rt1);
+        assert_eq!(snap.phase, UpdatePhase::Installing);
+        let req1 = host1.inner.state.lock().unwrap().prompted[0].0.clone();
+        let step_abort = rt1.report_window_close_result(&req1, false);
+        assert!(matches!(step_abort, CloseCoordinationStep::AbortTerminate));
+        assert_eq!(
+            rt1.updates().snapshot(&rt1).phase,
+            UpdatePhase::ReadyToInstall
+        );
+        assert!(events1.lock().unwrap().is_empty());
+
+        // 2. User approves close -> shutdown() runs BEFORE install_package(), which runs BEFORE complete_termination().
+        let dir2 = tempfile::tempdir().unwrap();
+        let events2 = Arc::new(Mutex::new(Vec::new()));
+        let (done_tx, done_rx) = mpsc::channel();
+        let host2 = Arc::new(OrderHost {
+            inner: MockHost::default(),
+            events: Arc::clone(&events2),
+            done_tx: Mutex::new(Some(done_tx)),
+        });
+        let rt2 = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host2.clone(),
+            host2.clone(),
+            "en-US".into(),
+        );
+        rt2.updates().set_updates_dir(dir2.path());
+        rt2.updates().seed_ready_for_test(make_info(), payload);
+        let _ = rt2.updates().install(&rt2);
+        let req2 = host2.inner.state.lock().unwrap().prompted[0].0.clone();
+        let step_commit = rt2.report_window_close_result(&req2, true);
+        assert!(matches!(
+            step_commit,
+            CloseCoordinationStep::CommitTerminate
+        ));
+        done_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("install thread must complete termination");
+        let events = events2.lock().unwrap();
+        let last_shutdown = events
+            .iter()
+            .rposition(|&e| e == "shutdown_status_cleared")
+            .expect("shutdown must clear status item");
+        let install_idx = events
+            .iter()
+            .position(|&e| e == "install_package")
+            .expect("install_package must run");
+        let terminate_idx = events
+            .iter()
+            .position(|&e| e == "complete_termination")
+            .expect("complete_termination must run");
+        assert!(
+            last_shutdown < install_idx && install_idx < terminate_idx,
+            "{events:?}"
+        );
+
+        // 3. Denying a Window close with queued update termination aborts pending_install.
+        let dir3 = tempfile::tempdir().unwrap();
+        let events3 = Arc::new(Mutex::new(Vec::new()));
+        let host3 = Arc::new(OrderHost {
+            inner: MockHost::default(),
+            events: Arc::clone(&events3),
+            done_tx: Mutex::new(None),
+        });
+        let rt3 = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host3.clone(),
+            host3.clone(),
+            "en-US".into(),
+        );
+        rt3.updates().set_updates_dir(dir3.path());
+        rt3.updates().seed_ready_for_test(make_info(), payload);
+        let win_step = rt3.begin_close_coordination(CloseCoordinationKind::Window);
+        let CloseCoordinationStep::PromptWindow {
+            request_id: win_req,
+            ..
+        } = win_step
+        else {
+            panic!("expected window close prompt");
+        };
+        assert_eq!(rt3.updates().install(&rt3).phase, UpdatePhase::Installing);
+        let denied = rt3.report_window_close_result(&win_req, false);
+        assert!(matches!(denied, CloseCoordinationStep::NoOp));
+        assert_eq!(
+            rt3.updates().snapshot(&rt3).phase,
+            UpdatePhase::ReadyToInstall
+        );
+        assert!(events3.lock().unwrap().is_empty());
+
+        // 4. Tampering the package after install() fails with ChecksumMismatch before shutdown().
+        let dir4 = tempfile::tempdir().unwrap();
+        let events4 = Arc::new(Mutex::new(Vec::new()));
+        let host4 = Arc::new(OrderHost {
+            inner: MockHost::default(),
+            events: Arc::clone(&events4),
+            done_tx: Mutex::new(None),
+        });
+        let rt4 = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host4.clone(),
+            host4.clone(),
+            "en-US".into(),
+        );
+        rt4.updates().set_updates_dir(dir4.path());
+        let info4 = make_info();
+        rt4.updates().seed_ready_for_test(info4.clone(), payload);
+        let _ = rt4.updates().install(&rt4);
+        std::fs::write(
+            dir4.path().join("updates").join(&info4.artifact.filename),
+            b"tampered-after-verify",
+        )
+        .unwrap();
+        let req4 = host4.inner.state.lock().unwrap().prompted[0].0.clone();
+        let _ = rt4.report_window_close_result(&req4, true);
+        let snap4 = rt4.updates().snapshot(&rt4);
+        assert_eq!(snap4.phase, UpdatePhase::Error);
+        assert_eq!(
+            snap4.error,
+            Some(keeva_core::update::UpdateErrorKind::ChecksumMismatch)
+        );
+        assert!(events4.lock().unwrap().is_empty());
+
+        // 5. install() from Available phase is a no-op.
+        let dir5 = tempfile::tempdir().unwrap();
+        let host5 = Arc::new(OrderHost {
+            inner: MockHost::default(),
+            events: Arc::new(Mutex::new(Vec::new())),
+            done_tx: Mutex::new(None),
+        });
+        let rt5 = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host5.clone(),
+            host5.clone(),
+            "en-US".into(),
+        );
+        rt5.updates().set_updates_dir(dir5.path());
+        rt5.updates().seed_available_for_test(make_info());
+        assert_eq!(rt5.updates().install(&rt5).phase, UpdatePhase::Available);
+        assert!(host5.inner.state.lock().unwrap().prompted.is_empty());
     }
 
     #[test]

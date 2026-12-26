@@ -1,7 +1,7 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, SaveGrant, StatusItem,
-    SystemErrorDetail, Token, WebAuthError,
+    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
+    KeychainPolicy, PackageKind, SaveGrant, StatusItem, SystemErrorDetail, Token, WebAuthError,
 };
 use std::fmt;
 use zeroize::Zeroizing;
@@ -125,6 +125,11 @@ pub enum Effect {
         auth_url: Zeroizing<String>,
         callback_scheme: String,
     },
+    InstallPackage {
+        token: Token,
+        package_path: String,
+        kind: PackageKind,
+    },
     RevealInFileManager {
         reference: String,
     },
@@ -174,7 +179,8 @@ impl Effect {
             | Self::CaptureScreenImage { .. }
             | Self::PickPhotoImage { .. }
             | Self::CaptureCameraImage { .. }
-            | Self::OpenWebAuth { .. } => EffectClass::InteractiveUi,
+            | Self::OpenWebAuth { .. }
+            | Self::InstallPackage { .. } => EffectClass::InteractiveUi,
             Self::CreateReference { .. }
             | Self::ReleaseReference { .. }
             | Self::DiscardHandle { .. }
@@ -251,6 +257,7 @@ impl Effect {
             Self::CaptureCameraImage { .. } => "captureCameraImage",
             Self::OpenUrl { .. } => "openURL",
             Self::OpenWebAuth { .. } => "openWebAuth",
+            Self::InstallPackage { .. } => "installPackage",
             Self::RevealInFileManager { .. } => "revealInFileManager",
             Self::SetStatusItem { .. } => "setStatusItem",
             Self::ActivateWindow => "activateWindow",
@@ -376,6 +383,10 @@ pub enum Outcome {
         token: Token,
         result: Result<Zeroizing<String>, WebAuthError>,
     },
+    PackageInstalled {
+        token: Token,
+        result: Result<InstallPackageOutcome, InstallPackageError>,
+    },
     Woke,
     WithSystemError {
         outcome: Box<Outcome>,
@@ -449,6 +460,7 @@ impl fmt::Debug for Outcome {
             Self::CameraImageCaptured { .. } => "CameraImageCaptured",
             Self::UrlOpened { .. } => "UrlOpened",
             Self::WebAuthOpened { .. } => "WebAuthOpened",
+            Self::PackageInstalled { .. } => "PackageInstalled",
             Self::Woke => "Woke",
             Self::WithSystemError { outcome, .. } => return outcome.fmt(f),
         })

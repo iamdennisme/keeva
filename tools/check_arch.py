@@ -69,6 +69,7 @@ FRB_SYNC_ALLOWLIST = frozenset({
     'request_close',
     'save_block_kind',
     'settings_projection',
+    'update_state',
     'workspace_attachments',
     'workspace_begin_draft',
     'workspace_begin_draft_from_totp_candidate',
@@ -1286,6 +1287,67 @@ def check_sensitive_files(root=ROOT, *, rel_paths=None):
     return problems
 
 
+VERSION_PARITY_CARGOS = (
+    ('Cargo.toml', 'workspace.package'),
+    ('tests/interop/Cargo.toml', 'package'),
+    ('extensions/chrome/crypto/wasm/Cargo.toml', 'package'),
+    ('extensions/chrome/test/interop/Cargo.toml', 'package'),
+)
+VERSION_PARITY_FILES = frozenset({
+    'app/pubspec.yaml',
+    'extensions/chrome/manifest.json',
+    *(rel for rel, _ in VERSION_PARITY_CARGOS),
+})
+
+
+def _extract_toml_section_version(raw, section_header):
+    code = _mask_toml_comments(raw)
+    header_re = re.compile(rf'^[ \t]*\[{re.escape(section_header)}\][ \t]*$', re.M)
+    next_header_re = re.compile(r'^[ \t]*\[[^\]\n]+\][ \t]*$', re.M)
+    match = header_re.search(code)
+    if match is None:
+        return None
+    body_start = match.end()
+    next_match = next_header_re.search(code, pos=body_start)
+    body_end = next_match.start() if next_match is not None else len(code)
+    ver = re.search(r'^\s*version\s*=\s*"([^"]+)"\s*$', code[body_start:body_end], re.M)
+    return ver.group(1) if ver else None
+
+
+def check_version_parity(root=ROOT):
+    """Verify workspace/auxiliary Cargo.toml files and Chrome manifest match app/pubspec.yaml."""
+    pubspec = root / 'app/pubspec.yaml'
+    if not pubspec.is_file():
+        return []
+    raw_pubspec = pubspec.read_text(encoding='utf-8')
+    matches = re.findall(r'^version[ \t]*:[ \t]*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)[ \t]*$', raw_pubspec, re.M)
+    if len(matches) != 1:
+        return ['app/pubspec.yaml:1: 无法解析唯一的 version: X.Y.Z+B 版本号']
+    expected = matches[0][0]
+    problems = []
+    for rel, section in VERSION_PARITY_CARGOS:
+        target = root / rel
+        if not target.is_file():
+            continue
+        actual = _extract_toml_section_version(target.read_text(encoding='utf-8'), section)
+        if actual != expected:
+            problems.append(
+                f'{rel}:1: [{section}].version ({actual!r}) 与 app/pubspec.yaml ({expected!r}) 不一致；请运行 tools/bump_version.py 同步',
+            )
+    chrome_manifest = root / 'extensions/chrome/manifest.json'
+    if chrome_manifest.is_file():
+        try:
+            data = json.loads(chrome_manifest.read_text(encoding='utf-8'))
+            actual = data.get('version') if isinstance(data, dict) else None
+        except (OSError, ValueError):
+            actual = None
+        if actual != expected:
+            problems.append(
+                f'extensions/chrome/manifest.json:1: version ({actual!r}) 与 app/pubspec.yaml ({expected!r}) 不一致；请运行 tools/bump_version.py 同步',
+            )
+    return problems
+
+
 def check_vendor_patch(root=ROOT):
     """Ensure vendor/keepass/keeva.patch cleanly reverse-applies to vendor/keepass/."""
     vendor_dir = root / 'vendor/keepass'
@@ -1441,6 +1503,8 @@ def main(argv=None, *, root=ROOT):
             problems.extend(check_docs(root, md_paths=md_paths))
         if any(rel.startswith('vendor/keepass/') for rel in explicit_rels):
             problems.extend(check_vendor_patch(root))
+        if any(rel in VERSION_PARITY_FILES for rel in explicit_rels):
+            problems.extend(check_version_parity(root))
     else:
         for path in code_targets(root):
             rel = path.relative_to(root).as_posix()
@@ -1452,6 +1516,7 @@ def main(argv=None, *, root=ROOT):
         problems.extend(check_sensitive_files(root))
         problems.extend(check_docs(root))
         problems.extend(check_vendor_patch(root))
+        problems.extend(check_version_parity(root))
     problems.extend(check_repository_files(root))
     if problems:
         print('\n'.join(problems))

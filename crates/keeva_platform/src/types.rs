@@ -20,6 +20,54 @@ pub enum WebAuthError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageKind {
+    MacosDmg,
+    WindowsInstaller,
+    LinuxTarGz,
+    LinuxDeb,
+    AndroidApk,
+}
+
+impl PackageKind {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::MacosDmg => "macos_dmg",
+            Self::WindowsInstaller => "windows_installer",
+            Self::LinuxTarGz => "linux_tar_gz",
+            Self::LinuxDeb => "linux_deb",
+            Self::AndroidApk => "android_apk",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value {
+            "macos_dmg" => Some(Self::MacosDmg),
+            "windows_installer" => Some(Self::WindowsInstaller),
+            "linux_tar_gz" => Some(Self::LinuxTarGz),
+            "linux_deb" => Some(Self::LinuxDeb),
+            "android_apk" => Some(Self::AndroidApk),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallPackageOutcome {
+    Launched { needs_termination: bool },
+    FallbackOpened { hint: Option<String> },
+    PermissionRequired,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallPackageError {
+    NotFound,
+    PermissionDenied,
+    VerificationFailed,
+    Unsupported,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageReadError {
     Empty,
     TooLarge,

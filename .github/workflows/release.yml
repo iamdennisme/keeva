@@ -747,6 +747,45 @@ jobs:
           print('Verified release assets:', verified)
           PY
 
+      - name: Generate and verify update-manifest.json
+        if: ${{ needs.prepare.outputs.prerelease == 'false' }}
+        env:
+          KEEVA_UPDATE_SIGNING_KEY: ${{ secrets.KEEVA_UPDATE_SIGNING_KEY }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEEVA_UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::error::Missing required KEEVA_UPDATE_SIGNING_KEY secret for stable release."
+            exit 1
+          fi
+          read -r VERSION BUILD_NUMBER < <(python3 -B - <<'PY'
+          from pathlib import Path
+          import sys
+
+          sys.path.insert(0, str(Path('tools').resolve()))
+          from installer.spec import load_spec
+
+          spec = load_spec()
+          print(spec.version_short, spec.build_number)
+          PY
+          )
+          PUB_PATH="$RUNNER_TEMP/keeva-update-pub.pem"
+          printf '%s\n' "$KEEVA_UPDATE_SIGNING_KEY" | openssl pkey -pubout -out "$PUB_PATH"
+          python3 -B tools/update_manifest.py generate \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --assets-dir dist \
+            --output dist/update-manifest.json \
+            --release-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          python3 -B tools/update_manifest.py verify \
+            --manifest dist/update-manifest.json \
+            --public-key-file "$PUB_PATH"
+
+      - name: Clean up update signing temp material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keeva-update-pub.pem" "$RUNNER_TEMP/keeva-update-key.pem"
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
