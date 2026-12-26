@@ -1,8 +1,6 @@
 //! Trusted ECDSA P-256 public keys for update manifest verification.
 //!
-//! Production keys are fail-closed placeholders until the operator generates an
-//! offline keypair and pastes the SPKI PEM public key here. Never commit private
-//! keys or `.pem`/`.key` files to Git.
+//! Never commit private keys or `.pem`/`.key` files to Git.
 
 /// Public key entry pinned in the binary for verifying `update-manifest.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,13 +9,13 @@ pub struct TrustedKey<'a> {
     pub spki_pem: &'a str,
 }
 
-/// Fail-closed production key table.
-///
-/// Replace `spki_pem` with the public SPKI PEM matching `KEEVA_UPDATE_SIGNING_KEY`
-/// before cutting a release with auto-update enabled.
+/// Production ECDSA P-256 SPKI public key table matching `KEEVA_UPDATE_SIGNING_KEY`.
 pub const PRODUCTION_KEYS: &[TrustedKey<'static>] = &[TrustedKey {
     key_id: "prod-2026-01",
-    spki_pem: "",
+    spki_pem: "-----BEGIN PUBLIC KEY-----\n\
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+KTOe58t3BqV5kKIossYWG9Ncg0V\n\
+WDjkeGE/ePv3fHo3SDRg/Yf5nbY8/6LrjUPwUZSMdrEDTWMrnWx53QY+1g==\n\
+-----END PUBLIC KEY-----\n",
 }];
 
 pub fn has_configured_production_keys() -> bool {

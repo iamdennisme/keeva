@@ -146,7 +146,7 @@ void main() {
     );
   });
 
-  testWidgets('关于与更新设置截图（最新 / 可用 / 下载中 / 错误）', (tester) async {
+  testWidgets('关于设置截图（最新 / 可用 / 下载中 / 错误）', (tester) async {
     await tester.runAsync(
       () => loadShotFonts(
         includeMenlo: true,

@@ -6,6 +6,7 @@ import '../host/effect_host.dart';
 import '../src/rust/api/update.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
+import 'shared/access_visuals.dart';
 
 String formatUpdateBytes(BigInt bytes) {
   final value = bytes.toInt();
@@ -29,23 +30,23 @@ double? updateDownloadProgress(UpdateStateView state) {
 }
 
 String updateInstallLabel(TargetPlatform platform) =>
-    platform == TargetPlatform.android ? '安装更新' : '立即安装并重启';
+    platform == TargetPlatform.android ? '安装更新' : '安装并重启';
 
 String updateErrorText(UpdateErrorView? error) => switch (error) {
-  UpdateErrorView.network => '网络连接失败，请检查网络后重试',
-  UpdateErrorView.timeout => '请求超时，请稍后重试',
-  UpdateErrorView.signatureInvalid => '安装包签名校验失败，已拒绝安装',
-  UpdateErrorView.keyNotConfigured => '当前构建未配置生产更新签名公钥',
-  UpdateErrorView.manifestInvalid => '更新清单无效，请稍后重试',
-  UpdateErrorView.artifactMissing => '未找到适用于当前系统的安装包',
-  UpdateErrorView.downloadTooLarge => '安装包超出安全大小限制，已取消下载',
-  UpdateErrorView.checksumMismatch => '安装包哈希校验失败，请重新下载',
+  UpdateErrorView.network => '网络连接失败',
+  UpdateErrorView.timeout => '连接超时',
+  UpdateErrorView.signatureInvalid => '签名校验失败',
+  UpdateErrorView.keyNotConfigured => '未配置更新公钥',
+  UpdateErrorView.manifestInvalid => '更新清单无效',
+  UpdateErrorView.artifactMissing => '暂无当前系统安装包',
+  UpdateErrorView.downloadTooLarge => '安装包超出大小限制',
+  UpdateErrorView.checksumMismatch => '文件校验失败',
   UpdateErrorView.cancelled => '已取消下载',
-  UpdateErrorView.hostNotAllowed => '更新地址不在允许的安全域名范围内',
-  UpdateErrorView.installFailed => '启动安装程序失败，请稍后重试',
+  UpdateErrorView.hostNotAllowed => '更新地址不受信任',
+  UpdateErrorView.installFailed => '启动安装失败',
   UpdateErrorView.unsupported => '当前平台不支持自动更新',
-  UpdateErrorView.io => '读写更新文件失败，请检查存储空间与权限',
-  null => '更新过程中出现未知错误，请稍后重试',
+  UpdateErrorView.io => '读写更新文件失败',
+  null => '检查更新失败',
 };
 
 UpdateStateView? readUpdateStateSafely() {
@@ -133,7 +134,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     } on Object {
       if (!mounted) return;
       _syncState();
-      _showError('更新操作失败，请稍后重试');
+      _showError('更新操作失败');
     } finally {
       if (mounted) {
         setState(() => _actionBusy = false);
@@ -165,19 +166,30 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
       if (!mounted) return;
       if (!persisted) {
         setState(() => _autoCheck = previous);
-        _showError('无法保存自动检查更新设置，已恢复原值');
+        _showError('无法保存设置');
       } else {
         widget.onAutoCheckChanged?.call(enabled);
       }
     } on Object {
       if (!mounted) return;
       setState(() => _autoCheck = previous);
-      _showError('无法保存自动检查更新设置，已恢复原值');
+      _showError('无法保存设置');
     } finally {
       if (mounted) {
         setState(() => _togglingAutoCheck = false);
       }
     }
+  }
+
+  String _versionLine(UpdateStateView state) {
+    final base = state.currentVersion == '—'
+        ? '—'
+        : 'v${state.currentVersion} (${state.currentBuild})';
+    return switch (state.phase) {
+      UpdatePhaseView.upToDate => '$base · 已是最新版本',
+      UpdatePhaseView.checking => '$base · 正在检查…',
+      _ => base,
+    };
   }
 
   @override
@@ -194,50 +206,91 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           totalBytes: BigInt.zero,
           showBanner: false,
         );
-    final versionText = state.currentVersion == '—'
-        ? '版本信息暂不可用'
-        : 'v${state.currentVersion} (Build ${state.currentBuild})';
+    final showCheckButton =
+        state.phase == UpdatePhaseView.idle ||
+        state.phase == UpdatePhaseView.upToDate;
+    final activeBlock = _buildActiveUpdateBlock(context, ui, state);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSection(
-          title: '版本信息',
-          child: SettingsRows(
-            children: [
-              SettingsActionRow(
-                title: 'Keeva',
-                subtitle: versionText,
-                actions: const [
-                  KStatusChip(
-                    key: Key('update-channel-chip'),
-                    label: '稳定版',
-                    tone: KStatusTone.neutral,
-                    pill: true,
+        SettingsRows(
+          children: [
+            Padding(
+              padding: ui.settingsRowPadding,
+              child: Row(
+                spacing: KSpace.md,
+                children: [
+                  ClipRSuperellipse(
+                    borderRadius: BorderRadius.circular(KRadius.entryDetail),
+                    child: Image.asset(
+                      kBrandMarkAssetPath,
+                      width: KBrand.markFormCompact,
+                      height: KBrand.markFormCompact,
+                      gaplessPlayback: true,
+                    ),
                   ),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: KSpace.xs,
+                      children: [
+                        Text(
+                          'Keeva',
+                          style: ui
+                              .style(ui.settingsRowTitle)
+                              .copyWith(fontWeight: KTypeTokens.semibold),
+                        ),
+                        Text(
+                          _versionLine(state),
+                          style: ui.style(
+                            ui.type.caption,
+                            color: ui.colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (showCheckButton)
+                    KButton(
+                      '检查更新',
+                      key: const Key('update-check-button'),
+                      kind: KButtonKind.neutral,
+                      layout: KButtonLayout.compact,
+                      capsule: true,
+                      onPressed: _actionBusy
+                          ? null
+                          : () => unawaited(
+                              _runAction(() => updateCheck(manual: true)),
+                            ),
+                    ),
                 ],
               ),
-              KSwitchRow(
-                key: const Key('settings-auto-check-updates'),
-                fill: Colors.transparent,
-                title: '自动检查更新',
-                subtitle: '启动时静默检查新版本，不打断当前操作',
-                value: _autoCheck,
-                onChanged: _togglingAutoCheck ? null : _toggleAutoCheck,
+            ),
+            KSwitchRow(
+              key: const Key('settings-auto-check-updates'),
+              fill: Colors.transparent,
+              title: '自动检查更新',
+              value: _autoCheck,
+              onChanged: _togglingAutoCheck ? null : _toggleAutoCheck,
+            ),
+            if (state.phase == UpdatePhaseView.checking)
+              Padding(
+                padding: ui.settingsRowPadding,
+                child: const KProgressBar(
+                  key: Key('update-progress-bar'),
+                  semanticLabel: '正在检查更新',
+                ),
               ),
-            ],
-          ),
+          ],
         ),
-        gap,
-        SettingsSection(
-          title: '软件更新',
-          child: _buildStatusContent(context, ui, state),
-        ),
+        if (activeBlock != null) ...[gap, activeBlock],
       ],
     );
   }
 
-  Widget _buildStatusContent(
+  Widget? _buildActiveUpdateBlock(
     BuildContext context,
     KUi ui,
     UpdateStateView state,
@@ -245,67 +298,9 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     final release = state.available;
     final installLabel = updateInstallLabel(Theme.of(context).platform);
     return switch (state.phase) {
-      UpdatePhaseView.idle => SettingsRows(
-        children: [
-          SettingsActionRow(
-            title: '检查新版本',
-            subtitle: '获取安全签名验证的稳定版更新',
-            actions: [
-              const KStatusChip(
-                key: Key('update-status-chip'),
-                label: '稳定版',
-                tone: KStatusTone.neutral,
-                pill: true,
-              ),
-              KButton(
-                '检查更新',
-                key: const Key('update-check-button'),
-                kind: KButtonKind.primary,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: _actionBusy
-                    ? null
-                    : () => unawaited(
-                        _runAction(() => updateCheck(manual: true)),
-                      ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      UpdatePhaseView.upToDate => SettingsRows(
-        children: [
-          SettingsActionRow(
-            title: '已是最新版本',
-            subtitle: '当前版本 v${state.currentVersion}',
-            actions: [
-              const KStatusChip(
-                key: Key('update-status-chip'),
-                label: '最新',
-                tone: KStatusTone.success,
-                pill: true,
-              ),
-              KButton(
-                '检查更新',
-                key: const Key('update-check-button'),
-                kind: KButtonKind.neutral,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: _actionBusy
-                    ? null
-                    : () => unawaited(
-                        _runAction(() => updateCheck(manual: true)),
-                      ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      UpdatePhaseView.checking => _progressCard(
-        ui,
-        title: '正在检查更新…',
-        semanticLabel: '正在检查更新',
-      ),
+      UpdatePhaseView.idle ||
+      UpdatePhaseView.upToDate ||
+      UpdatePhaseView.checking => null,
       UpdatePhaseView.available => SettingsRows(
         children: [
           Padding(
@@ -319,17 +314,19 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                   children: [
                     Expanded(
                       child: Text(
-                        release != null ? '发现新版本 v${release.version}' : '发现新版本',
+                        release != null ? '新版本 v${release.version}' : '有可用更新',
                         style: ui
                             .style(ui.settingsRowTitle)
                             .copyWith(fontWeight: KTypeTokens.semibold),
                       ),
                     ),
                     if (release != null)
-                      KStatusChip(
-                        label: formatUpdateBytes(release.fileSize),
-                        tone: KStatusTone.neutral,
-                        pill: true,
+                      Text(
+                        formatUpdateBytes(release.fileSize),
+                        style: ui.style(
+                          ui.type.caption,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
                       ),
                   ],
                 ),
@@ -356,7 +353,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                           : () => unawaited(_runAction(updateDownload)),
                     ),
                     KButton(
-                      '稍后提醒',
+                      '稍后',
                       key: const Key('update-remind-later-button'),
                       kind: KButtonKind.neutral,
                       layout: KButtonLayout.compact,
@@ -366,7 +363,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                           : () => unawaited(_runAction(updateRemindLater)),
                     ),
                     KButton(
-                      '跳过此版本',
+                      '跳过',
                       key: const Key('update-skip-version-button'),
                       kind: KButtonKind.quiet,
                       layout: KButtonLayout.compact,
@@ -385,16 +382,13 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
       UpdatePhaseView.downloading => _buildDownloadingCard(ui, state),
       UpdatePhaseView.verifying => _progressCard(
         ui,
-        title: '正在校验安装包签名与哈希…',
-        semanticLabel: '正在校验安装包签名与哈希',
+        title: '正在校验…',
+        semanticLabel: '正在校验',
       ),
       UpdatePhaseView.readyToInstall => SettingsRows(
         children: [
           SettingsActionRow(
-            title: release != null ? '新版本 v${release.version} 已就绪' : '更新已就绪',
-            subtitle: release != null
-                ? '安装包已通过签名与哈希校验（${formatUpdateBytes(release.fileSize)}）'
-                : '安装包已通过签名与哈希校验',
+            title: release != null ? 'v${release.version} 已就绪' : '更新已就绪',
             actions: [
               KButton(
                 installLabel,
@@ -412,14 +406,14 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
       ),
       UpdatePhaseView.installing => _progressCard(
         ui,
-        title: '正在启动安装程序…',
-        semanticLabel: '正在启动安装程序',
+        title: '正在安装…',
+        semanticLabel: '正在安装',
       ),
       UpdatePhaseView.fallbackOpened => KNotice(
         key: const Key('update-fallback-notice'),
         tone: KNoticeTone.info,
-        title: '已打开下载页面',
-        body: state.fallbackHint ?? '请在浏览器中下载并完成更新安装。',
+        title: '已打开下载页',
+        body: state.fallbackHint ?? '请在浏览器中完成下载',
         actions: [
           KButton(
             '重新检查',
@@ -437,10 +431,10 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
         key: const Key('update-permission-notice'),
         tone: KNoticeTone.warning,
         title: '需要安装权限',
-        body: '请在系统设置中允许 Keeva 安装未知来源应用，然后重试安装。',
+        body: '请在系统设置中允许安装未知来源应用',
         actions: [
           KButton(
-            '重试安装',
+            '重试',
             key: const Key('update-install-button'),
             kind: KButtonKind.primary,
             layout: KButtonLayout.compact,
@@ -454,7 +448,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
       UpdatePhaseView.error => KNotice(
         key: const Key('update-error-notice'),
         tone: KNoticeTone.error,
-        title: '更新失败',
+        title: '检查失败',
         body: updateErrorText(state.error),
         actions: [
           KButton(
@@ -494,7 +488,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                 children: [
                   Expanded(
                     child: Text(
-                      release != null ? '正在下载 v${release.version}…' : '正在下载更新…',
+                      release != null ? '正在下载 v${release.version}' : '正在下载…',
                       style: ui.style(ui.settingsRowTitle),
                     ),
                   ),
@@ -529,7 +523,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                     ),
                   ),
                   KButton(
-                    '取消下载',
+                    '取消',
                     key: const Key('update-cancel-button'),
                     kind: KButtonKind.neutral,
                     layout: KButtonLayout.compact,

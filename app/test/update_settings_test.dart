@@ -218,8 +218,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-detail-about')), findsOneWidget);
-    expect(find.text('v1.1.1 (Build 4)'), findsOneWidget);
-    expect(find.byKey(const Key('update-channel-chip')), findsOneWidget);
+    expect(find.text('v1.1.1 (4)'), findsOneWidget);
+    expect(find.text('关于'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('settings-auto-check-updates')));
     await tester.pumpAndSettle();
@@ -249,7 +249,7 @@ void main() {
     await tester.tap(find.byKey(const Key('update-check-button')));
     await tester.pumpAndSettle();
     expect(api.checkCalls, [true]);
-    expect(find.text('已是最新版本'), findsOneWidget);
+    expect(find.text('v1.1.1 (4) · 已是最新版本'), findsOneWidget);
 
     // 2. checking (indeterminate)
     api.updateState = UpdateStateView(
@@ -263,7 +263,7 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('正在检查更新…'), findsOneWidget);
+    expect(find.text('v1.1.1 (4) · 正在检查…'), findsOneWidget);
     expect(find.byKey(const Key('update-progress-bar')), findsOneWidget);
 
     // 3. available -> download / remind / skip
@@ -279,7 +279,7 @@ void main() {
     api.nextAfterAction = null;
     api.uiHub.bump(update: true);
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+    expect(find.text('新版本 v1.2.0'), findsOneWidget);
     expect(find.text('18.0 MiB'), findsOneWidget);
     expect(find.textContaining('新增跨平台自动更新'), findsOneWidget);
 
@@ -326,7 +326,7 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('正在校验安装包签名与哈希…'), findsOneWidget);
+    expect(find.text('正在校验…'), findsOneWidget);
 
     // 6. readyToInstall (macOS vs Android label)
     api.updateState = UpdateStateView(
@@ -340,7 +340,7 @@ void main() {
     );
     api.uiHub.bump(update: true);
     await tester.pumpAndSettle();
-    expect(find.text('立即安装并重启'), findsOneWidget);
+    expect(find.text('安装并重启'), findsOneWidget);
     await tester.tap(find.byKey(const Key('update-install-button')));
     await tester.pumpAndSettle();
     expect(api.installCalls, 1);
@@ -358,7 +358,7 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('正在启动安装程序…'), findsOneWidget);
+    expect(find.text('正在安装…'), findsOneWidget);
 
     // 8. fallbackOpened
     api.updateState = UpdateStateView(
@@ -418,7 +418,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(updateErrorText(error)), findsOneWidget);
       if (error == UpdateErrorView.keyNotConfigured) {
-        expect(find.text('当前构建未配置生产更新签名公钥'), findsOneWidget);
+        expect(find.text('未配置更新公钥'), findsOneWidget);
       }
     }
   });
@@ -460,7 +460,7 @@ void main() {
 
       expect(api.checkCalls, [false]);
       expect(find.byKey(const Key('update-banner')), findsOneWidget);
-      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+      expect(find.text('新版本 v1.2.0'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('update-banner-open')));
       await tester.pumpAndSettle();
@@ -536,7 +536,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final titleSize = tester.getSize(find.text('发现新版本 v1.2.0'));
+      final titleSize = tester.getSize(find.text('新版本 v1.2.0'));
       final bannerSize = tester.getSize(find.byKey(const Key('update-banner')));
       expect(titleSize.width, greaterThan(150));
       expect(bannerSize.height, lessThan(320));
@@ -646,7 +646,7 @@ void main() {
       api.nextAfterAction = available;
       await tester.tap(find.byKey(const Key('update-check-button')));
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+      expect(find.text('新版本 v1.2.0'), findsOneWidget);
 
       final staleCopy = UpdateStateView(
         currentVersion: '1.1.1',
@@ -666,7 +666,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+      expect(find.text('新版本 v1.2.0'), findsOneWidget);
     },
   );
 }

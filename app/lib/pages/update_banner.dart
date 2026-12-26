@@ -126,23 +126,18 @@ class _UpdateBannerState extends State<UpdateBanner> {
     final ui = KUi.of(context);
     final c = ui.colors;
     final release = state.available;
-    final heading = release != null ? '发现新版本 v${release.version}' : '发现新版本';
+    final heading = release != null ? '新版本 v${release.version}' : '有可用更新';
     final detail = switch (state.phase) {
       UpdatePhaseView.downloading => () {
         final progress = updateDownloadProgress(state);
-        return progress != null
-            ? '正在下载 · ${(progress * 100).round()}%'
-            : '正在下载更新…';
+        return progress != null ? '下载中 ${(progress * 100).round()}%' : '下载中…';
       }(),
-      UpdatePhaseView.verifying => '正在校验安装包…',
-      UpdatePhaseView.readyToInstall => '已下载完成，可立即安装',
-      UpdatePhaseView.installing => '正在启动安装程序…',
-      UpdatePhaseView.permissionRequired => '需要授予安装权限后继续',
+      UpdatePhaseView.verifying => '校验中…',
+      UpdatePhaseView.readyToInstall => '已就绪',
+      UpdatePhaseView.installing => '正在安装…',
+      UpdatePhaseView.permissionRequired => '需要安装权限',
       UpdatePhaseView.error => updateErrorText(state.error),
-      _ =>
-        release != null
-            ? '安装包大小 ${formatUpdateBytes(release.fileSize)}'
-            : '点击查看更新说明与安装选项',
+      _ => release != null ? formatUpdateBytes(release.fileSize) : '点击查看详情',
     };
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final showDismissActions = !switch (state.phase) {
@@ -175,7 +170,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
         ),
         if (showDismissActions) ...[
           KButton(
-            '稍后提醒',
+            '稍后',
             key: const Key('update-banner-remind'),
             kind: KButtonKind.neutral,
             layout: KButtonLayout.compact,
@@ -185,7 +180,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
                 : () => unawaited(_runAction(updateRemindLater)),
           ),
           KButton(
-            '跳过此版本',
+            '跳过',
             key: const Key('update-banner-skip'),
             kind: KButtonKind.quiet,
             layout: KButtonLayout.compact,
@@ -209,7 +204,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
             dimension: KIconSize.entrySlot,
             child: Center(
               child: IdentityGlyphIcon(
-                IdentityGlyph.globe,
+                IdentityGlyph.star,
                 size: KIconSize.md,
                 color: c.onPrimaryContainer,
               ),
@@ -362,10 +357,10 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
           showBanner: false,
         );
     final release = state.available;
-    final title = release != null ? '发现新版本 v${release.version}' : '软件更新';
+    final title = release != null ? 'v${release.version}' : '软件更新';
     final subtitle = release != null
         ? Text(
-            '当前 v${state.currentVersion} · 新版本 ${formatUpdateBytes(release.fileSize)}',
+            'v${state.currentVersion} → v${release.version} · ${formatUpdateBytes(release.fileSize)}',
             style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
           )
         : null;
@@ -430,9 +425,9 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             children: [
               KProgressBar(
                 key: Key('update-sheet-progress'),
-                semanticLabel: '正在校验安装包签名与哈希',
+                semanticLabel: '正在校验',
               ),
-              Text('正在校验安装包签名与哈希…'),
+              Text('正在校验…'),
             ],
           ),
           UpdatePhaseView.installing => const Column(
@@ -441,29 +436,29 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             children: [
               KProgressBar(
                 key: Key('update-sheet-progress'),
-                semanticLabel: '正在启动安装程序',
+                semanticLabel: '正在安装',
               ),
-              Text('正在启动安装程序…'),
+              Text('正在安装…'),
             ],
           ),
           UpdatePhaseView.readyToInstall => const KNotice(
             tone: KNoticeTone.info,
-            title: '更新已就绪',
-            body: '安装包已通过签名与哈希校验，点击下方按钮完成安装。',
+            title: '已就绪',
+            body: '点击下方按钮完成安装',
           ),
           UpdatePhaseView.permissionRequired => const KNotice(
             tone: KNoticeTone.warning,
             title: '需要安装权限',
-            body: '请在系统设置中允许 Keeva 安装未知来源应用，然后重试安装。',
+            body: '请在系统设置中允许安装未知来源应用',
           ),
           UpdatePhaseView.fallbackOpened => KNotice(
             tone: KNoticeTone.info,
-            title: '已打开下载页面',
-            body: state.fallbackHint ?? '请在浏览器中下载并完成更新安装。',
+            title: '已打开下载页',
+            body: state.fallbackHint ?? '请在浏览器中完成下载',
           ),
           UpdatePhaseView.error => KNotice(
             tone: KNoticeTone.error,
-            title: '更新失败',
+            title: '检查失败',
             body: updateErrorText(state.error),
           ),
           _ => const SizedBox.shrink(),
@@ -483,7 +478,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
     final dismissActions = showDismissActions
         ? [
             KButton(
-              '稍后提醒',
+              '稍后',
               key: const Key('update-sheet-remind'),
               kind: KButtonKind.neutral,
               layout: KButtonLayout.compact,
@@ -495,7 +490,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
                     ),
             ),
             KButton(
-              '跳过此版本',
+              '跳过',
               key: const Key('update-sheet-skip'),
               kind: KButtonKind.quiet,
               layout: KButtonLayout.compact,
@@ -520,7 +515,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             : () => unawaited(_runAction(updateDownload)),
       ),
       UpdatePhaseView.downloading => KButton(
-        '取消下载',
+        '取消',
         key: const Key('update-sheet-cancel'),
         kind: KButtonKind.neutral,
         layout: KButtonLayout.compact,

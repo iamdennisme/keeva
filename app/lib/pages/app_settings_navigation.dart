@@ -44,7 +44,7 @@ enum SettingsCategory {
   vaults('密码库', IdentityGlyph.vault),
   storage('存储', IdentityGlyph.globe),
   advanced('高级', IdentityGlyph.terminal),
-  about('关于与更新', IdentityGlyph.globe),
+  about('关于', IdentityGlyph.star),
   general('常规', IdentityGlyph.vault, LibrarySettingsSection.general),
   credentials('密码与密钥', IdentityGlyph.lock, LibrarySettingsSection.credentials),
   transfer('导入与导出', IdentityGlyph.folder, LibrarySettingsSection.transfer);
@@ -207,9 +207,7 @@ class SettingsNavigationPane extends StatelessWidget {
         return logPart == null ? switchPart : '$switchPart · $logPart';
       case SettingsCategory.about:
         final version = updateState?.currentVersion;
-        return version != null && version.isNotEmpty
-            ? 'Keeva v$version · 稳定版'
-            : 'Keeva · 稳定版';
+        return version != null && version.isNotEmpty ? 'v$version' : 'Keeva';
     }
   }
 

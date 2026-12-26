@@ -329,14 +329,33 @@ mod tests {
     }
 
     #[test]
-    fn production_keys_fail_closed() {
+    fn production_keys_parse_and_reject_untrusted_signatures() {
+        assert!(crate::update::keys::has_configured_production_keys());
+        for key in PRODUCTION_KEYS {
+            assert!(
+                VerifyingKey::from_public_key_pem(key.spki_pem).is_ok(),
+                "production key {} must be a valid P-256 SPKI PEM",
+                key.key_id
+            );
+        }
+
         let (signing, _pem) = ephemeral_keypair();
         let payload_json = serde_json::to_string(&sample_payload()).unwrap();
         let raw = sign_envelope(PRODUCTION_KEYS[0].key_id, &signing, &payload_json);
-        assert_eq!(verify_manifest(&raw), Err(ManifestError::KeyNotConfigured));
+        assert_eq!(verify_manifest(&raw), Err(ManifestError::SignatureInvalid));
 
         let unknown = sign_envelope("other-key", &signing, &payload_json);
         assert_eq!(verify_manifest(&unknown), Err(ManifestError::UntrustedKey));
+
+        let empty_keys = [TrustedKey {
+            key_id: "unconfigured",
+            spki_pem: "",
+        }];
+        let unconfigured = sign_envelope("unconfigured", &signing, &payload_json);
+        assert_eq!(
+            verify_manifest_with_keys(&unconfigured, &empty_keys),
+            Err(ManifestError::KeyNotConfigured)
+        );
     }
 
     #[test]
