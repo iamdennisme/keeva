@@ -22,6 +22,8 @@ Future<GlobalKey> mountWorkspace(
   bool readOnly = false,
   bool canRevealInFileManager = true,
   bool settle = true,
+  Locale locale = kTestLocaleZh,
+  String? vaultDisplayName,
   EffectHost? host,
   ValueChanged<MockStreamHandlerEventSink>? onNativeEvents,
 }) async {
@@ -32,7 +34,7 @@ Future<GlobalKey> mountWorkspace(
   final row = VaultSummary(
     sourceKind: VaultSourceKindView.local,
     id: 'workspace-a',
-    displayName: '个人密码库',
+    displayName: vaultDisplayName ?? '个人密码库',
     fileName: 'workspace.kdbx',
     directory: '/synthetic',
     kdbxMinor: 1,
@@ -73,7 +75,7 @@ Future<GlobalKey> mountWorkspace(
       child: MaterialApp(
         localizationsDelegates: kTestLocalizationsDelegates,
         supportedLocales: kTestSupportedLocales,
-        locale: kTestLocaleZh,
+        locale: locale,
         debugShowCheckedModeBanner: false,
         theme: appearance.copyWith(
           platform:

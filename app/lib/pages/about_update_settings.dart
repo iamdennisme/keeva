@@ -230,10 +230,23 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           children: [
             Padding(
               padding: ui.settingsRowPadding,
-              child: Row(
-                spacing: KSpace.md,
-                children: [
-                  ClipRSuperellipse(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final checkButton = showCheckButton
+                      ? KButton(
+                          _l10n.updateCheckButton,
+                          key: const Key('update-check-button'),
+                          kind: KButtonKind.neutral,
+                          layout: KButtonLayout.compact,
+                          capsule: true,
+                          onPressed: _actionBusy
+                              ? null
+                              : () => unawaited(
+                                  _runAction(() => updateCheck(manual: true)),
+                                ),
+                        )
+                      : null;
+                  final mark = ClipRSuperellipse(
                     borderRadius: BorderRadius.circular(KRadius.entryDetail),
                     child: Image.asset(
                       kBrandMarkAssetPath,
@@ -241,43 +254,54 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                       height: KBrand.markFormCompact,
                       gaplessPlayback: true,
                     ),
-                  ),
-                  Expanded(
-                    child: Column(
+                  );
+                  final titleBlock = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KSpace.xs,
+                    children: [
+                      Text(
+                        'Keeva',
+                        style: ui
+                            .style(ui.settingsRowTitle)
+                            .copyWith(fontWeight: KTypeTokens.semibold),
+                      ),
+                      Text(
+                        _versionLine(state),
+                        style: ui.style(
+                          ui.type.caption,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  );
+                  if (constraints.maxWidth < KLayout.dialogMax &&
+                      checkButton != null) {
+                    return Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: KSpace.xs,
+                      spacing: KSpace.sm,
                       children: [
-                        Text(
-                          'Keeva',
-                          style: ui
-                              .style(ui.settingsRowTitle)
-                              .copyWith(fontWeight: KTypeTokens.semibold),
+                        Row(
+                          spacing: KSpace.md,
+                          children: [
+                            mark,
+                            Expanded(child: titleBlock),
+                          ],
                         ),
-                        Text(
-                          _versionLine(state),
-                          style: ui.style(
-                            ui.type.caption,
-                            color: ui.colors.onSurfaceVariant,
-                          ),
-                        ),
+                        checkButton,
                       ],
-                    ),
-                  ),
-                  if (showCheckButton)
-                    KButton(
-                      _l10n.updateCheckButton,
-                      key: const Key('update-check-button'),
-                      kind: KButtonKind.neutral,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: _actionBusy
-                          ? null
-                          : () => unawaited(
-                              _runAction(() => updateCheck(manual: true)),
-                            ),
-                    ),
-                ],
+                    );
+                  }
+                  return Row(
+                    spacing: KSpace.md,
+                    children: [
+                      mark,
+                      Expanded(child: titleBlock),
+                      ?checkButton,
+                    ],
+                  );
+                },
               ),
             ),
             KSwitchRow(

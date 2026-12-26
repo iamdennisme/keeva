@@ -225,13 +225,6 @@ def check(path, *, pages_dir=PAGES, ui_dir=UI, root=ROOT):
 
     # --- Structural UI & Anti-Regression Gates (Wave 0) ---
     if path.is_relative_to(pages_dir):
-        if path.name == 'app_settings_appearance.dart':
-            for m in re.finditer(r"""['"]窗口材质['"]""", raw):
-                report(m.start(), "手机可达外观页不得硬编码桌面术语 '窗口材质'；改为平台自适应文案")
-        if path.name.startswith('workspace_draft_'):
-            for m in re.finditer(r'点击右上角', raw):
-                report(m.start(), "编辑页不得使用桌面术语 '点击右上角'；改为双端通用文案")
-
         for m in re.finditer(r'\bKDialogShell\s*\(', text):
             open_idx = m.end() - 1
             if open_idx not in pairs:

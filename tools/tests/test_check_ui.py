@@ -268,11 +268,6 @@ class CheckUiTest(unittest.TestCase):
         confirm_ok = "Widget build(bool busy) => KConfirmation(title: 't', action: 'ok', onAction: () {}, cancel: busy ? null : '取消', onCancel: busy ? null : () {});\n"
         self.assertEqual(self._check_snippet('app/lib/pages/c.dart', confirm_ok), [])
 
-        term_bad = "Widget build() => Text('窗口材质');\n"
-        self.assertTrue(any('窗口材质' in p for p in self._check_snippet('app/lib/pages/app_settings_appearance.dart', term_bad)))
-        draft_bad = "Widget build() => Text('暂无字段，点击右上角添加');\n"
-        self.assertTrue(any('点击右上角' in p for p in self._check_snippet('app/lib/pages/workspace_draft_fields.dart', draft_bad)))
-
     def test_wave_a_notice_and_offline_banner_rules(self):
         raw_notice = (
             "Widget build(KColors c) => Container(\n"

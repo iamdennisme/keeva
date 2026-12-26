@@ -34,6 +34,14 @@ import '../test/support/l10n_test_helper.dart';
 
 const _destination = String.fromEnvironment('SHOTS_DIR');
 
+const _showcaseLocaleArg = String.fromEnvironment(
+  'SHOWCASE_LOCALE',
+  defaultValue: 'zh',
+);
+final _isEnglishShowcase = _showcaseLocaleArg.toLowerCase().startsWith('en');
+final _showcaseLocale = _isEnglishShowcase ? kTestLocaleEn : kTestLocaleZh;
+String _sc(String zh, String en) => _isEnglishShowcase ? en : zh;
+
 Future<void> _loadFonts() => loadShotFonts(
   includeMenlo: true,
   includeBundledLatin: true,
@@ -109,7 +117,7 @@ Future<GlobalKey> _mountUnlock(
       child: MaterialApp(
         localizationsDelegates: kTestLocalizationsDelegates,
         supportedLocales: kTestSupportedLocales,
-        locale: kTestLocaleZh,
+        locale: _showcaseLocale,
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => KFocusVisibility(child: child!),
@@ -131,28 +139,28 @@ Future<GlobalKey> _mountUnlock(
   return boundary;
 }
 
-const _showcaseGroups = GroupNodeView(
+final _showcaseGroups = GroupNodeView(
   id: 'root',
-  name: '个人密码库',
+  name: _sc('个人密码库', 'Personal Vault'),
   entryCount: 0,
   removeMenu: RemoveMenuKindView.moveToRecycle,
   children: [
     GroupNodeView(
       id: 'work',
-      name: '工作',
+      name: _sc('工作', 'Work'),
       entryCount: 1,
       removeMenu: RemoveMenuKindView.moveToRecycle,
       children: [],
     ),
     GroupNodeView(
       id: 'dev',
-      name: '开发',
+      name: _sc('开发', 'Engineering'),
       entryCount: 1,
       removeMenu: RemoveMenuKindView.moveToRecycle,
       children: [
         GroupNodeView(
           id: 'infra',
-          name: '基础设施',
+          name: _sc('基础设施', 'Infrastructure'),
           entryCount: 2,
           removeMenu: RemoveMenuKindView.moveToRecycle,
           children: [],
@@ -161,14 +169,14 @@ const _showcaseGroups = GroupNodeView(
     ),
     GroupNodeView(
       id: 'home',
-      name: '个人',
+      name: _sc('个人', 'Personal'),
       entryCount: 2,
       removeMenu: RemoveMenuKindView.moveToRecycle,
       children: [],
     ),
     GroupNodeView(
       id: 'finance',
-      name: '财务',
+      name: _sc('财务', 'Finance'),
       entryCount: 1,
       removeMenu: RemoveMenuKindView.moveToRecycle,
       children: [],
@@ -176,14 +184,14 @@ const _showcaseGroups = GroupNodeView(
   ],
 );
 
-const _showcaseEntries = [
+final _showcaseEntries = [
   BrowseEntryView(
     id: 'github',
     iconId: 30,
     title: 'GitHub',
     username: 'alex@dev.example',
     groupId: 'dev',
-    groupName: '开发',
+    groupName: _sc('开发', 'Engineering'),
     modifiedAt: 1794355200,
     favorite: true,
     recycled: false,
@@ -197,10 +205,10 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'cloudflare',
     iconId: 0,
-    title: 'Cloudflare 控制台',
+    title: _sc('Cloudflare 控制台', 'Cloudflare Dashboard'),
     username: 'ops@atlas.example',
     groupId: 'infra',
-    groupName: '基础设施',
+    groupName: _sc('基础设施', 'Infrastructure'),
     modifiedAt: 1794268800,
     favorite: true,
     recycled: false,
@@ -214,10 +222,10 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'linear',
     iconId: 19,
-    title: 'Linear 工作空间',
+    title: _sc('Linear 工作空间', 'Linear Workspace'),
     username: 'alex@studio.example',
     groupId: 'work',
-    groupName: '工作',
+    groupName: _sc('工作', 'Work'),
     modifiedAt: 1794182400,
     favorite: true,
     recycled: false,
@@ -231,10 +239,10 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'stripe',
     iconId: 37,
-    title: 'Stripe 结算后台',
+    title: _sc('Stripe 结算后台', 'Stripe Billing'),
     username: 'billing@studio.example',
     groupId: 'finance',
-    groupName: '财务',
+    groupName: _sc('财务', 'Finance'),
     modifiedAt: 1794096000,
     favorite: false,
     recycled: false,
@@ -248,10 +256,10 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'ssh-prod',
     iconId: 23,
-    title: '生产集群 SSH',
+    title: _sc('生产集群 SSH', 'Production SSH'),
     username: 'deploy@node-01.example',
     groupId: 'infra',
-    groupName: '基础设施',
+    groupName: _sc('基础设施', 'Infrastructure'),
     modifiedAt: 1794009600,
     favorite: false,
     recycled: false,
@@ -265,10 +273,10 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'home-wifi',
     iconId: 8,
-    title: '家庭 Wi-Fi 6E',
+    title: _sc('家庭 Wi-Fi 6E', 'Home Wi-Fi 6E'),
     username: 'Studio-5G',
     groupId: 'home',
-    groupName: '个人',
+    groupName: _sc('个人', 'Personal'),
     modifiedAt: 1793923200,
     favorite: false,
     recycled: false,
@@ -282,9 +290,9 @@ const _showcaseEntries = [
   BrowseEntryView(
     id: 'recovery-note',
     iconId: 44,
-    title: '离线恢复备忘',
+    title: _sc('离线恢复备忘', 'Offline Recovery Note'),
     groupId: 'home',
-    groupName: '个人',
+    groupName: _sc('个人', 'Personal'),
     modifiedAt: 1793836800,
     favorite: false,
     recycled: false,
@@ -303,14 +311,14 @@ const _orderedShowcaseEntries = [
   1, 0, 5, 2, 6, 4, 3,
 ];
 
-const _totpShowcaseEntries = [
+final _totpShowcaseEntries = [
   BrowseEntryView(
     id: 'github',
     iconId: 30,
     title: 'GitHub',
     username: 'alex@dev.example',
     groupId: 'dev',
-    groupName: '开发',
+    groupName: _sc('开发', 'Engineering'),
     modifiedAt: 1794355200,
     favorite: true,
     recycled: false,
@@ -324,10 +332,10 @@ const _totpShowcaseEntries = [
   BrowseEntryView(
     id: 'cloudflare',
     iconId: 0,
-    title: 'Cloudflare 控制台',
+    title: _sc('Cloudflare 控制台', 'Cloudflare Dashboard'),
     username: 'ops@atlas.example',
     groupId: 'infra',
-    groupName: '基础设施',
+    groupName: _sc('基础设施', 'Infrastructure'),
     modifiedAt: 1794268800,
     favorite: true,
     recycled: false,
@@ -422,7 +430,12 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
         session: 'showcase-session',
         groups: _showcaseGroups,
         recycleGroups: const [],
-        tags: const ['开发', '通行密钥', '运维', '团队'],
+        tags: [
+          _sc('开发', 'Dev'),
+          _sc('通行密钥', 'Passkey'),
+          _sc('运维', 'Ops'),
+          _sc('团队', 'Team'),
+        ],
         scope: totpMode
             ? const BrowseScopeView(kind: ScopeKindView.totp)
             : const BrowseScopeView(kind: ScopeKindView.all),
@@ -467,10 +480,10 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
     required String id,
   }) {
     if (id == 'github') {
-      return const EntryDetailView(
+      return EntryDetailView(
         totpOnly: false,
         id: 'github',
-        fields: [
+        fields: const [
           FieldViewDto(
             key: 'Title',
             role: FieldRoleView.title,
@@ -495,8 +508,8 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
             value: 'https://github.example',
           ),
         ],
-        tags: ['开发', '通行密钥'],
-        passkey: PasskeySummaryView(
+        tags: [_sc('开发', 'Dev'), _sc('通行密钥', 'Passkey')],
+        passkey: const PasskeySummaryView(
           rpId: 'github.example',
           username: 'alex@dev.example',
           userDisplayName: 'Alex Chen',
@@ -506,10 +519,10 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
       );
     }
     if (id == 'npm-registry') {
-      return const EntryDetailView(
+      return EntryDetailView(
         totpOnly: true,
         id: 'npm-registry',
-        fields: [
+        fields: const [
           FieldViewDto(
             key: 'Title',
             role: FieldRoleView.title,
@@ -517,12 +530,12 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
             value: 'npm Registry',
           ),
         ],
-        tags: ['仅验证码'],
+        tags: [_sc('仅验证码', 'OTP Only')],
         modifiedAt: 1794096000,
       );
     }
     if (id == 'aws-console') {
-      return const EntryDetailView(
+      return EntryDetailView(
         totpOnly: false,
         id: 'aws-console',
         fields: [
@@ -530,27 +543,27 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
             key: 'Title',
             role: FieldRoleView.title,
             protected: false,
-            value: 'AWS 控制台',
+            value: _sc('AWS 控制台', 'AWS Console'),
           ),
-          FieldViewDto(
+          const FieldViewDto(
             key: 'UserName',
             role: FieldRoleView.username,
             protected: false,
             value: 'admin@cloud.example',
           ),
-          FieldViewDto(
+          const FieldViewDto(
             key: 'Password',
             role: FieldRoleView.password,
             protected: true,
           ),
-          FieldViewDto(
+          const FieldViewDto(
             key: 'URL',
             role: FieldRoleView.url,
             protected: false,
             value: 'https://aws.example',
           ),
         ],
-        tags: ['运维'],
+        tags: [_sc('运维', 'Ops')],
         modifiedAt: 1794182400,
       );
     }
@@ -581,15 +594,21 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
             protected: true,
           ),
         ],
-        const FieldViewDto(
+        FieldViewDto(
           key: 'Notes',
           role: FieldRoleView.notes,
           protected: false,
-          value: '仅用于开源界面演示的示例条目。',
+          value: _sc(
+            '仅用于开源界面演示的示例条目。',
+            'Synthetic demo entry for open-source screenshots.',
+          ),
         ),
       ],
-      notes: '仅用于开源界面演示的示例条目。',
-      tags: const ['团队'],
+      notes: _sc(
+        '仅用于开源界面演示的示例条目。',
+        'Synthetic demo entry for open-source screenshots.',
+      ),
+      tags: [_sc('团队', 'Team')],
       modifiedAt: row.modifiedAt,
     );
   }
@@ -784,6 +803,8 @@ void main() {
         t,
         workspaceApi,
         size: const Size(1280, 800),
+        locale: _showcaseLocale,
+        vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
         theme: _appearance(KColorStyle.ocean, brightness),
       );
       await tapWorkspace(t, 'entry-github');
@@ -810,6 +831,8 @@ void main() {
         t,
         workspaceApi,
         size: const Size(390, 844),
+        locale: _showcaseLocale,
+        vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
         inputPlatform: TargetPlatform.android,
         theme: _appearance(
           KColorStyle.ocean,
@@ -827,6 +850,8 @@ void main() {
       t,
       workspaceApi,
       size: const Size(390, 844),
+      locale: _showcaseLocale,
+      vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
       inputPlatform: TargetPlatform.android,
       theme: _appearance(
         KColorStyle.emerald,
@@ -837,22 +862,22 @@ void main() {
     await _capture(t, listBoundary, 'phone-list-light');
     await _unmount(t);
 
-    const mobileVault = VaultSummary(
+    final mobileVault = VaultSummary(
       sourceKind: VaultSourceKindView.local,
       id: 'demo-mobile-vault',
-      displayName: '个人密码库',
+      displayName: _sc('个人密码库', 'Personal Vault'),
       fileName: 'Personal.kdbx',
-      directory: '内部存储 / 密码库',
+      directory: _sc('内部存储 / 密码库', 'Internal Storage / Vaults'),
       kdbxMinor: 1,
       readOnly: false,
       canRevealInFileManager: false,
     );
-    const mobileAccess = AccessView(
+    final mobileAccess = AccessView(
       phase: AccessPhase.locked,
       biometric: BiometricMethod.fingerprint,
       target: mobileVault,
       recent: [mobileVault],
-      actions: [
+      actions: const [
         AccessAction(kind: AccessIntentKind.openFile, enabled: true),
         AccessAction(
           kind: AccessIntentKind.selectRecent,
@@ -907,6 +932,8 @@ void main() {
         t,
         workspaceApi,
         size: const Size(1220, 760),
+        locale: _showcaseLocale,
+        vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
         theme: _appearance(style, brightness),
       );
       await tapWorkspace(t, 'entry-github');
@@ -932,46 +959,46 @@ void main() {
     });
 
     // 1. Desktop quick unlock with recent local + remote vaults and keyfile.
-    const primaryVault = VaultSummary(
+    final primaryVault = VaultSummary(
       sourceKind: VaultSourceKindView.local,
       id: 'demo-local',
-      displayName: '个人密码库',
+      displayName: _sc('个人密码库', 'Personal Vault'),
       fileName: 'Personal.kdbx',
-      directory: '文稿 / 密码库',
+      directory: _sc('文稿 / 密码库', 'Documents / Vaults'),
       kdbxMinor: 1,
       readOnly: false,
       canRevealInFileManager: true,
     );
-    const webdavVault = VaultSummary(
+    final webdavVault = VaultSummary(
       sourceKind: VaultSourceKindView.webDav,
       sourceLabel: 'Nextcloud WebDAV',
       connectionId: 'nextcloud-webdav',
       id: 'demo-webdav',
-      displayName: '团队库',
+      displayName: _sc('团队库', 'Team Vault'),
       fileName: 'Team-Infra.kdbx',
-      directory: '/团队',
+      directory: _sc('/团队', '/Team'),
       kdbxMinor: 1,
       readOnly: false,
       canRevealInFileManager: false,
     );
-    const dropboxVault = VaultSummary(
+    final dropboxVault = VaultSummary(
       sourceKind: VaultSourceKindView.dropbox,
       sourceLabel: 'Dropbox',
       connectionId: 'dropbox-demo',
       id: 'demo-dropbox',
-      displayName: '归档备份',
+      displayName: _sc('归档备份', 'Archive Backup'),
       fileName: 'Archive.kdbx',
-      directory: '/备份',
+      directory: _sc('/备份', '/Backups'),
       kdbxMinor: 0,
       readOnly: true,
       canRevealInFileManager: false,
     );
-    const unlockView = AccessView(
+    final unlockView = AccessView(
       phase: AccessPhase.locked,
       biometric: BiometricMethod.touchId,
       target: primaryVault,
       recent: [primaryVault, webdavVault, dropboxVault],
-      actions: [
+      actions: const [
         AccessAction(kind: AccessIntentKind.openFile, enabled: true),
         AccessAction(
           kind: AccessIntentKind.selectRecent,
@@ -1021,6 +1048,8 @@ void main() {
       t,
       workspaceApi,
       size: const Size(960, 660),
+      locale: _showcaseLocale,
+      vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
       theme: _appearance(KColorStyle.ocean, Brightness.dark),
     );
     await tapWorkspace(t, 'workspace-generator');
@@ -1046,7 +1075,7 @@ void main() {
         child: MaterialApp(
           localizationsDelegates: kTestLocalizationsDelegates,
           supportedLocales: kTestSupportedLocales,
-          locale: kTestLocaleZh,
+          locale: _showcaseLocale,
           debugShowCheckedModeBanner: false,
           theme: _appearance(KColorStyle.ocean, Brightness.light),
           builder: (context, child) => KFocusVisibility(child: child!),
@@ -1076,6 +1105,8 @@ void main() {
       t,
       workspaceApi,
       size: const Size(1280, 800),
+      locale: _showcaseLocale,
+      vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
       theme: _appearance(KColorStyle.ocean, Brightness.dark),
     );
     await tapWorkspace(t, 'entry-github');
@@ -1087,6 +1118,8 @@ void main() {
       t,
       workspaceApi,
       size: const Size(390, 844),
+      locale: _showcaseLocale,
+      vaultDisplayName: _sc('个人密码库', 'Personal Vault'),
       inputPlatform: TargetPlatform.android,
       theme: _appearance(
         KColorStyle.ocean,

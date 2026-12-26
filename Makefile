@@ -45,18 +45,21 @@ endif
 DESKTOP := app
 MACOS_TARGET ?= 15.0
 
-.PHONY: quick check check-arch check-rust check-rust-android check-desktop check-tokens check-ui test test-rust test-interop test-desktop test-swift test-windows test-linux sync-macos-signing build-rust build-rust-windows build-rust-linux build-macos build-macos-release build-windows build-windows-release build-linux build-linux-release build-rust-android build-android build-android-release test-android test-ui test-ui-windows test-ui-linux shots showcase tokens icons frb
+.PHONY: quick check check-arch check-i18n check-rust check-rust-android check-desktop check-tokens check-ui test test-rust test-interop test-desktop test-swift test-windows test-linux sync-macos-signing build-rust build-rust-windows build-rust-linux build-macos build-macos-release build-windows build-windows-release build-linux build-linux-release build-rust-android build-android build-android-release test-android test-ui test-ui-windows test-ui-linux shots showcase tokens icons frb
 
 # 迭代：与 check 相同，范围很小，全量检查即可。
 quick: check
 
-check: check-tokens check-ui check-arch check-rust check-desktop
+check: check-tokens check-ui check-i18n check-arch check-rust check-desktop
 
 check-tokens:
 	$(PYTHON) -B tools/gen_tokens.py --check
 
 check-ui:
 	$(PYTHON) -B tools/check_ui.py
+
+check-i18n:
+	$(PYTHON) -B tools/check_i18n.py
 
 check-arch:
 	$(PYTHON) -B tools/check_arch.py
@@ -225,11 +228,12 @@ shots:
 
 # 开源宣传图与 Social Preview：渲染原始 2x 截图并合成为 docs/screenshots/ 下的成品 PNG。
 SHOWCASE_RAW_DIR ?= $(CURDIR)/target/showcase_raw
+SHOWCASE_LOCALE ?= zh
 
 showcase:
 	@test -n "$(SHOT_FONT_HAN)" || { echo "未找到 PingFang.ttc，请设置 SHOT_FONT_HAN"; exit 1; }
 	mkdir -p "$(SHOWCASE_RAW_DIR)"
-	cd $(DESKTOP) && $(FLUTTER) test test_shots/showcase_shots_test.dart --dart-define="SHOTS_DIR=$(SHOWCASE_RAW_DIR)" --dart-define="FONT_LATIN=$(SHOT_FONT_LATIN)" --dart-define="FONT_HAN=$(SHOT_FONT_HAN)"
+	cd $(DESKTOP) && $(FLUTTER) test test_shots/showcase_shots_test.dart --dart-define="SHOTS_DIR=$(SHOWCASE_RAW_DIR)" --dart-define="FONT_LATIN=$(SHOT_FONT_LATIN)" --dart-define="FONT_HAN=$(SHOT_FONT_HAN)" --dart-define="SHOWCASE_LOCALE=$(SHOWCASE_LOCALE)"
 	$(PYTHON) -B tools/gen_showcase.py --raw-dir "$(SHOWCASE_RAW_DIR)" --out-dir "$(CURDIR)/docs/screenshots"
 
 # 真实窗口验收（会弹出窗口并抢焦点）。
