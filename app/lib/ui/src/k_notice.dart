@@ -205,9 +205,15 @@ class KNotice extends StatelessWidget {
         : tone == KNoticeTone.neutral
         ? c.outline
         : ink.withValues(alpha: KStateOpacity.selectionRim);
-    final textStyle = actions.isNotEmpty
+    final textStyle = actions.isNotEmpty && title == null
         ? ui.style(ui.type.control, color: ink)
         : ui.style(ui.type.caption, color: ink);
+    final padding = title != null || actions.isNotEmpty
+        ? const EdgeInsets.all(KSpace.md)
+        : const EdgeInsets.symmetric(
+            horizontal: KSpace.md,
+            vertical: KSpace.sm,
+          );
     final message = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,6 +228,15 @@ class KNotice extends StatelessWidget {
                 .copyWith(fontWeight: KTypeTokens.semibold),
           ),
         Text(body, key: bodyKey, style: textStyle),
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: KSpace.xs),
+            child: Wrap(
+              spacing: KSpace.sm,
+              runSpacing: KSpace.sm,
+              children: actions,
+            ),
+          ),
       ],
     );
     return Semantics(
@@ -233,39 +248,19 @@ class KNotice extends StatelessWidget {
           side: BorderSide(color: borderColor, width: KStroke.border),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KSpace.md,
-            vertical: KSpace.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: padding,
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: KSpace.sm,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: KSpace.sm,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: KStroke.border),
-                    child: loading
-                        ? KSpinner(color: accent)
-                        : GlyphIcon(
-                            resolvedGlyph,
-                            size: KIconSize.sm,
-                            color: ink,
-                          ),
-                  ),
-                  Expanded(child: message),
-                  ?trailing,
-                ],
+              Padding(
+                padding: const EdgeInsets.only(top: KStroke.border),
+                child: loading
+                    ? KSpinner(color: accent)
+                    : GlyphIcon(resolvedGlyph, size: KIconSize.sm, color: ink),
               ),
-              if (actions.isNotEmpty)
-                Wrap(
-                  spacing: KSpace.sm,
-                  runSpacing: KSpace.sm,
-                  children: actions,
-                ),
+              Expanded(child: message),
+              ?trailing,
             ],
           ),
         ),

@@ -28,6 +28,7 @@ class _UpdateTestApi extends GeneratorFixture {
 
   UpdateStateView? nextAfterAction;
   VoidCallback? onInstall;
+  Completer<UpdateStateView>? pendingDownload;
 
   void resetUpdateCalls() {
     checkCalls.clear();
@@ -39,6 +40,7 @@ class _UpdateTestApi extends GeneratorFixture {
     autoCheckCalls.clear();
     nextAfterAction = null;
     onInstall = null;
+    pendingDownload = null;
     autoCheckUpdates = true;
     updateState = UpdateStateView(
       currentVersion: '1.1.1',
@@ -70,6 +72,9 @@ class _UpdateTestApi extends GeneratorFixture {
   @override
   Future<UpdateStateView> crateApiUpdateUpdateDownload() async {
     downloadCalls++;
+    if (pendingDownload case final completer?) {
+      return completer.future;
+    }
     return _advance();
   }
 
@@ -92,13 +97,10 @@ class _UpdateTestApi extends GeneratorFixture {
     updateState = UpdateStateView(
       currentVersion: updateState.currentVersion,
       currentBuild: updateState.currentBuild,
-      phase: updateState.phase,
-      available: updateState.available,
-      downloadedBytes: updateState.downloadedBytes,
-      totalBytes: updateState.totalBytes,
+      phase: UpdatePhaseView.idle,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
       lastCheckedMs: updateState.lastCheckedMs,
-      fallbackHint: updateState.fallbackHint,
-      error: updateState.error,
       showBanner: false,
     );
     uiHub.bump(update: true);
@@ -111,9 +113,10 @@ class _UpdateTestApi extends GeneratorFixture {
     updateState = UpdateStateView(
       currentVersion: updateState.currentVersion,
       currentBuild: updateState.currentBuild,
-      phase: UpdatePhaseView.upToDate,
+      phase: UpdatePhaseView.idle,
       downloadedBytes: BigInt.zero,
       totalBytes: BigInt.zero,
+      lastCheckedMs: updateState.lastCheckedMs,
       showBanner: false,
     );
     uiHub.bump(update: true);
@@ -271,7 +274,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.text('v1.1.1 (4) · 正在检查…'), findsOneWidget);
-    expect(find.byKey(const Key('update-progress-bar')), findsOneWidget);
+    expect(find.byKey(const Key('update-checking-spinner')), findsOneWidget);
+    expect(find.byKey(const Key('update-progress-bar')), findsNothing);
 
     // 3. available -> download / remind / skip
     api.updateState = UpdateStateView(
@@ -294,13 +298,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.downloadCalls, 1);
 
-    await tester.tap(find.byKey(const Key('update-remind-later-button')));
-    await tester.pumpAndSettle();
-    expect(api.remindCalls, 1);
+    expect(find.byKey(const Key('update-remind-later-button')), findsNothing);
 
     await tester.tap(find.byKey(const Key('update-skip-version-button')));
     await tester.pumpAndSettle();
     expect(api.skipCalls, 1);
+    expect(find.byKey(const Key('update-check-button')), findsOneWidget);
+    expect(find.text('新版本 v1.2.0'), findsNothing);
 
     // 4. downloading -> determinate progress + cancel
     api.updateState = UpdateStateView(
@@ -423,9 +427,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-error-notice')), findsOneWidget);
       expect(find.text(updateErrorText(error)), findsOneWidget);
+      expect(find.byKey(const Key('update-retry-button')), findsOneWidget);
       if (error == UpdateErrorView.keyNotConfigured) {
         expect(find.text('未配置更新公钥'), findsOneWidget);
+      }
+      if (error == UpdateErrorView.network) {
+        await tester.tap(find.byKey(const Key('update-retry-button')));
+        await tester.pumpAndSettle();
+        expect(api.checkCalls, contains(true));
       }
     }
   });
@@ -484,7 +495,7 @@ void main() {
       expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
       expect(find.byKey(const Key('update-banner')), findsNothing);
 
-      // Re-show and test skip from banner
+      // Re-show and test skip via detail sheet (banner has no skip button).
       api.updateState = UpdateStateView(
         currentVersion: '1.1.1',
         currentBuild: BigInt.from(4),
@@ -497,11 +508,80 @@ void main() {
       api.uiHub.bump(update: true);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('update-banner')), findsOneWidget);
+      expect(find.byKey(const Key('update-banner-skip')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('update-banner-skip')));
+      await tester.tap(find.byKey(const Key('update-banner-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('update-sheet-skip')));
       await tester.pumpAndSettle();
       expect(api.skipCalls, 1);
       expect(find.byKey(const Key('update-banner')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'cancel button stays enabled while download future is still pending',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      final available = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.available,
+        available: release,
+        downloadedBytes: BigInt.zero,
+        totalBytes: release.fileSize,
+        showBanner: false,
+      );
+      final downloading = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.downloading,
+        available: release,
+        downloadedBytes: BigInt.from(1024),
+        totalBytes: release.fileSize,
+        showBanner: false,
+      );
+
+      api
+        ..updateState = available
+        ..pendingDownload = Completer<UpdateStateView>();
+      await tester.pumpWidget(
+        wrap(AboutUpdateSettings(host: host, autoCheckUpdates: true)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('update-download-button')));
+      await tester.pump();
+      api.updateState = downloading;
+      api.uiHub.bump(update: true);
+      await tester.pump();
+      final aboutCancel = find.byKey(const Key('update-cancel-button'));
+      expect(tester.widget<KButton>(aboutCancel).onPressed, isNotNull);
+      await tester.tap(aboutCancel);
+      await tester.pump();
+      expect(api.cancelCalls, 1);
+      api.pendingDownload!.complete(available);
+      await tester.pumpAndSettle();
+
+      api
+        ..updateState = available
+        ..pendingDownload = Completer<UpdateStateView>();
+      await tester.pumpWidget(
+        wrap(UpdateDetailSheet(host: host, onClose: () {})),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('update-sheet-download')));
+      await tester.pump();
+      api.updateState = downloading;
+      api.uiHub.bump(update: true);
+      await tester.pump();
+      final sheetCancel = find.byKey(const Key('update-sheet-cancel'));
+      expect(tester.widget<KButton>(sheetCancel).onPressed, isNotNull);
+      await tester.tap(sheetCancel);
+      await tester.pump();
+      expect(api.cancelCalls, 2);
+      api.pendingDownload!.complete(available);
+      await tester.pumpAndSettle();
     },
   );
 

@@ -8,6 +8,7 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'about_update_settings.dart';
+import 'shared/access_visuals.dart';
 
 Future<bool?> showUpdateDetailSheet(
   BuildContext context, {
@@ -161,11 +162,9 @@ class _UpdateBannerState extends State<UpdateBanner> {
       UpdatePhaseView.installing => true,
       _ => false,
     };
-    final actions = Wrap(
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: KSpace.xs,
-      runSpacing: KSpace.xs,
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         KButton(
           '查看',
@@ -177,68 +176,43 @@ class _UpdateBannerState extends State<UpdateBanner> {
               ? null
               : () => unawaited(_openDetailSheet(state)),
         ),
-        if (showDismissActions) ...[
-          KButton(
-            '稍后',
+        if (showDismissActions)
+          KIconAction(
             key: const Key('update-banner-remind'),
-            kind: KButtonKind.neutral,
-            layout: KButtonLayout.compact,
-            capsule: true,
+            glyph: Glyph.close,
+            label: '稍后提醒',
             onPressed: _actionBusy
                 ? null
                 : () => unawaited(_runAction(updateRemindLater)),
           ),
-          KButton(
-            '跳过',
-            key: const Key('update-banner-skip'),
-            kind: KButtonKind.quiet,
-            layout: KButtonLayout.compact,
-            capsule: true,
-            onPressed: _actionBusy
-                ? null
-                : () => unawaited(_runAction(updateSkipVersion)),
-          ),
-        ],
       ],
     );
-    final header = Row(
-      spacing: KSpace.sm,
+    final brandMark = ClipRSuperellipse(
+      borderRadius: BorderRadius.circular(KRadius.tag),
+      child: Image.asset(
+        kBrandMarkAssetPath,
+        width: KIconSize.entrySlot,
+        height: KIconSize.entrySlot,
+        gaplessPlayback: true,
+      ),
+    );
+    final textBlock = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DecoratedBox(
-          decoration: kCornerDecoration(
-            color: c.primaryContainer,
-            borderRadius: BorderRadius.circular(KRadius.tag),
-          ),
-          child: SizedBox.square(
-            dimension: KIconSize.entrySlot,
-            child: Center(
-              child: IdentityGlyphIcon(
-                IdentityGlyph.star,
-                size: KIconSize.md,
-                color: c.onPrimaryContainer,
-              ),
-            ),
-          ),
+        Text(
+          heading,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui
+              .style(ui.type.control, color: c.onSurface)
+              .copyWith(fontWeight: KTypeTokens.semibold),
         ),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                heading,
-                style: ui
-                    .style(ui.type.control, color: c.onSurface)
-                    .copyWith(fontWeight: KTypeTokens.semibold),
-              ),
-              Text(
-                detail,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
-              ),
-            ],
-          ),
+        Text(
+          detail,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
         ),
       ],
     );
@@ -248,35 +222,62 @@ class _UpdateBannerState extends State<UpdateBanner> {
       container: true,
       liveRegion: true,
       label: heading,
-      child: KGlassSurface(
-        kind: KGlassKind.toast,
-        borderRadius: BorderRadius.circular(KRadius.notice),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KSpace.md,
-              vertical: KSpace.sm,
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked =
-                    compact || constraints.maxWidth < KBreakpoint.medium;
-                return stacked
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: KSpace.sm,
-                        children: [header, actions],
-                      )
-                    : Row(
-                        spacing: KSpace.md,
-                        children: [
-                          Expanded(child: header),
-                          Flexible(flex: 0, child: actions),
-                        ],
-                      );
-              },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: KLayout.dialogMax),
+        child: KGlassSurface(
+          kind: KGlassKind.toast,
+          borderRadius: BorderRadius.circular(KRadius.liquidCard),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.md,
+                vertical: KSpace.sm,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final stacked =
+                      compact ||
+                      constraints.maxWidth < KLayout.groupDialogMax ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.5;
+                  return stacked
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: KSpace.sm,
+                          children: [
+                            Row(
+                              spacing: KSpace.sm,
+                              children: [
+                                brandMark,
+                                Expanded(child: textBlock),
+                              ],
+                            ),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: actions,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: KSpace.md,
+                          children: [
+                            Flexible(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: KSpace.sm,
+                                children: [
+                                  brandMark,
+                                  Flexible(child: textBlock),
+                                ],
+                              ),
+                            ),
+                            actions,
+                          ],
+                        );
+                },
+              ),
             ),
           ),
         ),
@@ -307,6 +308,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
   StreamSubscription<void>? _updateSub;
   UpdateStateView? _state;
   bool _actionBusy = false;
+  bool _cancelling = false;
 
   @override
   void initState() {
@@ -362,6 +364,24 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
     unawaited(_runAction(updateInstall));
   }
 
+  Future<void> _cancelDownload() async {
+    if (_cancelling) return;
+    setState(() => _cancelling = true);
+    try {
+      final next = await updateCancelDownload();
+      if (!mounted) return;
+      setState(() => _state = next);
+    } on Object {
+      if (!mounted) return;
+      _syncState();
+      KStatusToast.show(context, '取消下载失败，请稍后重试', tone: KToastTone.error);
+    } finally {
+      if (mounted) {
+        setState(() => _cancelling = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
@@ -415,9 +435,21 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
                     .style(ui.type.caption, color: c.onSurfaceVariant)
                     .copyWith(fontWeight: KTypeTokens.medium),
               ),
-              Text(
-                release.notes.trim(),
-                style: ui.style(ui.type.body, color: c.onSurface),
+              DecoratedBox(
+                decoration: kCornerDecoration(
+                  color: c.container,
+                  borderRadius: BorderRadius.circular(KRadius.row),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.md,
+                    vertical: KSpace.sm,
+                  ),
+                  child: Text(
+                    release.notes.trim(),
+                    style: ui.style(ui.type.body, color: c.onSurface),
+                  ),
+                ),
               ),
             ],
           ),
@@ -488,6 +520,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
   }
 
   Widget _buildFooter(BuildContext context, UpdateStateView state) {
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final installLabel = updateInstallLabel(Theme.of(context).platform);
     final showDismissActions = !switch (state.phase) {
       UpdatePhaseView.downloading ||
@@ -495,34 +528,34 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
       UpdatePhaseView.installing => true,
       _ => false,
     };
-    final dismissActions = showDismissActions
-        ? [
-            KButton(
-              '稍后',
-              key: const Key('update-sheet-remind'),
-              kind: KButtonKind.neutral,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              onPressed: _actionBusy
-                  ? null
-                  : () => unawaited(
-                      _runAction(updateRemindLater, closeAfter: true),
-                    ),
-            ),
-            KButton(
-              '跳过',
-              key: const Key('update-sheet-skip'),
-              kind: KButtonKind.quiet,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              onPressed: _actionBusy
-                  ? null
-                  : () => unawaited(
-                      _runAction(updateSkipVersion, closeAfter: true),
-                    ),
-            ),
-          ]
-        : const <Widget>[];
+    final skipAction = showDismissActions
+        ? KButton(
+            '跳过此版本',
+            key: const Key('update-sheet-skip'),
+            kind: KButtonKind.quiet,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: _actionBusy
+                ? null
+                : () => unawaited(
+                    _runAction(updateSkipVersion, closeAfter: true),
+                  ),
+          )
+        : null;
+    final remindAction = showDismissActions
+        ? KButton(
+            '稍后',
+            key: const Key('update-sheet-remind'),
+            kind: KButtonKind.neutral,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: _actionBusy
+                ? null
+                : () => unawaited(
+                    _runAction(updateRemindLater, closeAfter: true),
+                  ),
+          )
+        : null;
     final primaryAction = switch (state.phase) {
       UpdatePhaseView.available => KButton(
         '立即更新',
@@ -540,9 +573,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         kind: KButtonKind.neutral,
         layout: KButtonLayout.compact,
         capsule: true,
-        onPressed: _actionBusy
-            ? null
-            : () => unawaited(_runAction(updateCancelDownload)),
+        onPressed: _cancelling ? null : () => unawaited(_cancelDownload()),
       ),
       UpdatePhaseView.readyToInstall ||
       UpdatePhaseView.permissionRequired => KButton(
@@ -579,11 +610,17 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
       ),
       _ => null,
     };
-    return Wrap(
-      alignment: WrapAlignment.end,
+    if (compact) {
+      return Wrap(
+        alignment: WrapAlignment.end,
+        spacing: KSpace.sm,
+        runSpacing: KSpace.sm,
+        children: [?skipAction, ?remindAction, ?primaryAction],
+      );
+    }
+    return Row(
       spacing: KSpace.sm,
-      runSpacing: KSpace.sm,
-      children: [...dismissActions, ?primaryAction],
+      children: [?skipAction, const Spacer(), ?remindAction, ?primaryAction],
     );
   }
 }

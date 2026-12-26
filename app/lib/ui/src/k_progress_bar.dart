@@ -74,8 +74,9 @@ class _KProgressBarState extends State<KProgressBar>
     final ui = KUi.of(context);
     final c = ui.colors;
     final fill = widget.color ?? c.primary;
-    final trackFill = c.surface.withValues(alpha: KStateOpacity.subtleTop);
-    final radius = BorderRadius.circular(KRadius.strengthBar);
+    final trackFill = c.containerHigh;
+    final radius = BorderRadius.circular(KRadius.pill);
+    final highContrast = MediaQuery.highContrastOf(context);
     final rawValue = widget.value;
     final clamped = rawValue?.clamp(0.0, 1.0);
     final resolvedSemanticValue =
@@ -132,7 +133,9 @@ class _KProgressBarState extends State<KProgressBar>
           child: DecoratedBox(
             decoration: kCornerDecoration(
               color: trackFill,
-              side: BorderSide(color: c.outline, width: KStroke.border),
+              side: highContrast
+                  ? BorderSide(color: c.outlineStrong, width: KStroke.border)
+                  : BorderSide.none,
               borderRadius: radius,
             ),
             child: indicator,

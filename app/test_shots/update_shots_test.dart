@@ -146,7 +146,7 @@ void main() {
     );
   });
 
-  testWidgets('关于设置截图（最新 / 可用 / 下载中 / 错误）', (tester) async {
+  testWidgets('关于设置截图（最新 / 检查中 / 可用 / 下载中 / 错误）', (tester) async {
     await tester.runAsync(
       () => loadShotFonts(
         includeMenlo: true,
@@ -161,7 +161,22 @@ void main() {
     await selectSettingsCategory(tester, 'about');
     await capture(tester, boundary, 'settings-about', prefix: 'update-');
 
-    // 2. available
+    // 1b. checking
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.checking,
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.zero,
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await capture(tester, boundary, 'settings-checking', prefix: 'update-');
+
+    // 2. available (with notes)
     api.updateState = UpdateStateView(
       currentVersion: '1.1.1',
       currentBuild: BigInt.from(4),
@@ -169,11 +184,37 @@ void main() {
       available: release,
       downloadedBytes: BigInt.zero,
       totalBytes: release.fileSize,
-      showBanner: true,
+      showBanner: false,
     );
     api.uiHub.bump(update: true);
     await tester.pumpAndSettle();
     await capture(tester, boundary, 'settings-available', prefix: 'update-');
+
+    // 2b. available (empty notes)
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.available,
+      available: UpdateReleaseView(
+        version: '1.1.2',
+        buildNumber: BigInt.from(5),
+        publishedAt: '2026-12-26T10:00:00Z',
+        releaseUrl: 'https://github.com/iamdennisme/keeva/releases/tag/v1.1.2',
+        notes: '',
+        fileSize: BigInt.from(23173529),
+      ),
+      downloadedBytes: BigInt.zero,
+      totalBytes: BigInt.from(23173529),
+      showBanner: false,
+    );
+    api.uiHub.bump(update: true);
+    await tester.pumpAndSettle();
+    await capture(
+      tester,
+      boundary,
+      'settings-available-empty',
+      prefix: 'update-',
+    );
 
     // 3. downloading
     api.updateState = UpdateStateView(

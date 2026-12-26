@@ -263,6 +263,56 @@ class UpdateManifestTest(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("KEEVA_UPDATE_SIGNING_KEY", res.stderr)
 
+    def test_extract_notes_prefers_chinese_subsection_and_normalizes_bullets(self) -> None:
+        changelog = """# Changelog
+
+## [1.1.2] - 2026-12-26
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.1.1...v1.1.2
+
+### 中文
+
+#### 体验优化
+
+- **更新流程优化**：支持 `取消` 下载。
+- 修复跳过后状态未复位的问题。
+
+### English
+
+- English entry.
+
+## [1.1.1] - 2026-12-25
+
+- Older entry.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cl_path = root / "CHANGELOG.md"
+            out_path = root / "notes.txt"
+            cl_path.write_text(changelog, encoding="utf-8")
+
+            res = _run_cli([
+                "extract-notes",
+                "--changelog", str(cl_path),
+                "--version", "1.1.2",
+                "--output", str(out_path),
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(
+                out_path.read_text(encoding="utf-8").strip(),
+                "• 更新流程优化：支持 取消 下载。\n• 修复跳过后状态未复位的问题。",
+            )
+
+            missing_out = root / "missing.txt"
+            res_missing = _run_cli([
+                "extract-notes",
+                "--changelog", str(cl_path),
+                "--version", "9.9.9",
+                "--output", str(missing_out),
+            ])
+            self.assertEqual(res_missing.returncode, 0, res_missing.stderr)
+            self.assertEqual(missing_out.read_text(encoding="utf-8"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

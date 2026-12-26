@@ -3,7 +3,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -97,7 +97,8 @@ pub(crate) struct UpdateService {
     target: UpdateTarget,
     manifest_url: String,
     machine: Mutex<UpdateMachine>,
-    cancel_flag: Mutex<Option<Arc<AtomicBool>>>,
+    download_generation: AtomicU64,
+    cancel_flag: Mutex<Option<(u64, Arc<AtomicBool>)>>,
     pending_install: Mutex<Option<PendingInstall>>,
     updates_dir: Mutex<Option<PathBuf>>,
 }
@@ -108,6 +109,7 @@ impl UpdateService {
             target: detect_update_target(),
             manifest_url: DEFAULT_MANIFEST_URL.to_owned(),
             machine: Mutex::new(UpdateMachine::new(APP_VERSION, app_build_number())),
+            download_generation: AtomicU64::new(0),
             cancel_flag: Mutex::new(None),
             pending_install: Mutex::new(None),
             updates_dir: Mutex::new(None),
@@ -160,7 +162,7 @@ impl UpdateService {
         let mut machine = self.machine.lock().unwrap_or_else(|e| e.into_inner());
         let mut artifacts = std::collections::BTreeMap::new();
         artifacts.insert(self.target.artifact_key().to_owned(), info.artifact);
-        machine.begin_check();
+        machine.begin_check(false);
         machine.apply_manifest(
             keeva_core::update::ManifestPayload {
                 schema_version: 1,
@@ -174,6 +176,7 @@ impl UpdateService {
             },
             self.target,
             1_000,
+            false,
         );
     }
 
@@ -195,7 +198,7 @@ impl UpdateService {
         let mut machine = self.machine.lock().unwrap_or_else(|e| e.into_inner());
         let mut artifacts = std::collections::BTreeMap::new();
         artifacts.insert(self.target.artifact_key().to_owned(), info.artifact);
-        machine.begin_check();
+        machine.begin_check(false);
         machine.apply_manifest(
             keeva_core::update::ManifestPayload {
                 schema_version: 1,
@@ -209,6 +212,7 @@ impl UpdateService {
             },
             self.target,
             1_000,
+            false,
         );
         machine.begin_download();
         machine.begin_verifying();
@@ -232,7 +236,7 @@ impl UpdateService {
                 return self.snapshot(rt);
             }
             let mut machine = self.machine.lock().unwrap_or_else(|e| e.into_inner());
-            if !machine.begin_check() {
+            if !machine.begin_check(true) {
                 return machine.snapshot(
                     settings.skipped_update_version.as_deref(),
                     settings.remind_update_after_ms,
@@ -246,7 +250,7 @@ impl UpdateService {
         }
         {
             let mut machine = self.machine.lock().unwrap_or_else(|e| e.into_inner());
-            if !machine.begin_check() {
+            if !machine.begin_check(manual) {
                 return machine.snapshot(
                     settings.skipped_update_version.as_deref(),
                     settings.remind_update_after_ms,
@@ -287,7 +291,7 @@ impl UpdateService {
                         self.machine
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
-                            .apply_manifest(payload, self.target, checked_at);
+                            .apply_manifest(payload, self.target, checked_at, manual);
                     }
                     Err(err) => {
                         let mut machine = self.machine.lock().unwrap_or_else(|e| e.into_inner());
@@ -320,7 +324,7 @@ impl UpdateService {
         self.snapshot(rt)
     }
 
-    pub(crate) fn download(&self, rt: &HostRuntime) -> UpdateSnapshot {
+    pub(crate) fn download(&self, rt: &Arc<HostRuntime>) -> UpdateSnapshot {
         let Some(info) = self
             .machine
             .lock()
@@ -350,21 +354,67 @@ impl UpdateService {
             rt.publish_domain(UiDomain::Update);
             return self.snapshot(rt);
         }
-        let dest_path = updates_dir.join(&info.artifact.filename);
-        let part_path = updates_dir.join(format!("{}.part", info.artifact.filename));
-        let _ = fs::remove_file(&part_path);
-        let Ok(mut part_file) = open_private_part_file(&part_path) else {
+        let generation = self.download_generation.fetch_add(1, Ordering::AcqRel) + 1;
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.cancel_flag.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((generation, Arc::clone(&cancel)));
+        rt.publish_domain(UiDomain::Update);
+
+        let rt_bg = Arc::clone(rt);
+        let spawned = std::thread::Builder::new()
+            .name("keeva-update-download".into())
+            .spawn(move || {
+                rt_bg
+                    .updates()
+                    .run_download_task(&rt_bg, generation, info, updates_dir, cancel);
+            });
+        if spawned.is_err() {
+            self.clear_cancel_flag_for_generation(generation);
             self.machine
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .fail(UpdateErrorKind::Io);
             rt.publish_domain(UiDomain::Update);
-            return self.snapshot(rt);
-        };
+        }
+        self.snapshot(rt)
+    }
 
-        let cancel = Arc::new(AtomicBool::new(false));
-        *self.cancel_flag.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&cancel));
-        rt.publish_domain(UiDomain::Update);
+    fn is_download_generation_current(&self, generation: u64) -> bool {
+        self.download_generation.load(Ordering::Acquire) == generation
+    }
+
+    fn clear_cancel_flag_for_generation(&self, generation: u64) {
+        let mut guard = self.cancel_flag.lock().unwrap_or_else(|e| e.into_inner());
+        if guard
+            .as_ref()
+            .is_some_and(|(stored, _)| *stored == generation)
+        {
+            guard.take();
+        }
+    }
+
+    fn run_download_task(
+        &self,
+        rt: &HostRuntime,
+        generation: u64,
+        info: keeva_core::update::UpdateReleaseInfo,
+        updates_dir: PathBuf,
+        cancel: Arc<AtomicBool>,
+    ) {
+        let dest_path = updates_dir.join(&info.artifact.filename);
+        let part_path = updates_dir.join(format!("{}.part", info.artifact.filename));
+        let _ = fs::remove_file(&part_path);
+        let Ok(mut part_file) = open_private_part_file(&part_path) else {
+            self.clear_cancel_flag_for_generation(generation);
+            if self.is_download_generation_current(generation) {
+                self.machine
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .fail(UpdateErrorKind::Io);
+                rt.publish_domain(UiDomain::Update);
+            }
+            return;
+        };
 
         let clock = SystemClock::default();
         let cap = info.artifact.size.min(DEFAULT_UPDATE_MAX_BYTES);
@@ -388,7 +438,9 @@ impl UpdateService {
 
         let (outcome, _) =
             execute_streaming_get(req, transport(), &clock, &cancel, &mut |chunk, _| {
-                if cancel.load(Ordering::Acquire) {
+                if cancel.load(Ordering::Acquire)
+                    || !self.is_download_generation_current(generation)
+                {
                     return Err(StreamSinkError::Cancelled);
                 }
                 if part_file.write_all(chunk).is_err() {
@@ -406,19 +458,23 @@ impl UpdateService {
                 {
                     last_push = Instant::now();
                     last_pct = pct;
-                    self.machine
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .set_progress(written, expected_size);
-                    rt.publish_domain(UiDomain::Update);
+                    if self.is_download_generation_current(generation) {
+                        self.machine
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .set_progress(written, expected_size);
+                        rt.publish_domain(UiDomain::Update);
+                    }
                 }
                 Ok(())
             });
 
-        self.cancel_flag
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        self.clear_cancel_flag_for_generation(generation);
+        if !self.is_download_generation_current(generation) || cancel.load(Ordering::Acquire) {
+            drop(part_file);
+            let _ = fs::remove_file(&part_path);
+            return;
+        }
 
         let finalize_result = match outcome {
             Ok(resp) if (200..300).contains(&resp.status) => {
@@ -431,7 +487,9 @@ impl UpdateService {
                 drop(part_file);
                 if flushed.is_err() {
                     Err(UpdateErrorKind::Io)
-                } else if cancel.load(Ordering::Acquire) {
+                } else if cancel.load(Ordering::Acquire)
+                    || !self.is_download_generation_current(generation)
+                {
                     Err(UpdateErrorKind::Cancelled)
                 } else if written != expected_size {
                     Err(UpdateErrorKind::ChecksumMismatch)
@@ -440,6 +498,7 @@ impl UpdateService {
                     if digest_hex != info.artifact.sha256 {
                         Err(UpdateErrorKind::ChecksumMismatch)
                     } else if cancel.load(Ordering::Acquire)
+                        || !self.is_download_generation_current(generation)
                         || self
                             .machine
                             .lock()
@@ -463,12 +522,14 @@ impl UpdateService {
             Err(StreamError::Cancelled) => {
                 drop(part_file);
                 let _ = fs::remove_file(&part_path);
-                self.machine
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cancel_download();
-                rt.publish_domain(UiDomain::Update);
-                return self.snapshot(rt);
+                if self.is_download_generation_current(generation) {
+                    self.machine
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .cancel_download();
+                    rt.publish_domain(UiDomain::Update);
+                }
+                return;
             }
             Err(err) => {
                 drop(part_file);
@@ -476,6 +537,11 @@ impl UpdateService {
             }
         };
 
+        if !self.is_download_generation_current(generation) {
+            let _ = fs::remove_file(&part_path);
+            let _ = fs::remove_file(&dest_path);
+            return;
+        }
         match finalize_result {
             Ok(()) => {
                 let transitioned = self
@@ -503,15 +569,15 @@ impl UpdateService {
             }
         }
         rt.publish_domain(UiDomain::Update);
-        self.snapshot(rt)
     }
 
     pub(crate) fn cancel_download(&self, rt: &HostRuntime) -> UpdateSnapshot {
-        if let Some(flag) = self
+        self.download_generation.fetch_add(1, Ordering::AcqRel);
+        if let Some((_, flag)) = self
             .cancel_flag
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
+            .take()
         {
             flag.store(true, Ordering::Release);
         }
@@ -681,7 +747,7 @@ impl UpdateService {
             self.machine
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .dismiss_banner();
+                .mark_skipped();
             rt.publish_domain(UiDomain::Update);
         }
         self.snapshot(rt)

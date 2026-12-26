@@ -435,6 +435,81 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def extract_changelog_notes(changelog_text: str, version: str) -> str:
+    """Extract release notes for X.Y.Z from CHANGELOG.md, preferring the Chinese subsection."""
+    header_re = re.compile(rf"^##\s+\[{re.escape(version)}\](?:\s|$).*$")
+    lines = changelog_text.splitlines()
+    start = None
+    for idx, line in enumerate(lines):
+        if header_re.match(line.strip()):
+            start = idx + 1
+            break
+    if start is None:
+        return ""
+    section: list[str] = []
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+
+    # Prefer the Chinese subsection when bilingual notes exist.
+    zh_lines: list[str] = []
+    in_zh = False
+    has_zh = False
+    for line in section:
+        stripped = line.strip()
+        if stripped.startswith("### "):
+            if stripped == "### 中文":
+                in_zh = True
+                has_zh = True
+            else:
+                in_zh = False
+            continue
+        if in_zh:
+            zh_lines.append(line)
+    source = zh_lines if has_zh else section
+
+    bullets: list[str] = []
+    for raw in source:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("Full diff:") or stripped.startswith("#"):
+            continue
+        if stripped.startswith(("- ", "* ")):
+            text = stripped[2:].strip()
+        else:
+            text = stripped
+        text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+        text = text.replace("`", "")
+        bullets.append(f"• {text}")
+
+    output = "\n".join(bullets).strip()
+    if len(output.encode("utf-8")) <= MAX_NOTES_BYTES:
+        return output
+    truncated: list[str] = []
+    used = 0
+    for item in bullets:
+        encoded_len = len((item + "\n").encode("utf-8"))
+        if used + encoded_len > MAX_NOTES_BYTES:
+            break
+        truncated.append(item)
+        used += encoded_len
+    return "\n".join(truncated).strip()
+
+
+def _cmd_extract_notes(args: argparse.Namespace) -> int:
+    changelog_path = Path(args.changelog)
+    notes = ""
+    if changelog_path.is_file():
+        notes = extract_changelog_notes(
+            changelog_path.read_text(encoding="utf-8"),
+            validate_version(args.version),
+        )
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text((notes + "\n") if notes else "", encoding="utf-8")
+    return 0
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     payload = verify_manifest_file(
         manifest_path=Path(args.manifest),
@@ -469,6 +544,12 @@ def build_parser() -> argparse.ArgumentParser:
     ver.add_argument("--public-key-file", required=True, help="PEM SPKI P-256 public key file")
     ver.add_argument("--key-id", default=None, help="Optional expected key_id")
     ver.set_defaults(handler=_cmd_verify)
+
+    ext = subparsers.add_parser("extract-notes", help="Extract release notes for a version from CHANGELOG.md")
+    ext.add_argument("--changelog", required=True, help="Path to CHANGELOG.md")
+    ext.add_argument("--version", required=True, help="Release SemVer version (X.Y.Z)")
+    ext.add_argument("--output", required=True, help="Output file path for extracted UTF-8 notes")
+    ext.set_defaults(handler=_cmd_extract_notes)
 
     return parser
 

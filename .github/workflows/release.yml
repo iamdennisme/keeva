@@ -750,6 +750,7 @@ jobs:
       - name: Generate and verify update-manifest.json
         if: ${{ needs.prepare.outputs.prerelease == 'false' }}
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEVA_UPDATE_SIGNING_KEY: ${{ secrets.KEEVA_UPDATE_SIGNING_KEY }}
           TAG: ${{ needs.prepare.outputs.tag }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -770,6 +771,16 @@ jobs:
           print(spec.version_short, spec.build_number)
           PY
           )
+          NOTES_PATH="$RUNNER_TEMP/release-notes.txt"
+          python3 -B tools/update_manifest.py extract-notes \
+            --changelog CHANGELOG.md \
+            --version "$VERSION" \
+            --output "$NOTES_PATH"
+          if [ ! -s "$NOTES_PATH" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              --jq '.body' > "$NOTES_PATH" || true
+          fi
           PUB_PATH="$RUNNER_TEMP/keeva-update-pub.pem"
           printf '%s\n' "$KEEVA_UPDATE_SIGNING_KEY" | openssl pkey -pubout -out "$PUB_PATH"
           python3 -B tools/update_manifest.py generate \
@@ -777,7 +788,8 @@ jobs:
             --build-number "$BUILD_NUMBER" \
             --assets-dir dist \
             --output dist/update-manifest.json \
-            --release-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+            --release-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
+            --notes-file "$NOTES_PATH"
           python3 -B tools/update_manifest.py verify \
             --manifest dist/update-manifest.json \
             --public-key-file "$PUB_PATH"
@@ -792,7 +804,13 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          args=(release create "$TAG" dist/* --title "Keeva $TAG" --generate-notes)
+          NOTES_PATH="$RUNNER_TEMP/release-notes.txt"
+          args=(release create "$TAG" dist/* --title "Keeva $TAG")
+          if [ -s "$NOTES_PATH" ]; then
+            args+=(--notes-file "$NOTES_PATH")
+          else
+            args+=(--generate-notes)
+          fi
           if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
           fi

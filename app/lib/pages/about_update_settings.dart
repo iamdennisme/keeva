@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/update.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart' show Glyph, GlyphIcon;
 import '../ui/ui.dart';
 import 'shared/access_visuals.dart';
 
@@ -80,6 +81,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
   UpdateStateView? _state;
   late bool _autoCheck = widget.autoCheckUpdates;
   bool _actionBusy = false;
+  bool _cancelling = false;
   bool _togglingAutoCheck = false;
 
   @override
@@ -138,6 +140,24 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     } finally {
       if (mounted) {
         setState(() => _actionBusy = false);
+      }
+    }
+  }
+
+  Future<void> _cancelDownload() async {
+    if (_cancelling) return;
+    setState(() => _cancelling = true);
+    try {
+      final next = await updateCancelDownload();
+      if (!mounted) return;
+      setState(() => _state = next);
+    } on Object {
+      if (!mounted) return;
+      _syncState();
+      _showError('取消下载失败');
+    } finally {
+      if (mounted) {
+        setState(() => _cancelling = false);
       }
     }
   }
@@ -219,9 +239,37 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           totalBytes: BigInt.zero,
           showBanner: false,
         );
-    final showCheckButton =
-        state.phase == UpdatePhaseView.idle ||
-        state.phase == UpdatePhaseView.upToDate;
+    final trailingAction = switch (state.phase) {
+      UpdatePhaseView.idle || UpdatePhaseView.upToDate => KButton(
+        '检查更新',
+        key: const Key('update-check-button'),
+        kind: KButtonKind.neutral,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _actionBusy
+            ? null
+            : () => unawaited(_runAction(() => updateCheck(manual: true))),
+      ),
+      UpdatePhaseView.checking => Semantics(
+        liveRegion: true,
+        label: '正在检查更新',
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: KSpace.sm),
+          child: KSpinner(key: Key('update-checking-spinner')),
+        ),
+      ),
+      UpdatePhaseView.error => KButton(
+        '重试',
+        key: const Key('update-retry-button'),
+        kind: KButtonKind.neutral,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _actionBusy
+            ? null
+            : () => unawaited(_retryFromError(context, state)),
+      ),
+      _ => null,
+    };
     final activeBlock = _buildActiveUpdateBlock(context, ui, state);
 
     return Column(
@@ -262,22 +310,35 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                             color: ui.colors.onSurfaceVariant,
                           ),
                         ),
+                        if (state.phase == UpdatePhaseView.error)
+                          Semantics(
+                            liveRegion: true,
+                            child: Row(
+                              key: const Key('update-error-notice'),
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: KSpace.xs,
+                              children: [
+                                GlyphIcon(
+                                  Glyph.error,
+                                  size: KIconSize.sm,
+                                  color: ui.colors.error,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    updateErrorText(state.error),
+                                    style: ui.style(
+                                      ui.type.caption,
+                                      color: ui.colors.error,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  if (showCheckButton)
-                    KButton(
-                      '检查更新',
-                      key: const Key('update-check-button'),
-                      kind: KButtonKind.neutral,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: _actionBusy
-                          ? null
-                          : () => unawaited(
-                              _runAction(() => updateCheck(manual: true)),
-                            ),
-                    ),
+                  ?trailingAction,
                 ],
               ),
             ),
@@ -288,14 +349,6 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
               value: _autoCheck,
               onChanged: _togglingAutoCheck ? null : _toggleAutoCheck,
             ),
-            if (state.phase == UpdatePhaseView.checking)
-              Padding(
-                padding: ui.settingsRowPadding,
-                child: const KProgressBar(
-                  key: Key('update-progress-bar'),
-                  semanticLabel: '正在检查更新',
-                ),
-              ),
           ],
         ),
         if (activeBlock != null) ...[gap, activeBlock],
@@ -313,85 +366,9 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     return switch (state.phase) {
       UpdatePhaseView.idle ||
       UpdatePhaseView.upToDate ||
-      UpdatePhaseView.checking => null,
-      UpdatePhaseView.available => SettingsRows(
-        children: [
-          Padding(
-            padding: ui.settingsRowPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: KSpace.sm,
-              children: [
-                Row(
-                  spacing: KSpace.sm,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        release != null ? '新版本 v${release.version}' : '有可用更新',
-                        style: ui
-                            .style(ui.settingsRowTitle)
-                            .copyWith(fontWeight: KTypeTokens.semibold),
-                      ),
-                    ),
-                    if (release != null)
-                      Text(
-                        formatUpdateBytes(release.fileSize),
-                        style: ui.style(
-                          ui.type.caption,
-                          color: ui.colors.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                if (release != null && release.notes.trim().isNotEmpty)
-                  Text(
-                    release.notes.trim(),
-                    style: ui.style(
-                      ui.type.caption,
-                      color: ui.colors.onSurfaceVariant,
-                    ),
-                  ),
-                Wrap(
-                  spacing: KSpace.sm,
-                  runSpacing: KSpace.sm,
-                  children: [
-                    KButton(
-                      '立即更新',
-                      key: const Key('update-download-button'),
-                      kind: KButtonKind.primary,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: _actionBusy
-                          ? null
-                          : () => unawaited(_runAction(updateDownload)),
-                    ),
-                    KButton(
-                      '稍后',
-                      key: const Key('update-remind-later-button'),
-                      kind: KButtonKind.neutral,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: _actionBusy
-                          ? null
-                          : () => unawaited(_runAction(updateRemindLater)),
-                    ),
-                    KButton(
-                      '跳过',
-                      key: const Key('update-skip-version-button'),
-                      kind: KButtonKind.quiet,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: _actionBusy
-                          ? null
-                          : () => unawaited(_runAction(updateSkipVersion)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      UpdatePhaseView.checking ||
+      UpdatePhaseView.error => null,
+      UpdatePhaseView.available => _buildAvailableCard(ui, release),
       UpdatePhaseView.downloading => _buildDownloadingCard(ui, state),
       UpdatePhaseView.verifying => _progressCard(
         ui,
@@ -402,6 +379,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
         children: [
           SettingsActionRow(
             title: release != null ? 'v${release.version} 已就绪' : '更新已就绪',
+            subtitle: '已完成签名与校验',
             actions: [
               KButton(
                 installLabel,
@@ -449,7 +427,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           KButton(
             '重试',
             key: const Key('update-install-button'),
-            kind: KButtonKind.primary,
+            kind: KButtonKind.neutral,
             layout: KButtonLayout.compact,
             capsule: true,
             onPressed: _actionBusy
@@ -458,25 +436,103 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           ),
         ],
       ),
-      UpdatePhaseView.error => KNotice(
-        key: const Key('update-error-notice'),
-        tone: KNoticeTone.error,
-        title: '检查失败',
-        body: updateErrorText(state.error),
-        actions: [
-          KButton(
-            '重试',
-            key: const Key('update-retry-button'),
-            kind: KButtonKind.primary,
-            layout: KButtonLayout.compact,
-            capsule: true,
-            onPressed: _actionBusy
-                ? null
-                : () => unawaited(_retryFromError(context, state)),
-          ),
-        ],
-      ),
     };
+  }
+
+  Widget _buildAvailableCard(KUi ui, UpdateReleaseView? release) {
+    final title = release != null ? '新版本 v${release.version}' : '有可用更新';
+    final sizeText = release != null
+        ? formatUpdateBytes(release.fileSize)
+        : null;
+    final notes = release?.notes.trim() ?? '';
+    final actions = [
+      KButton(
+        '跳过',
+        key: const Key('update-skip-version-button'),
+        kind: KButtonKind.quiet,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _actionBusy
+            ? null
+            : () => unawaited(_runAction(updateSkipVersion)),
+      ),
+      KButton(
+        '立即更新',
+        key: const Key('update-download-button'),
+        kind: KButtonKind.primary,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _actionBusy
+            ? null
+            : () => unawaited(_runAction(updateDownload)),
+      ),
+    ];
+    if (notes.isEmpty) {
+      return SettingsRows(
+        children: [
+          SettingsActionRow(title: title, subtitle: sizeText, actions: actions),
+        ],
+      );
+    }
+    return SettingsRows(
+      children: [
+        Padding(
+          padding: ui.settingsRowPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.sm,
+            children: [
+              Row(
+                spacing: KSpace.sm,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: ui
+                          .style(ui.settingsRowTitle)
+                          .copyWith(fontWeight: KTypeTokens.semibold),
+                    ),
+                  ),
+                  if (sizeText != null)
+                    Text(
+                      sizeText,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: ui.colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+              DecoratedBox(
+                decoration: kCornerDecoration(
+                  color: ui.colors.container,
+                  borderRadius: BorderRadius.circular(KRadius.row),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.md,
+                    vertical: KSpace.sm,
+                  ),
+                  child: Text(
+                    notes,
+                    style: ui.style(
+                      ui.type.caption,
+                      color: ui.colors.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: KSpace.sm,
+                runSpacing: KSpace.sm,
+                children: actions,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildDownloadingCard(KUi ui, UpdateStateView state) {
@@ -502,7 +558,9 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                   Expanded(
                     child: Text(
                       release != null ? '正在下载 v${release.version}' : '正在下载…',
-                      style: ui.style(ui.settingsRowTitle),
+                      style: ui
+                          .style(ui.settingsRowTitle)
+                          .copyWith(fontWeight: KTypeTokens.semibold),
                     ),
                   ),
                   if (percentText != null)
@@ -541,9 +599,9 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                     kind: KButtonKind.neutral,
                     layout: KButtonLayout.compact,
                     capsule: true,
-                    onPressed: _actionBusy
+                    onPressed: _cancelling
                         ? null
-                        : () => unawaited(_runAction(updateCancelDownload)),
+                        : () => unawaited(_cancelDownload()),
                   ),
                 ],
               ),

@@ -324,7 +324,7 @@ impl UpdateMachine {
         }
     }
 
-    pub fn begin_check(&mut self) -> bool {
+    pub fn begin_check(&mut self, manual: bool) -> bool {
         if matches!(
             self.phase,
             UpdatePhase::Checking
@@ -333,6 +333,9 @@ impl UpdateMachine {
                 | UpdatePhase::Installing
         ) {
             return false;
+        }
+        if manual {
+            self.dismiss_banner();
         }
         self.phase = UpdatePhase::Checking;
         self.error = None;
@@ -356,6 +359,7 @@ impl UpdateMachine {
         payload: ManifestPayload,
         target: UpdateTarget,
         checked_at_ms: u64,
+        manual: bool,
     ) {
         self.last_checked_ms = Some(checked_at_ms);
         self.error = None;
@@ -392,7 +396,10 @@ impl UpdateMachine {
         });
         self.total_bytes = artifact.size;
         self.downloaded_bytes = 0;
-        if !is_same_release {
+        if manual {
+            self.dismissed_this_session = true;
+            self.dismissed_for = Some((payload.version.clone(), payload.build_number));
+        } else if !is_same_release {
             self.dismissed_this_session = false;
             self.dismissed_for = None;
         }
@@ -498,6 +505,21 @@ impl UpdateMachine {
             .as_ref()
             .map(|info| (info.version.clone(), info.build_number));
         self.dismiss_banner();
+        self.reset_to_idle();
+    }
+
+    pub fn mark_skipped(&mut self) {
+        self.dismiss_banner();
+        self.reset_to_idle();
+    }
+
+    fn reset_to_idle(&mut self) {
+        self.phase = UpdatePhase::Idle;
+        self.available = None;
+        self.downloaded_bytes = 0;
+        self.total_bytes = 0;
+        self.error = None;
+        self.fallback_hint = None;
     }
 
     pub fn dismiss_banner(&mut self) {
@@ -608,8 +630,13 @@ mod tests {
         ));
 
         let mut machine = UpdateMachine::new("1.1.1", 4);
-        assert!(machine.begin_check());
-        machine.apply_manifest(manifest_for("1.2.0", 5), UpdateTarget::MacosArm64, 10_000);
+        assert!(machine.begin_check(false));
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            10_000,
+            false,
+        );
         assert_eq!(machine.phase(), UpdatePhase::Available);
         assert!(machine.should_show_banner(None, None, 10_000));
         assert!(!machine.should_show_banner(Some("1.2.0"), None, 10_000));
@@ -624,8 +651,13 @@ mod tests {
     #[test]
     fn same_or_older_manifest_reports_up_to_date() {
         let mut machine = UpdateMachine::new("1.1.1", 4);
-        machine.begin_check();
-        machine.apply_manifest(manifest_for("1.1.1", 4), UpdateTarget::WindowsX64, 500);
+        machine.begin_check(false);
+        machine.apply_manifest(
+            manifest_for("1.1.1", 4),
+            UpdateTarget::WindowsX64,
+            500,
+            false,
+        );
         assert_eq!(machine.phase(), UpdatePhase::UpToDate);
         assert!(machine.available().is_none());
     }
@@ -635,8 +667,13 @@ mod tests {
         assert!(UpdateMachine::should_auto_check(true, Some(50_000), 10_000));
 
         let mut machine = UpdateMachine::new("1.1.1", 4);
-        machine.begin_check();
-        machine.apply_manifest(manifest_for("1.2.0", 5), UpdateTarget::MacosArm64, 10_000);
+        machine.begin_check(false);
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            10_000,
+            false,
+        );
         assert!(machine.begin_download().is_some());
         machine.cancel_download();
         assert_eq!(machine.phase(), UpdatePhase::Available);
@@ -647,16 +684,21 @@ mod tests {
         assert!(machine.should_show_banner(Some("1.2.0+4"), None, 10_000));
         machine.dismiss_banner();
         assert!(!machine.should_show_banner(None, None, 10_000));
-        machine.begin_check();
-        machine.apply_manifest(manifest_for("1.2.0", 5), UpdateTarget::MacosArm64, 12_000);
+        machine.begin_check(false);
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            12_000,
+            false,
+        );
         assert!(!machine.should_show_banner(None, None, 12_000));
 
         let mut newer = manifest_for("1.2.0", 6);
         newer
             .artifacts
             .remove(UpdateTarget::MacosArm64.artifact_key());
-        machine.begin_check();
-        machine.apply_manifest(newer, UpdateTarget::MacosArm64, 14_000);
+        machine.begin_check(false);
+        machine.apply_manifest(newer, UpdateTarget::MacosArm64, 14_000, false);
         assert_eq!(machine.phase(), UpdatePhase::Error);
         assert!(machine.available().is_none());
     }
@@ -664,17 +706,69 @@ mod tests {
     #[test]
     fn cancel_silent_check_restores_previous_phase_without_error() {
         let mut machine = UpdateMachine::new("1.1.1", 4);
-        assert!(machine.begin_check());
+        assert!(machine.begin_check(false));
         machine.cancel_silent_check();
         assert_eq!(machine.phase(), UpdatePhase::Idle);
         assert!(machine.snapshot(None, None, 10_000).error.is_none());
 
-        assert!(machine.begin_check());
-        machine.apply_manifest(manifest_for("1.2.0", 5), UpdateTarget::MacosArm64, 10_000);
+        assert!(machine.begin_check(false));
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            10_000,
+            false,
+        );
         assert_eq!(machine.phase(), UpdatePhase::Available);
-        assert!(machine.begin_check());
+        assert!(machine.begin_check(false));
         machine.cancel_silent_check();
         assert_eq!(machine.phase(), UpdatePhase::Available);
         assert!(machine.snapshot(None, None, 10_000).error.is_none());
+    }
+
+    #[test]
+    fn manual_check_suppresses_banner_and_skip_or_remind_resets_to_idle() {
+        let mut machine = UpdateMachine::new("1.1.1", 4);
+        assert!(machine.begin_check(true));
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            10_000,
+            true,
+        );
+        let manual_snap = machine.snapshot(Some("1.2.0+5"), None, 10_000);
+        assert_eq!(manual_snap.phase, UpdatePhase::Available);
+        assert!(manual_snap.available.is_some());
+        assert!(!manual_snap.show_banner);
+
+        machine.mark_skipped();
+        let skipped_snap = machine.snapshot(Some("1.2.0+5"), None, 10_500);
+        assert_eq!(skipped_snap.phase, UpdatePhase::Idle);
+        assert!(skipped_snap.available.is_none());
+        assert!(!skipped_snap.show_banner);
+
+        // Auto check keeps skipped version hidden but shows a newer release.
+        assert!(machine.begin_check(false));
+        machine.apply_manifest(
+            manifest_for("1.2.0", 5),
+            UpdateTarget::MacosArm64,
+            11_000,
+            false,
+        );
+        assert!(!machine.should_show_banner(Some("1.2.0+5"), None, 11_000));
+
+        assert!(machine.begin_check(false));
+        machine.apply_manifest(
+            manifest_for("1.3.0", 6),
+            UpdateTarget::MacosArm64,
+            12_000,
+            false,
+        );
+        assert!(machine.should_show_banner(Some("1.2.0+5"), None, 12_000));
+
+        machine.mark_reminded_later();
+        let reminded_snap = machine.snapshot(None, Some(20_000), 12_500);
+        assert_eq!(reminded_snap.phase, UpdatePhase::Idle);
+        assert!(reminded_snap.available.is_none());
+        assert!(!reminded_snap.show_banner);
     }
 }

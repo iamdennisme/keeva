@@ -100,10 +100,7 @@ void main() {
                       .first,
                 )
                 .padding,
-            const EdgeInsets.symmetric(
-              horizontal: KSpace.md,
-              vertical: KSpace.sm,
-            ),
+            const EdgeInsets.all(KSpace.md),
           );
         }
       });
