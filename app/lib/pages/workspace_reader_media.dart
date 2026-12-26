@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_media.dart';
@@ -77,7 +78,7 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
     super.dispose();
   }
 
-  Widget _buildHistoryTrigger(KUi ui, String count) {
+  Widget _buildHistoryTrigger(AppLocalizations l, KUi ui, String count) {
     final c = ui.colors;
     final historyRow = ConstrainedBox(
       constraints: BoxConstraints(
@@ -95,7 +96,7 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
             ),
             Expanded(
               child: Text(
-                '历史版本',
+                l.commonHistoryVersions,
                 style: ui.style(
                   ui.type.body,
                   color: _versions.isEmpty ? c.onSurfaceVariant : c.onSurface,
@@ -118,7 +119,7 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
     );
     return KListAction(
       key: const Key('workspace-history'),
-      label: '历史版本，$count',
+      label: l.readerHistoryCountA11y(count),
       focusNode: _historyFocus,
       onPressed: () => widget.onOpen(
         ReadHistoryRequest(
@@ -134,9 +135,10 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
-    final count = '${_versions.length} 个版本';
+    final count = l.readerHistoryVersionCount(_versions.length);
     return Padding(
       padding: const EdgeInsets.only(top: KSpace.md),
       child: Column(
@@ -176,16 +178,16 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
           if (_error case final error?) ...[
             const SizedBox(height: KSpace.sm),
             Text(
-              errorText(error),
+              errorText(error, l10n: l),
               style: ui.style(ui.type.caption, color: c.error),
             ),
             const SizedBox(height: KSpace.sm),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: KButton('重试', onPressed: () => setState(_load)),
+              child: KButton(l.commonRetry, onPressed: () => setState(_load)),
             ),
           ] else if (_versions.isNotEmpty)
-            _buildHistoryTrigger(ui, count),
+            _buildHistoryTrigger(l, ui, count),
         ],
       ),
     );

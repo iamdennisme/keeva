@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -299,12 +300,15 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
         _issue = null;
       });
       _busyChanged();
+      final l = context.l10n;
       final confirmed = await _confirmation.ask(
         context,
-        title: '永久删除旧版本？',
-        detail:
-            '将删除 ${preview.affectedEntries} 个条目中的 ${preview.removedVersions} 个旧版本，不可撤销',
-        action: '删除旧版本',
+        title: l.libraryPruneTitle,
+        detail: l.libraryPruneDetail(
+          preview.affectedEntries.toInt(),
+          preview.removedVersions.toInt(),
+        ),
+        action: l.libraryPruneAction,
         danger: true,
       );
       if (!mounted || widget.session != session) return;
@@ -326,7 +330,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       });
       if (hadPreview) _busyChanged();
       widget.onRefresh();
-      showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
+      showToast(
+        context,
+        context.l10n.commonOperationFailedRetry,
+        tone: KToastTone.error,
+      );
     }
   }
 
@@ -391,7 +399,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       );
       if (!mounted || widget.session != session) return;
       _retryEdit = null;
-      showToast(context, '已保存密码库设置', tone: KToastTone.success);
+      showToast(
+        context,
+        context.l10n.librarySettingsSavedToast,
+        tone: KToastTone.success,
+      );
     } on DraftSaveIssueView catch (issue) {
       if (!mounted || widget.session != session) return;
       if (!draftSaveIssueRetryable(issue: issue) ||
@@ -402,7 +414,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     } on Object {
       if (!mounted || widget.session != session) return;
       _retryEdit = null;
-      showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
+      showToast(
+        context,
+        context.l10n.commonOperationFailedRetry,
+        tone: KToastTone.error,
+      );
     } finally {
       _saveBusyTimer?.cancel();
       _saveBusyTimer = null;
@@ -437,12 +453,13 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     if (!hasUnsubmittedInput) return true;
     _reloadingConfirm = true;
     try {
+      final l = context.l10n;
       return await _confirmation.ask(
         context,
-        title: '放弃修改并重新加载？',
-        detail: '未保存的修改将丢失',
-        cancel: '继续编辑',
-        action: '放弃并重新加载',
+        title: l.libraryReloadDiscardTitle,
+        detail: l.draftDiscardDetail,
+        cancel: l.commonKeepEditing,
+        action: l.libraryReloadDiscardAction,
         danger: true,
       );
     } finally {
@@ -466,7 +483,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       if (mounted && widget.session == session) setState(() => _issue = issue);
     } on Object {
       if (mounted && widget.session == session) {
-        showToast(context, '操作失败，请稍后重试', tone: KToastTone.error);
+        showToast(
+          context,
+          context.l10n.commonOperationFailedRetry,
+          tone: KToastTone.error,
+        );
       }
     } finally {
       if (mounted && widget.session == session) {

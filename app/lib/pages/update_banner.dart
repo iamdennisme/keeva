@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/update.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -108,7 +109,11 @@ class _UpdateBannerState extends State<UpdateBanner> {
     } on Object {
       if (mounted) {
         _syncState();
-        KStatusToast.show(context, '更新操作失败，请稍后重试', tone: KToastTone.error);
+        KStatusToast.show(
+          context,
+          context.l10n.updateActionFailedRetry,
+          tone: KToastTone.error,
+        );
       }
     } finally {
       if (mounted) {
@@ -123,21 +128,29 @@ class _UpdateBannerState extends State<UpdateBanner> {
     if (state == null || !state.showBanner) {
       return const SizedBox.shrink();
     }
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
     final release = state.available;
-    final heading = release != null ? '新版本 v${release.version}' : '有可用更新';
+    final heading = release != null
+        ? l.updateNewVersion(release.version)
+        : l.updateAvailableFallback;
     final detail = switch (state.phase) {
       UpdatePhaseView.downloading => () {
         final progress = updateDownloadProgress(state);
-        return progress != null ? '下载中 ${(progress * 100).round()}%' : '下载中…';
+        return progress != null
+            ? l.updateDownloadingPercent((progress * 100).round())
+            : l.updateDownloadingFallback;
       }(),
-      UpdatePhaseView.verifying => '校验中…',
-      UpdatePhaseView.readyToInstall => '已就绪',
-      UpdatePhaseView.installing => '正在安装…',
-      UpdatePhaseView.permissionRequired => '需要安装权限',
-      UpdatePhaseView.error => updateErrorText(state.error),
-      _ => release != null ? formatUpdateBytes(release.fileSize) : '点击查看详情',
+      UpdatePhaseView.verifying => l.updateVerifying,
+      UpdatePhaseView.readyToInstall => l.updateReadyShort,
+      UpdatePhaseView.installing => l.updateInstalling,
+      UpdatePhaseView.permissionRequired => l.updatePermissionTitle,
+      UpdatePhaseView.error => updateErrorText(state.error, l10n: l),
+      _ =>
+        release != null
+            ? formatUpdateBytes(release.fileSize)
+            : l.updateClickForDetails,
     };
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final showDismissActions = !switch (state.phase) {
@@ -153,7 +166,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         KButton(
-          '查看',
+          l.commonView,
           key: const Key('update-banner-open'),
           kind: KButtonKind.primary,
           layout: KButtonLayout.compact,
@@ -170,7 +183,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
         ),
         if (showDismissActions) ...[
           KButton(
-            '稍后',
+            l.commonLater,
             key: const Key('update-banner-remind'),
             kind: KButtonKind.neutral,
             layout: KButtonLayout.compact,
@@ -180,7 +193,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
                 : () => unawaited(_runAction(updateRemindLater)),
           ),
           KButton(
-            '跳过',
+            l.commonSkip,
             key: const Key('update-banner-skip'),
             kind: KButtonKind.quiet,
             layout: KButtonLayout.compact,
@@ -334,7 +347,11 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
     } on Object {
       if (!mounted) return;
       _syncState();
-      KStatusToast.show(context, '更新操作失败，请稍后重试', tone: KToastTone.error);
+      KStatusToast.show(
+        context,
+        context.l10n.updateActionFailedRetry,
+        tone: KToastTone.error,
+      );
     } finally {
       if (mounted) {
         setState(() => _actionBusy = false);
@@ -357,7 +374,9 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
           showBanner: false,
         );
     final release = state.available;
-    final title = release != null ? 'v${release.version}' : '软件更新';
+    final title = release != null
+        ? 'v${release.version}'
+        : context.l10n.updateDialogFallbackTitle;
     final subtitle = release != null
         ? Text(
             'v${state.currentVersion} → v${release.version} · ${formatUpdateBytes(release.fileSize)}',
@@ -376,6 +395,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
   }
 
   Widget _buildBody(BuildContext context, KUi ui, UpdateStateView state) {
+    final l = context.l10n;
     final release = state.available;
     final c = ui.colors;
     final progress = updateDownloadProgress(state);
@@ -390,7 +410,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             spacing: KSpace.xs,
             children: [
               Text(
-                '更新内容',
+                l.updateReleaseNotesTitle,
                 style: ui
                     .style(ui.type.caption, color: c.onSurfaceVariant)
                     .copyWith(fontWeight: KTypeTokens.medium),
@@ -409,7 +429,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
               KProgressBar(
                 key: const Key('update-sheet-progress'),
                 value: progress,
-                semanticLabel: '下载进度',
+                semanticLabel: l.updateDownloadProgressLabel,
               ),
               Text(
                 state.totalBytes.toInt() > 0
@@ -419,47 +439,47 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
               ),
             ],
           ),
-          UpdatePhaseView.verifying => const Column(
+          UpdatePhaseView.verifying => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: KSpace.xs,
             children: [
               KProgressBar(
-                key: Key('update-sheet-progress'),
-                semanticLabel: '正在校验',
+                key: const Key('update-sheet-progress'),
+                semanticLabel: l.updateVerifyingLabel,
               ),
-              Text('正在校验…'),
+              Text(l.updateVerifying),
             ],
           ),
-          UpdatePhaseView.installing => const Column(
+          UpdatePhaseView.installing => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: KSpace.xs,
             children: [
               KProgressBar(
-                key: Key('update-sheet-progress'),
-                semanticLabel: '正在安装',
+                key: const Key('update-sheet-progress'),
+                semanticLabel: l.updateInstallingLabel,
               ),
-              Text('正在安装…'),
+              Text(l.updateInstalling),
             ],
           ),
-          UpdatePhaseView.readyToInstall => const KNotice(
+          UpdatePhaseView.readyToInstall => KNotice(
             tone: KNoticeTone.info,
-            title: '已就绪',
-            body: '点击下方按钮完成安装',
+            title: l.updateReadyShort,
+            body: l.updateReadyBody,
           ),
-          UpdatePhaseView.permissionRequired => const KNotice(
+          UpdatePhaseView.permissionRequired => KNotice(
             tone: KNoticeTone.warning,
-            title: '需要安装权限',
-            body: '请在系统设置中允许安装未知来源应用',
+            title: l.updatePermissionTitle,
+            body: l.updatePermissionBody,
           ),
           UpdatePhaseView.fallbackOpened => KNotice(
             tone: KNoticeTone.info,
-            title: '已打开下载页',
-            body: state.fallbackHint ?? '请在浏览器中完成下载',
+            title: l.updateFallbackOpenedTitle,
+            body: state.fallbackHint ?? l.updateFallbackOpenedBody,
           ),
           UpdatePhaseView.error => KNotice(
             tone: KNoticeTone.error,
-            title: '检查失败',
-            body: updateErrorText(state.error),
+            title: l.updateCheckFailedTitle,
+            body: updateErrorText(state.error, l10n: l),
           ),
           _ => const SizedBox.shrink(),
         },
@@ -468,7 +488,11 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
   }
 
   Widget _buildFooter(BuildContext context, UpdateStateView state) {
-    final installLabel = updateInstallLabel(Theme.of(context).platform);
+    final l = context.l10n;
+    final installLabel = updateInstallLabel(
+      Theme.of(context).platform,
+      l10n: l,
+    );
     final showDismissActions = !switch (state.phase) {
       UpdatePhaseView.downloading ||
       UpdatePhaseView.verifying ||
@@ -478,7 +502,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
     final dismissActions = showDismissActions
         ? [
             KButton(
-              '稍后',
+              l.commonLater,
               key: const Key('update-sheet-remind'),
               kind: KButtonKind.neutral,
               layout: KButtonLayout.compact,
@@ -490,7 +514,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
                     ),
             ),
             KButton(
-              '跳过',
+              l.commonSkip,
               key: const Key('update-sheet-skip'),
               kind: KButtonKind.quiet,
               layout: KButtonLayout.compact,
@@ -505,7 +529,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         : const <Widget>[];
     final primaryAction = switch (state.phase) {
       UpdatePhaseView.available => KButton(
-        '立即更新',
+        l.updateNowButton,
         key: const Key('update-sheet-download'),
         kind: KButtonKind.primary,
         layout: KButtonLayout.compact,
@@ -515,7 +539,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             : () => unawaited(_runAction(updateDownload)),
       ),
       UpdatePhaseView.downloading => KButton(
-        '取消',
+        l.commonCancel,
         key: const Key('update-sheet-cancel'),
         kind: KButtonKind.neutral,
         layout: KButtonLayout.compact,
@@ -536,7 +560,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
             : () => unawaited(_runAction(updateInstall)),
       ),
       UpdatePhaseView.error => KButton(
-        '重试',
+        l.commonRetry,
         key: const Key('update-sheet-retry'),
         kind: KButtonKind.primary,
         layout: KButtonLayout.compact,

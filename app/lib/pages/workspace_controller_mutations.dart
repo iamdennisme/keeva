@@ -215,7 +215,10 @@ class WorkspaceMutationCoordinator {
       );
       _store.onNotify();
     } on DraftIssueView catch (error) {
-      _store.onToast?.call(draftIssueText(error.kind), isError: true);
+      _store.onToast?.call(
+        draftIssueText(error.kind, l10n: _store.l10n),
+        isError: true,
+      );
     }
   }
 
@@ -333,12 +336,12 @@ class WorkspaceMutationCoordinator {
     };
     final undo = undoable ? currentUndoState() : null;
     final message = restoredTo == null
-        ? structureSuccessText(action)
-        : '已恢复到「$restoredTo」';
+        ? structureSuccessText(action, l10n: _store.l10n)
+        : _store.l10n.workspaceRestoredTo(restoredTo);
     _store.onActionToast?.call(
       message,
       isError: false,
-      actionLabel: undo != null && undo.canUndo ? '撤销' : null,
+      actionLabel: undo != null && undo.canUndo ? _store.l10n.commonUndo : null,
       onAction: undo != null && undo.canUndo
           ? () => unawaited(
               submitUndo(undo.reference, StructureUndoDirectionView.undo),
@@ -403,10 +406,14 @@ class WorkspaceMutationCoordinator {
         direction: direction,
         isDisposed: () => _store.disposed,
         onError: (msg) => _store.onToast?.call(msg, isError: true),
+        l10n: _store.l10n,
       );
       if (action != null) {
         _browse.refreshSnapshot();
-        _store.onToast?.call(structureSuccessText(action), isError: false);
+        _store.onToast?.call(
+          structureSuccessText(action, l10n: _store.l10n),
+          isError: false,
+        );
       } else {
         _store.refreshUndoState();
       }
@@ -431,6 +438,7 @@ class WorkspaceMutationCoordinator {
         session: start.session,
         isDisposed: () => _store.disposed,
         onError: (msg) => _store.onToast?.call(msg, isError: true),
+        l10n: _store.l10n,
       );
     } finally {
       _store.reloading = false;

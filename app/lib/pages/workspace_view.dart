@@ -5,6 +5,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -116,6 +117,14 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
   @override
   void runEditHistory({required bool redo}) => _runEditHistory(redo: redo);
 
+  AppLocalizations? _l10n;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l10n = context.l10n;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -131,6 +140,7 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
       onConfirmLeaveDraft: () =>
           _editorKey.currentState?.confirmLeave() ?? Future.value(false),
       isDraftDirty: () => _editorKey.currentState?.hasDirtyOrUnaccepted == true,
+      l10n: () => _l10n ?? lookupAppLocalizations(const Locale('zh')),
     )..initialize();
     _controller.addListener(_notifyEditMenuChanged);
     _notifyEditMenuChanged();
@@ -240,12 +250,13 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
       widget.onLock();
       return;
     }
+    final l = context.l10n;
     final confirmed = await _lockConfirm.ask(
       context,
-      title: '锁定密码库？',
-      detail: '尚有未保存的修改，锁定后将丢弃',
-      cancel: '继续编辑',
-      action: '丢弃并锁定',
+      title: l.workspaceLockConfirmTitle,
+      detail: l.workspaceLockConfirmDetail,
+      cancel: l.commonKeepEditing,
+      action: l.workspaceLockConfirmAction,
       danger: true,
     );
     if (confirmed && mounted) widget.onLock();
@@ -298,6 +309,7 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
         listenable: _controller.overlayListenable,
         child: scaffold,
         builder: (context, child) => buildWorkspaceOverlayStack(
+          l10n: context.l10n,
           ui: ui,
           controller: _controller,
           host: widget.host,

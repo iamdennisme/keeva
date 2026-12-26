@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
@@ -81,42 +82,53 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
     try {
       workspaceOpenWebsite(session: widget.session, id: widget.entry.id);
     } on OpenErrorView catch (error) {
-      if (mounted) showToast(context, errorText(error), tone: KToastTone.error);
+      if (mounted) {
+        showToast(
+          context,
+          errorText(error, l10n: context.l10n),
+          tone: KToastTone.error,
+        );
+      }
     }
   }
 
-  List<Widget> _buildActions(BrowseEntryView entry) => <Widget>[
-    if (widget.onEdit != null)
-      KButton(
-        '编辑',
-        key: const Key('workspace-edit-entry'),
-        focusNode: widget.editFocus,
-        kind: KButtonKind.tonal,
-        onPressed: widget.onEdit,
-      ),
-    if (widget.onStructure case final submit? when entry.recycled)
-      KButton(
-        '恢复',
-        key: const Key('workspace-entry-restore'),
-        kind: KButtonKind.tonal,
-        onPressed: () => submit(
-          StructureRequest.entry(StructureIntentKindView.restore, entry.id),
-        ),
-      ),
-    if (!entry.recycled && widget.onFavorite != null)
-      KIconAction(
-        key: const Key('workspace-favorite'),
-        label: widget.favorite ? '取消收藏' : '收藏条目',
-        glyph: Glyph.star,
-        style: KIconActionStyle.liquidToolbar,
-        selected: widget.favorite,
-        onPressed: widget.onFavorite,
-      ),
-    if (widget.onStructure case final submit?)
-      EntryStructureMenu(entry: entry, onOpen: submit),
-  ];
+  List<Widget> _buildActions(AppLocalizations l, BrowseEntryView entry) =>
+      <Widget>[
+        if (widget.onEdit != null)
+          KButton(
+            l.commonEdit,
+            key: const Key('workspace-edit-entry'),
+            focusNode: widget.editFocus,
+            kind: KButtonKind.tonal,
+            onPressed: widget.onEdit,
+          ),
+        if (widget.onStructure case final submit? when entry.recycled)
+          KButton(
+            l.commonRestore,
+            key: const Key('workspace-entry-restore'),
+            kind: KButtonKind.tonal,
+            onPressed: () => submit(
+              StructureRequest.entry(StructureIntentKindView.restore, entry.id),
+            ),
+          ),
+        if (!entry.recycled && widget.onFavorite != null)
+          KIconAction(
+            key: const Key('workspace-favorite'),
+            label: widget.favorite ? l.readerUnfavorite : l.readerFavorite,
+            glyph: Glyph.star,
+            style: KIconActionStyle.liquidToolbar,
+            selected: widget.favorite,
+            onPressed: widget.onFavorite,
+          ),
+        if (widget.onStructure case final submit?)
+          EntryStructureMenu(entry: entry, onOpen: submit),
+      ];
 
-  Widget? _buildToolbar(EntryDetailView? detail, List<Widget> actions) {
+  Widget? _buildToolbar(
+    AppLocalizations l,
+    EntryDetailView? detail,
+    List<Widget> actions,
+  ) {
     final back = widget.onBack;
     if (back == null) return null;
     return WorkspaceEntryToolbar(
@@ -124,7 +136,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         KIconAction(
           key: const Key('workspace-back'),
           style: KIconActionStyle.liquidToolbar,
-          label: '返回',
+          label: l.commonBack,
           glyph: Glyph.back,
           onPressed: back,
         ),
@@ -179,12 +191,12 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
                     clock: widget.clock,
                   ),
                   if (detail.totpOnly && widget.onEdit != null)
-                    const Padding(
-                      padding: EdgeInsets.only(top: KSpace.sm),
+                    Padding(
+                      padding: const EdgeInsets.only(top: KSpace.sm),
                       child: KNotice(
-                        key: Key('workspace-reader-totp-only-hint'),
+                        key: const Key('workspace-reader-totp-only-hint'),
                         tone: KNoticeTone.neutral,
-                        body: '仅包含二次验证码，随时可点「编辑」补充密码和网址。',
+                        body: context.l10n.readerTotpOnlyHint,
                       ),
                     ),
                   if (modifiedDate != null)
@@ -215,7 +227,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         compact: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       ),
       title: Text(
-        entry.title ?? '（无标题）',
+        entry.title ?? context.l10n.commonUntitledParen,
         key: const Key('workspace-reader-title'),
         style: titleStyle,
         strutStyle: StrutStyle.fromTextStyle(
@@ -235,16 +247,16 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
                 if (entry.groupName.isNotEmpty)
                   _WorkspaceReadingLocation(entry.groupName),
                 if (entry.recycled)
-                  const KStatusChip(
-                    key: Key('workspace-reader-recycle-badge'),
-                    label: '回收站',
+                  KStatusChip(
+                    key: const Key('workspace-reader-recycle-badge'),
+                    label: context.l10n.commonRecycleBin,
                     tone: KStatusTone.neutral,
                     pill: true,
                   )
                 else if (widget.onEdit == null)
-                  const KStatusChip(
-                    key: Key('workspace-reader-readonly-badge'),
-                    label: '只读',
+                  KStatusChip(
+                    key: const Key('workspace-reader-readonly-badge'),
+                    label: context.l10n.commonReadOnly,
                     tone: KStatusTone.warning,
                     pill: true,
                   ),
@@ -297,21 +309,24 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
   Widget _buildModifiedDate(KUi ui, DateTime modifiedDate) => Padding(
     padding: const EdgeInsets.only(top: KSpace.lg),
     child: Text(
-      '最近修改 · ${modifiedDate.toIso8601String().split('T').first}',
+      context.l10n.readerModifiedDate(
+        modifiedDate.toIso8601String().split('T').first,
+      ),
       style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final detail = _detail;
     final single = widget.onBack != null;
-    final actions = _buildActions(widget.entry);
-    final toolbar = _buildToolbar(detail, actions);
+    final actions = _buildActions(l, widget.entry);
+    final toolbar = _buildToolbar(l, detail, actions);
     final body = detail == null
         ? WorkspaceMessage(
-            '无法读取条目：${errorText(_error)}',
+            l.readerLoadEntryError(errorText(_error, l10n: l)),
             retry: () => setState(_read),
           )
         : _buildDetailBody(context, ui, detail, actions, single);
@@ -365,7 +380,7 @@ class WorkspaceEmptyReader extends StatelessWidget {
               ),
               const SizedBox(height: KSpace.md),
               Text(
-                '尚未选择条目',
+                context.l10n.readerNoSelection,
                 style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
               ),
             ],

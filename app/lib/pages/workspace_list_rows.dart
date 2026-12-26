@@ -1,5 +1,7 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
@@ -9,23 +11,31 @@ import 'shared/entry_visuals.dart';
 import 'workspace_structure_menus.dart';
 import 'workspace_text_layout.dart';
 
-String browseOrderLabel(BrowseOrderView order) => switch (order) {
-  BrowseOrderView.title => '标题',
-  BrowseOrderView.created => '创建时间',
-  BrowseOrderView.modified => '修改时间',
-};
+String browseOrderLabel(BrowseOrderView order, {AppLocalizations? l10n}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (order) {
+    BrowseOrderView.title => l.fieldTitle,
+    BrowseOrderView.created => l.listSortOrderCreated,
+    BrowseOrderView.modified => l.listSortOrderModified,
+  };
+}
 
 /// Local timezone section header for [entry] under [order].
-String browseEntrySection(BrowseEntryView entry, BrowseOrderView order) {
+String browseEntrySection(
+  BrowseEntryView entry,
+  BrowseOrderView order, {
+  AppLocalizations? l10n,
+}) {
   if (order == BrowseOrderView.title) return entry.titleSection;
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   final time = order == BrowseOrderView.created
       ? entry.createdAt
       : entry.modifiedAt;
-  if (time == null) return '时间未知';
+  if (time == null) return l.commonTimeUnknown;
   final date = DateTime.fromMillisecondsSinceEpoch(
     time.toInt() * Duration.millisecondsPerSecond,
   );
-  return '${date.year} 年 ${date.month} 月';
+  return DateFormat.yMMMM(l.localeName).format(date);
 }
 
 class WorkspaceListGroupRow extends StatelessWidget {
@@ -114,9 +124,10 @@ class WorkspaceListEntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
-    final title = entry.title ?? '（无标题）';
+    final title = entry.title ?? l.commonUntitledParen;
     final row = WorkspaceListItem(
       key: Key('entry-${entry.id}'),
       title: title,
@@ -217,13 +228,14 @@ class WorkspaceListItem extends StatelessWidget {
         ),
       ?trailingIcon,
     ];
+    final l = context.l10n;
     return KListAction(
       label: [
         title,
         if (subtitle?.isNotEmpty ?? false) subtitle!,
         if (group?.isNotEmpty ?? false) group!,
-        if (hasPasskey) '含通行密钥',
-        if (favorite) '已收藏',
+        if (hasPasskey) l.listItemHasPasskey,
+        if (favorite) l.commonFavorited,
       ].join('，'),
       selected: selected,
       liquidSelection: true,

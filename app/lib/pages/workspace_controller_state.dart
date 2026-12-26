@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
@@ -22,10 +23,14 @@ class WorkspaceControllerStore {
     this.onHistorySettingsChanged,
     this.onConfirmLeaveDraft,
     this.isDraftDirty,
+    this.l10nProvider,
   });
 
   final EffectHost host;
   final VoidCallback onNotify;
+  final AppLocalizations Function()? l10nProvider;
+  AppLocalizations get l10n =>
+      l10nProvider?.call() ?? lookupAppLocalizations(const Locale('zh'));
   final void Function(String message, {bool isError})? onToast;
   final void Function(
     String message, {

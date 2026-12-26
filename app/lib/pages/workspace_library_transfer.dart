@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
@@ -141,7 +142,7 @@ class _WorkspaceLibraryTransferState extends State<WorkspaceLibraryTransfer> {
       context,
       cancelled: null,
       barrierDismissible: false,
-      barrierLabel: '关闭 CSV 导出确认',
+      barrierLabel: context.l10n.transferCloseCsvConfirm,
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (close) => CsvExportConfirmationDialog(
         onClose: close,
@@ -153,10 +154,10 @@ class _WorkspaceLibraryTransferState extends State<WorkspaceLibraryTransfer> {
               currentPassword: password,
             );
           } on TransferApiErrorView catch (error) {
-            onInlineError(transferApiErrorText(error));
+            onInlineError(transferApiErrorText(error, l10n: context.l10n));
             return null;
           } on Object {
-            onInlineError(kTransferGenericErrorText);
+            onInlineError(transferGenericErrorText(l10n: context.l10n));
             return null;
           }
         },

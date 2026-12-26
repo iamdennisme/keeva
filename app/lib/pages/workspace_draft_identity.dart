@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../theme/theme.dart';
@@ -102,7 +103,7 @@ class WorkspaceDraftIdentity extends StatelessWidget {
           pill: true,
           focusNode: focus.group,
           label: currentGroup,
-          semanticLabel: '所属分组，$currentGroup',
+          semanticLabel: context.l10n.draftGroupA11y(currentGroup),
           onPressed: controller.isBusy ? null : onPickGroup,
         ),
         if (draft.template case final template? when draft.entryId == null)
@@ -112,7 +113,7 @@ class WorkspaceDraftIdentity extends StatelessWidget {
             options: templateLabels,
             optionLeading: (choice) => _templateOptionIcon(context, choice),
             openOnArrow: !controller.isBusy,
-            sheetTitle: '选择条目类型',
+            sheetTitle: context.l10n.draftChooseTemplateTitle,
             onChanged: (choice) {
               if (!controller.isBusy) onSelectTemplate(choice);
             },
@@ -138,9 +139,10 @@ class WorkspaceDraftIdentity extends StatelessWidget {
     final draft = controller.draft;
     final title = controller.titleField!;
     final titleText = title.value ?? '';
+    final l = context.l10n;
     final titleLabel = title.templateFieldKind != null
-        ? templateFieldLabel(title.templateFieldKind!)
-        : entryFieldLabel(title.role, title.name);
+        ? templateFieldLabel(title.templateFieldKind!, l10n: l)
+        : entryFieldLabel(title.role, title.name, l10n: l);
     return WorkspaceEntryIdentity(
       badge: EntryBadge(
         entry: entry,

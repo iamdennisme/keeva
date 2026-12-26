@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_structure.dart';
 import '../theme/theme.dart';
@@ -49,6 +50,7 @@ class WorkspaceListHeader extends StatelessWidget {
   }
 
   Widget _buildHeadingRow(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final page = model.page;
     final scope = model.scope;
@@ -62,12 +64,12 @@ class WorkspaceListHeader extends StatelessWidget {
           style: KIconActionStyle.liquidToolbar,
           focusNode: controls.drawerFocus,
           glyph: Glyph.menu,
-          label: '打开菜单',
+          label: l.listOpenMenu,
           onPressed: actions.onOpenDrawer,
         ),
-      ..._buildHistoryActions(compact),
+      ..._buildHistoryActions(l, compact),
       ?_buildStructureAction(scope, page),
-      ?_buildPrimaryAction(empty, compact, scope),
+      ?_buildPrimaryAction(l, empty, compact, scope),
     ];
     if (drilled) {
       final trailingReserve =
@@ -86,11 +88,11 @@ class WorkspaceListHeader extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.symmetric(horizontal: sideReserve),
-              child: _buildTitleText(ui, centered: true),
+              child: _buildTitleText(l, ui, centered: true),
             ),
             PositionedDirectional(
               start: 0,
-              child: KPageHeader.opticalLeading(child: _buildLeadingAction()),
+              child: KPageHeader.opticalLeading(child: _buildLeadingAction(l)),
             ),
             if (trailingActions.isNotEmpty)
               PositionedDirectional(
@@ -111,22 +113,22 @@ class WorkspaceListHeader extends StatelessWidget {
       child: Row(
         spacing: KSpace.sm,
         children: [
-          _buildLeadingAction(),
-          Expanded(child: _buildTitleText(ui)),
+          _buildLeadingAction(l),
+          Expanded(child: _buildTitleText(l, ui)),
           ...trailingActions,
         ],
       ),
     );
   }
 
-  Widget _buildLeadingAction() {
+  Widget _buildLeadingAction(AppLocalizations l) {
     final compact = model.compact;
     if (compact && model.canAscend) {
       return KIconAction(
         key: const Key('workspace-back'),
         style: KIconActionStyle.standard,
         glyph: Glyph.back,
-        label: '返回',
+        label: l.commonBack,
         onPressed: actions.onBack,
       );
     }
@@ -138,15 +140,15 @@ class WorkspaceListHeader extends StatelessWidget {
       focusNode: controls.drawerFocus,
       glyph: compact ? Glyph.menu : Glyph.sidebar,
       label: compact
-          ? '打开菜单'
+          ? l.listOpenMenu
           : model.rail
-          ? '展开侧栏'
-          : '收起侧栏',
+          ? l.listExpandSidebar
+          : l.listCollapseSidebar,
       onPressed: compact ? actions.onOpenDrawer : actions.onToggleRail,
     );
   }
 
-  Widget _buildOfflinePill(KUi ui) {
+  Widget _buildOfflinePill(AppLocalizations l, KUi ui) {
     final c = ui.colors;
     return KMenuAnchor(
       outerWidth: KPopover.infoWidth,
@@ -157,27 +159,27 @@ class WorkspaceListHeader extends StatelessWidget {
             vertical: KSpace.xs,
           ),
           child: Text(
-            '离线缓存（只读）\n无法连接远端，暂不可编辑',
+            l.listOfflineCacheDetail,
             style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
           ),
         ),
         KMenuRow(
           key: const Key('offline-pill-retry'),
-          label: '重试连接',
+          label: l.listOfflineRetryConnection,
           leading: const GlyphIcon(Glyph.refresh),
           onPressed: actions.onReloadLatest ?? actions.onRetry,
         ),
       ],
       builder: (_, menu) => Semantics(
         button: true,
-        label: '离线只读，查看说明或重试连接',
+        label: l.listOfflinePillA11y,
         child: ExcludeSemantics(
           child: GestureDetector(
             key: const Key('offline-pill'),
             behavior: HitTestBehavior.opaque,
             onTap: () => menu.isOpen ? menu.close() : menu.open(),
             child: KStatusChip(
-              label: '离线',
+              label: l.commonOffline,
               tone: KStatusTone.warning,
               glyph: Glyph.wifiOff,
               pill: true,
@@ -188,7 +190,7 @@ class WorkspaceListHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildTitleText(KUi ui, {bool centered = false}) {
+  Widget _buildTitleText(AppLocalizations l, KUi ui, {bool centered = false}) {
     final c = ui.colors;
     final recycledGroup =
         model.compact && inRecycle && model.scope.kind == ScopeKindView.group;
@@ -202,8 +204,8 @@ class WorkspaceListHeader extends StatelessWidget {
       children: [
         if (recycledGroup)
           Text(
-            '回收站 ›',
-            semanticsLabel: '回收站',
+            l.listRecycleBreadcrumb,
+            semanticsLabel: l.commonRecycleBin,
             style: ui
                 .style(ui.type.caption, color: c.onSurfaceVariant)
                 .copyWith(fontWeight: KTypeTokens.medium),
@@ -220,12 +222,12 @@ class WorkspaceListHeader extends StatelessWidget {
                       .copyWith(fontWeight: KTypeTokens.semibold),
           ),
         ),
-        if (model.offlineCache) _buildOfflinePill(ui),
+        if (model.offlineCache) _buildOfflinePill(l, ui),
       ],
     );
   }
 
-  List<Widget> _buildHistoryActions(bool compact) {
+  List<Widget> _buildHistoryActions(AppLocalizations l, bool compact) {
     final undo = model.undoState;
     if (!model.canWrite || undo == null) return const [];
     final style = compact
@@ -237,7 +239,7 @@ class WorkspaceListHeader extends StatelessWidget {
           key: const Key('workspace-structure-undo'),
           style: style,
           glyph: Glyph.undo,
-          label: '撤销',
+          label: l.commonUndo,
           onPressed: () => actions.onSubmitUndo(
             undo.reference,
             StructureUndoDirectionView.undo,
@@ -248,7 +250,7 @@ class WorkspaceListHeader extends StatelessWidget {
           key: const Key('workspace-structure-redo'),
           style: style,
           glyph: Glyph.redo,
-          label: '重做',
+          label: l.commonRedo,
           onPressed: () => actions.onSubmitUndo(
             undo.reference,
             StructureUndoDirectionView.redo,
@@ -271,16 +273,21 @@ class WorkspaceListHeader extends StatelessWidget {
     return null;
   }
 
-  Widget? _buildPrimaryAction(bool empty, bool compact, BrowseScopeView scope) {
+  Widget? _buildPrimaryAction(
+    AppLocalizations l,
+    bool empty,
+    bool compact,
+    BrowseScopeView scope,
+  ) {
     if (scope.kind == ScopeKindView.totp) {
       if (!model.canWrite || actions.onBeginNewTotp == null) {
         return null;
       }
       if (!compact) {
         return KTooltip(
-          message: '添加验证码',
+          message: l.listAddTotp,
           child: KButton(
-            '添加',
+            l.commonAdd,
             key: const Key('workspace-add-totp'),
             focusNode: controls.newEntryFocus,
             glyph: Glyph.plus,
@@ -296,7 +303,7 @@ class WorkspaceListHeader extends StatelessWidget {
         style: KIconActionStyle.liquidToolbar,
         focusNode: controls.newEntryFocus,
         glyph: Glyph.plus,
-        label: '添加验证码',
+        label: l.listAddTotp,
         onPressed: actions.onBeginNewTotp,
       );
     }
@@ -305,9 +312,9 @@ class WorkspaceListHeader extends StatelessWidget {
     }
     if (model.canWrite && !inRecycle && !compact) {
       return KTooltip(
-        message: '新建条目',
+        message: l.listNewEntry,
         child: KButton(
-          '新建',
+          l.commonNew,
           key: const Key('workspace-new-entry'),
           focusNode: controls.newEntryFocus,
           glyph: Glyph.plus,
@@ -320,7 +327,7 @@ class WorkspaceListHeader extends StatelessWidget {
     }
     if (model.canWrite && !empty && scope.kind == ScopeKindView.recycle) {
       return KButton(
-        '清空回收站',
+        l.structureActionEmpty,
         key: const Key('workspace-empty-recycle'),
         kind: KButtonKind.danger,
         layout: KButtonLayout.compact,
@@ -336,21 +343,22 @@ class WorkspaceListHeader extends StatelessWidget {
   }
 
   Widget _buildSortMenu(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
     return KOptionMenu<BrowseOrderView>(
       alignEnd: true,
       outerWidth: KPopover.sortWidth,
-      sheetTitle: '排序方式',
+      sheetTitle: l.listSortByTitle,
       value: model.order,
       options: {
         for (final order in BrowseOrderView.values)
-          order: browseOrderLabel(order),
+          order: browseOrderLabel(order, l10n: l),
       },
       onChanged: actions.onSortChanged,
       leadingCheck: true,
       selectedStatus: Semantics(
-        label: model.descending ? '降序' : '升序',
+        label: model.descending ? l.listSortDescending : l.listSortAscending,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: c.surface,
@@ -362,7 +370,9 @@ class WorkspaceListHeader extends StatelessWidget {
               vertical: KControlShared.chipPadV,
             ),
             child: Text(
-              model.descending ? '降序 ↓' : '升序 ↑',
+              model.descending
+                  ? l.listSortDescendingBadge
+                  : l.listSortAscendingBadge,
               style: ui.style(ui.type.caption, color: c.onPrimaryContainer),
             ),
           ),
@@ -374,8 +384,10 @@ class WorkspaceListHeader extends StatelessWidget {
           focusNode: focus,
           style: KIconActionStyle.liquidToolbar,
           glyph: Glyph.sort,
-          label:
-              '排序：${browseOrderLabel(model.order)}，${model.descending ? '降序' : '升序'}',
+          label: l.listSortA11y(
+            browseOrderLabel(model.order, l10n: l),
+            model.descending ? l.listSortDescending : l.listSortAscending,
+          ),
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
         );
         return SizedBox.square(dimension: ui.fieldExtent, child: button);
@@ -384,6 +396,7 @@ class WorkspaceListHeader extends StatelessWidget {
   }
 
   Widget _buildActiveTagChip(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
     final tag = model.scope.value!;
@@ -409,7 +422,7 @@ class WorkspaceListHeader extends StatelessWidget {
               color: c.onTealC,
             ),
             Text(
-              '标签',
+              l.commonTags,
               style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
             ),
             Flexible(
@@ -424,14 +437,14 @@ class WorkspaceListHeader extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              '$count 项',
+              l.listTagResultCount(count.toInt()),
               style: ui
                   .style(ui.type.caption, color: c.onSurfaceVariant)
                   .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
             Semantics(
               button: true,
-              label: '清除标签筛选：$tag',
+              label: l.listClearTagFilterA11y(tag),
               child: ExcludeSemantics(
                 child: GestureDetector(
                   key: const Key('workspace-active-tag-clear'),
@@ -465,8 +478,14 @@ class WorkspaceListHeader extends StatelessWidget {
   }
 
   Widget _buildSearchSortRow(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
+    final searchLabel = switch (model.scope.kind) {
+      ScopeKindView.totp => l.listSearchTotpHint,
+      ScopeKindView.passkey => l.listSearchPasskeyHint,
+      _ => l.listSearchEntriesHint,
+    };
     return Row(
       children: [
         Expanded(
@@ -480,16 +499,8 @@ class WorkspaceListHeader extends StatelessWidget {
               size: ui.metrics.buttonIcon,
               color: c.onSurfaceVariant,
             ),
-            hint: switch (model.scope.kind) {
-              ScopeKindView.totp => '搜索二次验证码',
-              ScopeKindView.passkey => '搜索通行密钥',
-              _ => '搜索条目',
-            },
-            semanticLabel: switch (model.scope.kind) {
-              ScopeKindView.totp => '搜索二次验证码',
-              ScopeKindView.passkey => '搜索通行密钥',
-              _ => '搜索条目',
-            },
+            hint: searchLabel,
+            semanticLabel: searchLabel,
             onChanged: actions.onQueryChanged,
             onSubmitted: (_) => controls.searchFocus.unfocus(),
             trailing: ValueListenableBuilder<TextEditingValue>(
@@ -498,7 +509,7 @@ class WorkspaceListHeader extends StatelessWidget {
                   ? SizedBox(width: ui.metrics.fieldPadH - KSpace.xs)
                   : KIconAction(
                       key: const Key('workspace-search-clear'),
-                      label: '清除搜索',
+                      label: l.listClearSearch,
                       glyph: Glyph.close,
                       onPressed: actions.onClearQuery,
                     ),

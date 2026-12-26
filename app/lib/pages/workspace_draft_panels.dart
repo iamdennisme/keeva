@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -10,40 +11,56 @@ import 'shared/entry_visuals.dart';
 
 export 'workspace_draft_pickers.dart';
 
-String orderedDraftFieldLabel(DraftView draft, String name) {
+AppLocalizations _l10n(AppLocalizations? l10n) =>
+    l10n ?? lookupAppLocalizations(const Locale('zh'));
+
+String orderedDraftFieldLabel(
+  DraftView draft,
+  String name, {
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
   final item = draft.orderedFields.where((f) => f.name == name).firstOrNull;
   if (item == null) return name;
   return item.templateFieldKind != null
-      ? templateFieldLabel(item.templateFieldKind!)
-      : entryFieldLabel(item.role, name);
+      ? templateFieldLabel(item.templateFieldKind!, l10n: l)
+      : entryFieldLabel(item.role, name, l10n: l);
 }
 
 KConfirmation buildDraftDiscardDialog({
   required VoidCallback onCancel,
   required VoidCallback onDiscard,
-}) => KConfirmation(
-  title: '放弃修改？',
-  detail: '未保存的修改将丢失',
-  cancel: '继续编辑',
-  action: '放弃修改',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onDiscard,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    title: l.draftDiscardTitle,
+    detail: l.draftDiscardDetail,
+    cancel: l.commonKeepEditing,
+    action: l.draftDiscardAction,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onDiscard,
+  );
+}
 
 KConfirmation buildAttachmentReplaceDialog(
   DraftAttachmentStatusView_ConfirmReplacement decision, {
   required VoidCallback onCancel,
   required VoidCallback onReplace,
-}) => KConfirmation(
-  title: '覆盖同名附件？',
-  detail: '${decision.name}\n保存后将覆盖原附件',
-  cancel: '取消',
-  action: '覆盖',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onReplace,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    title: l.draftReplaceAttachmentTitle,
+    detail: l.draftReplaceAttachmentDetail(decision.name),
+    cancel: l.commonCancel,
+    action: l.draftReplaceAttachmentAction,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onReplace,
+  );
+}
 
 KConfirmation buildTemplateConfirmDialog({
   required DraftView draft,
@@ -51,61 +68,80 @@ KConfirmation buildTemplateConfirmDialog({
   required List<String> names,
   required VoidCallback onCancel,
   required VoidCallback onConfirm,
-}) => KConfirmation(
-  title: '更换条目类型？',
-  detail:
-      '更换为「$templateLabel」会移除已填字段：'
-      '${names.map((n) => orderedDraftFieldLabel(draft, n)).join('、')}',
-  cancel: '取消',
-  action: '更换',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onConfirm,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    title: l.draftChangeTemplateTitle,
+    detail: l.draftChangeTemplateDetail(
+      templateLabel,
+      names
+          .map((n) => orderedDraftFieldLabel(draft, n, l10n: l))
+          .join(l.draftTagSeparator),
+    ),
+    cancel: l.commonCancel,
+    action: l.draftChangeTemplateAction,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onConfirm,
+  );
+}
 
 KConfirmation buildRemovePasskeyDialog({
   required String rpId,
   required VoidCallback onCancel,
   required VoidCallback onRemove,
-}) => KConfirmation(
-  key: const Key('workspace-draft-remove-passkey-dialog'),
-  title: '移除通行密钥？',
-  detail: '旧密钥会保留在历史记录中。',
-  cancel: '取消',
-  action: '移除',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onRemove,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    key: const Key('workspace-draft-remove-passkey-dialog'),
+    title: l.draftRemovePasskeyTitle,
+    detail: l.draftRemovePasskeyDetail,
+    cancel: l.commonCancel,
+    action: l.commonRemove,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onRemove,
+  );
+}
 
 KConfirmation buildRemoveTotpDialog({
   required VoidCallback onCancel,
   required VoidCallback onRemove,
-}) => KConfirmation(
-  key: const Key('workspace-draft-remove-totp-dialog'),
-  title: '移除验证码？',
-  detail: '保存后将从当前条目移除验证码配置',
-  cancel: '取消',
-  action: '移除',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onRemove,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    key: const Key('workspace-draft-remove-totp-dialog'),
+    title: l.draftRemoveTotpTitle,
+    detail: l.draftRemoveTotpDetail,
+    cancel: l.commonCancel,
+    action: l.commonRemove,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onRemove,
+  );
+}
 
 KConfirmation buildRemoveAttachmentDialog({
   required String name,
   required VoidCallback onCancel,
   required VoidCallback onRemove,
-}) => KConfirmation(
-  key: const Key('workspace-draft-remove-attachment-dialog'),
-  title: '移除附件？',
-  detail: '保存后将从当前条目移除「$name」',
-  cancel: '取消',
-  action: '移除',
-  danger: true,
-  onCancel: onCancel,
-  onAction: onRemove,
-);
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return KConfirmation(
+    key: const Key('workspace-draft-remove-attachment-dialog'),
+    title: l.draftRemoveAttachmentTitle,
+    detail: l.draftRemoveAttachmentDetail(name),
+    cancel: l.commonCancel,
+    action: l.commonRemove,
+    danger: true,
+    onCancel: onCancel,
+    onAction: onRemove,
+  );
+}
 
 class DraftRemovedFieldRow extends StatelessWidget {
   const DraftRemovedFieldRow({
@@ -123,10 +159,11 @@ class DraftRemovedFieldRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final label = field.templateFieldKind != null
-        ? templateFieldLabel(field.templateFieldKind!)
-        : entryFieldLabel(field.role, field.name);
+        ? templateFieldLabel(field.templateFieldKind!, l10n: l)
+        : entryFieldLabel(field.role, field.name, l10n: l);
     return Padding(
       key: Key('draft-removed-${field.name}'),
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
@@ -153,7 +190,7 @@ class DraftRemovedFieldRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '已移除',
+                  l.draftFieldRemoved,
                   style: ui.style(
                     ui.type.caption,
                     color: ui.colors.onSurfaceVariant,
@@ -163,7 +200,7 @@ class DraftRemovedFieldRow extends StatelessWidget {
             ),
           ),
           KButton(
-            '恢复',
+            l.commonRestore,
             key: Key('draft-restore-${field.name}'),
             kind: KButtonKind.quiet,
             focusNode: restoreFocus,
@@ -209,13 +246,13 @@ class DraftDetailsPanel extends StatelessWidget {
   final VoidCallback onPickAttachment;
   final ValueChanged<String> onRemoveAttachment;
 
-  Widget _buildPasskeyRow(KColors c) {
+  Widget _buildPasskeyRow(AppLocalizations l, KColors c) {
     final passkey = draft.passkey!;
     final detail = passkey.username.isNotEmpty
         ? '${passkey.rpId} · ${passkey.username}'
         : passkey.rpId;
     return DraftRelatedRow(
-      title: '通行密钥',
+      title: l.commonPasskey,
       icon: GlyphIcon(Glyph.fingerprint, size: KIconSize.md, color: c.onTealC),
       detail: detail,
       fill: c.tealC,
@@ -226,22 +263,22 @@ class DraftDetailsPanel extends StatelessWidget {
             key: const Key('workspace-draft-remove-passkey'),
             glyph: Glyph.removeItem,
             style: KIconActionStyle.round,
-            label: '移除通行密钥',
+            label: l.draftRemovePasskeyA11y,
             onPressed: busy ? null : onRemovePasskey,
           ),
       ],
     );
   }
 
-  Widget _buildTotpRow(KColors c) => DraftRelatedRow(
-    title: '验证码',
+  Widget _buildTotpRow(AppLocalizations l, KColors c) => DraftRelatedRow(
+    title: l.accessClipboardTotp,
     icon: const IdentityGlyphIcon(IdentityGlyph.timer),
-    detail: draft.hasTotp ? '已设置' : null,
+    detail: draft.hasTotp ? l.commonAlreadySet : null,
     fill: c.tealC,
     ink: c.onTealC,
     trailing: [
       KButton(
-        draft.hasTotp ? '更换' : '设置',
+        draft.hasTotp ? l.draftChangeTemplateAction : l.draftSetTotp,
         key: const Key('workspace-draft-totp'),
         focusNode: totpFocus,
         kind: KButtonKind.tealTonal,
@@ -252,38 +289,44 @@ class DraftDetailsPanel extends StatelessWidget {
         KIconAction(
           glyph: Glyph.removeItem,
           style: KIconActionStyle.round,
-          label: '移除验证码',
+          label: l.draftRemoveTotpA11y,
           onPressed: busy ? null : onRemoveTotp,
         ),
     ],
   );
 
-  Widget _buildAttachmentHeadingRow(KColors c) => DraftRelatedRow(
-    title: '附件',
-    icon: const IdentityGlyphIcon(IdentityGlyph.paperclip),
-    fill: c.orangeC,
-    ink: c.onOrangeC,
-    detail: draft.attachments.isEmpty
-        ? null
-        : '${draft.attachments.length} 个附件',
-    trailing: [
-      KButton(
-        '添加附件',
-        key: const Key('workspace-draft-add-attachment'),
-        focusNode: attachmentFocus,
-        kind: KButtonKind.orangeTonal,
-        layout: KButtonLayout.compact,
-        glyph: Glyph.plus,
-        busy: addingAttachment && !hasPendingAttachmentDecision,
-        onPressed: busy ? null : onPickAttachment,
-      ),
-    ],
-  );
+  Widget _buildAttachmentHeadingRow(AppLocalizations l, KColors c) =>
+      DraftRelatedRow(
+        title: l.commonAttachments,
+        icon: const IdentityGlyphIcon(IdentityGlyph.paperclip),
+        fill: c.orangeC,
+        ink: c.onOrangeC,
+        detail: draft.attachments.isEmpty
+            ? null
+            : l.draftAttachmentCount(draft.attachments.length),
+        trailing: [
+          KButton(
+            l.draftAddAttachment,
+            key: const Key('workspace-draft-add-attachment'),
+            focusNode: attachmentFocus,
+            kind: KButtonKind.orangeTonal,
+            layout: KButtonLayout.compact,
+            glyph: Glyph.plus,
+            busy: addingAttachment && !hasPendingAttachmentDecision,
+            onPressed: busy ? null : onPickAttachment,
+          ),
+        ],
+      );
 
-  Widget _buildAttachmentRow(KColors c, DraftAttachmentView file) {
+  Widget _buildAttachmentRow(
+    AppLocalizations l,
+    KColors c,
+    DraftAttachmentView file,
+  ) {
     final sizeText = formatAttachmentSize(
       file.size,
       slowSaveWarning: file.slowSaveWarning,
+      l10n: l,
     );
     return DraftRelatedRow(
       title: file.name,
@@ -292,27 +335,32 @@ class DraftDetailsPanel extends StatelessWidget {
       fill: c.container,
       ink: c.onSurfaceVariant,
       detail: file.state == DraftAttachmentStateView.replacement
-          ? '$sizeText · 待覆盖'
+          ? l.draftAttachmentPendingOverwrite(sizeText)
           : sizeText,
       trailing: [
         KIconAction(
           glyph: Glyph.removeItem,
           style: KIconActionStyle.round,
-          label: '移除${file.name}',
+          label: l.commonRemoveWithName(file.name),
           onPressed: busy ? null : () => onRemoveAttachment(file.name),
         ),
       ],
     );
   }
 
-  Widget _buildTagsCard(BuildContext context, KUi ui, String tags) {
+  Widget _buildTagsCard(
+    BuildContext context,
+    AppLocalizations l,
+    KUi ui,
+    String tags,
+  ) {
     final c = ui.colors;
     return KGlassSurface.fieldCard(
       ui,
       compact: compact,
       child: KListAction(
         key: const Key('workspace-draft-tags'),
-        label: '标签，$tags',
+        label: l.draftTagsA11y(tags),
         focusNode: tagFocus,
         onPressed: busy ? null : onPickTags,
         child: Padding(
@@ -330,7 +378,7 @@ class DraftDetailsPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('标签', style: ui.style(ui.type.rowTitle)),
+                    Text(l.commonTags, style: ui.style(ui.type.rowTitle)),
                     Text(
                       tags,
                       style: ui.style(
@@ -355,20 +403,23 @@ class DraftDetailsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
-    final tags = draft.tags.isEmpty ? '无标签' : draft.tags.join('、');
+    final tags = draft.tags.isEmpty
+        ? l.draftNoTags
+        : draft.tags.join(l.draftTagSeparator);
     final rows = <Widget>[
-      if (draft.passkey != null) _buildPasskeyRow(c),
-      if (draft.supportsTotp) _buildTotpRow(c),
-      _buildAttachmentHeadingRow(c),
-      for (final file in draft.attachments) _buildAttachmentRow(c, file),
+      if (draft.passkey != null) _buildPasskeyRow(l, c),
+      if (draft.supportsTotp) _buildTotpRow(l, c),
+      _buildAttachmentHeadingRow(l, c),
+      for (final file in draft.attachments) _buildAttachmentRow(l, c, file),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.lg,
       children: [
-        _buildTagsCard(context, ui, tags),
+        _buildTagsCard(context, l, ui, tags),
         workspaceGlassRows(ui, rows),
       ],
     );
@@ -422,6 +473,7 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     return Container(
       decoration: kCornerDecoration(
@@ -434,9 +486,9 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KSpace.sm,
         children: [
-          Text('自定义字段', style: ui.style(ui.type.rowTitle)),
+          Text(l.commonCustomField, style: ui.style(ui.type.rowTitle)),
           KField(
-            label: '字段名称',
+            label: l.commonFieldName,
             reserveValidationSpace: false,
             fieldKey: const Key('draft-custom-name'),
             controller: _name,
@@ -451,7 +503,7 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: KCheckChoice(
-              label: '保护此字段',
+              label: l.draftProtectField,
               value: _protected,
               onChanged: (value) => setState(() => _protected = value),
             ),
@@ -460,9 +512,9 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
             mainAxisAlignment: MainAxisAlignment.end,
             spacing: KSpace.sm,
             children: [
-              KButton('取消', onPressed: widget.onCancel),
+              KButton(l.commonCancel, onPressed: widget.onCancel),
               KButton(
-                '添加',
+                l.commonAdd,
                 key: const Key('draft-custom-apply'),
                 kind: KButtonKind.tonal,
                 onPressed: _name.text.trim().isEmpty ? null : _submit,

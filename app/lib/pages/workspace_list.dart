@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -41,39 +42,42 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     super.dispose();
   }
 
-  String get _scopeTitle => switch (model.scope.kind) {
-    ScopeKindView.all => '全部',
-    ScopeKindView.favorites => '收藏',
-    ScopeKindView.totp => '二次验证码',
-    ScopeKindView.passkey => '通行密钥',
-    ScopeKindView.tag => '全部',
-    ScopeKindView.recycle => '回收站',
-    ScopeKindView.group => model.page?.scopeName ?? '分组',
+  String _scopeTitle(AppLocalizations l) => switch (model.scope.kind) {
+    ScopeKindView.all => l.commonAll,
+    ScopeKindView.favorites => l.commonFavorites,
+    ScopeKindView.totp => l.commonTotp,
+    ScopeKindView.passkey => l.commonPasskey,
+    ScopeKindView.tag => l.commonAll,
+    ScopeKindView.recycle => l.commonRecycleBin,
+    ScopeKindView.group => model.page?.scopeName ?? l.commonGroup,
   };
 
-  String _emptyMessage(String query) {
-    if (model.error != null) return '条目列表读取失败：${errorText(model.error)}';
+  String _emptyMessage(AppLocalizations l, String query) {
+    if (model.error != null) {
+      return l.listLoadError(errorText(model.error, l10n: l));
+    }
     if (query.isNotEmpty) {
       if (model.scope.kind == ScopeKindView.totp) {
-        return '未找到匹配的验证码';
+        return l.listSearchEmptyTotp;
       }
       if (model.scope.kind == ScopeKindView.passkey) {
-        return '未找到匹配的通行密钥';
+        return l.listSearchEmptyPasskey;
       }
-      return '在「$_scopeTitle」中未找到匹配「$query」的条目';
+      return l.listSearchEmptyInScope(_scopeTitle(l), query);
     }
     return switch (model.scope.kind) {
-      ScopeKindView.favorites => '暂无收藏',
-      ScopeKindView.totp => '还没有二次验证码',
-      ScopeKindView.passkey => '还没有通行密钥',
-      ScopeKindView.recycle => '回收站为空',
-      ScopeKindView.group => '分组为空',
-      _ => '暂无条目',
+      ScopeKindView.favorites => l.listEmptyFavorites,
+      ScopeKindView.totp => l.listEmptyTotp,
+      ScopeKindView.passkey => l.listEmptyPasskey,
+      ScopeKindView.recycle => l.listEmptyRecycle,
+      ScopeKindView.group => l.listEmptyGroup,
+      _ => l.listEmptyEntries,
     };
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final inheritedCache = WorkspaceTextLayoutScope.maybeOf(context);
     final page = model.page;
     final inRecycle = page?.inRecycle ?? model.inRecycle;
@@ -97,7 +101,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             model: model,
             controls: controls,
             actions: actions,
-            scopeTitle: _scopeTitle,
+            scopeTitle: _scopeTitle(l),
             inRecycle: inRecycle,
           ),
           body: _buildBody(context, page, inRecycle, chrome, hasFooter),
@@ -107,7 +111,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             !inRecycle &&
             model.scope.kind != ScopeKindView.totp &&
             model.scope.kind != ScopeKindView.passkey)
-          _buildNewEntryFab(chrome),
+          _buildNewEntryFab(l, chrome),
       ],
     );
     if (inheritedCache != null) return content;
@@ -167,17 +171,18 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   }
 
   Widget _buildEmptyState(BuildContext context, String query) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final isTotp = model.scope.kind == ScopeKindView.totp;
     final isPasskey = model.scope.kind == ScopeKindView.passkey;
     if (model.error != null) {
-      return WorkspaceMessage(_emptyMessage(query), retry: actions.onRetry);
+      return WorkspaceMessage(_emptyMessage(l, query), retry: actions.onRetry);
     }
     if (query.isNotEmpty) {
       return KEmptyState(
-        title: _emptyMessage(query),
+        title: _emptyMessage(l, query),
         action: KButton(
-          '清除搜索',
+          l.listClearSearch,
           key: const Key('workspace-empty-clear-search'),
           kind: KButtonKind.tonal,
           onPressed: actions.onClearQuery,
@@ -187,8 +192,8 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     if (isTotp) {
       final canAdd = model.canWrite && actions.onBeginNewTotp != null;
       return KEmptyState(
-        title: '还没有二次验证码',
-        subtitle: model.canWrite ? null : '当前密码库为只读，无法新增条目。',
+        title: l.listEmptyTotp,
+        subtitle: model.canWrite ? null : l.listEmptyTotpReadOnlyHint,
         iconFill: ui.colors.tealC,
         icon: IdentityGlyphIcon(
           IdentityGlyph.timer,
@@ -197,7 +202,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         ),
         action: canAdd
             ? KButton(
-                '添加验证码',
+                l.listAddTotp,
                 key: const Key('workspace-totp-empty-add'),
                 glyph: Glyph.plus,
                 kind: KButtonKind.primary,
@@ -208,7 +213,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     }
     if (isPasskey) {
       return KEmptyState(
-        title: '还没有通行密钥',
+        title: l.listEmptyPasskey,
         iconFill: ui.colors.tealC,
         icon: GlyphIcon(
           Glyph.fingerprint,
@@ -217,7 +222,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         ),
       );
     }
-    return WorkspaceMessage(_emptyMessage(query));
+    return WorkspaceMessage(_emptyMessage(l, query));
   }
 
   Widget _buildListView(
@@ -264,13 +269,18 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         }
         final offset = index - page.groups.length;
         final entry = page.entries[offset];
+        final l = context.l10n;
         final section = showSections
-            ? browseEntrySection(entry, model.order)
+            ? browseEntrySection(entry, model.order, l10n: l)
             : null;
         final showHeading =
             section != null &&
             (offset == 0 ||
-                browseEntrySection(page.entries[offset - 1], model.order) !=
+                browseEntrySection(
+                      page.entries[offset - 1],
+                      model.order,
+                      l10n: l,
+                    ) !=
                     section);
         return WorkspaceListEntryRow(
           entry: entry,
@@ -321,6 +331,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   }
 
   Widget _buildFooter(BuildContext context, BrowsePageView page) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -340,8 +351,9 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
                   padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
                   child: Text(
                     [
-                      if (page.groups.isNotEmpty) '${page.groups.length} 个分组',
-                      '${page.total} 个条目',
+                      if (page.groups.isNotEmpty)
+                        l.structureCountGroups(page.groups.length),
+                      l.structureCountEntries(page.total.toInt()),
                     ].join(' · '),
                     style: ui
                         .style(
@@ -361,15 +373,15 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     );
   }
 
-  Widget _buildNewEntryFab(EdgeInsetsDirectional chrome) =>
+  Widget _buildNewEntryFab(AppLocalizations l, EdgeInsetsDirectional chrome) =>
       PositionedDirectional(
         end: KSpace.fabEdgeMargin + chrome.end,
         bottom: KSpace.fabEdgeMargin + chrome.bottom,
         child: Semantics(
           button: true,
-          label: '新建条目',
+          label: l.listNewEntry,
           child: KButton(
-            '新建',
+            l.commonNew,
             key: const Key('workspace-new-entry'),
             focusNode: controls.newEntryFocus,
             glyph: Glyph.plus,

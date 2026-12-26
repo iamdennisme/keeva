@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../src/rust/api/workspace_structure.dart';
 import '../theme/theme.dart';
@@ -21,22 +22,29 @@ export 'workspace_structure_menus.dart'
         structureSuccessText;
 
 extension on StructureDestinationChoiceView {
-  String get label => isRoot ? '密码库根目录' : name;
+  String labelFor(AppLocalizations l10n) =>
+      isRoot ? l10n.commonVaultRoot : name;
 }
 
-String _structureIssueText(StructureIssueView error) => switch (error.kind) {
-  StructureIssueKindView.access => errorText(error.access),
-  StructureIssueKindView.writeRestricted => '当前密码库为只读，无法编辑',
-  StructureIssueKindView.invalidName => '请输入有效的分组名称（不能为空或超出长度限制）',
-  StructureIssueKindView.empty => '回收站为空',
-  StructureIssueKindView.limit => '操作超出密码库容量限制，请精简后重试',
-  StructureIssueKindView.noChanges => '没有修改',
-  StructureIssueKindView.illegalDestination ||
-  StructureIssueKindView.chooseDestination => '请选择可用的目标分组',
-  _ => '操作已失效',
-};
+String _structureIssueText(StructureIssueView error, AppLocalizations l) =>
+    switch (error.kind) {
+      StructureIssueKindView.access => errorText(error.access, l10n: l),
+      StructureIssueKindView.writeRestricted => l.structureIssueWriteRestricted,
+      StructureIssueKindView.invalidName => l.structureIssueInvalidName,
+      StructureIssueKindView.empty => l.structureIssueEmpty,
+      StructureIssueKindView.limit => l.structureIssueLimit,
+      StructureIssueKindView.noChanges => l.commonNoChanges,
+      StructureIssueKindView.illegalDestination ||
+      StructureIssueKindView.chooseDestination =>
+        l.structureIssueChooseDestination,
+      _ => l.structureIssueExpired,
+    };
 
-String structureConfirmationDetail(StructurePreviewView preview) {
+String structureConfirmationDetail(
+  StructurePreviewView preview, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   final permanent = preview.action != StructureActionView.trash;
   final empty = preview.action == StructureActionView.emptyRecycle;
   final groups = preview.impact?.groups ?? BigInt.zero;
@@ -44,29 +52,32 @@ String structureConfirmationDetail(StructurePreviewView preview) {
   final hasGroups = groups > BigInt.zero;
   final hasEntries = entries > BigInt.zero;
   final target = switch ((hasGroups, hasEntries)) {
-    (true, true) => '$groups 个分组和 $entries 个条目',
-    (true, false) => '$groups 个分组',
-    (false, true) => '$entries 个条目',
+    (true, true) => l.structureCountGroupsAndEntries(
+      l.structureCountGroups(groups.toInt()),
+      l.structureCountEntries(entries.toInt()),
+    ),
+    (true, false) => l.structureCountGroups(groups.toInt()),
+    (false, true) => l.structureCountEntries(entries.toInt()),
     (false, false) => null,
   };
   if (permanent) {
     if (empty) {
       return target == null
-          ? '将永久清空回收站中的全部内容，不可撤销'
-          : '将永久清空回收站中的 $target（含历史版本和附件），不可撤销';
+          ? l.structureConfirmEmptyAll
+          : l.structureConfirmEmptyTarget(target);
     }
     if (target == null) {
-      return '将永久删除此项，不可撤销';
+      return l.structureConfirmDeleteThis;
     }
     if (hasEntries) {
-      return '将永久删除 $target（含历史版本和附件），不可撤销';
+      return l.structureConfirmDeleteTargetWithEntries(target);
     }
-    return '将永久删除 $target，不可撤销';
+    return l.structureConfirmDeleteTarget(target);
   }
   if (target == null) {
-    return '可从回收站恢复';
+    return l.structureConfirmTrashSimple;
   }
-  return '将把 $target 移入回收站，可随时恢复';
+  return l.structureConfirmTrashTarget(target);
 }
 
 class WorkspaceStructureTask extends StatefulWidget {
@@ -133,7 +144,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         unawaited(_submit());
       }
     } on StructureIssueView catch (error) {
-      setState(() => _issue = _structureIssueText(error));
+      setState(() => _issue = _structureIssueText(error, context.l10n));
     }
   }
 
@@ -150,7 +161,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         _canRetrySave = false;
       });
     } on StructureIssueView catch (error) {
-      setState(() => _issue = _structureIssueText(error));
+      setState(() => _issue = _structureIssueText(error, context.l10n));
     }
   }
 
@@ -181,13 +192,15 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
       _preview = null;
       widget.onSaved(
         preview.action,
-        preview.action == StructureActionView.restore ? target?.label : null,
+        preview.action == StructureActionView.restore
+            ? target?.labelFor(context.l10n)
+            : null,
       );
     } on DraftSaveIssueView catch (issue) {
       if (mounted && widget.session == session) {
         final retryable = draftSaveIssueRetryable(issue: issue);
         setState(() {
-          _issue = workspaceOperationErrorText(issue);
+          _issue = workspaceOperationErrorText(issue, l10n: context.l10n);
           _canRetrySave = retryable;
           _submitBlocked = !retryable;
         });
@@ -195,7 +208,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
     } on Object catch (error) {
       if (mounted && widget.session == session) {
         setState(() {
-          _issue = workspaceOperationErrorText(error);
+          _issue = workspaceOperationErrorText(error, l10n: context.l10n);
           _canRetrySave = false;
           _submitBlocked = true;
         });
@@ -241,7 +254,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
   }
 
   Widget _cancelButton({bool autofocus = false}) => KButton(
-    '取消',
+    context.l10n.commonCancel,
     key: const Key('workspace-structure-cancel'),
     autofocus: autofocus,
     capsule: true,
@@ -256,21 +269,22 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
   );
 
   Widget _targetPicker(StructurePreviewView preview) {
+    final l = context.l10n;
     final targets = _targets!;
     final restore = preview.action == StructureActionView.restore;
     final title = restore
-        ? '选择恢复位置'
+        ? l.structurePickRestoreLocation
         : widget.request.intent.object?.kind == StructureObjectKindView.group
-        ? '移动分组'
-        : '移动条目';
+        ? l.structureMoveGroup
+        : l.structureMoveEntry;
     final current = targets.current;
     final ui = KUi.of(context);
     final select = KButton(
       _canRetrySave
-          ? '重试'
+          ? l.commonRetry
           : restore
-          ? '恢复到这里'
-          : '移到这里',
+          ? l.structureRestoreHere
+          : l.structureMoveHere,
       key: const Key('workspace-structure-select'),
       kind: KButtonKind.primary,
       capsule: true,
@@ -282,7 +296,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
           : null,
     );
     final blockedReason =
-        _issue ?? (!current.canSelect ? '当前分组不可作为目标位置' : null);
+        _issue ?? (!current.canSelect ? l.structureDestinationInvalid : null);
     return KDialogShell(
       title: title,
       compact: widget.compact,
@@ -355,7 +369,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         if (!targets.current.isRoot)
           KIconAction(
             key: const Key('workspace-structure-parent'),
-            label: '上一级',
+            label: context.l10n.structureParentGroup,
             glyph: Glyph.back,
             onPressed: _saving || _submitBlocked
                 ? null
@@ -363,7 +377,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
           ),
         Expanded(
           child: Text(
-            targets.current.label,
+            targets.current.labelFor(context.l10n),
             style: ui.style(KTypeTokens.workspaceHeading),
           ),
         ),
@@ -372,6 +386,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
   );
 
   Widget _buildNameDialog(String title) {
+    final l = context.l10n;
     final create =
         widget.request.intent.kind == StructureIntentKindView.createGroup;
     return KDialogShell(
@@ -387,14 +402,14 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
       footer: _footerActions([
         _cancelButton(),
         KButton(
-          create ? '创建' : '保存',
+          create ? l.commonCreate : l.commonSave,
           capsule: true,
           kind: KButtonKind.primary,
           onPressed: _name.text.trim().isEmpty ? null : _prepare,
         ),
       ]),
       child: KField(
-        label: '分组名称',
+        label: l.structureGroupName,
         reserveValidationSpace: false,
         fieldKey: const Key('workspace-structure-name'),
         controller: _name,
@@ -409,22 +424,23 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
   }
 
   Widget _buildConfirmation(StructurePreviewView preview) {
+    final l = context.l10n;
     final permanent = preview.action != StructureActionView.trash;
     final empty = preview.action == StructureActionView.emptyRecycle;
     return KConfirmation(
       title: empty
-          ? '清空回收站？'
+          ? l.structureConfirmEmptyTitle
           : permanent
-          ? '永久删除？'
-          : '移入回收站？',
+          ? l.structureConfirmDeleteTitle
+          : l.structureConfirmTrashTitle,
       subject: preview.name,
-      detail: structureConfirmationDetail(preview),
-      cancel: '取消',
+      detail: structureConfirmationDetail(preview, l10n: l),
+      cancel: l.commonCancel,
       action: empty
-          ? '清空回收站'
+          ? l.structureActionEmpty
           : permanent
-          ? '永久删除'
-          : '移入回收站',
+          ? l.structureActionDelete
+          : l.structureActionTrash,
       danger: permanent,
       onCancel: cancel,
       onAction: () => _submit(),
@@ -435,6 +451,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
     BuildContext context,
     StructurePreviewView? preview,
   ) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final isSavePhase =
         preview != null &&
@@ -442,33 +459,33 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
     final showRetry =
         _issue != null && preview != null && (!isSavePhase || _canRetrySave);
     final busyTitle = switch (preview?.action) {
-      StructureActionView.deletePermanently => '正在删除…',
-      StructureActionView.emptyRecycle => '正在清空回收站…',
-      StructureActionView.trash => '正在移入回收站…',
-      StructureActionView.restore => '正在恢复…',
-      StructureActionView.move => '正在移动…',
-      _ => '正在保存…',
+      StructureActionView.deletePermanently => l.commonDeleting,
+      StructureActionView.emptyRecycle => l.structureBusyEmpty,
+      StructureActionView.trash => l.structureBusyTrash,
+      StructureActionView.restore => l.structureBusyRestore,
+      StructureActionView.move => l.structureBusyMove,
+      _ => l.commonSavingEllipsis,
     };
     final idleTitle = preview == null
-        ? '正在准备…'
+        ? l.commonPreparingEllipsis
         : preview.destination == StructureDestinationKindView.choose
-        ? '正在读取分组…'
-        : '正在准备…';
+        ? l.structureBusyLoadingGroups
+        : l.commonPreparingEllipsis;
     return KDialogShell(
       title: _saving
           ? busyTitle
           : _issue == null
           ? idleTitle
           : isSavePhase
-          ? '保存失败'
-          : '操作失败',
+          ? l.commonSaveFailed
+          : l.commonActionFailed,
       compact: widget.compact,
       showClose: false,
       footer: _footerActions([
         _cancelButton(),
         if (showRetry)
           KButton(
-            isSavePhase ? '重试保存' : '重试读取分组',
+            isSavePhase ? l.commonRetrySave : l.structureRetryLoadGroups,
             kind: KButtonKind.primary,
             onPressed: isSavePhase
                 ? () => _submit(destination: _submittedDestination)
@@ -482,7 +499,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
             const KSpinner(key: Key('workspace-structure-saving-spinner')),
           Expanded(
             child: Text(
-              _issue ?? '请稍候',
+              _issue ?? l.commonPleaseWait,
               style: ui.style(
                 ui.type.caption,
                 color: _issue == null

@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueChanged, VoidCallback;
-import 'package:material_ui/material_ui.dart' show GlobalKey;
+import 'package:material_ui/material_ui.dart' show GlobalKey, Locale;
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
@@ -15,12 +16,16 @@ class DraftEditorController extends ChangeNotifier {
     required this.session,
     required DraftView initialDraft,
     this.onRevisionChanged,
+    this.l10n,
   }) : _draft = initialDraft {
     refreshGroupNames(notify: false);
   }
 
   final String session;
   final VoidCallback? onRevisionChanged;
+  final AppLocalizations Function()? l10n;
+  AppLocalizations get _l10n =>
+      l10n?.call() ?? lookupAppLocalizations(const Locale('zh'));
   DraftView _draft;
   final Map<String, GlobalKey> _identities = {};
   final Set<Object> _unaccepted = {};
@@ -100,14 +105,14 @@ class DraftEditorController extends ChangeNotifier {
       final entryName = _nonEmpty(entryGroupName);
       if (entryName != null) return entryName;
     }
-    return '密码库根目录';
+    return _l10n.commonVaultRoot;
   }
 
   void refreshGroupNames({bool notify = true}) {
     try {
       final groups = workspaceDraftGroups(session: session);
       for (final group in groups) {
-        _groupNames[group.id] = _displayGroupName(group);
+        _groupNames[group.id] = _displayGroupName(group, _l10n);
       }
       if (notify) notifyListeners();
     } on OpenErrorView {
@@ -256,7 +261,7 @@ class DraftEditorController extends ChangeNotifier {
       } else if (onIssue != null) {
         onIssue(draftIssueText(error.kind));
       } else {
-        final message = draftIssueText(error.kind);
+        final message = draftIssueText(error.kind, l10n: _l10n);
         if (change.kind == DraftChangeKindView.renameField &&
             change.field != null) {
           _renameIssueField = change.field;
@@ -333,7 +338,7 @@ class DraftEditorController extends ChangeNotifier {
       ),
       onIssue: (message) => failure = message,
     )) {
-      return failure ?? '无法添加字段';
+      return failure ?? _l10n.draftCannotAddField;
     }
     _customField = false;
     _customFieldDirty = false;
@@ -406,7 +411,7 @@ class DraftEditorController extends ChangeNotifier {
       notifyListeners();
       return true;
     } on DraftIssueView catch (error) {
-      onError?.call(draftIssueText(error.kind));
+      onError?.call(draftIssueText(error.kind, l10n: _l10n));
       return false;
     }
   }
@@ -444,8 +449,9 @@ class DraftEditorController extends ChangeNotifier {
     final error = switch (status) {
       DraftAttachmentStatusView_Rejected(:final issue) => draftIssueText(
         issue.kind,
+        l10n: _l10n,
       ),
-      _ => draftAttachmentErrorText(status),
+      _ => draftAttachmentErrorText(status, l10n: _l10n),
     };
     final draft = switch (status) {
       DraftAttachmentStatusView_Accepted(:final draft) => draft,
@@ -468,7 +474,7 @@ class DraftEditorController extends ChangeNotifier {
         focusTitle: false,
         toast: external && hasSaveBlockBanner
             ? null
-            : draftSaveIssueText(error),
+            : draftSaveIssueText(error, l10n: _l10n),
       );
     }
     if (error is DraftIssueView) {
@@ -491,7 +497,7 @@ class DraftEditorController extends ChangeNotifier {
 
   void handleSaveIssue(DraftSaveIssueView error) {
     if (error == DraftSaveIssueView.titleRequired) {
-      _titleIssue = draftSaveIssueText(error);
+      _titleIssue = draftSaveIssueText(error, l10n: _l10n);
     }
     _saveBlocked = draftSaveIssueBlocksSave(issue: error);
     _retrySave = draftSaveIssueRetryable(issue: error);
@@ -499,7 +505,7 @@ class DraftEditorController extends ChangeNotifier {
   }
 
   void handleDraftIssueOnSave(DraftIssueView error) {
-    final message = draftIssueText(error.kind);
+    final message = draftIssueText(error.kind, l10n: _l10n);
     if (error.kind == DraftIssueKindView.titleRequired) {
       _titleIssue = message;
     } else {
@@ -519,7 +525,7 @@ class DraftEditorController extends ChangeNotifier {
       workspaceDiscardDraft(session: session, revision: _draft.revision);
       return true;
     } on DraftIssueView catch (error) {
-      _issue = draftIssueText(error.kind);
+      _issue = draftIssueText(error.kind, l10n: _l10n);
       notifyListeners();
       return false;
     }
@@ -532,10 +538,10 @@ class DraftEditorController extends ChangeNotifier {
   }
 }
 
-String _displayGroupName(DraftGroupView group) {
+String _displayGroupName(DraftGroupView group, AppLocalizations l) {
   final trimmed = _nonEmpty(group.name);
   if (trimmed != null) return trimmed;
-  return group.isRoot ? '密码库根目录' : '未命名分组';
+  return group.isRoot ? l.commonVaultRoot : l.commonUnnamedGroup;
 }
 
 String? _nonEmpty(String? value) {

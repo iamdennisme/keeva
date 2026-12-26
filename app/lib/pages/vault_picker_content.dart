@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart' show UnavailableReasonView;
@@ -16,13 +17,15 @@ import 'shared/core_labels.dart';
 String vaultPickerTriggerLabel(
   VaultSummary? current, {
   required bool needsAccess,
+  AppLocalizations? l10n,
 }) {
-  if (current == null) return '选择密码库';
-  if (needsAccess) return fallbackFileName(current.fileName);
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  if (current == null) return l.vaultPickerChooseVault;
+  if (needsAccess) return fallbackFileName(current.fileName, l10n: l);
   final displayName = current.displayName?.trim();
   if (displayName != null && displayName.isNotEmpty) return displayName;
   final file = current.fileName?.trim();
-  if (file == null || file.isEmpty) return '未命名密码库';
+  if (file == null || file.isEmpty) return l.commonUnnamedVault;
   const ext = '.kdbx';
   if (file.toLowerCase().endsWith(ext)) {
     final stem = file.substring(0, file.length - ext.length).trim();
@@ -78,7 +81,11 @@ class VaultPickerTrigger extends StatelessWidget {
           )
         : null;
     final titleMode = target != null;
-    final label = vaultPickerTriggerLabel(target, needsAccess: needsAccess);
+    final label = vaultPickerTriggerLabel(
+      target,
+      needsAccess: needsAccess,
+      l10n: context.l10n,
+    );
     final rawFile = target?.fileName?.trim();
     final hasDisplayName = target?.displayName?.trim().isNotEmpty ?? false;
     final tooltip =
@@ -169,6 +176,7 @@ class VaultPickerMenuContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -176,8 +184,8 @@ class VaultPickerMenuContent extends StatelessWidget {
       children: [
         KMenuHeader(
           key: menuHeadingKey,
-          title: '最近打开',
-          trailing: '${recent.length} 个',
+          title: l.vaultPickerRecentTitle,
+          trailing: l.vaultPickerRecentCount(recent.length),
           trailingKey: const Key('recent-count'),
         ),
         ConstrainedBox(
@@ -189,7 +197,7 @@ class VaultPickerMenuContent extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final v in recent) _buildRecentRow(ui, v)],
+              children: [for (final v in recent) _buildRecentRow(l, ui, v)],
             ),
           ),
         ),
@@ -201,21 +209,21 @@ class VaultPickerMenuContent extends StatelessWidget {
           key: const Key('open'),
           focusNode: itemFocusNode('open'),
           leading: const GlyphIcon(Glyph.folder),
-          label: '打开密码库…',
+          label: l.menuOpenVault,
           onPressed: canOpen ? onOpenFile : null,
         ),
         KMenuRow(
           key: const Key('create-menu'),
           focusNode: itemFocusNode('create-menu'),
           leading: const GlyphIcon(Glyph.plus),
-          label: '新建密码库',
+          label: l.menuNewVault,
           onPressed: busy ? null : onCreateVault,
         ),
       ],
     );
   }
 
-  Widget _buildRecentRow(KUi ui, VaultSummary v) => Padding(
+  Widget _buildRecentRow(AppLocalizations l, KUi ui, VaultSummary v) => Padding(
     padding: EdgeInsets.only(top: v == recent.first ? 0 : KSpace.xs),
     child: KMenuRow(
       key: Key('recent-${v.id}'),
@@ -232,7 +240,9 @@ class VaultPickerMenuContent extends StatelessWidget {
       status: v.unavailableReason != null || v.readOnly
           ? KStatusChip(
               key: Key('status-${v.id}'),
-              label: v.unavailableReason != null ? '不可用' : '只读',
+              label: v.unavailableReason != null
+                  ? l.commonUnavailable
+                  : l.commonReadOnly,
               tone: v.unavailableReason != null
                   ? KStatusTone.error
                   : KStatusTone.warning,
@@ -245,7 +255,7 @@ class VaultPickerMenuContent extends StatelessWidget {
           builder: (anchor) => KIconAction(
             key: Key('info-${v.id}'),
             focusNode: infoFocusNode(v.id),
-            label: '${v.label}的密码库信息',
+            label: l.vaultPickerInfoA11y(v.label),
             glyph: Glyph.info,
             selected: infoRef == v.id,
             onPressed: () => onInfo(anchor, v),

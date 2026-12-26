@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/totp.dart';
 import '../src/rust/api/ui.dart';
@@ -135,7 +136,10 @@ class _TotpRowState extends State<TotpRow> with WidgetsBindingObserver {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('验证码 · ${widget.code.period} 秒刷新', style: labelStyle),
+                  Text(
+                    context.l10n.totpRefreshLabel(widget.code.period),
+                    style: labelStyle,
+                  ),
                   Text(
                     formatTotpCode(
                       widget.code.code,
@@ -170,7 +174,7 @@ class _TotpRowState extends State<TotpRow> with WidgetsBindingObserver {
       ),
       ReaderCopyAction(
         actionKey: const Key('workspace-copy-totp'),
-        label: '复制验证码',
+        label: context.l10n.totpCopyCode,
         onCopy: widget.onCopy,
       ),
     ],

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace_media.dart';
@@ -12,9 +13,15 @@ import 'shared/entry_visuals.dart';
 import 'workspace_media_requests.dart';
 import 'workspace_reader_fields.dart';
 
-String formatHistoryVersionDate(WorkspaceHistoryVersionView version) {
+String formatHistoryVersionDate(
+  WorkspaceHistoryVersionView version, {
+  AppLocalizations? l10n,
+}) {
   final stamp = version.modifiedAt;
-  if (stamp == null) return '时间未知';
+  if (stamp == null) {
+    return (l10n ?? lookupAppLocalizations(const Locale('zh')))
+        .commonTimeUnknown;
+  }
   final date = DateTime.fromMillisecondsSinceEpoch(
     stamp.toInt() * Duration.millisecondsPerSecond,
   );
@@ -89,7 +96,7 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
     }
   }
 
-  Widget _buildHeader(KUi ui) => Padding(
+  Widget _buildHeader(AppLocalizations l, KUi ui) => Padding(
     padding: const EdgeInsets.symmetric(
       horizontal: KSpace.lg,
       vertical: KSpace.xs,
@@ -100,14 +107,14 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
         if (widget.onBack case final back?)
           KIconAction(
             key: const Key('workspace-history-back'),
-            label: '返回版本列表',
+            label: l.historyBackToVersions,
             glyph: Glyph.back,
             onPressed: back,
             autofocus: true,
           ),
         Expanded(
           child: Text(
-            formatHistoryVersionDate(widget.version),
+            formatHistoryVersionDate(widget.version, l10n: l),
             style: ui
                 .style(KTypeTokens.workspaceHeading)
                 .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
@@ -117,11 +124,11 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
           KMenuAnchor(
             alignEnd: true,
             adaptiveSheet: true,
-            sheetTitle: '版本操作',
+            sheetTitle: l.historyVersionActionsTitle,
             menuChildren: [
               KMenuRow(
                 key: const Key('workspace-history-delete'),
-                label: '永久删除此版本…',
+                label: l.historyDeleteVersionEllipsis,
                 destructive: true,
                 leading: const GlyphIcon(Glyph.trash),
                 onPressed: delete,
@@ -129,7 +136,7 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
             ],
             builder: (_, menu) => KIconAction(
               key: const Key('workspace-history-actions'),
-              label: '历史版本操作',
+              label: l.historyActionsA11y,
               glyph: Glyph.more,
               onPressed: menu.open,
             ),
@@ -173,7 +180,7 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
       if (_attachments.isNotEmpty) ...[
         const SizedBox(height: KSpace.md),
         Text(
-          '附件',
+          context.l10n.commonAttachments,
           style: ui
               .style(ui.type.control)
               .copyWith(fontWeight: KTypeTokens.medium),
@@ -205,7 +212,7 @@ class _WorkspaceHistoryDetailState extends State<WorkspaceHistoryDetail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildHeader(ui),
+        _buildHeader(context.l10n, ui),
         Expanded(
           child: detail == null
               ? WorkspaceMessage(

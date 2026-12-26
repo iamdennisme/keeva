@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/generator.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -103,11 +104,11 @@ class GeneratorResultCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: KSpace.xs,
           children: [
-            _headerRow(ui, canCopy),
+            _headerRow(context.l10n, ui, canCopy),
             if (canCopy)
               KListAction(
                 key: const Key('generator-candidate'),
-                label: '复制候选密码',
+                label: context.l10n.generatorCopyCandidate,
                 onPressed: onCopy,
                 child: output,
               )
@@ -130,7 +131,7 @@ class GeneratorResultCard extends StatelessWidget {
     );
   }
 
-  Widget _headerRow(KUi ui, bool canCopy) {
+  Widget _headerRow(AppLocalizations l, KUi ui, bool canCopy) {
     final c = ui.colors;
     return Row(
       spacing: KSpace.xs,
@@ -140,14 +141,14 @@ class GeneratorResultCard extends StatelessWidget {
             spacing: KSpace.sm,
             children: [
               Text(
-                '候选密码',
+                l.generatorCandidateTitle,
                 style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
               ),
               if (copied)
                 Semantics(
                   liveRegion: true,
-                  child: const KStatusChip(
-                    label: '已复制',
+                  child: KStatusChip(
+                    label: l.commonCopied,
                     tone: KStatusTone.success,
                     pill: true,
                   ),
@@ -157,14 +158,14 @@ class GeneratorResultCard extends StatelessWidget {
         ),
         KIconAction(
           key: const Key('generator-regenerate'),
-          label: '重新生成',
+          label: l.generatorRegenerate,
           glyph: Glyph.refresh,
           style: KIconActionStyle.generatorResult,
           onPressed: onRegenerate,
         ),
         KIconAction(
           key: const Key('generator-copy'),
-          label: '复制候选密码',
+          label: l.generatorCopyCandidate,
           glyph: copied ? Glyph.check : Glyph.copy,
           style: KIconActionStyle.generatorResult,
           onPressed: canCopy ? onCopy : null,
@@ -196,12 +197,13 @@ class GeneratorRandomOptions extends StatelessWidget {
     CharacterClassView.symbols: '!@#',
   };
 
-  static const _semanticLabels = {
-    CharacterClassView.uppercase: '大写字母',
-    CharacterClassView.lowercase: '小写字母',
-    CharacterClassView.digits: '数字',
-    CharacterClassView.symbols: '符号',
-  };
+  String _semanticLabel(AppLocalizations l, CharacterClassView kind) =>
+      switch (kind) {
+        CharacterClassView.uppercase => l.generatorClassUppercase,
+        CharacterClassView.lowercase => l.generatorClassLowercase,
+        CharacterClassView.digits => l.generatorClassDigits,
+        CharacterClassView.symbols => l.generatorClassSymbols,
+      };
 
   final GeneratorLimitsView limits;
   final int length;
@@ -215,30 +217,33 @@ class GeneratorRandomOptions extends StatelessWidget {
   onToggleClass;
   final VoidCallback onOpenExclusions;
 
-  static String _lengthLabel(int length) => '$length 个字符';
-
-  (String label, bool active) _exclusionsSummary() {
+  (String label, bool active) _exclusionsSummary(AppLocalizations l) {
     final customCount = excludedText.trim().runes.length;
-    if (excludeSimilar && customCount > 0) return ('易混淆 + $customCount', true);
-    if (excludeSimilar) return ('易混淆', true);
-    if (customCount > 0) return ('$customCount 字符', true);
-    return ('未设置', false);
+    if (excludeSimilar && customCount > 0) {
+      return (l.generatorExcludeSimilarPlusCount(customCount), true);
+    }
+    if (excludeSimilar) return (l.generatorExcludeSimilarShort, true);
+    if (customCount > 0) {
+      return (l.generatorExcludeCustomCount(customCount), true);
+    }
+    return (l.commonNotSet, false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.md,
       children: [
-        _lengthSection(ui),
+        _lengthSection(l, ui),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: KSpace.sm,
           children: [
-            _classesHeader(ui, c),
+            _classesHeader(l, ui, c),
             Row(
               spacing: KSpace.xs,
               children: [
@@ -246,7 +251,7 @@ class GeneratorRandomOptions extends StatelessWidget {
                   Expanded(
                     child: KToggleChoice(
                       label: choice.value,
-                      semanticLabel: _semanticLabels[choice.key],
+                      semanticLabel: _semanticLabel(l, choice.key),
                       pill: true,
                       compact: true,
                       showCheck: false,
@@ -266,14 +271,14 @@ class GeneratorRandomOptions extends StatelessWidget {
     );
   }
 
-  Widget _classesHeader(KUi ui, KColors c) {
-    final (summary, active) = _exclusionsSummary();
+  Widget _classesHeader(AppLocalizations l, KUi ui, KColors c) {
+    final (summary, active) = _exclusionsSummary(l);
     return Row(
       spacing: KSpace.sm,
       children: [
         Expanded(
           child: Text(
-            '包含字符',
+            l.generatorIncludeChars,
             style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
           ),
         ),
@@ -285,7 +290,7 @@ class GeneratorRandomOptions extends StatelessWidget {
           ),
           child: KListAction(
             key: const Key('generator-character-exclusions'),
-            label: '排除字符，$summary',
+            label: l.generatorExcludeCharsA11y(summary),
             cornerRadius: KRadius.pill,
             minHeight: KControlShared.circleFace,
             onPressed: onOpenExclusions,
@@ -299,7 +304,7 @@ class GeneratorRandomOptions extends StatelessWidget {
                 spacing: KSpace.xs,
                 children: [
                   Text(
-                    '排除字符',
+                    l.generatorExcludeChars,
                     style: ui.style(ui.type.caption, color: c.onSurface),
                   ),
                   DecoratedBox(
@@ -337,7 +342,7 @@ class GeneratorRandomOptions extends StatelessWidget {
     );
   }
 
-  Widget _lengthSection(KUi ui) {
+  Widget _lengthSection(AppLocalizations l, KUi ui) {
     final c = ui.colors;
     return Column(
       children: [
@@ -346,12 +351,12 @@ class GeneratorRandomOptions extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '密码长度',
+                l.generatorPasswordLength,
                 style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
               ),
             ),
             Text(
-              _lengthLabel(length),
+              l.generatorLengthCount(length),
               style: ui
                   .style(ui.type.fieldLabel, color: c.primary)
                   .copyWith(
@@ -363,11 +368,11 @@ class GeneratorRandomOptions extends StatelessWidget {
         ),
         KSlider(
           key: const Key('generator-length'),
-          label: '密码长度',
+          label: l.generatorPasswordLength,
           value: length,
           min: limits.minLength,
           max: limits.maxLength,
-          valueText: _lengthLabel,
+          valueText: l.generatorLengthCount,
           onChanged: onLengthChanged,
           onDragStart: onDragStart,
           onDragEnd: onDragEnd,
@@ -399,14 +404,15 @@ class GeneratorExclusionsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return KDialogShell(
       key: const Key('generator-exclusions-dialog'),
-      title: '排除字符',
+      title: l.generatorExcludeChars,
       compact: compact,
       maxWidth: KGenerator.desktopWidth,
       onClose: onClose,
       footer: KButton(
-        '完成',
+        l.commonDone,
         key: const Key('generator-exclusions-done'),
         kind: KButtonKind.primary,
         capsule: true,
@@ -421,7 +427,7 @@ class GeneratorExclusionsDialog extends StatelessWidget {
             children: [
               KSwitchRow(
                 key: const Key('generator-exclude-similar'),
-                title: '排除易混淆字符',
+                title: l.generatorExcludeSimilarTitle,
                 subtitle: 'I、l、O、o、0、1',
                 value: excludeSimilar,
                 onChanged: onExcludeSimilarChanged,
@@ -430,8 +436,8 @@ class GeneratorExclusionsDialog extends StatelessWidget {
           ),
           KField(
             fieldKey: const Key('generator-excluded'),
-            label: '排除指定字符',
-            hint: '例如 @#%',
+            label: l.generatorExcludeCustomLabel,
+            hint: l.generatorExcludeCustomHint,
             controller: excludedController,
             reserveValidationSpace: false,
             error: error,
@@ -453,56 +459,60 @@ class GeneratorPhraseOptions extends StatelessWidget {
     required this.onSeparatorChanged,
   });
 
-  static const _separators = {
-    GeneratorSeparatorView.hyphen: '连字符 -',
-    GeneratorSeparatorView.dot: '圆点 .',
-    GeneratorSeparatorView.space: '空格',
-  };
-
   final GeneratorLimitsView limits;
   final int words;
   final GeneratorSeparatorView separator;
   final ValueChanged<int> onWordsChanged;
   final ValueChanged<GeneratorSeparatorView> onSeparatorChanged;
 
-  static String _wordLabel(int words) => '$words 个单词';
-
   @override
-  Widget build(BuildContext context) => KSheetGroup(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KSpace.md,
-          vertical: KSpace.xs,
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final separators = {
+      GeneratorSeparatorView.hyphen: l.generatorSeparatorHyphen,
+      GeneratorSeparatorView.dot: l.generatorSeparatorDot,
+      GeneratorSeparatorView.space: l.generatorSeparatorSpace,
+    };
+    return KSheetGroup(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KSpace.md,
+            vertical: KSpace.xs,
+          ),
+          child: KSelectRow(
+            key: const Key('generator-words'),
+            compact: true,
+            fill: Colors.transparent,
+            title: l.generatorWordsTitle,
+            value: words,
+            options: {
+              for (
+                var value = limits.minWords;
+                value <= limits.maxWords;
+                value++
+              )
+                value: l.generatorWordCount(value),
+            },
+            onChanged: onWordsChanged,
+          ),
         ),
-        child: KSelectRow(
-          key: const Key('generator-words'),
-          compact: true,
-          fill: Colors.transparent,
-          title: '单词数量',
-          value: words,
-          options: {
-            for (var value = limits.minWords; value <= limits.maxWords; value++)
-              value: _wordLabel(value),
-          },
-          onChanged: onWordsChanged,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KSpace.md,
+            vertical: KSpace.xs,
+          ),
+          child: KSelectRow(
+            key: const Key('generator-separator'),
+            compact: true,
+            fill: Colors.transparent,
+            title: l.generatorSeparatorTitle,
+            value: separator,
+            options: separators,
+            onChanged: onSeparatorChanged,
+          ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KSpace.md,
-          vertical: KSpace.xs,
-        ),
-        child: KSelectRow(
-          key: const Key('generator-separator'),
-          compact: true,
-          fill: Colors.transparent,
-          title: '分隔符',
-          value: separator,
-          options: _separators,
-          onChanged: onSeparatorChanged,
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

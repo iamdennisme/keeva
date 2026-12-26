@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_structure.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -145,6 +146,7 @@ Widget buildWorkspaceBannerColumn({
 }
 
 List<Widget> _buildReaderMediaLayers({
+  required AppLocalizations l10n,
   required WorkspaceController controller,
   required String session,
   required ReaderMediaRequest readerMedia,
@@ -153,7 +155,10 @@ List<Widget> _buildReaderMediaLayers({
   required GlobalKey<WorkspaceHistoryPanelState> historyPanelKey,
   required VoidCallback onCloseReaderMedia,
 }) => [
-  KModalScrim(semanticsLabel: '关闭阅读面板', onDismiss: onCloseReaderMedia),
+  KModalScrim(
+    semanticsLabel: l10n.workspaceCloseReaderMedia,
+    onDismiss: onCloseReaderMedia,
+  ),
   switch (readerMedia) {
     ReadHistoryRequest request => WorkspaceHistoryPanel(
       key: historyPanelKey,
@@ -181,6 +186,7 @@ List<Widget> _buildReaderMediaLayers({
 ];
 
 List<Widget> _buildUndoBusyLayers(
+  AppLocalizations l10n,
   KUi ui,
   WorkspaceController controller,
   bool compact,
@@ -189,8 +195,8 @@ List<Widget> _buildUndoBusyLayers(
   KDialogShell(
     key: const Key('workspace-undo-saving'),
     title: controller.undoDirection == StructureUndoDirectionView.redo
-        ? '正在重做…'
-        : '正在撤销…',
+        ? l10n.workspaceRedoProgress
+        : l10n.workspaceUndoProgress,
     compact: compact,
     showClose: false,
     child: Row(
@@ -199,7 +205,7 @@ List<Widget> _buildUndoBusyLayers(
         const KSpinner(key: Key('workspace-undo-saving-spinner')),
         Expanded(
           child: Text(
-            '请稍候',
+            l10n.commonPleaseWait,
             style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
           ),
         ),
@@ -209,6 +215,7 @@ List<Widget> _buildUndoBusyLayers(
 ];
 
 List<Widget> _buildGeneratorLayers({
+  required AppLocalizations l10n,
   required WorkspaceController controller,
   required String session,
   required EffectHost host,
@@ -216,7 +223,7 @@ List<Widget> _buildGeneratorLayers({
   required GlobalKey<WorkspaceDraftEditorState> editorKey,
 }) => [
   KModalScrim(
-    semanticsLabel: '关闭密码生成器',
+    semanticsLabel: l10n.workspaceCloseGenerator,
     onDismiss: () => controller.closeGenerator(compact: compact),
   ),
   PasswordGeneratorPanel(
@@ -235,6 +242,7 @@ List<Widget> _buildGeneratorLayers({
 ];
 
 Widget buildWorkspaceOverlayStack({
+  required AppLocalizations l10n,
   required KUi ui,
   required WorkspaceController controller,
   required EffectHost host,
@@ -258,6 +266,7 @@ Widget buildWorkspaceOverlayStack({
       ),
       if (readerMedia != null && session != null)
         ..._buildReaderMediaLayers(
+          l10n: l10n,
           controller: controller,
           session: session,
           readerMedia: readerMedia,
@@ -266,7 +275,8 @@ Widget buildWorkspaceOverlayStack({
           historyPanelKey: historyPanelKey,
           onCloseReaderMedia: onCloseReaderMedia,
         ),
-      if (controller.undoBusy) ..._buildUndoBusyLayers(ui, controller, compact),
+      if (controller.undoBusy)
+        ..._buildUndoBusyLayers(l10n, ui, controller, compact),
       if (structure != null && session != null) ...[
         KModalScrim(
           dismissible: switch (structure.intent.kind) {
@@ -274,7 +284,7 @@ Widget buildWorkspaceOverlayStack({
             StructureIntentKindView.emptyRecycle => false,
             _ => true,
           },
-          semanticsLabel: '取消操作',
+          semanticsLabel: l10n.workspaceCancelOperation,
           onDismiss: () => structureKey.currentState?.cancel(),
         ),
         WorkspaceStructureTask(
@@ -289,6 +299,7 @@ Widget buildWorkspaceOverlayStack({
       ],
       if (controller.generatorOpen && session != null)
         ..._buildGeneratorLayers(
+          l10n: l10n,
           controller: controller,
           session: session,
           host: host,
@@ -297,7 +308,7 @@ Widget buildWorkspaceOverlayStack({
         ),
       if (controller.totpSetupOpen && session != null) ...[
         KModalScrim(
-          semanticsLabel: '关闭添加验证码',
+          semanticsLabel: l10n.workspaceCloseTotpSetup,
           onDismiss: () => controller.closeTotpSetup(),
         ),
         TotpSetupDialog(
@@ -311,7 +322,7 @@ Widget buildWorkspaceOverlayStack({
       ],
       if (controller.tagSheet) ...[
         KModalScrim(
-          semanticsLabel: '关闭标签筛选',
+          semanticsLabel: l10n.workspaceCloseTagFilter,
           onDismiss: () => controller.closeTagSheet(compact: compact),
         ),
         WorkspaceTagSheet(

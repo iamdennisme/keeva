@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'workspace_library_credentials.dart';
@@ -106,7 +107,7 @@ class LibrarySettingsBodyState extends State<LibrarySettingsBody> {
           Padding(
             padding: const EdgeInsets.only(top: KSpace.lg),
             child: SettingsSection(
-              title: '历史版本',
+              title: context.l10n.commonHistoryVersions,
               child: widget.buildHistory(context),
             ),
           ),
@@ -180,17 +181,17 @@ class LibraryGeneralSection extends StatelessWidget {
             LibrarySettingsRow(
               compact: compact,
               name: true,
-              label: '名称',
+              label: context.l10n.libraryNameLabel,
               value: KInputSurface(
                 key: const Key('library-settings-name'),
                 controller: nameController,
                 focusNode: nameFocusNode,
-                semanticLabel: '名称',
+                semanticLabel: context.l10n.libraryNameLabel,
                 enabled: editable,
                 pill: true,
                 compact: !compact,
                 quiet: !compact,
-                hint: '未设置名称',
+                hint: context.l10n.libraryNameUnsetHint,
                 textAlign: compact ? TextAlign.start : TextAlign.end,
                 keyboardType: TextInputType.text,
                 onSubmitted: (_) => onNameSubmitted(),
@@ -200,7 +201,7 @@ class LibraryGeneralSection extends StatelessWidget {
             KSwitchRow(
               key: const Key('library-settings-recycle'),
               fill: Colors.transparent,
-              title: '回收站',
+              title: context.l10n.commonRecycleBin,
               value: recycleEnabled,
               onChanged: editable ? onRecycleChanged : null,
             ),
@@ -213,7 +214,7 @@ class LibraryGeneralSection extends StatelessWidget {
             right: KSpace.md,
           ),
           child: Text(
-            '关闭回收站后，删除的条目将直接永久移除，无法恢复。',
+            context.l10n.libraryRecycleWarning,
             style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
           ),
         ),
@@ -246,41 +247,44 @@ class LibraryHistorySection extends StatelessWidget {
   final VoidCallback onCountSubmitted, onSizeSubmitted, onInputChanged;
 
   @override
-  Widget build(BuildContext context) => SettingsRows(
-    children: [
-      FocusScope(
-        node: historySwitchFocus,
-        child: KSwitchRow(
-          key: const Key('library-settings-history-enabled'),
-          fill: Colors.transparent,
-          title: '保留历史',
-          value: historyEnabled,
-          onChanged: editable ? onHistoryEnabledChanged : null,
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SettingsRows(
+      children: [
+        FocusScope(
+          node: historySwitchFocus,
+          child: KSwitchRow(
+            key: const Key('library-settings-history-enabled'),
+            fill: Colors.transparent,
+            title: l.libraryKeepHistory,
+            value: historyEnabled,
+            onChanged: editable ? onHistoryEnabledChanged : null,
+          ),
         ),
-      ),
-      if (historyEnabled) ...[
-        LibraryHistoryLimitRow(
-          label: '最多保留',
-          unit: '个',
-          fieldKey: 'history-count',
-          controller: countController,
-          focusNode: countFocusNode,
-          editable: editable,
-          onSubmitted: onCountSubmitted,
-          onChanged: onInputChanged,
-        ),
-        LibraryHistoryLimitRow(
-          label: '大小上限',
-          unit: 'MB',
-          fieldKey: 'history-size',
-          controller: sizeController,
-          focusNode: sizeFocusNode,
-          editable: editable,
-          decimal: true,
-          onSubmitted: onSizeSubmitted,
-          onChanged: onInputChanged,
-        ),
+        if (historyEnabled) ...[
+          LibraryHistoryLimitRow(
+            label: l.libraryHistoryMaxCount,
+            unit: l.libraryHistoryCountUnit,
+            fieldKey: 'history-count',
+            controller: countController,
+            focusNode: countFocusNode,
+            editable: editable,
+            onSubmitted: onCountSubmitted,
+            onChanged: onInputChanged,
+          ),
+          LibraryHistoryLimitRow(
+            label: l.libraryHistorySizeLimit,
+            unit: 'MB',
+            fieldKey: 'history-size',
+            controller: sizeController,
+            focusNode: sizeFocusNode,
+            editable: editable,
+            decimal: true,
+            onSubmitted: onSizeSubmitted,
+            onChanged: onInputChanged,
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }

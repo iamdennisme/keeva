@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart' show VaultSourceKindView;
 import '../src/rust/api/workspace.dart';
@@ -100,10 +101,10 @@ class _WorkspaceNavigationVaultIdentityState
       children: [
         rowContent,
         if (readOnly)
-          const Padding(
-            padding: EdgeInsets.only(top: KSpace.xs),
+          Padding(
+            padding: const EdgeInsets.only(top: KSpace.xs),
             child: KStatusChip(
-              label: '只读',
+              label: context.l10n.commonReadOnly,
               tone: KStatusTone.warning,
               pill: true,
             ),
@@ -145,7 +146,7 @@ class _WorkspaceNavigationVaultIdentityState
       builder: (context, controller) => KListAction(
         key: const Key('workspace-vault-switcher'),
         cornerRadius: KRadius.chip,
-        label: '切换密码库 · $label',
+        label: context.l10n.navSwitchVaultA11y(label),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
         child: Padding(
@@ -161,11 +162,12 @@ class _WorkspaceNavigationVaultIdentityState
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final target = widget.vault;
     final label = target == null
-        ? '密码库'
-        : fallbackVaultName(target.displayName, target.fileName);
+        ? l.navVaultFallback
+        : fallbackVaultName(target.displayName, target.fileName, l10n: l);
     final readOnly =
         target?.readOnly == true || widget.writeRestriction != null;
     final mark = _VaultBrandMark(
@@ -181,9 +183,11 @@ class _WorkspaceNavigationVaultIdentityState
             rail: widget.rail,
             writeRestriction: widget.writeRestriction,
             status: switch (widget.writeRestriction) {
-              WriteRestrictionView.offlineCache => '离线缓存 · 只读',
-              WriteRestrictionView.safePublicationUnavailable => '当前位置不支持保存',
-              WriteRestrictionView.filePermission => '此文件只允许读取',
+              WriteRestrictionView.offlineCache => l.commonOfflineCacheReadOnly,
+              WriteRestrictionView.safePublicationUnavailable =>
+                l.commonSaveUnsupportedLocation,
+              WriteRestrictionView.filePermission =>
+                l.navFileReadOnlyPermission,
               null => null,
             },
           );
@@ -236,7 +240,11 @@ class _VaultBrandMark extends StatelessWidget {
               'assets/branding/keeva-mark.png',
               width: rail ? KIconSize.entrySlot : KIconSize.navSlot,
               height: rail ? KIconSize.entrySlot : KIconSize.navSlot,
-              semanticLabel: rail ? (readOnly ? '$label，只读' : label) : null,
+              semanticLabel: rail
+                  ? (readOnly
+                        ? context.l10n.navVaultReadOnlyA11y(label)
+                        : label)
+                  : null,
             ),
           ),
           if (rail && readOnly)
@@ -244,7 +252,7 @@ class _VaultBrandMark extends StatelessWidget {
               end: -KSpace.xs,
               bottom: -KSpace.xs,
               child: KTooltip(
-                message: '只读',
+                message: context.l10n.commonReadOnly,
                 excludeFromSemantics: true,
                 child: DecoratedBox(
                   decoration: kCornerDecoration(
@@ -321,7 +329,7 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
     final route = KModalRoute<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: '关闭密码库信息',
+      barrierLabel: context.l10n.navCloseVaultInfo,
       scrimTapRegionGroupId: _portal,
       sheetTransition: true,
       builder: (dialogContext) => VaultInfoPanel(
@@ -408,7 +416,7 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
         child: KIconAction(
           key: const Key('workspace-library-info'),
           glyph: Glyph.info,
-          label: '密码库信息',
+          label: context.l10n.navVaultInfo,
           focusNode: _focus,
           selected: _showing,
           onPressed: _toggle,

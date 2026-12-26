@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 
@@ -140,12 +141,14 @@ List<NavGroupItem> flattenRecycleGroups(
   List<GroupNodeView> recycleGroups, {
   required bool recycleExpanded,
   Set<String> expandedGroupIds = const {},
+  AppLocalizations? l10n,
 }) {
   if (!recycleExpanded || recycleGroups.isEmpty) return const [];
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   return _flattenGroups(
     recycleGroups,
     startDepth: 1,
-    pathPrefix: '回收站',
+    pathPrefix: l.commonRecycleBin,
     descend: true,
     expandedGroupIds: expandedGroupIds,
     recycled: true,

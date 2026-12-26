@@ -1,38 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/autofill.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'shared/totp_preview_card.dart';
 
-String webTotpErrorText(WebTotpBindErrorView error) => switch (error) {
-  WebTotpBindErrorView.unsupported => '当前页面不支持绑定验证码',
-  WebTotpBindErrorView.unavailable => '验证码服务暂不可用',
-  WebTotpBindErrorView.busy => '正在处理，请稍后重试',
-  WebTotpBindErrorView.denied => '没有权限绑定验证码',
-  WebTotpBindErrorView.cancelled => '已取消绑定',
-  WebTotpBindErrorView.timeout => '请求已超时，请重新发起绑定',
-  WebTotpBindErrorView.readOnly => '密码库为只读，无法保存',
-  WebTotpBindErrorView.draftActive => '存在未保存的编辑草稿，请先保存或放弃',
-  WebTotpBindErrorView.saveBlocked => '存在未解决的保存冲突，请先重新加载密码库',
-  WebTotpBindErrorView.invalidUpload ||
-  WebTotpBindErrorView.invalidImage ||
-  WebTotpBindErrorView.unsupportedFormat => '无法读取此二维码图片',
-  WebTotpBindErrorView.tooLarge => '图片过大，请缩小后重试',
-  WebTotpBindErrorView.noQrFound => '未识别到二维码',
-  WebTotpBindErrorView.notOtpAuth => '不是验证码二维码',
-  WebTotpBindErrorView.unsupportedHotp => '暂不支持一次性计数器验证码（HOTP）',
-  WebTotpBindErrorView.multipleQrCodes => '不支持多个二维码',
-  WebTotpBindErrorView.invalidConfig => '验证码配置无效',
-  WebTotpBindErrorView.saveFailed => '保存失败，修改未保存',
-  WebTotpBindErrorView.readbackUncertain => '无法确认保存结果，未填入验证码',
-};
+AppLocalizations _l10n(AppLocalizations? l10n) =>
+    l10n ?? lookupAppLocalizations(const Locale('zh'));
 
-String webTotpMatchText(WebTotpMatchLevelView level) => switch (level) {
-  WebTotpMatchLevelView.host => '精确匹配',
-  WebTotpMatchLevelView.site => '同注册域名',
-  WebTotpMatchLevelView.manual => '手动搜索',
-};
+String webTotpErrorText(WebTotpBindErrorView error, {AppLocalizations? l10n}) {
+  final l = _l10n(l10n);
+  return switch (error) {
+    WebTotpBindErrorView.unsupported => l.webTotpErrorUnsupported,
+    WebTotpBindErrorView.unavailable => l.webTotpErrorUnavailable,
+    WebTotpBindErrorView.busy => l.webTotpErrorBusy,
+    WebTotpBindErrorView.denied => l.webTotpErrorDenied,
+    WebTotpBindErrorView.cancelled => l.webTotpErrorCancelled,
+    WebTotpBindErrorView.timeout => l.webTotpErrorTimeout,
+    WebTotpBindErrorView.readOnly => l.webTotpErrorReadOnly,
+    WebTotpBindErrorView.draftActive => l.webTotpErrorDraftActive,
+    WebTotpBindErrorView.saveBlocked => l.commonSaveBlockedReload,
+    WebTotpBindErrorView.invalidUpload ||
+    WebTotpBindErrorView.invalidImage ||
+    WebTotpBindErrorView.unsupportedFormat => l.webTotpErrorInvalidImage,
+    WebTotpBindErrorView.tooLarge => l.webTotpErrorTooLarge,
+    WebTotpBindErrorView.noQrFound => l.webTotpErrorNoQrFound,
+    WebTotpBindErrorView.notOtpAuth => l.webTotpErrorNotOtpAuth,
+    WebTotpBindErrorView.unsupportedHotp => l.webTotpErrorUnsupportedHotp,
+    WebTotpBindErrorView.multipleQrCodes => l.webTotpErrorMultipleQrCodes,
+    WebTotpBindErrorView.invalidConfig => l.webTotpErrorInvalidConfig,
+    WebTotpBindErrorView.saveFailed => l.webTotpErrorSaveFailed,
+    WebTotpBindErrorView.readbackUncertain => l.webTotpErrorReadbackUncertain,
+  };
+}
+
+String webTotpMatchText(WebTotpMatchLevelView level, {AppLocalizations? l10n}) {
+  final l = _l10n(l10n);
+  return switch (level) {
+    WebTotpMatchLevelView.host => l.webTotpMatchHost,
+    WebTotpMatchLevelView.site => l.webTotpMatchSite,
+    WebTotpMatchLevelView.manual => l.webTotpMatchManual,
+  };
+}
 
 class WebTotpNoteBox extends StatelessWidget {
   const WebTotpNoteBox({super.key, required this.text, required this.error});
@@ -54,6 +64,7 @@ class WebTotpSourceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     Widget line(String label, String value) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,8 +87,9 @@ class WebTotpSourceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: KSpace.sm,
         children: [
-          line('来源', view.topOrigin),
-          if (view.crossSiteIframe) line('嵌入页面来源', view.frameOrigin),
+          line(l.vaultInfoSourceLabel, view.topOrigin),
+          if (view.crossSiteIframe)
+            line(l.webTotpFrameOriginLabel, view.frameOrigin),
         ],
       ),
     );
@@ -129,27 +141,30 @@ class WebTotpTargetSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.sm,
       children: [
         Text(
-          entries.isEmpty ? '没有匹配条目' : '选择保存条目',
+          entries.isEmpty
+              ? l.webTotpNoMatchingEntries
+              : l.webTotpChooseEntryToSave,
           style: ui.style(ui.type.fieldLabel),
         ),
         for (final entry in entries)
           KChoice(
             key: ValueKey('workspace-web-totp-target-${entry.entryId}'),
             label: entry.username.trim().isEmpty
-                ? '${entry.title}\n${webTotpMatchText(entry.matchLevel)}'
-                : '${entry.title}\n${entry.username} · ${webTotpMatchText(entry.matchLevel)}',
+                ? '${entry.title}\n${webTotpMatchText(entry.matchLevel, l10n: l)}'
+                : '${entry.title}\n${entry.username} · ${webTotpMatchText(entry.matchLevel, l10n: l)}',
             selected: !createNew && targetId == entry.entryId,
             onPressed: busy ? null : () => onSelectExisting(entry.entryId),
           ),
         KChoice(
           key: const Key('workspace-web-totp-target-new'),
-          label: '新建条目',
+          label: l.listNewEntry,
           selected: createNew,
           onPressed: busy ? null : onSelectNew,
         ),
@@ -190,6 +205,7 @@ class WebTotpTargetDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final needsCross =
         (createNew && view.crossSiteIframe) ||
         (entry != null && entry!.requiresCrossSiteConfirm);
@@ -199,7 +215,7 @@ class WebTotpTargetDetails extends StatelessWidget {
       children: [
         if (createNew) ...[
           KField(
-            label: '标题',
+            label: l.fieldTitle,
             fieldKey: const Key('workspace-web-totp-title'),
             controller: titleController,
             reserveValidationSpace: false,
@@ -207,7 +223,7 @@ class WebTotpTargetDetails extends StatelessWidget {
             onChanged: (_) => onFieldChanged(),
           ),
           KField(
-            label: '用户名',
+            label: l.fieldUsername,
             fieldKey: const Key('workspace-web-totp-username'),
             controller: usernameController,
             reserveValidationSpace: false,
@@ -215,7 +231,7 @@ class WebTotpTargetDetails extends StatelessWidget {
             onChanged: (_) => onFieldChanged(),
           ),
           KField(
-            label: '网址',
+            label: l.fieldUrl,
             fieldKey: const Key('workspace-web-totp-url'),
             controller: urlController,
             reserveValidationSpace: false,
@@ -223,10 +239,10 @@ class WebTotpTargetDetails extends StatelessWidget {
           ),
         ],
         if (entry != null && entry!.requiresOverwriteConfirm) ...[
-          const WebTotpNoteBox(text: '此条目已有验证码，保存将覆盖', error: false),
+          WebTotpNoteBox(text: l.webTotpOverwriteWarning, error: false),
           KCheckChoice(
             key: const Key('workspace-web-totp-overwrite-confirm'),
-            label: '确认覆盖已有验证码',
+            label: l.webTotpOverwriteConfirm,
             value: overwrite,
             onChanged: busy ? null : onOverwriteChanged,
           ),
@@ -234,13 +250,15 @@ class WebTotpTargetDetails extends StatelessWidget {
         if (needsCross) ...[
           WebTotpNoteBox(
             text: view.crossSiteIframe
-                ? '二维码来自嵌入页面，请确认来源可信'
-                : '条目与当前站点不匹配，请确认目标条目',
+                ? l.webTotpCrossSiteFrameWarning
+                : l.webTotpMismatchWarning,
             error: false,
           ),
           KCheckChoice(
             key: const Key('workspace-web-totp-cross-site-confirm'),
-            label: view.crossSiteIframe ? '确认来源可信' : '确认绑定到此条目',
+            label: view.crossSiteIframe
+                ? l.webTotpTrustSourceConfirm
+                : l.webTotpBindEntryConfirm,
             value: crossSite,
             onChanged: busy ? null : onCrossSiteChanged,
           ),
@@ -277,7 +295,12 @@ class WebTotpSavingStatus extends StatelessWidget {
         spacing: KSpace.sm,
         children: [
           const KSpinner(key: Key('web-totp-bind-saving-spinner')),
-          Expanded(child: Text('正在保存…', style: ui.style(ui.type.body))),
+          Expanded(
+            child: Text(
+              context.l10n.commonSavingEllipsis,
+              style: ui.style(ui.type.body),
+            ),
+          ),
         ],
       ),
     );

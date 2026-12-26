@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart' show fileManagerRevealLabel;
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/workspace.dart' show WriteRestrictionView;
@@ -34,8 +35,8 @@ class VaultInfoBody extends StatelessWidget {
   final String? status;
   final WriteRestrictionView? writeRestriction;
 
-  String _fullPath() {
-    final fileName = fallbackFileName(vault.fileName);
+  String _fullPath(AppLocalizations l) {
+    final fileName = fallbackFileName(vault.fileName, l10n: l);
     final dir = vault.directory.trim();
     if (dir.isEmpty) return fileName;
     final sep = dir.endsWith('/') ? '' : '/';
@@ -46,7 +47,12 @@ class VaultInfoBody extends StatelessWidget {
   /// boundaries instead of splitting mid-word or mid-`.kdbx`.
   String _breakablePath(String path) => path.replaceAll('/', '/\u200B');
 
-  Widget _sourceRow(KUi ui, TextStyle muted, TextStyle valueStyle) {
+  Widget _sourceRow(
+    AppLocalizations l,
+    KUi ui,
+    TextStyle muted,
+    TextStyle valueStyle,
+  ) {
     final colors = ui.colors;
     final (
       Glyph glyph,
@@ -56,7 +62,7 @@ class VaultInfoBody extends StatelessWidget {
       VaultSourceKindView.local => (
         Glyph.folder,
         colors.onSurfaceVariant,
-        '本机',
+        l.commonLocal,
       ),
       VaultSourceKindView.dropbox => (
         Glyph.providerDropbox,
@@ -75,7 +81,7 @@ class VaultInfoBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: KSpace.md,
       children: [
-        Text('来源', style: muted),
+        Text(l.vaultInfoSourceLabel, style: muted),
         Expanded(
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
@@ -98,10 +104,10 @@ class VaultInfoBody extends StatelessWidget {
     );
   }
 
-  Widget _fileCard(KUi ui, TextStyle muted) {
+  Widget _fileCard(AppLocalizations l, KUi ui, TextStyle muted) {
     final colors = ui.colors;
     final minor = vault.kdbxMinor;
-    final versionLabel = minor == null ? '未知' : '4.$minor';
+    final versionLabel = minor == null ? l.commonUnknown : '4.$minor';
     return DecoratedBox(
       decoration: kCornerDecoration(
         color: colors.container,
@@ -117,7 +123,7 @@ class VaultInfoBody extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text('文件', style: muted),
+                Text(l.vaultInfoFileLabel, style: muted),
                 const Spacer(),
                 DecoratedBox(
                   key: minor == null
@@ -148,7 +154,7 @@ class VaultInfoBody extends StatelessWidget {
               ],
             ),
             Text(
-              _breakablePath(_fullPath()),
+              _breakablePath(_fullPath(l)),
               style: ui.style(KTypeTokens.infoValue, color: colors.onSurface),
             ),
           ],
@@ -159,6 +165,7 @@ class VaultInfoBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final colors = ui.colors;
     final muted = ui.style(
@@ -175,7 +182,7 @@ class VaultInfoBody extends StatelessWidget {
       if (showFinder)
         KMenuRow(
           key: const Key('vault-info-reveal'),
-          label: fileManagerRevealLabel(Theme.of(context).platform),
+          label: fileManagerRevealLabel(Theme.of(context).platform, l10n: l),
           leading: GlyphIcon(
             Glyph.folder,
             size: ui.metrics.buttonIcon,
@@ -187,7 +194,7 @@ class VaultInfoBody extends StatelessWidget {
       if (onForget case final forget?)
         KMenuRow(
           key: forgetKey,
-          label: '从最近打开中移除',
+          label: l.vaultInfoForgetRecent,
           destructive: true,
           leading: GlyphIcon(
             Glyph.removeItem,
@@ -204,10 +211,10 @@ class VaultInfoBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.sm,
       children: [
-        _sourceRow(ui, muted, valueStyle),
-        _fileCard(ui, muted),
+        _sourceRow(l, ui, muted, valueStyle),
+        _fileCard(l, ui, muted),
         if (writeRestriction == WriteRestrictionView.offlineCache)
-          Text('离线缓存 · 只读', style: muted)
+          Text(l.commonOfflineCacheReadOnly, style: muted)
         else if (status case final reason?)
           Text(reason, style: muted),
       ],
@@ -259,8 +266,8 @@ class VaultInfoBody extends StatelessWidget {
                 ),
               ),
               if (isReadOnly)
-                const KStatusChip(
-                  label: '只读',
+                KStatusChip(
+                  label: l.commonReadOnly,
                   tone: KStatusTone.warning,
                   pill: true,
                 ),

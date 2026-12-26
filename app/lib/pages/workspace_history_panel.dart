@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_media.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -113,7 +114,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         return;
       }
       if (preserveVersionId != null && mounted) {
-        showToast(context, '之前查看的历史版本已被清理');
+        showToast(context, context.l10n.historyVersionPurgedToast);
       }
     }
     _selected = 0;
@@ -157,7 +158,11 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         _reloadVersions();
       });
       widget.onDeleted();
-      showToast(context, '已删除历史版本', tone: KToastTone.success);
+      showToast(
+        context,
+        context.l10n.historyVersionDeletedToast,
+        tone: KToastTone.success,
+      );
       if (_versions.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _versionFocus.requestFocus();
@@ -169,9 +174,17 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
           widget.request.entryId == entryId) {
         setState(() => _confirmDelete = null);
         if (!draftSaveIssueBlocksSave(issue: error)) {
-          showToast(context, draftSaveIssueText(error), tone: KToastTone.error);
+          showToast(
+            context,
+            draftSaveIssueText(error, l10n: context.l10n),
+            tone: KToastTone.error,
+          );
         } else {
-          showToast(context, '存在未解决的保存冲突，请先重新加载密码库', tone: KToastTone.error);
+          showToast(
+            context,
+            context.l10n.commonSaveBlockedReload,
+            tone: KToastTone.error,
+          );
         }
       }
     } on Object {
@@ -179,7 +192,11 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
           widget.session == session &&
           widget.request.entryId == entryId) {
         setState(() => _confirmDelete = null);
-        showToast(context, '删除历史版本失败，请稍后重试', tone: KToastTone.error);
+        showToast(
+          context,
+          context.l10n.historyVersionDeleteFailedToast,
+          tone: KToastTone.error,
+        );
       }
     } finally {
       if (mounted &&
@@ -198,6 +215,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
   }
 
   Widget _buildVersionList(
+    AppLocalizations l,
     KUi ui,
     List<WorkspaceHistoryVersionView> versions,
   ) => ColoredBox(
@@ -210,24 +228,27 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
       padding: const EdgeInsets.all(KSpace.sm),
       itemCount: versions.length,
       itemBuilder: (context, index) =>
-          _buildVersionRow(ui, versions[index], index),
+          _buildVersionRow(l, ui, versions[index], index),
     ),
   );
 
   Widget _buildVersionRow(
+    AppLocalizations l,
     KUi ui,
     WorkspaceHistoryVersionView version,
     int index,
   ) {
     final selected = index == _selected;
-    final title = formatHistoryVersionDate(version);
+    final title = formatHistoryVersionDate(version, l10n: l);
     final count = version.attachmentCount;
-    final subtitle = '$count 个附件';
+    final subtitle = l.draftAttachmentCount(count.toInt());
     return KListAction(
       key: Key('history-version-$index'),
       focusNode: selected ? _versionFocus : null,
       selected: selected,
-      label: count > BigInt.zero ? '$title，$subtitle' : title,
+      label: count > BigInt.zero
+          ? l.historyVersionRowA11y(title, subtitle)
+          : title,
       onPressed: () => _select(index),
       child: Padding(
         padding: const EdgeInsets.all(KSpace.sm),
@@ -288,7 +309,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
               ),
             ),
             Text(
-              '暂无历史版本',
+              context.l10n.historyEmpty,
               style: ui.style(ui.type.body, color: ui.colors.onSurfaceVariant),
             ),
           ],
@@ -297,18 +318,22 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
     ),
   );
 
-  Widget _buildPanelBody(KUi ui, List<WorkspaceHistoryVersionView> versions) {
+  Widget _buildPanelBody(
+    AppLocalizations l,
+    KUi ui,
+    List<WorkspaceHistoryVersionView> versions,
+  ) {
     final compact = widget.compact;
     if (versions.isEmpty) {
       if (_reloadIssue != null) {
         return WorkspaceMessage(
-          errorText(_reloadIssue),
+          errorText(_reloadIssue, l10n: l),
           retry: () => setState(_reloadVersions),
         );
       }
       return _buildEmptyHistory(ui);
     }
-    final list = _buildVersionList(ui, versions);
+    final list = _buildVersionList(l, ui, versions);
     final detail = WorkspaceHistoryDetail(
       key: ValueKey(versions[_selected].id),
       session: widget.session,
@@ -339,13 +364,14 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final textCache =
         WorkspaceTextLayoutScope.maybeOf(context) ??
         (_localTextCache ??= WorkspaceTextLayoutCache());
     final versions = _versions;
     final panel = KDialogShell(
-      title: '历史版本',
+      title: l.commonHistoryVersions,
       leading: workspaceFieldBadge(
         context,
         const GlyphIcon(Glyph.versions),
@@ -377,7 +403,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
           Flexible(
             child: PageStorage(
               bucket: _state,
-              child: _buildPanelBody(ui, versions),
+              child: _buildPanelBody(l, ui, versions),
             ),
           ),
         ],
@@ -391,11 +417,11 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         ExcludeSemantics(child: ExcludeFocus(child: panel)),
         FocusScope(
           child: KConfirmation(
-            title: '永久删除此历史版本？',
-            subject: formatHistoryVersionDate(confirmation),
-            detail: '删除后无法恢复',
-            cancel: _deleting ? null : '取消',
-            action: _deleting ? '正在删除…' : '永久删除',
+            title: l.historyDeleteConfirmTitle,
+            subject: formatHistoryVersionDate(confirmation, l10n: l),
+            detail: l.historyDeleteConfirmDetail,
+            cancel: _deleting ? null : l.commonCancel,
+            action: _deleting ? l.commonDeleting : l.structureActionDelete,
             danger: true,
             onCancel: _deleting ? null : dismissDelete,
             onAction: _deleting ? null : () => unawaited(_delete()),
@@ -440,7 +466,9 @@ class _HistoryEntryTitleState extends State<_HistoryEntryTitle> {
         cache: widget.textCache,
       );
       if (!truncated) return Text(widget.title, style: style);
-      final action = _expanded ? '收起标题' : '查看完整标题';
+      final action = _expanded
+          ? context.l10n.historyCollapseTitle
+          : context.l10n.historyExpandTitle;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/passkey.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -71,7 +72,11 @@ class WebPasskeyCreatePresenter {
         onCompleted: () {
           final parent = _contextGetter();
           if (parent != null && parent.mounted) {
-            KStatusToast.show(parent, '已保存通行密钥', tone: KToastTone.success);
+            KStatusToast.show(
+              parent,
+              parent.l10n.webPasskeySavedToast,
+              tone: KToastTone.success,
+            );
           }
         },
       ),
@@ -213,12 +218,15 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
     } on PasskeySessionErrorView catch (error) {
       failed = true;
       if (mounted) {
-        setState(() => _inlineError = passkeySessionErrorText(error));
+        setState(
+          () =>
+              _inlineError = passkeySessionErrorText(error, l10n: context.l10n),
+        );
       }
     } on Object {
       failed = true;
       if (mounted) {
-        setState(() => _inlineError = '操作失败，请重试');
+        setState(() => _inlineError = context.l10n.webPasskeyOperationFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -283,12 +291,13 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final active =
         _view.phase is WebPasskeyCreatePhaseView_PendingConfirm || _saving;
     final panel = active
         ? KDialogShell(
             key: const Key('web-passkey-create-active'),
-            title: '保存通行密钥',
+            title: l.passkeySaveTitle,
             showClose: true,
             closeKey: const Key('autofill-cancel'),
             onClose: _saving ? null : _dismiss,
@@ -344,12 +353,12 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
         : KDialogShell(
             key: const Key('web-passkey-create-terminal'),
             title: _view.phase is WebPasskeyCreatePhaseView_ReadbackUncertain
-                ? '保存状态未确认'
-                : '保存失败',
+                ? l.passkeyErrorReadbackUncertain
+                : l.commonSaveFailed,
             showClose: false,
             onClose: _busy ? null : _dismiss,
             footer: KButton(
-              '关闭',
+              l.commonClose,
               key: const Key('web-passkey-create-dismiss'),
               kind: KButtonKind.primary,
               capsule: true,
@@ -367,11 +376,13 @@ class _WebPasskeyCreateDialogState extends State<WebPasskeyCreateDialog>
                     body: message,
                   ),
                 switch (_view.phase) {
-                  WebPasskeyCreatePhaseView_ReadbackUncertain() =>
-                    const KNotice(tone: KNoticeTone.warning, body: '请检查密码库'),
+                  WebPasskeyCreatePhaseView_ReadbackUncertain() => KNotice(
+                    tone: KNoticeTone.warning,
+                    body: l.webPasskeyCheckVault,
+                  ),
                   WebPasskeyCreatePhaseView_Failed(:final error) => KNotice(
                     tone: KNoticeTone.error,
-                    body: passkeySessionErrorText(error),
+                    body: passkeySessionErrorText(error, l10n: l),
                   ),
                   _ => const SizedBox.shrink(),
                 },

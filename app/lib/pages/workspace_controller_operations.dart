@@ -1,4 +1,7 @@
+import 'package:material_ui/material_ui.dart';
+
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
@@ -11,19 +14,21 @@ import 'workspace_save_resolution.dart';
 /// KDBX limits group nesting to 256 levels. The sidebar lists them all.
 const int kWorkspaceNavigationDepth = 255;
 
-const _unexpectedOperationErrorText = '操作失败，请稍后重试';
-
 String? workspaceOperationErrorText(
   Object error, {
   bool suppressBlockedSave = false,
-}) => switch (error) {
-  DraftSaveIssueView issue =>
-    suppressBlockedSave && draftSaveIssueBlocksSave(issue: issue)
-        ? null
-        : draftSaveIssueText(issue),
-  OpenErrorView openError => errorText(openError),
-  _ => _unexpectedOperationErrorText,
-};
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (error) {
+    DraftSaveIssueView issue =>
+      suppressBlockedSave && draftSaveIssueBlocksSave(issue: issue)
+          ? null
+          : draftSaveIssueText(issue, l10n: l),
+    OpenErrorView openError => errorText(openError, l10n: l),
+    _ => l.commonOperationFailedRetry,
+  };
+}
 
 class WorkspaceStartOutcome {
   const WorkspaceStartOutcome({
@@ -168,12 +173,14 @@ Future<void> rememberWorkspaceScope({
   required BrowseScopeView scope,
   required bool Function() isActive,
   required void Function(String message) onError,
+  AppLocalizations? l10n,
 }) async {
   try {
     await workspaceRemember(session: session, scope: scope);
   } on OpenErrorView catch (error) {
     if (!isActive() || error == OpenErrorView.staleSession) return;
-    onError('保存浏览位置失败，不影响查看条目');
+    final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+    onError(l.workspaceRememberScopeFailed);
   }
 }
 
@@ -183,6 +190,7 @@ Future<bool> commitWorkspaceFavorite({
   required bool targetFavorite,
   required bool Function() isActive,
   required void Function(String message) onError,
+  AppLocalizations? l10n,
 }) async {
   try {
     await workspaceFavorite(
@@ -193,7 +201,7 @@ Future<bool> commitWorkspaceFavorite({
     return isActive();
   } on OpenErrorView catch (error) {
     if (isActive() && error != OpenErrorView.staleSession) {
-      onError(errorText(error));
+      onError(errorText(error, l10n: l10n));
     }
     return false;
   }
@@ -206,6 +214,7 @@ Future<StructureActionView?> commitWorkspaceStructureUndo({
   required StructureUndoDirectionView direction,
   required bool Function() isDisposed,
   required void Function(String message) onError,
+  AppLocalizations? l10n,
 }) async {
   try {
     final receipt = await workspaceUndoStructure(
@@ -220,6 +229,7 @@ Future<StructureActionView?> commitWorkspaceStructureUndo({
       final message = workspaceOperationErrorText(
         error,
         suppressBlockedSave: true,
+        l10n: l10n,
       );
       if (message != null) onError(message);
     }
@@ -232,12 +242,13 @@ Future<void> reloadWorkspaceAfterBlock({
   required String session,
   required bool Function() isDisposed,
   required void Function(String message) onError,
+  AppLocalizations? l10n,
 }) async {
   try {
     await workspaceReloadAfterSaveBlock(session: session);
   } on Object catch (error) {
     if (!isDisposed()) {
-      onError(workspaceOperationErrorText(error)!);
+      onError(workspaceOperationErrorText(error, l10n: l10n)!);
     }
   }
 }

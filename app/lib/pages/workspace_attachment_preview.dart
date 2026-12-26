@@ -4,6 +4,7 @@ import 'dart:ui' as engine;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_media.dart';
 import '../theme/theme.dart';
@@ -178,16 +179,24 @@ class _WorkspaceAttachmentPreviewState
     if (_loading) {
       return KeyedSubtree(
         key: const Key('workspace-attachment-loading'),
-        child: _status(ui, loading: true, message: '正在读取附件…'),
+        child: _status(
+          ui,
+          loading: true,
+          message: context.l10n.mediaAttachmentLoading,
+        ),
       );
     }
     if (_decoding) {
-      return _status(ui, loading: true, message: '正在加载图片…');
+      return _status(
+        ui,
+        loading: true,
+        message: context.l10n.mediaImageLoading,
+      );
     }
     if (_decodeFailed) {
       return KeyedSubtree(
         key: const Key('workspace-attachment-decode-error'),
-        child: _status(ui, message: '无法显示此图片，文件可能已损坏或格式不受支持'),
+        child: _status(ui, message: context.l10n.mediaImageDecodeError),
       );
     }
     final error = _error;
@@ -195,10 +204,10 @@ class _WorkspaceAttachmentPreviewState
     return _status(
       ui,
       message: error != null
-          ? errorText(error)
+          ? errorText(error, l10n: context.l10n)
           : _unexpectedError
-          ? '读取附件失败，请重试'
-          : '此附件格式暂不支持预览，可保存到本机查看',
+          ? context.l10n.mediaAttachmentReadFailed
+          : context.l10n.mediaAttachmentPreviewUnsupported,
       retry: failed ? () => setState(() => unawaited(_load())) : null,
     );
   }
@@ -253,14 +262,14 @@ class _WorkspaceAttachmentPreviewState
               children: [
                 if (retry != null)
                   KButton(
-                    '重试',
+                    context.l10n.commonRetry,
                     kind: KButtonKind.tonal,
                     capsule: true,
                     onPressed: retry,
                   ),
                 if (widget.onExport != null)
                   KButton(
-                    '保存到本机',
+                    context.l10n.mediaSaveToDevice,
                     key: const Key('workspace-attachment-preview-export'),
                     kind: retry == null
                         ? KButtonKind.tonal
@@ -292,7 +301,7 @@ class _WorkspaceAttachmentPreviewState
       trailing: widget.onExport != null && (_image != null || _text != null)
           ? KIconAction(
               key: const Key('workspace-attachment-header-export'),
-              label: '保存到本机',
+              label: context.l10n.mediaSaveToDevice,
               glyph: Glyph.download,
               onPressed: _exporting ? null : () => unawaited(_export()),
             )

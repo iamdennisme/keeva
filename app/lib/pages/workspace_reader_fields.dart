@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart';
 import '../src/rust/api/vault.dart';
@@ -150,7 +151,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
     required WorkspaceTextLayoutCache textCache,
   }) {
     final ui = KUi.of(context);
-    final label = entryFieldLabel(f.role, f.key);
+    final label = entryFieldLabel(f.role, f.key, l10n: context.l10n);
     final revealed = f.protected ? _tracker.revealedValue(f.key) : null;
     final valueRow = _buildValueRow(
       context,
@@ -231,7 +232,9 @@ class _ReaderFieldListState extends State<ReaderFieldList>
           KIconAction(
             style: KIconActionStyle.round,
             key: const Key('workspace-open-website'),
-            label: f.protected && !visible ? '请先显示网址' : '打开网址',
+            label: f.protected && !visible
+                ? context.l10n.readerRevealUrlFirst
+                : context.l10n.readerOpenUrl,
             glyph: Glyph.openWebsite,
             preventRepeat: true,
             onPressed: f.protected && !visible ? null : widget.onWebsite,
@@ -241,12 +244,14 @@ class _ReaderFieldListState extends State<ReaderFieldList>
             style: KIconActionStyle.round,
             key: Key('reveal-${f.key}'),
             glyph: visible ? Glyph.eyeOff : Glyph.eye,
-            label: '${visible ? '隐藏' : '显示'}$label',
+            label: visible
+                ? context.l10n.commonHideField(label)
+                : context.l10n.commonShowField(label),
             onPressed: () => _toggle(f.key),
           ),
         ReaderCopyAction(
           actionKey: Key('copy-${f.key}'),
-          label: '复制$label',
+          label: context.l10n.commonCopyField(label),
           onCopy: () => widget.onCopy(f.key),
         ),
       ],
@@ -394,13 +399,17 @@ class _ReaderNotes extends StatelessWidget {
             SelectionArea(child: Text(text, style: style)),
           if (long)
             KListAction(
-              label: expanded ? '收起备注' : '展开备注',
+              label: expanded
+                  ? context.l10n.readerCollapseNotes
+                  : context.l10n.readerExpandNotes,
               onPressed: onToggle,
               child: Align(
                 widthFactor: 1,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  expanded ? '收起备注' : '展开备注',
+                  expanded
+                      ? context.l10n.readerCollapseNotes
+                      : context.l10n.readerExpandNotes,
                   style: ui.style(ui.type.control, color: ui.colors.primary),
                 ),
               ),
@@ -430,7 +439,7 @@ class _PasswordMask extends StatelessWidget {
       ),
     );
     return Semantics(
-      label: '已隐藏',
+      label: context.l10n.readerHiddenValueA11y,
       child: ExcludeSemantics(
         child: SizedBox(
           key: const Key('password-mask'),

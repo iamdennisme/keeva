@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
@@ -251,6 +252,7 @@ Widget _buildStageContainer({
 );
 
 Widget _buildCompactDrawer({
+  required BuildContext context,
   required WorkspaceController controller,
   required GlobalKey<ScaffoldState> scaffoldKey,
   required VaultSummary? target,
@@ -275,7 +277,7 @@ Widget _buildCompactDrawer({
     ),
   ),
   clipBehavior: Clip.antiAlias,
-  semanticLabel: '导航菜单',
+  semanticLabel: context.l10n.workspaceNavMenuLabel,
   child: ListenableBuilder(
     listenable: controller.navigationListenable,
     builder: (context, _) => buildWorkspaceNavigationPane(
@@ -488,6 +490,7 @@ Widget buildWorkspaceScaffold({
     },
     drawer: compact
         ? _buildCompactDrawer(
+            context: context,
             controller: controller,
             scaffoldKey: scaffoldKey,
             target: target,

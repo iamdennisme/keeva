@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -16,12 +17,14 @@ import 'workspace_draft_panels.dart';
 
 export 'workspace_draft_identity.dart';
 
-const draftTemplateLabels = {
-  DraftTemplateView.login: '登录账号',
-  DraftTemplateView.secureNote: '安全笔记',
-  DraftTemplateView.bankCard: '银行卡',
-  DraftTemplateView.identity: '身份信息',
-  DraftTemplateView.server: '服务器 / SSH',
+Map<DraftTemplateView, String> localizedDraftTemplateLabels(
+  AppLocalizations l10n,
+) => {
+  DraftTemplateView.login: l10n.draftTemplateLogin,
+  DraftTemplateView.secureNote: l10n.draftTemplateSecureNote,
+  DraftTemplateView.bankCard: l10n.draftTemplateBankCard,
+  DraftTemplateView.identity: l10n.draftTemplateIdentity,
+  DraftTemplateView.server: l10n.draftTemplateServer,
 };
 
 class WorkspaceDraftShell extends StatelessWidget {
@@ -30,7 +33,7 @@ class WorkspaceDraftShell extends StatelessWidget {
     required this.session,
     required this.controller,
     required this.focus,
-    this.templateLabels = draftTemplateLabels,
+    this.templateLabels,
     this.entry,
     required this.compact,
     required this.single,
@@ -63,7 +66,7 @@ class WorkspaceDraftShell extends StatelessWidget {
   final String session;
   final DraftEditorController controller;
   final DraftEditorFocus focus;
-  final Map<DraftTemplateView, String> templateLabels;
+  final Map<DraftTemplateView, String>? templateLabels;
   final BrowseEntryView? entry;
   final bool compact, single;
   final SaveBlockKindView? saveBlock;
@@ -82,13 +85,13 @@ class WorkspaceDraftShell extends StatelessWidget {
   final ValueChanged<DraftStandardFieldView> onAddStandardField;
   final ValueChanged<String> onRestoreField;
 
-  Widget _saveButton() => KButton(
-    controller.retrySave ? '重试保存' : '保存',
+  Widget _saveButton(AppLocalizations l10n) => KButton(
+    controller.retrySave ? l10n.commonRetrySave : l10n.commonSave,
     key: const Key('workspace-draft-save'),
     kind: KButtonKind.primary,
     capsule: true,
     layout: compact ? KButtonLayout.standard : KButtonLayout.editorFooter,
-    reserveLabel: compact ? null : '重试保存',
+    reserveLabel: compact ? null : l10n.commonRetrySave,
     busy: controller.isSaving,
     onPressed: controller.canSave(saveBlock) ? onSave : null,
   );
@@ -179,7 +182,9 @@ class WorkspaceDraftShell extends StatelessWidget {
                 session: session,
                 controller: controller,
                 focus: focus,
-                templateLabels: templateLabels,
+                templateLabels:
+                    templateLabels ??
+                    localizedDraftTemplateLabels(context.l10n),
                 entry: entry,
                 onApply: onApply,
                 onPickGroup: onPickGroup,
@@ -196,33 +201,34 @@ class WorkspaceDraftShell extends StatelessWidget {
     );
   }
 
-  Widget _buildCompactToolbar() => WorkspaceEntryToolbar(
+  Widget _buildCompactToolbar(AppLocalizations l10n) => WorkspaceEntryToolbar(
     children: [
       KIconAction(
         key: const Key('workspace-draft-cancel'),
-        label: '返回',
+        label: l10n.commonBack,
         glyph: Glyph.back,
         style: KIconActionStyle.liquidToolbar,
         onPressed: controller.isBusy ? null : onCancel,
       ),
       const Spacer(),
-      _saveButton(),
+      _saveButton(l10n),
     ],
   );
 
-  String? _saveDisabledHint() {
+  String? _saveDisabledHint(AppLocalizations l10n) {
     if (saveBlock != null || controller.isBusy || !controller.draft.dirty) {
       return null;
     }
-    if (controller.customFieldDirty) return '请先添加或取消自定义字段';
-    if (controller.customField) return '请先关闭自定义字段面板';
-    if (controller.hasUnsubmittedInput) return '有未确认的输入，请先修正后再保存';
+    if (controller.customFieldDirty) return l10n.draftSaveHintCustomDirty;
+    if (controller.customField) return l10n.draftSaveHintCustomOpen;
+    if (controller.hasUnsubmittedInput) return l10n.draftSaveHintUnsubmitted;
     return null;
   }
 
   Widget _buildDesktopFooter(BuildContext context, KUi ui) {
+    final l = context.l10n;
     final c = ui.colors;
-    final hint = _saveDisabledHint();
+    final hint = _saveDisabledHint(l);
     return Container(
       decoration: BoxDecoration(
         color: ui.liquid
@@ -261,14 +267,14 @@ class WorkspaceDraftShell extends StatelessWidget {
                     ),
                   ),
                 KButton(
-                  '取消',
+                  l.commonCancel,
                   key: const Key('workspace-draft-cancel'),
                   capsule: true,
                   layout: KButtonLayout.editorFooter,
                   kind: KButtonKind.secondary,
                   onPressed: controller.isBusy ? null : onCancel,
                 ),
-                _saveButton(),
+                _saveButton(l),
               ],
             ),
           ),
@@ -292,16 +298,17 @@ class WorkspaceDraftShell extends StatelessWidget {
   );
 
   Widget _buildMainBody(BuildContext context, KUi ui) {
+    final l = context.l10n;
     final singleCompact = single && compact;
     final issue = controller.issue;
-    final hint = compact ? _saveDisabledHint() : null;
+    final hint = compact ? _saveDisabledHint(l) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (singleCompact)
           Expanded(
             child: KScrollUnderBar(
-              header: _buildCompactToolbar(),
+              header: _buildCompactToolbar(l),
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -380,13 +387,15 @@ Widget Function(VoidCallback) draftTemplateConfirmPrompt({
   required DraftEditorController controller,
   required DraftTemplateView choice,
   required List<String> names,
+  required AppLocalizations l10n,
   required bool Function(DraftEditorController) isCurrent,
   required bool Function(DraftChangeView) onApply,
 }) =>
     (close) => buildTemplateConfirmDialog(
       draft: controller.draft,
-      templateLabel: draftTemplateLabels[choice]!,
+      templateLabel: localizedDraftTemplateLabels(l10n)[choice]!,
       names: names,
+      l10n: l10n,
       onCancel: close,
       onConfirm: () {
         if (isCurrent(controller) &&
@@ -429,6 +438,7 @@ Widget Function(VoidCallback) draftTagPickerPrompt({
   required DraftEditorController controller,
   required List<String> available,
   required bool compact,
+  required AppLocalizations l10n,
   required bool Function(DraftEditorController) isCurrent,
   required bool Function(DraftChangeView, {ValueChanged<String>? onIssue})
   onApply,
@@ -447,6 +457,6 @@ Widget Function(VoidCallback) draftTagPickerPrompt({
         );
         return accepted
             ? (tags: controller.draft.tags, error: null)
-            : (tags: null, error: error ?? '标签名称无效，请检查后重试');
+            : (tags: null, error: error ?? l10n.draftIssueInvalidTag);
       },
     );

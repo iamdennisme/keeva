@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -61,17 +62,18 @@ class TransferImportSection extends StatelessWidget {
   final VoidCallback onCancelImport;
   final VoidCallback onConfirmImport;
 
-  String _disabledMessage() {
-    if (!writable) return '只读密码库无法导入';
-    if (hasSaveBlock) return '存在未解决的保存冲突，请先重新加载密码库';
+  String _disabledMessage(AppLocalizations l) {
+    if (!writable) return l.transferApiErrorReadOnly;
+    if (hasSaveBlock) return l.commonSaveBlockedReload;
     if (pickingOrReading || unlocking || cancelling || saving) {
-      return '正在执行其他操作，请稍候';
+      return l.transferApiErrorBusy;
     }
-    return '当前无法导入，请稍后再试';
+    return l.transferImportUnavailable;
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final Widget content;
     Widget? extraRow;
@@ -131,7 +133,10 @@ class TransferImportSection extends StatelessWidget {
             children: [
               const KSpinner(key: Key('transfer-import-saving-spinner')),
               Expanded(
-                child: Text('正在导入…', style: ui.style(ui.settingsRowTitle)),
+                child: Text(
+                  l.transferImportingEllipsis,
+                  style: ui.style(ui.settingsRowTitle),
+                ),
               ),
             ],
           ),
@@ -146,7 +151,7 @@ class TransferImportSection extends StatelessWidget {
         final disabledNotice = !canImport && phase is ImportPhaseView_Idle;
         content = SettingsActionRow(
           compact: compact,
-          title: '本地文件',
+          title: l.transferLocalFile,
           actions: [
             const KStatusChip(
               label: 'CSV · JSON · KDBX',
@@ -154,7 +159,7 @@ class TransferImportSection extends StatelessWidget {
               pill: true,
             ),
             KButton(
-              '选择…',
+              l.commonChooseEllipsis,
               key: const Key('transfer-import-pick'),
               focusNode: pickFocusNode,
               kind: KButtonKind.tonal,
@@ -170,7 +175,7 @@ class TransferImportSection extends StatelessWidget {
             padding: ui.settingsRowPadding,
             child: KRemoteStatus(
               key: const Key('transfer-import-disabled-notice'),
-              message: _disabledMessage(),
+              message: _disabledMessage(l),
               tone: KNoticeTone.warning,
               error: false,
             ),
@@ -179,7 +184,7 @@ class TransferImportSection extends StatelessWidget {
     }
 
     return SettingsSection(
-      title: '导入',
+      title: l.commonImport,
       child: SettingsRows(children: [content, ?extraRow]),
     );
   }
@@ -207,17 +212,18 @@ class TransferExportSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final enabled = canExport && !exportBusy;
     final kdbxBusy = exportingFormat == ExportFormatView.kdbx;
     final csvBusy = exportingFormat == ExportFormatView.csv;
     return SettingsSection(
-      title: '导出',
+      title: l.commonExport,
       child: SettingsRows(
         children: [
           SettingsActionRow(
             compact: compact,
-            title: '加密 KDBX 副本',
+            title: l.transferEncryptedKdbxCopy,
             actions: [
               const KStatusChip(
                 label: 'KDBX',
@@ -225,7 +231,7 @@ class TransferExportSection extends StatelessWidget {
                 pill: true,
               ),
               KButton(
-                '导出…',
+                l.commonExportEllipsis,
                 key: const Key('transfer-export-kdbx'),
                 kind: KButtonKind.neutral,
                 layout: KButtonLayout.compact,
@@ -237,7 +243,7 @@ class TransferExportSection extends StatelessWidget {
           ),
           SettingsActionRow(
             compact: compact,
-            title: '明文 CSV',
+            title: l.transferPlainCsv,
             actions: [
               const KStatusChip(
                 label: 'CSV',
@@ -245,7 +251,7 @@ class TransferExportSection extends StatelessWidget {
                 pill: true,
               ),
               KButton(
-                '导出…',
+                l.commonExportEllipsis,
                 key: const Key('transfer-export-csv'),
                 focusNode: exportCsvFocusNode,
                 kind: KButtonKind.neutral,
@@ -264,7 +270,10 @@ class TransferExportSection extends StatelessWidget {
                 children: [
                   const KSpinner(key: Key('transfer-export-busy')),
                   Expanded(
-                    child: Text('正在导出…', style: ui.style(ui.settingsRowTitle)),
+                    child: Text(
+                      l.transferExportingEllipsis,
+                      style: ui.style(ui.settingsRowTitle),
+                    ),
                   ),
                 ],
               ),

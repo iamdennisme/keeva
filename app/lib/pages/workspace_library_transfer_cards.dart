@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -48,9 +49,12 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
-    final displayFile = fallbackFileName(fileName);
-    final keyLabel = hasKeyFile ? fallbackFileName(keyFileName) : '密钥文件（可选）';
+    final displayFile = fallbackFileName(fileName, l10n: l);
+    final keyLabel = hasKeyFile
+        ? fallbackFileName(keyFileName, l10n: l)
+        : l.transferKeyFileOptional;
     return Column(
       key: const Key('transfer-import-credentials'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -58,7 +62,7 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
       children: [
         _FileHeaderRow(fileName: displayFile),
         KField(
-          label: '主密码',
+          label: l.unlockMasterPassword,
           fieldKey: const Key('transfer-import-password'),
           controller: passwordController,
           focusNode: passwordFocusNode,
@@ -70,7 +74,9 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
           trailing: KIconAction(
             key: const Key('transfer-import-password-toggle'),
             glyph: revealPassword && editable ? Glyph.eyeOff : Glyph.eye,
-            label: revealPassword && editable ? '隐藏主密码' : '显示主密码',
+            label: revealPassword && editable
+                ? l.transferHideMasterPassword
+                : l.transferShowMasterPassword,
             onPressed: editable ? onToggleRevealPassword : null,
           ),
           onChanged: (_) => onPasswordChanged(),
@@ -86,7 +92,9 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
                 child: KFileButton(
                   key: const Key('transfer-import-key-file'),
                   label: keyLabel,
-                  actionLabel: hasKeyFile ? '更换密钥文件 · $keyLabel' : '选择密钥文件',
+                  actionLabel: hasKeyFile
+                      ? l.transferReplaceKeyFileWithName(keyLabel)
+                      : l.transferChooseKeyFile,
                   identityGlyph: IdentityGlyph.keyFile,
                   onPressed: editable ? onPickKeyFile : null,
                 ),
@@ -98,7 +106,7 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
                 dimension: ui.metrics.target,
                 child: KIconAction(
                   key: const Key('transfer-import-clear-key-file'),
-                  label: '移除密钥文件',
+                  label: l.transferRemoveKeyFile,
                   glyph: Glyph.removeCircle,
                   onPressed: editable ? onClearKeyFile : null,
                 ),
@@ -121,14 +129,14 @@ class TransferNeedsCredentialsCard extends StatelessWidget {
           overflowSpacing: KSpace.sm,
           children: [
             KButton(
-              '取消',
+              l.commonCancel,
               key: const Key('transfer-import-cancel'),
               kind: KButtonKind.neutral,
               capsule: true,
               onPressed: canCancel ? onCancel : null,
             ),
             KButton(
-              '解锁文件',
+              l.transferUnlockFile,
               key: const Key('transfer-import-unlock'),
               kind: KButtonKind.primary,
               capsule: true,
@@ -164,40 +172,53 @@ class TransferReadyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final preview = ready.preview;
     return Column(
       key: const Key('transfer-import-ready'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.settingsCredentialGap,
       children: [
-        _FileHeaderRow(fileName: fallbackFileName(ready.fileName)),
-        _SummaryRow(label: '文件格式', value: formatSource),
-        _SummaryRow(label: '目标分组', value: ready.targetGroupName),
-        _SummaryRow(label: '条目', value: '${preview.entryCount}'),
-        _SummaryRow(label: '分组', value: '${preview.groupCount}'),
-        _SummaryRow(label: '附件', value: '${preview.attachmentCount}'),
+        _FileHeaderRow(fileName: fallbackFileName(ready.fileName, l10n: l)),
+        _SummaryRow(label: l.transferSummaryFormat, value: formatSource),
+        _SummaryRow(
+          label: l.transferSummaryTargetGroup,
+          value: ready.targetGroupName,
+        ),
+        _SummaryRow(
+          label: l.transferSummaryEntries,
+          value: '${preview.entryCount}',
+        ),
+        _SummaryRow(label: l.commonGroup, value: '${preview.groupCount}'),
+        _SummaryRow(
+          label: l.commonAttachments,
+          value: '${preview.attachmentCount}',
+        ),
         if (preview.skippedRows > BigInt.zero)
           _SummaryRow(
-            label: '已跳过（缺少必填项或无法解析）',
+            label: l.transferSummarySkippedDetail,
             value: '${preview.skippedRows}',
             expandValue: false,
           )
         else
-          _SummaryRow(label: '已跳过', value: '${preview.skippedRows}'),
+          _SummaryRow(
+            label: l.transferSummarySkipped,
+            value: '${preview.skippedRows}',
+          ),
         OverflowBar(
           alignment: MainAxisAlignment.end,
           spacing: KSpace.sm,
           overflowSpacing: KSpace.sm,
           children: [
             KButton(
-              '取消',
+              l.commonCancel,
               key: const Key('transfer-import-cancel'),
               kind: KButtonKind.neutral,
               capsule: true,
               onPressed: canCancel ? onCancel : null,
             ),
             KButton(
-              '确认导入',
+              l.transferConfirmImport,
               key: const Key('transfer-import-confirm'),
               kind: KButtonKind.primary,
               capsule: true,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -254,26 +255,26 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     }
   }
 
-  (String, List<Widget>, List<Widget>) _layout() {
+  (String, List<Widget>, List<Widget>) _layout(AppLocalizations l) {
     if (_busy && _saving) {
-      return ('绑定网页验证码', const [WebTotpSavingStatus()], const []);
+      return (l.webTotpBindTitle, const [WebTotpSavingStatus()], const []);
     }
     switch (_view.phase) {
       case WebTotpBindPhaseView_PendingConfirm():
-        return _pendingLayout();
+        return _pendingLayout(l);
       case WebTotpBindPhaseView_Saving():
-        return ('绑定网页验证码', const [WebTotpSavingStatus()], const []);
+        return (l.webTotpBindTitle, const [WebTotpSavingStatus()], const []);
       case WebTotpBindPhaseView_ReadbackUncertain():
-        return _readbackUncertainLayout();
+        return _readbackUncertainLayout(l);
       case WebTotpBindPhaseView_Completed(:final filled):
-        return _completedLayout(filled);
+        return _completedLayout(l, filled);
       case WebTotpBindPhaseView_Failed(:final error):
         return (
-          '无法绑定验证码',
-          [WebTotpNoteBox(text: webTotpErrorText(error), error: true)],
+          l.webTotpCannotBindTitle,
+          [WebTotpNoteBox(text: webTotpErrorText(error, l10n: l), error: true)],
           [
             KButton(
-              '关闭',
+              l.commonClose,
               key: const Key('workspace-web-totp-dismiss'),
               kind: KButtonKind.primary,
               capsule: true,
@@ -285,17 +286,17 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     }
   }
 
-  (String, List<Widget>, List<Widget>) _pendingLayout() {
+  (String, List<Widget>, List<Widget>) _pendingLayout(AppLocalizations l) {
     final canSave = _canSaveFor(_confirmInput());
     return (
-      '绑定网页验证码',
+      l.webTotpBindTitle,
       [
         WebTotpSourceCard(view: _view),
         if (_view.crossSiteIframe)
           KNotice(
             key: const Key('workspace-web-totp-cross-site-notice'),
             tone: KNoticeTone.warning,
-            body: '二维码来自跨站嵌入页面（${_view.frameOrigin}），请确认来源可信后再绑定',
+            body: l.webTotpCrossSiteBanner(_view.frameOrigin),
           ),
         WebTotpCountdownPreview(view: _view, countdown: _countdown),
         WebTotpTargetSelector(
@@ -323,14 +324,14 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
       ],
       [
         KButton(
-          '取消',
+          l.commonCancel,
           key: const Key('workspace-web-totp-cancel'),
           capsule: true,
           autofocus: true,
           onPressed: _busy ? null : _cancel,
         ),
         KButton(
-          '保存并填充',
+          l.webTotpSaveAndFill,
           key: const Key('workspace-web-totp-save'),
           kind: KButtonKind.primary,
           capsule: true,
@@ -340,23 +341,25 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     );
   }
 
-  (String, List<Widget>, List<Widget>) _readbackUncertainLayout() => (
-    '保存结果待确认',
+  (String, List<Widget>, List<Widget>) _readbackUncertainLayout(
+    AppLocalizations l,
+  ) => (
+    l.webTotpReadbackTitle,
     [
       KNotice(
         tone: KNoticeTone.warning,
-        body: webTotpErrorText(WebTotpBindErrorView.readbackUncertain),
+        body: webTotpErrorText(WebTotpBindErrorView.readbackUncertain, l10n: l),
       ),
     ],
     [
       KButton(
-        '稍后检查',
+        l.webTotpCheckLater,
         key: const Key('workspace-web-totp-dismiss'),
         capsule: true,
         onPressed: _busy ? null : _dismiss,
       ),
       KButton(
-        '检查保存结果',
+        l.credentialsCheckSaveResult,
         key: const Key('workspace-web-totp-retry-readback'),
         kind: KButtonKind.primary,
         capsule: true,
@@ -367,17 +370,20 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
     ],
   );
 
-  (String, List<Widget>, List<Widget>) _completedLayout(bool? filled) => (
-    filled == true ? '已保存并填入验证码' : '已保存到密码库',
+  (String, List<Widget>, List<Widget>) _completedLayout(
+    AppLocalizations l,
+    bool? filled,
+  ) => (
+    filled == true ? l.webTotpSavedAndFilled : l.webTotpSavedToVault,
     [
-      if (filled == false) ...const [
-        WebTotpStatusText('未自动填入，请在条目详情中查看或复制'),
-      ] else if (filled == null)
-        const WebTotpStatusText('可在条目详情中查看'),
+      if (filled == false)
+        WebTotpStatusText(l.webTotpNotAutoFilledHint)
+      else if (filled == null)
+        WebTotpStatusText(l.webTotpViewInDetailsHint),
     ],
     [
       KButton(
-        '完成',
+        l.commonDone,
         key: const Key('workspace-web-totp-finish'),
         kind: KButtonKind.primary,
         capsule: true,
@@ -389,7 +395,7 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
 
   @override
   Widget build(BuildContext context) {
-    final (title, body, actions) = _layout();
+    final (title, body, actions) = _layout(context.l10n);
     final canDismiss =
         !_busy &&
         (_view.phase is WebTotpBindPhaseView_PendingConfirm ||

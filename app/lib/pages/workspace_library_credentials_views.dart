@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -11,7 +12,9 @@ import 'shared/settings_feedback.dart';
   required bool changingPassword,
   required LibraryKeyFilePolicy keyFilePolicy,
   required bool hasExistingKeyFile,
+  AppLocalizations? l10n,
 }) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   final willHaveKeyFile = switch (keyFilePolicy) {
     LibraryKeyFilePolicy.keep => hasExistingKeyFile,
     LibraryKeyFilePolicy.replace || LibraryKeyFilePolicy.generate => true,
@@ -20,30 +23,37 @@ import 'shared/settings_feedback.dart';
   final backupNote =
       keyFilePolicy == LibraryKeyFilePolicy.replace ||
           keyFilePolicy == LibraryKeyFilePolicy.generate
-      ? '。请务必另行备份新密钥文件'
+      ? l.credentialsConfirmBackupNote
       : '';
   if (willHaveKeyFile) {
     final title = switch ((changingPassword, keyFilePolicy)) {
       (true, LibraryKeyFilePolicy.replace || LibraryKeyFilePolicy.generate) =>
-        '更新主密码与密钥文件？',
-      (true, _) => '更新主密码？',
+        l.credentialsConfirmTitleBoth,
+      (true, _) => l.credentialsConfirmTitlePassword,
       (false, LibraryKeyFilePolicy.replace || LibraryKeyFilePolicy.generate) =>
-        hasExistingKeyFile ? '更换密钥文件？' : '添加密钥文件？',
-      (false, _) => '更新密钥文件？',
+        hasExistingKeyFile
+            ? l.credentialsConfirmTitleReplaceKey
+            : l.credentialsConfirmTitleAddKey,
+      (false, _) => l.credentialsConfirmTitleUpdateKey,
     };
     final base = changingPassword
-        ? '保存后，下次解锁需同时使用更新后的主密码和密钥文件，旧凭据将失效'
-        : '保存后，下次解锁需同时使用当前主密码和新密钥文件，旧凭据将失效';
+        ? l.credentialsConfirmDetailBoth
+        : l.credentialsConfirmDetailNewKey;
     return (title: title, detail: '$base$backupNote');
   }
   if (keyFilePolicy == LibraryKeyFilePolicy.remove) {
-    final title = changingPassword ? '更新主密码并移除密钥文件？' : '移除密钥文件？';
+    final title = changingPassword
+        ? l.credentialsConfirmTitlePasswordAndRemoveKey
+        : l.credentialsConfirmTitleRemoveKey;
     final detail = changingPassword
-        ? '保存后，下次解锁仅需使用新主密码，不再需要密钥文件，旧凭据将失效'
-        : '保存后，下次解锁仅需使用当前主密码，不再需要密钥文件，旧凭据将失效';
+        ? l.credentialsConfirmDetailPasswordOnly
+        : l.credentialsConfirmDetailCurrentOnly;
     return (title: title, detail: detail);
   }
-  return (title: '更新主密码？', detail: '保存后，下次解锁需使用新主密码，旧主密码将失效');
+  return (
+    title: l.credentialsConfirmTitlePassword,
+    detail: l.credentialsConfirmDetailPasswordSimple,
+  );
 }
 
 CredentialChangeView buildCredentialChange({
@@ -216,7 +226,9 @@ class LibraryCredentialPasswordField extends StatelessWidget {
           trailing: KIconAction(
             key: Key('toggle-$fieldKey-visibility'),
             glyph: visible ? Glyph.eyeOff : Glyph.eye,
-            label: '${visible ? '隐藏' : '显示'}$label',
+            label: visible
+                ? context.l10n.commonHideField(label)
+                : context.l10n.commonShowField(label),
             onPressed: editable ? onToggleVisibility : null,
           ),
           onChanged: onChanged,
@@ -257,12 +269,15 @@ class LibraryCredentialKeyPolicyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final options = {
-      LibraryKeyFilePolicy.keep: '保持不变',
-      LibraryKeyFilePolicy.replace: hasExistingKeyFile ? '更换' : '选择已有文件',
-      LibraryKeyFilePolicy.generate: '生成新文件',
-      if (hasExistingKeyFile) LibraryKeyFilePolicy.remove: '移除',
+      LibraryKeyFilePolicy.keep: l.commonKeepUnchanged,
+      LibraryKeyFilePolicy.replace: hasExistingKeyFile
+          ? l.credentialsPolicyReplaceExisting
+          : l.credentialsPolicyChooseExisting,
+      LibraryKeyFilePolicy.generate: l.credentialsPolicyGenerateNew,
+      if (hasExistingKeyFile) LibraryKeyFilePolicy.remove: l.commonRemove,
     };
     final label = options[policy]!;
     return Column(
@@ -273,7 +288,7 @@ class LibraryCredentialKeyPolicyField extends StatelessWidget {
       spacing: KSpace.settingsCredentialFieldGap,
       children: [
         Text(
-          '密钥文件',
+          l.commonKeyFile,
           style: ui.style(
             ui.type.fieldLabel,
             color: ui.colors.onSurfaceVariant,
@@ -284,10 +299,10 @@ class LibraryCredentialKeyPolicyField extends StatelessWidget {
           options: options,
           onChanged: onChanged,
           openOnArrow: editable,
-          sheetTitle: '密钥文件',
+          sheetTitle: l.commonKeyFile,
           builder: (context, menu, focus) => KSelectionTrigger(
             label: label,
-            semanticLabel: '密钥文件，$label',
+            semanticLabel: l.credentialsKeyFileA11y(label),
             style: KSelectionTriggerStyle.field,
             fullWidth: compact,
             open: menu.isOpen,
@@ -331,12 +346,13 @@ class LibraryCredentialKeyFileField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final generating = policy == LibraryKeyFilePolicy.generate;
     final needsKeyFile = policy == LibraryKeyFilePolicy.replace || generating;
     if (needsKeyFile) {
       if (picked == null) return const SizedBox.shrink();
-      final pickedLabel = fallbackFileName(picked!.name);
+      final pickedLabel = fallbackFileName(picked!.name, l10n: l);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KSpace.settingsCredentialGap,
@@ -347,23 +363,23 @@ class LibraryCredentialKeyFileField extends StatelessWidget {
                 : const Key('library-credentials-key-file'),
             label: pickedLabel,
             actionLabel: generating
-                ? '重新生成 · $pickedLabel'
-                : '更换 · $pickedLabel',
+                ? l.credentialsRegenerateFile(pickedLabel)
+                : l.credentialsReplaceFile(pickedLabel),
             identityGlyph: IdentityGlyph.keyFile,
             focusNode: focusNode,
             onPressed: editable ? onPickKeyFile : null,
           ),
           if (generating)
-            const KNotice(
-              key: Key('library-credentials-generate-note'),
+            KNotice(
+              key: const Key('library-credentials-generate-note'),
               tone: KNoticeTone.info,
-              body: '取消不会删除此文件，请与密码库分开保管；此前生成的文件不会自动删除',
+              body: l.credentialsGenerateNote,
             ),
         ],
       );
     }
     if (policy == LibraryKeyFilePolicy.keep && existingKeyFileName != null) {
-      final existingLabel = fallbackFileName(existingKeyFileName);
+      final existingLabel = fallbackFileName(existingKeyFileName, l10n: l);
       return KTooltip(
         message: existingLabel,
         excludeFromSemantics: true,
@@ -400,7 +416,9 @@ class LibraryCredentialSubmitButton extends StatelessWidget {
       child: SizedBox(
         width: compact ? double.infinity : null,
         child: KButton(
-          verifying ? '检查保存结果' : '保存更改',
+          verifying
+              ? context.l10n.credentialsCheckSaveResult
+              : context.l10n.credentialsSaveChanges,
           key: const Key('library-credentials-save'),
           kind: KButtonKind.primary,
           busy: saving,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../theme/theme.dart';
@@ -159,6 +160,7 @@ class DraftTextState extends State<DraftText> {
   }
 
   Widget _contextMenu(BuildContext context, EditableTextState field) {
+    final l = context.l10n;
     final history = field.widget.undoController;
     return KInputSurface.contextMenu(
       context,
@@ -166,7 +168,7 @@ class DraftTextState extends State<DraftText> {
       leading: [
         if (history?.value.canUndo == true)
           ContextMenuButtonItem(
-            label: '撤销',
+            label: l.commonUndo,
             onPressed: () {
               ContextMenuController.removeAny();
               history!.undo();
@@ -174,7 +176,7 @@ class DraftTextState extends State<DraftText> {
           ),
         if (history?.value.canRedo == true)
           ContextMenuButtonItem(
-            label: '重做',
+            label: l.commonRedo,
             onPressed: () {
               ContextMenuController.removeAny();
               history!.redo();
@@ -220,11 +222,11 @@ class DraftFieldRow extends StatelessWidget {
   final FocusNode? generatorFocus;
   final bool revealed, readOnly;
 
-  String _fieldLabel() => field.templateFieldKind != null
-      ? templateFieldLabel(field.templateFieldKind!)
-      : entryFieldLabel(field.role, field.name);
+  String _fieldLabel(AppLocalizations l10n) => field.templateFieldKind != null
+      ? templateFieldLabel(field.templateFieldKind!, l10n: l10n)
+      : entryFieldLabel(field.role, field.name, l10n: l10n);
 
-  Widget _buildFieldName(KUi ui, String label) {
+  Widget _buildFieldName(AppLocalizations l10n, KUi ui, String label) {
     final name = field.name;
     if (field.fixedName) {
       return Text(
@@ -236,7 +238,7 @@ class DraftFieldRow extends StatelessWidget {
       key: ValueKey((identity, 'name')),
       identity: (identity, true),
       draftId: draftId,
-      label: '字段名称',
+      label: l10n.commonFieldName,
       showHint: true,
       accepted: name,
       readOnly: readOnly,
@@ -255,6 +257,7 @@ class DraftFieldRow extends StatelessWidget {
   }
 
   Widget _buildHeader(
+    AppLocalizations l10n,
     KUi ui,
     String label,
     bool compact,
@@ -275,7 +278,7 @@ class DraftFieldRow extends StatelessWidget {
               Expanded(
                 child: compactCustom
                     ? Text(
-                        '自定义字段',
+                        l10n.commonCustomField,
                         style: ui.style(
                           ui.type.fieldLabel,
                           color: ui.colors.onSurfaceVariant,
@@ -297,7 +300,7 @@ class DraftFieldRow extends StatelessWidget {
                 KSwitchRow(
                   key: Key('draft-protect-$name'),
                   leading: const GlyphIcon(Glyph.lock),
-                  title: '保护此字段',
+                  title: l10n.draftProtectField,
                   value: field.isProtected,
                   onChanged: readOnly
                       ? null
@@ -312,7 +315,9 @@ class DraftFieldRow extends StatelessWidget {
               else
                 KMenuRow(
                   key: Key('draft-protect-$name'),
-                  label: field.isProtected ? '取消保护此字段' : '保护此字段',
+                  label: field.isProtected
+                      ? l10n.draftUnprotectField
+                      : l10n.draftProtectField,
                   selected: false,
                   leading: GlyphIcon(
                     field.isProtected ? Glyph.eye : Glyph.lock,
@@ -329,7 +334,7 @@ class DraftFieldRow extends StatelessWidget {
                 ),
               KMenuRow(
                 key: Key('draft-remove-$name'),
-                label: '移除$label',
+                label: l10n.commonRemoveWithName(label),
                 destructive: true,
                 leading: const GlyphIcon(Glyph.removeItem),
                 onPressed: readOnly ? null : () => callbacks.onRemove(name),
@@ -337,7 +342,7 @@ class DraftFieldRow extends StatelessWidget {
             ],
             builder: (_, menu) => KIconAction(
               key: Key('draft-field-menu-$name'),
-              label: '$label更多操作',
+              label: l10n.draftFieldMoreActions(label),
               glyph: Glyph.more,
               style: KIconActionStyle.round,
               onPressed: readOnly ? null : menu.open,
@@ -347,8 +352,8 @@ class DraftFieldRow extends StatelessWidget {
           KCompactSwitch(
             key: Key('draft-protect-$name'),
             value: field.isProtected,
-            label: '保护此字段',
-            semanticLabel: '保护$label（默认隐藏显示）',
+            label: l10n.draftProtectField,
+            semanticLabel: l10n.draftProtectFieldA11y(label),
             onChanged: readOnly
                 ? null
                 : (value) => callbacks.onApply(
@@ -361,7 +366,7 @@ class DraftFieldRow extends StatelessWidget {
           ),
           KIconAction(
             key: Key('draft-remove-$name'),
-            label: '移除$label',
+            label: l10n.commonRemoveWithName(label),
             glyph: Glyph.removeItem,
             style: KIconActionStyle.round,
             onPressed: readOnly ? null : () => callbacks.onRemove(name),
@@ -371,7 +376,12 @@ class DraftFieldRow extends StatelessWidget {
     );
   }
 
-  Widget? _buildTrailing(String label, bool secret, VoidCallback? onGenerate) {
+  Widget? _buildTrailing(
+    AppLocalizations l10n,
+    String label,
+    bool secret,
+    VoidCallback? onGenerate,
+  ) {
     if (!secret && onGenerate == null) return null;
     final name = field.name;
     return Row(
@@ -380,7 +390,9 @@ class DraftFieldRow extends StatelessWidget {
         if (secret)
           KIconAction(
             key: Key('draft-reveal-$name'),
-            label: '${revealed ? '隐藏' : '显示'}$label',
+            label: revealed
+                ? l10n.commonHideField(label)
+                : l10n.commonShowField(label),
             style: KIconActionStyle.round,
             glyph: revealed ? Glyph.eyeOff : Glyph.eye,
             onPressed: readOnly ? null : () => callbacks.onToggleReveal(name),
@@ -388,7 +400,7 @@ class DraftFieldRow extends StatelessWidget {
         if (onGenerate != null)
           KIconAction(
             key: const Key('draft-generate-password'),
-            label: '生成密码',
+            label: l10n.menuGenerator,
             glyph: Glyph.generateAction,
             style: KIconActionStyle.round,
             focusNode: generatorFocus,
@@ -398,7 +410,12 @@ class DraftFieldRow extends StatelessWidget {
     );
   }
 
-  Widget _buildInput(String label, bool secret, VoidCallback? onGenerate) {
+  Widget _buildInput(
+    AppLocalizations l10n,
+    String label,
+    bool secret,
+    VoidCallback? onGenerate,
+  ) {
     final name = field.name;
     return DraftText(
       key: GlobalObjectKey<DraftTextState>(identity),
@@ -420,21 +437,22 @@ class DraftFieldRow extends StatelessWidget {
           editGroup: group,
         ),
       ),
-      trailing: _buildTrailing(label, secret, onGenerate),
+      trailing: _buildTrailing(l10n, label, secret, onGenerate),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
-    final label = _fieldLabel();
+    final label = _fieldLabel(l);
     final secret = field.isSecret;
     final onGenerate = field.role == FieldRoleView.password
         ? callbacks.onGeneratePassword
         : null;
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final compactCustom = compact && !field.fixedName;
-    final fieldName = _buildFieldName(ui, label);
+    final fieldName = _buildFieldName(l, ui, label);
     return Padding(
       // A custom name can change while its input has focus.
       key: field.fixedName ? null : identity,
@@ -443,7 +461,7 @@ class DraftFieldRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KSpace.xs,
         children: [
-          _buildHeader(ui, label, compact, compactCustom, fieldName),
+          _buildHeader(l, ui, label, compact, compactCustom, fieldName),
           if (compactCustom) fieldName,
           if (callbacks.renameErrorFor?.call(field.name) case final error?)
             Semantics(
@@ -453,7 +471,7 @@ class DraftFieldRow extends StatelessWidget {
                 style: ui.style(ui.type.caption, color: ui.colors.error),
               ),
             ),
-          _buildInput(label, secret, onGenerate),
+          _buildInput(l, label, secret, onGenerate),
         ],
       ),
     );
@@ -499,10 +517,10 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
   final ValueChanged<DraftStandardFieldView> onAddStandardField;
   final ValueChanged<String> onRestoreField;
 
-  Widget _addFieldButton() {
+  Widget _addFieldButton(AppLocalizations l10n) {
     final draft = controller.draft;
     Widget button(VoidCallback action) => KButton(
-      '添加字段',
+      l10n.draftAddField,
       key: const Key('workspace-draft-add-field'),
       focusNode: addFieldFocus,
       kind: KButtonKind.tonal,
@@ -515,21 +533,21 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
       childFocusNode: addFieldFocus,
       alignEnd: true,
       adaptiveSheet: true,
-      sheetTitle: '添加字段',
+      sheetTitle: l10n.draftAddField,
       menuChildren: [
         for (final field in draft.availableStandardFields)
           (() {
             final (suffix, kind) = _standardFieldInfo(field);
             return KMenuRow(
               key: Key('draft-add-$suffix'),
-              label: templateFieldLabel(kind),
+              label: templateFieldLabel(kind, l10n: l10n),
               leading: const GlyphIcon(Glyph.plus),
               onPressed: () => onAddStandardField(field),
             );
           })(),
         KMenuRow(
           key: const Key('draft-add-custom'),
-          label: '自定义字段',
+          label: l10n.commonCustomField,
           leading: const GlyphIcon(Glyph.plus),
           onPressed: onOpenCustomField,
         ),
@@ -562,6 +580,7 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final rows = [
       for (final field in controller.draft.orderedFields)
@@ -571,14 +590,14 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.sm,
       children: [
-        WorkspaceFieldsHeading(trailing: _addFieldButton()),
+        WorkspaceFieldsHeading(trailing: _addFieldButton(l)),
         if (rows.isNotEmpty)
           WorkspaceFieldCard(rows: rows)
         else if (!controller.customField)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
             child: Text(
-              '暂无字段，点击「添加字段」新增',
+              l.draftEmptyFieldsHint,
               style: ui.style(
                 ui.type.caption,
                 color: ui.colors.onSurfaceVariant,

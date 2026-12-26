@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_media.dart';
 import '../theme/theme.dart';
@@ -95,6 +96,7 @@ class _WorkspaceAttachmentRowState extends State<WorkspaceAttachmentRow> {
                   formatAttachmentSize(
                     file.size,
                     slowSaveWarning: file.slowSaveWarning,
+                    l10n: context.l10n,
                   ),
                   style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
                 ),
@@ -105,7 +107,7 @@ class _WorkspaceAttachmentRowState extends State<WorkspaceAttachmentRow> {
             KIconAction(
               key: const Key('workspace-attachment-preview'),
               style: KIconActionStyle.round,
-              label: '预览 ${file.name}',
+              label: context.l10n.mediaPreviewAttachmentA11y(file.name),
               glyph: Glyph.eye,
               focusNode: _previewFocus,
               onPressed: () => preview(_previewFocus),
@@ -121,7 +123,7 @@ class _WorkspaceAttachmentRowState extends State<WorkspaceAttachmentRow> {
                 : KIconAction(
                     key: const Key('workspace-attachment-export'),
                     style: KIconActionStyle.round,
-                    label: '保存「${file.name}」到本机',
+                    label: context.l10n.mediaSaveAttachmentA11y(file.name),
                     glyph: Glyph.download,
                     preventRepeat: true,
                     onPressed: _export,
@@ -149,11 +151,19 @@ Future<void> exportWorkspaceAttachment(
     );
   } on OpenErrorView catch (error) {
     if (context.mounted) {
-      showToast(context, errorText(error), tone: KToastTone.error);
+      showToast(
+        context,
+        errorText(error, l10n: context.l10n),
+        tone: KToastTone.error,
+      );
     }
   } on Object {
     if (context.mounted) {
-      showToast(context, '附件保存失败，请重试', tone: KToastTone.error);
+      showToast(
+        context,
+        context.l10n.mediaAttachmentExportFailed,
+        tone: KToastTone.error,
+      );
     }
   }
 }

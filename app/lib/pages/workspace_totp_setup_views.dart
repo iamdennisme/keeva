@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -13,42 +14,49 @@ String totpSetupErrorText(
   TotpSetupErrorView error, [
   TotpSetupSourceView? source,
   TargetPlatform? platform,
-]) => switch (error) {
-  TotpSetupErrorView.multipleQrCodes => '不支持多个二维码',
-  TotpSetupErrorView.noQrFound => '未识别到二维码',
-  TotpSetupErrorView.notOtpAuth => '不是验证码二维码',
-  TotpSetupErrorView.unsupportedHotp => '不支持 HOTP 验证码',
-  TotpSetupErrorView.fileReadFailed ||
-  TotpSetupErrorView.invalidImage => switch (source) {
-    TotpSetupSourceView.clipboardImage => '无法读取剪贴板中的图片，请重新复制后重试',
-    TotpSetupSourceView.screenCapture => '无法读取截取的屏幕图像，请重试',
-    TotpSetupSourceView.cameraImage => '无法读取拍摄的图片，请重试',
-    TotpSetupSourceView.photoImage => '无法读取所选相册图片，请更换图片重试',
-    _ => '无法读取此图片，请确认文件完整后重试',
-  },
-  TotpSetupErrorView.unsupportedFormat => '仅支持 PNG 或 JPEG',
-  TotpSetupErrorView.tooLarge => '图片过大，请缩小后重试',
-  TotpSetupErrorView.clipboardEmpty => '剪贴板中没有图片',
-  TotpSetupErrorView.screenUnavailable =>
-    source == TotpSetupSourceView.cameraImage ? '当前设备没有可用相机' : '当前没有可用显示器',
-  TotpSetupErrorView.unsupportedPlatform => '当前系统暂不支持此操作',
-  TotpSetupErrorView.invalidConfig ||
-  TotpSetupErrorView.unrecognizedTotp => '验证码配置无效',
-  TotpSetupErrorView.screenPermissionDenied =>
-    source == TotpSetupSourceView.cameraImage
-        ? '未获得相机权限，请在系统设置中开启'
-        : (platform ?? defaultTargetPlatform) == TargetPlatform.windows
-        ? '无法截取当前屏幕，请确认窗口未被防截屏保护后重试'
-        : (platform ?? defaultTargetPlatform) == TargetPlatform.linux
-        ? '无法截取当前屏幕，请确认已允许截屏后重试'
-        : '未获得屏幕录制权限，请在系统设置中开启',
-  TotpSetupErrorView.readOnly => '密码库只读，无法设置验证码',
-  TotpSetupErrorView.saveBlocked => '存在未解决的保存冲突，请先重新加载密码库',
-  TotpSetupErrorView.busy => '正在保存草稿，请稍后再试',
-  TotpSetupErrorView.staleSession ||
-  TotpSetupErrorView.staleRevision ||
-  TotpSetupErrorView.noDraft => '草稿已失效，请关闭后重试',
-};
+  AppLocalizations? l10n,
+]) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (error) {
+    TotpSetupErrorView.multipleQrCodes => l.webTotpErrorMultipleQrCodes,
+    TotpSetupErrorView.noQrFound => l.webTotpErrorNoQrFound,
+    TotpSetupErrorView.notOtpAuth => l.webTotpErrorNotOtpAuth,
+    TotpSetupErrorView.unsupportedHotp => l.totpSetupErrorUnsupportedHotp,
+    TotpSetupErrorView.fileReadFailed ||
+    TotpSetupErrorView.invalidImage => switch (source) {
+      TotpSetupSourceView.clipboardImage => l.totpSetupErrorReadClipboard,
+      TotpSetupSourceView.screenCapture => l.totpSetupErrorReadScreen,
+      TotpSetupSourceView.cameraImage => l.totpSetupErrorReadCamera,
+      TotpSetupSourceView.photoImage => l.totpSetupErrorReadPhoto,
+      _ => l.totpSetupErrorReadFile,
+    },
+    TotpSetupErrorView.unsupportedFormat => l.totpSetupErrorFormat,
+    TotpSetupErrorView.tooLarge => l.webTotpErrorTooLarge,
+    TotpSetupErrorView.clipboardEmpty => l.totpSetupErrorClipboardEmpty,
+    TotpSetupErrorView.screenUnavailable =>
+      source == TotpSetupSourceView.cameraImage
+          ? l.totpSetupErrorNoCamera
+          : l.totpSetupErrorNoDisplay,
+    TotpSetupErrorView.unsupportedPlatform =>
+      l.totpSetupErrorUnsupportedPlatform,
+    TotpSetupErrorView.invalidConfig ||
+    TotpSetupErrorView.unrecognizedTotp => l.webTotpErrorInvalidConfig,
+    TotpSetupErrorView.screenPermissionDenied =>
+      source == TotpSetupSourceView.cameraImage
+          ? l.totpSetupErrorCameraPermission
+          : (platform ?? defaultTargetPlatform) == TargetPlatform.windows
+          ? l.totpSetupErrorWindowsScreen
+          : (platform ?? defaultTargetPlatform) == TargetPlatform.linux
+          ? l.totpSetupErrorLinuxScreen
+          : l.totpSetupErrorMacScreen,
+    TotpSetupErrorView.readOnly => l.totpSetupErrorReadOnly,
+    TotpSetupErrorView.saveBlocked => l.commonSaveBlockedReload,
+    TotpSetupErrorView.busy => l.draftIssueBusy,
+    TotpSetupErrorView.staleSession ||
+    TotpSetupErrorView.staleRevision ||
+    TotpSetupErrorView.noDraft => l.totpSetupErrorDraftExpired,
+  };
+}
 
 bool isPersistentTotpSetupError(TotpSetupErrorView error) => switch (error) {
   TotpSetupErrorView.screenPermissionDenied ||
@@ -100,6 +108,7 @@ class TotpSetupDropzone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final body = Padding(
       padding: const EdgeInsets.all(KSpace.lg),
@@ -108,9 +117,9 @@ class TotpSetupDropzone extends StatelessWidget {
         spacing: KSpace.sm,
         children: [
           GlyphIcon(Glyph.paperclip, color: ui.colors.onSurfaceVariant),
-          Text('拖入二维码图片，或点击选择', style: ui.style(ui.type.body)),
+          Text(l.totpSetupDropHint, style: ui.style(ui.type.body)),
           Text(
-            '支持 PNG、JPEG',
+            l.totpSetupSupportedFormats,
             style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
           ),
         ],
@@ -125,7 +134,7 @@ class TotpSetupDropzone extends StatelessWidget {
       ),
       child: canRead
           ? KListAction(
-              label: '拖入二维码图片或点击选择，支持 PNG、JPEG',
+              label: l.totpSetupDropA11y,
               focusNode: focusNode,
               onPressed: onPickImage,
               child: body,
@@ -133,7 +142,7 @@ class TotpSetupDropzone extends StatelessWidget {
           : Semantics(
               button: true,
               enabled: false,
-              label: '拖入二维码图片或点击选择，支持 PNG、JPEG',
+              label: l.totpSetupDropA11y,
               child: ExcludeSemantics(child: body),
             ),
     );
@@ -173,12 +182,12 @@ class TotpSetupSources extends StatelessWidget {
       onPickPhoto,
       onEnterManual;
 
-  Widget _mobileSources() => Column(
+  Widget _mobileSources(AppLocalizations l) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: KSpace.sm,
     children: [
       KButton(
-        '扫描二维码',
+        l.totpSetupScanQr,
         key: const Key('workspace-totp-mobile-scan'),
         focusNode: cameraFocus,
         glyph: Glyph.search,
@@ -187,7 +196,7 @@ class TotpSetupSources extends StatelessWidget {
         onPressed: canRead ? onCaptureCamera : null,
       ),
       KButton(
-        '从相册选图',
+        l.totpSetupPickAlbum,
         key: const Key('workspace-totp-mobile-album'),
         focusNode: albumFocus,
         glyph: Glyph.folder,
@@ -196,7 +205,7 @@ class TotpSetupSources extends StatelessWidget {
         onPressed: canRead ? onPickPhoto : null,
       ),
       KButton(
-        '读取剪贴板',
+        l.totpSetupReadClipboard,
         key: const Key('workspace-totp-paste'),
         focusNode: pasteFocus,
         glyph: Glyph.copy,
@@ -205,7 +214,7 @@ class TotpSetupSources extends StatelessWidget {
         onPressed: canRead ? onPasteImage : null,
       ),
       KButton(
-        '手动输入',
+        l.totpSetupManualInput,
         key: const Key('workspace-totp-manual'),
         focusNode: manualFocus,
         glyph: Glyph.key,
@@ -216,7 +225,7 @@ class TotpSetupSources extends StatelessWidget {
     ],
   );
 
-  Widget _desktopSources(BuildContext context) => Column(
+  Widget _desktopSources(BuildContext context, AppLocalizations l) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: KSpace.md,
     children: [
@@ -232,8 +241,8 @@ class TotpSetupSources extends StatelessWidget {
         children: [
           KButton(
             Theme.of(context).platform == TargetPlatform.macOS
-                ? '读取剪贴板（⌘V）'
-                : '读取剪贴板（Ctrl+V）',
+                ? l.totpSetupReadClipboardMac
+                : l.totpSetupReadClipboardOther,
             key: const Key('workspace-totp-paste'),
             focusNode: pasteFocus,
             glyph: Glyph.copy,
@@ -242,7 +251,7 @@ class TotpSetupSources extends StatelessWidget {
             onPressed: canRead ? onPasteImage : null,
           ),
           KButton(
-            '扫描屏幕',
+            l.totpSetupScanScreen,
             key: const Key('workspace-totp-screen'),
             focusNode: screenFocus,
             glyph: Glyph.search,
@@ -251,7 +260,7 @@ class TotpSetupSources extends StatelessWidget {
             onPressed: canRead ? onScanScreen : null,
           ),
           KButton(
-            '手动输入',
+            l.totpSetupManualInput,
             key: const Key('workspace-totp-manual'),
             focusNode: manualFocus,
             glyph: Glyph.key,
@@ -265,8 +274,9 @@ class TotpSetupSources extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) =>
-      desktop ? _desktopSources(context) : _mobileSources();
+  Widget build(BuildContext context) => desktop
+      ? _desktopSources(context, context.l10n)
+      : _mobileSources(context.l10n);
 }
 
 class TotpSetupPersistentMessage extends StatelessWidget {
@@ -287,7 +297,12 @@ class TotpSetupPersistentMessage extends StatelessWidget {
         permission ? 'workspace-totp-permission' : 'workspace-totp-guard',
       ),
       tone: permission ? KNoticeTone.warning : KNoticeTone.error,
-      body: totpSetupErrorText(error, source, Theme.of(context).platform),
+      body: totpSetupErrorText(
+        error,
+        source,
+        Theme.of(context).platform,
+        context.l10n,
+      ),
     );
   }
 }
@@ -358,7 +373,7 @@ class TotpSetupPanel extends StatelessWidget {
     ),
   );
 
-  Widget? _buildFooter(bool compact) {
+  Widget? _buildFooter(AppLocalizations l, bool compact) {
     final active = preview;
     if (active == null && !manual) {
       return null;
@@ -369,10 +384,10 @@ class TotpSetupPanel extends StatelessWidget {
       runSpacing: KSpace.sm,
       children: [
         if (!compact || active != null)
-          KButton('取消', capsule: true, onPressed: onClose),
+          KButton(l.commonCancel, capsule: true, onPressed: onClose),
         if (active != null)
           KButton(
-            active.replacesExisting ? '更换' : '添加',
+            active.replacesExisting ? l.draftChangeTemplateAction : l.commonAdd,
             key: const Key('workspace-totp-confirm'),
             focusNode: confirmFocus,
             kind: KButtonKind.primary,
@@ -381,7 +396,7 @@ class TotpSetupPanel extends StatelessWidget {
           )
         else if (manual)
           KButton(
-            '预览',
+            l.totpSetupPreview,
             key: const Key('workspace-totp-manual-preview'),
             kind: KButtonKind.primary,
             capsule: true,
@@ -393,7 +408,7 @@ class TotpSetupPanel extends StatelessWidget {
     );
   }
 
-  Widget _buildBody(KUi ui, bool compact) => Column(
+  Widget _buildBody(AppLocalizations l, KUi ui, bool compact) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: KSpace.md,
     children: [
@@ -401,13 +416,13 @@ class TotpSetupPanel extends StatelessWidget {
         _buildPreview(active),
         if (active.replacesExisting)
           Text(
-            '确认后将覆盖当前验证码，保存条目后生效',
+            l.totpSetupOverwriteNotice,
             style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
           ),
       ] else if (manual)
         KField(
-          label: '密钥或配置链接',
-          hint: '粘贴 Base32 密钥或 otpauth:// 链接',
+          label: l.totpSetupManualLabel,
+          hint: l.totpSetupManualHint,
           fieldKey: const Key('workspace-draft-prompt-input'),
           controller: inputController,
           focusNode: inputFocus,
@@ -418,7 +433,9 @@ class TotpSetupPanel extends StatelessWidget {
               ? null
               : KIconAction(
                   key: const Key('workspace-totp-manual-reveal'),
-                  label: revealManual ? '隐藏密钥' : '显示密钥',
+                  label: revealManual
+                      ? l.totpSetupHideSecret
+                      : l.totpSetupShowSecret,
                   glyph: revealManual ? Glyph.eyeOff : Glyph.eye,
                   style: KIconActionStyle.round,
                   onPressed: busy ? null : onToggleRevealManual,
@@ -439,10 +456,12 @@ class TotpSetupPanel extends StatelessWidget {
               const KSpinner(key: Key('workspace-totp-reading-spinner')),
               Expanded(
                 child: Text(switch (lastSource) {
-                  TotpSetupSourceView.clipboardImage => '正在读取剪贴板…',
-                  TotpSetupSourceView.screenCapture => '正在扫描屏幕…',
-                  TotpSetupSourceView.cameraImage => '正在扫描二维码…',
-                  _ => '正在读取图片…',
+                  TotpSetupSourceView.clipboardImage =>
+                    l.totpSetupReadingClipboard,
+                  TotpSetupSourceView.screenCapture =>
+                    l.totpSetupScanningScreen,
+                  TotpSetupSourceView.cameraImage => l.totpSetupScanningQr,
+                  _ => l.totpSetupReadingImage,
                 }, style: ui.style(ui.type.body)),
               ),
             ],
@@ -451,7 +470,7 @@ class TotpSetupPanel extends StatelessWidget {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: KButton(
-            '取消识别',
+            l.totpSetupCancelScan,
             key: const Key('workspace-totp-cancel-read'),
             onPressed: onCancelRead,
           ),
@@ -469,7 +488,7 @@ class TotpSetupPanel extends StatelessWidget {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: KButton(
-            '重新选择',
+            l.totpSetupReselect,
             key: const Key('workspace-totp-reselect'),
             kind: KButtonKind.quiet,
             onPressed: busy ? null : onReselect,
@@ -480,6 +499,7 @@ class TotpSetupPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     return CallbackShortcuts(
@@ -496,12 +516,12 @@ class TotpSetupPanel extends StatelessWidget {
       },
       child: KDialogShell(
         compact: compact,
-        title: hasTotp ? '更换验证码' : '设置验证码',
+        title: hasTotp ? l.totpSetupReplaceTitle : l.totpSetupTitle,
         leading: compact && _canReselect
             ? KPageHeader.opticalLeading(
                 child: KIconAction(
                   key: const Key('workspace-totp-reselect'),
-                  label: '重新选择',
+                  label: l.totpSetupReselect,
                   glyph: Glyph.back,
                   style: KIconActionStyle.standard,
                   onPressed: busy ? null : onReselect,
@@ -511,8 +531,8 @@ class TotpSetupPanel extends StatelessWidget {
         closeKey: const Key('workspace-totp-close'),
         onClose: onClose,
         focusClose: true,
-        footer: _buildFooter(compact),
-        child: _buildBody(ui, compact),
+        footer: _buildFooter(l, compact),
+        child: _buildBody(l, ui, compact),
       ),
     );
   }

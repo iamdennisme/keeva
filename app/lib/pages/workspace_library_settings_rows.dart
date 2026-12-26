@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -70,6 +71,7 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final pending = pendingSettingsReadback;
     final items = <Widget>[
@@ -84,7 +86,7 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  '正在保存…',
+                  l.commonSavingEllipsis,
                   style: ui.style(
                     ui.type.caption,
                     color: ui.colors.onSurfaceVariant,
@@ -95,19 +97,18 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
           ),
         ),
       if (!writable && saveBlock == null)
-        const KNotice(tone: KNoticeTone.warning, body: '当前密码库为只读模式，无法修改设置或密码'),
+        KNotice(tone: KNoticeTone.warning, body: l.libraryReadOnlyNotice),
       if (saveBlock case final block?)
         _recovery(
           ui,
           switch (block) {
             SaveBlockKindView.externalModification =>
-              '密码库已被其他应用修改，当前无法保存；请重新加载最新内容',
-            SaveBlockKindView.conflict => '密码库版本冲突，当前无法保存；请重新加载最新内容',
-            SaveBlockKindView.outcomeUncertain =>
-              '无法确认上次保存是否成功，当前无法保存；请重新加载核对内容',
+              l.librarySaveBlockExternal,
+            SaveBlockKindView.conflict => l.librarySaveBlockConflict,
+            SaveBlockKindView.outcomeUncertain => l.librarySaveBlockUncertain,
           },
           tone: LibraryFeedbackTone.warning,
-          btn: '重新加载',
+          btn: l.fieldSaveBlockReload,
           key: 'library-settings-reload',
           busy: reloading,
           onPressed: busy ? null : onReload,
@@ -115,9 +116,9 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
       if (!showCredentials && pendingCredentialsReadback != null)
         _recovery(
           ui,
-          '上次修改的主密码与密钥文件尚未确认结果',
+          l.libraryPendingCredentialsReadback,
           tone: LibraryFeedbackTone.warning,
-          btn: onOpenCredentials != null ? '前往检查' : null,
+          btn: onOpenCredentials != null ? l.libraryGoCheck : null,
           key: 'library-settings-open-credentials-readback',
           onPressed: busy ? null : onOpenCredentials,
         ),
@@ -125,16 +126,19 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
         _recovery(
           ui,
           pending != null
-              ? draftSaveIssueText(DraftSaveIssueView.readbackUnavailable)
+              ? draftSaveIssueText(
+                  DraftSaveIssueView.readbackUnavailable,
+                  l10n: l,
+                )
               : issue == DraftSaveIssueView.invalidHistoryLimit
-              ? '请输入有效的历史版本上限（保留个数为正整数，大小上限为正数，留空表示不限）'
-              : draftSaveIssueText(issue!),
+              ? l.libraryInvalidHistoryLimitHint
+              : draftSaveIssueText(issue!, l10n: l),
           tone: pending != null
               ? LibraryFeedbackTone.warning
               : LibraryFeedbackTone.error,
           btn: pending != null
-              ? '检查保存结果'
-              : (hasRetryEdit && editable ? '重试保存' : null),
+              ? l.credentialsCheckSaveResult
+              : (hasRetryEdit && editable ? l.commonRetrySave : null),
           key: pending != null
               ? 'library-settings-retry'
               : 'library-settings-retry-save',
@@ -145,7 +149,9 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
         ),
       if (showCredentials)
         if ((credentialIssue ??
-                (pendingCredentialsReadback != null ? '暂时无法确认是否保存成功' : null))
+                (pendingCredentialsReadback != null
+                    ? l.credentialsSaveStatusUnknown
+                    : null))
             case final msg?)
           librarySaveFeedback(
             ui,
@@ -266,7 +272,7 @@ class LibraryHistoryLimitRow extends StatelessWidget {
               enabled: editable,
               pill: true,
               compact: true,
-              hint: '不限',
+              hint: context.l10n.libraryUnlimitedHint,
               textAlign: TextAlign.end,
               keyboardType: TextInputType.numberWithOptions(decimal: decimal),
               trailing: Padding(

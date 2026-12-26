@@ -3640,6 +3640,3384 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Download progress'**
   String get updateDownloadProgressLabel;
+
+  /// No description provided for @commonDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get commonDone;
+
+  /// No description provided for @commonConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get commonConfirm;
+
+  /// No description provided for @commonCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get commonCreate;
+
+  /// No description provided for @commonChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get commonChoose;
+
+  /// No description provided for @commonChooseEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose…'**
+  String get commonChooseEllipsis;
+
+  /// No description provided for @commonPleaseWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait'**
+  String get commonPleaseWait;
+
+  /// No description provided for @commonOperationFailedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed. Please try again later.'**
+  String get commonOperationFailedRetry;
+
+  /// No description provided for @commonCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get commonCopied;
+
+  /// No description provided for @commonUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get commonUnknown;
+
+  /// No description provided for @commonTimeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown time'**
+  String get commonTimeUnknown;
+
+  /// No description provided for @commonUntitledParen.
+  ///
+  /// In en, this message translates to:
+  /// **'(Untitled)'**
+  String get commonUntitledParen;
+
+  /// No description provided for @commonVaultRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault root'**
+  String get commonVaultRoot;
+
+  /// No description provided for @commonUnnamedGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled group'**
+  String get commonUnnamedGroup;
+
+  /// No description provided for @commonGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get commonGroup;
+
+  /// No description provided for @commonGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get commonGroups;
+
+  /// No description provided for @commonTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get commonTags;
+
+  /// No description provided for @commonAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get commonAttachments;
+
+  /// No description provided for @commonHistoryVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get commonHistoryVersions;
+
+  /// No description provided for @commonSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save failed'**
+  String get commonSaveFailed;
+
+  /// No description provided for @commonActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed'**
+  String get commonActionFailed;
+
+  /// No description provided for @commonRetrySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry save'**
+  String get commonRetrySave;
+
+  /// No description provided for @commonSavingEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get commonSavingEllipsis;
+
+  /// No description provided for @commonPreparingEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing…'**
+  String get commonPreparingEllipsis;
+
+  /// No description provided for @commonOperation.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get commonOperation;
+
+  /// No description provided for @commonCustomField.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom field'**
+  String get commonCustomField;
+
+  /// No description provided for @commonFieldName.
+  ///
+  /// In en, this message translates to:
+  /// **'Field name'**
+  String get commonFieldName;
+
+  /// No description provided for @commonNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes'**
+  String get commonNoChanges;
+
+  /// No description provided for @commonKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get commonKeepEditing;
+
+  /// No description provided for @commonAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get commonAll;
+
+  /// No description provided for @commonFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get commonFavorites;
+
+  /// No description provided for @commonFavorited.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorited'**
+  String get commonFavorited;
+
+  /// No description provided for @commonRecycleBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Recycle Bin'**
+  String get commonRecycleBin;
+
+  /// No description provided for @commonTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time codes'**
+  String get commonTotp;
+
+  /// No description provided for @commonPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey'**
+  String get commonPasskey;
+
+  /// No description provided for @commonNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get commonNotSet;
+
+  /// No description provided for @commonAlreadySet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get commonAlreadySet;
+
+  /// No description provided for @commonKeepUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep current'**
+  String get commonKeepUnchanged;
+
+  /// No description provided for @commonOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get commonOffline;
+
+  /// No description provided for @commonOfflineCacheReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline cache · Read-only'**
+  String get commonOfflineCacheReadOnly;
+
+  /// No description provided for @commonKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Key file'**
+  String get commonKeyFile;
+
+  /// No description provided for @commonCurrentMasterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Current master password'**
+  String get commonCurrentMasterPassword;
+
+  /// No description provided for @commonNewMasterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New master password'**
+  String get commonNewMasterPassword;
+
+  /// No description provided for @commonSaveBlockedReload.
+  ///
+  /// In en, this message translates to:
+  /// **'There is an unresolved save conflict. Reload the vault first.'**
+  String get commonSaveBlockedReload;
+
+  /// No description provided for @commonSaveUnsupportedLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving is not supported at this location'**
+  String get commonSaveUnsupportedLocation;
+
+  /// No description provided for @commonUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get commonUndo;
+
+  /// No description provided for @commonRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get commonRedo;
+
+  /// No description provided for @commonLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock'**
+  String get commonLock;
+
+  /// No description provided for @commonSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get commonSettings;
+
+  /// No description provided for @commonSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get commonSearch;
+
+  /// No description provided for @commonView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get commonView;
+
+  /// No description provided for @commonExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get commonExport;
+
+  /// No description provided for @commonImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get commonImport;
+
+  /// No description provided for @commonRemoveWithName.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String commonRemoveWithName(String name);
+
+  /// No description provided for @commonShowField.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {label}'**
+  String commonShowField(String label);
+
+  /// No description provided for @commonHideField.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {label}'**
+  String commonHideField(String label);
+
+  /// No description provided for @commonCopyField.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy {label}'**
+  String commonCopyField(String label);
+
+  /// No description provided for @draftIssueStale.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft has expired. Reopen the entry.'**
+  String get draftIssueStale;
+
+  /// No description provided for @draftIssueBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving draft. Please try again shortly.'**
+  String get draftIssueBusy;
+
+  /// No description provided for @draftIssueUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot edit this vault right now. Check if it is read-only or locked.'**
+  String get draftIssueUnavailable;
+
+  /// No description provided for @draftIssueAlreadyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Another draft is already open. Save or discard it first.'**
+  String get draftIssueAlreadyOpen;
+
+  /// No description provided for @draftIssueInvalidField.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid field value. Check and try again.'**
+  String get draftIssueInvalidField;
+
+  /// No description provided for @draftIssueDuplicateField.
+  ///
+  /// In en, this message translates to:
+  /// **'A field with this name already exists.'**
+  String get draftIssueDuplicateField;
+
+  /// No description provided for @draftIssueInvalidGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'This group is unavailable. Choose another.'**
+  String get draftIssueInvalidGroup;
+
+  /// No description provided for @draftIssueInvalidTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid tag name. Check and try again.'**
+  String get draftIssueInvalidTag;
+
+  /// No description provided for @draftIssueInvalidTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid verification code configuration. Check the secret or URL.'**
+  String get draftIssueInvalidTotp;
+
+  /// No description provided for @draftIssueReplaceAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'An attachment with this name already exists. Choose whether to replace it.'**
+  String get draftIssueReplaceAttachment;
+
+  /// No description provided for @draftIssueAttachmentExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected attachment expired. Choose it again.'**
+  String get draftIssueAttachmentExpired;
+
+  /// No description provided for @draftIssueTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an entry title'**
+  String get draftIssueTitleRequired;
+
+  /// No description provided for @draftIssueTemplateWouldRemoveFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the entry type will remove filled fields.'**
+  String get draftIssueTemplateWouldRemoveFields;
+
+  /// No description provided for @draftIssueLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft exceeds the size limit. Shorten the content and try again.'**
+  String get draftIssueLimit;
+
+  /// No description provided for @draftIssueProtectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not protect this change. Try again.'**
+  String get draftIssueProtectionFailed;
+
+  /// No description provided for @draftSaveIssueBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving. Please wait.'**
+  String get draftSaveIssueBusy;
+
+  /// No description provided for @draftSaveIssueUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot save this vault right now. Check its status and try again.'**
+  String get draftSaveIssueUnavailable;
+
+  /// No description provided for @draftSaveIssueExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This action has expired. Try again.'**
+  String get draftSaveIssueExpired;
+
+  /// No description provided for @draftSaveIssueNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes to save'**
+  String get draftSaveIssueNoChanges;
+
+  /// No description provided for @draftSaveIssueConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault version conflict. Changes were not saved. Reload the vault.'**
+  String get draftSaveIssueConflict;
+
+  /// No description provided for @draftSaveIssueExternalModification.
+  ///
+  /// In en, this message translates to:
+  /// **'The vault was modified by another app. Changes were not saved.'**
+  String get draftSaveIssueExternalModification;
+
+  /// No description provided for @draftSaveIssueNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault file not found. Changes were not saved. Verify its location.'**
+  String get draftSaveIssueNotFound;
+
+  /// No description provided for @draftSaveIssueAlreadyExists.
+  ///
+  /// In en, this message translates to:
+  /// **'A file with this name already exists here. Choose another name.'**
+  String get draftSaveIssueAlreadyExists;
+
+  /// No description provided for @draftSaveIssuePermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to save this file. Check permissions and try again.'**
+  String get draftSaveIssuePermissionDenied;
+
+  /// No description provided for @draftSaveIssueLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes exceed the size limit. Shorten the content and try again.'**
+  String get draftSaveIssueLimit;
+
+  /// No description provided for @draftSaveIssueCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not build the data to save. Changes were not saved. Check your input.'**
+  String get draftSaveIssueCandidate;
+
+  /// No description provided for @draftSaveIssueWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Write failed. Changes were not saved. Check disk space or connection.'**
+  String get draftSaveIssueWriteFailed;
+
+  /// No description provided for @draftSaveIssueReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the vault file. Check its status and try again.'**
+  String get draftSaveIssueReadFailed;
+
+  /// No description provided for @draftSaveIssueReadbackUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm whether the last save succeeded. Check the save result.'**
+  String get draftSaveIssueReadbackUnavailable;
+
+  /// No description provided for @draftSaveIssueOutcomeUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm whether the last save succeeded. Reload to verify.'**
+  String get draftSaveIssueOutcomeUncertain;
+
+  /// No description provided for @draftSaveIssueInvalidLibraryName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid vault name'**
+  String get draftSaveIssueInvalidLibraryName;
+
+  /// No description provided for @draftSaveIssueInvalidHistoryLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid history limit'**
+  String get draftSaveIssueInvalidHistoryLimit;
+
+  /// No description provided for @draftSaveIssueConfirmationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm deleting old history versions'**
+  String get draftSaveIssueConfirmationRequired;
+
+  /// No description provided for @draftSaveIssueEmptyCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new master password'**
+  String get draftSaveIssueEmptyCredential;
+
+  /// No description provided for @draftSaveIssueCurrentCredentialRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your current master password'**
+  String get draftSaveIssueCurrentCredentialRequired;
+
+  /// No description provided for @draftSaveIssueCredentialTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Master password exceeds the length limit. Shorten it and try again.'**
+  String get draftSaveIssueCredentialTooLong;
+
+  /// No description provided for @draftSaveIssueCredentialConfirmationMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The new master passwords do not match. Try again.'**
+  String get draftSaveIssueCredentialConfirmationMismatch;
+
+  /// No description provided for @draftSaveIssueCurrentCredentialRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Current master password is incorrect. Try again.'**
+  String get draftSaveIssueCurrentCredentialRejected;
+
+  /// No description provided for @draftSaveIssueCredentialKeyFileFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the key file. Choose another file.'**
+  String get draftSaveIssueCredentialKeyFileFailed;
+
+  /// No description provided for @draftSaveIssueCredentialSameFile.
+  ///
+  /// In en, this message translates to:
+  /// **'The vault file cannot be used as a key file. Choose another file.'**
+  String get draftSaveIssueCredentialSameFile;
+
+  /// No description provided for @draftAttachmentErrorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file no longer exists'**
+  String get draftAttachmentErrorNotFound;
+
+  /// No description provided for @draftAttachmentErrorPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to read this attachment'**
+  String get draftAttachmentErrorPermissionDenied;
+
+  /// No description provided for @draftAttachmentErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment exceeds the size limit'**
+  String get draftAttachmentErrorTooLarge;
+
+  /// No description provided for @draftAttachmentErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the attachment. Choose another file.'**
+  String get draftAttachmentErrorGeneric;
+
+  /// No description provided for @draftCannotAddField.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not add field'**
+  String get draftCannotAddField;
+
+  /// No description provided for @workspaceDraftResumeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not restore the previous unsaved draft. Review the entry before editing.'**
+  String get workspaceDraftResumeFailed;
+
+  /// No description provided for @workspaceRecycleSearchUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Search is not available in the Recycle Bin'**
+  String get workspaceRecycleSearchUnsupported;
+
+  /// No description provided for @workspaceRestoredTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored to \"{destination}\"'**
+  String workspaceRestoredTo(String destination);
+
+  /// No description provided for @workspaceRememberScopeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save browsing position. Entries are unaffected.'**
+  String get workspaceRememberScopeFailed;
+
+  /// No description provided for @workspaceReloadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload vault?'**
+  String get workspaceReloadTitle;
+
+  /// No description provided for @workspaceReloadDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Reloading the vault will discard unsaved changes.'**
+  String get workspaceReloadDetail;
+
+  /// No description provided for @workspaceLockConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock vault?'**
+  String get workspaceLockConfirmTitle;
+
+  /// No description provided for @workspaceLockConfirmDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes will be discarded when locked.'**
+  String get workspaceLockConfirmDetail;
+
+  /// No description provided for @workspaceLockConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard and lock'**
+  String get workspaceLockConfirmAction;
+
+  /// No description provided for @workspaceCloseReaderMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Close reader panel'**
+  String get workspaceCloseReaderMedia;
+
+  /// No description provided for @workspaceUndoProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Undoing…'**
+  String get workspaceUndoProgress;
+
+  /// No description provided for @workspaceRedoProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Redoing…'**
+  String get workspaceRedoProgress;
+
+  /// No description provided for @workspaceCloseGenerator.
+  ///
+  /// In en, this message translates to:
+  /// **'Close password generator'**
+  String get workspaceCloseGenerator;
+
+  /// No description provided for @workspaceCancelOperation.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel action'**
+  String get workspaceCancelOperation;
+
+  /// No description provided for @workspaceCloseTotpSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Close add verification code'**
+  String get workspaceCloseTotpSetup;
+
+  /// No description provided for @workspaceCloseTagFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Close tag filter'**
+  String get workspaceCloseTagFilter;
+
+  /// No description provided for @workspaceNavMenuLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation menu'**
+  String get workspaceNavMenuLabel;
+
+  /// No description provided for @structureIssueWriteRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'This vault is read-only and cannot be edited'**
+  String get structureIssueWriteRestricted;
+
+  /// No description provided for @structureIssueInvalidName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid group name (cannot be empty or exceed the length limit)'**
+  String get structureIssueInvalidName;
+
+  /// No description provided for @structureIssueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Recycle Bin is empty'**
+  String get structureIssueEmpty;
+
+  /// No description provided for @structureIssueLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This action exceeds the vault capacity limit. Reduce items and try again.'**
+  String get structureIssueLimit;
+
+  /// No description provided for @structureIssueChooseDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a valid destination group'**
+  String get structureIssueChooseDestination;
+
+  /// No description provided for @structureIssueExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This action has expired'**
+  String get structureIssueExpired;
+
+  /// No description provided for @structureCountGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} group} other{{count} groups}}'**
+  String structureCountGroups(int count);
+
+  /// No description provided for @structureCountEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} entry} other{{count} entries}}'**
+  String structureCountEntries(int count);
+
+  /// No description provided for @structureCountGroupsAndEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'{groups} and {entries}'**
+  String structureCountGroupsAndEntries(String groups, String entries);
+
+  /// No description provided for @structureConfirmEmptyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently empty everything in the Recycle Bin and cannot be undone.'**
+  String get structureConfirmEmptyAll;
+
+  /// No description provided for @structureConfirmEmptyTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently delete {target} (including history and attachments) from the Recycle Bin and cannot be undone.'**
+  String structureConfirmEmptyTarget(String target);
+
+  /// No description provided for @structureConfirmDeleteThis.
+  ///
+  /// In en, this message translates to:
+  /// **'This item will be permanently deleted and cannot be undone.'**
+  String get structureConfirmDeleteThis;
+
+  /// No description provided for @structureConfirmDeleteTargetWithEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently delete {target} (including history and attachments) and cannot be undone.'**
+  String structureConfirmDeleteTargetWithEntries(String target);
+
+  /// No description provided for @structureConfirmDeleteTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently delete {target} and cannot be undone.'**
+  String structureConfirmDeleteTarget(String target);
+
+  /// No description provided for @structureConfirmTrashSimple.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore it from the Recycle Bin.'**
+  String get structureConfirmTrashSimple;
+
+  /// No description provided for @structureConfirmTrashTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'This will move {target} to the Recycle Bin. You can restore it anytime.'**
+  String structureConfirmTrashTarget(String target);
+
+  /// No description provided for @structurePickRestoreLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose restore location'**
+  String get structurePickRestoreLocation;
+
+  /// No description provided for @structureMoveGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Move group'**
+  String get structureMoveGroup;
+
+  /// No description provided for @structureMoveEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Move entry'**
+  String get structureMoveEntry;
+
+  /// No description provided for @structureRestoreHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore here'**
+  String get structureRestoreHere;
+
+  /// No description provided for @structureMoveHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Move here'**
+  String get structureMoveHere;
+
+  /// No description provided for @structureDestinationInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This group cannot be used as the destination'**
+  String get structureDestinationInvalid;
+
+  /// No description provided for @structureParentGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent folder'**
+  String get structureParentGroup;
+
+  /// No description provided for @structureGroupName.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name'**
+  String get structureGroupName;
+
+  /// No description provided for @structureConfirmEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty Recycle Bin?'**
+  String get structureConfirmEmptyTitle;
+
+  /// No description provided for @structureConfirmDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently?'**
+  String get structureConfirmDeleteTitle;
+
+  /// No description provided for @structureConfirmTrashTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Recycle Bin?'**
+  String get structureConfirmTrashTitle;
+
+  /// No description provided for @structureActionEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty Recycle Bin'**
+  String get structureActionEmpty;
+
+  /// No description provided for @structureActionDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently'**
+  String get structureActionDelete;
+
+  /// No description provided for @structureActionTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Recycle Bin'**
+  String get structureActionTrash;
+
+  /// No description provided for @structureActionEmptyEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty Recycle Bin…'**
+  String get structureActionEmptyEllipsis;
+
+  /// No description provided for @structureActionDeleteEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently…'**
+  String get structureActionDeleteEllipsis;
+
+  /// No description provided for @structureActionTrashEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Recycle Bin…'**
+  String get structureActionTrashEllipsis;
+
+  /// No description provided for @structureBusyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Emptying Recycle Bin…'**
+  String get structureBusyEmpty;
+
+  /// No description provided for @structureBusyTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving to Recycle Bin…'**
+  String get structureBusyTrash;
+
+  /// No description provided for @structureBusyRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring…'**
+  String get structureBusyRestore;
+
+  /// No description provided for @structureBusyMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving…'**
+  String get structureBusyMove;
+
+  /// No description provided for @structureBusyLoadingGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading groups…'**
+  String get structureBusyLoadingGroups;
+
+  /// No description provided for @structureRetryLoadGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading groups'**
+  String get structureRetryLoadGroups;
+
+  /// No description provided for @structureSuccessCreateGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group created'**
+  String get structureSuccessCreateGroup;
+
+  /// No description provided for @structureSuccessRenameGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group renamed'**
+  String get structureSuccessRenameGroup;
+
+  /// No description provided for @structureSuccessMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved'**
+  String get structureSuccessMove;
+
+  /// No description provided for @structureSuccessTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to Recycle Bin'**
+  String get structureSuccessTrash;
+
+  /// No description provided for @structureSuccessDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted permanently'**
+  String get structureSuccessDelete;
+
+  /// No description provided for @structureSuccessRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get structureSuccessRestore;
+
+  /// No description provided for @structureSuccessEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Recycle Bin emptied'**
+  String get structureSuccessEmpty;
+
+  /// No description provided for @structureSuccessUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undone'**
+  String get structureSuccessUndo;
+
+  /// No description provided for @structureSuccessRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redone'**
+  String get structureSuccessRedo;
+
+  /// No description provided for @structureEntryActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry actions'**
+  String get structureEntryActions;
+
+  /// No description provided for @structureGroupActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Group actions'**
+  String get structureGroupActions;
+
+  /// No description provided for @structureMoveToGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to group'**
+  String get structureMoveToGroup;
+
+  /// No description provided for @structureMoveEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Move…'**
+  String get structureMoveEllipsis;
+
+  /// No description provided for @structureNewSubgroup.
+  ///
+  /// In en, this message translates to:
+  /// **'New subgroup'**
+  String get structureNewSubgroup;
+
+  /// No description provided for @structureNewSubgroupEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'New subgroup…'**
+  String get structureNewSubgroupEllipsis;
+
+  /// No description provided for @structureRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get structureRename;
+
+  /// No description provided for @structureRenameEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename…'**
+  String get structureRenameEllipsis;
+
+  /// No description provided for @structureRenameGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename group'**
+  String get structureRenameGroup;
+
+  /// No description provided for @draftTemplateLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get draftTemplateLogin;
+
+  /// No description provided for @draftTemplateSecureNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure Note'**
+  String get draftTemplateSecureNote;
+
+  /// No description provided for @draftTemplateBankCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank Card'**
+  String get draftTemplateBankCard;
+
+  /// No description provided for @draftTemplateIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get draftTemplateIdentity;
+
+  /// No description provided for @draftTemplateServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server / SSH'**
+  String get draftTemplateServer;
+
+  /// No description provided for @draftProtectField.
+  ///
+  /// In en, this message translates to:
+  /// **'Protect this field'**
+  String get draftProtectField;
+
+  /// No description provided for @draftUnprotectField.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove protection'**
+  String get draftUnprotectField;
+
+  /// No description provided for @draftProtectFieldA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Protect {label} (hidden by default)'**
+  String draftProtectFieldA11y(String label);
+
+  /// No description provided for @draftFieldMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions for {label}'**
+  String draftFieldMoreActions(String label);
+
+  /// No description provided for @draftAddField.
+  ///
+  /// In en, this message translates to:
+  /// **'Add field'**
+  String get draftAddField;
+
+  /// No description provided for @draftEmptyFieldsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No fields yet. Click \"Add field\" to add one.'**
+  String get draftEmptyFieldsHint;
+
+  /// No description provided for @draftGroupA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Group, {group}'**
+  String draftGroupA11y(String group);
+
+  /// No description provided for @draftChooseTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose entry type'**
+  String get draftChooseTemplateTitle;
+
+  /// No description provided for @draftSaveHintCustomDirty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add or cancel the custom field first'**
+  String get draftSaveHintCustomDirty;
+
+  /// No description provided for @draftSaveHintCustomOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the custom field panel first'**
+  String get draftSaveHintCustomOpen;
+
+  /// No description provided for @draftSaveHintUnsubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve unconfirmed input before saving'**
+  String get draftSaveHintUnsubmitted;
+
+  /// No description provided for @draftDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get draftDiscardTitle;
+
+  /// No description provided for @draftDiscardDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes will be lost.'**
+  String get draftDiscardDetail;
+
+  /// No description provided for @draftDiscardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes'**
+  String get draftDiscardAction;
+
+  /// No description provided for @draftReplaceAttachmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace attachment?'**
+  String get draftReplaceAttachmentTitle;
+
+  /// No description provided for @draftReplaceAttachmentDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\nThe existing attachment will be overwritten when saved.'**
+  String draftReplaceAttachmentDetail(String name);
+
+  /// No description provided for @draftReplaceAttachmentAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite'**
+  String get draftReplaceAttachmentAction;
+
+  /// No description provided for @draftChangeTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change entry type?'**
+  String get draftChangeTemplateTitle;
+
+  /// No description provided for @draftChangeTemplateDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing to \"{template}\" will remove filled fields: {fields}'**
+  String draftChangeTemplateDetail(String template, String fields);
+
+  /// No description provided for @draftChangeTemplateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get draftChangeTemplateAction;
+
+  /// No description provided for @draftRemovePasskeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove passkey?'**
+  String get draftRemovePasskeyTitle;
+
+  /// No description provided for @draftRemovePasskeyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'The previous passkey will remain in history.'**
+  String get draftRemovePasskeyDetail;
+
+  /// No description provided for @draftRemoveTotpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove verification code?'**
+  String get draftRemoveTotpTitle;
+
+  /// No description provided for @draftRemoveTotpDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'The verification code will be removed when saved.'**
+  String get draftRemoveTotpDetail;
+
+  /// No description provided for @draftRemoveAttachmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove attachment?'**
+  String get draftRemoveAttachmentTitle;
+
+  /// No description provided for @draftRemoveAttachmentDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” will be removed when saved.'**
+  String draftRemoveAttachmentDetail(String name);
+
+  /// No description provided for @draftFieldRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get draftFieldRemoved;
+
+  /// No description provided for @draftRemovePasskeyA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove passkey'**
+  String get draftRemovePasskeyA11y;
+
+  /// No description provided for @draftSetTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get draftSetTotp;
+
+  /// No description provided for @draftRemoveTotpA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove verification code'**
+  String get draftRemoveTotpA11y;
+
+  /// No description provided for @draftAttachmentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} attachment} other{{count} attachments}}'**
+  String draftAttachmentCount(int count);
+
+  /// No description provided for @draftAddAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Add attachment'**
+  String get draftAddAttachment;
+
+  /// No description provided for @draftAttachmentPendingOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} · Will overwrite'**
+  String draftAttachmentPendingOverwrite(String size);
+
+  /// No description provided for @draftTagsA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags, {tags}'**
+  String draftTagsA11y(String tags);
+
+  /// No description provided for @draftNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags'**
+  String get draftNoTags;
+
+  /// No description provided for @draftTagSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get draftTagSeparator;
+
+  /// No description provided for @draftNewTag.
+  ///
+  /// In en, this message translates to:
+  /// **'New tag'**
+  String get draftNewTag;
+
+  /// No description provided for @draftEmptyTagsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags yet. Click \"New tag\" above to add one.'**
+  String get draftEmptyTagsHint;
+
+  /// No description provided for @draftSelectGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Select group'**
+  String get draftSelectGroup;
+
+  /// No description provided for @draftGroupSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get draftGroupSectionTitle;
+
+  /// No description provided for @draftLoadGroupsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load groups. Try again.'**
+  String get draftLoadGroupsFailed;
+
+  /// No description provided for @listLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load entries: {error}'**
+  String listLoadError(String error);
+
+  /// No description provided for @listSearchEmptyTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching verification codes found'**
+  String get listSearchEmptyTotp;
+
+  /// No description provided for @listSearchEmptyPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching passkeys found'**
+  String get listSearchEmptyPasskey;
+
+  /// No description provided for @listSearchEmptyInScope.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries matching \"{query}\" in \"{scope}\"'**
+  String listSearchEmptyInScope(String scope, String query);
+
+  /// No description provided for @listEmptyFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'No favorites yet'**
+  String get listEmptyFavorites;
+
+  /// No description provided for @listEmptyTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'No verification codes yet'**
+  String get listEmptyTotp;
+
+  /// No description provided for @listEmptyTotpReadOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This vault is read-only. New entries cannot be added.'**
+  String get listEmptyTotpReadOnlyHint;
+
+  /// No description provided for @listAddTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add verification code'**
+  String get listAddTotp;
+
+  /// No description provided for @listEmptyPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'No passkeys yet'**
+  String get listEmptyPasskey;
+
+  /// No description provided for @listEmptyRecycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recycle Bin is empty'**
+  String get listEmptyRecycle;
+
+  /// No description provided for @listEmptyGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'This group is empty'**
+  String get listEmptyGroup;
+
+  /// No description provided for @listEmptyEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries yet'**
+  String get listEmptyEntries;
+
+  /// No description provided for @listClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get listClearSearch;
+
+  /// No description provided for @listNewEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'New entry'**
+  String get listNewEntry;
+
+  /// No description provided for @listOpenMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get listOpenMenu;
+
+  /// No description provided for @listExpandSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand sidebar'**
+  String get listExpandSidebar;
+
+  /// No description provided for @listCollapseSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse sidebar'**
+  String get listCollapseSidebar;
+
+  /// No description provided for @listOfflineCacheDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline cache (read-only)\nUnable to reach remote. Editing is unavailable.'**
+  String get listOfflineCacheDetail;
+
+  /// No description provided for @listOfflineRetryConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry connection'**
+  String get listOfflineRetryConnection;
+
+  /// No description provided for @listOfflinePillA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline read-only. View details or retry connection'**
+  String get listOfflinePillA11y;
+
+  /// No description provided for @listRecycleBreadcrumb.
+  ///
+  /// In en, this message translates to:
+  /// **'Recycle Bin ›'**
+  String get listRecycleBreadcrumb;
+
+  /// No description provided for @listSortByTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get listSortByTitle;
+
+  /// No description provided for @listSortOrderCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created date'**
+  String get listSortOrderCreated;
+
+  /// No description provided for @listSortOrderModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified date'**
+  String get listSortOrderModified;
+
+  /// No description provided for @listSortDescending.
+  ///
+  /// In en, this message translates to:
+  /// **'Descending'**
+  String get listSortDescending;
+
+  /// No description provided for @listSortAscending.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascending'**
+  String get listSortAscending;
+
+  /// No description provided for @listSortDescendingBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Descending ↓'**
+  String get listSortDescendingBadge;
+
+  /// No description provided for @listSortAscendingBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascending ↑'**
+  String get listSortAscendingBadge;
+
+  /// No description provided for @listSortA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort: {order}, {direction}'**
+  String listSortA11y(String order, String direction);
+
+  /// No description provided for @listTagResultCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} item} other{{count} items}}'**
+  String listTagResultCount(int count);
+
+  /// No description provided for @listClearTagFilterA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear tag filter: {tag}'**
+  String listClearTagFilterA11y(String tag);
+
+  /// No description provided for @listSearchTotpHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search verification codes'**
+  String get listSearchTotpHint;
+
+  /// No description provided for @listSearchPasskeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search passkeys'**
+  String get listSearchPasskeyHint;
+
+  /// No description provided for @listSearchEntriesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search entries'**
+  String get listSearchEntriesHint;
+
+  /// No description provided for @listItemHasPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Has passkey'**
+  String get listItemHasPasskey;
+
+  /// No description provided for @navNewGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'New group'**
+  String get navNewGroup;
+
+  /// No description provided for @navCollapseGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse groups'**
+  String get navCollapseGroups;
+
+  /// No description provided for @navExpandGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand groups'**
+  String get navExpandGroups;
+
+  /// No description provided for @navTotpShort.
+  ///
+  /// In en, this message translates to:
+  /// **'2FA'**
+  String get navTotpShort;
+
+  /// No description provided for @navGeneratorShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate'**
+  String get navGeneratorShort;
+
+  /// No description provided for @navItemEntryCountA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{label}, {count} entry} other{{label}, {count} entries}}'**
+  String navItemEntryCountA11y(String label, int count);
+
+  /// No description provided for @navCollapseItemA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse {label}'**
+  String navCollapseItemA11y(String label);
+
+  /// No description provided for @navExpandItemA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand {label}'**
+  String navExpandItemA11y(String label);
+
+  /// No description provided for @navClearTagFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear tag filter'**
+  String get navClearTagFilter;
+
+  /// No description provided for @navTagFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by tag'**
+  String get navTagFilterTitle;
+
+  /// No description provided for @navNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags'**
+  String get navNoTags;
+
+  /// No description provided for @navSwitchVaultA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch vault · {name}'**
+  String navSwitchVaultA11y(String name);
+
+  /// No description provided for @navVaultFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault'**
+  String get navVaultFallback;
+
+  /// No description provided for @navFileReadOnlyPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is read-only'**
+  String get navFileReadOnlyPermission;
+
+  /// No description provided for @navVaultReadOnlyA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, read-only'**
+  String navVaultReadOnlyA11y(String name);
+
+  /// No description provided for @navCloseVaultInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Close vault info'**
+  String get navCloseVaultInfo;
+
+  /// No description provided for @navVaultInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault info'**
+  String get navVaultInfo;
+
+  /// No description provided for @readerUnfavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get readerUnfavorite;
+
+  /// No description provided for @readerFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get readerFavorite;
+
+  /// No description provided for @readerTotpOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Contains only a verification code. Click \"Edit\" anytime to add a password and URL.'**
+  String get readerTotpOnlyHint;
+
+  /// No description provided for @readerModifiedDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified · {date}'**
+  String readerModifiedDate(String date);
+
+  /// No description provided for @readerLoadEntryError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to read entry: {error}'**
+  String readerLoadEntryError(String error);
+
+  /// No description provided for @readerNoSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'No entry selected'**
+  String get readerNoSelection;
+
+  /// No description provided for @readerRevealUrlFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal URL first'**
+  String get readerRevealUrlFirst;
+
+  /// No description provided for @readerOpenUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Open URL'**
+  String get readerOpenUrl;
+
+  /// No description provided for @readerCollapseNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse notes'**
+  String get readerCollapseNotes;
+
+  /// No description provided for @readerExpandNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand notes'**
+  String get readerExpandNotes;
+
+  /// No description provided for @readerHiddenValueA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden'**
+  String get readerHiddenValueA11y;
+
+  /// No description provided for @readerHistoryCountA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'History, {count}'**
+  String readerHistoryCountA11y(String count);
+
+  /// No description provided for @readerHistoryVersionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} version} other{{count} versions}}'**
+  String readerHistoryVersionCount(int count);
+
+  /// No description provided for @historyBackToVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to versions'**
+  String get historyBackToVersions;
+
+  /// No description provided for @historyVersionActionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Version actions'**
+  String get historyVersionActionsTitle;
+
+  /// No description provided for @historyDeleteVersionEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this version permanently…'**
+  String get historyDeleteVersionEllipsis;
+
+  /// No description provided for @historyActionsA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'History version actions'**
+  String get historyActionsA11y;
+
+  /// No description provided for @historyVersionPurgedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'The version you were viewing was pruned'**
+  String get historyVersionPurgedToast;
+
+  /// No description provided for @historyVersionDeletedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'History version deleted'**
+  String get historyVersionDeletedToast;
+
+  /// No description provided for @historyVersionDeleteFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to delete history version. Try again later.'**
+  String get historyVersionDeleteFailedToast;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No history versions'**
+  String get historyEmpty;
+
+  /// No description provided for @historyDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete this version?'**
+  String get historyDeleteConfirmTitle;
+
+  /// No description provided for @historyDeleteConfirmDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'This cannot be undone.'**
+  String get historyDeleteConfirmDetail;
+
+  /// No description provided for @historyCollapseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse title'**
+  String get historyCollapseTitle;
+
+  /// No description provided for @historyExpandTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show full title'**
+  String get historyExpandTitle;
+
+  /// No description provided for @historyVersionRowA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {count}'**
+  String historyVersionRowA11y(String date, String count);
+
+  /// No description provided for @mediaAttachmentLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading attachment…'**
+  String get mediaAttachmentLoading;
+
+  /// No description provided for @mediaImageLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading image…'**
+  String get mediaImageLoading;
+
+  /// No description provided for @mediaImageDecodeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot display this image. The file may be damaged or unsupported.'**
+  String get mediaImageDecodeError;
+
+  /// No description provided for @mediaAttachmentReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to read attachment. Try again.'**
+  String get mediaAttachmentReadFailed;
+
+  /// No description provided for @mediaAttachmentPreviewUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview is not supported for this attachment format. Save it locally to view.'**
+  String get mediaAttachmentPreviewUnsupported;
+
+  /// No description provided for @mediaSaveToDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to device'**
+  String get mediaSaveToDevice;
+
+  /// No description provided for @mediaPreviewAttachmentA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview {name}'**
+  String mediaPreviewAttachmentA11y(String name);
+
+  /// No description provided for @mediaSaveAttachmentA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Save \"{name}\" to device'**
+  String mediaSaveAttachmentA11y(String name);
+
+  /// No description provided for @mediaAttachmentExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save attachment. Try again.'**
+  String get mediaAttachmentExportFailed;
+
+  /// No description provided for @credentialsCloseChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Close change master password'**
+  String get credentialsCloseChangePassword;
+
+  /// No description provided for @credentialsCloseKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Close key file settings'**
+  String get credentialsCloseKeyFile;
+
+  /// No description provided for @credentialsSaveStatusUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to confirm whether changes were saved right now'**
+  String get credentialsSaveStatusUnknown;
+
+  /// No description provided for @credentialsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials'**
+  String get credentialsSectionTitle;
+
+  /// No description provided for @credentialsChangeEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Change…'**
+  String get credentialsChangeEllipsis;
+
+  /// No description provided for @credentialsSetupEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up…'**
+  String get credentialsSetupEllipsis;
+
+  /// No description provided for @credentialsInvalidationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After changing the master password or key file, the old credentials stop working immediately.'**
+  String get credentialsInvalidationHint;
+
+  /// No description provided for @credentialsKeyFileGenerationUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to confirm whether the key file was generated. Check the destination.'**
+  String get credentialsKeyFileGenerationUncertain;
+
+  /// No description provided for @credentialsKeyFileReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the key file. Choose another file.'**
+  String get credentialsKeyFileReadFailed;
+
+  /// No description provided for @credentialsConfirmUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm update'**
+  String get credentialsConfirmUpdate;
+
+  /// No description provided for @credentialsPolicyReplaceExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get credentialsPolicyReplaceExisting;
+
+  /// No description provided for @credentialsPolicyChooseExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose existing file'**
+  String get credentialsPolicyChooseExisting;
+
+  /// No description provided for @credentialsPolicyGenerateNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate new file'**
+  String get credentialsPolicyGenerateNew;
+
+  /// No description provided for @credentialsChangePasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change master password'**
+  String get credentialsChangePasswordTitle;
+
+  /// No description provided for @credentialsSetupKeyFileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up key file'**
+  String get credentialsSetupKeyFileTitle;
+
+  /// No description provided for @credentialsSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get credentialsSaveChanges;
+
+  /// No description provided for @credentialsConfirmNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new master password'**
+  String get credentialsConfirmNewPassword;
+
+  /// No description provided for @credentialsUpdatedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Password and key file updated'**
+  String get credentialsUpdatedToast;
+
+  /// No description provided for @credentialsConfirmBackupNote.
+  ///
+  /// In en, this message translates to:
+  /// **'. Be sure to back up the new key file separately.'**
+  String get credentialsConfirmBackupNote;
+
+  /// No description provided for @credentialsConfirmTitleBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Update master password and key file?'**
+  String get credentialsConfirmTitleBoth;
+
+  /// No description provided for @credentialsConfirmTitlePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Update master password?'**
+  String get credentialsConfirmTitlePassword;
+
+  /// No description provided for @credentialsConfirmTitleReplaceKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace key file?'**
+  String get credentialsConfirmTitleReplaceKey;
+
+  /// No description provided for @credentialsConfirmTitleAddKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Add key file?'**
+  String get credentialsConfirmTitleAddKey;
+
+  /// No description provided for @credentialsConfirmTitleUpdateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Update key file?'**
+  String get credentialsConfirmTitleUpdateKey;
+
+  /// No description provided for @credentialsConfirmDetailBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, you will need both the new master password and key file to unlock. Old credentials will stop working'**
+  String get credentialsConfirmDetailBoth;
+
+  /// No description provided for @credentialsConfirmDetailNewKey.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, you will need both your current master password and the new key file to unlock. Old credentials will stop working'**
+  String get credentialsConfirmDetailNewKey;
+
+  /// No description provided for @credentialsConfirmTitlePasswordAndRemoveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Update master password and remove key file?'**
+  String get credentialsConfirmTitlePasswordAndRemoveKey;
+
+  /// No description provided for @credentialsConfirmTitleRemoveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove key file?'**
+  String get credentialsConfirmTitleRemoveKey;
+
+  /// No description provided for @credentialsConfirmDetailPasswordOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, you will only need the new master password to unlock. Old credentials will stop working'**
+  String get credentialsConfirmDetailPasswordOnly;
+
+  /// No description provided for @credentialsConfirmDetailCurrentOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, you will only need your current master password to unlock. Old credentials will stop working'**
+  String get credentialsConfirmDetailCurrentOnly;
+
+  /// No description provided for @credentialsConfirmDetailPasswordSimple.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, you will need the new master password to unlock. The old password will stop working.'**
+  String get credentialsConfirmDetailPasswordSimple;
+
+  /// No description provided for @credentialsKeyFileA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Key file, {label}'**
+  String credentialsKeyFileA11y(String label);
+
+  /// No description provided for @credentialsRegenerateFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate · {name}'**
+  String credentialsRegenerateFile(String name);
+
+  /// No description provided for @credentialsReplaceFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace · {name}'**
+  String credentialsReplaceFile(String name);
+
+  /// No description provided for @credentialsGenerateNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Canceling will not delete this file. Store it separately from your vault. Previously generated files are not deleted automatically.'**
+  String get credentialsGenerateNote;
+
+  /// No description provided for @credentialsCheckSaveResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Check save result'**
+  String get credentialsCheckSaveResult;
+
+  /// No description provided for @libraryPruneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete old versions?'**
+  String get libraryPruneTitle;
+
+  /// No description provided for @libraryPruneDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{removedVersions, plural, one{This will delete {removedVersions} old version} other{This will delete {removedVersions} old versions}} across {affectedEntries, plural, one{{affectedEntries} entry} other{{affectedEntries} entries}}. This cannot be undone.'**
+  String libraryPruneDetail(int affectedEntries, int removedVersions);
+
+  /// No description provided for @libraryPruneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete old versions'**
+  String get libraryPruneAction;
+
+  /// No description provided for @librarySettingsSavedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault settings saved'**
+  String get librarySettingsSavedToast;
+
+  /// No description provided for @libraryReloadDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes and reload?'**
+  String get libraryReloadDiscardTitle;
+
+  /// No description provided for @libraryReloadDiscardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard and reload'**
+  String get libraryReloadDiscardAction;
+
+  /// No description provided for @libraryReadOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This vault is read-only. Settings and password cannot be changed.'**
+  String get libraryReadOnlyNotice;
+
+  /// No description provided for @librarySaveBlockExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'This vault was modified by another app and cannot be saved. Reload the latest version.'**
+  String get librarySaveBlockExternal;
+
+  /// No description provided for @librarySaveBlockConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault version conflict. Reload the latest version before saving.'**
+  String get librarySaveBlockConflict;
+
+  /// No description provided for @librarySaveBlockUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm whether the last save succeeded. Reload to verify before saving.'**
+  String get librarySaveBlockUncertain;
+
+  /// No description provided for @libraryPendingCredentialsReadback.
+  ///
+  /// In en, this message translates to:
+  /// **'The last master password and key file update has not been confirmed yet.'**
+  String get libraryPendingCredentialsReadback;
+
+  /// No description provided for @libraryGoCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get libraryGoCheck;
+
+  /// No description provided for @libraryInvalidHistoryLimitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid history limits (positive integer for count, positive number for size, or leave blank for unlimited).'**
+  String get libraryInvalidHistoryLimitHint;
+
+  /// No description provided for @libraryUnlimitedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get libraryUnlimitedHint;
+
+  /// No description provided for @libraryNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get libraryNameLabel;
+
+  /// No description provided for @libraryNameUnsetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No name set'**
+  String get libraryNameUnsetHint;
+
+  /// No description provided for @libraryRecycleWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'When Recycle Bin is off, deleted entries are permanently removed and cannot be recovered.'**
+  String get libraryRecycleWarning;
+
+  /// No description provided for @libraryKeepHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep history'**
+  String get libraryKeepHistory;
+
+  /// No description provided for @libraryHistoryMaxCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Max versions'**
+  String get libraryHistoryMaxCount;
+
+  /// No description provided for @libraryHistoryCountUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'versions'**
+  String get libraryHistoryCountUnit;
+
+  /// No description provided for @libraryHistorySizeLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Max size'**
+  String get libraryHistorySizeLimit;
+
+  /// No description provided for @transferCloseCsvConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Close CSV export confirmation'**
+  String get transferCloseCsvConfirm;
+
+  /// No description provided for @transferKeyFileOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Key file (optional)'**
+  String get transferKeyFileOptional;
+
+  /// No description provided for @transferHideMasterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide master password'**
+  String get transferHideMasterPassword;
+
+  /// No description provided for @transferShowMasterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show master password'**
+  String get transferShowMasterPassword;
+
+  /// No description provided for @transferReplaceKeyFileWithName.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace key file · {name}'**
+  String transferReplaceKeyFileWithName(String name);
+
+  /// No description provided for @transferChooseKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose key file'**
+  String get transferChooseKeyFile;
+
+  /// No description provided for @transferRemoveKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove key file'**
+  String get transferRemoveKeyFile;
+
+  /// No description provided for @transferUnlockFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock file'**
+  String get transferUnlockFile;
+
+  /// No description provided for @transferSummaryFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'File format'**
+  String get transferSummaryFormat;
+
+  /// No description provided for @transferSummaryTargetGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination group'**
+  String get transferSummaryTargetGroup;
+
+  /// No description provided for @transferSummaryEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries'**
+  String get transferSummaryEntries;
+
+  /// No description provided for @transferSummarySkippedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped (missing required fields or unreadable)'**
+  String get transferSummarySkippedDetail;
+
+  /// No description provided for @transferSummarySkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get transferSummarySkipped;
+
+  /// No description provided for @transferConfirmImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get transferConfirmImport;
+
+  /// No description provided for @transferExportPlainCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Export plain CSV'**
+  String get transferExportPlainCsv;
+
+  /// No description provided for @transferExportPlainCsvTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export plain CSV?'**
+  String get transferExportPlainCsvTitle;
+
+  /// No description provided for @transferExportPlainCsvWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords will be saved as plain text. Recycle Bin, attachments, and history are excluded.'**
+  String get transferExportPlainCsvWarning;
+
+  /// No description provided for @transferHideCurrentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide current master password'**
+  String get transferHideCurrentPassword;
+
+  /// No description provided for @transferShowCurrentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show current master password'**
+  String get transferShowCurrentPassword;
+
+  /// No description provided for @transferErrorUnrecognizedFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Unrecognized file format. Choose a supported CSV, JSON, or KDBX file.'**
+  String get transferErrorUnrecognizedFormat;
+
+  /// No description provided for @transferErrorEmptySource.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file contains no entries to import.'**
+  String get transferErrorEmptySource;
+
+  /// No description provided for @transferErrorEncryptedJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted Bitwarden JSON is not supported. Export an unencrypted file and try again.'**
+  String get transferErrorEncryptedJson;
+
+  /// No description provided for @transferErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file exceeds the size limit. Split or reduce it and try again.'**
+  String get transferErrorTooLarge;
+
+  /// No description provided for @transferErrorTooManyItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry or group count exceeds the limit. Import in batches.'**
+  String get transferErrorTooManyItems;
+
+  /// No description provided for @transferErrorCorrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is corrupted and cannot be read. Try a backup file.'**
+  String get transferErrorCorrupted;
+
+  /// No description provided for @transferErrorNotUtf8.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported text encoding. Re-save as UTF-8 and try again.'**
+  String get transferErrorNotUtf8;
+
+  /// No description provided for @transferErrorWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Master password or key file is incorrect. Check and try again.'**
+  String get transferErrorWrongPassword;
+
+  /// No description provided for @transferErrorInvalidKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid key file format. Choose another file.'**
+  String get transferErrorInvalidKeyFile;
+
+  /// No description provided for @transferErrorUnsupportedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Only KDBX 4.0 and 4.1 are supported'**
+  String get transferErrorUnsupportedVersion;
+
+  /// No description provided for @transferErrorResourceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is too large or its encryption settings exceed supported limits.'**
+  String get transferErrorResourceLimit;
+
+  /// No description provided for @transferErrorEncodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to generate export file. Try again later.'**
+  String get transferErrorEncodeFailed;
+
+  /// No description provided for @transferFileErrorInvalidReference.
+  ///
+  /// In en, this message translates to:
+  /// **'File permission expired. Choose the file again.'**
+  String get transferFileErrorInvalidReference;
+
+  /// No description provided for @transferFileErrorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file could not be found. Check its location.'**
+  String get transferFileErrorNotFound;
+
+  /// No description provided for @transferFileErrorPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to access this file. Check permissions and try again.'**
+  String get transferFileErrorPermissionDenied;
+
+  /// No description provided for @transferFileErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file exceeds the size limit'**
+  String get transferFileErrorTooLarge;
+
+  /// No description provided for @transferFileErrorAlreadyExists.
+  ///
+  /// In en, this message translates to:
+  /// **'File already exists. Choose another name.'**
+  String get transferFileErrorAlreadyExists;
+
+  /// No description provided for @transferFileErrorOutcomeUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm whether the file was written. Check the destination.'**
+  String get transferFileErrorOutcomeUncertain;
+
+  /// No description provided for @transferFileErrorIo.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to read or write file. Check its status and try again.'**
+  String get transferFileErrorIo;
+
+  /// No description provided for @transferFileErrorUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'File operation failed. Try again later.'**
+  String get transferFileErrorUnexpected;
+
+  /// No description provided for @transferApiErrorStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault is locked. Unlock it again.'**
+  String get transferApiErrorStale;
+
+  /// No description provided for @transferApiErrorBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another operation is in progress. Please wait.'**
+  String get transferApiErrorBusy;
+
+  /// No description provided for @transferApiErrorReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot import into a read-only vault'**
+  String get transferApiErrorReadOnly;
+
+  /// No description provided for @transferApiErrorNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Import is not ready yet. Choose the file again.'**
+  String get transferApiErrorNotReady;
+
+  /// No description provided for @transferApiErrorWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Master password is incorrect. Try again.'**
+  String get transferApiErrorWrongPassword;
+
+  /// No description provided for @transferApiErrorUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is not supported at this location'**
+  String get transferApiErrorUnsupported;
+
+  /// No description provided for @transferSourceGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Generic'**
+  String get transferSourceGeneric;
+
+  /// No description provided for @transferImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Imported {count} entry to \"{group}\"} other{Imported {count} entries to \"{group}\"}}'**
+  String transferImportSuccess(int count, String group);
+
+  /// No description provided for @transferExportKdbxSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted KDBX copy exported'**
+  String get transferExportKdbxSuccess;
+
+  /// No description provided for @transferExportCsvSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain CSV exported'**
+  String get transferExportCsvSuccess;
+
+  /// No description provided for @transferImportUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Import is unavailable right now. Try again later.'**
+  String get transferImportUnavailable;
+
+  /// No description provided for @transferImportingEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing…'**
+  String get transferImportingEllipsis;
+
+  /// No description provided for @transferLocalFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Local file'**
+  String get transferLocalFile;
+
+  /// No description provided for @transferEncryptedKdbxCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted KDBX copy'**
+  String get transferEncryptedKdbxCopy;
+
+  /// No description provided for @transferPlainCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain CSV'**
+  String get transferPlainCsv;
+
+  /// No description provided for @transferExportingEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting…'**
+  String get transferExportingEllipsis;
+
+  /// No description provided for @generatorExcludedInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Excluded characters must be ASCII and at most {max}'**
+  String generatorExcludedInvalid(int max);
+
+  /// No description provided for @generatorEmptyCharacterClass.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclusion rules removed every character from a selected set. Remove some exclusions or turn that set off.'**
+  String get generatorEmptyCharacterClass;
+
+  /// No description provided for @generatorInvalidOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one character set and a valid length'**
+  String get generatorInvalidOptions;
+
+  /// No description provided for @generatorStaleSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Generator session expired. Reopen it.'**
+  String get generatorStaleSession;
+
+  /// No description provided for @generatorVaultLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault is locked. Unlock it again.'**
+  String get generatorVaultLocked;
+
+  /// No description provided for @generatorCandidateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Candidate password expired. Generate a new one.'**
+  String get generatorCandidateExpired;
+
+  /// No description provided for @generatorRandomUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation failed. Try again.'**
+  String get generatorRandomUnavailable;
+
+  /// No description provided for @generatorCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy failed. Try again.'**
+  String get generatorCopyFailed;
+
+  /// No description provided for @generatorUsePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Use password'**
+  String get generatorUsePassword;
+
+  /// No description provided for @generatorModeRandom.
+  ///
+  /// In en, this message translates to:
+  /// **'Random'**
+  String get generatorModeRandom;
+
+  /// No description provided for @generatorModePhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase'**
+  String get generatorModePhrase;
+
+  /// No description provided for @generatorCopyCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy candidate password'**
+  String get generatorCopyCandidate;
+
+  /// No description provided for @generatorCandidateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Candidate password'**
+  String get generatorCandidateTitle;
+
+  /// No description provided for @generatorRegenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate'**
+  String get generatorRegenerate;
+
+  /// No description provided for @generatorClassUppercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Uppercase letters'**
+  String get generatorClassUppercase;
+
+  /// No description provided for @generatorClassLowercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowercase letters'**
+  String get generatorClassLowercase;
+
+  /// No description provided for @generatorClassDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Digits'**
+  String get generatorClassDigits;
+
+  /// No description provided for @generatorClassSymbols.
+  ///
+  /// In en, this message translates to:
+  /// **'Symbols'**
+  String get generatorClassSymbols;
+
+  /// No description provided for @generatorLengthCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} character} other{{count} characters}}'**
+  String generatorLengthCount(int count);
+
+  /// No description provided for @generatorExcludeSimilarPlusCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar + {count}'**
+  String generatorExcludeSimilarPlusCount(int count);
+
+  /// No description provided for @generatorExcludeSimilarShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar'**
+  String get generatorExcludeSimilarShort;
+
+  /// No description provided for @generatorExcludeCustomCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} char} other{{count} chars}}'**
+  String generatorExcludeCustomCount(int count);
+
+  /// No description provided for @generatorIncludeChars.
+  ///
+  /// In en, this message translates to:
+  /// **'Characters'**
+  String get generatorIncludeChars;
+
+  /// No description provided for @generatorExcludeCharsA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude characters, {summary}'**
+  String generatorExcludeCharsA11y(String summary);
+
+  /// No description provided for @generatorExcludeChars.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude'**
+  String get generatorExcludeChars;
+
+  /// No description provided for @generatorPasswordLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Length'**
+  String get generatorPasswordLength;
+
+  /// No description provided for @generatorExcludeSimilarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude similar characters'**
+  String get generatorExcludeSimilarTitle;
+
+  /// No description provided for @generatorExcludeCustomLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude specific characters'**
+  String get generatorExcludeCustomLabel;
+
+  /// No description provided for @generatorExcludeCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. @#%'**
+  String get generatorExcludeCustomHint;
+
+  /// No description provided for @generatorSeparatorHyphen.
+  ///
+  /// In en, this message translates to:
+  /// **'Hyphen -'**
+  String get generatorSeparatorHyphen;
+
+  /// No description provided for @generatorSeparatorDot.
+  ///
+  /// In en, this message translates to:
+  /// **'Dot .'**
+  String get generatorSeparatorDot;
+
+  /// No description provided for @generatorSeparatorSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Space'**
+  String get generatorSeparatorSpace;
+
+  /// No description provided for @generatorWordCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} word} other{{count} words}}'**
+  String generatorWordCount(int count);
+
+  /// No description provided for @generatorWordsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Word count'**
+  String get generatorWordsTitle;
+
+  /// No description provided for @generatorSeparatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Separator'**
+  String get generatorSeparatorTitle;
+
+  /// No description provided for @updateActionFailedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Update action failed. Please try again later.'**
+  String get updateActionFailedRetry;
+
+  /// No description provided for @updateDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String updateDownloadingPercent(int percent);
+
+  /// No description provided for @updateReadyShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get updateReadyShort;
+
+  /// No description provided for @updateClickForDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to view details'**
+  String get updateClickForDetails;
+
+  /// No description provided for @updateDialogFallbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Software update'**
+  String get updateDialogFallbackTitle;
+
+  /// No description provided for @updateReleaseNotesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new'**
+  String get updateReleaseNotesTitle;
+
+  /// No description provided for @updateReadyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Click the button below to finish installing'**
+  String get updateReadyBody;
+
+  /// No description provided for @vaultInfoSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get vaultInfoSourceLabel;
+
+  /// No description provided for @vaultInfoFileLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get vaultInfoFileLabel;
+
+  /// No description provided for @vaultInfoForgetRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from recent'**
+  String get vaultInfoForgetRecent;
+
+  /// No description provided for @vaultPickerChooseVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose vault'**
+  String get vaultPickerChooseVault;
+
+  /// No description provided for @vaultPickerRecentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get vaultPickerRecentTitle;
+
+  /// No description provided for @vaultPickerRecentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} vault} other{{count} vaults}}'**
+  String vaultPickerRecentCount(int count);
+
+  /// No description provided for @vaultPickerInfoA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault info for {name}'**
+  String vaultPickerInfoA11y(String name);
+
+  /// No description provided for @vaultPickerRecentGroupA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent vaults'**
+  String get vaultPickerRecentGroupA11y;
+
+  /// No description provided for @vaultRelocateCloseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close move vault'**
+  String get vaultRelocateCloseLabel;
+
+  /// No description provided for @vaultRelocateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Move failed. Original file was not modified.'**
+  String get vaultRelocateFailed;
+
+  /// No description provided for @vaultRelocateSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault moved. The original file was kept as a backup.'**
+  String get vaultRelocateSuccess;
+
+  /// No description provided for @vaultRelocateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move vault'**
+  String get vaultRelocateTitle;
+
+  /// No description provided for @vaultRelocateDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new location. The original file will be kept as a backup.'**
+  String get vaultRelocateDescription;
+
+  /// No description provided for @vaultRelocateAddStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add storage'**
+  String get vaultRelocateAddStorage;
+
+  /// No description provided for @webPasskeySavedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey saved'**
+  String get webPasskeySavedToast;
+
+  /// No description provided for @webPasskeyOperationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed. Try again.'**
+  String get webPasskeyOperationFailed;
+
+  /// No description provided for @webPasskeyCheckVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your vault'**
+  String get webPasskeyCheckVault;
+
+  /// No description provided for @webTotpBindTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bind web verification code'**
+  String get webTotpBindTitle;
+
+  /// No description provided for @webTotpCannotBindTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to bind verification code'**
+  String get webTotpCannotBindTitle;
+
+  /// No description provided for @webTotpCrossSiteBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR code comes from a cross-site embedded page ({origin}). Confirm the source is trusted before binding.'**
+  String webTotpCrossSiteBanner(String origin);
+
+  /// No description provided for @webTotpSaveAndFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and fill'**
+  String get webTotpSaveAndFill;
+
+  /// No description provided for @webTotpReadbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save result pending'**
+  String get webTotpReadbackTitle;
+
+  /// No description provided for @webTotpCheckLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Check later'**
+  String get webTotpCheckLater;
+
+  /// No description provided for @webTotpSavedAndFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved and filled verification code'**
+  String get webTotpSavedAndFilled;
+
+  /// No description provided for @webTotpSavedToVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to vault'**
+  String get webTotpSavedToVault;
+
+  /// No description provided for @webTotpNotAutoFilledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not filled automatically. View or copy it in entry details.'**
+  String get webTotpNotAutoFilledHint;
+
+  /// No description provided for @webTotpViewInDetailsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'View it in entry details'**
+  String get webTotpViewInDetailsHint;
+
+  /// No description provided for @webTotpErrorUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Binding verification codes is not supported on this page'**
+  String get webTotpErrorUnsupported;
+
+  /// No description provided for @webTotpErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code service is temporarily unavailable'**
+  String get webTotpErrorUnavailable;
+
+  /// No description provided for @webTotpErrorBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing. Try again shortly.'**
+  String get webTotpErrorBusy;
+
+  /// No description provided for @webTotpErrorDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to bind verification code'**
+  String get webTotpErrorDenied;
+
+  /// No description provided for @webTotpErrorCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Binding cancelled'**
+  String get webTotpErrorCancelled;
+
+  /// No description provided for @webTotpErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Request timed out. Start binding again.'**
+  String get webTotpErrorTimeout;
+
+  /// No description provided for @webTotpErrorReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault is read-only and cannot be saved'**
+  String get webTotpErrorReadOnly;
+
+  /// No description provided for @webTotpErrorDraftActive.
+  ///
+  /// In en, this message translates to:
+  /// **'An unsaved draft is open. Save or discard it first.'**
+  String get webTotpErrorDraftActive;
+
+  /// No description provided for @webTotpErrorInvalidImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this QR code image'**
+  String get webTotpErrorInvalidImage;
+
+  /// No description provided for @webTotpErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Image is too large. Resize it and try again.'**
+  String get webTotpErrorTooLarge;
+
+  /// No description provided for @webTotpErrorNoQrFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No QR code detected'**
+  String get webTotpErrorNoQrFound;
+
+  /// No description provided for @webTotpErrorNotOtpAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a verification code QR code'**
+  String get webTotpErrorNotOtpAuth;
+
+  /// No description provided for @webTotpErrorUnsupportedHotp.
+  ///
+  /// In en, this message translates to:
+  /// **'Counter-based codes (HOTP) are not supported yet'**
+  String get webTotpErrorUnsupportedHotp;
+
+  /// No description provided for @webTotpErrorMultipleQrCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiple QR codes are not supported'**
+  String get webTotpErrorMultipleQrCodes;
+
+  /// No description provided for @webTotpErrorInvalidConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid verification code configuration'**
+  String get webTotpErrorInvalidConfig;
+
+  /// No description provided for @webTotpErrorSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save failed. Changes were not saved.'**
+  String get webTotpErrorSaveFailed;
+
+  /// No description provided for @webTotpErrorReadbackUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm save result. Verification code was not filled.'**
+  String get webTotpErrorReadbackUncertain;
+
+  /// No description provided for @webTotpMatchHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact match'**
+  String get webTotpMatchHost;
+
+  /// No description provided for @webTotpMatchSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Same domain'**
+  String get webTotpMatchSite;
+
+  /// No description provided for @webTotpMatchManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual search'**
+  String get webTotpMatchManual;
+
+  /// No description provided for @webTotpFrameOriginLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded page origin'**
+  String get webTotpFrameOriginLabel;
+
+  /// No description provided for @webTotpNoMatchingEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching entries'**
+  String get webTotpNoMatchingEntries;
+
+  /// No description provided for @webTotpChooseEntryToSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose entry to save'**
+  String get webTotpChooseEntryToSave;
+
+  /// No description provided for @webTotpOverwriteWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry already has a verification code. Saving will overwrite it.'**
+  String get webTotpOverwriteWarning;
+
+  /// No description provided for @webTotpOverwriteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm overwriting existing code'**
+  String get webTotpOverwriteConfirm;
+
+  /// No description provided for @webTotpCrossSiteFrameWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR code comes from an embedded page. Confirm the source is trusted.'**
+  String get webTotpCrossSiteFrameWarning;
+
+  /// No description provided for @webTotpMismatchWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry does not match the current site. Confirm the target entry.'**
+  String get webTotpMismatchWarning;
+
+  /// No description provided for @webTotpTrustSourceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm source is trusted'**
+  String get webTotpTrustSourceConfirm;
+
+  /// No description provided for @webTotpBindEntryConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm binding to this entry'**
+  String get webTotpBindEntryConfirm;
+
+  /// No description provided for @totpRefreshLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code · Refreshes every {period}s'**
+  String totpRefreshLabel(int period);
+
+  /// No description provided for @totpCopyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get totpCopyCode;
+
+  /// No description provided for @totpCopiedClearInSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds, plural, one{Copied, clears in {seconds}s} other{Copied, clears in {seconds}s}}'**
+  String totpCopiedClearInSeconds(int seconds);
+
+  /// No description provided for @totpCodeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code only'**
+  String get totpCodeOnly;
+
+  /// No description provided for @totpSetupErrorUnsupportedHotp.
+  ///
+  /// In en, this message translates to:
+  /// **'HOTP verification codes are not supported'**
+  String get totpSetupErrorUnsupportedHotp;
+
+  /// No description provided for @totpSetupErrorReadClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read image from clipboard. Copy it again and retry.'**
+  String get totpSetupErrorReadClipboard;
+
+  /// No description provided for @totpSetupErrorReadScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read captured screen image. Try again.'**
+  String get totpSetupErrorReadScreen;
+
+  /// No description provided for @totpSetupErrorReadCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read captured photo. Try again.'**
+  String get totpSetupErrorReadCamera;
+
+  /// No description provided for @totpSetupErrorReadPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read selected album image. Try another image.'**
+  String get totpSetupErrorReadPhoto;
+
+  /// No description provided for @totpSetupErrorReadFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this image. Verify the file is valid and try again.'**
+  String get totpSetupErrorReadFile;
+
+  /// No description provided for @totpSetupErrorFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Only PNG or JPEG is supported'**
+  String get totpSetupErrorFormat;
+
+  /// No description provided for @totpSetupErrorClipboardEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No image in clipboard'**
+  String get totpSetupErrorClipboardEmpty;
+
+  /// No description provided for @totpSetupErrorNoCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera available on this device'**
+  String get totpSetupErrorNoCamera;
+
+  /// No description provided for @totpSetupErrorNoDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'No display available'**
+  String get totpSetupErrorNoDisplay;
+
+  /// No description provided for @totpSetupErrorUnsupportedPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is not supported on this platform'**
+  String get totpSetupErrorUnsupportedPlatform;
+
+  /// No description provided for @totpSetupErrorCameraPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera permission not granted. Enable it in system settings.'**
+  String get totpSetupErrorCameraPermission;
+
+  /// No description provided for @totpSetupErrorWindowsScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not capture screen. Make sure the window is not protected against screenshots.'**
+  String get totpSetupErrorWindowsScreen;
+
+  /// No description provided for @totpSetupErrorLinuxScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not capture screen. Make sure screen capture is allowed.'**
+  String get totpSetupErrorLinuxScreen;
+
+  /// No description provided for @totpSetupErrorMacScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen recording permission is required. Enable it in system settings.'**
+  String get totpSetupErrorMacScreen;
+
+  /// No description provided for @totpSetupErrorReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault is read-only. Verification code cannot be set.'**
+  String get totpSetupErrorReadOnly;
+
+  /// No description provided for @totpSetupErrorDraftExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft expired. Close and try again.'**
+  String get totpSetupErrorDraftExpired;
+
+  /// No description provided for @totpSetupDropHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop QR code image or click to choose'**
+  String get totpSetupDropHint;
+
+  /// No description provided for @totpSetupSupportedFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG or JPEG'**
+  String get totpSetupSupportedFormats;
+
+  /// No description provided for @totpSetupDropA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop QR code image or click to choose, PNG or JPEG'**
+  String get totpSetupDropA11y;
+
+  /// No description provided for @totpSetupScanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get totpSetupScanQr;
+
+  /// No description provided for @totpSetupPickAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from photos'**
+  String get totpSetupPickAlbum;
+
+  /// No description provided for @totpSetupReadClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Read clipboard'**
+  String get totpSetupReadClipboard;
+
+  /// No description provided for @totpSetupManualInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter manually'**
+  String get totpSetupManualInput;
+
+  /// No description provided for @totpSetupReadClipboardMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Read clipboard (⌘V)'**
+  String get totpSetupReadClipboardMac;
+
+  /// No description provided for @totpSetupReadClipboardOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Read clipboard (Ctrl+V)'**
+  String get totpSetupReadClipboardOther;
+
+  /// No description provided for @totpSetupScanScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan screen'**
+  String get totpSetupScanScreen;
+
+  /// No description provided for @totpSetupPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get totpSetupPreview;
+
+  /// No description provided for @totpSetupOverwriteNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming will overwrite the current verification code when saved.'**
+  String get totpSetupOverwriteNotice;
+
+  /// No description provided for @totpSetupManualLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret or setup URL'**
+  String get totpSetupManualLabel;
+
+  /// No description provided for @totpSetupManualHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a Base32 secret or otpauth:// URL'**
+  String get totpSetupManualHint;
+
+  /// No description provided for @totpSetupHideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide secret'**
+  String get totpSetupHideSecret;
+
+  /// No description provided for @totpSetupShowSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show secret'**
+  String get totpSetupShowSecret;
+
+  /// No description provided for @totpSetupReadingClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading clipboard…'**
+  String get totpSetupReadingClipboard;
+
+  /// No description provided for @totpSetupScanningScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning screen…'**
+  String get totpSetupScanningScreen;
+
+  /// No description provided for @totpSetupScanningQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning QR code…'**
+  String get totpSetupScanningQr;
+
+  /// No description provided for @totpSetupReadingImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading image…'**
+  String get totpSetupReadingImage;
+
+  /// No description provided for @totpSetupCancelScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel scan'**
+  String get totpSetupCancelScan;
+
+  /// No description provided for @totpSetupReselect.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose again'**
+  String get totpSetupReselect;
+
+  /// No description provided for @totpSetupReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace verification code'**
+  String get totpSetupReplaceTitle;
+
+  /// No description provided for @totpSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up verification code'**
+  String get totpSetupTitle;
 }
 
 class _AppLocalizationsDelegate

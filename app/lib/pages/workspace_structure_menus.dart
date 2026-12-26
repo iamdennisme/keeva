@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_structure.dart';
@@ -37,17 +38,23 @@ class StructureRequest {
   final String? nameTitle, initialName;
 }
 
-String structureSuccessText(StructureActionView action) => switch (action) {
-  StructureActionView.createGroup => '已新建分组',
-  StructureActionView.renameGroup => '已重命名分组',
-  StructureActionView.move => '已移动',
-  StructureActionView.trash => '已移入回收站',
-  StructureActionView.deletePermanently => '已永久删除',
-  StructureActionView.restore => '已恢复',
-  StructureActionView.emptyRecycle => '已清空回收站',
-  StructureActionView.undo => '已撤销',
-  StructureActionView.redo => '已重做',
-};
+String structureSuccessText(
+  StructureActionView action, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (action) {
+    StructureActionView.createGroup => l.structureSuccessCreateGroup,
+    StructureActionView.renameGroup => l.structureSuccessRenameGroup,
+    StructureActionView.move => l.structureSuccessMove,
+    StructureActionView.trash => l.structureSuccessTrash,
+    StructureActionView.deletePermanently => l.structureSuccessDelete,
+    StructureActionView.restore => l.structureSuccessRestore,
+    StructureActionView.emptyRecycle => l.structureSuccessEmpty,
+    StructureActionView.undo => l.structureSuccessUndo,
+    StructureActionView.redo => l.structureSuccessRedo,
+  };
+}
 
 class StructureMenu extends StatelessWidget {
   const StructureMenu({
@@ -68,7 +75,7 @@ class StructureMenu extends StatelessWidget {
     outerWidth: KPopover.contextWidth,
     alignEnd: child == null,
     adaptiveSheet: true,
-    sheetTitle: '操作',
+    sheetTitle: context.l10n.commonOperation,
     menuChildren: items,
     builder: (_, menu) {
       final row = child;
@@ -99,7 +106,8 @@ class StructureMenu extends StatelessWidget {
   );
 }
 
-KMenuRow _removeMenuRow({
+KMenuRow _removeMenuRow(
+  AppLocalizations l10n, {
   Key? key,
   required RemoveMenuKindView removeMenu,
   required bool compact,
@@ -108,8 +116,10 @@ KMenuRow _removeMenuRow({
   minHeight: KPopover.contextRow,
   key: key,
   label: switch (removeMenu) {
-    RemoveMenuKindView.moveToRecycle => compact ? '移入回收站' : '移入回收站…',
-    RemoveMenuKindView.deletePermanently => compact ? '永久删除' : '永久删除…',
+    RemoveMenuKindView.moveToRecycle =>
+      compact ? l10n.structureActionTrash : l10n.structureActionTrashEllipsis,
+    RemoveMenuKindView.deletePermanently =>
+      compact ? l10n.structureActionDelete : l10n.structureActionDeleteEllipsis,
   },
   destructive: true,
   leading: const GlyphIcon(Glyph.trash),
@@ -130,18 +140,19 @@ class EntryStructureMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     void open(StructureIntentKindView action) =>
         onOpen(StructureRequest.entry(action, entry.id));
 
     return StructureMenu(
-      label: '条目操作',
+      label: l.structureEntryActions,
       buttonKey: const Key('workspace-entry-actions'),
       items: [
         if (entry.recycled && child != null)
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: '恢复',
+            label: l.commonRestore,
             leading: const GlyphIcon(Glyph.undo),
             onPressed: () => open(StructureIntentKindView.restore),
           ),
@@ -149,11 +160,12 @@ class EntryStructureMenu extends StatelessWidget {
           KMenuRow(
             minHeight: KPopover.contextRow,
             key: const Key('workspace-entry-move'),
-            label: compact ? '移动到分组' : '移动…',
+            label: compact ? l.structureMoveToGroup : l.structureMoveEllipsis,
             leading: const GlyphIcon(Glyph.move),
             onPressed: () => open(StructureIntentKindView.move),
           ),
         _removeMenuRow(
+          l,
           key: const Key('workspace-entry-remove'),
           removeMenu: entry.removeMenu,
           compact: compact,
@@ -184,25 +196,28 @@ class GroupStructureMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     void open(StructureIntentKindView action) =>
         onOpen(StructureRequest.group(action, group));
 
     return StructureMenu(
-      label: '分组操作',
+      label: l.structureGroupActions,
       buttonKey: const Key('workspace-group-actions'),
       items: [
         if (recycled)
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: '恢复',
+            label: l.commonRestore,
             leading: const GlyphIcon(Glyph.undo),
             onPressed: () => open(StructureIntentKindView.restore),
           )
         else ...[
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: compact ? '新建子分组' : '新建子分组…',
+            label: compact
+                ? l.structureNewSubgroup
+                : l.structureNewSubgroupEllipsis,
             leading: const GlyphIcon(Glyph.folderAdd),
             onPressed: () => onOpen(
               StructureRequest(
@@ -210,13 +225,13 @@ class GroupStructureMenu extends StatelessWidget {
                   kind: StructureIntentKindView.createGroup,
                   group: group,
                 ),
-                nameTitle: '新建子分组',
+                nameTitle: l.structureNewSubgroup,
               ),
             ),
           ),
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: compact ? '重命名' : '重命名…',
+            label: compact ? l.structureRename : l.structureRenameEllipsis,
             reserveLeading: true,
             onPressed: () => onOpen(
               StructureRequest(
@@ -224,19 +239,20 @@ class GroupStructureMenu extends StatelessWidget {
                   kind: StructureIntentKindView.renameGroup,
                   group: group,
                 ),
-                nameTitle: '重命名分组',
+                nameTitle: l.structureRenameGroup,
                 initialName: name,
               ),
             ),
           ),
           KMenuRow(
             minHeight: KPopover.contextRow,
-            label: compact ? '移动到分组' : '移动…',
+            label: compact ? l.structureMoveToGroup : l.structureMoveEllipsis,
             leading: const GlyphIcon(Glyph.move),
             onPressed: () => open(StructureIntentKindView.move),
           ),
         ],
         _removeMenuRow(
+          l,
           removeMenu: removeMenu,
           compact: compact,
           onPressed: () => open(StructureIntentKindView.remove),

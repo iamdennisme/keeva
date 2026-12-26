@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart';
 import '../src/rust/api/workspace.dart';
@@ -29,6 +30,7 @@ class WorkspaceController extends ChangeNotifier {
     this.onHistorySettingsChanged,
     this.onConfirmLeaveDraft,
     this.isDraftDirty,
+    this.l10n,
   }) {
     _store = WorkspaceControllerStore(
       host: host,
@@ -41,6 +43,7 @@ class WorkspaceController extends ChangeNotifier {
       onHistorySettingsChanged: onHistorySettingsChanged,
       onConfirmLeaveDraft: onConfirmLeaveDraft,
       isDraftDirty: isDraftDirty,
+      l10nProvider: l10n,
     );
     _browse = WorkspaceBrowseCoordinator(
       _store,
@@ -65,6 +68,7 @@ class WorkspaceController extends ChangeNotifier {
   final VoidCallback? onHistorySettingsChanged;
   final Future<bool> Function()? onConfirmLeaveDraft;
   final bool Function()? isDraftDirty;
+  final AppLocalizations Function()? l10n;
 
   late final WorkspaceControllerStore _store;
   late final WorkspaceBrowseCoordinator _browse;

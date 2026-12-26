@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -54,10 +55,12 @@ class WorkspaceDraftEditor extends StatefulWidget {
 
 class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     with WidgetsBindingObserver {
+  AppLocalizations? _l10n;
   late DraftEditorController _controller = DraftEditorController(
     session: widget.session,
     initialDraft: widget.draft,
     onRevisionChanged: _notifyHistoryChanged,
+    l10n: () => _l10n ?? lookupAppLocalizations(const Locale('zh')),
   );
   final _focus = DraftEditorFocus();
   Widget Function(VoidCallback)? _prompt;
@@ -107,6 +110,16 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = context.l10n;
+    if (_l10n?.localeName != next.localeName) {
+      _l10n = next;
+      _controller.refreshGroupNames(notify: false);
+    }
+  }
+
+  @override
   void didUpdateWidget(WorkspaceDraftEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session ||
@@ -117,6 +130,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
         session: widget.session,
         initialDraft: widget.draft,
         onRevisionChanged: _notifyHistoryChanged,
+        l10n: () => _l10n ?? lookupAppLocalizations(const Locale('zh')),
       )..addListener(_onControllerChanged);
       _prompt = null;
       _promptOrigin = null;
@@ -268,6 +282,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
         _openPrompt(
           (_) => buildAttachmentReplaceDialog(
             decision,
+            l10n: context.l10n,
             onCancel: () =>
                 _decideAttachment(controller, decision, replace: false),
             onReplace: () =>
@@ -278,12 +293,18 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       }
       _finishAttachment(controller, draft: res.draft, error: res.error);
     } on DraftIssueView catch (error) {
-      if (_isCurrent(controller)) {
-        _finishAttachment(controller, error: draftIssueText(error.kind));
+      if (_isCurrent(controller) && mounted) {
+        _finishAttachment(
+          controller,
+          error: draftIssueText(error.kind, l10n: context.l10n),
+        );
       }
     } on Exception {
-      if (_isCurrent(controller)) {
-        _finishAttachment(controller, error: '无法读取附件，请重新选择');
+      if (_isCurrent(controller) && mounted) {
+        _finishAttachment(
+          controller,
+          error: context.l10n.draftAttachmentErrorGeneric,
+        );
       }
     }
   }
@@ -354,7 +375,11 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       return;
     }
     _openPrompt(
-      (close) => buildDraftDiscardDialog(onCancel: close, onDiscard: _discard),
+      (close) => buildDraftDiscardDialog(
+        l10n: context.l10n,
+        onCancel: close,
+        onDiscard: _discard,
+      ),
     );
   }
 
@@ -370,12 +395,14 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     }
     if (!controller.hasDirtyOrUnaccepted) return _discard(restoreFocus: false);
     final previousFocus = FocusManager.instance.primaryFocus;
+    final l = context.l10n;
     final confirmed =
         await Navigator.of(context).push(
           confirmationRoute<bool>(
             context,
             cancelled: false,
             builder: (close) => buildDraftDiscardDialog(
+              l10n: l,
               onCancel: () => close(false),
               onDiscard: () => close(true),
             ),
@@ -394,7 +421,11 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       return;
     }
     _openPrompt(
-      (close) => buildDraftDiscardDialog(onCancel: close, onDiscard: _discard),
+      (close) => buildDraftDiscardDialog(
+        l10n: context.l10n,
+        onCancel: close,
+        onDiscard: _discard,
+      ),
     );
   }
 
@@ -403,12 +434,13 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       widget.onReloadLatest();
       return;
     }
+    final l = context.l10n;
     _openPrompt(
       (close) => KConfirmation(
-        title: '重新加载密码库？',
-        detail: '重新加载密码库将丢失未保存的修改',
-        cancel: '继续编辑',
-        action: '重新加载',
+        title: l.workspaceReloadTitle,
+        detail: l.workspaceReloadDetail,
+        cancel: l.commonKeepEditing,
+        action: l.fieldSaveBlockReload,
         danger: true,
         onCancel: close,
         onAction: () {
@@ -466,6 +498,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       controller: _controller,
       choice: choice,
       names: names,
+      l10n: context.l10n,
       isCurrent: _isCurrent,
       onApply: _apply,
     ),
@@ -490,6 +523,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       controller: _controller,
       available: widget.tags,
       compact: widget.compact,
+      l10n: context.l10n,
       isCurrent: _isCurrent,
       onApply: _apply,
     ),
@@ -522,6 +556,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     _openPrompt(
       (close) => buildRemovePasskeyDialog(
         rpId: passkey.rpId,
+        l10n: context.l10n,
         onCancel: close,
         onRemove: () {
           close();
@@ -538,6 +573,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     _openPrompt(
       origin: _focus.totp,
       (close) => buildRemoveTotpDialog(
+        l10n: context.l10n,
         onCancel: close,
         onRemove: () {
           close();
@@ -552,6 +588,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
       origin: _focus.attachment,
       (close) => buildRemoveAttachmentDialog(
         name: name,
+        l10n: context.l10n,
         onCancel: close,
         onRemove: () {
           close();

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/workspace.dart' show WriteRestrictionView;
 import '../theme/theme.dart';
@@ -95,8 +96,8 @@ class VaultInfoPanel extends StatelessWidget {
             compact: true,
           ),
           trailing: isReadOnly
-              ? const KStatusChip(
-                  label: '只读',
+              ? KStatusChip(
+                  label: context.l10n.commonReadOnly,
                   tone: KStatusTone.warning,
                   pill: true,
                 )

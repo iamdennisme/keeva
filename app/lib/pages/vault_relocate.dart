@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart';
@@ -24,7 +25,7 @@ Future<bool> showRelocateVaultDialog(
       context,
       cancelled: false,
       barrierDismissible: true,
-      barrierLabel: '关闭移动密码库',
+      barrierLabel: context.l10n.vaultRelocateCloseLabel,
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (close) => _RelocateVaultDialog(
         host: host,
@@ -74,7 +75,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '移动失败，原文件未修改';
+        _error = context.l10n.vaultRelocateFailed;
       });
     }
   }
@@ -104,7 +105,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '移动失败，原文件未修改';
+        _error = context.l10n.vaultRelocateFailed;
       });
     }
   }
@@ -112,14 +113,18 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
   void _handleOutcome(RelocateOutcomeView outcome) {
     switch (outcome) {
       case RelocateOutcomeView_Relocated():
-        showToast(context, '已移动密码库，原文件已保留为备份', tone: KToastTone.success);
+        showToast(
+          context,
+          context.l10n.vaultRelocateSuccess,
+          tone: KToastTone.success,
+        );
         widget.onClose(true);
       case RelocateOutcomeView_Cancelled():
         setState(() => _busy = false);
       case RelocateOutcomeView_Failed(:final error):
         setState(() {
           _busy = false;
-          _error = relocateErrorText(error);
+          _error = relocateErrorText(error, l10n: context.l10n);
         });
     }
   }
@@ -199,13 +204,14 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     return PopScope<bool>(
       canPop: !_busy,
       child: KDialogShell(
         key: const Key('relocate-vault-dialog'),
-        title: '移动密码库',
+        title: l.vaultRelocateTitle,
         subtitle: Text(
           widget.vault.label,
           style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
@@ -214,7 +220,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
         maxWidth: KLayout.dialogMax,
         headerDivider: true,
         closeKey: const Key('relocate-close'),
-        closeLabel: '关闭移动密码库',
+        closeLabel: l.vaultRelocateCloseLabel,
         onClose: _busy ? null : () => widget.onClose(false),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -222,7 +228,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
           spacing: KSpace.md,
           children: [
             Text(
-              '选择新位置，完成后原文件将保留作为备份。',
+              l.vaultRelocateDescription,
               style: ui.style(
                 ui.type.caption,
                 color: ui.colors.onSurfaceVariant,
@@ -234,7 +240,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
                   ui,
                   key: const Key('relocate-dest-local'),
                   leading: const KRemoteMark.folder(),
-                  title: '本机',
+                  title: l.commonLocal,
                   onPressed: () => unawaited(_moveLocal()),
                 ),
                 for (final conn in _connections)
@@ -251,7 +257,7 @@ class _RelocateVaultDialogState extends State<_RelocateVaultDialog> {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: KButton(
-                '添加存储',
+                l.vaultRelocateAddStorage,
                 key: const Key('relocate-add-storage'),
                 glyph: Glyph.plus,
                 kind: KButtonKind.quiet,

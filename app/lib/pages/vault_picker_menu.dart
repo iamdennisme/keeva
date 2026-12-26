@@ -5,6 +5,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart' show usesDesktopWindows;
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -277,7 +278,7 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     try {
       await showKBottomSheet<void>(
         context,
-        semanticLabel: '最近打开的密码库',
+        semanticLabel: context.l10n.vaultPickerRecentGroupA11y,
         maxHeight: sheetMax,
         bodyPadding: const EdgeInsets.fromLTRB(
           KSpace.sheetEdgeInset,
@@ -290,7 +291,7 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
           builder: (_, _, _) => Semantics(
             container: true,
             explicitChildNodes: true,
-            label: '最近打开的密码库',
+            label: sheetContext.l10n.vaultPickerRecentGroupA11y,
             child: _vaultMenuContent(
               ui,
               maxListHeight: maxSheetList,
@@ -329,7 +330,7 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     final route = KModalRoute<void>(
       context: sheetContext,
       barrierDismissible: true,
-      barrierLabel: '关闭密码库信息',
+      barrierLabel: sheetContext.l10n.navCloseVaultInfo,
       scrimTapRegionGroupId: _menu,
       sheetTransition: true,
       builder: (dialogContext) => _buildInfoPanel(
@@ -402,7 +403,7 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
                 child: Semantics(
                   container: true,
                   explicitChildNodes: true,
-                  label: '最近打开的密码库',
+                  label: context.l10n.vaultPickerRecentGroupA11y,
                   child: _vaultMenuContent(
                     ui,
                     maxListHeight: (_menuMax - vaultMenuChromeHeight(ui)).clamp(

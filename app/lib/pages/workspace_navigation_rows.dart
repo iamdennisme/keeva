@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -81,13 +82,17 @@ class NavigationRow extends StatelessWidget {
           : group
           ? KControlMetrics.pointer.target
           : KControlMetrics.pointer.field,
-      label: count == null ? label : '$label，$count 个条目',
+      label: count == null
+          ? label
+          : context.l10n.navItemEntryCountA11y(label, count!),
       selected: selected,
       liquidSelection: true,
       cornerRadius: radius,
       onPressed: onTap,
       focusNode: focusNode,
-      child: rail ? Center(child: mark) : _buildLabelContent(ui, mark),
+      child: rail
+          ? Center(child: mark)
+          : _buildLabelContent(context.l10n, ui, mark),
     );
     if (railTile && !selected) {
       row = DecoratedBox(
@@ -117,7 +122,7 @@ class NavigationRow extends StatelessWidget {
         : row;
   }
 
-  Widget _buildLabelContent(KUi ui, Widget mark) {
+  Widget _buildLabelContent(AppLocalizations l, KUi ui, Widget mark) {
     final c = ui.colors;
     final capped = depth.clamp(0, kSidebarIndentCap);
     final start = showDisclosureSlot
@@ -129,7 +134,7 @@ class NavigationRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           if (showDisclosureSlot) ...[
-            _buildDisclosure(ui),
+            _buildDisclosure(l, ui),
             const SizedBox(width: KSpace.xs),
           ],
           mark,
@@ -191,13 +196,15 @@ class NavigationRow extends StatelessWidget {
 
   static const double _slotWidth = KIconSize.md;
 
-  Widget _buildDisclosure(KUi ui) {
+  Widget _buildDisclosure(AppLocalizations l, KUi ui) {
     if (!hasChildren) return const SizedBox(width: _slotWidth);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Semantics(
         button: true,
-        label: isExpanded ? '收起 $label' : '展开 $label',
+        label: isExpanded
+            ? l.navCollapseItemA11y(label)
+            : l.navExpandItemA11y(label),
         onTap: onToggleExpand,
         excludeSemantics: true,
         child: GestureDetector(
@@ -256,13 +263,17 @@ class NavigationIcon extends StatelessWidget {
 
 Map<BrowseScopeView, String> tagFilterOptions(
   List<String> tags,
-  BrowseScopeView scope,
-) => {
-  if (scope.kind == ScopeKindView.tag)
-    const BrowseScopeView(kind: ScopeKindView.all): '清除标签筛选',
-  for (final tag in tags)
-    BrowseScopeView(kind: ScopeKindView.tag, value: tag): tag,
-};
+  BrowseScopeView scope, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return {
+    if (scope.kind == ScopeKindView.tag)
+      const BrowseScopeView(kind: ScopeKindView.all): l.navClearTagFilter,
+    for (final tag in tags)
+      BrowseScopeView(kind: ScopeKindView.tag, value: tag): tag,
+  };
+}
 
 Key? tagOptionKey(BrowseScopeView option) => option.kind == ScopeKindView.tag
     ? Key('workspace-tag-${option.value}')
@@ -331,7 +342,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
         focusNode: focus,
         style: KIconActionStyle.liquidToolbar,
         identityGlyph: IdentityGlyph.tag,
-        label: '标签',
+        label: context.l10n.commonTags,
         selected: widget.scope.kind == ScopeKindView.tag,
         onPressed: press,
       ),
@@ -386,7 +397,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
                 children: [
                   Expanded(
                     child: Text(
-                      '标签筛选',
+                      context.l10n.navTagFilterTitle,
                       style: ui
                           .style(ui.type.caption, color: c.onSurfaceVariant)
                           .copyWith(fontWeight: KTypeTokens.medium),
@@ -394,7 +405,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
                   ),
                   if (hasActiveTag)
                     KButton(
-                      '清除',
+                      context.l10n.commonClear,
                       key: const Key('workspace-tag-clear'),
                       kind: KButtonKind.quiet,
                       layout: KButtonLayout.compact,
@@ -405,7 +416,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
                 ],
               ),
               if (widget.tags.isEmpty)
-                const KMenuRow(label: '暂无标签')
+                KMenuRow(label: context.l10n.navNoTags)
               else
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -570,8 +581,9 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
-    final options = tagFilterOptions(widget.tags, widget.scope);
+    final options = tagFilterOptions(widget.tags, widget.scope, l10n: l);
     final initial = options.containsKey(widget.scope)
         ? widget.scope
         : options.keys.firstOrNull;
@@ -580,7 +592,7 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
         ? -1
         : optionList.indexWhere((entry) => entry.key == initial);
     return KDialogShell(
-      title: '标签',
+      title: l.commonTags,
       showClose: true,
       compact: true,
       scrollable: false,
@@ -593,7 +605,7 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
           ? Focus(
               focusNode: _initialFocus,
               canRequestFocus: true,
-              child: const KMenuRow(label: '暂无标签'),
+              child: KMenuRow(label: l.navNoTags),
             )
           : ListView.builder(
               controller: _scroll,
@@ -602,7 +614,7 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
               itemCount: optionList.length + (widget.tags.isEmpty ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index == optionList.length) {
-                  return const KMenuRow(label: '暂无标签');
+                  return KMenuRow(label: l.navNoTags);
                 }
                 final entry = optionList[index];
                 return Semantics(

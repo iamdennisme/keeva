@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -42,7 +43,7 @@ class LibraryCredentialBridge {
       if (isMounted() && issue != DraftSaveIssueView.expired) {
         showToast(
           toastContext(),
-          draftSaveIssueText(issue),
+          draftSaveIssueText(issue, l10n: toastContext().l10n),
           tone: KToastTone.error,
         );
       }
@@ -75,8 +76,11 @@ class LibraryCredentialBridge {
     required BigInt? Function() pendingCredentialsReadback,
   }) => buildLibraryCredentialsCallbacks(
     onStateChanged: onStateChanged,
-    onSaved: () =>
-        showToast(toastContext(), '已更新密码与密钥', tone: KToastTone.success),
+    onSaved: () => showToast(
+      toastContext(),
+      toastContext().l10n.credentialsUpdatedToast,
+      tone: KToastTone.success,
+    ),
     onPickKeyFile: () =>
         selectKeyFile(workspacePickCredentialKeyFile(session: session)),
     onGenerateKeyFile: () =>

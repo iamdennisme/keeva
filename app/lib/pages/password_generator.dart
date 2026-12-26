@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/generator.dart';
 import '../src/rust/api/ui.dart';
 import '../theme/theme.dart';
@@ -107,16 +108,22 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
     }
   }
 
-  String _errorText(GeneratorErrorView error) => switch (error) {
-    GeneratorErrorView.invalidExcludedChars =>
-      '排除字符仅限半角 ASCII，且最多 ${_limits.maxExcludedChars} 个',
-    GeneratorErrorView.emptyCharacterClass => '排除规则排空了某类已选字符，请减少排除字符或取消该类',
-    GeneratorErrorView.invalidOptions => '请至少保留一类字符，并保持有效长度',
-    GeneratorErrorView.staleSession =>
-      widget.session == null ? '生成器会话已失效，请重新打开' : '密码库已锁定，请重新解锁',
-    GeneratorErrorView.candidateExpired => '候选密码已失效，请重新生成',
-    GeneratorErrorView.randomUnavailable => '生成失败，请重试',
-  };
+  String _errorText(GeneratorErrorView error) {
+    final l = context.l10n;
+    return switch (error) {
+      GeneratorErrorView.invalidExcludedChars => l.generatorExcludedInvalid(
+        _limits.maxExcludedChars,
+      ),
+      GeneratorErrorView.emptyCharacterClass => l.generatorEmptyCharacterClass,
+      GeneratorErrorView.invalidOptions => l.generatorInvalidOptions,
+      GeneratorErrorView.staleSession =>
+        widget.session == null
+            ? l.generatorStaleSession
+            : l.generatorVaultLocked,
+      GeneratorErrorView.candidateExpired => l.generatorCandidateExpired,
+      GeneratorErrorView.randomUnavailable => l.generatorRandomUnavailable,
+    };
+  }
 
   void _change(VoidCallback change) {
     setState(() {
@@ -179,7 +186,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
           setState(() {
             _invalid = true;
             _copied = false;
-            _status = '复制失败，请重试';
+            _status = context.l10n.generatorCopyFailed;
           });
       }
     } on GeneratorErrorView catch (error) {
@@ -195,7 +202,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       if (mounted && identical(_candidate, candidate)) {
         setState(() {
           _copied = false;
-          _status = '复制失败，请重试';
+          _status = context.l10n.generatorCopyFailed;
           _invalid = true;
         });
       }
@@ -218,12 +225,13 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final use = widget.onUse;
     final candidate = _candidate;
     return KDialogShell(
       key: const Key('password-generator'),
-      title: '生成密码',
+      title: l.menuGenerator,
       compact: widget.compact,
       scrollable: false,
       expandBody: true,
@@ -233,7 +241,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
           ? KGenerator.compactHeight
           : KGenerator.desktopHeight,
       closeKey: const Key('generator-close'),
-      closeLabel: '关闭密码生成器',
+      closeLabel: l.workspaceCloseGenerator,
       focusClose: true,
       onClose: widget.onClose,
       leading: Container(
@@ -254,7 +262,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       footer: use == null
           ? null
           : KButton(
-              '填入密码',
+              l.generatorUsePassword,
               key: const Key('generator-use'),
               kind: KButtonKind.primary,
               capsule: true,
@@ -272,7 +280,7 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
       KModalRoute<void>(
         context: context,
         barrierDismissible: true,
-        barrierLabel: '排除字符',
+        barrierLabel: context.l10n.generatorExcludeChars,
         sheetTransition: widget.compact,
         builder: (modalContext) => StatefulBuilder(
           builder: (modalContext, setModalState) {
@@ -312,7 +320,10 @@ class _PasswordGeneratorPanelState extends State<PasswordGeneratorPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           KSegmentedChoice(
-            options: const {_Mode.random: '随机密码', _Mode.phrase: '易记密码短语'},
+            options: {
+              _Mode.random: context.l10n.generatorModeRandom,
+              _Mode.phrase: context.l10n.generatorModePhrase,
+            },
             selected: _mode,
             onSelected: (mode) {
               if (_mode == mode) return;

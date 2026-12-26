@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/totp.dart';
 import '../src/rust/api/ui.dart';
@@ -220,17 +221,18 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
     super.dispose();
   }
 
-  String? _sectionBefore(int index, bool showSections) {
+  bool? _isFavoritesSectionBefore(int index, bool showSections) {
     if (!showSections) return null;
     final entry = widget.entries[index];
-    if (index == 0) return entry.favorite ? '已收藏' : null;
+    if (index == 0) return entry.favorite ? true : null;
     final prev = widget.entries[index - 1];
-    if (prev.favorite && !entry.favorite) return '全部';
+    if (prev.favorite && !entry.favorite) return false;
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final entries = widget.entries;
     final hasFavorites = entries.any((entry) => entry.favorite);
     final showSections = widget.query.isEmpty && hasFavorites;
@@ -244,10 +246,11 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
       separatorBuilder: (_, _) => const SizedBox(height: KSpace.sm),
       itemBuilder: (context, index) {
         final entry = entries[index];
-        final section = _sectionBefore(index, showSections);
+        final isFavorites = _isFavoritesSectionBefore(index, showSections);
         final card = _buildCard(context, entry);
-        if (section == null) return card;
-        final headingKey = section == '已收藏'
+        if (isFavorites == null) return card;
+        final section = isFavorites ? l.commonFavorited : l.commonAll;
+        final headingKey = isFavorites
             ? const Key('workspace-totp-section-favorites')
             : const Key('workspace-totp-section-all');
         final ui = KUi.of(context);
@@ -287,7 +290,7 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
             body: _readError!,
             actions: [
               KButton(
-                '重试',
+                l.commonRetry,
                 kind: KButtonKind.secondary,
                 layout: KButtonLayout.compact,
                 onPressed: () {
@@ -305,17 +308,18 @@ class _WorkspaceTotpListState extends State<WorkspaceTotpList>
   }
 
   Widget _buildCard(BuildContext context, BrowseEntryView entry) {
+    final l = context.l10n;
     final isSelected =
         !widget.model.compact && widget.model.selectedEntryId == entry.id;
     final isCopied = _copiedEntryId == entry.id;
     final copiedLabel = isCopied && _copiedClearSeconds > 0
-        ? '已复制，$_copiedClearSeconds 秒后清除'
+        ? l.totpCopiedClearInSeconds(_copiedClearSeconds)
         : isCopied
-        ? '已复制'
-        : '复制验证码';
+        ? l.commonCopied
+        : l.totpCopyCode;
     final subtitle = (entry.username?.trim().isNotEmpty ?? false)
         ? entry.username!.trim()
-        : '仅验证码';
+        : l.totpCodeOnly;
     final card = widget.model.compact
         ? _TotpCompactCard(
             entry: entry,
@@ -407,7 +411,7 @@ class _TotpDesktopCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback onCopy;
 
-  Widget _buildCopyButton(KUi ui, Color foreground) {
+  Widget _buildCopyButton(AppLocalizations l, KUi ui, Color foreground) {
     final c = ui.colors;
     final copyBg = isCopied
         ? c.tealC
@@ -445,7 +449,7 @@ class _TotpDesktopCard extends StatelessWidget {
                     color: copyFg,
                   ),
                   Text(
-                    isCopied ? '已复制' : '复制',
+                    isCopied ? l.commonCopied : l.commonCopy,
                     maxLines: 1,
                     softWrap: false,
                     style: ui
@@ -586,45 +590,51 @@ class _TotpDesktopCard extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(KUi ui, Widget badge, Color foreground, Color muted) =>
-      Row(
-        children: [
-          badge,
-          const SizedBox(width: KSpace.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.title ?? '（无标题）',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui
-                      .style(ui.type.rowTitle, color: foreground)
-                      .copyWith(fontWeight: KTypeTokens.semibold),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.style(ui.type.rowSubtitle, color: muted),
-                ),
-              ],
+  Widget _buildHeader(
+    AppLocalizations l,
+    KUi ui,
+    Widget badge,
+    Color foreground,
+    Color muted,
+  ) => Row(
+    children: [
+      badge,
+      const SizedBox(width: KSpace.sm),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.title ?? l.commonUntitledParen,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ui
+                  .style(ui.type.rowTitle, color: foreground)
+                  .copyWith(fontWeight: KTypeTokens.semibold),
             ),
-          ),
-          if (entry.favorite) ...[
-            const SizedBox(width: KSpace.xs),
-            IdentityGlyphIcon(
-              IdentityGlyph.star,
-              size: KIconSize.sm,
-              color: ui.colors.favorite,
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ui.style(ui.type.rowSubtitle, color: muted),
             ),
           ],
-        ],
-      );
+        ),
+      ),
+      if (entry.favorite) ...[
+        const SizedBox(width: KSpace.xs),
+        IdentityGlyphIcon(
+          IdentityGlyph.star,
+          size: KIconSize.sm,
+          color: ui.colors.favorite,
+        ),
+      ],
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final c = ui.colors;
     final badge = EntryBadge(
@@ -635,8 +645,8 @@ class _TotpDesktopCard extends StatelessWidget {
     if (!isSelected) {
       return _buildCard(
         ui,
-        _buildHeader(ui, badge, c.onSurface, c.onSurfaceVariant),
-        _buildCopyButton(ui, c.onSurface),
+        _buildHeader(l, ui, badge, c.onSurface, c.onSurfaceVariant),
+        _buildCopyButton(l, ui, c.onSurface),
         urgent: false,
       );
     }
@@ -647,8 +657,8 @@ class _TotpDesktopCard extends StatelessWidget {
         final fg = timing.urgent ? c.onErrorContainer : c.onPrimaryContainer;
         return _buildCard(
           ui,
-          _buildHeader(ui, badge, fg, fg),
-          _buildCopyButton(ui, fg),
+          _buildHeader(l, ui, badge, fg, fg),
+          _buildCopyButton(l, ui, fg),
           urgent: timing.urgent,
           timing: timing,
         );
@@ -718,7 +728,7 @@ class _TotpCompactCard extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              entry.title ?? '（无标题）',
+                              entry.title ?? context.l10n.commonUntitledParen,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: ui
@@ -755,7 +765,7 @@ class _TotpCompactCard extends StatelessWidget {
                     child: KIconAction(
                       key: Key('workspace-totp-detail-${entry.id}'),
                       glyph: Glyph.chevronRight,
-                      label: '查看详情',
+                      label: context.l10n.commonDetails,
                       onPressed: onOpenDetail,
                     ),
                   ),
@@ -834,7 +844,7 @@ class _TotpCompactCard extends StatelessWidget {
                                         color: c.onTealC,
                                       ),
                                       Text(
-                                        '已复制',
+                                        context.l10n.commonCopied,
                                         style: ui
                                             .style(
                                               ui.type.caption,

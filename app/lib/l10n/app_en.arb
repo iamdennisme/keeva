@@ -985,5 +985,984 @@
     }
   },
   "updateDownloadingFallback": "Downloading…",
-  "updateDownloadProgressLabel": "Download progress"
+  "updateDownloadProgressLabel": "Download progress",
+  "commonDone": "Done",
+  "commonConfirm": "Confirm",
+  "commonCreate": "Create",
+  "commonChoose": "Choose",
+  "commonChooseEllipsis": "Choose…",
+  "commonPleaseWait": "Please wait",
+  "commonOperationFailedRetry": "Action failed. Please try again later.",
+  "commonCopied": "Copied",
+  "commonUnknown": "Unknown",
+  "commonTimeUnknown": "Unknown time",
+  "commonUntitledParen": "(Untitled)",
+  "commonVaultRoot": "Vault root",
+  "commonUnnamedGroup": "Untitled group",
+  "commonGroup": "Group",
+  "commonGroups": "Groups",
+  "commonTags": "Tags",
+  "commonAttachments": "Attachments",
+  "commonHistoryVersions": "History",
+  "commonSaveFailed": "Save failed",
+  "commonActionFailed": "Action failed",
+  "commonRetrySave": "Retry save",
+  "commonSavingEllipsis": "Saving…",
+  "commonPreparingEllipsis": "Preparing…",
+  "commonOperation": "Actions",
+  "commonCustomField": "Custom field",
+  "commonFieldName": "Field name",
+  "commonNoChanges": "No changes",
+  "commonKeepEditing": "Keep editing",
+  "commonAll": "All",
+  "commonFavorites": "Favorites",
+  "commonFavorited": "Favorited",
+  "commonRecycleBin": "Recycle Bin",
+  "commonTotp": "One-time codes",
+  "commonPasskey": "Passkey",
+  "commonNotSet": "Not set",
+  "commonAlreadySet": "Set",
+  "commonKeepUnchanged": "Keep current",
+  "commonOffline": "Offline",
+  "commonOfflineCacheReadOnly": "Offline cache · Read-only",
+  "commonKeyFile": "Key file",
+  "commonCurrentMasterPassword": "Current master password",
+  "commonNewMasterPassword": "New master password",
+  "commonSaveBlockedReload": "There is an unresolved save conflict. Reload the vault first.",
+  "commonSaveUnsupportedLocation": "Saving is not supported at this location",
+  "commonUndo": "Undo",
+  "commonRedo": "Redo",
+  "commonLock": "Lock",
+  "commonSettings": "Settings",
+  "commonSearch": "Search",
+  "commonView": "View",
+  "commonExport": "Export",
+  "commonImport": "Import",
+  "commonRemoveWithName": "Remove {name}",
+  "@commonRemoveWithName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commonShowField": "Show {label}",
+  "@commonShowField": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "commonHideField": "Hide {label}",
+  "@commonHideField": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "commonCopyField": "Copy {label}",
+  "@commonCopyField": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "draftIssueStale": "This draft has expired. Reopen the entry.",
+  "draftIssueBusy": "Saving draft. Please try again shortly.",
+  "draftIssueUnavailable": "Cannot edit this vault right now. Check if it is read-only or locked.",
+  "draftIssueAlreadyOpen": "Another draft is already open. Save or discard it first.",
+  "draftIssueInvalidField": "Invalid field value. Check and try again.",
+  "draftIssueDuplicateField": "A field with this name already exists.",
+  "draftIssueInvalidGroup": "This group is unavailable. Choose another.",
+  "draftIssueInvalidTag": "Invalid tag name. Check and try again.",
+  "draftIssueInvalidTotp": "Invalid verification code configuration. Check the secret or URL.",
+  "draftIssueReplaceAttachment": "An attachment with this name already exists. Choose whether to replace it.",
+  "draftIssueAttachmentExpired": "The selected attachment expired. Choose it again.",
+  "draftIssueTitleRequired": "Enter an entry title",
+  "draftIssueTemplateWouldRemoveFields": "Changing the entry type will remove filled fields.",
+  "draftIssueLimit": "Draft exceeds the size limit. Shorten the content and try again.",
+  "draftIssueProtectionFailed": "Could not protect this change. Try again.",
+  "draftSaveIssueBusy": "Saving. Please wait.",
+  "draftSaveIssueUnavailable": "Cannot save this vault right now. Check its status and try again.",
+  "draftSaveIssueExpired": "This action has expired. Try again.",
+  "draftSaveIssueNoChanges": "No changes to save",
+  "draftSaveIssueConflict": "Vault version conflict. Changes were not saved. Reload the vault.",
+  "draftSaveIssueExternalModification": "The vault was modified by another app. Changes were not saved.",
+  "draftSaveIssueNotFound": "Vault file not found. Changes were not saved. Verify its location.",
+  "draftSaveIssueAlreadyExists": "A file with this name already exists here. Choose another name.",
+  "draftSaveIssuePermissionDenied": "No permission to save this file. Check permissions and try again.",
+  "draftSaveIssueLimit": "Changes exceed the size limit. Shorten the content and try again.",
+  "draftSaveIssueCandidate": "Could not build the data to save. Changes were not saved. Check your input.",
+  "draftSaveIssueWriteFailed": "Write failed. Changes were not saved. Check disk space or connection.",
+  "draftSaveIssueReadFailed": "Could not read the vault file. Check its status and try again.",
+  "draftSaveIssueReadbackUnavailable": "Could not confirm whether the last save succeeded. Check the save result.",
+  "draftSaveIssueOutcomeUncertain": "Could not confirm whether the last save succeeded. Reload to verify.",
+  "draftSaveIssueInvalidLibraryName": "Enter a valid vault name",
+  "draftSaveIssueInvalidHistoryLimit": "Enter a valid history limit",
+  "draftSaveIssueConfirmationRequired": "Confirm deleting old history versions",
+  "draftSaveIssueEmptyCredential": "Enter a new master password",
+  "draftSaveIssueCurrentCredentialRequired": "Enter your current master password",
+  "draftSaveIssueCredentialTooLong": "Master password exceeds the length limit. Shorten it and try again.",
+  "draftSaveIssueCredentialConfirmationMismatch": "The new master passwords do not match. Try again.",
+  "draftSaveIssueCurrentCredentialRejected": "Current master password is incorrect. Try again.",
+  "draftSaveIssueCredentialKeyFileFailed": "Could not read the key file. Choose another file.",
+  "draftSaveIssueCredentialSameFile": "The vault file cannot be used as a key file. Choose another file.",
+  "draftAttachmentErrorNotFound": "The selected file no longer exists",
+  "draftAttachmentErrorPermissionDenied": "No permission to read this attachment",
+  "draftAttachmentErrorTooLarge": "Attachment exceeds the size limit",
+  "draftAttachmentErrorGeneric": "Could not read the attachment. Choose another file.",
+  "draftCannotAddField": "Could not add field",
+  "workspaceDraftResumeFailed": "Could not restore the previous unsaved draft. Review the entry before editing.",
+  "workspaceRecycleSearchUnsupported": "Search is not available in the Recycle Bin",
+  "workspaceRestoredTo": "Restored to \"{destination}\"",
+  "@workspaceRestoredTo": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceRememberScopeFailed": "Could not save browsing position. Entries are unaffected.",
+  "workspaceReloadTitle": "Reload vault?",
+  "workspaceReloadDetail": "Reloading the vault will discard unsaved changes.",
+  "workspaceLockConfirmTitle": "Lock vault?",
+  "workspaceLockConfirmDetail": "Unsaved changes will be discarded when locked.",
+  "workspaceLockConfirmAction": "Discard and lock",
+  "workspaceCloseReaderMedia": "Close reader panel",
+  "workspaceUndoProgress": "Undoing…",
+  "workspaceRedoProgress": "Redoing…",
+  "workspaceCloseGenerator": "Close password generator",
+  "workspaceCancelOperation": "Cancel action",
+  "workspaceCloseTotpSetup": "Close add verification code",
+  "workspaceCloseTagFilter": "Close tag filter",
+  "workspaceNavMenuLabel": "Navigation menu",
+  "structureIssueWriteRestricted": "This vault is read-only and cannot be edited",
+  "structureIssueInvalidName": "Enter a valid group name (cannot be empty or exceed the length limit)",
+  "structureIssueEmpty": "Recycle Bin is empty",
+  "structureIssueLimit": "This action exceeds the vault capacity limit. Reduce items and try again.",
+  "structureIssueChooseDestination": "Choose a valid destination group",
+  "structureIssueExpired": "This action has expired",
+  "structureCountGroups": "{count, plural, one{{count} group} other{{count} groups}}",
+  "@structureCountGroups": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structureCountEntries": "{count, plural, one{{count} entry} other{{count} entries}}",
+  "@structureCountEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structureCountGroupsAndEntries": "{groups} and {entries}",
+  "@structureCountGroupsAndEntries": {
+    "placeholders": {
+      "groups": {
+        "type": "String"
+      },
+      "entries": {
+        "type": "String"
+      }
+    }
+  },
+  "structureConfirmEmptyAll": "This will permanently empty everything in the Recycle Bin and cannot be undone.",
+  "structureConfirmEmptyTarget": "This will permanently delete {target} (including history and attachments) from the Recycle Bin and cannot be undone.",
+  "@structureConfirmEmptyTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "structureConfirmDeleteThis": "This item will be permanently deleted and cannot be undone.",
+  "structureConfirmDeleteTargetWithEntries": "This will permanently delete {target} (including history and attachments) and cannot be undone.",
+  "@structureConfirmDeleteTargetWithEntries": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "structureConfirmDeleteTarget": "This will permanently delete {target} and cannot be undone.",
+  "@structureConfirmDeleteTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "structureConfirmTrashSimple": "You can restore it from the Recycle Bin.",
+  "structureConfirmTrashTarget": "This will move {target} to the Recycle Bin. You can restore it anytime.",
+  "@structureConfirmTrashTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "structurePickRestoreLocation": "Choose restore location",
+  "structureMoveGroup": "Move group",
+  "structureMoveEntry": "Move entry",
+  "structureRestoreHere": "Restore here",
+  "structureMoveHere": "Move here",
+  "structureDestinationInvalid": "This group cannot be used as the destination",
+  "structureParentGroup": "Parent folder",
+  "structureGroupName": "Group name",
+  "structureConfirmEmptyTitle": "Empty Recycle Bin?",
+  "structureConfirmDeleteTitle": "Delete permanently?",
+  "structureConfirmTrashTitle": "Move to Recycle Bin?",
+  "structureActionEmpty": "Empty Recycle Bin",
+  "structureActionDelete": "Delete permanently",
+  "structureActionTrash": "Move to Recycle Bin",
+  "structureActionEmptyEllipsis": "Empty Recycle Bin…",
+  "structureActionDeleteEllipsis": "Delete permanently…",
+  "structureActionTrashEllipsis": "Move to Recycle Bin…",
+  "structureBusyEmpty": "Emptying Recycle Bin…",
+  "structureBusyTrash": "Moving to Recycle Bin…",
+  "structureBusyRestore": "Restoring…",
+  "structureBusyMove": "Moving…",
+  "structureBusyLoadingGroups": "Loading groups…",
+  "structureRetryLoadGroups": "Retry loading groups",
+  "structureSuccessCreateGroup": "Group created",
+  "structureSuccessRenameGroup": "Group renamed",
+  "structureSuccessMove": "Moved",
+  "structureSuccessTrash": "Moved to Recycle Bin",
+  "structureSuccessDelete": "Deleted permanently",
+  "structureSuccessRestore": "Restored",
+  "structureSuccessEmpty": "Recycle Bin emptied",
+  "structureSuccessUndo": "Undone",
+  "structureSuccessRedo": "Redone",
+  "structureEntryActions": "Entry actions",
+  "structureGroupActions": "Group actions",
+  "structureMoveToGroup": "Move to group",
+  "structureMoveEllipsis": "Move…",
+  "structureNewSubgroup": "New subgroup",
+  "structureNewSubgroupEllipsis": "New subgroup…",
+  "structureRename": "Rename",
+  "structureRenameEllipsis": "Rename…",
+  "structureRenameGroup": "Rename group",
+  "draftTemplateLogin": "Login",
+  "draftTemplateSecureNote": "Secure Note",
+  "draftTemplateBankCard": "Bank Card",
+  "draftTemplateIdentity": "Identity",
+  "draftTemplateServer": "Server / SSH",
+  "draftProtectField": "Protect this field",
+  "draftUnprotectField": "Remove protection",
+  "draftProtectFieldA11y": "Protect {label} (hidden by default)",
+  "@draftProtectFieldA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "draftFieldMoreActions": "More actions for {label}",
+  "@draftFieldMoreActions": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "draftAddField": "Add field",
+  "draftEmptyFieldsHint": "No fields yet. Click \"Add field\" to add one.",
+  "draftGroupA11y": "Group, {group}",
+  "@draftGroupA11y": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "draftChooseTemplateTitle": "Choose entry type",
+  "draftSaveHintCustomDirty": "Add or cancel the custom field first",
+  "draftSaveHintCustomOpen": "Close the custom field panel first",
+  "draftSaveHintUnsubmitted": "Resolve unconfirmed input before saving",
+  "draftDiscardTitle": "Discard changes?",
+  "draftDiscardDetail": "Unsaved changes will be lost.",
+  "draftDiscardAction": "Discard changes",
+  "draftReplaceAttachmentTitle": "Replace attachment?",
+  "draftReplaceAttachmentDetail": "{name}\nThe existing attachment will be overwritten when saved.",
+  "@draftReplaceAttachmentDetail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftReplaceAttachmentAction": "Overwrite",
+  "draftChangeTemplateTitle": "Change entry type?",
+  "draftChangeTemplateDetail": "Changing to \"{template}\" will remove filled fields: {fields}",
+  "@draftChangeTemplateDetail": {
+    "placeholders": {
+      "template": {
+        "type": "String"
+      },
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "draftChangeTemplateAction": "Change",
+  "draftRemovePasskeyTitle": "Remove passkey?",
+  "draftRemovePasskeyDetail": "The previous passkey will remain in history.",
+  "draftRemoveTotpTitle": "Remove verification code?",
+  "draftRemoveTotpDetail": "The verification code will be removed when saved.",
+  "draftRemoveAttachmentTitle": "Remove attachment?",
+  "draftRemoveAttachmentDetail": "“{name}” will be removed when saved.",
+  "@draftRemoveAttachmentDetail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftFieldRemoved": "Removed",
+  "draftRemovePasskeyA11y": "Remove passkey",
+  "draftSetTotp": "Set up",
+  "draftRemoveTotpA11y": "Remove verification code",
+  "draftAttachmentCount": "{count, plural, one{{count} attachment} other{{count} attachments}}",
+  "@draftAttachmentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftAddAttachment": "Add attachment",
+  "draftAttachmentPendingOverwrite": "{size} · Will overwrite",
+  "@draftAttachmentPendingOverwrite": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "draftTagsA11y": "Tags, {tags}",
+  "@draftTagsA11y": {
+    "placeholders": {
+      "tags": {
+        "type": "String"
+      }
+    }
+  },
+  "draftNoTags": "No tags",
+  "draftTagSeparator": ", ",
+  "draftNewTag": "New tag",
+  "draftEmptyTagsHint": "No tags yet. Click \"New tag\" above to add one.",
+  "draftSelectGroup": "Select group",
+  "draftGroupSectionTitle": "Group",
+  "draftLoadGroupsFailed": "Could not load groups. Try again.",
+  "listLoadError": "Failed to load entries: {error}",
+  "@listLoadError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "listSearchEmptyTotp": "No matching verification codes found",
+  "listSearchEmptyPasskey": "No matching passkeys found",
+  "listSearchEmptyInScope": "No entries matching \"{query}\" in \"{scope}\"",
+  "@listSearchEmptyInScope": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "listEmptyFavorites": "No favorites yet",
+  "listEmptyTotp": "No verification codes yet",
+  "listEmptyTotpReadOnlyHint": "This vault is read-only. New entries cannot be added.",
+  "listAddTotp": "Add verification code",
+  "listEmptyPasskey": "No passkeys yet",
+  "listEmptyRecycle": "Recycle Bin is empty",
+  "listEmptyGroup": "This group is empty",
+  "listEmptyEntries": "No entries yet",
+  "listClearSearch": "Clear search",
+  "listNewEntry": "New entry",
+  "listOpenMenu": "Open menu",
+  "listExpandSidebar": "Expand sidebar",
+  "listCollapseSidebar": "Collapse sidebar",
+  "listOfflineCacheDetail": "Offline cache (read-only)\nUnable to reach remote. Editing is unavailable.",
+  "listOfflineRetryConnection": "Retry connection",
+  "listOfflinePillA11y": "Offline read-only. View details or retry connection",
+  "listRecycleBreadcrumb": "Recycle Bin ›",
+  "listSortByTitle": "Sort by",
+  "listSortOrderCreated": "Created date",
+  "listSortOrderModified": "Modified date",
+  "listSortDescending": "Descending",
+  "listSortAscending": "Ascending",
+  "listSortDescendingBadge": "Descending ↓",
+  "listSortAscendingBadge": "Ascending ↑",
+  "listSortA11y": "Sort: {order}, {direction}",
+  "@listSortA11y": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      },
+      "direction": {
+        "type": "String"
+      }
+    }
+  },
+  "listTagResultCount": "{count, plural, one{{count} item} other{{count} items}}",
+  "@listTagResultCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listClearTagFilterA11y": "Clear tag filter: {tag}",
+  "@listClearTagFilterA11y": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "listSearchTotpHint": "Search verification codes",
+  "listSearchPasskeyHint": "Search passkeys",
+  "listSearchEntriesHint": "Search entries",
+  "listItemHasPasskey": "Has passkey",
+  "navNewGroup": "New group",
+  "navCollapseGroups": "Collapse groups",
+  "navExpandGroups": "Expand groups",
+  "navTotpShort": "2FA",
+  "navGeneratorShort": "Generate",
+  "navItemEntryCountA11y": "{count, plural, one{{label}, {count} entry} other{{label}, {count} entries}}",
+  "@navItemEntryCountA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "navCollapseItemA11y": "Collapse {label}",
+  "@navCollapseItemA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "navExpandItemA11y": "Expand {label}",
+  "@navExpandItemA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "navClearTagFilter": "Clear tag filter",
+  "navTagFilterTitle": "Filter by tag",
+  "navNoTags": "No tags",
+  "navSwitchVaultA11y": "Switch vault · {name}",
+  "@navSwitchVaultA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "navVaultFallback": "Vault",
+  "navFileReadOnlyPermission": "This file is read-only",
+  "navVaultReadOnlyA11y": "{name}, read-only",
+  "@navVaultReadOnlyA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "navCloseVaultInfo": "Close vault info",
+  "navVaultInfo": "Vault info",
+  "readerUnfavorite": "Remove from favorites",
+  "readerFavorite": "Add to favorites",
+  "readerTotpOnlyHint": "Contains only a verification code. Click \"Edit\" anytime to add a password and URL.",
+  "readerModifiedDate": "Modified · {date}",
+  "@readerModifiedDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "readerLoadEntryError": "Unable to read entry: {error}",
+  "@readerLoadEntryError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "readerNoSelection": "No entry selected",
+  "readerRevealUrlFirst": "Reveal URL first",
+  "readerOpenUrl": "Open URL",
+  "readerCollapseNotes": "Collapse notes",
+  "readerExpandNotes": "Expand notes",
+  "readerHiddenValueA11y": "Hidden",
+  "readerHistoryCountA11y": "History, {count}",
+  "@readerHistoryCountA11y": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "readerHistoryVersionCount": "{count, plural, one{{count} version} other{{count} versions}}",
+  "@readerHistoryVersionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyBackToVersions": "Back to versions",
+  "historyVersionActionsTitle": "Version actions",
+  "historyDeleteVersionEllipsis": "Delete this version permanently…",
+  "historyActionsA11y": "History version actions",
+  "historyVersionPurgedToast": "The version you were viewing was pruned",
+  "historyVersionDeletedToast": "History version deleted",
+  "historyVersionDeleteFailedToast": "Failed to delete history version. Try again later.",
+  "historyEmpty": "No history versions",
+  "historyDeleteConfirmTitle": "Permanently delete this version?",
+  "historyDeleteConfirmDetail": "This cannot be undone.",
+  "historyCollapseTitle": "Collapse title",
+  "historyExpandTitle": "Show full title",
+  "historyVersionRowA11y": "{date}, {count}",
+  "@historyVersionRowA11y": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaAttachmentLoading": "Loading attachment…",
+  "mediaImageLoading": "Loading image…",
+  "mediaImageDecodeError": "Cannot display this image. The file may be damaged or unsupported.",
+  "mediaAttachmentReadFailed": "Failed to read attachment. Try again.",
+  "mediaAttachmentPreviewUnsupported": "Preview is not supported for this attachment format. Save it locally to view.",
+  "mediaSaveToDevice": "Save to device",
+  "mediaPreviewAttachmentA11y": "Preview {name}",
+  "@mediaPreviewAttachmentA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSaveAttachmentA11y": "Save \"{name}\" to device",
+  "@mediaSaveAttachmentA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaAttachmentExportFailed": "Failed to save attachment. Try again.",
+  "credentialsCloseChangePassword": "Close change master password",
+  "credentialsCloseKeyFile": "Close key file settings",
+  "credentialsSaveStatusUnknown": "Unable to confirm whether changes were saved right now",
+  "credentialsSectionTitle": "Credentials",
+  "credentialsChangeEllipsis": "Change…",
+  "credentialsSetupEllipsis": "Set up…",
+  "credentialsInvalidationHint": "After changing the master password or key file, the old credentials stop working immediately.",
+  "credentialsKeyFileGenerationUncertain": "Unable to confirm whether the key file was generated. Check the destination.",
+  "credentialsKeyFileReadFailed": "Could not read the key file. Choose another file.",
+  "credentialsConfirmUpdate": "Confirm update",
+  "credentialsPolicyReplaceExisting": "Replace",
+  "credentialsPolicyChooseExisting": "Choose existing file",
+  "credentialsPolicyGenerateNew": "Generate new file",
+  "credentialsChangePasswordTitle": "Change master password",
+  "credentialsSetupKeyFileTitle": "Set up key file",
+  "credentialsSaveChanges": "Save changes",
+  "credentialsConfirmNewPassword": "Confirm new master password",
+  "credentialsUpdatedToast": "Password and key file updated",
+  "credentialsConfirmBackupNote": ". Be sure to back up the new key file separately.",
+  "credentialsConfirmTitleBoth": "Update master password and key file?",
+  "credentialsConfirmTitlePassword": "Update master password?",
+  "credentialsConfirmTitleReplaceKey": "Replace key file?",
+  "credentialsConfirmTitleAddKey": "Add key file?",
+  "credentialsConfirmTitleUpdateKey": "Update key file?",
+  "credentialsConfirmDetailBoth": "After saving, you will need both the new master password and key file to unlock. Old credentials will stop working",
+  "credentialsConfirmDetailNewKey": "After saving, you will need both your current master password and the new key file to unlock. Old credentials will stop working",
+  "credentialsConfirmTitlePasswordAndRemoveKey": "Update master password and remove key file?",
+  "credentialsConfirmTitleRemoveKey": "Remove key file?",
+  "credentialsConfirmDetailPasswordOnly": "After saving, you will only need the new master password to unlock. Old credentials will stop working",
+  "credentialsConfirmDetailCurrentOnly": "After saving, you will only need your current master password to unlock. Old credentials will stop working",
+  "credentialsConfirmDetailPasswordSimple": "After saving, you will need the new master password to unlock. The old password will stop working.",
+  "credentialsKeyFileA11y": "Key file, {label}",
+  "@credentialsKeyFileA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsRegenerateFile": "Regenerate · {name}",
+  "@credentialsRegenerateFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsReplaceFile": "Replace · {name}",
+  "@credentialsReplaceFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsGenerateNote": "Canceling will not delete this file. Store it separately from your vault. Previously generated files are not deleted automatically.",
+  "credentialsCheckSaveResult": "Check save result",
+  "libraryPruneTitle": "Permanently delete old versions?",
+  "libraryPruneDetail": "{removedVersions, plural, one{This will delete {removedVersions} old version} other{This will delete {removedVersions} old versions}} across {affectedEntries, plural, one{{affectedEntries} entry} other{{affectedEntries} entries}}. This cannot be undone.",
+  "@libraryPruneDetail": {
+    "placeholders": {
+      "affectedEntries": {
+        "type": "int"
+      },
+      "removedVersions": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryPruneAction": "Delete old versions",
+  "librarySettingsSavedToast": "Vault settings saved",
+  "libraryReloadDiscardTitle": "Discard changes and reload?",
+  "libraryReloadDiscardAction": "Discard and reload",
+  "libraryReadOnlyNotice": "This vault is read-only. Settings and password cannot be changed.",
+  "librarySaveBlockExternal": "This vault was modified by another app and cannot be saved. Reload the latest version.",
+  "librarySaveBlockConflict": "Vault version conflict. Reload the latest version before saving.",
+  "librarySaveBlockUncertain": "Could not confirm whether the last save succeeded. Reload to verify before saving.",
+  "libraryPendingCredentialsReadback": "The last master password and key file update has not been confirmed yet.",
+  "libraryGoCheck": "Review",
+  "libraryInvalidHistoryLimitHint": "Enter valid history limits (positive integer for count, positive number for size, or leave blank for unlimited).",
+  "libraryUnlimitedHint": "Unlimited",
+  "libraryNameLabel": "Name",
+  "libraryNameUnsetHint": "No name set",
+  "libraryRecycleWarning": "When Recycle Bin is off, deleted entries are permanently removed and cannot be recovered.",
+  "libraryKeepHistory": "Keep history",
+  "libraryHistoryMaxCount": "Max versions",
+  "libraryHistoryCountUnit": "versions",
+  "libraryHistorySizeLimit": "Max size",
+  "transferCloseCsvConfirm": "Close CSV export confirmation",
+  "transferKeyFileOptional": "Key file (optional)",
+  "transferHideMasterPassword": "Hide master password",
+  "transferShowMasterPassword": "Show master password",
+  "transferReplaceKeyFileWithName": "Replace key file · {name}",
+  "@transferReplaceKeyFileWithName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferChooseKeyFile": "Choose key file",
+  "transferRemoveKeyFile": "Remove key file",
+  "transferUnlockFile": "Unlock file",
+  "transferSummaryFormat": "File format",
+  "transferSummaryTargetGroup": "Destination group",
+  "transferSummaryEntries": "Entries",
+  "transferSummarySkippedDetail": "Skipped (missing required fields or unreadable)",
+  "transferSummarySkipped": "Skipped",
+  "transferConfirmImport": "Import",
+  "transferExportPlainCsv": "Export plain CSV",
+  "transferExportPlainCsvTitle": "Export plain CSV?",
+  "transferExportPlainCsvWarning": "Passwords will be saved as plain text. Recycle Bin, attachments, and history are excluded.",
+  "transferHideCurrentPassword": "Hide current master password",
+  "transferShowCurrentPassword": "Show current master password",
+  "transferErrorUnrecognizedFormat": "Unrecognized file format. Choose a supported CSV, JSON, or KDBX file.",
+  "transferErrorEmptySource": "The selected file contains no entries to import.",
+  "transferErrorEncryptedJson": "Encrypted Bitwarden JSON is not supported. Export an unencrypted file and try again.",
+  "transferErrorTooLarge": "The selected file exceeds the size limit. Split or reduce it and try again.",
+  "transferErrorTooManyItems": "Entry or group count exceeds the limit. Import in batches.",
+  "transferErrorCorrupted": "The file is corrupted and cannot be read. Try a backup file.",
+  "transferErrorNotUtf8": "Unsupported text encoding. Re-save as UTF-8 and try again.",
+  "transferErrorWrongPassword": "Master password or key file is incorrect. Check and try again.",
+  "transferErrorInvalidKeyFile": "Invalid key file format. Choose another file.",
+  "transferErrorUnsupportedVersion": "Only KDBX 4.0 and 4.1 are supported",
+  "transferErrorResourceLimit": "The file is too large or its encryption settings exceed supported limits.",
+  "transferErrorEncodeFailed": "Failed to generate export file. Try again later.",
+  "transferFileErrorInvalidReference": "File permission expired. Choose the file again.",
+  "transferFileErrorNotFound": "The selected file could not be found. Check its location.",
+  "transferFileErrorPermissionDenied": "No permission to access this file. Check permissions and try again.",
+  "transferFileErrorTooLarge": "The selected file exceeds the size limit",
+  "transferFileErrorAlreadyExists": "File already exists. Choose another name.",
+  "transferFileErrorOutcomeUncertain": "Could not confirm whether the file was written. Check the destination.",
+  "transferFileErrorIo": "Failed to read or write file. Check its status and try again.",
+  "transferFileErrorUnexpected": "File operation failed. Try again later.",
+  "transferApiErrorStale": "Vault is locked. Unlock it again.",
+  "transferApiErrorBusy": "Another operation is in progress. Please wait.",
+  "transferApiErrorReadOnly": "Cannot import into a read-only vault",
+  "transferApiErrorNotReady": "Import is not ready yet. Choose the file again.",
+  "transferApiErrorWrongPassword": "Master password is incorrect. Try again.",
+  "transferApiErrorUnsupported": "This action is not supported at this location",
+  "transferSourceGeneric": "Generic",
+  "transferImportSuccess": "{count, plural, one{Imported {count} entry to \"{group}\"} other{Imported {count} entries to \"{group}\"}}",
+  "@transferImportSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "transferExportKdbxSuccess": "Encrypted KDBX copy exported",
+  "transferExportCsvSuccess": "Plain CSV exported",
+  "transferImportUnavailable": "Import is unavailable right now. Try again later.",
+  "transferImportingEllipsis": "Importing…",
+  "transferLocalFile": "Local file",
+  "transferEncryptedKdbxCopy": "Encrypted KDBX copy",
+  "transferPlainCsv": "Plain CSV",
+  "transferExportingEllipsis": "Exporting…",
+  "generatorExcludedInvalid": "Excluded characters must be ASCII and at most {max}",
+  "@generatorExcludedInvalid": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "generatorEmptyCharacterClass": "Exclusion rules removed every character from a selected set. Remove some exclusions or turn that set off.",
+  "generatorInvalidOptions": "Keep at least one character set and a valid length",
+  "generatorStaleSession": "Generator session expired. Reopen it.",
+  "generatorVaultLocked": "Vault is locked. Unlock it again.",
+  "generatorCandidateExpired": "Candidate password expired. Generate a new one.",
+  "generatorRandomUnavailable": "Generation failed. Try again.",
+  "generatorCopyFailed": "Copy failed. Try again.",
+  "generatorUsePassword": "Use password",
+  "generatorModeRandom": "Random",
+  "generatorModePhrase": "Passphrase",
+  "generatorCopyCandidate": "Copy candidate password",
+  "generatorCandidateTitle": "Candidate password",
+  "generatorRegenerate": "Regenerate",
+  "generatorClassUppercase": "Uppercase letters",
+  "generatorClassLowercase": "Lowercase letters",
+  "generatorClassDigits": "Digits",
+  "generatorClassSymbols": "Symbols",
+  "generatorLengthCount": "{count, plural, one{{count} character} other{{count} characters}}",
+  "@generatorLengthCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "generatorExcludeSimilarPlusCount": "Similar + {count}",
+  "@generatorExcludeSimilarPlusCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "generatorExcludeSimilarShort": "Similar",
+  "generatorExcludeCustomCount": "{count, plural, one{{count} char} other{{count} chars}}",
+  "@generatorExcludeCustomCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "generatorIncludeChars": "Characters",
+  "generatorExcludeCharsA11y": "Exclude characters, {summary}",
+  "@generatorExcludeCharsA11y": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "generatorExcludeChars": "Exclude",
+  "generatorPasswordLength": "Length",
+  "generatorExcludeSimilarTitle": "Exclude similar characters",
+  "generatorExcludeCustomLabel": "Exclude specific characters",
+  "generatorExcludeCustomHint": "e.g. @#%",
+  "generatorSeparatorHyphen": "Hyphen -",
+  "generatorSeparatorDot": "Dot .",
+  "generatorSeparatorSpace": "Space",
+  "generatorWordCount": "{count, plural, one{{count} word} other{{count} words}}",
+  "@generatorWordCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "generatorWordsTitle": "Word count",
+  "generatorSeparatorTitle": "Separator",
+  "updateActionFailedRetry": "Update action failed. Please try again later.",
+  "updateDownloadingPercent": "Downloading {percent}%",
+  "@updateDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "updateReadyShort": "Ready",
+  "updateClickForDetails": "Click to view details",
+  "updateDialogFallbackTitle": "Software update",
+  "updateReleaseNotesTitle": "What's new",
+  "updateReadyBody": "Click the button below to finish installing",
+  "vaultInfoSourceLabel": "Source",
+  "vaultInfoFileLabel": "File",
+  "vaultInfoForgetRecent": "Remove from recent",
+  "vaultPickerChooseVault": "Choose vault",
+  "vaultPickerRecentTitle": "Recent",
+  "vaultPickerRecentCount": "{count, plural, one{{count} vault} other{{count} vaults}}",
+  "@vaultPickerRecentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vaultPickerInfoA11y": "Vault info for {name}",
+  "@vaultPickerInfoA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultPickerRecentGroupA11y": "Recent vaults",
+  "vaultRelocateCloseLabel": "Close move vault",
+  "vaultRelocateFailed": "Move failed. Original file was not modified.",
+  "vaultRelocateSuccess": "Vault moved. The original file was kept as a backup.",
+  "vaultRelocateTitle": "Move vault",
+  "vaultRelocateDescription": "Choose a new location. The original file will be kept as a backup.",
+  "vaultRelocateAddStorage": "Add storage",
+  "webPasskeySavedToast": "Passkey saved",
+  "webPasskeyOperationFailed": "Action failed. Try again.",
+  "webPasskeyCheckVault": "Check your vault",
+  "webTotpBindTitle": "Bind web verification code",
+  "webTotpCannotBindTitle": "Unable to bind verification code",
+  "webTotpCrossSiteBanner": "This QR code comes from a cross-site embedded page ({origin}). Confirm the source is trusted before binding.",
+  "@webTotpCrossSiteBanner": {
+    "placeholders": {
+      "origin": {
+        "type": "String"
+      }
+    }
+  },
+  "webTotpSaveAndFill": "Save and fill",
+  "webTotpReadbackTitle": "Save result pending",
+  "webTotpCheckLater": "Check later",
+  "webTotpSavedAndFilled": "Saved and filled verification code",
+  "webTotpSavedToVault": "Saved to vault",
+  "webTotpNotAutoFilledHint": "Not filled automatically. View or copy it in entry details.",
+  "webTotpViewInDetailsHint": "View it in entry details",
+  "webTotpErrorUnsupported": "Binding verification codes is not supported on this page",
+  "webTotpErrorUnavailable": "Verification code service is temporarily unavailable",
+  "webTotpErrorBusy": "Processing. Try again shortly.",
+  "webTotpErrorDenied": "No permission to bind verification code",
+  "webTotpErrorCancelled": "Binding cancelled",
+  "webTotpErrorTimeout": "Request timed out. Start binding again.",
+  "webTotpErrorReadOnly": "Vault is read-only and cannot be saved",
+  "webTotpErrorDraftActive": "An unsaved draft is open. Save or discard it first.",
+  "webTotpErrorInvalidImage": "Could not read this QR code image",
+  "webTotpErrorTooLarge": "Image is too large. Resize it and try again.",
+  "webTotpErrorNoQrFound": "No QR code detected",
+  "webTotpErrorNotOtpAuth": "Not a verification code QR code",
+  "webTotpErrorUnsupportedHotp": "Counter-based codes (HOTP) are not supported yet",
+  "webTotpErrorMultipleQrCodes": "Multiple QR codes are not supported",
+  "webTotpErrorInvalidConfig": "Invalid verification code configuration",
+  "webTotpErrorSaveFailed": "Save failed. Changes were not saved.",
+  "webTotpErrorReadbackUncertain": "Could not confirm save result. Verification code was not filled.",
+  "webTotpMatchHost": "Exact match",
+  "webTotpMatchSite": "Same domain",
+  "webTotpMatchManual": "Manual search",
+  "webTotpFrameOriginLabel": "Embedded page origin",
+  "webTotpNoMatchingEntries": "No matching entries",
+  "webTotpChooseEntryToSave": "Choose entry to save",
+  "webTotpOverwriteWarning": "This entry already has a verification code. Saving will overwrite it.",
+  "webTotpOverwriteConfirm": "Confirm overwriting existing code",
+  "webTotpCrossSiteFrameWarning": "This QR code comes from an embedded page. Confirm the source is trusted.",
+  "webTotpMismatchWarning": "This entry does not match the current site. Confirm the target entry.",
+  "webTotpTrustSourceConfirm": "Confirm source is trusted",
+  "webTotpBindEntryConfirm": "Confirm binding to this entry",
+  "totpRefreshLabel": "Verification code · Refreshes every {period}s",
+  "@totpRefreshLabel": {
+    "placeholders": {
+      "period": {
+        "type": "int"
+      }
+    }
+  },
+  "totpCopyCode": "Copy code",
+  "totpCopiedClearInSeconds": "{seconds, plural, one{Copied, clears in {seconds}s} other{Copied, clears in {seconds}s}}",
+  "@totpCopiedClearInSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "totpCodeOnly": "Verification code only",
+  "totpSetupErrorUnsupportedHotp": "HOTP verification codes are not supported",
+  "totpSetupErrorReadClipboard": "Could not read image from clipboard. Copy it again and retry.",
+  "totpSetupErrorReadScreen": "Could not read captured screen image. Try again.",
+  "totpSetupErrorReadCamera": "Could not read captured photo. Try again.",
+  "totpSetupErrorReadPhoto": "Could not read selected album image. Try another image.",
+  "totpSetupErrorReadFile": "Could not read this image. Verify the file is valid and try again.",
+  "totpSetupErrorFormat": "Only PNG or JPEG is supported",
+  "totpSetupErrorClipboardEmpty": "No image in clipboard",
+  "totpSetupErrorNoCamera": "No camera available on this device",
+  "totpSetupErrorNoDisplay": "No display available",
+  "totpSetupErrorUnsupportedPlatform": "This action is not supported on this platform",
+  "totpSetupErrorCameraPermission": "Camera permission not granted. Enable it in system settings.",
+  "totpSetupErrorWindowsScreen": "Could not capture screen. Make sure the window is not protected against screenshots.",
+  "totpSetupErrorLinuxScreen": "Could not capture screen. Make sure screen capture is allowed.",
+  "totpSetupErrorMacScreen": "Screen recording permission is required. Enable it in system settings.",
+  "totpSetupErrorReadOnly": "Vault is read-only. Verification code cannot be set.",
+  "totpSetupErrorDraftExpired": "Draft expired. Close and try again.",
+  "totpSetupDropHint": "Drop QR code image or click to choose",
+  "totpSetupSupportedFormats": "PNG or JPEG",
+  "totpSetupDropA11y": "Drop QR code image or click to choose, PNG or JPEG",
+  "totpSetupScanQr": "Scan QR code",
+  "totpSetupPickAlbum": "Choose from photos",
+  "totpSetupReadClipboard": "Read clipboard",
+  "totpSetupManualInput": "Enter manually",
+  "totpSetupReadClipboardMac": "Read clipboard (⌘V)",
+  "totpSetupReadClipboardOther": "Read clipboard (Ctrl+V)",
+  "totpSetupScanScreen": "Scan screen",
+  "totpSetupPreview": "Preview",
+  "totpSetupOverwriteNotice": "Confirming will overwrite the current verification code when saved.",
+  "totpSetupManualLabel": "Secret or setup URL",
+  "totpSetupManualHint": "Paste a Base32 secret or otpauth:// URL",
+  "totpSetupHideSecret": "Hide secret",
+  "totpSetupShowSecret": "Show secret",
+  "totpSetupReadingClipboard": "Reading clipboard…",
+  "totpSetupScanningScreen": "Scanning screen…",
+  "totpSetupScanningQr": "Scanning QR code…",
+  "totpSetupReadingImage": "Reading image…",
+  "totpSetupCancelScan": "Cancel scan",
+  "totpSetupReselect": "Choose again",
+  "totpSetupReplaceTitle": "Replace verification code",
+  "totpSetupTitle": "Set up verification code"
 }

@@ -68,7 +68,10 @@ class WorkspaceBrowseCoordinator {
     if (outcome.draftResumeFailed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_store.disposed) {
-          _store.onToast?.call('未能恢复上次未保存的草稿，请核对条目内容后再编辑', isError: true);
+          _store.onToast?.call(
+            _store.l10n.workspaceDraftResumeFailed,
+            isError: true,
+          );
         }
       });
     }
@@ -191,6 +194,7 @@ class WorkspaceBrowseCoordinator {
       scope: scope,
       isActive: () => !_store.disposed && identical(_rememberMarker, marker),
       onError: (msg) => _store.onToast?.call(msg, isError: true),
+      l10n: _store.l10n,
     );
   }
 
@@ -390,7 +394,7 @@ class WorkspaceBrowseCoordinator {
   Future<void> find({required bool hasPanel, required bool undoBusy}) async {
     if (hasPanel || undoBusy) return;
     if (_store.inRecycle) {
-      _store.onToast?.call('回收站暂不支持搜索');
+      _store.onToast?.call(_store.l10n.workspaceRecycleSearchUnsupported);
       return;
     }
     final start = _store.start;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -64,16 +65,16 @@ class _CsvExportConfirmationDialogState
     }
   }
 
-  Widget _buildFooter(KUi ui, bool compact) {
+  Widget _buildFooter(AppLocalizations l, KUi ui, bool compact) {
     final cancel = KButton(
-      '取消',
+      l.commonCancel,
       key: const Key('transfer-export-csv-cancel'),
       kind: KButtonKind.neutral,
       layout: KButtonLayout.confirmation,
       onPressed: _submitting ? null : () => widget.onClose(null),
     );
     final action = KButton(
-      '导出明文 CSV',
+      l.transferExportPlainCsv,
       key: const Key('transfer-export-csv-confirm'),
       kind: KButtonKind.primary,
       layout: KButtonLayout.confirmation,
@@ -90,39 +91,40 @@ class _CsvExportConfirmationDialogState
     }
     return buildCompactConfirmationActions(
       ui: ui,
-      cancelLabel: '取消',
+      cancelLabel: l.commonCancel,
       cancelButton: cancel,
-      actionLabel: '导出明文 CSV',
+      actionLabel: l.transferExportPlainCsv,
       actionButton: action,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     return PopScope<VaultExportOutcomeView?>(
       canPop: !_submitting,
       child: KDialogShell(
         key: const Key('transfer-export-csv-dialog'),
-        title: '导出明文 CSV？',
+        title: l.transferExportPlainCsvTitle,
         compact: compact,
         maxWidth: KLayout.dialogMax,
         showClose: false,
         onClose: _submitting ? null : () => widget.onClose(null),
-        footer: _buildFooter(ui, compact),
+        footer: _buildFooter(l, ui, compact),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: KSpace.fieldGap,
           children: [
-            const KNotice(
-              key: Key('transfer-export-csv-warning'),
+            KNotice(
+              key: const Key('transfer-export-csv-warning'),
               tone: KNoticeTone.warning,
-              body: '密码将以明文保存，不含回收站、附件和历史版本',
+              body: l.transferExportPlainCsvWarning,
             ),
             KField(
-              label: '当前主密码',
+              label: l.commonCurrentMasterPassword,
               fieldKey: const Key('transfer-export-csv-password'),
               controller: _password,
               focusNode: _passwordFocus,
@@ -135,7 +137,9 @@ class _CsvExportConfirmationDialogState
               trailing: KIconAction(
                 key: const Key('transfer-export-csv-password-toggle'),
                 glyph: _reveal ? Glyph.eyeOff : Glyph.eye,
-                label: _reveal ? '隐藏当前主密码' : '显示当前主密码',
+                label: _reveal
+                    ? l.transferHideCurrentPassword
+                    : l.transferShowCurrentPassword,
                 onPressed: _submitting
                     ? null
                     : () => setState(() => _reveal = !_reveal),
