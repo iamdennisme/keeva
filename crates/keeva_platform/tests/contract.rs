@@ -460,6 +460,9 @@ fn ui_channel_methods_match_across_desktop_hosts_and_dart() {
         "setSecureInputActive",
         "setMenuItems",
         "setWindowPresentation",
+        "mainViewId",
+        "openSettingsView",
+        "closeSettingsView",
     ]
     .into_iter()
     .map(str::to_owned)
