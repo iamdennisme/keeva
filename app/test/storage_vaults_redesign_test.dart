@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_settings.dart';
@@ -10,6 +9,8 @@ import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session.dart' show CreateVaultOutcomeView;
+import 'package:keeva/src/rust/api/session_views.dart'
+    show CreateKeyFilePickOutcomeView;
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -92,7 +93,6 @@ void main() {
 
   setUp(() {
     api.resetRemote();
-    api.createDirectories.clear();
   });
 
   EffectHost makeHost(WidgetTester tester) {
@@ -300,20 +300,21 @@ void main() {
     expect(find.text('仅从 Keeva 移除，不删除云端文件。'), findsOneWidget);
   });
 
-  testWidgets('三步新建密码库：无步骤编号、原生目录选择、固定强度条、统一密钥文件详情槽位与同目录提示', (tester) async {
+  testWidgets('三步新建密码库：无步骤编号、点击即进、固定强度条、行内密钥文件选择', (tester) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(1100, 760);
     addTearDown(tester.view.reset);
     api.localCreateReply = (_, _) => const CreateVaultOutcomeView.created();
     final host = makeHost(tester);
-    var nextDir = '/Applications/Keeva.app/Contents';
+    CreateKeyFilePickOutcomeView nextKeyPick =
+        const CreateKeyFilePickOutcomeView.cancelled();
     await tester.pumpWidget(
       wrap(
         CreateVaultForm(
           host: host,
           remoteConnections: const [],
-          onPickLocalDirectory: (_) async => nextDir,
+          onPickExistingKeyFile: () async => nextKeyPick,
           onCancel: () {},
         ),
       ),
@@ -322,33 +323,16 @@ void main() {
 
     expect(find.text('1 / 2'), findsNothing);
     expect(find.text('1 / 3'), findsNothing);
-    await tester.tap(find.byKey(const Key('create-pick-local-dir')));
-    await tester.pumpAndSettle();
-    expect(find.text('无法写入此目录（不能保存在应用安装目录）'), findsOneWidget);
-    expect(
-      tester
-          .widget<KButton>(find.byKey(const Key('create-step1-next')))
-          .onPressed,
-      isNull,
-    );
-
-    nextDir = '/synthetic/Documents/Keeva';
-    await tester.tap(find.byKey(const Key('create-pick-local-dir')));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<KButton>(find.byKey(const Key('create-step1-next')))
-          .onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.byKey(const Key('create-step1-next')));
+    expect(find.byKey(const Key('create-step1-next')), findsNothing);
+    expect(find.byKey(const Key('create-pick-local-dir')), findsNothing);
+    await tester.tap(find.byKey(const Key('create-dest-local')));
     await tester.pumpAndSettle();
 
     expect(find.text('2 / 2'), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const Key('create-chosen-location')),
-        matching: find.text('本机 · /synthetic/Documents/Keeva'),
+        matching: find.text('本机'),
       ),
       findsOneWidget,
     );
@@ -384,66 +368,51 @@ void main() {
     await tester.tap(find.byKey(const Key('create-step2-next')));
     await tester.pumpAndSettle();
 
-    final noneBoxHeight = tester
-        .getSize(find.byKey(const Key('create-key-file-detail-box')))
-        .height;
+    expect(find.byKey(const Key('create-key-file-detail-box')), findsNothing);
     expect(find.text('仅使用主密码解锁此密码库'), findsNothing);
+
     await tester.tap(find.byKey(const Key('create-key-mode-generate')));
     await tester.pumpAndSettle();
+    expect(find.text('创建时保存 测试主库.keyx（仅存本机）'), findsOneWidget);
     expect(
-      tester
-          .getSize(find.byKey(const Key('create-key-file-detail-box')))
-          .height,
-      noneBoxHeight,
+      tester.widget<KButton>(find.byKey(const Key('create-submit'))).onPressed,
+      isNotNull,
     );
-    expect(find.text('未选择文件夹'), findsOneWidget);
+
+    // Cancelling existing key pick preserves the previous mode (generate).
+    await tester.tap(find.byKey(const Key('create-key-mode-existing')));
+    await tester.pumpAndSettle();
     expect(
-      find.byKey(const Key('create-key-file-same-dir-hint')),
+      find.byKey(const Key('create-pick-existing-key-file')),
       findsNothing,
     );
     expect(
       tester.widget<KButton>(find.byKey(const Key('create-submit'))).onPressed,
-      isNull,
+      isNotNull,
     );
 
+    // Picking an existing key switches inline to existing mode with a change action.
+    nextKeyPick = const CreateKeyFilePickOutcomeView.picked(
+      displayName: 'existing.keyx',
+      directory: '/synthetic/Keys',
+    );
     await tester.tap(find.byKey(const Key('create-key-mode-existing')));
     await tester.pumpAndSettle();
+    expect(find.text('existing.keyx · /synthetic/Keys'), findsOneWidget);
     expect(
-      tester
-          .getSize(find.byKey(const Key('create-key-file-detail-box')))
-          .height,
-      noneBoxHeight,
-    );
-    const uiChannel = MethodChannel('keeva/ui');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      uiChannel,
-      (call) async =>
-          call.method == 'pickDirectory' ? '/synthetic/Documents/Keeva' : null,
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        uiChannel,
-        null,
-      ),
-    );
-    await tester.tap(find.byKey(const Key('create-key-mode-generate')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('create-pick-key-file-dir')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('create-key-file-same-dir-hint')),
+      find.byKey(const Key('create-pick-existing-key-file')),
       findsOneWidget,
     );
     expect(
       tester.widget<KButton>(find.byKey(const Key('create-submit'))).onPressed,
       isNotNull,
     );
+
+    await tester.tap(find.byKey(const Key('create-key-mode-generate')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('create-submit')));
     await tester.pumpAndSettle();
-    expect(api.createDirectories.single, (
-      localDirectory: '/synthetic/Documents/Keeva',
-      keyFileDirectory: '/synthetic/Documents/Keeva',
-    ));
+    expect(api.createRequests.single, (name: '测试主库', generateKeyFile: true));
   });
 
   testWidgets('解锁页：无密钥文件空密码置灰，有密钥文件可提交，丢失文件显示重新定位', (tester) async {
@@ -778,7 +747,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('create-change-location')));
     await tester.pumpAndSettle();
-    expect(find.text('/我的坚果云/sync place'), findsOneWidget);
+    expect(find.byKey(const Key('create-dest-dav-1')), findsOneWidget);
+    expect(find.textContaining('%E6'), findsNothing);
+    await tester.tap(find.byKey(const Key('create-dest-dav-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('坚果云 · /我的坚果云/sync place'), findsOneWidget);
     expect(find.textContaining('%E6'), findsNothing);
   });
 

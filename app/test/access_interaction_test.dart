@@ -278,7 +278,7 @@ void main() {
   Future<void> enterLocalCreateDetails(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('create')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('create-step1-next')));
+    await tester.tap(find.byKey(const Key('create-dest-local')));
     await tester.pumpAndSettle();
   }
 
@@ -352,21 +352,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('create-step2-next')));
     await tester.pumpAndSettle();
-    const uiChannel = MethodChannel('keeva/ui');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      uiChannel,
-      (call) async =>
-          call.method == 'pickDirectory' ? '/synthetic/Documents/Keeva' : null,
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        uiChannel,
-        null,
-      ),
-    );
     await tester.tap(genMode);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('create-pick-key-file-dir')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
     await tester.tap(submit);
@@ -574,29 +560,9 @@ void main() {
     await tester.ensureVisible(genMode);
     await tester.tap(genMode);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('create-key-file-detail-box')), findsOneWidget);
-    expect(find.text('未选择文件夹'), findsOneWidget);
     expect(
       tester.widget<KButton>(find.byKey(const Key('create-submit'))).onPressed,
-      isNull,
-    );
-    const uiChannel = MethodChannel('keeva/ui');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      uiChannel,
-      (call) async =>
-          call.method == 'pickDirectory' ? '/synthetic/Documents/Keeva' : null,
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        uiChannel,
-        null,
-      ),
-    );
-    await tester.tap(find.byKey(const Key('create-pick-key-file-dir')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('create-key-file-same-dir-hint')),
-      findsOneWidget,
+      isNotNull,
     );
     expect(tester.takeException(), isNull);
 

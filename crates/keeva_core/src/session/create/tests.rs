@@ -426,13 +426,11 @@ fn create_vault_while_unlocked_keeps_active_session_intact() {
         .id
         .clone();
 
-    let pick_reply = core.create_vault_with_dirs(
+    let pick_reply = core.create_vault_with_key_file_mode(
         "Second Synthetic",
         PASSWORD,
         CreateKeyFileMode::None,
         CreateDestination::Local,
-        None,
-        None,
     );
     let [
         Effect::PickSaveFile {
@@ -572,13 +570,11 @@ fn create_vault_with_existing_key_file_picks_encodes_verifies_and_releases_on_ca
     }));
     assert!(core.with(|state| state.creation_retains("existing-key-ref")));
 
-    let pick_vault_reply = core.create_vault_with_dirs(
+    let pick_vault_reply = core.create_vault_with_key_file_mode(
         "WithExistingKey",
         PASSWORD,
         CreateKeyFileMode::Existing,
         CreateDestination::Local,
-        None,
-        None,
     );
     let [
         Effect::PickSaveFile {

@@ -550,45 +550,6 @@ void PlatformChannel::DispatchMethod(
     if (!posted) {
       shared_result->Success();
     }
-  } else if (method == "pickDirectory") {
-    const auto initial_dir = GetStringArg(args, "initialDirectory");
-    HWND owner = host_ != nullptr ? host_->GetWindowHandle() : nullptr;
-    IFileOpenDialog* dialog = nullptr;
-    std::optional<std::string> selected;
-    if (SUCCEEDED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                     IID_PPV_ARGS(&dialog)))) {
-      DWORD options = 0;
-      if (SUCCEEDED(dialog->GetOptions(&options))) {
-        dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-      }
-      if (initial_dir.has_value() && !initial_dir->empty()) {
-        IShellItem* folder = nullptr;
-        const auto wide_dir = Utf16FromUtf8(*initial_dir);
-        if (wide_dir.has_value() &&
-            SUCCEEDED(::SHCreateItemFromParsingName(wide_dir->c_str(), nullptr,
-                                                    IID_PPV_ARGS(&folder)))) {
-          dialog->SetFolder(folder);
-          folder->Release();
-        }
-      }
-      if (SUCCEEDED(dialog->Show(owner))) {
-        IShellItem* item = nullptr;
-        if (SUCCEEDED(dialog->GetResult(&item))) {
-          PWSTR path = nullptr;
-          if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path != nullptr) {
-            selected = Utf8FromUtf16(path);
-            ::CoTaskMemFree(path);
-          }
-          item->Release();
-        }
-      }
-      dialog->Release();
-    }
-    if (selected.has_value()) {
-      result->Success(flutter::EncodableValue(*selected));
-    } else {
-      result->Success();
-    }
   } else {
     result->NotImplemented();
   }

@@ -544,7 +544,6 @@ fn ui_channel_methods_match_across_desktop_hosts_and_dart() {
         "mainViewId",
         "openSettingsView",
         "closeSettingsView",
-        "pickDirectory",
     ]
     .into_iter()
     .map(str::to_owned)

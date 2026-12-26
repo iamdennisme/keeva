@@ -647,7 +647,7 @@ impl Core {
         generate_key_file: bool,
         destination: CreateDestination,
     ) -> Reply {
-        self.create_vault_with_dirs(
+        self.create_vault_with_key_file_mode(
             name,
             password,
             if generate_key_file {
@@ -656,19 +656,15 @@ impl Core {
                 CreateKeyFileMode::None
             },
             destination,
-            None,
-            None,
         )
     }
 
-    pub fn create_vault_with_dirs(
+    pub fn create_vault_with_key_file_mode(
         &self,
         name: &str,
         password: &str,
         key_file_mode: CreateKeyFileMode,
         destination: CreateDestination,
-        local_directory: Option<String>,
-        key_file_directory: Option<String>,
     ) -> Reply {
         self.track_access(|| {
             let mut reply = Reply::default();
@@ -705,36 +701,8 @@ impl Core {
                     }
                 }
             };
-            let local_initial_dir = local_directory
-                .as_deref()
-                .filter(|d| !d.trim().is_empty())
-                .map(str::to_owned)
-                .or_else(|| self.effective_local_vault_dir());
-            let key_initial_dir = key_file_directory
-                .as_deref()
-                .filter(|d| !d.trim().is_empty())
-                .map(str::to_owned)
-                .or_else(|| local_initial_dir.clone());
-            if remote.is_none()
-                && let Some(dir) = local_directory.as_deref().filter(|d| !d.trim().is_empty())
-                && self.validate_local_vault_dir(dir).is_err()
-            {
-                reply
-                    .events
-                    .push(failure(OpenError::PermissionDenied, None));
-                return reply;
-            }
-            if key_file_mode == CreateKeyFileMode::Generate
-                && let Some(dir) = key_file_directory
-                    .as_deref()
-                    .filter(|d| !d.trim().is_empty())
-                && self.validate_local_vault_dir(dir).is_err()
-            {
-                reply
-                    .events
-                    .push(failure(OpenError::PermissionDenied, None));
-                return reply;
-            }
+            let local_initial_dir = self.effective_local_vault_dir();
+            let key_initial_dir = local_initial_dir.clone();
             let existing_key = if key_file_mode == CreateKeyFileMode::Existing {
                 match self.with(|state| state.pending_create_key_file.take()) {
                     Some(key) => Some(key),

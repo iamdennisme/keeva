@@ -128,7 +128,6 @@ UI_CHANNEL_METHODS = frozenset({
     'mainViewId',
     'openSettingsView',
     'closeSettingsView',
-    'pickDirectory',
 })
 ANDROID_FILL_METHODS = frozenset({
     'getSystemFillStatus',

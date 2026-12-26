@@ -28,16 +28,12 @@ Future<CreateVaultOutcomeView> createVaultValidated({
   required String confirmation,
   required CreateKeyFileModeView keyFileMode,
   required CreateDestinationView destination,
-  String? localDirectory,
-  String? keyFileDirectory,
 }) => RustLib.instance.api.crateApiSessionCreateVaultValidated(
   name: name,
   master: master,
   confirmation: confirmation,
   keyFileMode: keyFileMode,
   destination: destination,
-  localDirectory: localDirectory,
-  keyFileDirectory: keyFileDirectory,
 );
 
 Future<void> lock() => RustLib.instance.api.crateApiSessionLock();

@@ -14,7 +14,6 @@ protocol WindowChannelHost: AnyObject {
   func mainViewId() -> Int?
   func openSettingsView(argument: String?) -> Int?
   func closeSettingsView() -> Bool
-  func pickDirectory(initialDirectory: String?, windowId: String, completion: @escaping (String?) -> Void)
 }
 
 final class WindowChannelHandler: PlatformMethodHandling {
@@ -114,17 +113,6 @@ final class WindowChannelHandler: PlatformMethodHandling {
       DispatchQueue.main.async { [weak host] in
         _ = host?.closeSettingsView()
         reply(.success(nil))
-      }
-    case "pickDirectory":
-      let initialDirectory = (arguments as? [String: Any])?["initialDirectory"] as? String
-      DispatchQueue.main.async { [weak host] in
-        guard let host else {
-          reply(.success(nil))
-          return
-        }
-        host.pickDirectory(initialDirectory: initialDirectory, windowId: windowId) { path in
-          reply(.success(path))
-        }
       }
     default:
       return false

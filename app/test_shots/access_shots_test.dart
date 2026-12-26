@@ -789,9 +789,20 @@ void main() {
           await t.tap(find.byKey(const Key('create')));
           await t.pumpAndSettle();
           if (keyFile) {
-            final toggle = find.byKey(const Key('create-key-file'));
-            await t.ensureVisible(toggle);
-            await t.tap(toggle);
+            await t.tap(find.byKey(const Key('create-dest-local')));
+            await t.pumpAndSettle();
+            await t.enterText(find.byKey(const Key('create-name')), '合成密码库');
+            await t.enterText(
+              find.byKey(const Key('create-password')),
+              'synthetic-pass',
+            );
+            await t.enterText(
+              find.byKey(const Key('create-confirm')),
+              'synthetic-pass',
+            );
+            await t.pumpAndSettle();
+            await t.ensureVisible(find.byKey(const Key('create-step2-next')));
+            await t.tap(find.byKey(const Key('create-step2-next')));
             await t.pumpAndSettle();
           }
         },
@@ -808,12 +819,14 @@ void main() {
       act: (t) async {
         await t.tap(find.byKey(const Key('create')));
         await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('create-dest-local')));
+        await t.pumpAndSettle();
         await t.enterText(find.byKey(const Key('create-name')), '合成密码库');
         await t.enterText(
           find.byKey(const Key('create-password')),
           'synthetic',
         );
-        await t.tap(find.byKey(const Key('create-submit')));
+        await t.enterText(find.byKey(const Key('create-confirm')), 'other');
         await t.pumpAndSettle();
         expect(find.text('两次输入的主密码不一致'), findsOneWidget);
       },

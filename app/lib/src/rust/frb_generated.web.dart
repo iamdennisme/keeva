@@ -697,9 +697,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_list_workspace_history_version_view(dynamic raw);
 
   @protected
-  LocalDirCheckView dco_decode_local_dir_check_view(dynamic raw);
-
-  @protected
   LockReasonView dco_decode_lock_reason_view(dynamic raw);
 
   @protected
@@ -2079,11 +2076,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<WorkspaceHistoryVersionView>
   sse_decode_list_workspace_history_version_view(SseDeserializer deserializer);
-
-  @protected
-  LocalDirCheckView sse_decode_local_dir_check_view(
-    SseDeserializer deserializer,
-  );
 
   @protected
   LockReasonView sse_decode_lock_reason_view(SseDeserializer deserializer);
@@ -3839,12 +3831,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_workspace_history_version_view(
     List<WorkspaceHistoryVersionView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_local_dir_check_view(
-    LocalDirCheckView self,
     SseSerializer serializer,
   );
 

@@ -7,117 +7,28 @@ import '../ui/glyphs.dart' show Glyph, GlyphIcon;
 import '../ui/ui.dart';
 import 'remote_sources_controller.dart' show RemoteFolderPick;
 
-class _CreateRadioCircle extends StatelessWidget {
-  const _CreateRadioCircle({required this.selected});
-
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = KUi.of(context).colors;
-    return SizedBox.square(
-      dimension: KControlShared.checkBox,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? c.primary : c.outlineStrong,
-            width: selected ? KControlShared.sliderTrack : KStroke.border,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateOptionCard extends StatelessWidget {
-  const _CreateOptionCard({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    final c = ui.colors;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final cardRadius = BorderRadius.circular(
-      ui.liquid ? KRadius.liquidCard : KRadius.row,
-    );
-    return DecoratedBox(
-      decoration: kCornerDecoration(color: c.surface, borderRadius: cardRadius),
-      child: ClipRSuperellipse(
-        borderRadius: cardRadius,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: kCornerDecoration(
-            borderRadius: cardRadius,
-            side: BorderSide(
-              color: highContrast ? c.outlineStrong : c.outline,
-              width: highContrast ? KStroke.progress : KStroke.border,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, child) in children.indexed) ...[
-                if (index > 0)
-                  Divider(
-                    height: KStroke.border,
-                    thickness: KStroke.border,
-                    color: c.outline,
-                  ),
-                child,
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class CreateLocationStep extends StatelessWidget {
   const CreateLocationStep({
     super.key,
     required this.connections,
-    required this.remoteDestination,
-    required this.localDirectory,
-    required this.localError,
-    required this.checkingLocal,
     required this.busy,
     required this.canAddStorage,
-    required this.canContinue,
     required this.onSelectLocal,
-    required this.onPickLocalDirectory,
     required this.onSelectConnection,
     required this.onAddStorage,
-    required this.onNext,
-    this.showPrimaryButton = true,
   });
 
   final List<ConnectionSummaryView> connections;
-  final RemoteFolderPick? remoteDestination;
-  final String localDirectory;
-  final String? localError;
-  final bool checkingLocal;
   final bool busy;
   final bool canAddStorage;
-  final bool canContinue;
   final VoidCallback onSelectLocal;
-  final VoidCallback onPickLocalDirectory;
   final ValueChanged<ConnectionSummaryView> onSelectConnection;
   final VoidCallback onAddStorage;
-  final VoidCallback onNext;
-  final bool showPrimaryButton;
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
-    final isLocalSelected = remoteDestination == null;
-    final localSubtitle =
-        localError ?? (localDirectory.isEmpty ? '尚未选择文件夹' : localDirectory);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,82 +38,25 @@ class CreateLocationStep extends StatelessWidget {
           '保存到',
           style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
         ),
-        _CreateOptionCard(
+        SettingsRows(
+          radius: ui.liquid ? KRadius.liquidCard : KRadius.row,
           children: [
-            KListAction(
+            _buildDestinationRow(
+              ui,
               key: const Key('create-dest-local'),
-              label: '本机',
-              selected: isLocalSelected,
-              selectedFill: c.container,
-              cornerRadius: 0,
-              onPressed: busy ? null : onSelectLocal,
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final stackButton =
-                      bounds.maxWidth < KPopover.infoWidth ||
-                      MediaQuery.textScalerOf(context).scale(1) > 1.5;
-                  final button = KButton(
-                    '选择文件夹…',
-                    key: const Key('create-pick-local-dir'),
-                    kind: KButtonKind.neutral,
-                    layout: KButtonLayout.compact,
-                    capsule: true,
-                    onPressed: busy ? null : onPickLocalDirectory,
-                  );
-                  final headerRow = Row(
-                    spacing: KSpace.md,
-                    children: [
-                      _CreateRadioCircle(selected: isLocalSelected),
-                      const KRemoteMark.folder(),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '本机',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.style(ui.type.control),
-                            ),
-                            Text(
-                              checkingLocal ? '正在检查文件夹…' : localSubtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.style(
-                                ui.type.caption,
-                                color: localError != null
-                                    ? c.error
-                                    : c.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!stackButton) button,
-                    ],
-                  );
-                  return Padding(
-                    padding: const EdgeInsets.all(KSpace.sm),
-                    child: stackButton
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: KSpace.sm,
-                            children: [
-                              headerRow,
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: button,
-                              ),
-                            ],
-                          )
-                        : headerRow,
-                  );
-                },
-              ),
+              leading: const KRemoteMark.folder(),
+              title: '本机',
+              onPressed: onSelectLocal,
             ),
-            for (final conn in connections) _buildCloudRow(ui, conn),
+            for (final conn in connections)
+              _buildDestinationRow(
+                ui,
+                key: Key('create-dest-${conn.id}'),
+                leading: KRemoteMark.provider(conn.kind),
+                title: conn.displayName,
+                subtitle: conn.subtitle,
+                onPressed: () => onSelectConnection(conn),
+              ),
           ],
         ),
         if (canAddStorage)
@@ -217,45 +71,40 @@ class CreateLocationStep extends StatelessWidget {
               onPressed: busy ? null : onAddStorage,
             ),
           ),
-        if (showPrimaryButton) ...[
-          const SizedBox(height: KSpace.xs),
-          KButton(
-            '下一步',
-            key: const Key('create-step1-next'),
-            kind: KButtonKind.primary,
-            layout: KButtonLayout.form,
-            onPressed: !busy && canContinue ? onNext : null,
-          ),
-        ],
       ],
     );
   }
 
-  Widget _buildCloudRow(KUi ui, ConnectionSummaryView conn) {
+  Widget _buildDestinationRow(
+    KUi ui, {
+    required Key key,
+    required Widget leading,
+    required String title,
+    String? subtitle,
+    required VoidCallback onPressed,
+  }) {
     final c = ui.colors;
-    final selected = remoteDestination?.connection.id == conn.id;
-    final subtitle = selected ? remoteDestination!.displayPath : conn.subtitle;
     return KListAction(
-      key: Key('create-dest-${conn.id}'),
-      label: conn.displayName,
-      selected: selected,
-      selectedFill: c.container,
+      key: key,
+      label: title,
       cornerRadius: 0,
-      onPressed: busy ? null : () => onSelectConnection(conn),
+      onPressed: busy ? null : onPressed,
       child: Padding(
-        padding: const EdgeInsets.all(KSpace.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: KSpace.md,
+          vertical: KSpace.sm,
+        ),
         child: Row(
           spacing: KSpace.md,
           children: [
-            _CreateRadioCircle(selected: selected),
-            KRemoteMark.provider(conn.kind),
+            leading,
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    conn.displayName,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ui.style(ui.type.control),
@@ -289,13 +138,11 @@ class CreateChosenLocationRow extends StatelessWidget {
   const CreateChosenLocationRow({
     super.key,
     required this.remoteDestination,
-    required this.localDirectory,
     required this.busy,
     required this.onChangeLocation,
   });
 
   final RemoteFolderPick? remoteDestination;
-  final String? localDirectory;
   final bool busy;
   final VoidCallback onChangeLocation;
 
@@ -305,9 +152,7 @@ class CreateChosenLocationRow extends StatelessWidget {
     final c = ui.colors;
     final remote = remoteDestination;
     final label = remote == null
-        ? (localDirectory == null || localDirectory!.isEmpty
-              ? '本机'
-              : '本机 · $localDirectory')
+        ? '本机'
         : '${remote.connection.displayName} · ${remote.displayPath}';
     final leading = remote == null
         ? GlyphIcon(Glyph.folder, size: KIconSize.sm, color: c.onSurfaceVariant)
@@ -418,16 +263,12 @@ class CreateKeyFileStep extends StatelessWidget {
     super.key,
     required this.mode,
     required this.pendingKeyFileName,
-    required this.keyFileDirectory,
-    required this.keyFileDirError,
-    required this.sameDirAsVault,
     required this.existingFileName,
     required this.existingFileDirectory,
     required this.existingKeyError,
     required this.busy,
     required this.canSubmit,
     required this.onModeChanged,
-    required this.onPickKeyFileDirectory,
     required this.onPickExistingKeyFile,
     required this.onSubmit,
     this.showPrimaryButton = true,
@@ -435,16 +276,12 @@ class CreateKeyFileStep extends StatelessWidget {
 
   final CreateKeyFileModeView mode;
   final String pendingKeyFileName;
-  final String keyFileDirectory;
-  final String? keyFileDirError;
-  final bool sameDirAsVault;
   final String? existingFileName;
   final String? existingFileDirectory;
   final String? existingKeyError;
   final bool busy;
   final bool canSubmit;
   final ValueChanged<CreateKeyFileModeView> onModeChanged;
-  final VoidCallback onPickKeyFileDirectory;
   final VoidCallback onPickExistingKeyFile;
   final VoidCallback onSubmit;
   final bool showPrimaryButton;
@@ -462,7 +299,9 @@ class CreateKeyFileStep extends StatelessWidget {
       key: key,
       label: title,
       selected: selected,
-      selectedFill: c.container,
+      selectedFill: c.primaryContainer.withValues(
+        alpha: KStateOpacity.checkTint,
+      ),
       cornerRadius: 0,
       onPressed: busy ? null : () => onModeChanged(value),
       child: Padding(
@@ -470,7 +309,6 @@ class CreateKeyFileStep extends StatelessWidget {
         child: Row(
           spacing: KSpace.md,
           children: [
-            _CreateRadioCircle(selected: selected),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,13 +316,83 @@ class CreateKeyFileStep extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: selected
-                        ? ui
-                              .style(ui.settingsRowTitle)
-                              .copyWith(fontWeight: KTypeTokens.medium)
-                        : ui.style(ui.settingsRowTitle),
+                    style: ui
+                        .style(
+                          ui.settingsRowTitle,
+                          color: selected ? c.primary : c.onSurface,
+                        )
+                        .copyWith(
+                          fontWeight: selected ? KTypeTokens.medium : null,
+                        ),
                   ),
                   if (subtitle case final text? when text.isNotEmpty)
+                    Text(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (selected)
+              GlyphIcon(Glyph.check, size: KIconSize.sm, color: c.primary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _existingRow(KUi ui) {
+    final c = ui.colors;
+    final selected = mode == CreateKeyFileModeView.existing;
+    final hasFile = selected && existingFileName != null;
+    final subtitle = hasFile
+        ? (existingFileDirectory != null && existingFileDirectory!.isNotEmpty
+              ? '$existingFileName · $existingFileDirectory'
+              : existingFileName!)
+        : null;
+    final mainAction = KListAction(
+      key: const Key('create-key-mode-existing'),
+      label: '选择已有密钥文件',
+      selected: hasFile ? false : selected,
+      selectedFill: c.primaryContainer.withValues(
+        alpha: KStateOpacity.checkTint,
+      ),
+      cornerRadius: 0,
+      onPressed: busy ? null : onPickExistingKeyFile,
+      child: Padding(
+        padding: hasFile
+            ? EdgeInsetsDirectional.fromSTEB(
+                ui.settingsRowPadding.horizontal / 2,
+                ui.settingsRowPadding.vertical / 2,
+                KSpace.xs,
+                ui.settingsRowPadding.vertical / 2,
+              )
+            : ui.settingsRowPadding,
+        child: Row(
+          spacing: KSpace.md,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '选择已有密钥文件',
+                    style: ui
+                        .style(
+                          ui.settingsRowTitle,
+                          color: selected ? c.primary : c.onSurface,
+                        )
+                        .copyWith(
+                          fontWeight: selected ? KTypeTokens.medium : null,
+                        ),
+                  ),
+                  if (subtitle case final text?)
                     Text(
                       text,
                       maxLines: 1,
@@ -497,146 +405,37 @@ class CreateKeyFileStep extends StatelessWidget {
                 ],
               ),
             ),
+            if (!hasFile)
+              GlyphIcon(
+                Glyph.chevronRight,
+                size: KIconSize.sm,
+                color: c.onSurfaceVariant,
+              ),
           ],
         ),
       ),
     );
-  }
-
-  Widget _buildDetailBox(KUi ui) {
-    if (mode == CreateKeyFileModeView.none) {
-      return const SizedBox(
-        key: Key('create-key-file-detail-box'),
-        height: kKeyFileDetailHeight,
-      );
-    }
-    final c = ui.colors;
-    final cardRadius = BorderRadius.circular(
-      ui.liquid ? KRadius.liquidCard : KRadius.row,
-    );
-    final Widget content = switch (mode) {
-      CreateKeyFileModeView.none => const SizedBox.shrink(),
-      CreateKeyFileModeView.generate => Row(
-        spacing: KSpace.sm,
+    if (!hasFile) return mainAction;
+    return ColoredBox(
+      color: c.primaryContainer.withValues(alpha: KStateOpacity.checkTint),
+      child: Row(
         children: [
-          GlyphIcon(
-            Glyph.folder,
-            size: KIconSize.sm,
-            color: keyFileDirectory.isNotEmpty
-                ? c.onSurface
-                : c.onSurfaceVariant,
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: KSpace.xs,
-              children: [
-                Text(
-                  keyFileDirectory.isEmpty ? '未选择文件夹' : keyFileDirectory,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.style(
-                    ui.type.caption,
-                    color: keyFileDirectory.isNotEmpty
-                        ? c.onSurface
-                        : c.onSurfaceVariant,
-                  ),
-                ),
-                if (keyFileDirError != null)
-                  Text(
-                    keyFileDirError!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(ui.type.caption, color: c.error),
-                  )
-                else if (sameDirAsVault)
-                  Text(
-                    '建议与密码库分开存放',
-                    key: const Key('create-key-file-same-dir-hint'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(ui.type.caption, color: c.orange),
-                  ),
-              ],
-            ),
-          ),
+          Expanded(child: mainAction),
           KButton(
-            '选择文件夹…',
-            key: const Key('create-pick-key-file-dir'),
-            kind: KButtonKind.neutral,
-            layout: KButtonLayout.compact,
-            capsule: true,
-            onPressed: busy ? null : onPickKeyFileDirectory,
-          ),
-        ],
-      ),
-      CreateKeyFileModeView.existing => Row(
-        spacing: KSpace.sm,
-        children: [
-          GlyphIcon(
-            Glyph.keyFile,
-            size: KIconSize.sm,
-            color: existingFileName != null ? c.onSurface : c.onSurfaceVariant,
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: KSpace.xs,
-              children: [
-                Text(
-                  existingFileName ?? '未选择密钥文件',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: existingFileName != null
-                      ? ui
-                            .style(ui.type.caption, color: c.onSurface)
-                            .copyWith(fontWeight: KTypeTokens.medium)
-                      : ui.style(ui.type.caption, color: c.onSurfaceVariant),
-                ),
-                if (existingKeyError != null)
-                  Text(
-                    existingKeyError!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(ui.type.caption, color: c.error),
-                  )
-                else if (existingFileDirectory != null &&
-                    existingFileDirectory!.isNotEmpty)
-                  Text(
-                    existingFileDirectory!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
-                  ),
-              ],
-            ),
-          ),
-          KButton(
-            '选择文件…',
+            '更换',
             key: const Key('create-pick-existing-key-file'),
-            kind: KButtonKind.neutral,
+            kind: KButtonKind.quiet,
             layout: KButtonLayout.compact,
-            capsule: true,
             onPressed: busy ? null : onPickExistingKeyFile,
           ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: KSpace.xs,
+              end: KSpace.md,
+            ),
+            child: GlyphIcon(Glyph.check, size: KIconSize.sm, color: c.primary),
+          ),
         ],
-      ),
-    };
-    return SizedBox(
-      key: const Key('create-key-file-detail-box'),
-      height: kKeyFileDetailHeight,
-      child: DecoratedBox(
-        decoration: kCornerDecoration(
-          color: c.container,
-          borderRadius: cardRadius,
-          side: BorderSide(color: c.outline, width: KStroke.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.md),
-          child: content,
-        ),
       ),
     );
   }
@@ -649,7 +448,8 @@ class CreateKeyFileStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.md,
       children: [
-        _CreateOptionCard(
+        SettingsRows(
+          radius: ui.liquid ? KRadius.liquidCard : KRadius.row,
           children: [
             _optionRow(
               ui,
@@ -662,17 +462,13 @@ class CreateKeyFileStep extends StatelessWidget {
               key: const Key('create-key-mode-generate'),
               value: CreateKeyFileModeView.generate,
               title: '新建密钥文件',
-              subtitle: '生成 $pendingKeyFileName（仅存本机）',
+              subtitle: '创建时保存 $pendingKeyFileName（仅存本机）',
             ),
-            _optionRow(
-              ui,
-              key: const Key('create-key-mode-existing'),
-              value: CreateKeyFileModeView.existing,
-              title: '选择已有密钥文件',
-            ),
+            _existingRow(ui),
           ],
         ),
-        _buildDetailBox(ui),
+        if (existingKeyError case final error?)
+          KNotice(tone: KNoticeTone.error, body: error),
         if (showPrimaryButton) ...[
           const SizedBox(height: KSpace.xs),
           KButton(

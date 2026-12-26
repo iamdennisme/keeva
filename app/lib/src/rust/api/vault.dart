@@ -11,8 +11,8 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'ui.dart';
 part 'vault.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `dir_is_writable_probe`, `read_source_bytes_for_relocate`, `sync_appearance_side_effects`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `read_source_bytes_for_relocate`, `sync_appearance_side_effects`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 评估新主密码强度（新建库强度条）。不保存密码。
 StrengthView passwordStrength({required String password}) =>
@@ -54,12 +54,6 @@ Future<bool> setLockOnScreenSleep({required bool enabled}) =>
 
 Future<bool> setClipboardTimeout({required ClipboardTimeoutView timeout}) =>
     RustLib.instance.api.crateApiVaultSetClipboardTimeout(timeout: timeout);
-
-Future<String?> defaultLocalVaultDir() =>
-    RustLib.instance.api.crateApiVaultDefaultLocalVaultDir();
-
-Future<LocalDirCheckView> checkLocalVaultDir({required String path}) =>
-    RustLib.instance.api.crateApiVaultCheckLocalVaultDir(path: path);
 
 /// Four-step local relocation transaction. Always preserves the original file as backup.
 Future<RelocateOutcomeView> relocateVaultLocal({required String vaultId}) =>
@@ -204,18 +198,6 @@ class GroupNodeView {
 enum IconPackView { mingcute, solar, phosphor, hugeicons }
 
 enum IdleTimeoutView { oneMinute, fiveMinutes, fifteenMinutes, thirtyMinutes }
-
-@freezed
-sealed class LocalDirCheckView with _$LocalDirCheckView {
-  const LocalDirCheckView._();
-
-  const factory LocalDirCheckView.valid({required String normalized}) =
-      LocalDirCheckView_Valid;
-  const factory LocalDirCheckView.installDirectory() =
-      LocalDirCheckView_InstallDirectory;
-  const factory LocalDirCheckView.notWritable() = LocalDirCheckView_NotWritable;
-  const factory LocalDirCheckView.invalidPath() = LocalDirCheckView_InvalidPath;
-}
 
 class PasskeySummaryView {
   final String rpId;

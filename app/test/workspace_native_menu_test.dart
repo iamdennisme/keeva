@@ -410,7 +410,7 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
     await select(t, await openItem(t, 'newVault'));
     expect(workspaceKey('entry-synthetic'), findsNothing);
-    await t.tap(workspaceKey('create-step1-next'));
+    await t.tap(workspaceKey('create-dest-local'));
     await t.pumpAndSettle();
     expect(workspaceKey('create-name'), findsOneWidget);
     await t.enterText(workspaceKey('create-name'), 'New');
@@ -697,7 +697,7 @@ void main() {
       };
       await setupMenu(t);
       await select(t, await openItem(t, 'newVault'));
-      await t.tap(workspaceKey('create-step1-next'));
+      await t.tap(workspaceKey('create-dest-local'));
       await t.pumpAndSettle();
       expect(workspaceKey('create-name'), findsOneWidget);
 
@@ -718,7 +718,7 @@ void main() {
     await api.crateApiSessionLock();
     await t.pumpAndSettle();
     await tapWorkspace(t, 'create');
-    await t.tap(workspaceKey('create-step1-next'));
+    await t.tap(workspaceKey('create-dest-local'));
     await t.pumpAndSettle();
     expect(workspaceKey('create-name'), findsOneWidget);
 

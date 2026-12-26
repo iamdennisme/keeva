@@ -704,8 +704,6 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     await crateApiSessionLock();
   }
 
-  String? defaultLocalDir = '/synthetic/Documents/Keeva';
-  LocalDirCheckView Function(String path)? checkLocalDirFn;
   Future<RelocateOutcomeView> Function(String vaultId)? relocateLocalFn;
   Future<RelocateOutcomeView> Function(
     String vaultId,
@@ -713,25 +711,6 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     String folderPath,
   )?
   relocateRemoteFn;
-  final List<({String? localDirectory, String? keyFileDirectory})>
-  createDirectories = [];
-
-  @override
-  Future<String?> crateApiVaultDefaultLocalVaultDir() async => defaultLocalDir;
-
-  @override
-  Future<LocalDirCheckView> crateApiVaultCheckLocalVaultDir({
-    required String path,
-  }) async {
-    if (checkLocalDirFn case final cb?) return cb(path);
-    final trimmed = path.trim();
-    if (trimmed.isEmpty) return const LocalDirCheckView.invalidPath();
-    if (trimmed.toLowerCase().contains('.app') ||
-        trimmed.toLowerCase().contains('program files')) {
-      return const LocalDirCheckView.installDirectory();
-    }
-    return LocalDirCheckView.valid(normalized: trimmed);
-  }
 
   @override
   Future<RelocateOutcomeView> crateApiVaultRelocateVaultLocal({
@@ -770,13 +749,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     required String confirmation,
     required CreateKeyFileModeView keyFileMode,
     required CreateDestinationView destination,
-    String? localDirectory,
-    String? keyFileDirectory,
   }) async {
-    createDirectories.add((
-      localDirectory: localDirectory,
-      keyFileDirectory: keyFileDirectory,
-    ));
     if (nextCreateValidationError case final error?) {
       nextCreateValidationError = null;
       throw error;

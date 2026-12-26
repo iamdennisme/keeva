@@ -224,7 +224,7 @@ void main() {
                 find.byKey(const Key('create-dest-local')),
                 findsOneWidget,
               );
-              await tester.tap(find.byKey(const Key('create-step1-next')));
+              await tester.tap(find.byKey(const Key('create-dest-local')));
               await tester.pumpAndSettle();
               expect(
                 tester.takeException(),

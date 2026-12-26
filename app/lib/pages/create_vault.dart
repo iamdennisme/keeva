@@ -12,16 +12,7 @@ import '../src/rust/api/session.dart'
         pickCreateKeyFile,
         releaseCreateKeyFile;
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/vault.dart'
-    show
-        LocalDirCheckView,
-        LocalDirCheckView_InstallDirectory,
-        LocalDirCheckView_InvalidPath,
-        LocalDirCheckView_NotWritable,
-        LocalDirCheckView_Valid,
-        checkLocalVaultDir,
-        defaultLocalVaultDir,
-        passwordStrength;
+import '../src/rust/api/vault.dart' show passwordStrength;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
@@ -35,8 +26,6 @@ typedef CreateVaultValidatedRunner = Future<CreateVaultOutcomeView> Function({
   required String confirmation,
   required CreateKeyFileModeView keyFileMode,
   required CreateDestinationView destination,
-  String? localDirectory,
-  String? keyFileDirectory,
 });
 
 enum _CreateStep { location, info, keyFile }
@@ -53,7 +42,6 @@ class CreateVaultForm extends StatefulWidget {
     this.remoteConnections = const [],
     this.initialDestination,
     this.onPickRemoteFolder,
-    this.onPickLocalDirectory,
     this.onPickExistingKeyFile,
     this.onReleaseExistingKeyFile,
   });
@@ -71,8 +59,6 @@ class CreateVaultForm extends StatefulWidget {
     ConnectionSummaryView? initialConnection,
   )?
   onPickRemoteFolder;
-  final Future<String?> Function(String? initialDirectory)?
-  onPickLocalDirectory;
   final Future<CreateKeyFilePickOutcomeView> Function()? onPickExistingKeyFile;
   final VoidCallback? onReleaseExistingKeyFile;
 
@@ -92,17 +78,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
   late _CreateStep _step;
   late List<ConnectionSummaryView> _connections;
   RemoteFolderPick? _remoteDestination;
-  String _localDirRaw = '';
-  String _keyFileDirRaw = '';
-  LocalDirCheckView? _localDirCheck;
-  LocalDirCheckView? _keyFileDirCheck;
-  String? _localDirNormalized;
-  String? _keyFileDirNormalized;
-  bool _checkingLocalDir = false;
-  bool _checkingKeyFileDir = false;
-  bool _localDirInitialized = false;
-  int _localDirGen = 0;
-  int _keyFileDirGen = 0;
 
   CreateKeyFileModeView _keyFileMode = CreateKeyFileModeView.none;
   String? _existingKeyFileName;
@@ -129,9 +104,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     _step = _remoteDestination != null
         ? _CreateStep.info
         : _CreateStep.location;
-    if (_remoteDestination == null) {
-      unawaited(_initLocalDirIfNeeded());
-    }
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus && mounted && !_nameTouched) {
         setState(() => _nameTouched = true);
@@ -160,122 +132,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     return trimmed.isEmpty ? '密钥文件.keyx' : '$trimmed.keyx';
   }
 
-  String? _dirErrorText(LocalDirCheckView? check) => switch (check) {
-    LocalDirCheckView_InstallDirectory() => '无法写入此目录（不能保存在应用安装目录）',
-    LocalDirCheckView_NotWritable() ||
-    LocalDirCheckView_InvalidPath() => '无法写入此目录',
-    LocalDirCheckView_Valid() || null => null,
-  };
-
-  Future<String?> _pickDirectory(String? initial) {
-    if (widget.onPickLocalDirectory case final picker?) {
-      return picker(initial);
-    }
-    return pickDirectory(initialDirectory: initial);
-  }
-
-  Future<void> _initLocalDirIfNeeded() async {
-    if (_localDirInitialized) return;
-    _localDirInitialized = true;
-    try {
-      final fallback = await defaultLocalVaultDir();
-      if (!mounted) return;
-      if (_localDirRaw.isEmpty && fallback != null && fallback.isNotEmpty) {
-        _localDirRaw = fallback;
-      }
-      await _validateLocalDir(_localDirRaw);
-    } on Object {
-      if (mounted) await _validateLocalDir(_localDirRaw);
-    }
-  }
-
-  Future<void> _validateLocalDir(String raw) async {
-    final gen = ++_localDirGen;
-    if (raw.trim().isEmpty) {
-      setState(() {
-        _checkingLocalDir = false;
-        _localDirCheck = const LocalDirCheckView.invalidPath();
-        _localDirNormalized = null;
-      });
-      return;
-    }
-    setState(() => _checkingLocalDir = true);
-    try {
-      final result = await checkLocalVaultDir(path: raw);
-      if (!mounted || gen != _localDirGen) return;
-      setState(() {
-        _checkingLocalDir = false;
-        _localDirCheck = result;
-        _localDirNormalized = switch (result) {
-          LocalDirCheckView_Valid(:final normalized) => normalized,
-          _ => null,
-        };
-      });
-    } on Object {
-      if (!mounted || gen != _localDirGen) return;
-      setState(() {
-        _checkingLocalDir = false;
-        _localDirCheck = const LocalDirCheckView.notWritable();
-        _localDirNormalized = null;
-      });
-    }
-  }
-
-  Future<void> _pickLocalDirectory() async {
-    if (_isBusy) return;
-    final picked = await _pickDirectory(
-      _localDirNormalized ?? (_localDirRaw.isEmpty ? null : _localDirRaw),
-    );
-    if (!mounted || picked == null) return;
-    setState(() {
-      _remoteDestination = null;
-      _localDirRaw = picked;
-    });
-    await _validateLocalDir(picked);
-  }
-
-  Future<void> _validateKeyFileDir(String raw) async {
-    final gen = ++_keyFileDirGen;
-    if (raw.trim().isEmpty) {
-      setState(() {
-        _checkingKeyFileDir = false;
-        _keyFileDirCheck = const LocalDirCheckView.invalidPath();
-        _keyFileDirNormalized = null;
-      });
-      return;
-    }
-    setState(() => _checkingKeyFileDir = true);
-    try {
-      final result = await checkLocalVaultDir(path: raw);
-      if (!mounted || gen != _keyFileDirGen) return;
-      setState(() {
-        _checkingKeyFileDir = false;
-        _keyFileDirCheck = result;
-        _keyFileDirNormalized = switch (result) {
-          LocalDirCheckView_Valid(:final normalized) => normalized,
-          _ => null,
-        };
-      });
-    } on Object {
-      if (!mounted || gen != _keyFileDirGen) return;
-      setState(() {
-        _checkingKeyFileDir = false;
-        _keyFileDirCheck = const LocalDirCheckView.notWritable();
-        _keyFileDirNormalized = null;
-      });
-    }
-  }
-
-  Future<void> _pickKeyFileDirectory() async {
-    if (_isBusy) return;
-    final picked = await _pickDirectory(
-      _keyFileDirNormalized ?? (_keyFileDirRaw.isEmpty ? null : _keyFileDirRaw),
-    );
-    if (!mounted || picked == null) return;
-    setState(() => _keyFileDirRaw = picked);
-    await _validateKeyFileDir(picked);
-  }
-
   void _releaseExistingKey() {
     if (_existingKeyFileName == null) return;
     _existingKeyFileName = null;
@@ -301,6 +157,7 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
           :final directory,
         ):
           setState(() {
+            _keyFileMode = CreateKeyFileModeView.existing;
             _existingKeyFileName = displayName;
             _existingKeyFileDir = directory;
             _existingKeyError = null;
@@ -318,9 +175,13 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
   }
 
   void _onKeyFileModeChanged(CreateKeyFileModeView mode) {
-    if (_isBusy || mode == _keyFileMode) return;
-    if (_keyFileMode == CreateKeyFileModeView.existing &&
-        mode != CreateKeyFileModeView.existing) {
+    if (_isBusy) return;
+    if (mode == CreateKeyFileModeView.existing) {
+      unawaited(_pickExistingKeyFile());
+      return;
+    }
+    if (mode == _keyFileMode) return;
+    if (_keyFileMode == CreateKeyFileModeView.existing) {
       _releaseExistingKey();
     }
     setState(() {
@@ -330,6 +191,7 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
   }
 
   Future<void> _chooseRemoteConnection(ConnectionSummaryView conn) async {
+    if (_isBusy) return;
     RemoteFolderPick? picked;
     if (widget.onPickRemoteFolder case final picker?) {
       picked = await picker(conn);
@@ -337,7 +199,10 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       picked = RemoteFolderPick(connection: conn, folderPath: '/');
     }
     if (!mounted || picked == null) return;
-    setState(() => _remoteDestination = picked);
+    setState(() {
+      _remoteDestination = picked;
+      _step = _CreateStep.info;
+    });
   }
 
   Future<void> _addStorage() async {
@@ -387,12 +252,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     return null;
   }
 
-  bool get _hasValidDestination =>
-      _remoteDestination != null ||
-      (_localDirCheck is LocalDirCheckView_Valid &&
-          !_checkingLocalDir &&
-          _localDirNormalized != null);
-
   bool get _hasValidInfo =>
       _name.text.trim().isNotEmpty &&
       _master.text.isNotEmpty &&
@@ -400,26 +259,11 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
 
   bool get _hasValidKeyFile => switch (_keyFileMode) {
     CreateKeyFileModeView.none => true,
-    CreateKeyFileModeView.generate =>
-      _keyFileDirCheck is LocalDirCheckView_Valid &&
-          !_checkingKeyFileDir &&
-          _keyFileDirNormalized != null,
+    CreateKeyFileModeView.generate => true,
     CreateKeyFileModeView.existing => _existingKeyFileName != null,
   };
 
-  bool get _canSubmit =>
-      _hasValidDestination && _hasValidInfo && _hasValidKeyFile;
-
-  bool get _sameDirAsVault {
-    if (_remoteDestination != null ||
-        _keyFileMode != CreateKeyFileModeView.generate) {
-      return false;
-    }
-    final a = _localDirNormalized?.trim().toLowerCase().replaceAll('\\', '/');
-    final b = _keyFileDirNormalized?.trim().toLowerCase().replaceAll('\\', '/');
-    if (a == null || b == null || a.isEmpty || b.isEmpty) return false;
-    return a.replaceAll(RegExp(r'/+$'), '') == b.replaceAll(RegExp(r'/+$'), '');
-  }
+  bool get _canSubmit => _hasValidInfo && _hasValidKeyFile;
 
   void _focusForValidationError(CreateValidationErrorView error) {
     setState(() => _step = _CreateStep.info);
@@ -472,10 +316,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       confirmation: _confirm.text,
       keyFileMode: _keyFileMode,
       destination: destination,
-      localDirectory: remote == null ? _localDirNormalized : null,
-      keyFileDirectory: _keyFileMode == CreateKeyFileModeView.generate
-          ? _keyFileDirNormalized
-          : null,
     );
     try {
       if (widget.onSubmit case final onSubmit?) {
@@ -568,7 +408,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
                 KWindowChrome.titlebarDragBand(context),
                 KAccessStage(
                   centerVertically: !compact,
-                  minContentHeight: compact ? null : kCreateStageMinHeight,
                   topBar: compact ? _buildCompactTopBar() : null,
                   child: _buildContent(compact: compact),
                 ),
@@ -642,16 +481,8 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     ],
   );
 
-  Widget _buildPrimaryCta() => switch (_step) {
-    _CreateStep.location => KButton(
-      '下一步',
-      key: const Key('create-step1-next'),
-      kind: KButtonKind.primary,
-      layout: KButtonLayout.form,
-      onPressed: !_isBusy && _hasValidDestination
-          ? () => setState(() => _step = _CreateStep.info)
-          : null,
-    ),
+  Widget? _buildPrimaryCta() => switch (_step) {
+    _CreateStep.location => null,
     _CreateStep.info => KButton(
       '下一步',
       key: const Key('create-step2-next'),
@@ -675,30 +506,22 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     final stepBody = switch (_step) {
       _CreateStep.location => CreateLocationStep(
         connections: _connections,
-        remoteDestination: _remoteDestination,
-        localDirectory: _localDirNormalized ?? _localDirRaw,
-        localError: _dirErrorText(_localDirCheck),
-        checkingLocal: _checkingLocalDir,
         busy: _isBusy,
         canAddStorage: widget.host != null,
-        canContinue: _hasValidDestination,
-        showPrimaryButton: compact,
         onSelectLocal: () {
-          setState(() => _remoteDestination = null);
-          unawaited(_initLocalDirIfNeeded());
+          if (_isBusy) return;
+          setState(() {
+            _remoteDestination = null;
+            _step = _CreateStep.info;
+          });
         },
-        onPickLocalDirectory: () => unawaited(_pickLocalDirectory()),
         onSelectConnection: (conn) => unawaited(_chooseRemoteConnection(conn)),
         onAddStorage: () => unawaited(_addStorage()),
-        onNext: () => setState(() => _step = _CreateStep.info),
       ),
       _CreateStep.info => _buildInfoStep(showPrimaryButton: compact),
       _CreateStep.keyFile => CreateKeyFileStep(
         mode: _keyFileMode,
         pendingKeyFileName: _pendingKeyFileName(),
-        keyFileDirectory: _keyFileDirNormalized ?? _keyFileDirRaw,
-        keyFileDirError: _dirErrorText(_keyFileDirCheck),
-        sameDirAsVault: _sameDirAsVault,
         existingFileName: _existingKeyFileName,
         existingFileDirectory: _existingKeyFileDir,
         existingKeyError: _existingKeyError,
@@ -706,7 +529,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
         canSubmit: _canSubmit,
         showPrimaryButton: compact,
         onModeChanged: _onKeyFileModeChanged,
-        onPickKeyFileDirectory: () => unawaited(_pickKeyFileDirectory()),
         onPickExistingKeyFile: () => unawaited(_pickExistingKeyFile()),
         onSubmit: () => unawaited(_submit()),
       ),
@@ -718,32 +540,16 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
         children: [stepBody],
       );
     }
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kCreateStageMinHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildDesktopHeader(),
-              const SizedBox(height: KSpace.xl),
-              stepBody,
-            ],
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: KSpace.lg),
-              _buildPrimaryCta(),
-            ],
-          ),
-        ],
-      ),
+    final cta = _buildPrimaryCta();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildDesktopHeader(),
+        const SizedBox(height: KSpace.xl),
+        stepBody,
+        if (cta != null) ...[const SizedBox(height: KSpace.xl), cta],
+      ],
     );
   }
 
@@ -753,7 +559,6 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     children: [
       CreateChosenLocationRow(
         remoteDestination: _remoteDestination,
-        localDirectory: _localDirNormalized ?? _localDirRaw,
         busy: _isBusy,
         onChangeLocation: () => setState(() => _step = _CreateStep.location),
       ),

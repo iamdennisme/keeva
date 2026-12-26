@@ -36,9 +36,6 @@ String fileManagerRevealLabel(TargetPlatform platform) => switch (platform) {
   _ => '在文件管理器中显示',
 };
 
-Future<String?> pickDirectory({String? initialDirectory}) =>
-    const PlatformChannel().pickDirectory(initialDirectory: initialDirectory);
-
 class _DropRegistration {
   const _DropRegistration(this.context, this.onDrop);
 

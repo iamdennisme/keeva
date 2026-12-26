@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart' show Glyph, GlyphIcon;
 import '../ui/ui.dart';
 import 'draft_save_feedback.dart';
 import 'shared/core_labels.dart';
@@ -620,29 +621,37 @@ class _LibraryCredentialDialogState extends State<_LibraryCredentialDialog> {
             key: Key('library-credentials-policy-${value.name}'),
             label: label,
             selected: _policy == value,
+            selectedFill: c.primaryContainer.withValues(
+              alpha: KStateOpacity.checkTint,
+            ),
+            cornerRadius: 0,
             onPressed: _isBusy ? null : () => _changePolicy(value),
             child: Padding(
               padding: ui.settingsRowPadding,
               child: Row(
                 spacing: KSpace.md,
                 children: [
-                  SizedBox.square(
-                    dimension: KControlShared.checkBox,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _policy == value ? c.primary : c.outlineStrong,
-                          width: _policy == value
-                              ? KControlShared.sliderTrack
-                              : KStroke.border,
-                        ),
-                      ),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: ui
+                          .style(
+                            ui.settingsRowTitle,
+                            color: _policy == value ? c.primary : c.onSurface,
+                          )
+                          .copyWith(
+                            fontWeight: _policy == value
+                                ? KTypeTokens.medium
+                                : null,
+                          ),
                     ),
                   ),
-                  Expanded(
-                    child: Text(label, style: ui.style(ui.settingsRowTitle)),
-                  ),
+                  if (_policy == value)
+                    GlyphIcon(
+                      Glyph.check,
+                      size: KIconSize.sm,
+                      color: c.primary,
+                    ),
                 ],
               ),
             ),

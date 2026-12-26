@@ -354,7 +354,7 @@ void main() {
         find.byKey(const Key('create-dest-local')),
         '新建库存储选择',
       );
-      await t.tap(find.byKey(const Key('create-step1-next')));
+      await t.tap(find.byKey(const Key('create-dest-local')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expectClearOfTrafficLights(
@@ -580,7 +580,7 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expectEdgeToEdge(t, find.byType(KAmbientCanvas), mobileSize, '手机新建页背景');
-      await t.tap(find.byKey(const Key('create-step1-next')));
+      await t.tap(find.byKey(const Key('create-dest-local')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       final createName = t.getRect(find.byKey(const Key('create-name')));

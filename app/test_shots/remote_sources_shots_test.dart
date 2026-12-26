@@ -439,7 +439,6 @@ void main() {
           theme: theme,
         );
         await tapRemote(tester, 'create');
-        await tapRemote(tester, 'create-location-trigger');
         await _capture(
           tester,
           createMenu.boundary,

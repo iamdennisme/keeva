@@ -64,20 +64,16 @@ pub fn create_vault_validated(
     confirmation: String,
     key_file_mode: CreateKeyFileModeView,
     destination: CreateDestinationView,
-    local_directory: Option<String>,
-    key_file_directory: Option<String>,
 ) -> Result<CreateVaultOutcomeView, CreateValidationErrorView> {
     let master = Zeroizing::new(master);
     let confirmation = Zeroizing::new(confirmation);
     keeva_core::validate_create_vault_input(&name, &master, &confirmation)
         .map_err(CreateValidationErrorView::from)?;
-    let reply = core().create_vault_with_dirs(
+    let reply = core().create_vault_with_key_file_mode(
         &name,
         &master,
         key_file_mode.into(),
         destination.into(),
-        local_directory,
-        key_file_directory,
     );
     let events = dispatch_reply_wait_events(reply);
     Ok(events
@@ -164,8 +160,6 @@ mod tests {
                 "synthetic-pw".into(),
                 CreateKeyFileModeView::None,
                 CreateDestinationView::Local,
-                None,
-                None,
             ),
             Err(CreateValidationErrorView::EmptyName)
         ));

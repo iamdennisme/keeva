@@ -1,7 +1,7 @@
 // Flutter navigation, focus and intent forwarding only; all data is synthetic.
 import 'dart:async';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/remote_sources.dart';
@@ -1461,29 +1461,11 @@ void main() {
       await tester.pumpAndSettle();
       await tapRemote(tester, 'create-step2-next');
       await tapRemote(tester, 'create-key-mode-generate');
-      expect(
-        find.byKey(const Key('create-key-file-detail-box')),
-        findsOneWidget,
-      );
       expect(find.textContaining('仅存本机'), findsOneWidget);
       expect(
         tester.widget<KButton>(remoteKey('create-submit')).onPressed,
-        isNull,
+        isNotNull,
       );
-      const uiChannel = MethodChannel('keeva/ui');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        uiChannel,
-        (call) async => call.method == 'pickDirectory'
-            ? '/synthetic/Documents/Keeva'
-            : null,
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          uiChannel,
-          null,
-        ),
-      );
-      await tapRemote(tester, 'create-pick-key-file-dir');
       await tester.ensureVisible(remoteKey('create-submit'));
       await tapRemote(tester, 'create-submit');
       expect(api.createDestinations, const [
@@ -1514,7 +1496,6 @@ void main() {
       await tapRemote(tester, 'remote-entry-/团队/Synthetic.kdbx');
       expect(api.opens, isEmpty);
       await tapRemote(tester, 'remote-use-folder');
-      await tapRemote(tester, 'create-step1-next');
       expect(
         find.descendant(
           of: remoteKey('create-chosen-location'),
@@ -1682,6 +1663,7 @@ void main() {
       await tapRemote(tester, 'create');
       expect(remoteKey('create-dest-dav-synthetic'), findsOneWidget);
       await tapRemote(tester, 'create-dest-local');
+      await tapRemote(tester, 'create-cancel');
       await tapRemote(tester, 'create-cancel');
 
       await tapRemote(tester, 'open');

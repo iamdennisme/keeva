@@ -70,12 +70,6 @@ KColors keevaColors({
   (Brightness.dark, false, KColorStyle.berry) => KColors.berryDark,
 };
 
-/// 新建密码库步骤 3 中统一的密钥文件详情槽位高度（防止切换单选时跳动）。
-const double kKeyFileDetailHeight = 62.0;
-
-/// 新建密码库桌面端居中卡片的最小内容高度（切换 3 个步骤时卡片不上下跳动）。
-const double kCreateStageMinHeight = 460.0;
-
 /// 非 Apple 平台随包的 MiSans Latin 西文字体（400/500/600）。
 const kBundledLatinFontFamily = 'MiSansLatin';
 
