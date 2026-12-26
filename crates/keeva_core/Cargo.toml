@@ -37,5 +37,6 @@ curve25519-dalek = { version = "5.1", default-features = false }
 snow = { version = "=0.10.3", default-features = false, features = ["std", "use-aes-gcm", "use-curve25519", "use-sha2", "use-getrandom"] }
 
 [dev-dependencies]
+chacha20 = "0.10"
 tempfile.workspace = true
 qrcode = { version = "=0.14.1", default-features = false }
