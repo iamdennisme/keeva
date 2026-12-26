@@ -117,6 +117,9 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
   void runEditHistory({required bool redo}) => _runEditHistory(redo: redo);
 
   @override
+  void dismissTransientPanels() => _controller.dismissTransientPanels();
+
+  @override
   void initState() {
     super.initState();
     _controller = WorkspaceController(

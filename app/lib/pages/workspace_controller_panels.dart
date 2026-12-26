@@ -100,4 +100,15 @@ class WorkspacePanelCoordinator {
   }
 
   void dismissVaultInfo() => _dismissVaultInfo?.call();
+
+  void dismissAllPanels() {
+    tagSheet = false;
+    generatorOpen = false;
+    totpSetupOpen = false;
+    readerMedia = null;
+    structureRequest = null;
+    _structureOrigin = null;
+    _draftGeneratorOrigin = null;
+    dismissVaultInfo();
+  }
 }

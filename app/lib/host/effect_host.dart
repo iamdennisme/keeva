@@ -112,6 +112,7 @@ class EffectHost {
   final _bootstrapped = Completer<void>();
   final _inFlightDrops = <Future<FileDropOutcomeView>>{};
   final _disposers = <VoidCallback>[];
+  VoidCallback? _updateInstallPreparer;
 
   StreamSubscription<ui.UiPushFrameView>? _uiSub;
   StreamSubscription<DroppedFile>? _drops;
@@ -169,6 +170,20 @@ class EffectHost {
       return;
     }
     _disposers.add(disposer);
+  }
+
+  VoidCallback registerUpdateInstallPreparer(VoidCallback preparer) {
+    _updateInstallPreparer = preparer;
+    return () {
+      if (identical(_updateInstallPreparer, preparer)) {
+        _updateInstallPreparer = null;
+      }
+    };
+  }
+
+  void prepareForUpdateInstall() {
+    if (_disposed) return;
+    _updateInstallPreparer?.call();
   }
 
   VoidCallback pushDropContext(
@@ -346,6 +361,7 @@ class EffectHost {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _updateInstallPreparer = null;
     final disposers = List<VoidCallback>.of(_disposers);
     _disposers.clear();
     for (final disposer in disposers) {

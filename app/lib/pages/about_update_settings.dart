@@ -142,9 +142,22 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     }
   }
 
-  Future<void> _retryFromError(UpdateStateView state) async {
+  Future<void> _installUpdate(BuildContext context) async {
+    if (usesDesktopWindows(Theme.of(context).platform)) {
+      widget.host.prepareForUpdateInstall();
+    }
+    await _runAction(updateInstall);
+  }
+
+  Future<void> _retryFromError(
+    BuildContext context,
+    UpdateStateView state,
+  ) async {
+    if (state.error == UpdateErrorView.installFailed) {
+      await _installUpdate(context);
+      return;
+    }
     final Future<UpdateStateView> Function() action = switch (state.error) {
-      UpdateErrorView.installFailed => updateInstall,
       UpdateErrorView.cancelled || UpdateErrorView.checksumMismatch
           when state.available != null =>
         updateDownload,
@@ -398,7 +411,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                 capsule: true,
                 onPressed: _actionBusy
                     ? null
-                    : () => unawaited(_runAction(updateInstall)),
+                    : () => unawaited(_installUpdate(context)),
               ),
             ],
           ),
@@ -441,7 +454,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
             capsule: true,
             onPressed: _actionBusy
                 ? null
-                : () => unawaited(_runAction(updateInstall)),
+                : () => unawaited(_installUpdate(context)),
           ),
         ],
       ),
@@ -459,7 +472,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
             capsule: true,
             onPressed: _actionBusy
                 ? null
-                : () => unawaited(_retryFromError(state)),
+                : () => unawaited(_retryFromError(context, state)),
           ),
         ],
       ),

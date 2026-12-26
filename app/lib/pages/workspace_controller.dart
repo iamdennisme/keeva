@@ -188,6 +188,11 @@ class WorkspaceController extends ChangeNotifier {
 
   void dismissVaultInfo() => _mutations.panels.dismissVaultInfo();
 
+  void dismissTransientPanels() {
+    _mutations.panels.dismissAllPanels();
+    notifyListeners();
+  }
+
   void closeTagSheet({required bool compact}) =>
       _mutations.closeTagSheet(compact: compact);
 

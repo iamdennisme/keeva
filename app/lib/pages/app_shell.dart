@@ -73,6 +73,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _introPlayed = false;
   bool _reportedLifecycleVisibility = false;
   int _pendingMenuSwitchLocks = 0;
+  VoidCallback? _unregisterUpdateInstallPreparer;
 
   @visibleForTesting
   bool get hasBrowserPresenters =>
@@ -83,6 +84,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _coordinator = AppShellCoordinator()..addListener(_onCoordinatorChanged);
+    _unregisterUpdateInstallPreparer = widget.host
+        .registerUpdateInstallPreparer(_prepareForUpdateInstall);
     _accessUpdates = widget.host.accessChanges.listen((_) {
       if (!mounted) return;
       _syncLockedTransition();
@@ -516,6 +519,23 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  void _prepareForUpdateInstall() {
+    if (!mounted) return;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus != null) {
+      final menu = MenuController.maybeOf(focus);
+      if (menu?.isOpen == true) menu!.close();
+    }
+    if (_coordinator.generatorOpen) _coordinator.closeGenerator();
+    if (_coordinator.remoteTaskOpen) _coordinator.finishRemoteTask();
+    if (_settingsRoute != null) {
+      _dismissSettings();
+      _coordinator.setSettingsOpen(false);
+    }
+    _activeWorkspace?.dismissTransientPanels();
+    widget.dismissOverlays?.call();
+  }
+
   void _dismissLockedUi() {
     _dismissSettings();
     widget.dismissOverlays?.call();
@@ -560,6 +580,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       });
     }
     _disposeBrowserAutofill();
+    _unregisterUpdateInstallPreparer?.call();
+    _unregisterUpdateInstallPreparer = null;
     _touchGeneratorFocus.dispose();
     _accessUpdates.cancel();
     _notices.cancel();

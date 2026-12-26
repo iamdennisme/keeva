@@ -1,8 +1,12 @@
-import 'package:flutter/services.dart' show EventChannel;
+import 'dart:async';
+
+import 'package:flutter/services.dart' show EventChannel, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/about_update_settings.dart';
 import 'package:keeva/pages/app_settings.dart';
+import 'package:keeva/pages/app_shell.dart';
+import 'package:keeva/pages/app_shell_feedback.dart';
 import 'package:keeva/pages/update_banner.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/update.dart' hide updateState;
@@ -11,9 +15,9 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
+import 'support/generator_fixture.dart';
 
-class _UpdateTestApi extends AccessFixture {
+class _UpdateTestApi extends GeneratorFixture {
   final checkCalls = <bool>[];
   int downloadCalls = 0;
   int cancelCalls = 0;
@@ -732,6 +736,104 @@ void main() {
       expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
       expect(api.installCalls, 1);
       expect(routeCurrentDuringInstall, isTrue);
+    },
+  );
+
+  testWidgets(
+    'desktop AboutUpdateSettings install prepares AppShell by closing generator and overlays',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('keeva/ui'),
+        (call) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('keeva/ui'),
+          null,
+        ),
+      );
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.readyToInstall,
+        available: release,
+        downloadedBytes: release.fileSize,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+      final routes = ShellRouteTracker();
+      final shellKey = GlobalKey<AppShellState>();
+      final settingsNav = GlobalKey<NavigatorState>();
+      bool? canCloseDuringInstall;
+      api.onInstall = () {
+        canCloseDuringInstall = shellKey.currentState?.canRequestClose;
+      };
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light)
+              .copyWith(platform: TargetPlatform.windows),
+          home: Row(
+            children: [
+              Expanded(
+                child: Navigator(
+                  observers: [routes],
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => AppShell(
+                      key: shellKey,
+                      host: host,
+                      platform: const PlatformChannel(),
+                      dismissOverlays: routes.dismissOverlays,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 420,
+                child: Navigator(
+                  key: settingsNav,
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      body: AboutUpdateSettings(
+                        host: host,
+                        autoCheckUpdates: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open standalone password generator and push an overlay modal on AppShell.
+      await tester.tap(find.byKey(const Key('app-generator')));
+      await tester.pumpAndSettle();
+      unawaited(
+        showUpdateDetailSheet(
+          shellKey.currentContext!,
+          host: host,
+          initialState: api.updateState,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-detail-sheet')), findsOneWidget);
+      expect(shellKey.currentState!.canRequestClose, isFalse);
+
+      // Install from the separate settings view sharing the same EffectHost.
+      await tester.tap(find.byKey(const Key('update-install-button')));
+      await tester.pumpAndSettle();
+      expect(api.installCalls, 1);
+      expect(canCloseDuringInstall, isTrue);
+      expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
     },
   );
 }

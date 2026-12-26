@@ -125,6 +125,9 @@ class _UpdateBannerState extends State<UpdateBanner> {
       initialState: state,
     );
     if (shouldInstall == true && mounted) {
+      if (usesDesktopWindows(Theme.of(context).platform)) {
+        widget.host.prepareForUpdateInstall();
+      }
       await _runAction(updateInstall);
     }
   }

@@ -15,4 +15,5 @@ abstract interface class WorkspaceMenuPort {
   void findInEntries();
   void toggleSidebar();
   void runEditHistory({required bool redo});
+  void dismissTransientPanels();
 }
