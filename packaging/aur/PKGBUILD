@@ -1,0 +1,203 @@
+# Maintainer: Keeva Maintainers <maintainers@taicheng.tech>
+pkgname=keeva-git
+pkgver=1.1.1.r72.ge3658e9
+pkgrel=1
+pkgdesc='Cross-platform, local-first KeePass password manager desktop client'
+arch=('x86_64' 'aarch64')
+url='https://github.com/iamdennisme/keeva'
+license=('Apache-2.0')
+depends=(
+  'gcc-libs'
+  'gdk-pixbuf2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libpng'
+  'libsecret'
+)
+makedepends=(
+  'cargo'
+  'clang'
+  'cmake'
+  'fvm'
+  'git'
+  'ninja'
+  'pkgconf'
+  'python'
+  'python-pillow'
+  'xz'
+)
+optdepends=(
+  'libayatana-appindicator: system tray icon support'
+  'org.freedesktop.secrets: system keyring backend for quick unlock'
+  'xdg-desktop-portal: screen capture for QR/TOTP scanning'
+)
+provides=('keeva')
+conflicts=('keeva')
+options=('!strip' '!lto')
+_repo_root="$(git -C "${startdir:-$PWD}" rev-parse --show-toplevel)"
+_repo_commit="$(git -C "$_repo_root" rev-parse HEAD)"
+source=("keeva::git+file://${_repo_root// /%20}#commit=${_repo_commit}")
+sha256sums=('SKIP')
+
+_linux_arch() {
+  case "$CARCH" in
+    x86_64) printf 'x64\n' ;;
+    aarch64) printf 'arm64\n' ;;
+    *)
+      printf 'Unsupported architecture: %s\n' "$CARCH" >&2
+      return 1
+      ;;
+  esac
+}
+
+_rust_target() {
+  case "$CARCH" in
+    x86_64) printf 'x86_64-unknown-linux-gnu\n' ;;
+    aarch64) printf 'aarch64-unknown-linux-gnu\n' ;;
+    *)
+      printf 'Unsupported architecture: %s\n' "$CARCH" >&2
+      return 1
+      ;;
+  esac
+}
+
+pkgver() {
+  cd "$srcdir/keeva"
+  if git describe --long --tags --abbrev=7 >/dev/null 2>&1; then
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  else
+    printf 'r%s.%s\n' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  fi
+}
+
+prepare() {
+  cd "$srcdir/keeva"
+
+  local _flutter_ver
+  _flutter_ver="$(tr -d '[:space:]' < .flutter-version)"
+
+  export CI=true
+  export FVM_CACHE_PATH="${FVM_CACHE_PATH:-$srcdir/.fvm}"
+  export PUB_CACHE="${PUB_CACHE:-$srcdir/.pub-cache}"
+
+  fvm config --cache-path "$FVM_CACHE_PATH" --no-use-git-cache --no-update-check
+  if [[ -n "${FVM_FLUTTER_URL:-}" ]]; then
+    fvm config --flutter-url "$FVM_FLUTTER_URL"
+  fi
+  fvm install "$_flutter_ver" --skip-pub-get
+
+  local _flutter="$FVM_CACHE_PATH/versions/$_flutter_ver/bin/flutter"
+  "$_flutter" --suppress-analytics config --no-analytics --enable-linux-desktop
+  "$_flutter" --suppress-analytics precache --linux
+  (cd app && "$_flutter" --suppress-analytics pub get)
+
+  cargo fetch ${KEEVA_CARGO_ARGS:-} --locked --target "$(_rust_target)"
+}
+
+build() {
+  cd "$srcdir/keeva"
+
+  local _flutter_ver
+  _flutter_ver="$(tr -d '[:space:]' < .flutter-version)"
+
+  export CI=true
+  export FVM_CACHE_PATH="${FVM_CACHE_PATH:-$srcdir/.fvm}"
+  export PUB_CACHE="${PUB_CACHE:-$srcdir/.pub-cache}"
+  export CARGO_NET_OFFLINE=true
+  # Host makepkg.conf target-cpu=native enables avx512ifma, which breaks curve25519-dalek v5.1.0 without precomputed-tables.
+  unset RUSTFLAGS
+
+  local _flutter="$FVM_CACHE_PATH/versions/$_flutter_ver/bin/flutter"
+  local -a _build_args=(build linux --release)
+  if [[ "$CARCH" == 'aarch64' ]]; then
+    _build_args+=(--target-platform=linux-arm64)
+  fi
+
+  (cd app && "$_flutter" --suppress-analytics "${_build_args[@]}")
+}
+
+package() {
+  python3 -B - "$srcdir/keeva" "$pkgdir" "$pkgname" "$(_linux_arch)" <<'PY'
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+repo_root = Path(sys.argv[1]).resolve()
+pkgdir = Path(sys.argv[2]).resolve()
+pkgname = sys.argv[3]
+arch = sys.argv[4]
+
+sys.path.insert(0, str(repo_root / 'tools'))
+from installer.assets import generate_linux_icons
+from installer.chrome_manifest import build_manifest
+from installer.spec import load_spec
+from linux.package import render_desktop_entry, validate_bundle
+
+spec = load_spec(repo_root)
+bundle = repo_root / f'app/build/linux/{arch}/release/bundle'
+validate_bundle(bundle, arch, spec)
+
+install_root = pkgdir / spec.linux.install_dir.lstrip('/')
+install_root.mkdir(parents=True, exist_ok=True)
+executables = {spec.linux.app_bin, spec.linux.helper_bin}
+
+for src in sorted(bundle.rglob('*')):
+    rel = src.relative_to(bundle)
+    dst = install_root / rel
+    if src.is_dir():
+        dst.mkdir(parents=True, exist_ok=True)
+        dst.chmod(0o755)
+    elif src.is_file():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        rel_posix = rel.as_posix()
+        mode = 0o755 if (rel_posix in executables or src.suffix == '.so' or '.so.' in src.name) else 0o644
+        dst.chmod(mode)
+
+bin_link = pkgdir / 'usr/bin' / spec.linux.app_bin
+bin_link.parent.mkdir(parents=True, exist_ok=True)
+bin_link.symlink_to(f'{spec.linux.install_dir}/{spec.linux.app_bin}')
+
+desktop_path = pkgdir / 'usr/share/applications' / spec.linux.desktop_file
+desktop_path.parent.mkdir(parents=True, exist_ok=True)
+desktop_path.write_text(
+    render_desktop_entry(spec, f'{spec.linux.install_dir}/{spec.linux.app_bin}'),
+    encoding='utf-8',
+)
+desktop_path.chmod(0o644)
+
+with tempfile.TemporaryDirectory() as tmp:
+    icons = generate_linux_icons(Path(tmp) / 'icons', spec)
+    for size_key, icon_src in sorted(icons.items(), key=lambda kv: int(kv[0])):
+        icon_dst = pkgdir / f'usr/share/icons/hicolor/{size_key}x{size_key}/apps/{spec.host_id}.png'
+        icon_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(icon_src, icon_dst)
+        icon_dst.chmod(0o644)
+
+helper_abs = f'{spec.linux.install_dir}/{spec.linux.helper_bin}'
+manifest_text = json.dumps(build_manifest(spec, helper_abs), ensure_ascii=False, indent=2) + '\n'
+for manifest_rel in (
+    spec.linux.chrome_system_manifest_path,
+    spec.linux.chromium_system_manifest_path,
+):
+    manifest_dst = pkgdir / manifest_rel.lstrip('/')
+    manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+    manifest_dst.write_text(manifest_text, encoding='utf-8')
+    manifest_dst.chmod(0o644)
+
+license_dir = pkgdir / 'usr/share/licenses' / pkgname
+license_dir.mkdir(parents=True, exist_ok=True)
+for src_rel, dst_name in (
+    ('LICENSE', 'LICENSE'),
+    ('NOTICE', 'NOTICE'),
+    ('docs/THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
+    ('app/assets/fonts/misans_10k/LICENSE.txt', 'MiSans-LICENSE.txt'),
+):
+    dst = license_dir / dst_name
+    shutil.copyfile(repo_root / src_rel, dst)
+    dst.chmod(0o644)
+PY
+}
