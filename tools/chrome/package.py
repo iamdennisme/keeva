@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import zipfile
@@ -21,10 +22,51 @@ EXCLUDED_FILES = {'crypto/build.py', '.DS_Store', '.gitignore'}
 EXCLUDED_SUFFIXES = {'.py', '.rs', '.toml', '.lock', '.md'}
 FIXED_ZIP_DATE_TIME = (2026, 1, 1, 0, 0, 0)
 WASM_MAGIC = b'\x00asm'
+MSG_TOKEN_RE = re.compile(r'__MSG_([A-Za-z0-9_@]+)__')
+
+
+def _manifest_msg_keys(value: object) -> set[str]:
+    keys: set[str] = set()
+    if isinstance(value, str):
+        keys.update(MSG_TOKEN_RE.findall(value))
+    elif isinstance(value, list):
+        for item in value:
+            keys.update(_manifest_msg_keys(item))
+    elif isinstance(value, dict):
+        for item in value.values():
+            keys.update(_manifest_msg_keys(item))
+    return keys
+
+
+def _validate_locales(manifest: dict[str, object], runtime_files: dict[str, Path]) -> None:
+    msg_keys = _manifest_msg_keys(manifest)
+    default_locale = manifest.get('default_locale')
+    if msg_keys and (not isinstance(default_locale, str) or not default_locale):
+        raise ValueError('manifest.json uses __MSG_*__ tokens without default_locale')
+    if not isinstance(default_locale, str) or not default_locale:
+        return
+    default_rel = f'_locales/{default_locale}/messages.json'
+    if default_rel not in runtime_files:
+        raise ValueError(f'Missing default locale catalog: {default_rel}')
+    for rel_posix, path in sorted(runtime_files.items()):
+        parts = Path(rel_posix).parts
+        if len(parts) != 3 or parts[0] != '_locales' or parts[2] != 'messages.json':
+            continue
+        catalog = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(catalog, dict):
+            raise ValueError(f'Invalid locale catalog structure: {rel_posix}')
+        missing_keys = sorted(key for key in msg_keys if key not in catalog)
+        if missing_keys:
+            raise ValueError(
+                f"Locale catalog {rel_posix} missing manifest message keys: {', '.join(missing_keys)}"
+            )
 
 
 def _manifest_referenced_paths(manifest: dict[str, object]) -> set[str]:
     referenced: set[str] = {'manifest.json', 'crypto/noise.wasm'}
+    default_locale = manifest.get('default_locale')
+    if isinstance(default_locale, str) and default_locale:
+        referenced.add(f'_locales/{default_locale}/messages.json')
     background = manifest.get('background')
     if isinstance(background, dict):
         worker = background.get('service_worker')
@@ -132,6 +174,7 @@ def package(
     missing = sorted(_manifest_referenced_paths(manifest) - set(runtime_files))
     if missing:
         raise ValueError(f"Missing manifest-referenced extension files: {', '.join(missing)}")
+    _validate_locales(manifest, runtime_files)
 
     artifact = out_dir / f'{spec.app_name}-{spec.version_short}-chrome-extension.zip'
     if artifact.exists():

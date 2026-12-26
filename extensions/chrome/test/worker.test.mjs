@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRouter } from '../router.mjs';
 import { initTestProtocol } from './helpers/wasm.mjs';
+import { setTestLocale, createChromeI18n } from './helpers/i18n.mjs';
 
+setTestLocale('zh_CN');
 const protocolConfig = await initTestProtocol();
 
 test('toolbar actions stay attached to the document selected when the popup opened', async () => {
@@ -188,6 +190,7 @@ test('capture permission is activeTab, host_permissions and web_accessible_resou
   assert.equal(manifest.permissions.includes('offscreen'), false);
   assert.deepEqual(manifest.content_scripts[0].js, [
     'ui_assets.g.js',
+    'i18n.js',
     'forms.js',
     'ui_views.js',
     'ui.js',
@@ -205,7 +208,7 @@ test('capture permission is activeTab, host_permissions and web_accessible_resou
   assert.equal(manifest.content_scripts.length, 4);
   assert.deepEqual(manifest.content_scripts[2], {
     matches: ['https://*/*', 'http://localhost/*'],
-    js: ['ui_assets.g.js', 'ui_views.js', 'passkey_bridge.js'],
+    js: ['ui_assets.g.js', 'i18n.js', 'ui_views.js', 'passkey_bridge.js'],
     all_frames: false,
     run_at: 'document_start',
   });
@@ -592,6 +595,7 @@ async function shortcutWorker(t, begin) {
     return begin(this, target, contextKey);
   };
   globalThis.chrome = {
+    i18n: createChromeI18n('zh_CN'),
     action: { openPopup: async () => { opened++; throw Error('Popup unavailable'); } },
     runtime: { id: 'shortcut-fixture', getURL: name => `chrome-extension://shortcut-fixture/${name}`,
       onMessage: { addListener(listener) { messageListener = listener; } }, sendMessage: async view => updates.push(view) },

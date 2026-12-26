@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const t = (key, subs) => globalThis.KeevaI18n?.t(key, subs) ?? (globalThis.chrome?.i18n?.getMessage?.(key, subs) || key);
   const defaultAppearance = {
     colorStyle: ['ocean', 'violet', 'emerald', 'terracotta', 'amber', 'berry'],
     appearanceMode: ['system', 'light', 'dark'],
@@ -93,7 +94,7 @@
       this.dom.results.replaceChildren();
       this.views.updateClearSearch(this.dom);
       if (event.isComposing) return;
-      if (this.search) this.views.appendWaiting(this.doc, this.dom.results, '正在搜索…');
+      if (this.search) this.views.appendWaiting(this.doc, this.dom.results, t('searching'));
       if (this.search) this.timer = setTimeout(() => this.query(this.intent), 250);
       else this.query(this.intent);
     }

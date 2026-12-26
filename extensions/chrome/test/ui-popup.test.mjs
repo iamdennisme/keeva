@@ -147,8 +147,8 @@ test('popup closes immediately after a successful fill while keeping copied feed
   assert.equal(copiedPopup.closed, 0);
 });
 
-test('popup.html loads ui_assets.g.js and ui_views.js before ui.js and popup.js', async () => {
+test('popup.html loads ui_assets.g.js, i18n.js, and ui_views.js before ui.js and popup.js', async () => {
   const html = await readFile(new URL('../popup.html', import.meta.url), 'utf8');
   const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(scripts, ['ui_assets.g.js', 'ui_views.js', 'ui.js', 'popup.js']);
+  assert.deepEqual(scripts, ['ui_assets.g.js', 'i18n.js', 'ui_views.js', 'ui.js', 'popup.js']);
 });

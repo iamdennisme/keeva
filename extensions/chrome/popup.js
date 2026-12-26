@@ -1,5 +1,10 @@
 (() => {
   'use strict';
+  const i18n = globalThis.KeevaI18n;
+  if (i18n) {
+    if (document.documentElement) document.documentElement.lang = i18n.uiLanguage();
+    document.title = i18n.t('app_autofill');
+  }
   const container = document.getElementById('popup');
   const contextKey = crypto.randomUUID();
   let opening = true;

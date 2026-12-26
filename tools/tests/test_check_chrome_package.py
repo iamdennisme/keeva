@@ -44,6 +44,9 @@ class ChromePackageTests(unittest.TestCase):
                 names = set(archive.namelist())
                 for required in (
                     'manifest.json',
+                    'i18n.js',
+                    '_locales/en/messages.json',
+                    '_locales/zh_CN/messages.json',
                     'worker.mjs',
                     'crypto/noise.wasm',
                     'crypto/noise.mjs',
@@ -81,6 +84,22 @@ class ChromePackageTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'manifest.json version'):
                 package(ext_dir, tmp_path / 'out', skip_build=True, repo_root=REPO_ROOT)
+
+    def test_rejects_missing_default_locale_or_manifest_message_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            ext_dir = self._copy_extension(tmp_path)
+            en_catalog = ext_dir / '_locales' / 'en' / 'messages.json'
+            original = en_catalog.read_text(encoding='utf-8')
+            en_catalog.unlink()
+            with self.assertRaisesRegex(ValueError, '_locales/en/messages.json'):
+                package(ext_dir, tmp_path / 'out-missing-locale', skip_build=True, repo_root=REPO_ROOT)
+
+            data = json.loads(original)
+            del data['ext_description']
+            en_catalog.write_text(json.dumps(data), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'ext_description'):
+                package(ext_dir, tmp_path / 'out-missing-key', skip_build=True, repo_root=REPO_ROOT)
 
     def test_release_workflow_contract(self):
         workflow = REPO_ROOT / '.github' / 'workflows' / 'release.yml'

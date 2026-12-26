@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
+import { createChromeI18n } from './helpers/i18n.mjs';
 const source = await readFile(new URL('../passkey_bridge.js', import.meta.url), 'utf8');
 class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.attributes = {}; }
@@ -29,7 +30,7 @@ function fixture(rootExists = true, pingFirst = false) {
     }
   });
   if (pingFirst) document.dispatchEvent(new CustomEvent('keeva-passkey-ping'));
-  const chrome = { runtime: { connect(options) {
+  const chrome = { i18n: createChromeI18n('zh_CN'), runtime: { connect(options) {
     assert.equal(options.name, 'keeva-passkey');
     const callbacks = {}, port = { sent: [], callbacks, disconnected: false,
       onMessage: { addListener(fn) { callbacks.message = fn; } },

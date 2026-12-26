@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const t = (key, subs) => globalThis.KeevaI18n?.t(key, subs) ?? (globalThis.chrome?.i18n?.getMessage?.(key, subs) || key);
   const call = Function.prototype.call.bind(Function.prototype.call);
   const NativeEvent = CustomEvent;
   const NativeUint8Array = Uint8Array;
@@ -249,10 +250,10 @@
       return;
     }
     const panel = document.createElement('section');
-    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', '通行密钥');
-    const close = button(item, panel, '关闭', () => cancelActive(item));
-    close.setAttribute('aria-label', '关闭');
-    const title = document.createElement('h2'); title.textContent = view.status === 'passkeyCreateReady' ? '保存通行密钥' : '通行密钥';
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', t('group_passkey'));
+    const close = button(item, panel, t('close'), () => cancelActive(item));
+    close.setAttribute('aria-label', t('close'));
+    const title = document.createElement('h2'); title.textContent = view.status === 'passkeyCreateReady' ? t('passkey_save_title') : t('group_passkey');
     const rp = document.createElement('p'); rp.textContent = rpId;
     panel.appendChild(title); panel.appendChild(rp);
     if (view.status === 'passkeyCandidates') {
@@ -266,19 +267,19 @@
       const account = document.createElement('p');
       account.textContent = view.username || view.userDisplayName || '';
       panel.appendChild(account);
-      button(item, panel, '保存', () => {
+      button(item, panel, t('save'), () => {
         render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
         post(item, { op: 'createConfirm' });
       });
     } else if (view.status === 'locked') {
-      const message = document.createElement('p'); message.textContent = '密码库已锁定'; panel.appendChild(message);
-      button(item, panel, '打开 Keeva', () => {
+      const message = document.createElement('p'); message.textContent = t('status_locked_title'); panel.appendChild(message);
+      button(item, panel, t('open_keeva'), () => {
         render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
         post(item, { op: 'unlock' });
       });
     } else {
       const message = document.createElement('p');
-      message.textContent = view.status === 'passkeyCreatePending' ? '请在 Keeva 中确认' : '正在验证…';
+      message.textContent = view.status === 'passkeyCreatePending' ? t('passkey_confirm_in_keeva') : t('waiting_verifying');
       panel.appendChild(message);
     }
     item.root.appendChild(panel);

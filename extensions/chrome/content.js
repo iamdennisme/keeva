@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const t = (key, subs) => globalThis.KeevaI18n?.t(key, subs) ?? (globalThis.chrome?.i18n?.getMessage?.(key, subs) || key);
   const { initialField, samePlan, fallbackPlanFromRole } = KeevaForms;
   const {
     isHtmlDocument,
@@ -98,7 +99,7 @@
     trigger.type = 'button';
     trigger.className = 'kl-trigger';
     trigger.hidden = true;
-    trigger.setAttribute('aria-label', '选择 Keeva 账号');
+    trigger.setAttribute('aria-label', t('trigger_select_account'));
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.style.cssText =
@@ -126,8 +127,8 @@
     qrMark.alt = '';
     qrMark.width = qrMark.height = 18;
     qrLabel = document.createElement('span');
-    qrLabel.textContent = '保存到 Keeva';
-    qrBadge.setAttribute('aria-label', '保存到 Keeva');
+    qrLabel.textContent = t('qr_save_to_keeva');
+    qrBadge.setAttribute('aria-label', t('qr_save_to_keeva'));
     qrBadge.setAttribute('aria-busy', 'false');
     qrBadge.append(qrMark, qrLabel);
     surface.append(trigger, panel, toast, qrBadge);
@@ -326,7 +327,7 @@
   function resetQrState() {
     qrState = 'idle';
     qrContextKey = null;
-    setQrBadgeLabel('保存到 Keeva');
+    setQrBadgeLabel(t('qr_save_to_keeva'));
     placeQrBadge();
   }
 
@@ -335,15 +336,15 @@
     if (status === 'webTotpUploading') {
       ensureUi();
       qrState = 'uploading';
-      setQrBadgeLabel('正在保存…', { disabled: true, busy: true });
+      setQrBadgeLabel(t('qr_saving'), { disabled: true, busy: true });
     } else if (status === 'webTotpLocked') {
       ensureUi();
       qrState = 'locked';
-      setQrBadgeLabel('打开 Keeva 解锁');
+      setQrBadgeLabel(t('qr_unlock_keeva'));
     } else if (status === 'webTotpPending') {
       ensureUi();
       qrState = 'pending';
-      setQrBadgeLabel('请在 Keeva 确认', { disabled: true });
+      setQrBadgeLabel(t('qr_confirm_in_keeva'), { disabled: true });
     } else if (status === 'webTotpSaved') {
       if (qrTarget && qrTargetSig) savedQrSigs.set(qrTarget, qrTargetSig);
       qrTarget = null;
@@ -773,12 +774,12 @@
       const contextKey = `inline-${[...keyBytes].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
       qrContextKey = contextKey;
       qrState = 'uploading';
-      setQrBadgeLabel('正在保存…', { disabled: true, busy: true });
+      setQrBadgeLabel(t('qr_saving'), { disabled: true, busy: true });
       const imageDataUrl = await qrDom.rasterizeToPng(target);
       if (disposed || qrContextKey !== contextKey || qrState !== 'uploading') return;
       if (!imageDataUrl) {
         resetQrState();
-        showToast({ title: '无法读取此二维码图片', text: '请使用工具栏图标或快捷键识别', tone: 'warning' });
+        showToast({ title: t('web_totp_err_unreadable_image_text'), text: t('qr_read_failed_hint'), tone: 'warning' });
         return;
       }
       const view = await send({ action: 'webTotpElement', op: 'begin', contextKey, imageDataUrl });
@@ -787,7 +788,7 @@
     } else if (qrState === 'locked' && qrContextKey) {
       const contextKey = qrContextKey;
       qrState = 'uploading';
-      setQrBadgeLabel('正在保存…', { disabled: true, busy: true });
+      setQrBadgeLabel(t('qr_saving'), { disabled: true, busy: true });
       const view = await send({ action: 'webTotpElement', op: 'unlock', contextKey });
       if (disposed || qrContextKey !== contextKey) return;
       applyQrStatus(view);

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
+import '../i18n.js';
 import '../ui_views.js';
 import '../ui.js';
 import { initTestProtocol } from './helpers/wasm.mjs';
+import { setTestLocale } from './helpers/i18n.mjs';
 
+setTestLocale('zh_CN');
 const protocolConfig = await initTestProtocol();
 KeevaUIViews.configure(protocolConfig.WEB_TOTP_ERRORS);
 

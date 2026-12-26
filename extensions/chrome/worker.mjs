@@ -1,8 +1,13 @@
 import { NativeChannel } from './crypto/channel.mjs';
 import { AutofillBroker } from './broker.mjs';
 import { createRouter } from './router.mjs';
+import './i18n.js';
 import './ui_views.js';
 import { ensureProtocolConfig, resolveWebTotpError } from './protocol.mjs';
+
+function t(key, subs) {
+  return globalThis.chrome?.i18n?.getMessage?.(key, subs) || key;
+}
 
 function enrichWebTotpView(view) {
   if (view?.status !== 'webTotpError' || view.errorSpec) return view;
@@ -189,7 +194,7 @@ export function createWorkerHandlers(browser, broker, appearanceSettingsOverride
   function onPasskeyCreated(tabId) {
     if (!Number.isInteger(tabId) || tabId < 0) return;
     void browser.tabs
-      .sendMessage(tabId, { action: 'toast', title: '已保存通行密钥', text: '', tone: 'success' }, { frameId: 0 })
+      .sendMessage(tabId, { action: 'toast', title: t('passkey_saved'), text: '', tone: 'success' }, { frameId: 0 })
       .catch(() => {});
   }
   return { readAppearance, broadcast, onEvent, invalidate, onWebTotp, onPasskeyCreated, scanTotp, webTotpElement };
