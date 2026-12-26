@@ -36,6 +36,16 @@ pub enum AppearanceMode {
     Dark,
 }
 
+/// 应用显示语言。跟随系统时使用原生宿主上报的 OS locale。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppLanguage {
+    #[default]
+    System,
+    En,
+    ZhHans,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SurfaceMaterial {
@@ -122,6 +132,8 @@ pub struct SettingsSnapshot {
     #[serde(deserialize_with = "deserialize_preference")]
     pub appearance_mode: AppearanceMode,
     #[serde(deserialize_with = "deserialize_preference")]
+    pub app_language: AppLanguage,
+    #[serde(deserialize_with = "deserialize_preference")]
     pub surface_material: SurfaceMaterial,
     #[serde(deserialize_with = "deserialize_preference")]
     pub icon_pack: IconPack,
@@ -161,6 +173,7 @@ impl std::fmt::Debug for SettingsSnapshot {
         f.debug_struct("SettingsSnapshot")
             .field("color_style", &self.color_style)
             .field("appearance_mode", &self.appearance_mode)
+            .field("app_language", &self.app_language)
             .field("surface_material", &self.surface_material)
             .field("icon_pack", &self.icon_pack)
             .field("unlock_landing", &self.unlock_landing)
@@ -298,6 +311,7 @@ impl Default for SettingsSnapshot {
         Self {
             color_style: ColorStyle::default(),
             appearance_mode: AppearanceMode::default(),
+            app_language: AppLanguage::default(),
             surface_material: SurfaceMaterial::default(),
             icon_pack: IconPack::default(),
             unlock_landing: UnlockLanding::default(),
@@ -951,5 +965,41 @@ mod tests {
                 .as_deref(),
             Some("/synthetic/next")
         );
+    }
+
+    #[test]
+    fn app_language_defaults_persists_and_falls_back_independently() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        assert_eq!(
+            AppSettings::load(storage.clone()).snapshot().app_language,
+            AppLanguage::System
+        );
+
+        let core = crate::Core::new();
+        core.start(storage.clone());
+        for (lang, expected_json) in [
+            (AppLanguage::En, "en"),
+            (AppLanguage::ZhHans, "zh_hans"),
+            (AppLanguage::System, "system"),
+        ] {
+            assert!(core.set_app_language(lang));
+            let saved: serde_json::Value =
+                serde_json::from_slice(&storage.read_raw(FILE_NAME).unwrap()).unwrap();
+            assert_eq!(saved["app_language"], expected_json);
+            assert_eq!(
+                AppSettings::load(storage.clone()).snapshot().app_language,
+                lang
+            );
+            assert_eq!(core.settings_projection().app_language, lang);
+        }
+
+        storage.seed_bytes(
+            FILE_NAME,
+            br#"{"app_language":"klingon","appearance_mode":"dark","color_style":"emerald"}"#,
+        );
+        let loaded = AppSettings::load(storage).snapshot();
+        assert_eq!(loaded.app_language, AppLanguage::System);
+        assert_eq!(loaded.appearance_mode, AppearanceMode::Dark);
+        assert_eq!(loaded.color_style, ColorStyle::Emerald);
     }
 }

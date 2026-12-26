@@ -205,6 +205,7 @@ pub enum DiagnosticReason {
     NoLogs,
     SettingColorStyle,
     SettingAppearanceMode,
+    SettingAppLanguage,
     SettingSurfaceMaterial,
     SettingIconPack,
     SettingUnlockLanding,

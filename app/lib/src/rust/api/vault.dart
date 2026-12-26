@@ -12,7 +12,7 @@ import 'ui.dart';
 part 'vault.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `dir_is_writable_probe`, `read_source_bytes_for_relocate`, `sync_appearance_side_effects`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// 评估新主密码强度（新建库强度条）。不保存密码。
 StrengthView passwordStrength({required String password}) =>
@@ -36,6 +36,9 @@ Future<bool> setColorStyle({required ColorStyleView style}) =>
 
 Future<bool> setAppearanceMode({required AppearanceModeView mode}) =>
     RustLib.instance.api.crateApiVaultSetAppearanceMode(mode: mode);
+
+Future<bool> setAppLanguage({required AppLanguageView language}) =>
+    RustLib.instance.api.crateApiVaultSetAppLanguage(language: language);
 
 Future<bool> setSurfaceMaterial({required SurfaceMaterialView material}) =>
     RustLib.instance.api.crateApiVaultSetSurfaceMaterial(material: material);
@@ -75,6 +78,8 @@ Future<RelocateOutcomeView> relocateVaultRemote({
   connectionId: connectionId,
   folderPath: folderPath,
 );
+
+enum AppLanguageView { system, en, zhHans }
 
 enum AppearanceModeView { system, light, dark }
 
@@ -280,6 +285,7 @@ enum RemoveMenuKindView { moveToRecycle, deletePermanently }
 class SettingsProjectionView {
   final ColorStyleView colorStyle;
   final AppearanceModeView appearanceMode;
+  final AppLanguageView appLanguage;
   final SurfaceMaterialView surfaceMaterial;
   final IconPackView iconPack;
   final UnlockLandingView unlockLanding;
@@ -300,6 +306,7 @@ class SettingsProjectionView {
   const SettingsProjectionView({
     required this.colorStyle,
     required this.appearanceMode,
+    required this.appLanguage,
     required this.surfaceMaterial,
     required this.iconPack,
     required this.unlockLanding,
@@ -322,6 +329,7 @@ class SettingsProjectionView {
   int get hashCode =>
       colorStyle.hashCode ^
       appearanceMode.hashCode ^
+      appLanguage.hashCode ^
       surfaceMaterial.hashCode ^
       iconPack.hashCode ^
       unlockLanding.hashCode ^
@@ -346,6 +354,7 @@ class SettingsProjectionView {
           runtimeType == other.runtimeType &&
           colorStyle == other.colorStyle &&
           appearanceMode == other.appearanceMode &&
+          appLanguage == other.appLanguage &&
           surfaceMaterial == other.surfaceMaterial &&
           iconPack == other.iconPack &&
           unlockLanding == other.unlockLanding &&

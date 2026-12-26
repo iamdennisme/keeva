@@ -4,16 +4,32 @@
 use keeva_core::{MenuItemAction, StatusTitleKind};
 use keeva_platform::{KeychainPromptKind, StatusItem, StatusItemAction};
 
-fn is_chinese(locale: &str) -> bool {
-    locale.trim().to_ascii_lowercase().starts_with("zh")
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ResolvedLocale {
+    En,
+    ZhHans,
+}
+
+impl ResolvedLocale {
+    pub(crate) fn from_tag(locale: &str) -> Self {
+        if locale.trim().to_ascii_lowercase().starts_with("zh") {
+            Self::ZhHans
+        } else {
+            Self::En
+        }
+    }
+
+    pub(crate) const fn is_zh(self) -> bool {
+        matches!(self, Self::ZhHans)
+    }
 }
 
 pub(crate) fn biometric_prompt_text(kind: KeychainPromptKind, locale: &str) -> &'static str {
-    match (kind, is_chinese(locale)) {
-        (KeychainPromptKind::Access, true) => "验证身份以解锁密码库",
-        (KeychainPromptKind::Access, false) => "Authenticate to unlock the vault",
-        (KeychainPromptKind::Enroll, true) => "验证身份以开启快速解锁",
-        (KeychainPromptKind::Enroll, false) => "Authenticate to enable quick unlock",
+    match (kind, ResolvedLocale::from_tag(locale)) {
+        (KeychainPromptKind::Access, ResolvedLocale::ZhHans) => "验证身份以解锁密码库",
+        (KeychainPromptKind::Access, ResolvedLocale::En) => "Authenticate to unlock the vault",
+        (KeychainPromptKind::Enroll, ResolvedLocale::ZhHans) => "验证身份以开启快速解锁",
+        (KeychainPromptKind::Enroll, ResolvedLocale::En) => "Authenticate to enable quick unlock",
     }
 }
 
@@ -23,7 +39,7 @@ pub(crate) fn fallback_save_name(extensions: &[String], locale: &str) -> &'stati
         .any(|ext| ext.trim().eq_ignore_ascii_case("log"));
     if is_log {
         "keeva-diagnostics.log"
-    } else if is_chinese(locale) {
+    } else if ResolvedLocale::from_tag(locale).is_zh() {
         "未命名文件"
     } else {
         "Untitled"
@@ -31,7 +47,7 @@ pub(crate) fn fallback_save_name(extensions: &[String], locale: &str) -> &'stati
 }
 
 pub(crate) fn menu_item_label(id: &str, locale: &str) -> Option<&'static str> {
-    let zh = is_chinese(locale);
+    let zh = ResolvedLocale::from_tag(locale).is_zh();
     Some(match id {
         "openMain" if zh => "打开主窗口",
         "openMain" => "Open Main Window",
@@ -48,7 +64,7 @@ pub(crate) fn menu_item_label(id: &str, locale: &str) -> Option<&'static str> {
 }
 
 fn status_title_suffix(key: &str, locale: &str) -> Option<&'static str> {
-    let zh = is_chinese(locale);
+    let zh = ResolvedLocale::from_tag(locale).is_zh();
     Some(match key {
         "noVault" if zh => "未选择密码库",
         "noVault" => "No Vault Selected",
@@ -63,7 +79,7 @@ fn status_title_suffix(key: &str, locale: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn format_status_header(raw_header: &str, locale: &str) -> String {
-    let zh = is_chinese(locale);
+    let zh = ResolvedLocale::from_tag(locale).is_zh();
     if raw_header == StatusTitleKind::NoVault.key() {
         return status_title_suffix(raw_header, locale)
             .unwrap_or(raw_header)

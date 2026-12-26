@@ -335,12 +335,8 @@ fn write_html_ok(stream: &mut TcpStream, body: &str) {
     let _ = stream.flush();
 }
 
-fn is_chinese(locale: &str) -> bool {
-    locale.trim().to_ascii_lowercase().starts_with("zh")
-}
-
 fn result_html(succeeded: bool, locale: &str) -> String {
-    let zh = is_chinese(locale);
+    let zh = super::labels::ResolvedLocale::from_tag(locale).is_zh();
     let (lang, title, heading, detail) = match (succeeded, zh) {
         (true, true) => (
             "zh-CN",

@@ -241,6 +241,17 @@ class AppSettingsCoordinator extends ChangeNotifier {
     );
   }
 
+  Future<void> changeAppLanguage(
+    AppLanguageView language, {
+    required VoidCallback onFailure,
+  }) async {
+    if (_snapshot.projection.appLanguage == language) return;
+    await _savePreference(
+      () => setAppLanguage(language: language),
+      onFailure: onFailure,
+    );
+  }
+
   Future<void> changeSurfaceMaterial(
     SurfaceMaterialView material, {
     required VoidCallback onFailure,

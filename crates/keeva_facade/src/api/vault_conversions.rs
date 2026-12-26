@@ -1,13 +1,14 @@
 use super::vault::{
-    AppearanceModeView, ClipboardTimeoutView, ColorStyleView, DropboxAppKeyBlockReasonView,
-    DropboxSupportErrorView, EntryDetailView, EntryGlyphKindView, FieldRoleView, FieldViewDto,
-    GroupNodeView, IconPackView, IdleTimeoutView, PasskeySummaryView, RemoveMenuKindView,
-    SettingsProjectionView, SurfaceMaterialView, UnavailableReasonView, UnlockLandingView,
+    AppLanguageView, AppearanceModeView, ClipboardTimeoutView, ColorStyleView,
+    DropboxAppKeyBlockReasonView, DropboxSupportErrorView, EntryDetailView, EntryGlyphKindView,
+    FieldRoleView, FieldViewDto, GroupNodeView, IconPackView, IdleTimeoutView, PasskeySummaryView,
+    RemoveMenuKindView, SettingsProjectionView, SurfaceMaterialView, UnavailableReasonView,
+    UnlockLandingView,
 };
 use keeva_core::{
-    AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason, DropboxSupportError,
-    EntryDetail, GroupNode, IconPack, IdleTimeout, PasskeySummary, SettingsProjection,
-    SurfaceMaterial, UnavailableReason, UnlockLanding,
+    AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason,
+    DropboxSupportError, EntryDetail, GroupNode, IconPack, IdleTimeout, PasskeySummary,
+    SettingsProjection, SurfaceMaterial, UnavailableReason, UnlockLanding,
     workspace::{EntryGlyphKind, FieldRole, RemoveMenuKind},
 };
 
@@ -277,11 +278,32 @@ impl From<DropboxAppKeyBlockReason> for DropboxAppKeyBlockReasonView {
     }
 }
 
+impl From<AppLanguage> for AppLanguageView {
+    fn from(language: AppLanguage) -> Self {
+        match language {
+            AppLanguage::System => Self::System,
+            AppLanguage::En => Self::En,
+            AppLanguage::ZhHans => Self::ZhHans,
+        }
+    }
+}
+
+impl From<AppLanguageView> for AppLanguage {
+    fn from(language: AppLanguageView) -> Self {
+        match language {
+            AppLanguageView::System => Self::System,
+            AppLanguageView::En => Self::En,
+            AppLanguageView::ZhHans => Self::ZhHans,
+        }
+    }
+}
+
 impl From<SettingsProjection> for SettingsProjectionView {
     fn from(projection: SettingsProjection) -> Self {
         Self {
             color_style: projection.color_style.into(),
             appearance_mode: projection.appearance_mode.into(),
+            app_language: projection.app_language.into(),
             surface_material: projection.surface_material.into(),
             icon_pack: projection.icon_pack.into(),
             unlock_landing: projection.unlock_landing.into(),

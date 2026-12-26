@@ -44,6 +44,7 @@ impl Core {
             SettingsProjection {
                 color_style: snapshot.color_style,
                 appearance_mode: snapshot.appearance_mode,
+                app_language: snapshot.app_language,
                 surface_material: snapshot.surface_material,
                 icon_pack: snapshot.icon_pack,
                 unlock_landing: snapshot.unlock_landing,
@@ -234,6 +235,12 @@ impl Core {
     pub fn set_appearance_mode(&self, mode: crate::AppearanceMode) -> bool {
         self.update_settings_logged(DiagnosticReason::SettingAppearanceMode, |s| {
             s.appearance_mode = mode
+        })
+    }
+
+    pub fn set_app_language(&self, language: crate::AppLanguage) -> bool {
+        self.update_settings_logged(DiagnosticReason::SettingAppLanguage, |s| {
+            s.app_language = language
         })
     }
 

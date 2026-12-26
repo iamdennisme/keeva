@@ -115,6 +115,13 @@ pub enum AppearanceModeView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppLanguageView {
+    System,
+    En,
+    ZhHans,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceMaterialView {
     Liquid,
     Standard,
@@ -160,6 +167,7 @@ pub enum DropboxAppKeyBlockReasonView {
 pub struct SettingsProjectionView {
     pub color_style: ColorStyleView,
     pub appearance_mode: AppearanceModeView,
+    pub app_language: AppLanguageView,
     pub surface_material: SurfaceMaterialView,
     pub icon_pack: IconPackView,
     pub unlock_landing: UnlockLandingView,
@@ -183,6 +191,7 @@ impl std::fmt::Debug for SettingsProjectionView {
         f.debug_struct("SettingsProjectionView")
             .field("color_style", &self.color_style)
             .field("appearance_mode", &self.appearance_mode)
+            .field("app_language", &self.app_language)
             .field("surface_material", &self.surface_material)
             .field("icon_pack", &self.icon_pack)
             .field("unlock_landing", &self.unlock_landing)
@@ -263,6 +272,17 @@ pub fn set_appearance_mode(mode: AppearanceModeView) -> bool {
     let ok = core().set_appearance_mode(mode.into());
     if ok {
         sync_appearance_side_effects();
+        super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
+    }
+    ok
+}
+
+pub fn set_app_language(language: AppLanguageView) -> bool {
+    let ok = core().set_app_language(language.into());
+    if ok {
+        if let Some(rt) = crate::runtime::HostRuntime::global() {
+            rt.refresh_background_status();
+        }
         super::ui::publish_domain(crate::runtime::ui_hub::UiDomain::Settings);
     }
     ok
@@ -714,9 +734,9 @@ fn sync_appearance_side_effects() {
 mod remote_projection_tests {
     use super::*;
     use keeva_core::{
-        AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason, EntryDetail,
-        GroupNode, IconPack, IdleTimeout, SettingsProjection, SurfaceMaterial, UnavailableReason,
-        UnlockLanding,
+        AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason,
+        EntryDetail, GroupNode, IconPack, IdleTimeout, SettingsProjection, SurfaceMaterial,
+        UnavailableReason, UnlockLanding,
         workspace::{EntryGlyphKind, FieldRole, RemoveMenuKind},
     };
 
@@ -730,6 +750,7 @@ mod remote_projection_tests {
         SettingsProjection {
             color_style: ColorStyle::Ocean,
             appearance_mode: AppearanceMode::System,
+            app_language: AppLanguage::System,
             surface_material: SurfaceMaterial::Liquid,
             icon_pack: IconPack::Mingcute,
             unlock_landing: UnlockLanding::All,

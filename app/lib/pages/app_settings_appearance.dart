@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -43,6 +44,7 @@ class AppearanceSettingsSection extends StatelessWidget {
     required this.onAppearanceMode,
     required this.onSurfaceMaterial,
     required this.onIconPack,
+    this.onAppLanguage,
   });
 
   final SettingsProjectionView projection;
@@ -51,10 +53,12 @@ class AppearanceSettingsSection extends StatelessWidget {
   final ValueChanged<AppearanceModeView> onAppearanceMode;
   final ValueChanged<SurfaceMaterialView> onSurfaceMaterial;
   final ValueChanged<IconPackView> onIconPack;
+  final ValueChanged<AppLanguageView>? onAppLanguage;
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final l10n = AppLocalizations.of(context);
     final gap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,26 +67,53 @@ class AppearanceSettingsSection extends StatelessWidget {
         if (MediaQuery.highContrastOf(context)) ...[
           const SizedBox(height: KSpace.sm),
           Text(
-            '已使用系统高对比度',
+            l10n?.settingsHighContrastNotice ?? '已使用系统高对比度',
             style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
           ),
         ],
         gap,
         _segmented<AppearanceModeView>(
-          title: '深浅色',
-          options: kAppearanceModeLabels,
+          title: l10n?.settingsAppearanceModeTitle ?? '深浅色',
+          options: l10n == null
+              ? kAppearanceModeLabels
+              : {
+                  AppearanceModeView.system: l10n.settingsAppearanceModeSystem,
+                  AppearanceModeView.light: l10n.settingsAppearanceModeLight,
+                  AppearanceModeView.dark: l10n.settingsAppearanceModeDark,
+                },
           keyPrefix: 'mode',
           selected: projection.appearanceMode,
           onSelected: onAppearanceMode,
         ),
         gap,
         _segmented<SurfaceMaterialView>(
-          title: '界面材质',
-          options: kSurfaceMaterialLabels,
+          title: l10n?.settingsSurfaceMaterialTitle ?? '界面材质',
+          options: l10n == null
+              ? kSurfaceMaterialLabels
+              : {
+                  SurfaceMaterialView.liquid:
+                      l10n.settingsSurfaceMaterialLiquid,
+                  SurfaceMaterialView.standard:
+                      l10n.settingsSurfaceMaterialStandard,
+                },
           keyPrefix: 'material',
           selected: projection.surfaceMaterial,
           onSelected: onSurfaceMaterial,
         ),
+        if (onAppLanguage case final onLanguage?) ...[
+          gap,
+          _segmented<AppLanguageView>(
+            title: l10n?.settingsLanguageSectionTitle ?? '语言',
+            options: {
+              AppLanguageView.system: l10n?.settingsLanguageSystem ?? '跟随系统',
+              AppLanguageView.zhHans: '简体中文',
+              AppLanguageView.en: 'English',
+            },
+            keyPrefix: 'language',
+            selected: projection.appLanguage,
+            onSelected: onLanguage,
+          ),
+        ],
         gap,
         _buildIconPackSection(context, ui),
       ],

@@ -330,6 +330,8 @@ Widget buildPreferenceSettingsSection({
           unawaited(coordinator.changeSurfaceMaterial(v, onFailure: onFailure)),
       onIconPack: (v) =>
           unawaited(coordinator.changeIconPack(v, onFailure: onFailure)),
+      onAppLanguage: (v) =>
+          unawaited(coordinator.changeAppLanguage(v, onFailure: onFailure)),
     ),
     SettingsCategory.security => SecuritySettingsSection(
       projection: projection,

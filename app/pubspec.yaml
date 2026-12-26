@@ -30,6 +30,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   material_ui: 1.11.1
   flutter_rust_bridge: 2.13.0
   freezed_annotation: ^3.1.0
@@ -54,6 +57,9 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+
+  # Generate AppLocalizations from app/lib/l10n/*.arb (see app/l10n.yaml).
+  generate: true
 
   # Icons use custom SVG glyphs in app/lib/ui/glyphs.dart; skip MaterialIcons font.
   uses-material-design: false

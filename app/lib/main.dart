@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'host/close_bindings.dart';
 import 'host/effect_host.dart';
 import 'host/window_presentation.dart';
+import 'l10n/l10n.dart';
 import 'pages/app_settings.dart';
 import 'pages/app_shell.dart';
 import 'pages/app_shell_feedback.dart';
@@ -296,8 +297,9 @@ class _SettingsViewAppState extends State<SettingsViewApp>
     if (!mounted) return;
     final prefs = vault.settingsProjection();
     final next = readAppearance(prefs);
+    final languageChanged = prefs.appLanguage != _prefs.appLanguage;
     _prefs = prefs;
-    if (next != _appearance) {
+    if (next != _appearance || languageChanged) {
       setState(() => _appearance = next);
     }
   }
@@ -342,13 +344,21 @@ class _SettingsViewAppState extends State<SettingsViewApp>
     final contrast =
         MediaQuery.maybeHighContrastOf(context) ??
         dispatcher.accessibilityFeatures.highContrast;
+    final activeLocale =
+        resolveAppLocale(_prefs.appLanguage) ?? dispatcher.locale;
+    final localized = lookupAppLocalizations(
+      AppLocalizations.supportedLocales.firstWhere(
+        (l) => l.languageCode == activeLocale.languageCode,
+        orElse: () => const Locale('en'),
+      ),
+    );
     _presentation.sync(
       platform: widget.platform,
       enabled: usesDesktopWindows(defaultTargetPlatform),
       appearance: _appearance,
       platformBrightness: platformBrightness,
       highContrast: contrast,
-      title: '设置',
+      title: localized.settingsWindowTitle,
       initialWidth: KWindow.settingsWidth,
       initialHeight: KWindow.settingsHeight,
       minWidth: KWindow.settingsMinWidth,
@@ -364,7 +374,10 @@ class _SettingsViewAppState extends State<SettingsViewApp>
         : const SingleActivator(LogicalKeyboardKey.keyW, control: true);
     return MaterialApp(
       navigatorKey: widget.navigatorKey,
-      title: '设置',
+      onGenerateTitle: (ctx) => ctx.l10n.settingsWindowTitle,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: resolveAppLocale(_prefs.appLanguage),
       debugShowCheckedModeBanner: false,
       themeMode: _appearance.mode,
       theme: themes.light,
@@ -558,8 +571,9 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
     if (!mounted) return;
     final prefs = vault.settingsProjection();
     final next = readAppearance(prefs);
+    final languageChanged = prefs.appLanguage != _prefs.appLanguage;
     _prefs = prefs;
-    if (next != _appearance) {
+    if (next != _appearance || languageChanged) {
       setState(() => _appearance = next);
     }
   }
@@ -657,6 +671,9 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
         ...widget.navigatorObservers,
       ],
       title: 'Keeva',
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: resolveAppLocale(_prefs.appLanguage),
       debugShowCheckedModeBanner: false,
       themeMode: _appearance.mode,
       theme: themes.light,

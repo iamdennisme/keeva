@@ -218,6 +218,7 @@ pub enum DropboxAppKeyBlockReason {
 pub struct SettingsProjection {
     pub color_style: crate::ColorStyle,
     pub appearance_mode: crate::AppearanceMode,
+    pub app_language: crate::AppLanguage,
     pub surface_material: crate::SurfaceMaterial,
     pub icon_pack: crate::IconPack,
     pub unlock_landing: crate::UnlockLanding,
@@ -241,6 +242,7 @@ impl std::fmt::Debug for SettingsProjection {
         f.debug_struct("SettingsProjection")
             .field("color_style", &self.color_style)
             .field("appearance_mode", &self.appearance_mode)
+            .field("app_language", &self.app_language)
             .field("surface_material", &self.surface_material)
             .field("icon_pack", &self.icon_pack)
             .field("unlock_landing", &self.unlock_landing)

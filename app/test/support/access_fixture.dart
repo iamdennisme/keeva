@@ -266,6 +266,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   OpenErrorView? unlockError = OpenErrorView.wrongPassword;
   ColorStyleView settingsStyle = ColorStyleView.ocean;
   AppearanceModeView settingsMode = AppearanceModeView.system;
+  AppLanguageView settingsLanguage = AppLanguageView.system;
   SurfaceMaterialView settingsMaterial = SurfaceMaterialView.liquid;
   IconPackView settingsPack = IconPackView.mingcute;
   UnlockLandingView settingsUnlockLanding = UnlockLandingView.all;
@@ -525,6 +526,7 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     return SettingsProjectionView(
       colorStyle: settingsStyle,
       appearanceMode: settingsMode,
+      appLanguage: settingsLanguage,
       surfaceMaterial: settingsMaterial,
       iconPack: settingsPack,
       unlockLanding: settingsUnlockLanding,
@@ -570,6 +572,15 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     required AppearanceModeView mode,
   }) async {
     settingsMode = mode;
+    uiHub.bump(settings: true);
+    return true;
+  }
+
+  @override
+  Future<bool> crateApiVaultSetAppLanguage({
+    required AppLanguageView language,
+  }) async {
+    settingsLanguage = language;
     uiHub.bump(settings: true);
     return true;
   }

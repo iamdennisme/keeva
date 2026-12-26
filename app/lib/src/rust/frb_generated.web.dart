@@ -78,6 +78,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AccessView dco_decode_access_view(dynamic raw);
 
   @protected
+  AppLanguageView dco_decode_app_language_view(dynamic raw);
+
+  @protected
   AppearanceModeView dco_decode_appearance_mode_view(dynamic raw);
 
   @protected
@@ -1274,6 +1277,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AccessView sse_decode_access_view(SseDeserializer deserializer);
+
+  @protected
+  AppLanguageView sse_decode_app_language_view(SseDeserializer deserializer);
 
   @protected
   AppearanceModeView sse_decode_appearance_mode_view(
@@ -2833,6 +2839,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_access_view(AccessView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_app_language_view(
+    AppLanguageView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_appearance_mode_view(

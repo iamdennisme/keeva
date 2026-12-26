@@ -40,6 +40,7 @@ class _FakeApi implements RustLibApi {
   final uiHub = FakeUiPushHub();
   ColorStyleView style = ColorStyleView.ocean;
   AppearanceModeView mode = AppearanceModeView.system;
+  AppLanguageView language = AppLanguageView.system;
   SurfaceMaterialView material = SurfaceMaterialView.liquid;
   IconPackView pack = IconPackView.mingcute;
   bool screenLock = true, writeSucceeds = true;
@@ -163,6 +164,7 @@ class _FakeApi implements RustLibApi {
         unlockLanding: UnlockLandingView.all,
         colorStyle: style,
         appearanceMode: mode,
+        appLanguage: language,
         surfaceMaterial: material,
         iconPack: pack,
         idleTimeout: idle,
@@ -215,6 +217,14 @@ class _FakeApi implements RustLibApi {
     required AppearanceModeView mode,
   }) async {
     if (writeSucceeds) this.mode = mode;
+    return writeSucceeds;
+  }
+
+  @override
+  Future<bool> crateApiVaultSetAppLanguage({
+    required AppLanguageView language,
+  }) async {
+    if (writeSucceeds) this.language = language;
     return writeSucceeds;
   }
 

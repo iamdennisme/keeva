@@ -103,8 +103,8 @@ pub use session::{
 };
 pub use session::{close, draft, generator, menu, save, structure, workspace, workspace_media};
 pub use settings::{
-    AppSettings, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxSupportError, IconPack,
-    IdleTimeout, SettingsSnapshot, StableSection, SurfaceMaterial, UnlockLanding,
+    AppLanguage, AppSettings, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxSupportError,
+    IconPack, IdleTimeout, SettingsSnapshot, StableSection, SurfaceMaterial, UnlockLanding,
 };
 pub use strength::{Strength, password_strength};
 pub use totp::qr::probe_luma_qr_presence;
