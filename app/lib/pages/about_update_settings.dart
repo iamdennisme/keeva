@@ -33,6 +33,18 @@ double? updateDownloadProgress(UpdateStateView state) {
 String updateInstallLabel(TargetPlatform platform) =>
     platform == TargetPlatform.android ? '安装更新' : '安装并重启';
 
+String updateErrorTitle(UpdateStateView state) => switch (state.error) {
+  UpdateErrorView.installFailed || UpdateErrorView.unsupported => '安装失败',
+  UpdateErrorView.network ||
+  UpdateErrorView.timeout when state.available != null => '下载失败',
+  UpdateErrorView.downloadTooLarge ||
+  UpdateErrorView.checksumMismatch ||
+  UpdateErrorView.cancelled ||
+  UpdateErrorView.io => '下载失败',
+  UpdateErrorView.signatureInvalid when state.available != null => '校验失败',
+  _ => '检查失败',
+};
+
 String updateErrorText(UpdateErrorView? error) => switch (error) {
   UpdateErrorView.network => '网络连接失败',
   UpdateErrorView.timeout => '连接超时',
@@ -55,6 +67,76 @@ UpdateStateView? readUpdateStateSafely() {
     return updateState();
   } on Object {
     return null;
+  }
+}
+
+class UpdateNotesBox extends StatefulWidget {
+  const UpdateNotesBox({
+    super.key,
+    required this.notes,
+    required this.style,
+    this.scrollViewKey,
+  });
+
+  final String notes;
+  final TextStyle style;
+  final Key? scrollViewKey;
+
+  @override
+  State<UpdateNotesBox> createState() => _UpdateNotesBoxState();
+}
+
+class _UpdateNotesBoxState extends State<UpdateNotesBox> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final radius = BorderRadius.circular(KRadius.row);
+    return DecoratedBox(
+      decoration: kCornerDecoration(
+        color: ui.colors.container,
+        borderRadius: radius,
+      ),
+      child: ClipRSuperellipse(
+        borderRadius: radius,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxHeight: KLayout.updateNotesMaxHeight,
+          ),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (_) => true,
+            child: Scrollbar(
+              controller: _scrollController,
+              thumbVisibility: true,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  key: widget.scrollViewKey,
+                  controller: _scrollController,
+                  primary: false,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.md,
+                    vertical: KSpace.sm,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(widget.notes, style: widget.style),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -214,17 +296,6 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     }
   }
 
-  String _versionLine(UpdateStateView state) {
-    final base = state.currentVersion == '—'
-        ? '—'
-        : 'v${state.currentVersion} (${state.currentBuild})';
-    return switch (state.phase) {
-      UpdatePhaseView.upToDate => '$base · 已是最新版本',
-      UpdatePhaseView.checking => '$base · 正在检查…',
-      _ => base,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
@@ -240,33 +311,18 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
           showBanner: false,
         );
     final trailingAction = switch (state.phase) {
-      UpdatePhaseView.idle || UpdatePhaseView.upToDate => KButton(
+      UpdatePhaseView.idle ||
+      UpdatePhaseView.upToDate ||
+      UpdatePhaseView.checking => KButton(
         '检查更新',
         key: const Key('update-check-button'),
         kind: KButtonKind.neutral,
         layout: KButtonLayout.compact,
         capsule: true,
-        onPressed: _actionBusy
+        busy: state.phase == UpdatePhaseView.checking,
+        onPressed: _actionBusy || state.phase == UpdatePhaseView.checking
             ? null
             : () => unawaited(_runAction(() => updateCheck(manual: true))),
-      ),
-      UpdatePhaseView.checking => Semantics(
-        liveRegion: true,
-        label: '正在检查更新',
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: KSpace.sm),
-          child: KSpinner(key: Key('update-checking-spinner')),
-        ),
-      ),
-      UpdatePhaseView.error => KButton(
-        '重试',
-        key: const Key('update-retry-button'),
-        kind: KButtonKind.neutral,
-        layout: KButtonLayout.compact,
-        capsule: true,
-        onPressed: _actionBusy
-            ? null
-            : () => unawaited(_retryFromError(context, state)),
       ),
       _ => null,
     };
@@ -297,43 +353,49 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: KSpace.xs,
                       children: [
-                        Text(
-                          'Keeva',
-                          style: ui
-                              .style(ui.settingsRowTitle)
-                              .copyWith(fontWeight: KTypeTokens.semibold),
-                        ),
-                        Text(
-                          _versionLine(state),
-                          style: ui.style(
-                            ui.type.caption,
-                            color: ui.colors.onSurfaceVariant,
-                          ),
-                        ),
-                        if (state.phase == UpdatePhaseView.error)
-                          Semantics(
-                            liveRegion: true,
-                            child: Row(
-                              key: const Key('update-error-notice'),
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: KSpace.xs,
-                              children: [
-                                GlyphIcon(
-                                  Glyph.error,
-                                  size: KIconSize.sm,
-                                  color: ui.colors.error,
-                                ),
-                                Flexible(
-                                  child: Text(
-                                    updateErrorText(state.error),
-                                    style: ui.style(
-                                      ui.type.caption,
-                                      color: ui.colors.error,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: KSpace.sm,
+                          runSpacing: KSpace.xs,
+                          children: [
+                            Text(
+                              'Keeva',
+                              style: ui.style(KTypeTokens.workspaceHeading),
                             ),
+                            if (state.phase == UpdatePhaseView.upToDate)
+                              const KStatusChip(
+                                label: '已是最新',
+                                tone: KStatusTone.success,
+                                pill: true,
+                              ),
+                          ],
+                        ),
+                        if (state.currentVersion == '—')
+                          Text(
+                            '—',
+                            style: ui.style(
+                              ui.type.caption,
+                              color: ui.colors.onSurfaceVariant,
+                            ),
+                          )
+                        else
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: KSpace.xs,
+                            runSpacing: KSpace.xs,
+                            children: [
+                              Text(
+                                '版本 ${state.currentVersion}',
+                                style: ui.style(
+                                  ui.type.caption,
+                                  color: ui.colors.onSurfaceVariant,
+                                ),
+                              ),
+                              KStatusChip(
+                                label: 'Build ${state.currentBuild}',
+                                tone: KStatusTone.neutral,
+                              ),
+                            ],
                           ),
                       ],
                     ),
@@ -361,91 +423,138 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
     KUi ui,
     UpdateStateView state,
   ) {
-    final release = state.available;
-    final installLabel = updateInstallLabel(Theme.of(context).platform);
     return switch (state.phase) {
       UpdatePhaseView.idle ||
       UpdatePhaseView.upToDate ||
-      UpdatePhaseView.checking ||
-      UpdatePhaseView.error => null,
-      UpdatePhaseView.available => _buildAvailableCard(ui, release),
-      UpdatePhaseView.downloading => _buildDownloadingCard(ui, state),
-      UpdatePhaseView.verifying => _progressCard(
+      UpdatePhaseView.checking => null,
+      UpdatePhaseView.error => _statusCard(
         ui,
-        title: '正在校验…',
-        semanticLabel: '正在校验',
+        semanticKey: const Key('update-error-notice'),
+        glyph: Glyph.error,
+        iconColor: ui.colors.error,
+        title: updateErrorTitle(state),
+        body: updateErrorText(state.error),
+        action: KButton(
+          '重试',
+          key: const Key('update-retry-button'),
+          kind: KButtonKind.neutral,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          onPressed: _actionBusy
+              ? null
+              : () => unawaited(_retryFromError(context, state)),
+        ),
       ),
-      UpdatePhaseView.readyToInstall => SettingsRows(
-        children: [
-          SettingsActionRow(
-            title: release != null ? 'v${release.version} 已就绪' : '更新已就绪',
-            subtitle: '已完成签名与校验',
-            actions: [
-              KButton(
-                installLabel,
-                key: const Key('update-install-button'),
-                kind: KButtonKind.primary,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: _actionBusy
-                    ? null
-                    : () => unawaited(_installUpdate(context)),
-              ),
-            ],
-          ),
-        ],
-      ),
-      UpdatePhaseView.installing => _progressCard(
+      UpdatePhaseView.available ||
+      UpdatePhaseView.downloading ||
+      UpdatePhaseView.verifying ||
+      UpdatePhaseView.readyToInstall ||
+      UpdatePhaseView.installing => _buildReleaseCard(context, ui, state),
+      UpdatePhaseView.fallbackOpened => _statusCard(
         ui,
-        title: '正在安装…',
-        semanticLabel: '正在安装',
-      ),
-      UpdatePhaseView.fallbackOpened => KNotice(
-        key: const Key('update-fallback-notice'),
-        tone: KNoticeTone.info,
+        semanticKey: const Key('update-fallback-notice'),
+        glyph: Glyph.info,
+        iconColor: ui.colors.primary,
         title: '已打开下载页',
         body: state.fallbackHint ?? '请在浏览器中完成下载',
-        actions: [
-          KButton(
-            '重新检查',
-            key: const Key('update-check-button'),
-            kind: KButtonKind.neutral,
-            layout: KButtonLayout.compact,
-            capsule: true,
-            onPressed: _actionBusy
-                ? null
-                : () => unawaited(_runAction(() => updateCheck(manual: true))),
-          ),
-        ],
+        liveRegion: false,
+        action: KButton(
+          '重新检查',
+          key: const Key('update-check-button'),
+          kind: KButtonKind.neutral,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          onPressed: _actionBusy
+              ? null
+              : () => unawaited(_runAction(() => updateCheck(manual: true))),
+        ),
       ),
-      UpdatePhaseView.permissionRequired => KNotice(
-        key: const Key('update-permission-notice'),
-        tone: KNoticeTone.warning,
+      UpdatePhaseView.permissionRequired => _statusCard(
+        ui,
+        semanticKey: const Key('update-permission-notice'),
+        glyph: Glyph.error,
+        iconColor: ui.colors.orange,
         title: '需要安装权限',
         body: '请在系统设置中允许安装未知来源应用',
-        actions: [
-          KButton(
-            '重试',
-            key: const Key('update-install-button'),
-            kind: KButtonKind.neutral,
-            layout: KButtonLayout.compact,
-            capsule: true,
-            onPressed: _actionBusy
-                ? null
-                : () => unawaited(_installUpdate(context)),
-          ),
-        ],
+        action: KButton(
+          '重试',
+          key: const Key('update-install-button'),
+          kind: KButtonKind.neutral,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          onPressed: _actionBusy
+              ? null
+              : () => unawaited(_installUpdate(context)),
+        ),
       ),
     };
   }
 
-  Widget _buildAvailableCard(KUi ui, UpdateReleaseView? release) {
-    final title = release != null ? '新版本 v${release.version}' : '有可用更新';
+  Widget _statusCard(
+    KUi ui, {
+    required Key semanticKey,
+    required Glyph glyph,
+    required Color iconColor,
+    required String title,
+    required String body,
+    required Widget action,
+    bool liveRegion = true,
+  }) => SettingsRows(
+    children: [
+      Padding(
+        padding: ui.settingsRowPadding,
+        child: Semantics(
+          key: semanticKey,
+          liveRegion: liveRegion,
+          child: Row(
+            spacing: KSpace.sm,
+            children: [
+              GlyphIcon(glyph, size: KIconSize.sm, color: iconColor),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: KSpace.xs,
+                  children: [
+                    Text(
+                      title,
+                      style: ui
+                          .style(ui.settingsRowTitle)
+                          .copyWith(fontWeight: KTypeTokens.semibold),
+                    ),
+                    Text(
+                      body,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: ui.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              action,
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildReleaseCard(
+    BuildContext context,
+    KUi ui,
+    UpdateStateView state,
+  ) {
+    final release = state.available;
+    final notes = release?.notes.trim() ?? '';
     final sizeText = release != null
         ? formatUpdateBytes(release.fileSize)
         : null;
-    final notes = release?.notes.trim() ?? '';
-    final actions = [
+    final installLabel = updateInstallLabel(Theme.of(context).platform);
+    final footerMinHeight = ui.touch
+        ? ui.metrics.target
+        : KControlShared.tonalFace;
+    final availableActions = [
       KButton(
         '跳过',
         key: const Key('update-skip-version-button'),
@@ -467,83 +576,141 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
             : () => unawaited(_runAction(updateDownload)),
       ),
     ];
-    if (notes.isEmpty) {
+    final installButton = KButton(
+      installLabel,
+      key: const Key('update-install-button'),
+      kind: KButtonKind.primary,
+      layout: KButtonLayout.compact,
+      capsule: true,
+      onPressed: _actionBusy ? null : () => unawaited(_installUpdate(context)),
+    );
+    if (notes.isEmpty && state.phase == UpdatePhaseView.available) {
       return SettingsRows(
         children: [
-          SettingsActionRow(title: title, subtitle: sizeText, actions: actions),
+          SettingsActionRow(
+            title: release != null ? '新版本 v${release.version}' : '有可用更新',
+            subtitle: sizeText,
+            actions: availableActions,
+          ),
         ],
       );
     }
-    return SettingsRows(
-      children: [
-        Padding(
-          padding: ui.settingsRowPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.sm,
-            children: [
-              Row(
-                spacing: KSpace.sm,
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: ui
-                          .style(ui.settingsRowTitle)
-                          .copyWith(fontWeight: KTypeTokens.semibold),
-                    ),
-                  ),
-                  if (sizeText != null)
-                    Text(
-                      sizeText,
-                      style: ui.style(
-                        ui.type.caption,
-                        color: ui.colors.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-              DecoratedBox(
-                decoration: kCornerDecoration(
-                  color: ui.colors.container,
-                  borderRadius: BorderRadius.circular(KRadius.row),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KSpace.md,
-                    vertical: KSpace.sm,
-                  ),
-                  child: Text(
-                    notes,
-                    style: ui.style(
-                      ui.type.caption,
-                      color: ui.colors.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: KSpace.sm,
-                runSpacing: KSpace.sm,
-                children: actions,
-              ),
-            ],
+    if (notes.isEmpty && state.phase == UpdatePhaseView.readyToInstall) {
+      return SettingsRows(
+        children: [
+          SettingsActionRow(
+            title: release != null ? 'v${release.version} 已就绪' : '更新已就绪',
+            subtitle: sizeText,
+            actions: [installButton],
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDownloadingCard(KUi ui, UpdateStateView state) {
-    final release = state.available;
+        ],
+      );
+    }
     final progress = updateDownloadProgress(state);
     final percentText = progress != null
         ? '${(progress * 100).round()}%'
         : null;
-    final sizeText = state.totalBytes.toInt() > 0
+    final downloadSizeText = state.totalBytes.toInt() > 0
         ? '${formatUpdateBytes(state.downloadedBytes)} / ${formatUpdateBytes(state.totalBytes)}'
         : formatUpdateBytes(state.downloadedBytes);
+    final headerTitle = switch (state.phase) {
+      UpdatePhaseView.available =>
+        release != null ? '新版本 v${release.version}' : '有可用更新',
+      UpdatePhaseView.downloading =>
+        release != null ? '正在下载 v${release.version}' : '正在下载…',
+      UpdatePhaseView.verifying => '正在校验…',
+      UpdatePhaseView.readyToInstall =>
+        release != null ? 'v${release.version} 已就绪' : '更新已就绪',
+      UpdatePhaseView.installing => '正在安装…',
+      _ => release != null ? '新版本 v${release.version}' : '有可用更新',
+    };
+    final headerBadge = switch (state.phase) {
+      UpdatePhaseView.downloading => null,
+      UpdatePhaseView.verifying || UpdatePhaseView.installing =>
+        release != null ? 'v${release.version}' : null,
+      _ => sizeText,
+    };
+    final footer = switch (state.phase) {
+      UpdatePhaseView.available => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: KSpace.sm,
+          runSpacing: KSpace.sm,
+          children: availableActions,
+        ),
+      ),
+      UpdatePhaseView.downloading => Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: KSpace.md,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KSpace.xs,
+              children: [
+                KProgressBar(
+                  key: const Key('update-progress-bar'),
+                  value: progress,
+                  semanticLabel: '下载进度',
+                  semanticValue: percentText,
+                ),
+                Row(
+                  spacing: KSpace.sm,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        downloadSizeText,
+                        style: ui.style(
+                          ui.type.caption,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (percentText != null)
+                      Text(
+                        percentText,
+                        style: ui
+                            .style(
+                              ui.type.caption,
+                              color: ui.colors.onSurfaceVariant,
+                            )
+                            .copyWith(fontWeight: KTypeTokens.medium),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          KButton(
+            '取消',
+            key: const Key('update-cancel-button'),
+            kind: KButtonKind.neutral,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: _cancelling ? null : () => unawaited(_cancelDownload()),
+          ),
+        ],
+      ),
+      UpdatePhaseView.verifying => const Center(
+        child: KProgressBar(
+          key: Key('update-progress-bar'),
+          semanticLabel: '正在校验',
+        ),
+      ),
+      UpdatePhaseView.readyToInstall => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: installButton,
+      ),
+      UpdatePhaseView.installing => const Center(
+        child: KProgressBar(
+          key: Key('update-progress-bar'),
+          semanticLabel: '正在安装',
+        ),
+      ),
+      _ => const SizedBox.shrink(),
+    };
     return SettingsRows(
       children: [
         Padding(
@@ -552,58 +719,30 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: KSpace.sm,
             children: [
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: KSpace.sm,
+                runSpacing: KSpace.xs,
                 children: [
-                  Expanded(
-                    child: Text(
-                      release != null ? '正在下载 v${release.version}' : '正在下载…',
-                      style: ui
-                          .style(ui.settingsRowTitle)
-                          .copyWith(fontWeight: KTypeTokens.semibold),
-                    ),
+                  Text(
+                    headerTitle,
+                    style: ui
+                        .style(ui.settingsRowTitle)
+                        .copyWith(fontWeight: KTypeTokens.semibold),
                   ),
-                  if (percentText != null)
-                    Text(
-                      percentText,
-                      style: ui
-                          .style(
-                            ui.type.caption,
-                            color: ui.colors.onSurfaceVariant,
-                          )
-                          .copyWith(fontWeight: KTypeTokens.medium),
-                    ),
+                  if (headerBadge != null)
+                    KStatusChip(label: headerBadge, tone: KStatusTone.neutral),
                 ],
               ),
-              KProgressBar(
-                key: const Key('update-progress-bar'),
-                value: progress,
-                semanticLabel: '下载进度',
-                semanticValue: percentText,
-              ),
-              Row(
-                spacing: KSpace.sm,
-                children: [
-                  Expanded(
-                    child: Text(
-                      sizeText,
-                      style: ui.style(
-                        ui.type.caption,
-                        color: ui.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  KButton(
-                    '取消',
-                    key: const Key('update-cancel-button'),
-                    kind: KButtonKind.neutral,
-                    layout: KButtonLayout.compact,
-                    capsule: true,
-                    onPressed: _cancelling
-                        ? null
-                        : () => unawaited(_cancelDownload()),
-                  ),
-                ],
+              if (notes.isNotEmpty)
+                UpdateNotesBox(
+                  scrollViewKey: const Key('about-update-notes-scroll'),
+                  notes: notes,
+                  style: ui.style(ui.type.caption, color: ui.colors.onSurface),
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: footerMinHeight),
+                child: footer,
               ),
             ],
           ),
@@ -611,27 +750,4 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
       ],
     );
   }
-
-  Widget _progressCard(
-    KUi ui, {
-    required String title,
-    required String semanticLabel,
-  }) => SettingsRows(
-    children: [
-      Padding(
-        padding: ui.settingsRowPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.sm,
-          children: [
-            Text(title, style: ui.style(ui.settingsRowTitle)),
-            KProgressBar(
-              key: const Key('update-progress-bar'),
-              semanticLabel: semanticLabel,
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
 }

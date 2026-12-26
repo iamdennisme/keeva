@@ -228,7 +228,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-detail-about')), findsOneWidget);
-    expect(find.text('v1.1.1 (4)'), findsOneWidget);
+    expect(find.text('版本 1.1.1'), findsOneWidget);
+    expect(find.text('Build 4'), findsOneWidget);
     expect(find.text('关于'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('settings-auto-check-updates')));
@@ -259,7 +260,9 @@ void main() {
     await tester.tap(find.byKey(const Key('update-check-button')));
     await tester.pumpAndSettle();
     expect(api.checkCalls, [true]);
-    expect(find.text('v1.1.1 (4) · 已是最新版本'), findsOneWidget);
+    expect(find.text('版本 1.1.1'), findsOneWidget);
+    expect(find.text('Build 4'), findsOneWidget);
+    expect(find.text('已是最新'), findsOneWidget);
 
     // 2. checking (indeterminate)
     api.updateState = UpdateStateView(
@@ -273,8 +276,15 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('v1.1.1 (4) · 正在检查…'), findsOneWidget);
-    expect(find.byKey(const Key('update-checking-spinner')), findsOneWidget);
+    expect(find.textContaining('正在检查'), findsNothing);
+    expect(find.byKey(const Key('update-check-button')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('update-check-button')),
+        matching: find.byType(KSpinner),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('update-progress-bar')), findsNothing);
 
     // 3. available -> download / remind / skip
@@ -916,4 +926,303 @@ void main() {
       expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
     },
   );
+
+  testWidgets('long release notes scroll independently in both update views', (
+    tester,
+  ) async {
+    final host = makeHost(tester);
+    final longNotes = List.generate(
+      30,
+      (i) => '• 第 ${i + 1} 条更新日志，用于验证长文本可以在日志容器内部独立滑动查看完整内容。',
+    ).join('\n');
+    final release = UpdateReleaseView(
+      version: '1.1.2',
+      buildNumber: BigInt.from(5),
+      publishedAt: '2026-12-26T15:12:50Z',
+      releaseUrl: 'https://github.com/iamdennisme/keeva/releases/tag/v1.1.2',
+      notes: longNotes,
+      fileSize: BigInt.from(22 * 1024 * 1024),
+    );
+    final available = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.available,
+      available: release,
+      downloadedBytes: BigInt.zero,
+      totalBytes: release.fileSize,
+      showBanner: false,
+    );
+    api.updateState = available;
+
+    // 1. AboutUpdateSettings notes box
+    await tester.pumpWidget(
+      wrap(
+        SingleChildScrollView(
+          child: AboutUpdateSettings(
+            host: host,
+            autoCheckUpdates: true,
+            initialState: available,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final aboutScrollFinder = find.byKey(
+      const Key('about-update-notes-scroll'),
+    );
+    expect(aboutScrollFinder, findsOneWidget);
+    expect(
+      tester.getSize(aboutScrollFinder).height,
+      lessThanOrEqualTo(KLayout.updateNotesMaxHeight),
+    );
+    final aboutScrollable = tester.state<ScrollableState>(
+      find.descendant(of: aboutScrollFinder, matching: find.byType(Scrollable)),
+    );
+    expect(aboutScrollable.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(aboutScrollFinder, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(aboutScrollable.position.pixels, greaterThan(0));
+    expect(find.byKey(const Key('update-skip-version-button')), findsOneWidget);
+    expect(find.byKey(const Key('update-download-button')), findsOneWidget);
+
+    // 2. UpdateDetailSheet notes box
+    await tester.pumpWidget(
+      wrap(
+        UpdateDetailSheet(host: host, initialState: available, onClose: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final sheetScrollFinder = find.byKey(
+      const Key('update-sheet-notes-scroll'),
+    );
+    expect(sheetScrollFinder, findsOneWidget);
+    expect(
+      tester.getSize(sheetScrollFinder).height,
+      lessThanOrEqualTo(KLayout.updateNotesMaxHeight),
+    );
+    final sheetScrollable = tester.state<ScrollableState>(
+      find.descendant(of: sheetScrollFinder, matching: find.byType(Scrollable)),
+    );
+    expect(sheetScrollable.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(sheetScrollFinder, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(sheetScrollable.position.pixels, greaterThan(0));
+  });
+
+  testWidgets(
+    'release card keeps notes mounted and height stable across update phases',
+    (tester) async {
+      final host = makeHost(tester);
+      final longNotes = List.generate(
+        30,
+        (i) => '• 第 ${i + 1} 条更新日志，用于验证状态切换时日志区域位置与滚动偏移保持不变。',
+      ).join('\n');
+      final release = UpdateReleaseView(
+        version: '1.1.2',
+        buildNumber: BigInt.from(5),
+        publishedAt: '2026-12-26T15:12:50Z',
+        releaseUrl: 'https://github.com/iamdennisme/keeva/releases/tag/v1.1.2',
+        notes: longNotes,
+        fileSize: BigInt.from(22 * 1024 * 1024),
+      );
+      UpdateStateView stateFor(UpdatePhaseView phase, {int downloaded = 0}) =>
+          UpdateStateView(
+            currentVersion: '1.1.1',
+            currentBuild: BigInt.from(4),
+            phase: phase,
+            available: release,
+            downloadedBytes: BigInt.from(downloaded),
+            totalBytes: release.fileSize,
+            showBanner: false,
+          );
+
+      api.updateState = stateFor(UpdatePhaseView.available);
+      await tester.pumpWidget(
+        wrap(
+          SingleChildScrollView(
+            child: AboutUpdateSettings(
+              host: host,
+              autoCheckUpdates: true,
+              initialState: api.updateState,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final notesFinder = find.byKey(const Key('about-update-notes-scroll'));
+      await tester.drag(notesFinder, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: notesFinder, matching: find.byType(Scrollable)),
+      );
+      final savedPixels = scrollable.position.pixels;
+      expect(savedPixels, greaterThan(0));
+      final availableHeight = tester
+          .getSize(find.byType(AboutUpdateSettings))
+          .height;
+
+      final transitions = [
+        stateFor(UpdatePhaseView.downloading, downloaded: 11 * 1024 * 1024),
+        stateFor(UpdatePhaseView.verifying, downloaded: 22 * 1024 * 1024),
+        stateFor(UpdatePhaseView.readyToInstall, downloaded: 22 * 1024 * 1024),
+        stateFor(UpdatePhaseView.installing, downloaded: 22 * 1024 * 1024),
+        stateFor(UpdatePhaseView.available),
+      ];
+      for (final next in transitions) {
+        api.updateState = next;
+        api.uiHub.bump(update: true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(notesFinder, findsOneWidget);
+        final currentScrollable = tester.state<ScrollableState>(
+          find.descendant(of: notesFinder, matching: find.byType(Scrollable)),
+        );
+        expect(currentScrollable.position.pixels, savedPixels);
+        final height = tester.getSize(find.byType(AboutUpdateSettings)).height;
+        expect((height - availableHeight).abs(), lessThanOrEqualTo(4.0));
+      }
+    },
+  );
+
+  testWidgets(
+    'UpdateDetailSheet readyToInstall omits KNotice and shows subtitle status',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      final ready = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.readyToInstall,
+        available: release,
+        downloadedBytes: release.fileSize,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+      api.updateState = ready;
+
+      await tester.pumpWidget(
+        wrap(
+          UpdateDetailSheet(host: host, initialState: ready, onClose: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KNotice), findsNothing);
+      expect(find.byKey(const Key('update-sheet-skip')), findsNothing);
+      expect(find.byKey(const Key('update-sheet-remind')), findsOneWidget);
+      expect(find.byKey(const Key('update-sheet-install')), findsOneWidget);
+      expect(find.textContaining('已就绪'), findsOneWidget);
+    },
+  );
+
+  testWidgets('mobile UpdateBanner hides close button on compact viewport', (
+    tester,
+  ) async {
+    final host = makeHost(tester);
+    final release = _sampleRelease();
+    api.updateState = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.available,
+      available: release,
+      downloadedBytes: BigInt.zero,
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      wrap(
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: UpdateBanner(host: host, autoCheckOnMount: false),
+          ),
+        ),
+        platform: TargetPlatform.android,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('update-banner-open')), findsOneWidget);
+    expect(find.byKey(const Key('update-banner-remind')), findsNothing);
+  });
+
+  testWidgets('UpdateDetailSheet uses accurate error titles', (tester) async {
+    final host = makeHost(tester);
+    final release = _sampleRelease();
+    final sigError = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.error,
+      error: UpdateErrorView.signatureInvalid,
+      available: release,
+      downloadedBytes: BigInt.zero,
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    await tester.pumpWidget(
+      wrap(
+        UpdateDetailSheet(host: host, initialState: sigError, onClose: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('校验失败'), findsOneWidget);
+    expect(find.text('检查失败'), findsNothing);
+
+    final installError = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.error,
+      error: UpdateErrorView.installFailed,
+      available: release,
+      downloadedBytes: release.fileSize,
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    await tester.pumpWidget(
+      wrap(
+        UpdateDetailSheet(
+          key: const ValueKey('install-err'),
+          host: host,
+          initialState: installError,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('安装失败'), findsOneWidget);
+    expect(find.text('检查失败'), findsNothing);
+
+    final downloadNetError = UpdateStateView(
+      currentVersion: '1.1.1',
+      currentBuild: BigInt.from(4),
+      phase: UpdatePhaseView.error,
+      error: UpdateErrorView.network,
+      available: release,
+      downloadedBytes: BigInt.from(1024),
+      totalBytes: release.fileSize,
+      showBanner: true,
+    );
+    await tester.pumpWidget(
+      wrap(
+        UpdateDetailSheet(
+          key: const ValueKey('download-net-err'),
+          host: host,
+          initialState: downloadNetError,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('下载失败'), findsOneWidget);
+    expect(find.text('检查失败'), findsNothing);
+  });
 }

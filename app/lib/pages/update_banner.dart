@@ -176,7 +176,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
               ? null
               : () => unawaited(_openDetailSheet(state)),
         ),
-        if (showDismissActions)
+        if (!compact && showDismissActions)
           KIconAction(
             key: const Key('update-banner-remind'),
             glyph: Glyph.close,
@@ -237,7 +237,6 @@ class _UpdateBannerState extends State<UpdateBanner> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final stacked =
-                      compact ||
                       constraints.maxWidth < KLayout.groupDialogMax ||
                       MediaQuery.textScalerOf(context).scale(1) > 1.5;
                   return stacked
@@ -260,19 +259,32 @@ class _UpdateBannerState extends State<UpdateBanner> {
                           ],
                         )
                       : Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: compact
+                              ? MainAxisSize.max
+                              : MainAxisSize.min,
                           spacing: KSpace.md,
                           children: [
-                            Flexible(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: KSpace.sm,
-                                children: [
-                                  brandMark,
-                                  Flexible(child: textBlock),
-                                ],
+                            if (compact)
+                              Expanded(
+                                child: Row(
+                                  spacing: KSpace.sm,
+                                  children: [
+                                    brandMark,
+                                    Expanded(child: textBlock),
+                                  ],
+                                ),
+                              )
+                            else
+                              Flexible(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: KSpace.sm,
+                                  children: [
+                                    brandMark,
+                                    Flexible(child: textBlock),
+                                  ],
+                                ),
                               ),
-                            ),
                             actions,
                           ],
                         );
@@ -398,9 +410,17 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         );
     final release = state.available;
     final title = release != null ? 'v${release.version}' : '软件更新';
+    final readySuffix = state.phase == UpdatePhaseView.readyToInstall
+        ? ' · 已就绪'
+        : '';
     final subtitle = release != null
         ? Text(
-            'v${state.currentVersion} → v${release.version} · ${formatUpdateBytes(release.fileSize)}',
+            'v${state.currentVersion} → v${release.version} · ${formatUpdateBytes(release.fileSize)}$readySuffix',
+            style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+          )
+        : state.phase == UpdatePhaseView.readyToInstall
+        ? Text(
+            '已就绪',
             style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
           )
         : null;
@@ -419,6 +439,63 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
     final release = state.available;
     final c = ui.colors;
     final progress = updateDownloadProgress(state);
+    final Widget? statusBlock = switch (state.phase) {
+      UpdatePhaseView.downloading => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KSpace.xs,
+        children: [
+          KProgressBar(
+            key: const Key('update-sheet-progress'),
+            value: progress,
+            semanticLabel: '下载进度',
+          ),
+          Text(
+            state.totalBytes.toInt() > 0
+                ? '${formatUpdateBytes(state.downloadedBytes)} / ${formatUpdateBytes(state.totalBytes)}'
+                : formatUpdateBytes(state.downloadedBytes),
+            style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+          ),
+        ],
+      ),
+      UpdatePhaseView.verifying => const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KSpace.xs,
+        children: [
+          KProgressBar(
+            key: Key('update-sheet-progress'),
+            semanticLabel: '正在校验',
+          ),
+          Text('正在校验…'),
+        ],
+      ),
+      UpdatePhaseView.installing => const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KSpace.xs,
+        children: [
+          KProgressBar(
+            key: Key('update-sheet-progress'),
+            semanticLabel: '正在安装',
+          ),
+          Text('正在安装…'),
+        ],
+      ),
+      UpdatePhaseView.permissionRequired => const KNotice(
+        tone: KNoticeTone.warning,
+        title: '需要安装权限',
+        body: '请在系统设置中允许安装未知来源应用',
+      ),
+      UpdatePhaseView.fallbackOpened => KNotice(
+        tone: KNoticeTone.info,
+        title: '已打开下载页',
+        body: state.fallbackHint ?? '请在浏览器中完成下载',
+      ),
+      UpdatePhaseView.error => KNotice(
+        tone: KNoticeTone.error,
+        title: updateErrorTitle(state),
+        body: updateErrorText(state.error),
+      ),
+      _ => null,
+    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,86 +512,14 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
                     .style(ui.type.caption, color: c.onSurfaceVariant)
                     .copyWith(fontWeight: KTypeTokens.medium),
               ),
-              DecoratedBox(
-                decoration: kCornerDecoration(
-                  color: c.container,
-                  borderRadius: BorderRadius.circular(KRadius.row),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KSpace.md,
-                    vertical: KSpace.sm,
-                  ),
-                  child: Text(
-                    release.notes.trim(),
-                    style: ui.style(ui.type.body, color: c.onSurface),
-                  ),
-                ),
+              UpdateNotesBox(
+                scrollViewKey: const Key('update-sheet-notes-scroll'),
+                notes: release.notes.trim(),
+                style: ui.style(ui.type.body, color: c.onSurface),
               ),
             ],
           ),
-        switch (state.phase) {
-          UpdatePhaseView.downloading => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.xs,
-            children: [
-              KProgressBar(
-                key: const Key('update-sheet-progress'),
-                value: progress,
-                semanticLabel: '下载进度',
-              ),
-              Text(
-                state.totalBytes.toInt() > 0
-                    ? '${formatUpdateBytes(state.downloadedBytes)} / ${formatUpdateBytes(state.totalBytes)}'
-                    : formatUpdateBytes(state.downloadedBytes),
-                style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
-              ),
-            ],
-          ),
-          UpdatePhaseView.verifying => const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.xs,
-            children: [
-              KProgressBar(
-                key: Key('update-sheet-progress'),
-                semanticLabel: '正在校验',
-              ),
-              Text('正在校验…'),
-            ],
-          ),
-          UpdatePhaseView.installing => const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.xs,
-            children: [
-              KProgressBar(
-                key: Key('update-sheet-progress'),
-                semanticLabel: '正在安装',
-              ),
-              Text('正在安装…'),
-            ],
-          ),
-          UpdatePhaseView.readyToInstall => const KNotice(
-            tone: KNoticeTone.info,
-            title: '已就绪',
-            body: '点击下方按钮完成安装',
-          ),
-          UpdatePhaseView.permissionRequired => const KNotice(
-            tone: KNoticeTone.warning,
-            title: '需要安装权限',
-            body: '请在系统设置中允许安装未知来源应用',
-          ),
-          UpdatePhaseView.fallbackOpened => KNotice(
-            tone: KNoticeTone.info,
-            title: '已打开下载页',
-            body: state.fallbackHint ?? '请在浏览器中完成下载',
-          ),
-          UpdatePhaseView.error => KNotice(
-            tone: KNoticeTone.error,
-            title: '检查失败',
-            body: updateErrorText(state.error),
-          ),
-          _ => const SizedBox.shrink(),
-        },
+        ?statusBlock,
       ],
     );
   }
@@ -522,13 +527,14 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
   Widget _buildFooter(BuildContext context, UpdateStateView state) {
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final installLabel = updateInstallLabel(Theme.of(context).platform);
-    final showDismissActions = !switch (state.phase) {
+    final showRemindAction = !switch (state.phase) {
       UpdatePhaseView.downloading ||
       UpdatePhaseView.verifying ||
       UpdatePhaseView.installing => true,
       _ => false,
     };
-    final skipAction = showDismissActions
+    final showSkipAction = state.phase == UpdatePhaseView.available;
+    final skipAction = showSkipAction
         ? KButton(
             '跳过此版本',
             key: const Key('update-sheet-skip'),
@@ -542,7 +548,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
                   ),
           )
         : null;
-    final remindAction = showDismissActions
+    final remindAction = showRemindAction
         ? KButton(
             '稍后',
             key: const Key('update-sheet-remind'),

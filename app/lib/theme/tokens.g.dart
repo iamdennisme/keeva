@@ -1210,6 +1210,7 @@ abstract final class KLayout {
   static const double entrySubtitleGroupFraction = 0.46;
   static const double settingsPalettePreviewCompactHeight = 60.0;
   static const double settingsPaletteHeaderTitleFraction = 0.42;
+  static const double updateNotesMaxHeight = 180.0;
 }
 
 /// 原生窗口内容区尺寸。
