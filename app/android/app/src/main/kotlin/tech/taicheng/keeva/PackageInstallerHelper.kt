@@ -31,6 +31,7 @@ internal data class InstallDispatchResult(
 internal interface PackageInstallEnv {
     val packageName: String
     val filesDir: File
+    val noBackupFilesDir: File
     val cacheDir: File
     fun canRequestPackageInstalls(): Boolean
     fun contentUriForFile(authority: String, file: File): String
@@ -46,6 +47,9 @@ internal class AndroidPackageInstallEnv(
 
     override val filesDir: File
         get() = context.filesDir
+
+    override val noBackupFilesDir: File
+        get() = context.noBackupFilesDir
 
     override val cacheDir: File
         get() = context.cacheDir
@@ -93,16 +97,19 @@ internal class PackageInstallerHelper(
 
         val canonicalSource: File
         val canonicalFilesDir: File
+        val canonicalNoBackupFilesDir: File
         val canonicalCacheDir: File
         try {
             canonicalSource = sourceFile.canonicalFile
             canonicalFilesDir = env.filesDir.canonicalFile
+            canonicalNoBackupFilesDir = env.noBackupFilesDir.canonicalFile
             canonicalCacheDir = env.cacheDir.canonicalFile
         } catch (_: IOException) {
             return InstallDispatchResult(AndroidPlatformHost.OP_ERR_IO)
         }
 
         if (!isInsideDirectory(canonicalSource, canonicalFilesDir) &&
+            !isInsideDirectory(canonicalSource, canonicalNoBackupFilesDir) &&
             !isInsideDirectory(canonicalSource, canonicalCacheDir)
         ) {
             return InstallDispatchResult(AndroidPlatformHost.OP_ERR_INVALID_REFERENCE)

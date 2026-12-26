@@ -22,6 +22,7 @@ class PackageInstallerHelperTest {
     private class FakeInstallEnv(
         override val packageName: String = "tech.taicheng.keeva",
         override val filesDir: File,
+        override val noBackupFilesDir: File,
         override val cacheDir: File,
         var canInstall: Boolean = true,
     ) : PackageInstallEnv {
@@ -49,9 +50,11 @@ class PackageInstallerHelperTest {
 
     private fun newEnv(canInstall: Boolean = true): FakeInstallEnv {
         val filesDir = tempFolder.newFolder("files")
+        val noBackupFilesDir = tempFolder.newFolder("no_backup")
         val cacheDir = tempFolder.newFolder("cache")
         return FakeInstallEnv(
             filesDir = filesDir,
+            noBackupFilesDir = noBackupFilesDir,
             cacheDir = cacheDir,
             canInstall = canInstall,
         )
@@ -111,6 +114,13 @@ class PackageInstallerHelperTest {
             AndroidPlatformHost.OP_ERR_INVALID_REFERENCE,
             helper.installPackage(
                 "${env.filesDir.absolutePath}/../outside/evil.apk",
+                "android_apk",
+            ).status,
+        )
+        assertEquals(
+            AndroidPlatformHost.OP_ERR_INVALID_REFERENCE,
+            helper.installPackage(
+                "${env.noBackupFilesDir.absolutePath}/../outside/evil.apk",
                 "android_apk",
             ).status,
         )
@@ -262,5 +272,31 @@ class PackageInstallerHelperTest {
         assertEquals("cache-path", cachePath.tagName)
         assertEquals("updates", cachePath.getAttribute("name"))
         assertEquals("updates/", cachePath.getAttribute("path"))
+    }
+
+    @Test
+    fun stagesAndLaunchesApkDownloadedUnderNoBackupSupportDir() {
+        val env = newEnv(canInstall = true)
+        val updatesSubdir = File(env.noBackupFilesDir, "keeva/updates").apply { mkdirs() }
+        val sourceApk = File(updatesSubdir, "Keeva-1.1.2-android-arm64.apk").apply {
+            writeText("apk-bytes")
+        }
+        val helper = PackageInstallerHelper(env)
+
+        val result = helper.installPackage(sourceApk.absolutePath, "android_apk")
+        assertEquals(AndroidPlatformHost.OP_OK, result.status)
+
+        val staged = env.lastStagedFile
+        assertNotNull(staged)
+        assertEquals(
+            File(env.cacheDir, "updates").canonicalFile,
+            staged!!.parentFile?.canonicalFile,
+        )
+        assertEquals("Keeva-1.1.2-android-arm64.apk", staged.name)
+        assertEquals(1, env.installerLaunches.size)
+        assertEquals(
+            "content://tech.taicheng.keeva.update.fileprovider/updates/Keeva-1.1.2-android-arm64.apk",
+            env.installerLaunches.single().contentUri,
+        )
     }
 }
