@@ -76,10 +76,13 @@ class KNavTile extends StatelessWidget {
                   ),
           ]
         : null;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final effectiveLabel = semanticsLabel ?? label;
     final a11yLabel = count == null
         ? effectiveLabel
-        : '$effectiveLabel，$count 个条目';
+        : l10n.uiNavItemCountA11y(effectiveLabel, count!);
     return Semantics(
       selected: selected,
       child: _KPressable(

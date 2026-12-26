@@ -198,17 +198,20 @@ class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
     _confirmingSettingsClose = true;
     try {
       final approved = await page.runCloseRequest(() async {
+        final l10n =
+            AppLocalizations.of(ctx) ??
+            lookupAppLocalizations(const Locale('en'));
         final confirmed = await nav.push(
           confirmationRoute<bool>(
             ctx,
             cancelled: false,
             builder: (choose) => KConfirmation(
               key: const Key('settings-leave-confirmation'),
-              title: '放弃修改并关闭？',
-              detail: '当前无法保存，未保存的修改将丢失',
-              cancel: '继续编辑',
+              title: l10n.settingsLeaveTitle,
+              detail: l10n.settingsLeaveDetail,
+              cancel: l10n.settingsLeaveCancel,
               onCancel: () => choose(false),
-              action: '放弃并关闭',
+              action: l10n.settingsLeaveDiscard,
               onAction: () => choose(true),
               danger: true,
             ),

@@ -5,7 +5,12 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 Widget _host(Widget child) => MaterialApp(
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  locale: kTestLocaleZh,
   theme: keevaTheme(brightness: Brightness.light),
   home: Scaffold(body: child),
 );

@@ -10,6 +10,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'structure_fixture.dart';
+import 'l10n_test_helper.dart';
 
 Finder settingsKey(String name) => find.byKey(Key(name));
 
@@ -68,6 +69,9 @@ Future<EffectHost> mountLibrarySettings(
   addTearDown(host.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(brightness: Brightness.light, highContrast: false),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/access_fixture.dart';
 import 'support/library_settings_harness.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 class _Api extends AccessFixture {
   bool enabled = false, persist = true, exportInProgress = false;
@@ -112,6 +113,9 @@ void main() {
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: AppSettingsPage(host: host),
       ),
@@ -456,6 +460,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: DiagnosticsSettings(host: host, onBusyChanged: busyEvents.add),

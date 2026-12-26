@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/vault.dart';
@@ -25,7 +26,7 @@ import 'workspace_library_settings.dart';
 export 'app_settings_appearance.dart';
 export 'app_settings_detail_pane.dart' show SettingsNote;
 export 'app_settings_navigation.dart'
-    show kClipboardOptions, kIdleOptions, kUnlockLandingOptions;
+    show clipboardOptions, idleOptions, unlockLandingOptions;
 
 class SecuritySettingsSection extends StatelessWidget {
   const SecuritySettingsSection({
@@ -51,10 +52,13 @@ class SecuritySettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final gap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
     final quickUnlockSection = SettingsSection(
-      title: '快速解锁',
+      title: l10n.settingsSectionQuickUnlock,
       child: SettingsRows(
         children: [
           QuickUnlockSettingRow(
@@ -67,7 +71,7 @@ class SecuritySettingsSection extends StatelessWidget {
       ),
     );
     final autoLockSection = SettingsSection(
-      title: '自动锁定',
+      title: l10n.settingsSectionAutoLock,
       child: SettingsRows(
         children: [
           IdleTimeoutSettingRow(
@@ -84,7 +88,7 @@ class SecuritySettingsSection extends StatelessWidget {
       ),
     );
     final clipboardSection = SettingsSection(
-      title: '剪贴板',
+      title: l10n.settingsSectionClipboard,
       child: SettingsRows(
         children: [
           ClipboardTimeoutSettingRow(
@@ -98,7 +102,7 @@ class SecuritySettingsSection extends StatelessWidget {
     final quickUnlockUnavailable =
         !projection.quickUnlockConfigured &&
         access.phase != AccessPhase.restoring &&
-        biometricName(access.biometric) == null;
+        biometricName(access.biometric, l10n: l10n) == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: quickUnlockUnavailable
@@ -121,21 +125,26 @@ class UnlockLandingSettingSection extends StatelessWidget {
   final ValueChanged<UnlockLandingView> onChanged;
 
   @override
-  Widget build(BuildContext context) => SettingsSection(
-    title: '启动',
-    child: SettingsRows(
-      children: [
-        KSelectRow<UnlockLandingView>(
-          key: const Key('settings-unlock-landing'),
-          fill: Colors.transparent,
-          title: '解锁后默认打开',
-          value: value,
-          options: kUnlockLandingOptions,
-          onChanged: busy ? null : onChanged,
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return SettingsSection(
+      title: l10n.settingsSectionStartup,
+      child: SettingsRows(
+        children: [
+          KSelectRow<UnlockLandingView>(
+            key: const Key('settings-unlock-landing'),
+            fill: Colors.transparent,
+            title: l10n.settingsUnlockLandingTitle,
+            value: value,
+            options: unlockLandingOptions(l10n),
+            onChanged: busy ? null : onChanged,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class AdvancedSettingsSection extends StatelessWidget {
@@ -196,40 +205,49 @@ class QuickUnlockSettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final target = access.target;
     final unlocked = access.phase == AccessPhase.unlocked;
-    final method = biometricName(access.biometric);
+    final method = biometricName(access.biometric, l10n: l10n);
     final loading = access.phase == AccessPhase.restoring;
     final configured = projection.quickUnlockConfigured;
     if (target == null) {
       final note = loading
-          ? '正在检查快速解锁状态…'
+          ? l10n.settingsQuickUnlockChecking
           : method == null
-          ? '生物识别当前不可用'
-          : '请先打开并解锁密码库';
+          ? l10n.accessQuickUnlockUnavailableGeneric
+          : l10n.settingsOpenVaultFirst;
       return SettingsNote(note, key: const Key('quick-unlock-none'));
     }
     if (!configured && (loading || method == null)) {
       return SettingsNote(
-        loading ? '正在检查快速解锁状态…' : '生物识别当前不可用',
+        loading
+            ? l10n.settingsQuickUnlockChecking
+            : l10n.accessQuickUnlockUnavailableGeneric,
         key: const Key('quick-unlock-unavailable'),
       );
     }
     final canToggle = !busy && projection.canToggleQuickUnlock;
-    final name = fallbackVaultName(target.displayName, target.fileName);
+    final name = fallbackVaultName(
+      target.displayName,
+      target.fileName,
+      l10n: l10n,
+    );
     final subtitle = busy
-        ? '正在更新…'
+        ? l10n.commonUpdating
         : configured && method == null
-        ? '$name · 生物识别暂不可用'
+        ? l10n.settingsQuickUnlockBiometricPaused(name)
         : !configured && !unlocked
-        ? '请先用主密码解锁「$name」'
+        ? l10n.settingsQuickUnlockUnlockWithPassword(name)
         : !projection.canToggleQuickUnlock
-        ? '$name · 当前暂不可修改快速解锁'
+        ? l10n.settingsQuickUnlockCannotModify(name)
         : name;
     return KSwitchRow(
       key: const Key('quick-unlock-switch'),
       fill: Colors.transparent,
-      title: quickUnlockSwitchTitle(access.biometric),
+      title: quickUnlockSwitchTitle(access.biometric, l10n: l10n),
       subtitle: subtitle,
       value: configured,
       onChanged: canToggle ? onToggle : null,
@@ -250,14 +268,19 @@ class IdleTimeoutSettingRow extends StatelessWidget {
   final ValueChanged<IdleTimeoutView> onChanged;
 
   @override
-  Widget build(BuildContext context) => KSelectRow(
-    key: const Key('settings-idle'),
-    fill: Colors.transparent,
-    title: '闲置锁定',
-    value: value,
-    options: kIdleOptions,
-    onChanged: busy ? null : onChanged,
-  );
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KSelectRow(
+      key: const Key('settings-idle'),
+      fill: Colors.transparent,
+      title: l10n.settingsIdleLockTitle,
+      value: value,
+      options: idleOptions(l10n),
+      onChanged: busy ? null : onChanged,
+    );
+  }
 }
 
 class LockOnScreenSleepSettingRow extends StatelessWidget {
@@ -274,11 +297,16 @@ class LockOnScreenSleepSettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     return KSwitchRow(
       key: const Key('settings-lock-on-screen-sleep'),
       fill: Colors.transparent,
-      title: ui.touch ? '锁屏时锁定' : '锁屏或睡眠时锁定',
+      title: ui.touch
+          ? l10n.settingsLockOnScreen
+          : l10n.settingsLockOnScreenOrSleep,
       value: value,
       onChanged: busy ? null : onChanged,
     );
@@ -298,14 +326,19 @@ class ClipboardTimeoutSettingRow extends StatelessWidget {
   final ValueChanged<ClipboardTimeoutView> onChanged;
 
   @override
-  Widget build(BuildContext context) => KSelectRow(
-    key: const Key('settings-clipboard-time'),
-    fill: Colors.transparent,
-    title: '自动清除剪贴板',
-    value: value,
-    options: kClipboardOptions,
-    onChanged: busy ? null : onChanged,
-  );
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KSelectRow(
+      key: const Key('settings-clipboard-time'),
+      fill: Colors.transparent,
+      title: l10n.settingsClipboardAutoClearTitle,
+      value: value,
+      options: clipboardOptions(l10n),
+      onChanged: busy ? null : onChanged,
+    );
+  }
 }
 
 Widget buildPreferenceSettingsSection({

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/remote.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
@@ -8,11 +9,13 @@ import 'k_context.dart';
 import 'k_notice.dart';
 import 'k_tooltip.dart';
 
-String sourceKindLabel(VaultSourceKindView kind) => switch (kind) {
-  VaultSourceKindView.local => '本机',
-  VaultSourceKindView.webDav => 'WebDAV',
-  VaultSourceKindView.dropbox => 'Dropbox',
-};
+String sourceKindLabel(VaultSourceKindView kind, {AppLocalizations? l10n}) =>
+    switch (kind) {
+      VaultSourceKindView.local =>
+        (l10n ?? lookupAppLocalizations(const Locale('zh'))).commonLocal,
+      VaultSourceKindView.webDav => 'WebDAV',
+      VaultSourceKindView.dropbox => 'Dropbox',
+    };
 
 VaultSourceKindView connectionSourceKind(ConnectionKindView kind) =>
     switch (kind) {
@@ -45,9 +48,12 @@ class KRemoteInlineMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final label = (tooltip != null && tooltip!.trim().isNotEmpty)
         ? tooltip!.trim()
-        : sourceKindLabel(kind);
+        : sourceKindLabel(kind, l10n: l10n);
     final (glyph, ink) = switch (kind) {
       VaultSourceKindView.dropbox => (Glyph.providerDropbox, ui.colors.blue),
       _ => (Glyph.providerWebdav, ui.colors.teal),

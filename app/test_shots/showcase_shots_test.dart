@@ -30,6 +30,7 @@ import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_shell.dart';
 
 import 'shot_fonts.dart';
+import '../test/support/l10n_test_helper.dart';
 
 const _destination = String.fromEnvironment('SHOTS_DIR');
 
@@ -106,6 +107,9 @@ Future<GlobalKey> _mountUnlock(
     RepaintBoundary(
       key: boundary,
       child: MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => KFocusVisibility(child: child!),
@@ -1040,6 +1044,9 @@ void main() {
       RepaintBoundary(
         key: remoteBoundary,
         child: MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: _appearance(KColorStyle.ocean, Brightness.light),
           builder: (context, child) => KFocusVisibility(child: child!),

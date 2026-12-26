@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
 import 'support/library_settings_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 AutofillView _view({
   bool enabled = false,
@@ -79,6 +80,9 @@ void main() {
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: AppSettingsPage(host: host),
       ),
@@ -461,6 +465,9 @@ void main() {
     addTearDown(host.dispose);
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(
           brightness: Brightness.light,
           platform: TargetPlatform.android,

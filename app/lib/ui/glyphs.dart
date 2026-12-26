@@ -235,7 +235,7 @@ Path parseSvgPath(String d) {
     final token = tokens[i];
     final value = token[0];
     if (value != '0' && value != '1') {
-      throw FormatException('圆弧标志必须为 0 或 1', d);
+      throw FormatException('Arc flag must be 0 or 1', d);
     }
     if (token.length == 1) {
       i++;
@@ -304,7 +304,7 @@ Path parseSvgPath(String d) {
         path.close();
         cur = start;
       default:
-        throw FormatException('不支持的 SVG 命令：$cmd', d);
+        throw FormatException('Unsupported SVG command: $cmd', d);
     }
   }
   return path;

@@ -6,6 +6,8 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 void main() {
   testWidgets('关闭确认将初始键盘焦点放在继续编辑，Escape 保留修改', (t) async {
     CloseDecisionView? decision;
@@ -63,6 +65,9 @@ void main() {
     bool? result;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: Builder(
@@ -221,6 +226,9 @@ void main() {
       // 刻意搭配宽触屏与窄指针窗口，覆盖输入方式和宽度独立的情况。
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light).copyWith(
             platform: compact ? TargetPlatform.macOS : TargetPlatform.android,
           ),
@@ -266,6 +274,9 @@ void main() {
     Future<void> show(double scale) async {
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: theme,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
@@ -338,6 +349,9 @@ void main() {
     Future<void> show(double scale, String actionLabel) async {
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light)
               .copyWith(platform: TargetPlatform.android),
           builder: (context, child) => MediaQuery(
@@ -385,6 +399,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: Builder(
@@ -434,6 +451,9 @@ Widget _harness(
   bool canSave = false,
 }) {
   return MaterialApp(
+    localizationsDelegates: kTestLocalizationsDelegates,
+    supportedLocales: kTestSupportedLocales,
+    locale: kTestLocaleZh,
     theme: theme ?? keevaTheme(brightness: Brightness.light),
     home: Scaffold(
       body: Builder(

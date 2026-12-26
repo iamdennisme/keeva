@@ -8,6 +8,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'remote_fixture.dart';
+import 'l10n_test_helper.dart';
 
 class RemoteTestPlatform extends PlatformChannel {
   const RemoteTestPlatform();
@@ -54,6 +55,9 @@ Future<({EffectHost host, GlobalKey boundary})> mountRemoteShell(
     RepaintBoundary(
       key: boundary,
       child: MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: (theme ?? keevaTheme(brightness: Brightness.light)).copyWith(
           platform: size.width < KBreakpoint.medium

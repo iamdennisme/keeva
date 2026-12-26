@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../test/support/credentials_fixture.dart';
 import '../test/support/workspace_harness.dart';
 import 'shot_fonts.dart';
+import '../test/support/l10n_test_helper.dart';
 
 const settingsWindowSize = Size(KWindow.settingsWidth, KWindow.settingsHeight);
 const minimumSettingsWindowSize = Size(
@@ -143,6 +144,9 @@ Future<GlobalKey> mountSettingsShot(
           textScaler: TextScaler.linear(textScale),
         ),
         child: MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: theme,
           home: AppSettingsPage(host: host, platform: platform),

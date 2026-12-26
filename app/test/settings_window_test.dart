@@ -12,6 +12,7 @@ import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/ui.dart';
+import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 
 import 'support/access_fixture.dart';
@@ -133,6 +134,7 @@ void main() {
     api.phase = AccessPhase.welcome;
     api.target = null;
     api.pending = null;
+    api.settingsLanguage = AppLanguageView.zhHans;
   });
 
   void unlockFixture() {

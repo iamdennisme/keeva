@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart' show settingsProjection;
@@ -26,6 +27,9 @@ Future<RemoteFolderPick?> showRemoteSources(
   ConnectionSummaryView? initialConnection,
   VoidCallback? onPickLocalFile,
 }) async {
+  final l10n =
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
   final previousFocus = FocusManager.instance.primaryFocus;
   final picked = await Navigator.of(context).push(
     confirmationRoute<RemoteFolderPick?>(
@@ -33,10 +37,10 @@ Future<RemoteFolderPick?> showRemoteSources(
       cancelled: null,
       barrierDismissible: true,
       barrierLabel: addStorageOnly
-          ? '关闭添加存储'
+          ? l10n.remoteCloseAddStorage
           : pickFolderMode
-          ? '关闭选择存储位置'
-          : '关闭打开密码库',
+          ? l10n.remoteClosePickFolder
+          : l10n.remoteCloseOpenVault,
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (close) => RemoteSourcesPanel(
         host: host,
@@ -178,7 +182,13 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
 
   void _showOutcomeToast(RemoteActionOutcome outcome) {
     if (!mounted) return;
-    if (outcome.toastMessage case final message?) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final message = outcome.storageAdded
+        ? l10n.remoteStorageAdded
+        : outcome.toastMessage;
+    if (message != null) {
       showToast(
         context,
         message,
@@ -401,7 +411,10 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
       if (_showingAddStorage && !widget.addStorageOnly) {
         return KIconAction(
           key: const Key('remote-back'),
-          label: '返回打开密码库',
+          label:
+              (AppLocalizations.of(context) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .remoteBackToBrowser,
           glyph: Glyph.back,
           onPressed: _controller.busy
               ? null
@@ -445,7 +458,9 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     final canPick =
         !_controller.busy && current != null && _controller.error == null;
     return KButton(
-      '使用此文件夹',
+      (AppLocalizations.of(context) ??
+              lookupAppLocalizations(const Locale('en')))
+          .remoteUseThisFolder,
       key: const Key('remote-use-folder'),
       kind: KButtonKind.primary,
       layout: KButtonLayout.form,
@@ -549,6 +564,9 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
           connection,
         ),
         title: remoteDialogTitle(
+          l10n:
+              AppLocalizations.of(context) ??
+              lookupAppLocalizations(const Locale('en')),
           page: page,
           pickFolderMode: widget.pickFolderMode,
           unifiedOpenMode: _unifiedOpenMode,
@@ -562,10 +580,16 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         onClose: _controller.busy ? null : widget.onClose,
         closeKey: const Key('remote-close'),
         closeLabel: _effectiveAddStorageOnly
-            ? '关闭添加存储'
+            ? (AppLocalizations.of(context) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .remoteCloseAddStorage
             : widget.pickFolderMode
-            ? '关闭选择存储位置'
-            : '关闭打开密码库',
+            ? (AppLocalizations.of(context) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .remoteClosePickFolder
+            : (AppLocalizations.of(context) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .remoteCloseOpenVault,
         focusClose: page == RemotePage.connections,
         leading: _buildLeading(page, connection),
         trailing: page == RemotePage.browser && connection != null

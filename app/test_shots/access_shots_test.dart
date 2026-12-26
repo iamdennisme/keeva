@@ -28,6 +28,7 @@ import 'package:keeva/ui/ui.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'shot_fonts.dart';
+import '../test/support/l10n_test_helper.dart';
 
 const _shotsDir = String.fromEnvironment('SHOTS_DIR');
 
@@ -144,6 +145,9 @@ void main() {
         RepaintBoundary(
           key: key,
           child: MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             debugShowCheckedModeBanner: false,
             theme: _theme(b, hc, harmony: harmony, style: style).copyWith(
               platform: size.width < KBreakpoint.medium
@@ -282,6 +286,9 @@ void main() {
         RepaintBoundary(
           key: key,
           child: MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             debugShowCheckedModeBanner: false,
             theme: theme,
             builder: (context, child) => MediaQuery(

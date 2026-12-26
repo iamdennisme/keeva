@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, VoidCallback, debugPrint;
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart' as remote;
@@ -30,11 +32,17 @@ bool supportsBrowserAutofill(TargetPlatform platform) =>
 bool supportsSystemAutofillSettings(TargetPlatform platform) =>
     supportsBrowserAutofill(platform) || platform == TargetPlatform.android;
 
-String fileManagerRevealLabel(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.macOS => '在 Finder 中显示',
-  TargetPlatform.windows => '在资源管理器中显示',
-  _ => '在文件管理器中显示',
-};
+String fileManagerRevealLabel(
+  TargetPlatform platform, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (platform) {
+    TargetPlatform.macOS => l.hostRevealInFinder,
+    TargetPlatform.windows => l.hostRevealInExplorer,
+    _ => l.hostRevealInFileManager,
+  };
+}
 
 Future<String?> pickDirectory({String? initialDirectory}) =>
     const PlatformChannel().pickDirectory(initialDirectory: initialDirectory);

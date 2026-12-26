@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/vault.dart' show UnavailableReasonView;
 import '../theme/theme.dart';
@@ -56,13 +57,20 @@ class AccessRecoveryCard extends StatelessWidget {
         if (actions.isNotEmpty) const SizedBox(height: KSpace.lg),
         for (var i = 0; i < actions.length; i++) ...[
           if (i > 0) const SizedBox(height: KSpace.md),
-          _buildAction(actions[i], isBusy: busyIndex == i),
+          _buildAction(context, actions[i], isBusy: busyIndex == i),
         ],
       ],
     );
   }
 
-  Widget _buildAction(RecoveryActionView action, {required bool isBusy}) {
+  Widget _buildAction(
+    BuildContext context,
+    RecoveryActionView action, {
+    required bool isBusy,
+  }) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final targetId = action.id ?? target.id;
     final (
       String label,
@@ -71,7 +79,7 @@ class AccessRecoveryCard extends StatelessWidget {
       VoidCallback? onPressed,
     ) = switch (action.kind) {
       RecoveryActionKindView_PickOriginalFile() => (
-        '选择原文件…',
+        l10n.accessPickOriginalFile,
         const Key('reauthorize'),
         Glyph.folder,
         () => onIntent(
@@ -79,7 +87,7 @@ class AccessRecoveryCard extends StatelessWidget {
         ),
       ),
       RecoveryActionKindView_Relocate() => (
-        '重新定位',
+        l10n.commonRelocate,
         const Key('relocate'),
         Glyph.folder,
         () => onIntent(
@@ -87,7 +95,7 @@ class AccessRecoveryCard extends StatelessWidget {
         ),
       ),
       RecoveryActionKindView_ReauthorizeDropbox() => (
-        '重新授权',
+        l10n.commonReauthorize,
         const Key('reauthorize'),
         Glyph.globe,
         () => onIntent(
@@ -95,7 +103,7 @@ class AccessRecoveryCard extends StatelessWidget {
         ),
       ),
       RecoveryActionKindView_ReauthorizeWebDav(:final connectionId) => (
-        '重新授权',
+        l10n.commonReauthorize,
         const Key('reauthorize'),
         Glyph.globe,
         onReauthorizeWebdav == null
@@ -103,14 +111,14 @@ class AccessRecoveryCard extends StatelessWidget {
             : () => onReauthorizeWebdav!(connectionId),
       ),
       RecoveryActionKindView_Retry() => (
-        '重试',
+        l10n.commonRetry,
         const Key('retry'),
         null,
         () =>
             onIntent(AccessIntent(kind: AccessIntentKind.retry, id: targetId)),
       ),
       RecoveryActionKindView_OpenOfflineCache() => (
-        '以只读离线缓存打开',
+        l10n.commonOpenOfflineCache,
         const Key('offline-cache'),
         null,
         () => onIntent(
@@ -118,7 +126,7 @@ class AccessRecoveryCard extends StatelessWidget {
         ),
       ),
       RecoveryActionKindView_ChooseAnother() => (
-        '选择其他密码库…',
+        l10n.accessChooseAnotherVault,
         const Key('reselect'),
         Glyph.folder,
         onOpenOther,
@@ -155,19 +163,25 @@ class _RecoveryReasonBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final copy = unavailableCopy(reason);
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final copy = unavailableCopy(reason, l10n: l10n);
     final isPermission = reason == UnavailableReasonView.permissionDenied;
     final sourceLabel = target.sourceLabel?.trim();
     final heading =
         reason == UnavailableReasonView.authExpired &&
             sourceLabel != null &&
             sourceLabel.isNotEmpty
-        ? '$sourceLabel 授权已过期'
+        ? l10n.accessUnavailableAuthExpiredSource(sourceLabel)
         : copy.heading;
     final body =
         reason == UnavailableReasonView.notFound &&
             target.directory.trim().isNotEmpty
-        ? '${copy.description}\n原路径：${target.directory.trim()}'
+        ? l10n.accessUnavailableOriginalPath(
+            copy.description,
+            target.directory.trim(),
+          )
         : copy.description;
     return KNotice(
       tone: isPermission ? KNoticeTone.warning : KNoticeTone.error,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/remote.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
@@ -146,7 +147,10 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
       }
     }
     return Semantics(
-      label: '远端路径',
+      label:
+          (AppLocalizations.of(ui.context) ??
+                  lookupAppLocalizations(const Locale('en')))
+              .uiRemotePathLabel,
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: KSpace.sm,
@@ -168,10 +172,13 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
   }
 
   Widget _buildDisabledVaultRow(KUi ui, RemoteEntryView entry) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     return Semantics(
       key: Key('remote-entry-${entry.path}'),
       enabled: false,
-      label: '${entry.displayName}，仅可选择文件夹',
+      label: l10n.uiRemoteFolderOnlyItemA11y(entry.displayName),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: KSpace.md,
@@ -193,7 +200,7 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
                     style: ui.style(ui.type.control, color: ui.disabled),
                   ),
                   Text(
-                    '仅可选择文件夹',
+                    l10n.uiRemoteFolderOnly,
                     style: ui.style(ui.type.caption, color: ui.disabled),
                   ),
                 ],
@@ -304,6 +311,9 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
 
   List<Widget> _buildErrorSection() {
     if (widget.error == null) return const [];
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     return [
       KRemoteStatus(message: widget.error!),
       if (widget.onReauthorize != null || widget.onRetry != null) ...[
@@ -314,14 +324,14 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
           children: [
             if (widget.onReauthorize != null)
               KButton(
-                '重新授权',
+                l10n.commonReauthorize,
                 key: const Key('reauthorize'),
                 kind: KButtonKind.primary,
                 onPressed: widget.loading ? null : widget.onReauthorize,
               ),
             if (widget.onRetry != null)
               KButton(
-                '重试',
+                l10n.commonRetry,
                 key: const Key('remote-retry'),
                 kind: KButtonKind.tonal,
                 onPressed: widget.loading ? null : widget.onRetry,
@@ -334,12 +344,17 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
   }
 
   Widget _buildEmptyState(KUi ui) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     return KEmptyState(
       key: const Key('remote-empty'),
-      title: widget.pickFolderMode ? '此文件夹没有子文件夹' : '此文件夹没有密码库',
+      title: widget.pickFolderMode
+          ? l10n.uiRemoteEmptyFolders
+          : l10n.uiRemoteEmptyVaults,
       action: (!widget.pickFolderMode && widget.onCreateHere != null)
           ? KButton(
-              '在此新建密码库',
+              l10n.uiRemoteCreateHere,
               key: const Key('remote-create-here'),
               kind: KButtonKind.primary,
               glyph: Glyph.plus,
@@ -349,12 +364,17 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
     );
   }
 
-  Widget _loadingStatus() => KRemoteStatus(
-    key: const Key('remote-loading'),
-    message: widget.loadingMessage ?? '正在读取远端文件夹…',
-    error: false,
-    loading: true,
-  );
+  Widget _loadingStatus() {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KRemoteStatus(
+      key: const Key('remote-loading'),
+      message: widget.loadingMessage ?? l10n.uiRemoteLoadingFolder,
+      error: false,
+      loading: true,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

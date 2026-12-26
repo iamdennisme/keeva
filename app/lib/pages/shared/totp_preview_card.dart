@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import '../../ui/ui.dart';
 
@@ -193,6 +194,9 @@ class TotpPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final amount = totpRemainingSeconds(remainingMs);
@@ -225,9 +229,12 @@ class TotpPreviewCard extends StatelessWidget {
         spacing: KSpace.sm,
         children: [
           if (issuer case final name? when name.isNotEmpty)
-            metadata('发行方', name),
-          if (account.isNotEmpty) metadata('用户名', account),
-          metadata('配置', '$digits 位 · $period 秒'),
+            metadata(l10n.totpIssuer, name),
+          if (account.isNotEmpty) metadata(l10n.fieldUsername, account),
+          metadata(
+            l10n.totpConfiguration,
+            l10n.totpConfigurationValue(digits, period),
+          ),
           Divider(
             height: KStroke.border,
             thickness: KStroke.border,
@@ -255,7 +262,9 @@ class TotpPreviewCard extends StatelessWidget {
                           ),
                     ),
                     Text(
-                      amount > 0 ? '剩 $displaySeconds 秒' : '等待刷新',
+                      amount > 0
+                          ? l10n.totpRemainingShort(displaySeconds)
+                          : l10n.totpWaitingRefresh,
                       key: Key('$keyPrefix-countdown'),
                       style: ui
                           .style(

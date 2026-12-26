@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../pages/draft_save_feedback.dart';
 import '../src/rust/api/close.dart';
 import '../src/rust/api/ui.dart';
@@ -307,12 +308,15 @@ Future<T> _withCloseSavingDialog<T>(
       context: context,
       barrierDismissible: false,
       builder: (context) {
+        final l10n =
+            AppLocalizations.of(context) ??
+            lookupAppLocalizations(const Locale('en'));
         final ui = KUi.of(context);
         return PopScope<void>(
           canPop: false,
           child: KDialogShell(
             key: const Key('close-flow-saving'),
-            title: '正在保存…',
+            title: l10n.hostCloseSavingTitle,
             showClose: false,
             child: Row(
               spacing: KSpace.sm,
@@ -320,7 +324,7 @@ Future<T> _withCloseSavingDialog<T>(
                 const KSpinner(key: Key('close-flow-saving-spinner')),
                 Expanded(
                   child: Text(
-                    '完成前请勿强制退出',
+                    l10n.hostCloseSavingDetail,
                     style: ui.style(
                       ui.type.caption,
                       color: ui.colors.onSurfaceVariant,
@@ -350,13 +354,34 @@ KModalRoute<CloseDecisionView> closeConfirmationRoute(
   required bool canSave,
   String? error,
 }) {
+  final l10n =
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
   final (title, action, discard) = switch ((scope, canSave)) {
-    (CloseScopeView.window, true) => ('关闭窗口前保存修改？', '保存并关闭', '放弃并关闭'),
-    (CloseScopeView.window, false) => ('放弃修改并关闭窗口？', '放弃并关闭', '放弃并关闭'),
-    (CloseScopeView.process, true) => ('退出应用前保存修改？', '保存并退出', '放弃并退出'),
-    (CloseScopeView.process, false) => ('放弃修改并退出应用？', '放弃并退出', '放弃并退出'),
+    (CloseScopeView.window, true) => (
+      l10n.hostCloseWindowSaveTitle,
+      l10n.hostCloseWindowSaveAction,
+      l10n.hostCloseWindowDiscardAction,
+    ),
+    (CloseScopeView.window, false) => (
+      l10n.hostCloseWindowDiscardTitle,
+      l10n.hostCloseWindowDiscardAction,
+      l10n.hostCloseWindowDiscardAction,
+    ),
+    (CloseScopeView.process, true) => (
+      l10n.hostCloseProcessSaveTitle,
+      l10n.hostCloseProcessSaveAction,
+      l10n.hostCloseProcessDiscardAction,
+    ),
+    (CloseScopeView.process, false) => (
+      l10n.hostCloseProcessDiscardTitle,
+      l10n.hostCloseProcessDiscardAction,
+      l10n.hostCloseProcessDiscardAction,
+    ),
   };
-  final detail = canSave ? '可先保存修改，或直接放弃未保存的更改' : '当前无法保存，未保存的修改将丢失';
+  final detail = canSave
+      ? l10n.hostCloseSaveDetail
+      : l10n.hostCloseDiscardDetail;
   return confirmationRoute<CloseDecisionView>(
     context,
     cancelled: CloseDecisionView.continueEditing,
@@ -365,7 +390,7 @@ KModalRoute<CloseDecisionView> closeConfirmationRoute(
       title: title,
       detail: detail,
       error: error,
-      cancel: '继续编辑',
+      cancel: l10n.settingsLeaveCancel,
       onCancel: () => choose(CloseDecisionView.continueEditing),
       action: action,
       onAction: () =>

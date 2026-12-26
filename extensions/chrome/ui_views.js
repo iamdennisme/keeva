@@ -1,109 +1,128 @@
 (() => {
   'use strict';
-  const fieldNames = { username: '用户名', password: '密码', usernamePassword: '用户名和密码', totp: '验证码' };
-  const matchLabels = { host: '精确匹配', site: '同注册域名', manual: '手动搜索结果' };
+  const t = (key, subs) => globalThis.KeevaI18n?.t(key, subs) ?? (globalThis.chrome?.i18n?.getMessage?.(key, subs) || key);
+  const fieldNameKeys = {
+    username: 'field_username',
+    password: 'field_password',
+    usernamePassword: 'field_username_password',
+    totp: 'field_totp',
+  };
+  const matchLabelKeys = {
+    host: 'match_host',
+    site: 'match_site',
+    manual: 'match_manual',
+  };
   let configuredWebTotpErrors = {};
   function configure(webTotpErrors) {
     if (webTotpErrors && typeof webTotpErrors === 'object') {
       configuredWebTotpErrors = webTotpErrors;
     }
   }
-  const webTotpErrorCopy = Object.freeze({
-    readbackUncertain: Object.freeze({ title: '保存结果待确认', text: '无法确认保存结果，未填入验证码' }),
-    readOnly: Object.freeze({ title: '无法保存验证码', text: '密码库为只读，无法保存' }),
-    draftActive: Object.freeze({ title: '无法保存验证码', text: '有未保存的编辑草稿，请先处理' }),
-    saveBlocked: Object.freeze({ title: '无法保存验证码', text: '上次保存尚未恢复，请先处理' }),
-    saveFailed: Object.freeze({ title: '无法保存验证码', text: '保存失败，修改未保存' }),
-    busy: Object.freeze({ title: 'Keeva 正忙', text: '正在处理，请稍后重试' }),
-    cancelled: Object.freeze({ title: '已取消绑定', text: '' }),
-    denied: Object.freeze({ title: '无法绑定验证码', text: '没有权限绑定验证码' }),
-    unsupported: Object.freeze({ title: '无法绑定验证码', text: '当前页面不支持绑定验证码' }),
-    timeout: Object.freeze({ title: '无法绑定验证码', text: '请求已超时，请重新发起绑定' }),
-    unavailable: Object.freeze({ title: '无法绑定验证码', text: '验证码服务暂不可用' }),
-    noQrFound: Object.freeze({ title: '无法识别二维码', text: '未识别到二维码' }),
-    notOtpAuth: Object.freeze({ title: '无法识别二维码', text: '不是验证码二维码' }),
-    unsupportedHotp: Object.freeze({ title: '无法识别二维码', text: '不支持 HOTP 验证码' }),
-    multipleQrCodes: Object.freeze({ title: '无法识别二维码', text: '不支持多个二维码' }),
-    invalidConfig: Object.freeze({ title: '无法识别二维码', text: '验证码配置无效' }),
-    tooLarge: Object.freeze({ title: '无法识别二维码', text: '图片过大，请缩小后重试' }),
-    invalidImage: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
-    invalidUpload: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
-    unsupportedFormat: Object.freeze({ title: '无法识别二维码', text: '无法读取此二维码图片' }),
+  const webTotpErrorKeys = Object.freeze({
+    readbackUncertain: Object.freeze({ title: 'web_totp_err_readback_uncertain_title', text: 'web_totp_err_readback_uncertain_text' }),
+    readOnly: Object.freeze({ title: 'web_totp_err_save_failed_title', text: 'web_totp_err_read_only_text' }),
+    draftActive: Object.freeze({ title: 'web_totp_err_save_failed_title', text: 'web_totp_err_draft_active_text' }),
+    saveBlocked: Object.freeze({ title: 'web_totp_err_save_failed_title', text: 'web_totp_err_save_blocked_text' }),
+    saveFailed: Object.freeze({ title: 'web_totp_err_save_failed_title', text: 'web_totp_err_save_failed_text' }),
+    busy: Object.freeze({ title: 'status_busy_title', text: 'web_totp_err_busy_text' }),
+    cancelled: Object.freeze({ title: 'web_totp_err_cancelled_title', text: '' }),
+    denied: Object.freeze({ title: 'web_totp_err_bind_failed_title', text: 'web_totp_err_denied_text' }),
+    unsupported: Object.freeze({ title: 'web_totp_err_bind_failed_title', text: 'web_totp_err_unsupported_text' }),
+    timeout: Object.freeze({ title: 'web_totp_err_bind_failed_title', text: 'web_totp_err_timeout_text' }),
+    unavailable: Object.freeze({ title: 'web_totp_err_bind_failed_title', text: 'web_totp_err_unavailable_text' }),
+    noQrFound: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_no_qr_found_text' }),
+    notOtpAuth: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_not_otp_auth_text' }),
+    unsupportedHotp: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_unsupported_hotp_text' }),
+    multipleQrCodes: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_multiple_qr_codes_text' }),
+    invalidConfig: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_invalid_config_text' }),
+    tooLarge: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_too_large_text' }),
+    invalidImage: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_unreadable_image_text' }),
+    invalidUpload: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_unreadable_image_text' }),
+    unsupportedFormat: Object.freeze({ title: 'web_totp_err_qr_failed_title', text: 'web_totp_err_unreadable_image_text' }),
   });
-  const defaultWebTotpErrorCopy = Object.freeze({ title: '无法绑定验证码', text: '请在 Keeva 中检查本次请求' });
+  const defaultWebTotpErrorKeys = Object.freeze({ title: 'web_totp_err_bind_failed_title', text: 'web_totp_err_default_text' });
   const webTotpToastStatuses = new Set([
     'webTotpLocked', 'offline', 'appNotRunning', 'serviceDisabled',
     'hostMissing', 'unpaired', 'revoked', 'hostChanged', 'cancelled',
   ]);
-  const webTotpSpecs = {
-    webTotpUploading: { title: '正在识别二维码…', busy: true, buttons: [['取消识别', 'cancelWebTotp']] },
-    webTotpUnlocking: { title: '正在等待 Keeva 解锁…', busy: true, buttons: [['取消', 'cancelWebTotp']] },
-    webTotpPending: { title: '请在 Keeva 主窗口确认保存', icon: 'qr', buttons: [['取消', 'cancelWebTotp']] },
+  const webTotpSpecKeys = {
+    webTotpUploading: { title: 'waiting_scanning_qr', busy: true, buttons: [['cancel_scan', 'cancelWebTotp']] },
+    webTotpUnlocking: { title: 'waiting_unlock', busy: true, buttons: [['cancel', 'cancelWebTotp']] },
+    webTotpPending: { title: 'web_totp_pending_title', icon: 'qr', buttons: [['cancel', 'cancelWebTotp']] },
     webTotpLocked: {
-      title: '密码库已锁定',
-      text: '请在 Keeva 中解锁密码库',
+      title: 'status_locked_title',
+      text: 'web_totp_locked_text',
       tone: 'warning', icon: 'lock',
-      buttons: [['打开 Keeva', 'unlockWebTotp', 'kl-primary'], ['取消', 'cancelWebTotp']],
+      buttons: [['open_keeva', 'unlockWebTotp', 'kl-primary'], ['cancel', 'cancelWebTotp']],
     },
   };
-  const statusSpecs = {
+  const statusSpecKeys = {
     appNotRunning: {
-      title: 'Keeva 未启动', tone: 'info', icon: 'power',
-      buttons: [['启动 Keeva', 'retry', { pair: true, launch: true }, 'kl-primary']],
+      title: 'status_app_not_running_title', tone: 'info', icon: 'power',
+      buttons: [['launch_keeva', 'retry', { pair: true, launch: true }, 'kl-primary']],
     },
     serviceDisabled: {
-      title: '浏览器填充未开启', text: '请在 Keeva 设置中开启自动填充',
+      title: 'status_service_disabled_title', text: 'status_service_disabled_text',
       tone: 'warning', icon: 'warning',
       buttons: [
-        ['打开 Keeva', 'retry', { pair: true, launch: true }, 'kl-primary'],
-        ['重试', 'retry', { pair: true }],
+        ['open_keeva', 'retry', { pair: true, launch: true }, 'kl-primary'],
+        ['retry', 'retry', { pair: true }],
       ],
     },
     hostMissing: {
-      title: '未找到 Keeva', text: '请先安装 Keeva 桌面应用',
+      title: 'status_host_missing_title', text: 'status_host_missing_text',
       tone: 'warning', icon: 'warning',
-      buttons: [['重试', 'retry', { pair: true }]],
+      buttons: [['retry', 'retry', { pair: true }]],
     },
     unpaired: {
-      title: 'Chrome 扩展尚未连接',
+      title: 'status_unpaired_title',
       tone: 'warning', icon: 'link',
-      text: '发起后请在 Keeva 中允许连接',
-      button: ['连接 Keeva', 'retry', { pair: true }, 'kl-primary'],
+      text: 'status_unpaired_text',
+      button: ['connect_keeva', 'retry', { pair: true }, 'kl-primary'],
     },
-    paired: { title: 'Chrome 扩展已连接', tone: 'success', icon: 'check', button: ['查看账号', 'retry', undefined, 'kl-primary'] },
-    locked: { title: '密码库已锁定', tone: 'warning', icon: 'lock', button: ['打开 Keeva', 'unlock', undefined, 'kl-primary'] },
+    paired: { title: 'status_paired_title', tone: 'success', icon: 'check', button: ['view_accounts', 'retry', undefined, 'kl-primary'] },
+    locked: { title: 'status_locked_title', tone: 'warning', icon: 'lock', button: ['open_keeva', 'unlock', undefined, 'kl-primary'] },
     revoked: {
-      title: '连接授权已撤销',
+      title: 'status_revoked_title',
       tone: 'warning', icon: 'link',
-      text: '重新发起后请在 Keeva 中允许连接',
-      button: ['重新连接', 'retry', { pair: true }, 'kl-primary'],
+      text: 'status_revoked_text',
+      button: ['reconnect', 'retry', { pair: true }, 'kl-primary'],
     },
     hostChanged: {
-      title: 'Keeva 主机身份已变更',
-      text: '仅在重装或重置 Keeva 后继续，否则请勿重新配对',
+      title: 'status_host_changed_title',
+      text: 'status_host_changed_text',
       tone: 'warning', icon: 'shieldAlert',
-      button: ['重置并重新配对', 'retry', { pair: true, resetHost: true }, 'kl-danger'],
+      button: ['reset_and_repair', 'retry', { pair: true, resetHost: true }, 'kl-danger'],
     },
-    busy: { title: 'Keeva 正忙', button: ['重试', 'retry'] },
-    denied: { title: '已阻止填充', text: 'Keeva 未允许此次填充请求', tone: 'error', icon: 'shieldAlert' },
+    busy: { title: 'status_busy_title', button: ['retry', 'retry'] },
+    denied: { title: 'status_denied_title', text: 'status_denied_text', tone: 'error', icon: 'shieldAlert' },
     classifierUnavailable: {
-      title: '表单识别组件不可用',
-      text: '请重新构建或重新加载 Keeva 扩展后重试',
+      title: 'status_classifier_unavailable_title',
+      text: 'status_classifier_unavailable_text',
       tone: 'error',
       icon: 'error',
-      button: ['重试', 'retry'],
+      button: ['retry', 'retry'],
     },
     reloadRequired: {
-      title: '请刷新当前页面',
-      text: '此页面在扩展就绪前已打开，刷新后即可自动填充',
+      title: 'status_reload_required_title',
+      text: 'status_reload_required_text',
       tone: 'warning',
       icon: 'warning',
     },
-    cancelled: { title: '本次请求已取消', text: '请重新打开菜单' },
-    copied: { title: '已复制验证码', text: '已复制验证码，稍后自动清除', tone: 'success', icon: 'check' },
-    filled: { title: '已填写', tone: 'success', icon: 'check' },
+    cancelled: { title: 'status_cancelled_title', text: 'status_cancelled_text' },
+    copied: { title: 'status_copied_title', text: 'status_copied_text', tone: 'success', icon: 'check' },
+    filled: { title: 'status_filled_title', tone: 'success', icon: 'check' },
   };
-  const fallbackStatusSpec = { title: '自动填充未就绪', text: '请在 Keeva 设置中检查自动填充' };
+  const fallbackStatusSpecKeys = { title: 'status_fallback_title', text: 'status_fallback_text' };
+
+  function localizeSpec(spec) {
+    if (!spec) return null;
+    const out = { ...spec, title: t(spec.title) };
+    if (spec.text !== undefined) out.text = spec.text ? t(spec.text) : '';
+    if (spec.buttons) out.buttons = spec.buttons.map(([labelKey, ...rest]) => [t(labelKey), ...rest]);
+    if (spec.button) out.button = [t(spec.button[0]), ...spec.button.slice(1)];
+    return out;
+  }
 
   function createNode(doc, tag, className, text) {
     const el = doc.createElement(tag);
@@ -171,11 +190,11 @@
   }
 
   function resolveWaitingText(op, status, params) {
-    if (op === 'unlock') return '正在等待 Keeva 解锁…';
-    if (params?.launch) return status === 'serviceDisabled' ? '正在打开 Keeva…' : '正在启动 Keeva…';
-    if (params?.pair) return '正在连接 Keeva…';
-    if (status === 'paired') return '正在获取账号…';
-    return '正在重试…';
+    if (op === 'unlock') return t('waiting_unlock');
+    if (params?.launch) return status === 'serviceDisabled' ? t('waiting_open_keeva') : t('waiting_launch_keeva');
+    if (params?.pair) return t('waiting_connect_keeva');
+    if (status === 'paired') return t('waiting_accounts');
+    return t('waiting_retry');
   }
 
   function appendWaiting(doc, body, text) {
@@ -232,7 +251,7 @@
     const theme = container.closest?.('[data-kl-theme]') || panel;
     if (options.appearance || theme === panel) handlers.applyAppearance(theme, options.appearance);
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Keeva 自动填充');
+    panel.setAttribute('aria-label', t('app_autofill'));
     const heading = createNode(doc, 'strong', 'kl-heading');
     const source = createNode(doc, 'bdi', 'kl-origin');
     source.dir = 'ltr';
@@ -244,7 +263,7 @@
     const close = createNode(doc, 'button', 'kl-close');
     close.append(createIcon(doc, 'close'));
     close.type = 'button';
-    close.setAttribute('aria-label', '关闭菜单');
+    close.setAttribute('aria-label', t('close_menu'));
     close.addEventListener('click', (event) => { if (event.isTrusted) handlers.onClose(); });
     const header = createNode(doc, 'header', 'kl-header');
     if (options.surface === 'popup') {
@@ -260,7 +279,7 @@
     });
     const input = createNode(doc, 'input', 'kl-search');
     input.type = 'search';
-    input.placeholder = '搜索标题或用户名';
+    input.placeholder = t('search_placeholder');
     input.setAttribute('aria-label', input.placeholder);
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -271,7 +290,7 @@
     searchIcon.append(createIcon(doc, 'search'));
     const clearSearch = createNode(doc, 'button', 'kl-search-clear');
     clearSearch.type = 'button';
-    clearSearch.setAttribute('aria-label', '清空搜索');
+    clearSearch.setAttribute('aria-label', t('clear_search'));
     clearSearch.append(createIcon(doc, 'close'));
     clearSearch.hidden = clearSearch.disabled = true;
     clearSearch.addEventListener('click', event => { if (event.isTrusted && !handlers.isDisposed()) handlers.onClearSearch(); });
@@ -287,7 +306,7 @@
 
   function buildCandidateRow(doc, entry, buttonEl) {
     const rawTitle = entry.title?.trim() || '';
-    const displayTitle = rawTitle || '（无标题）';
+    const displayTitle = rawTitle || t('untitled');
     const avatar = createNode(doc, 'span', 'kl-avatar', Array.from(rawTitle)[0] || 'K');
     avatar.setAttribute('aria-hidden', 'true');
     const summary = createNode(doc, 'span', 'kl-summary');
@@ -300,38 +319,38 @@
   }
 
   function resolveHeading(status, intent, fieldSet) {
-    if (status?.startsWith('webTotp')) return '绑定网页验证码';
+    if (status?.startsWith('webTotp')) return t('heading_web_totp');
     if (!['ready', 'card', 'confirmation'].includes(status)) return 'Keeva';
-    if (intent === 'copyTotp') return '选择账号以复制验证码';
-    return fieldNames[fieldSet] ? `填写${fieldNames[fieldSet]}` : 'Keeva';
+    if (intent === 'copyTotp') return t('heading_copy_totp');
+    return fieldNameKeys[fieldSet] ? t('fill_field', t(fieldNameKeys[fieldSet])) : 'Keeva';
   }
 
   function resolveWebTotpSpec(view, canRetry) {
-    if (webTotpSpecs[view.status]) return webTotpSpecs[view.status];
+    if (webTotpSpecKeys[view.status]) return localizeSpec(webTotpSpecKeys[view.status]);
     if (view.status === 'webTotpSaved') {
       return {
-        title: view.filled ? '已保存并填入验证码' : '已保存到密码库',
+        title: view.filled ? t('web_totp_saved_filled_title') : t('web_totp_saved_title'),
         tone: 'success', icon: 'check',
-        text: view.filled ? undefined : '可在条目详情中查看',
-        buttons: [['完成', 'close', 'kl-primary']],
+        text: view.filled ? undefined : t('web_totp_saved_text'),
+        buttons: [[t('done'), 'close', 'kl-primary']],
       };
     }
     if (view.status !== 'webTotpError') return null;
     if (view.code === 'cancelled') {
-      return { title: webTotpErrorCopy.cancelled.title, tone: 'info', buttons: [['关闭', 'close', 'kl-primary']] };
+      return { title: t(webTotpErrorKeys.cancelled.title), tone: 'info', buttons: [[t('close'), 'close', 'kl-primary']] };
     }
     const meta = view.errorSpec ||
       (Object.hasOwn(configuredWebTotpErrors, view.code) ? configuredWebTotpErrors[view.code] : null);
-    const copy = Object.hasOwn(webTotpErrorCopy, view.code)
-      ? webTotpErrorCopy[view.code]
-      : defaultWebTotpErrorCopy;
-    const buttons = [['取消', 'cancelWebTotp']];
-    if (meta?.retry && canRetry) buttons.push(['重新识别', 'webTotp', 'kl-primary']);
+    const copyKeys = Object.hasOwn(webTotpErrorKeys, view.code)
+      ? webTotpErrorKeys[view.code]
+      : defaultWebTotpErrorKeys;
+    const buttons = [[t('cancel'), 'cancelWebTotp']];
+    if (meta?.retry && canRetry) buttons.push([t('rescan'), 'webTotp', 'kl-primary']);
     return {
-      title: copy.title,
+      title: t(copyKeys.title),
       tone: meta?.tone || 'error',
       icon: 'error',
-      text: copy.text,
+      text: copyKeys.text ? t(copyKeys.text) : '',
       buttons,
     };
   }
@@ -351,31 +370,31 @@
   function resolveStatusSpec(view, pendingPairingId, host) {
     if (view?.status === 'unsupported') {
       return host.canWebTotp() && host.pageCanWebTotp
-        ? { title: '当前页没有可填充的登录表单', tone: 'info', icon: 'globeOff' }
-        : { title: '此页面不支持填充', text: '仅支持普通网页（http/https）', tone: 'info', icon: 'globeOff' };
+        ? { title: t('status_unsupported_no_form_title'), tone: 'info', icon: 'globeOff' }
+        : { title: t('status_unsupported_page_title'), text: t('status_unsupported_page_text'), tone: 'info', icon: 'globeOff' };
     }
     if (view?.status === 'pairing') {
       return {
-        title: '请在 Keeva 中允许连接',
-        button: pendingPairingId ? ['取消连接请求', 'cancelPairing', { pairingId: view.pairingId }] : undefined,
+        title: t('status_pairing_title'),
+        button: pendingPairingId ? [t('cancel_pairing'), 'cancelPairing', { pairingId: view.pairingId }] : undefined,
       };
     }
     if (view?.status === 'offline') {
       return {
-        title: view.pairingId ? '连接未获允许或已断开' : '无法连接到 Keeva',
-        text: view.pairingId ? undefined : '请打开 Keeva 后重试',
+        title: view.pairingId ? t('status_offline_pairing_title') : t('status_offline_title'),
+        text: view.pairingId ? undefined : t('status_offline_text'),
         tone: 'error', icon: 'error',
-        button: ['重试连接', 'retry', { pair: true }],
+        button: [t('retry_connect'), 'retry', { pair: true }],
       };
     }
-    return statusSpecs[view?.status] || fallbackStatusSpec;
+    return localizeSpec(statusSpecKeys[view?.status] || fallbackStatusSpecKeys);
   }
 
   function renderCardView(host, entry, view) {
-    appendNotice(host.doc, host.dom.body, `${entry.title?.trim() || '（无标题）'} · 验证码`, entry.username, { icon: 'clock' });
-    const fill = host.button('填写验证码', () => host.request('release', { entryToken: entry.entryToken, intent: 'fill' }), 'kl-primary');
-    const copy = host.button('复制验证码', () => host.request('release', { entryToken: entry.entryToken, intent: 'copyTotp' }), 'kl-action kl-copy');
-    appendActions(host.doc, host.dom.body, fill, copy, host.button('切换账号', () => host.render(view)));
+    appendNotice(host.doc, host.dom.body, t('card_totp_title', entry.title?.trim() || t('untitled')), entry.username, { icon: 'clock' });
+    const fill = host.button(t('fill_totp'), () => host.request('release', { entryToken: entry.entryToken, intent: 'fill' }), 'kl-primary');
+    const copy = host.button(t('copy_totp'), () => host.request('release', { entryToken: entry.entryToken, intent: 'copyTotp' }), 'kl-action kl-copy');
+    appendActions(host.doc, host.dom.body, fill, copy, host.button(t('switch_account'), () => host.render(view)));
     return fill;
   }
 
@@ -398,7 +417,7 @@
         : view.passkeyCandidates;
       if (filtered.length > 0) {
         hasPasskeys = true;
-        results.append(createNode(host.doc, 'small', 'kl-group', '通行密钥'));
+        results.append(createNode(host.doc, 'small', 'kl-group', t('group_passkey')));
         for (const pk of filtered) {
           const row = host.button('', () => host.request('signPasskey', { entryToken: pk.entryToken }), 'kl-candidate kl-passkey-candidate');
           const primary = pk.username || pk.entryTitle || '';
@@ -429,12 +448,14 @@
         if (state.fieldSet === 'totp' && state.intent === 'fill') host.showCard(entry, view);
         else host.request('release', { entryToken: entry.entryToken, intent: state.intent });
       }, 'kl-candidate'));
-      const group = entry.entryToken === view.relayEntryToken ? '刚选账号' : matchLabels[entry.matchLevel];
+      const group = entry.entryToken === view.relayEntryToken
+        ? t('group_recent')
+        : (matchLabelKeys[entry.matchLevel] ? t(matchLabelKeys[entry.matchLevel]) : undefined);
       if (group && group !== lastGroup) {
         results.append(createNode(host.doc, 'small', needsSep ? 'kl-group kl-group-sep' : 'kl-group', group));
         needsSep = false;
       } else if (needsSep) {
-        results.append(createNode(host.doc, 'small', 'kl-group kl-group-sep', '密码'));
+        results.append(createNode(host.doc, 'small', 'kl-group kl-group-sep', t('group_passwords')));
         needsSep = false;
       }
       lastGroup = group;
@@ -442,7 +463,7 @@
       if (first === close) first = row;
     }
     if (first === close) {
-      results.append(createNode(host.doc, 'p', 'kl-description', state.search ? '没有搜索结果' : '没有匹配的账号'));
+      results.append(createNode(host.doc, 'p', 'kl-description', state.search ? t('empty_search_results') : t('empty_matching_accounts')));
       return input;
     }
     return first;
@@ -450,21 +471,23 @@
 
   function renderConfirmationView(host, view) {
     const { body } = host.dom;
-    const title = host.selectedEntry?.title?.trim() || '（无标题）';
-    const action = view.intent === 'copyTotp' ? '复制验证码' : `填写${fieldNames[host.fieldSet] || '登录信息'}`;
-    appendNotice(host.doc, body, '确认接收网站', `${title} · ${action}`, { tone: 'warning', icon: 'warning' });
+    const title = host.selectedEntry?.title?.trim() || t('untitled');
+    const action = view.intent === 'copyTotp'
+      ? t('copy_totp')
+      : t('fill_field', t(fieldNameKeys[host.fieldSet] || 'field_login_info'));
+    appendNotice(host.doc, body, t('confirm_recipient_title'), t('confirm_detail', [title, action]), { tone: 'warning', icon: 'warning' });
     const origins = createNode(host.doc, 'dl', 'kl-origins');
     const addOrigin = (label, value) => {
       const destination = createNode(host.doc, 'dd', 'kl-destination', value);
       destination.dir = 'ltr';
       origins.append(createNode(host.doc, 'dt', 'kl-group', label), destination);
     };
-    if (view.topOrigin && view.topOrigin !== view.targetOrigin) addOrigin('当前页面来源', view.topOrigin);
-    addOrigin('目标表单来源', view.targetOrigin);
+    if (view.topOrigin && view.topOrigin !== view.targetOrigin) addOrigin(t('origin_current_page'), view.topOrigin);
+    addOrigin(t('origin_target_form'), view.targetOrigin);
     body.append(origins);
-    const cancel = host.button('取消', () => host.closeMenu());
-    const verb = view.intent === 'copyTotp' ? '复制' : '填写';
-    const confirm = host.button(`确认${verb}`, () => host.request('release', {
+    const cancel = host.button(t('cancel'), () => host.closeMenu());
+    const confirmLabel = view.intent === 'copyTotp' ? t('confirm_copy') : t('confirm_fill');
+    const confirm = host.button(confirmLabel, () => host.request('release', {
       entryToken: view.entryToken, intent: view.intent, confirmationToken: view.confirmationToken,
     }), 'kl-primary');
     appendActions(host.doc, body, cancel, confirm);
@@ -487,7 +510,7 @@
   function renderStatusView(host, view, pendingPairingId) {
     if (view?.status === 'connecting') {
       host.dom.panel.setAttribute('aria-busy', 'true');
-      appendWaiting(host.doc, host.dom.body, '正在连接 Keeva…');
+      appendWaiting(host.doc, host.dom.body, t('waiting_connect_keeva'));
       return host.dom.panel;
     }
     const spec = resolveStatusSpec(view, pendingPairingId, host);
@@ -509,7 +532,7 @@
     panel.dataset.klIcons = 'mingcute';
     panel.dataset.klMaterial = 'standard';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', isInlineCreate ? '保存通行密钥' : '通行密钥');
+    panel.setAttribute('aria-label', isInlineCreate ? t('passkey_save_title') : t('group_passkey'));
     panel.addEventListener('keydown', (event) => {
       if (event.isTrusted && event.key === 'Escape') {
         event.preventDefault();
@@ -520,14 +543,14 @@
     const brand = createNode(doc, 'img', 'kl-brand');
     brand.src = globalThis.KeevaAssets?.brandUrl || 'brand.png';
     brand.alt = '';
-    const heading = createNode(doc, 'strong', 'kl-heading', isInlineCreate ? '保存通行密钥' : '通行密钥');
+    const heading = createNode(doc, 'strong', 'kl-heading', isInlineCreate ? t('passkey_save_title') : t('group_passkey'));
     const source = createNode(doc, 'bdi', 'kl-origin', isInlineCreate ? '' : (rpId || ''));
     source.dir = 'ltr';
     const labels = createNode(doc, 'div', 'kl-labels');
     labels.append(heading, source);
     const close = createNode(doc, 'button', 'kl-close');
     close.type = 'button';
-    close.setAttribute('aria-label', '关闭');
+    close.setAttribute('aria-label', t('close'));
     close.append(createIcon(doc, 'close'));
     close.addEventListener('click', (event) => {
       if (event.isTrusted === true) onClose();
@@ -557,15 +580,15 @@
       body.append(card);
     } else if (isInlineCreate) {
       appendNotice(doc, body, rpId || '', view.username || view.userDisplayName || '', { tone: 'success', icon: 'fingerprint' });
-      const saveBtn = createNode(doc, 'button', 'kl-primary', '保存');
+      const saveBtn = createNode(doc, 'button', 'kl-primary', t('save'));
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', (event) => {
         if (event.isTrusted === true) onCreateConfirm?.();
       });
       appendActions(doc, body, saveBtn);
     } else if (view.status === 'locked') {
-      appendNotice(doc, body, '密码库已锁定', '', { tone: 'warning', icon: 'lock' });
-      const unlockBtn = createNode(doc, 'button', 'kl-primary', '打开 Keeva');
+      appendNotice(doc, body, t('status_locked_title'), '', { tone: 'warning', icon: 'lock' });
+      const unlockBtn = createNode(doc, 'button', 'kl-primary', t('open_keeva'));
       unlockBtn.type = 'button';
       unlockBtn.addEventListener('click', (event) => {
         if (event.isTrusted === true) onUnlock();
@@ -576,7 +599,7 @@
       strip.setAttribute('role', 'status');
       const iconWrap = createNode(doc, 'span', 'kl-strip-icon');
       iconWrap.append(createIcon(doc, 'fingerprint'));
-      strip.append(iconWrap, createNode(doc, 'span', 'kl-strip-text', '请在 Keeva 中确认'));
+      strip.append(iconWrap, createNode(doc, 'span', 'kl-strip-text', t('passkey_confirm_in_keeva')));
       body.append(strip);
     } else {
       panel.setAttribute('aria-busy', 'true');
@@ -584,7 +607,7 @@
       strip.setAttribute('role', 'status');
       const spinner = createNode(doc, 'span', 'kl-spinner');
       spinner.setAttribute('aria-hidden', 'true');
-      strip.append(spinner, createNode(doc, 'span', 'kl-strip-text', '正在验证…'));
+      strip.append(spinner, createNode(doc, 'span', 'kl-strip-text', t('waiting_verifying')));
       body.append(strip);
     }
     panel.append(header, body);

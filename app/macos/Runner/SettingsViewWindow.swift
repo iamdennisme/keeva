@@ -40,7 +40,11 @@ final class SettingsViewWindow: MenuWindow, NSWindowDelegate, WindowPresentation
       backing: .buffered,
       defer: false
     )
-    window.title = "设置"
+    window.title = NSLocalizedString(
+      "settings.window_title",
+      value: "Settings",
+      comment: ""
+    )
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
     window.isMovableByWindowBackground = false

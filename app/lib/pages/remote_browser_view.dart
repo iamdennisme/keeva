@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/remote.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
@@ -38,20 +39,25 @@ class RemoteBrowserView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final conn = connection;
     if (conn == null) {
-      return const KRemoteStatus(message: '连接已删除或不存在，请返回重新选择');
+      return KRemoteStatus(message: l10n.remoteConnectionMissing);
     }
     return KRemoteBrowser(
       connection: conn,
       view: browse?.connectionId == conn.id ? browse : null,
       loading: busy,
       loadingMessage: switch (busyKind) {
-        RemoteBusyKind.reauthorizeDropbox => '正在重新授权 Dropbox…',
-        RemoteBusyKind.openVault => '正在打开远端密码库…',
+        RemoteBusyKind.reauthorizeDropbox => l10n.remoteBusyReauthDropbox,
+        RemoteBusyKind.openVault => l10n.remoteBusyOpenVault,
         _ => null,
       },
-      error: persistentError != null ? remoteErrorText(persistentError!) : null,
+      error: persistentError != null
+          ? remoteErrorText(persistentError!, l10n: l10n)
+          : null,
       onRetry: onRetry,
       onReauthorize: onReauthorize,
       pickFolderMode: pickFolderMode,

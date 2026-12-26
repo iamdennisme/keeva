@@ -10,6 +10,7 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'access_fixture.dart';
+import 'l10n_test_helper.dart';
 
 Future<void> checkMobileSettingsReturn(
   WidgetTester tester,
@@ -51,6 +52,9 @@ Future<void> checkMobileSettingsReturn(
     RepaintBoundary(
       key: boundary,
       child: MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: theme.copyWith(platform: TargetPlatform.android),
         home: AppShell(host: host, platform: platform),

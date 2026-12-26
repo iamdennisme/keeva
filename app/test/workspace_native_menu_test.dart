@@ -30,6 +30,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 void main() {
   final api = WorkspaceStructureFixture();
@@ -564,6 +565,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: StatefulBuilder(
@@ -629,6 +633,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         navigatorKey: navigator,
         theme: keevaTheme(brightness: Brightness.light),
         builder: (context, child) => ValueListenableBuilder<double>(

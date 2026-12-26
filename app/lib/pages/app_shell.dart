@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
@@ -629,6 +630,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final showTopActions =
         ui.touch || !hasSystemMenuBar(Theme.of(context).platform);
     if (!showTopActions) return null;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: KSpace.xs,
@@ -636,14 +640,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         KIconAction(
           key: const Key('app-generator'),
           focusNode: _touchGeneratorFocus,
-          label: '生成密码',
+          label: l10n.menuGenerator,
           glyph: Glyph.passwordGenerate,
           style: KIconActionStyle.standard,
           onPressed: _coordinator.openGenerator,
         ),
         KIconAction(
           key: const Key('app-settings'),
-          label: '设置',
+          label: l10n.settingsWindowTitle,
           glyph: Glyph.settings,
           style: KIconActionStyle.standard,
           onPressed: _settings,

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/ui.dart';
@@ -49,17 +50,22 @@ List<Widget> buildShellGeneratorOverlay({
   required BuildContext context,
   required EffectHost host,
   required VoidCallback onClose,
-}) => [
-  KModalScrim(semanticsLabel: '关闭密码生成器', onDismiss: onClose),
-  CallbackShortcuts(
-    bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-    child: PasswordGeneratorPanel.standalone(
-      host: host,
-      compact: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
-      onClose: onClose,
+}) {
+  final l10n =
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
+  return [
+    KModalScrim(semanticsLabel: l10n.shellGeneratorClose, onDismiss: onClose),
+    CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      child: PasswordGeneratorPanel.standalone(
+        host: host,
+        compact: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
+        onClose: onClose,
+      ),
     ),
-  ),
-];
+  ];
+}
 
 void showShellNoticeToast(
   BuildContext context,
@@ -68,6 +74,9 @@ void showShellNoticeToast(
   required bool showCopyToast,
   bool showingRecovery = false,
 }) {
+  final l10n =
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
   switch (notice) {
     case GlobalNoticeView_ClipboardCopied(
       :final source,
@@ -77,37 +86,45 @@ void showShellNoticeToast(
       if (showCopyToast) {
         KStatusToast.show(
           context,
-          clipboardCopyText(source, field),
+          clipboardCopyText(source, field, l10n: l10n),
           tone: KToastTone.success,
           clearAfter: Duration(milliseconds: clearAfterMs.toInt()),
         );
       }
     case GlobalNoticeView_ClipboardCopyFailed():
-      KStatusToast.show(context, '复制失败，请重试', tone: KToastTone.error);
+      KStatusToast.show(context, l10n.shellCopyFailed, tone: KToastTone.error);
     case GlobalNoticeView_AttachmentExported():
-      KStatusToast.show(context, '附件已保存', tone: KToastTone.success);
+      KStatusToast.show(
+        context,
+        l10n.shellAttachmentSaved,
+        tone: KToastTone.success,
+      );
     case GlobalNoticeView_AttachmentExportFailed(:final error):
       final message = switch (error) {
-        FileErrorView.alreadyExists => '文件已存在，请更换文件名',
-        FileErrorView.unsupported => '当前位置不支持保存',
-        FileErrorView.permissionDenied => '没有权限保存到所选位置，请更换位置或检查权限',
-        FileErrorView.notFound => '找不到目标位置或附件，请重新尝试',
-        FileErrorView.tooLarge => '附件超出目标位置的大小限制，请更换位置后重试',
-        _ => '附件保存失败，请检查目标位置后重试',
+        FileErrorView.alreadyExists => l10n.accessErrorAlreadyExists,
+        FileErrorView.unsupported => l10n.accessErrorUnsupported,
+        FileErrorView.permissionDenied => l10n.shellAttachmentPermissionDenied,
+        FileErrorView.notFound => l10n.shellAttachmentNotFound,
+        FileErrorView.tooLarge => l10n.shellAttachmentTooLarge,
+        _ => l10n.shellAttachmentSaveFailed,
       };
       KStatusToast.show(context, message, tone: KToastTone.error);
     case GlobalNoticeView_WebsiteOpenFailed():
       KStatusToast.show(
         context,
-        '无法打开网址，请检查网址格式或默认浏览器设置',
+        l10n.shellWebsiteOpenFailed,
         tone: KToastTone.error,
       );
     case GlobalNoticeView_ClipboardCleared():
-      KStatusToast.show(context, '剪贴板已清除', tone: KToastTone.success);
+      KStatusToast.show(
+        context,
+        l10n.shellClipboardCleared,
+        tone: KToastTone.success,
+      );
     case GlobalNoticeView_RecentSaveFailed():
       KStatusToast.show(
         context,
-        '无法更新最近打开的密码库列表，不影响当前密码库内容',
+        l10n.shellRecentSaveFailed,
         tone: KToastTone.error,
       );
     case GlobalNoticeView_ConnectionFailed(:final error):
@@ -116,13 +133,21 @@ void showShellNoticeToast(
           (error == RemoteErrorView.networkUnavailable ||
               error == RemoteErrorView.authExpired);
       if (!remoteTaskOpen && !redundantWithRecovery) {
-        showToast(context, remoteErrorText(error), tone: KToastTone.error);
+        showToast(
+          context,
+          remoteErrorText(error, l10n: l10n),
+          tone: KToastTone.error,
+        );
       }
     case GlobalNoticeView_RemoteBrowseFailed(:final error):
       if (!remoteTaskOpen &&
           error != RemoteErrorView.authExpired &&
           error != RemoteErrorView.networkUnavailable) {
-        showToast(context, remoteErrorText(error), tone: KToastTone.error);
+        showToast(
+          context,
+          remoteErrorText(error, l10n: l10n),
+          tone: KToastTone.error,
+        );
       }
     case GlobalNoticeView_Locked() ||
         GlobalNoticeView_CloseSaveSettled() ||

@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "../../../crates/keeva_facade/include/keeva_host.h"
+#include "my_application.h"
 #include "window_manager.h"
 
 namespace keeva::linux_host {
@@ -518,13 +519,14 @@ void PlatformChannel::DispatchMethod(
         G_PRIORITY_DEFAULT_IDLE, OnSettingsViewMethodIdle, ctx, DestroySettingsViewMethodContext);
   } else if (method == "pickDirectory") {
     const auto initial_dir = GetStringArg(args, "initialDirectory");
+    const bool is_zh = IsChineseLocale(ResolveOsLocale());
     GtkWidget* dialog = gtk_file_chooser_dialog_new(
-        "选择文件夹",
+        is_zh ? "选择文件夹" : "Choose Folder",
         nullptr,
         GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
-        "取消",
+        is_zh ? "取消" : "Cancel",
         GTK_RESPONSE_CANCEL,
-        "选择",
+        is_zh ? "选择" : "Select",
         GTK_RESPONSE_ACCEPT,
         nullptr);
     if (initial_dir.has_value() && !initial_dir->empty()) {

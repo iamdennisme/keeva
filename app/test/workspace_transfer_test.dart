@@ -4,6 +4,7 @@ import 'package:flutter/services.dart'
     show EventChannel, LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/l10n/l10n.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_navigation.dart';
 import 'package:keeva/pages/workspace_library_settings.dart';
@@ -22,6 +23,7 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
 import 'support/transfer_fixture.dart';
 
 void main() {
@@ -61,6 +63,9 @@ void main() {
     addTearDown(host.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light, highContrast: false),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
@@ -875,6 +880,9 @@ void main() {
       addTearDown(host.dispose);
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           key: UniqueKey(),
           theme: keevaTheme(
             brightness: Brightness.light,
@@ -898,7 +906,12 @@ void main() {
     }
 
     test('SettingsCategory.transfer exposes teal mark, folder glyph, and LibrarySettingsSection.transfer', () {
-      expect(SettingsCategory.transfer.title, '导入与导出');
+      expect(
+        SettingsCategory.transfer.localizedTitle(
+          lookupAppLocalizations(kTestLocaleZh),
+        ),
+        '导入与导出',
+      );
       expect(SettingsCategory.transfer.glyph, IdentityGlyph.folder);
       expect(
         SettingsCategory.transfer.section,
@@ -1031,6 +1044,9 @@ void main() {
       var calls = 0;
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: CsvExportConfirmationDialog(

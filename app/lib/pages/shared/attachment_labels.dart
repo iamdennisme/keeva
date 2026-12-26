@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../ui/ui.dart';
 
-String formatAttachmentSize(BigInt size, {bool slowSaveWarning = false}) {
+String formatAttachmentSize(
+  BigInt size, {
+  bool slowSaveWarning = false,
+  AppLocalizations? l10n,
+}) {
   const kilobyte = 1024;
   const megabyte = kilobyte * kilobyte;
   final String amount;
@@ -13,7 +18,9 @@ String formatAttachmentSize(BigInt size, {bool slowSaveWarning = false}) {
   } else {
     amount = '${(size.toDouble() / megabyte).toStringAsFixed(1)} MB';
   }
-  return slowSaveWarning ? '$amount · 较大附件，保存可能较慢' : amount;
+  if (!slowSaveWarning) return amount;
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return l.fieldAttachmentSlowSave(amount);
 }
 
 class AttachmentName extends StatelessWidget {

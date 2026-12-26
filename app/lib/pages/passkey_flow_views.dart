@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/passkey.dart';
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
@@ -7,37 +8,49 @@ import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'shared/entry_visuals.dart';
 
-String passkeyBlockReasonText(PasskeyBlockReasonView reason) =>
-    switch (reason) {
-      PasskeyBlockReasonView.readOnly ||
-      PasskeyBlockReasonView.offlineCache => '密码库为只读',
-      PasskeyBlockReasonView.draftActive ||
-      PasskeyBlockReasonView.saveBlocked => '有未完成的修改',
-      PasskeyBlockReasonView.excludedCredential => '此网站已有通行密钥',
-    };
+String passkeyBlockReasonText(
+  PasskeyBlockReasonView reason, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (reason) {
+    PasskeyBlockReasonView.readOnly ||
+    PasskeyBlockReasonView.offlineCache => l.passkeyBlockReadOnly,
+    PasskeyBlockReasonView.draftActive ||
+    PasskeyBlockReasonView.saveBlocked => l.passkeyBlockSaveBlocked,
+    PasskeyBlockReasonView.excludedCredential => l.passkeyBlockExcluded,
+  };
+}
 
-String passkeySessionErrorText(PasskeySessionErrorView error) =>
-    switch (error) {
-      PasskeySessionErrorView.locked => '密码库已锁定',
-      PasskeySessionErrorView.unsupported => '不支持此通行密钥请求',
-      PasskeySessionErrorView.unsupportedAlgorithm => '不支持此站点算法',
-      PasskeySessionErrorView.excludedCredential => '此网站已有通行密钥',
-      PasskeySessionErrorView.noMatchingCredential => '没有通行密钥',
-      PasskeySessionErrorView.readOnly ||
-      PasskeySessionErrorView.offlineCache => '密码库为只读',
-      PasskeySessionErrorView.draftActive ||
-      PasskeySessionErrorView.saveBlocked => '有未完成的修改',
-      PasskeySessionErrorView.expired => '请求已过期，请重试',
-      PasskeySessionErrorView.saveFailed => '保存失败',
-      PasskeySessionErrorView.readbackUncertain => '保存状态未确认',
-      PasskeySessionErrorView.invalidRequest ||
-      PasskeySessionErrorView.invalidOrigin ||
-      PasskeySessionErrorView.rpIdMismatch ||
-      PasskeySessionErrorView.invalidToken ||
-      PasskeySessionErrorView.overwriteConfirmationRequired ||
-      PasskeySessionErrorView.busy ||
-      PasskeySessionErrorView.unavailable => '当前无法完成请求',
-    };
+String passkeySessionErrorText(
+  PasskeySessionErrorView error, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (error) {
+    PasskeySessionErrorView.locked => l.passkeyErrorLocked,
+    PasskeySessionErrorView.unsupported => l.passkeyErrorUnsupported,
+    PasskeySessionErrorView.unsupportedAlgorithm =>
+      l.passkeyErrorUnsupportedAlgorithm,
+    PasskeySessionErrorView.excludedCredential => l.passkeyBlockExcluded,
+    PasskeySessionErrorView.noMatchingCredential => l.passkeyErrorNoMatch,
+    PasskeySessionErrorView.readOnly ||
+    PasskeySessionErrorView.offlineCache => l.passkeyBlockReadOnly,
+    PasskeySessionErrorView.draftActive ||
+    PasskeySessionErrorView.saveBlocked => l.passkeyBlockSaveBlocked,
+    PasskeySessionErrorView.expired => l.passkeyErrorExpired,
+    PasskeySessionErrorView.saveFailed => l.passkeyErrorSaveFailed,
+    PasskeySessionErrorView.readbackUncertain =>
+      l.passkeyErrorReadbackUncertain,
+    PasskeySessionErrorView.invalidRequest ||
+    PasskeySessionErrorView.invalidOrigin ||
+    PasskeySessionErrorView.rpIdMismatch ||
+    PasskeySessionErrorView.invalidToken ||
+    PasskeySessionErrorView.overwriteConfirmationRequired ||
+    PasskeySessionErrorView.busy ||
+    PasskeySessionErrorView.unavailable => l.passkeyErrorUnavailable,
+  };
+}
 
 /// Entry detail read-only passkey card. Never displays private key material.
 class WorkspacePasskeyCard extends StatelessWidget {
@@ -47,6 +60,9 @@ class WorkspacePasskeyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final displayName = passkey.userDisplayName?.trim();
@@ -82,7 +98,7 @@ class WorkspacePasskeyCard extends StatelessWidget {
                   spacing: KSpace.xs,
                   children: [
                     Text(
-                      '通行密钥',
+                      l10n.autofillPasskeyTitle,
                       style: ui.style(
                         ui.type.fieldLabel,
                         color: c.onSurfaceVariant,
@@ -136,6 +152,9 @@ class PasskeyOriginSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final packageName = appId?.trim() ?? '';
@@ -144,8 +163,8 @@ class PasskeyOriginSummaryCard extends StatelessWidget {
         ? rpId
         : (packageName.isNotEmpty ? packageName : originLabel);
     final unverifiedLabel = packageName.isNotEmpty
-        ? '未验证来源 · $packageName'
-        : '未验证来源';
+        ? l10n.passkeyUnverifiedSourceWithPackage(packageName)
+        : l10n.passkeyUnverifiedSource;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.sm,
@@ -237,6 +256,9 @@ class PasskeyAssertFlowView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final chrome = KWindowChrome.directionalPaddingOf(context);
@@ -253,11 +275,11 @@ class PasskeyAssertFlowView extends StatelessWidget {
           ),
           header: KPageHeader(
             compact: true,
-            title: '通行密钥',
+            title: l10n.autofillPasskeyTitle,
             titleKey: const Key('passkey-assert-title'),
             leading: KIconAction(
               key: const Key('autofill-cancel'),
-              label: '取消',
+              label: l10n.commonCancel,
               glyph: Glyph.close,
               style: KIconActionStyle.standard,
               onPressed: busy ? null : onCancel,
@@ -308,14 +330,14 @@ class PasskeyAssertFlowView extends StatelessWidget {
                       ),
                     if (items.isNotEmpty || errorText == null) ...[
                       if (items.isEmpty)
-                        const SliverToBoxAdapter(
+                        SliverToBoxAdapter(
                           child: Padding(
-                            padding: EdgeInsets.only(top: KSpace.lg),
+                            padding: const EdgeInsets.only(top: KSpace.lg),
                             child: SettingsRows(
                               children: [
                                 SettingsActionRow(
-                                  key: Key('passkey-assert-empty'),
-                                  title: '没有通行密钥',
+                                  key: const Key('passkey-assert-empty'),
+                                  title: l10n.passkeyErrorNoMatch,
                                 ),
                               ],
                             ),
@@ -329,7 +351,7 @@ class PasskeyAssertFlowView extends StatelessWidget {
                               bottom: KSpace.sm,
                             ),
                             child: Text(
-                              '选择账号',
+                              l10n.passkeyChooseAccount,
                               style: ui.style(
                                 KTypeTokens.settingsSection,
                                 color: c.onSurfaceVariant,
@@ -397,6 +419,9 @@ class PasskeyCreatePendingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final chrome = KWindowChrome.directionalPaddingOf(context);
@@ -413,11 +438,11 @@ class PasskeyCreatePendingView extends StatelessWidget {
           ),
           header: KPageHeader(
             compact: true,
-            title: '保存通行密钥',
+            title: l10n.passkeySaveTitle,
             titleKey: const Key('passkey-create-title'),
             leading: KIconAction(
               key: const Key('autofill-cancel'),
-              label: '取消',
+              label: l10n.commonCancel,
               glyph: Glyph.close,
               style: KIconActionStyle.standard,
               onPressed: onCancel,
@@ -471,7 +496,7 @@ class PasskeyCreatePendingView extends StatelessWidget {
                                       runSpacing: KSpace.sm,
                                       children: [
                                         KButton(
-                                          '重试',
+                                          l10n.commonRetry,
                                           key: const Key(
                                             'passkey-create-retry',
                                           ),
@@ -479,7 +504,7 @@ class PasskeyCreatePendingView extends StatelessWidget {
                                           onPressed: onRetry,
                                         ),
                                         KButton(
-                                          '取消',
+                                          l10n.commonCancel,
                                           kind: KButtonKind.neutral,
                                           onPressed: onCancel,
                                         ),
@@ -498,7 +523,7 @@ class PasskeyCreatePendingView extends StatelessWidget {
                                     KSpinner(color: c.primary),
                                     Expanded(
                                       child: Text(
-                                        '正在准备…',
+                                        l10n.passkeyPreparing,
                                         style: ui.style(
                                           ui.type.caption,
                                           color: c.onSurfaceVariant,
@@ -597,6 +622,9 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final preview = widget.preview;
@@ -605,8 +633,8 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
     final selected = _selectedCandidate;
     final hasCandidates = preview.candidates.isNotEmpty;
     final primaryLabel = selected != null
-        ? '绑定'
-        : (hasCandidates ? '新建' : '保存');
+        ? l10n.commonBind
+        : (hasCandidates ? l10n.commonNew : l10n.commonSave);
     final scrollView = CustomScrollView(
       slivers: [
         SliverPadding(
@@ -646,7 +674,7 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                                 KSpinner(color: c.primary),
                                 Expanded(
                                   child: Text(
-                                    '正在保存…',
+                                    l10n.passkeySaving,
                                     style: ui.style(
                                       ui.type.caption,
                                       color: c.onSurfaceVariant,
@@ -693,8 +721,11 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                           padding: const EdgeInsets.all(KSpace.md),
                           child: Text(
                             preview.blockReason != null
-                                ? passkeyBlockReasonText(preview.blockReason!)
-                                : '当前无法保存',
+                                ? passkeyBlockReasonText(
+                                    preview.blockReason!,
+                                    l10n: l10n,
+                                  )
+                                : l10n.passkeyCannotSave,
                             style: ui.style(ui.type.rowTitle, color: c.error),
                           ),
                         ),
@@ -711,7 +742,7 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                         bottom: KSpace.sm,
                       ),
                       child: Text(
-                        '已有条目',
+                        l10n.passkeyExistingEntries,
                         style: ui.style(
                           KTypeTokens.settingsSection,
                           color: c.onSurfaceVariant,
@@ -725,7 +756,7 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                         KListAction(
                           key: ValueKey('passkey-bind-${candidate.entryId}'),
                           label: candidate.hasExistingPasskey
-                              ? '${candidate.title}，已有密钥'
+                              ? l10n.passkeyCandidateHasKeyA11y(candidate.title)
                               : candidate.title,
                           selected: selected?.entryId == candidate.entryId,
                           onPressed: widget.busy
@@ -796,8 +827,8 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                                   ),
                                 ),
                                 if (candidate.hasExistingPasskey)
-                                  const KStatusChip(
-                                    label: '已有密钥',
+                                  KStatusChip(
+                                    label: l10n.passkeyHasKeyChip,
                                     tone: KStatusTone.warning,
                                     pill: true,
                                   )
@@ -821,7 +852,7 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: KButton(
-                          '新建条目',
+                          l10n.passkeyNewEntry,
                           key: const Key('passkey-switch-new'),
                           kind: KButtonKind.quiet,
                           layout: KButtonLayout.compact,
@@ -840,7 +871,9 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                         children: [
                           KListAction(
                             key: const Key('passkey-new-login-toggle'),
-                            label: _editingInfo ? '收起编辑信息' : '展开编辑信息',
+                            label: _editingInfo
+                                ? l10n.passkeyCollapseEditInfo
+                                : l10n.passkeyExpandEditInfo,
                             onPressed: widget.busy
                                 ? null
                                 : () => setState(
@@ -856,14 +889,16 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    '编辑信息',
+                                    l10n.passkeyEditInfo,
                                     style: ui.style(
                                       ui.type.caption,
                                       color: c.onSurfaceVariant,
                                     ),
                                   ),
                                   Text(
-                                    _editingInfo ? '收起' : '展开',
+                                    _editingInfo
+                                        ? l10n.commonHide
+                                        : l10n.commonShow,
                                     style: ui.style(
                                       ui.type.caption,
                                       color: c.onSurfaceVariant,
@@ -886,14 +921,14 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                                 spacing: KSpace.sm,
                                 children: [
                                   KField(
-                                    label: '标题',
+                                    label: l10n.fieldTitle,
                                     fieldKey: const Key('passkey-new-title'),
                                     controller: _title,
                                     enabled: !widget.busy,
                                     reserveValidationSpace: false,
                                   ),
                                   KField(
-                                    label: '网址',
+                                    label: l10n.fieldUrl,
                                     fieldKey: const Key('passkey-new-url'),
                                     controller: _url,
                                     enabled: !widget.busy,
@@ -965,7 +1000,7 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                   spacing: KSpace.sm,
                   children: [
                     KButton(
-                      '取消',
+                      l10n.commonCancel,
                       kind: KButtonKind.neutral,
                       capsule: true,
                       onPressed: widget.saving ? null : widget.onCancel,
@@ -998,11 +1033,11 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
                 ),
                 header: KPageHeader(
                   compact: true,
-                  title: '保存通行密钥',
+                  title: l10n.passkeySaveTitle,
                   titleKey: const Key('passkey-create-title'),
                   leading: KIconAction(
                     key: const Key('autofill-cancel'),
-                    label: '取消',
+                    label: l10n.commonCancel,
                     glyph: Glyph.close,
                     style: KIconActionStyle.standard,
                     onPressed: widget.saving ? null : widget.onCancel,
@@ -1027,11 +1062,11 @@ class PasskeyCreateFlowViewState extends State<PasskeyCreateFlowView> {
           Center(
             child: KConfirmation(
               key: const Key('passkey-overwrite-confirm'),
-              title: '替换通行密钥？',
+              title: l10n.passkeyOverwriteTitle,
               subject: overwrite.title,
-              detail: '旧密钥会保留在历史记录中。',
-              cancel: '取消',
-              action: '替换',
+              detail: l10n.passkeyOverwriteDetail,
+              cancel: l10n.commonCancel,
+              action: l10n.commonReplace,
               danger: true,
               onCancel: () => setState(() => _pendingOverwrite = null),
               onAction: () {

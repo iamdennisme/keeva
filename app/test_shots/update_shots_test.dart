@@ -20,6 +20,7 @@ import 'settings_harness.dart';
 import 'shot_fonts.dart';
 import 'workspace_shots_test.dart'
     show appearance, capture, destination, loadFonts;
+import '../test/support/l10n_test_helper.dart';
 
 class _UpdateShotApi extends CredentialsFixture {
   @override
@@ -113,6 +114,9 @@ Future<GlobalKey> _mountAboutShot(
       child: MediaQuery(
         data: MediaQueryData.fromView(tester.view),
         child: MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: theme,
           home: AppSettingsPage(host: host, platform: platform),

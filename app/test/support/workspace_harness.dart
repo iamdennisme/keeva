@@ -10,6 +10,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'access_fixture.dart';
+import 'l10n_test_helper.dart';
 
 Future<GlobalKey> mountWorkspace(
   WidgetTester tester,
@@ -70,6 +71,9 @@ Future<GlobalKey> mountWorkspace(
     RepaintBoundary(
       key: boundary,
       child: MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: appearance.copyWith(
           platform:

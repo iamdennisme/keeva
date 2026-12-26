@@ -1,0 +1,411 @@
+{
+  "ext_description": {
+    "message": "Select a Keeva account to fill login forms or verification codes"
+  },
+  "cmd_open_accounts": {
+    "message": "Select Keeva account"
+  },
+  "cmd_scan_totp_qr": {
+    "message": "Scan QR code on current page"
+  },
+  "app_autofill": {
+    "message": "Keeva Autofill"
+  },
+  "close_menu": {
+    "message": "Close menu"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "done": {
+    "message": "Done"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "retry_connect": {
+    "message": "Retry connection"
+  },
+  "open_keeva": {
+    "message": "Open Keeva"
+  },
+  "launch_keeva": {
+    "message": "Launch Keeva"
+  },
+  "connect_keeva": {
+    "message": "Connect Keeva"
+  },
+  "reconnect": {
+    "message": "Reconnect"
+  },
+  "view_accounts": {
+    "message": "View accounts"
+  },
+  "reset_and_repair": {
+    "message": "Reset and re-pair"
+  },
+  "cancel_pairing": {
+    "message": "Cancel connection request"
+  },
+  "cancel_scan": {
+    "message": "Cancel scan"
+  },
+  "rescan": {
+    "message": "Scan again"
+  },
+  "switch_account": {
+    "message": "Switch account"
+  },
+  "search_placeholder": {
+    "message": "Search title or username"
+  },
+  "clear_search": {
+    "message": "Clear search"
+  },
+  "searching": {
+    "message": "Searching…"
+  },
+  "untitled": {
+    "message": "(Untitled)"
+  },
+  "field_username": {
+    "message": "username"
+  },
+  "field_password": {
+    "message": "password"
+  },
+  "field_username_password": {
+    "message": "username and password"
+  },
+  "field_totp": {
+    "message": "code"
+  },
+  "field_login_info": {
+    "message": "login details"
+  },
+  "match_host": {
+    "message": "Exact match"
+  },
+  "match_site": {
+    "message": "Same site"
+  },
+  "match_manual": {
+    "message": "Search result"
+  },
+  "group_recent": {
+    "message": "Recently selected"
+  },
+  "group_passkey": {
+    "message": "Passkey"
+  },
+  "group_passwords": {
+    "message": "Passwords"
+  },
+  "heading_web_totp": {
+    "message": "Link website code"
+  },
+  "heading_copy_totp": {
+    "message": "Select account to copy code"
+  },
+  "fill_field": {
+    "message": "Fill $FIELD$",
+    "placeholders": {
+      "field": {
+        "content": "$1",
+        "example": "username and password"
+      }
+    }
+  },
+  "fill_totp": {
+    "message": "Fill code"
+  },
+  "copy_totp": {
+    "message": "Copy code"
+  },
+  "card_totp_title": {
+    "message": "$TITLE$ · Code",
+    "placeholders": {
+      "title": {
+        "content": "$1",
+        "example": "Example"
+      }
+    }
+  },
+  "confirm_recipient_title": {
+    "message": "Confirm recipient site"
+  },
+  "confirm_detail": {
+    "message": "$TITLE$ · $ACTION$",
+    "placeholders": {
+      "title": {
+        "content": "$1",
+        "example": "Example"
+      },
+      "action": {
+        "content": "$2",
+        "example": "Copy code"
+      }
+    }
+  },
+  "origin_current_page": {
+    "message": "Current page origin"
+  },
+  "origin_target_form": {
+    "message": "Target form origin"
+  },
+  "confirm_copy": {
+    "message": "Confirm copy"
+  },
+  "confirm_fill": {
+    "message": "Confirm fill"
+  },
+  "waiting_unlock": {
+    "message": "Waiting for Keeva to unlock…"
+  },
+  "waiting_open_keeva": {
+    "message": "Opening Keeva…"
+  },
+  "waiting_launch_keeva": {
+    "message": "Launching Keeva…"
+  },
+  "waiting_connect_keeva": {
+    "message": "Connecting to Keeva…"
+  },
+  "waiting_accounts": {
+    "message": "Loading accounts…"
+  },
+  "waiting_retry": {
+    "message": "Retrying…"
+  },
+  "waiting_scanning_qr": {
+    "message": "Scanning QR code…"
+  },
+  "waiting_verifying": {
+    "message": "Verifying…"
+  },
+  "empty_search_results": {
+    "message": "No search results"
+  },
+  "empty_matching_accounts": {
+    "message": "No matching accounts"
+  },
+  "web_totp_err_readback_uncertain_title": {
+    "message": "Save result unconfirmed"
+  },
+  "web_totp_err_readback_uncertain_text": {
+    "message": "Could not confirm save result; code was not filled"
+  },
+  "web_totp_err_save_failed_title": {
+    "message": "Could not save code"
+  },
+  "web_totp_err_read_only_text": {
+    "message": "Vault is read-only and cannot be saved"
+  },
+  "web_totp_err_draft_active_text": {
+    "message": "Resolve the unsaved edit draft first"
+  },
+  "web_totp_err_save_blocked_text": {
+    "message": "Recover the previous save before continuing"
+  },
+  "web_totp_err_save_failed_text": {
+    "message": "Save failed; changes were not saved"
+  },
+  "web_totp_err_busy_text": {
+    "message": "Processing request; try again shortly"
+  },
+  "web_totp_err_cancelled_title": {
+    "message": "Binding cancelled"
+  },
+  "web_totp_err_bind_failed_title": {
+    "message": "Could not bind code"
+  },
+  "web_totp_err_denied_text": {
+    "message": "Permission denied for binding verification code"
+  },
+  "web_totp_err_unsupported_text": {
+    "message": "This page does not support binding verification codes"
+  },
+  "web_totp_err_timeout_text": {
+    "message": "Request timed out; please try again"
+  },
+  "web_totp_err_unavailable_text": {
+    "message": "Verification code service is temporarily unavailable"
+  },
+  "web_totp_err_qr_failed_title": {
+    "message": "Could not read QR code"
+  },
+  "web_totp_err_no_qr_found_text": {
+    "message": "No QR code found"
+  },
+  "web_totp_err_not_otp_auth_text": {
+    "message": "Not a verification code QR code"
+  },
+  "web_totp_err_unsupported_hotp_text": {
+    "message": "HOTP verification codes are not supported"
+  },
+  "web_totp_err_multiple_qr_codes_text": {
+    "message": "Multiple QR codes are not supported"
+  },
+  "web_totp_err_invalid_config_text": {
+    "message": "Invalid verification code configuration"
+  },
+  "web_totp_err_too_large_text": {
+    "message": "Image is too large; resize it and try again"
+  },
+  "web_totp_err_unreadable_image_text": {
+    "message": "Could not read this QR code image"
+  },
+  "web_totp_err_default_text": {
+    "message": "Check this request in Keeva"
+  },
+  "web_totp_pending_title": {
+    "message": "Confirm save in Keeva"
+  },
+  "web_totp_locked_text": {
+    "message": "Unlock your vault in Keeva"
+  },
+  "web_totp_saved_filled_title": {
+    "message": "Saved and filled verification code"
+  },
+  "web_totp_saved_title": {
+    "message": "Saved to vault"
+  },
+  "web_totp_saved_text": {
+    "message": "View it in the entry details"
+  },
+  "status_app_not_running_title": {
+    "message": "Keeva is not running"
+  },
+  "status_service_disabled_title": {
+    "message": "Browser autofill is off"
+  },
+  "status_service_disabled_text": {
+    "message": "Turn on autofill in Keeva Settings"
+  },
+  "status_host_missing_title": {
+    "message": "Keeva not found"
+  },
+  "status_host_missing_text": {
+    "message": "Install the Keeva desktop app first"
+  },
+  "status_unpaired_title": {
+    "message": "Chrome extension is not connected"
+  },
+  "status_unpaired_text": {
+    "message": "Allow the connection in Keeva after starting"
+  },
+  "status_paired_title": {
+    "message": "Chrome extension connected"
+  },
+  "status_locked_title": {
+    "message": "Vault is locked"
+  },
+  "status_revoked_title": {
+    "message": "Connection access revoked"
+  },
+  "status_revoked_text": {
+    "message": "Start again and allow the connection in Keeva"
+  },
+  "status_host_changed_title": {
+    "message": "Keeva host identity changed"
+  },
+  "status_host_changed_text": {
+    "message": "Continue only after reinstalling or resetting Keeva; otherwise do not re-pair"
+  },
+  "status_busy_title": {
+    "message": "Keeva is busy"
+  },
+  "status_denied_title": {
+    "message": "Autofill blocked"
+  },
+  "status_denied_text": {
+    "message": "Keeva did not allow this autofill request"
+  },
+  "status_classifier_unavailable_title": {
+    "message": "Form detector unavailable"
+  },
+  "status_classifier_unavailable_text": {
+    "message": "Rebuild or reload the Keeva extension and try again"
+  },
+  "status_reload_required_title": {
+    "message": "Reload this page"
+  },
+  "status_reload_required_text": {
+    "message": "This page opened before the extension was ready; reload to enable autofill"
+  },
+  "status_cancelled_title": {
+    "message": "Request cancelled"
+  },
+  "status_cancelled_text": {
+    "message": "Reopen the menu to try again"
+  },
+  "status_copied_title": {
+    "message": "Verification code copied"
+  },
+  "status_copied_text": {
+    "message": "Copied code; it will clear automatically"
+  },
+  "status_filled_title": {
+    "message": "Filled"
+  },
+  "status_fallback_title": {
+    "message": "Autofill not ready"
+  },
+  "status_fallback_text": {
+    "message": "Check autofill settings in Keeva"
+  },
+  "status_unsupported_no_form_title": {
+    "message": "No fillable login form on this page"
+  },
+  "status_unsupported_page_title": {
+    "message": "Autofill is not supported on this page"
+  },
+  "status_unsupported_page_text": {
+    "message": "Only standard web pages (http/https) are supported"
+  },
+  "status_pairing_title": {
+    "message": "Allow connection in Keeva"
+  },
+  "status_offline_pairing_title": {
+    "message": "Connection denied or disconnected"
+  },
+  "status_offline_title": {
+    "message": "Could not connect to Keeva"
+  },
+  "status_offline_text": {
+    "message": "Open Keeva and try again"
+  },
+  "passkey_save_title": {
+    "message": "Save passkey"
+  },
+  "passkey_confirm_in_keeva": {
+    "message": "Confirm in Keeva"
+  },
+  "passkey_saved": {
+    "message": "Passkey saved"
+  },
+  "trigger_select_account": {
+    "message": "Select Keeva account"
+  },
+  "qr_save_to_keeva": {
+    "message": "Save to Keeva"
+  },
+  "qr_saving": {
+    "message": "Saving…"
+  },
+  "qr_unlock_keeva": {
+    "message": "Open Keeva to unlock"
+  },
+  "qr_confirm_in_keeva": {
+    "message": "Confirm in Keeva"
+  },
+  "qr_read_failed_hint": {
+    "message": "Use the toolbar icon or shortcut to scan"
+  }
+}

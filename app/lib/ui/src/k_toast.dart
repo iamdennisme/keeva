@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
 import 'k_action.dart';
@@ -252,7 +253,11 @@ class _KStatusToastState extends State<KStatusToast> {
                               vertical: KControlShared.chipPadV,
                             ),
                             child: Text(
-                              '$seconds 秒后清除',
+                              (AppLocalizations.of(context) ??
+                                      lookupAppLocalizations(
+                                        const Locale('en'),
+                                      ))
+                                  .uiToastClearInSeconds(seconds),
                               key: const Key('k-toast-countdown'),
                               style: ui
                                   .style(
@@ -284,7 +289,10 @@ class _KStatusToastState extends State<KStatusToast> {
               KIconAction(
                 key: const Key('k-toast-close'),
                 glyph: Glyph.close,
-                label: '关闭提示',
+                label:
+                    (AppLocalizations.of(context) ??
+                            lookupAppLocalizations(const Locale('en')))
+                        .uiToastClose,
                 onPressed: widget.onClose,
               ),
             ],

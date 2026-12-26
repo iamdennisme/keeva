@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/remote.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -94,7 +95,10 @@ class RemoteConnectionsView extends StatelessWidget {
             if (loading)
               Semantics(
                 liveRegion: true,
-                label: '正在连接 $label…',
+                label:
+                    (AppLocalizations.of(ui.context) ??
+                            lookupAppLocalizations(const Locale('en')))
+                        .remoteConnectingLabel(label),
                 child: KSpinner(key: loadingKey),
               )
             else
@@ -109,87 +113,97 @@ class RemoteConnectionsView extends StatelessWidget {
     ),
   );
 
-  Widget _localFileGroup(KUi ui) => KRemoteGroup(
-    children: [
-      IgnorePointer(
-        ignoring: busy,
-        child: KListAction(
-          key: const Key('open-local-file'),
-          cornerRadius: 0,
-          label: '本机文件…',
-          onPressed: () {
-            if (!busy) onPickLocalFile!();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KSpace.md,
-              vertical: KSpace.sm,
-            ),
-            child: Row(
-              spacing: KSpace.md,
-              children: [
-                SizedBox.square(
-                  dimension: KIconSize.entrySlot,
-                  child: DecoratedBox(
-                    decoration: kCornerDecoration(
-                      color: ui.colors.containerHigh,
-                      borderRadius: BorderRadius.circular(
-                        KRadius.navigationMark,
-                      ),
-                    ),
-                    child: Center(
-                      child: IconTheme(
-                        data: IconThemeData(
-                          size: KIconSize.md,
-                          color: busy
-                              ? ui.disabled
-                              : ui.colors.onSurfaceVariant,
+  Widget _localFileGroup(KUi ui) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KRemoteGroup(
+      children: [
+        IgnorePointer(
+          ignoring: busy,
+          child: KListAction(
+            key: const Key('open-local-file'),
+            cornerRadius: 0,
+            label: l10n.commonLocalFileEllipsis,
+            onPressed: () {
+              if (!busy) onPickLocalFile!();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.md,
+                vertical: KSpace.sm,
+              ),
+              child: Row(
+                spacing: KSpace.md,
+                children: [
+                  SizedBox.square(
+                    dimension: KIconSize.entrySlot,
+                    child: DecoratedBox(
+                      decoration: kCornerDecoration(
+                        color: ui.colors.containerHigh,
+                        borderRadius: BorderRadius.circular(
+                          KRadius.navigationMark,
                         ),
-                        child: const GlyphIcon(Glyph.folder),
+                      ),
+                      child: Center(
+                        child: IconTheme(
+                          data: IconThemeData(
+                            size: KIconSize.md,
+                            color: busy
+                                ? ui.disabled
+                                : ui.colors.onSurfaceVariant,
+                          ),
+                          child: const GlyphIcon(Glyph.folder),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Text(
-                    '本机文件…',
-                    style: ui
-                        .style(
-                          ui.type.control,
-                          color: busy ? ui.disabled : ui.colors.onSurface,
-                        )
-                        .copyWith(fontWeight: KTypeTokens.medium),
+                  Expanded(
+                    child: Text(
+                      l10n.commonLocalFileEllipsis,
+                      style: ui
+                          .style(
+                            ui.type.control,
+                            color: busy ? ui.disabled : ui.colors.onSurface,
+                          )
+                          .copyWith(fontWeight: KTypeTokens.medium),
+                    ),
                   ),
-                ),
-                GlyphIcon(
-                  Glyph.chevronRight,
-                  size: KIconSize.sm,
-                  color: busy ? ui.disabled : ui.colors.onSurfaceVariant,
-                ),
-              ],
+                  GlyphIcon(
+                    Glyph.chevronRight,
+                    size: KIconSize.sm,
+                    color: busy ? ui.disabled : ui.colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
-  Widget _connectionMenu(ConnectionSummaryView connection) => KMenuAnchor(
+  Widget _connectionMenu(
+    AppLocalizations l10n,
+    ConnectionSummaryView connection,
+  ) => KMenuAnchor(
     alignEnd: true,
     adaptiveSheet: true,
-    sheetTitle: '存储操作',
+    sheetTitle: l10n.remoteStorageActions,
     outerWidth: KPopover.contextWidth,
     menuChildren: [
       KMenuRow(
         key: Key('browse-${connection.id}'),
         leading: const GlyphIcon(Glyph.folder),
-        label: pickFolderMode ? '浏览文件夹' : '浏览密码库',
+        label: pickFolderMode
+            ? l10n.remoteBrowseFolders
+            : l10n.remoteBrowseVaults,
         onPressed: busy ? null : () => onBrowseConnection(connection),
       ),
       KMenuRow(
         key: Key('reauth-${connection.id}'),
         leading: const GlyphIcon(Glyph.globe),
-        label: '重新授权',
+        label: l10n.commonReauthorize,
         onPressed: busy ? null : () => onReauthorizeConnection(connection),
       ),
       const Padding(
@@ -200,14 +214,14 @@ class RemoteConnectionsView extends StatelessWidget {
         key: Key('delete-${connection.id}'),
         destructive: true,
         leading: const GlyphIcon(Glyph.trash),
-        label: '删除存储',
+        label: l10n.remoteDeleteStorage,
         onPressed: busy ? null : () => onDeleteConnection(connection),
       ),
     ],
     builder: (context, controller) => KIconAction(
       key: Key('more-${connection.id}'),
       focusNode: moreFocusFor(connection.id),
-      label: '存储操作 · ${connection.displayName}',
+      label: l10n.remoteStorageActionFor(connection.displayName),
       glyph: Glyph.more,
       showTooltip: false,
       onPressed: busy
@@ -217,11 +231,14 @@ class RemoteConnectionsView extends StatelessWidget {
   );
 
   Widget _connectionRow(KUi ui, ConnectionSummaryView connection) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     final rawSubtitle = connection.subtitle?.trim();
     final subtitle = (rawSubtitle != null && rawSubtitle.isNotEmpty)
         ? rawSubtitle
         : hasDistinctRemoteDisplayName(connection.kind, connection.displayName)
-        ? sourceKindLabel(connectionSourceKind(connection.kind))
+        ? sourceKindLabel(connectionSourceKind(connection.kind), l10n: l10n)
         : null;
     final rowAction = IgnorePointer(
       ignoring: busy,
@@ -265,8 +282,8 @@ class RemoteConnectionsView extends StatelessWidget {
                           ),
                         ),
                         if (connection.authExpired)
-                          const KStatusChip(
-                            label: '需重新授权',
+                          KStatusChip(
+                            label: l10n.remoteAuthExpiredChip,
                             tone: KStatusTone.error,
                             pill: true,
                           ),
@@ -312,14 +329,14 @@ class RemoteConnectionsView extends StatelessWidget {
                     busyConnectionId == connection.id)
                 ? Semantics(
                     liveRegion: true,
-                    label: '正在重新授权 ${connection.displayName}…',
+                    label: l10n.remoteReauthLabel(connection.displayName),
                     child: SizedBox.square(
                       key: Key('reauth-loading-${connection.id}'),
                       dimension: ui.metrics.target,
                       child: const Center(child: KSpinner()),
                     ),
                   )
-                : _connectionMenu(connection),
+                : _connectionMenu(l10n, connection),
           ),
         ),
       ],
@@ -327,6 +344,9 @@ class RemoteConnectionsView extends StatelessWidget {
   }
 
   Widget _dropboxDisabledTip(KUi ui) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     final c = ui.colors;
     return KMenuAnchor(
       alignEnd: true,
@@ -338,7 +358,7 @@ class RemoteConnectionsView extends StatelessWidget {
             vertical: KSpace.xs,
           ),
           child: Text(
-            '未配置 Dropbox App Key，请前往「设置 → 高级」配置。',
+            l10n.remoteDropboxDisabledTip,
             key: const Key('add-dropbox-disabled-popover'),
             style: ui.style(ui.type.caption, color: c.onSurface),
           ),
@@ -346,7 +366,7 @@ class RemoteConnectionsView extends StatelessWidget {
       ],
       builder: (_, menu) => Semantics(
         button: true,
-        label: '查看 Dropbox 未配置提示',
+        label: l10n.remoteDropboxDisabledTipLabel,
         child: ExcludeSemantics(
           child: GestureDetector(
             key: const Key('add-dropbox-disabled-tip'),
@@ -367,6 +387,9 @@ class RemoteConnectionsView extends StatelessWidget {
   }
 
   Widget _providerGroup(KUi ui) {
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     final dropboxAvailable = dropboxEnabled && !dropboxDisabled;
     final dropboxLoading = busyKind == RemoteBusyKind.connectDropbox;
     return KRemoteGroup(
@@ -380,7 +403,7 @@ class RemoteConnectionsView extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     enabled: false,
-                    label: 'Dropbox（未配置 App Key）',
+                    label: l10n.remoteDropboxUnconfigured,
                     child: Padding(
                       key: const Key('add-dropbox'),
                       padding: const EdgeInsets.symmetric(vertical: KSpace.sm),
@@ -471,7 +494,10 @@ class RemoteConnectionsView extends StatelessWidget {
                 child: KListAction(
                   key: const Key('open-local-file'),
                   cornerRadius: 0,
-                  label: '本机',
+                  label:
+                      (AppLocalizations.of(ui.context) ??
+                              lookupAppLocalizations(const Locale('en')))
+                          .commonLocal,
                   onPressed: () {
                     if (!busy) onPickLocalFile!();
                   },
@@ -486,7 +512,9 @@ class RemoteConnectionsView extends StatelessWidget {
                         const KRemoteMark.folder(),
                         Expanded(
                           child: Text(
-                            '本机',
+                            (AppLocalizations.of(ui.context) ??
+                                    lookupAppLocalizations(const Locale('en')))
+                                .commonLocal,
                             style: ui
                                 .style(
                                   ui.type.control,
@@ -518,7 +546,9 @@ class RemoteConnectionsView extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: KButton(
-                '添加存储',
+                (AppLocalizations.of(ui.context) ??
+                        lookupAppLocalizations(const Locale('en')))
+                    .createAddStorage,
                 key: const Key('open-add-storage'),
                 glyph: Glyph.plus,
                 kind: KButtonKind.quiet,
@@ -533,7 +563,12 @@ class RemoteConnectionsView extends StatelessWidget {
             const SizedBox(height: KSpace.md),
           ],
           if (connections.isNotEmpty) ...[
-            _sectionHeading(ui, '云存储'),
+            _sectionHeading(
+              ui,
+              (AppLocalizations.of(ui.context) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .remoteCloudStorage,
+            ),
             KRemoteGroup(
               children: [
                 for (final connection in connections)
@@ -542,22 +577,41 @@ class RemoteConnectionsView extends StatelessWidget {
             ),
             const SizedBox(height: KSpace.md),
           ],
-          _sectionHeading(ui, '添加存储'),
+          _sectionHeading(
+            ui,
+            (AppLocalizations.of(ui.context) ??
+                    lookupAppLocalizations(const Locale('en')))
+                .createAddStorage,
+          ),
           _providerGroup(ui),
         ],
         if (dropboxDisabled) ...[
           const SizedBox(height: KSpace.md),
           KRemoteStatus(
             key: const Key('remote-dropbox-disabled'),
-            message: '请先配置 Dropbox App Key',
-            actionLabel: onConfigureDropbox == null ? null : '去配置',
+            message:
+                (AppLocalizations.of(ui.context) ??
+                        lookupAppLocalizations(const Locale('en')))
+                    .remoteDropboxAppKeyRequired,
+            actionLabel: onConfigureDropbox == null
+                ? null
+                : (AppLocalizations.of(ui.context) ??
+                          lookupAppLocalizations(const Locale('en')))
+                      .remoteConfigure,
             actionKey: const Key('remote-configure-dropbox'),
             onAction: onConfigureDropbox,
           ),
         ],
         if (error != null) ...[
           const SizedBox(height: KSpace.md),
-          KRemoteStatus(message: remoteErrorText(error!)),
+          KRemoteStatus(
+            message: remoteErrorText(
+              error!,
+              l10n:
+                  AppLocalizations.of(ui.context) ??
+                  lookupAppLocalizations(const Locale('en')),
+            ),
+          ),
         ],
       ],
     );

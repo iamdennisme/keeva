@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../platform/platform_channel.dart';
 import '../../theme/theme.dart';
 import 'k_tooltip.dart';
@@ -360,6 +361,9 @@ class _WindowCaptionOverlayState extends State<_WindowCaptionOverlay> {
   }
 
   Widget _buildControls(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final insets = widget.insets;
     final bounds = _controlsBounds();
     final isLinux = Theme.of(context).platform == TargetPlatform.linux;
@@ -370,7 +374,7 @@ class _WindowCaptionOverlayState extends State<_WindowCaptionOverlay> {
           child: _WindowCaptionButton(
             key: const Key('window-control-minimize'),
             kind: _WindowCaptionKind.minimize,
-            label: '最小化',
+            label: l10n.uiWindowMinimize,
             isMaximized: insets.isMaximized,
             onPressed: () => widget.onWindowControl('minimize'),
           ),
@@ -379,7 +383,9 @@ class _WindowCaptionOverlayState extends State<_WindowCaptionOverlay> {
           child: _WindowCaptionButton(
             key: const Key('window-control-maximize'),
             kind: _WindowCaptionKind.maximize,
-            label: insets.isMaximized ? '还原' : '最大化',
+            label: insets.isMaximized
+                ? l10n.uiWindowRestore
+                : l10n.uiWindowMaximize,
             isMaximized: insets.isMaximized,
             onPressed: () => widget.onWindowControl('maximize'),
           ),
@@ -388,7 +394,7 @@ class _WindowCaptionOverlayState extends State<_WindowCaptionOverlay> {
           child: _WindowCaptionButton(
             key: const Key('window-control-close'),
             kind: _WindowCaptionKind.close,
-            label: '关闭',
+            label: l10n.uiWindowClose,
             isMaximized: insets.isMaximized,
             onPressed: () => widget.onWindowControl('close'),
           ),

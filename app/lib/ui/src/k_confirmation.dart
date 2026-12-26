@@ -3,6 +3,7 @@ import 'dart:async' show Completer;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import 'k_action.dart';
 import 'k_chrome.dart';
@@ -54,10 +55,13 @@ class KConfirmationController {
     String? subject,
     String? detail,
     required String action,
-    String cancel = '取消',
+    String? cancel,
     bool danger = false,
   }) async {
     if (_route != null) return false;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final navigator = Navigator.of(context);
     final cancelled = Completer<bool>();
     final route = confirmationRoute<bool>(
@@ -67,7 +71,7 @@ class KConfirmationController {
         title: title,
         subject: subject,
         detail: detail,
-        cancel: cancel,
+        cancel: cancel ?? l10n.commonCancel,
         action: action,
         danger: danger,
         onCancel: () => close(false),
@@ -197,7 +201,7 @@ class KConfirmation extends StatelessWidget {
     this.error,
     this.cancelKey,
     this.actionKey,
-  }) : assert((cancel == null) == (onCancel == null));
+  }) : assert(cancel == null || onCancel != null);
 
   final String title, action;
   final String? cancel, subject, detail;
@@ -209,13 +213,19 @@ class KConfirmation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final triple = alternative != null;
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final inset = compact
         ? KControlMetrics.touch.pageInset
         : KControlMetrics.pointer.pageInset;
-    final cancelButton = switch (cancel) {
+    final effectiveCancel = onCancel == null
+        ? null
+        : (cancel ?? l10n.commonCancel);
+    final cancelButton = switch (effectiveCancel) {
       final label? => KButton(
         label,
         key: cancelKey,
@@ -238,7 +248,7 @@ class KConfirmation extends StatelessWidget {
     final actionButton = KButton(
       action,
       key: actionKey,
-      autofocus: cancel == null,
+      autofocus: effectiveCancel == null,
       kind: danger ? KButtonKind.destructive : KButtonKind.primary,
       layout: KButtonLayout.confirmation,
       onPressed: onAction,
@@ -316,7 +326,7 @@ class KConfirmation extends StatelessWidget {
               else if (compact && cancelButton != null)
                 buildCompactConfirmationActions(
                   ui: ui,
-                  cancelLabel: cancel!,
+                  cancelLabel: effectiveCancel!,
                   cancelButton: cancelButton,
                   actionLabel: action,
                   actionButton: actionButton,

@@ -49,6 +49,104 @@ constexpr DWORD kDwmwcpRound = 2;
 constexpr UINT kMsgInstallerState = WM_APP + 1;
 constexpr UINT kMsgInstallerClose = WM_APP + 2;
 
+struct InstallerStrings {
+  const wchar_t* locale_name;
+  const wchar_t* install_title;
+  const wchar_t* install_now;
+  const wchar_t* custom_options;
+  const wchar_t* install_scope;
+  const wchar_t* scope_user;
+  const wchar_t* scope_all;
+  const wchar_t* install_location;
+  const wchar_t* browse;
+  const wchar_t* desktop_shortcut;
+  const wchar_t* upgrade_title;
+  const wchar_t* upgrade_now;
+  const wchar_t* conflict_title;
+  const wchar_t* conflict_body_uninstall;
+  const wchar_t* conflict_body_install;
+  const wchar_t* cancel;
+  const wchar_t* close_and_continue;
+  const wchar_t* progress_upgrade;
+  const wchar_t* progress_uninstall;
+  const wchar_t* progress_install;
+  const wchar_t* done_upgrade;
+  const wchar_t* done_uninstall;
+  const wchar_t* done_install;
+  const wchar_t* done;
+  const wchar_t* open_keeva;
+  const wchar_t* uninstall_title;
+  const wchar_t* uninstall_body;
+  const wchar_t* uninstall_btn;
+};
+
+constexpr InstallerStrings kStringsEn{
+    L"en-US",
+    L"Install Keeva",
+    L"Install Now",
+    L"Custom options",
+    L"Install scope",
+    L"Just for me",
+    L"All users",
+    L"Install location",
+    L"Browse\u2026",
+    L"Create desktop shortcut",
+    L"Update Keeva",
+    L"Update Now",
+    L"Keeva is running",
+    L"Close it to continue uninstalling.",
+    L"Close it to continue installing.",
+    L"Cancel",
+    L"Close and continue",
+    L"Updating Keeva",
+    L"Uninstalling Keeva",
+    L"Installing Keeva",
+    L"Update complete",
+    L"Uninstall complete",
+    L"Install complete",
+    L"Done",
+    L"Open Keeva",
+    L"Uninstall Keeva",
+    L"Removes only the app. Your vaults are unaffected.",
+    L"Uninstall",
+};
+
+constexpr InstallerStrings kStringsZh{
+    L"zh-CN",
+    L"安装 Keeva",
+    L"立即安装",
+    L"自定义选项",
+    L"安装范围",
+    L"仅为我安装",
+    L"所有用户",
+    L"安装位置",
+    L"浏览…",
+    L"创建桌面快捷方式",
+    L"更新 Keeva",
+    L"立即更新",
+    L"Keeva 正在运行",
+    L"关闭后即可继续卸载",
+    L"关闭后即可继续安装",
+    L"取消",
+    L"关闭并继续",
+    L"正在更新 Keeva",
+    L"正在卸载 Keeva",
+    L"正在安装 Keeva",
+    L"更新完成",
+    L"卸载完成",
+    L"安装完成",
+    L"完成",
+    L"打开 Keeva",
+    L"卸载 Keeva",
+    L"仅移除应用程序，你的密码库文件不受影响",
+    L"卸载",
+};
+
+const InstallerStrings& LocalizedStrings() {
+  static const bool is_zh = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+  return is_zh ? kStringsZh : kStringsEn;
+}
+
 // Minimal UTF-8 JSON value + parser (handles objects, strings with \uXXXX escapes, numbers, bools, null).
 struct JsonValue {
   enum class Kind { Null, Bool, Number, String, Array, Object };
@@ -607,6 +705,7 @@ bool InitGraphics(AppContext& ctx) {
   }
   ctx.font_family = PickFontFamily(ctx.dw_factory.Get());
 
+  const InstallerStrings& str = LocalizedStrings();
   auto make_fmt = [&](ComPtr<IDWriteTextFormat>& out, const wchar_t* family,
                       DWRITE_FONT_WEIGHT weight, float size,
                       DWRITE_TEXT_ALIGNMENT align,
@@ -614,7 +713,7 @@ bool InitGraphics(AppContext& ctx) {
                       bool wrap = false, bool ellipsis = false) -> bool {
     if (FAILED(ctx.dw_factory->CreateTextFormat(
             family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL, size, L"zh-CN", out.GetAddressOf()))) {
+            DWRITE_FONT_STRETCH_NORMAL, size, str.locale_name, out.GetAddressOf()))) {
       return false;
     }
     out->SetTextAlignment(align);
@@ -897,23 +996,24 @@ void Render(AppContext& ctx) {
   }
 
   const std::wstring ver_w = L"v" + Utf8ToWide(ctx.state.version);
+  const InstallerStrings& str = LocalizedStrings();
 
   switch (ctx.state.screen) {
     case Screen::Install: {
       const float mark_top = ctx.options_open ? 28.0f : 38.0f;
       DrawKeevaMark(ctx, cx, mark_top, 60.0f, pal);
-      DrawTextBox(ctx, L"安装 Keeva", ctx.fmt_title.Get(),
+      DrawTextBox(ctx, str.install_title, ctx.fmt_title.Get(),
                   D2D1::RectF(20, mark_top + 74.0f, w - 20, mark_top + 100.0f), pal.text);
       DrawTextBox(ctx, ver_w, ctx.fmt_small.Get(),
                   D2D1::RectF(20, mark_top + 104.0f, w - 20, mark_top + 120.0f), pal.muted);
 
       const D2D1_RECT_F btn = D2D1::RectF(cx - 78.0f, mark_top + 144.0f, cx + 78.0f, mark_top + 182.0f);
-      DrawFilledPillButton(ctx, ControlId::InstallBtn, btn, L"立即安装",
+      DrawFilledPillButton(ctx, ControlId::InstallBtn, btn, str.install_now,
                            pal.primary, pal.on_primary, ctx.state.all_users);
 
-      const D2D1_RECT_F tog = D2D1::RectF(cx - 48.0f, mark_top + 194.0f, cx + 48.0f, mark_top + 216.0f);
+      const D2D1_RECT_F tog = D2D1::RectF(cx - 72.0f, mark_top + 194.0f, cx + 72.0f, mark_top + 216.0f);
       const D2D1_COLOR_F tog_fg = (ctx.hover_id == ControlId::ToggleOptions) ? pal.text : pal.muted;
-      DrawTextBox(ctx, L"自定义选项", ctx.fmt_small.Get(),
+      DrawTextBox(ctx, str.custom_options, ctx.fmt_small.Get(),
                   D2D1::RectF(tog.left, tog.top, tog.right - 12.0f, tog.bottom), tog_fg);
       DrawChevron(ctx, tog.right - 10.0f, (tog.top + tog.bottom) * 0.5f, ctx.options_open, tog_fg);
       ctx.hits.push_back(HitTarget{ControlId::ToggleOptions, tog});
@@ -930,7 +1030,7 @@ void Render(AppContext& ctx) {
         float y = card.top + 14.0f;
 
         // Scope selector.
-        DrawTextBox(ctx, L"安装范围", ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx, y + 18.0f), pal.muted);
+        DrawTextBox(ctx, str.install_scope, ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx, y + 18.0f), pal.muted);
         y += 22.0f;
         const D2D1_RECT_F seg = D2D1::RectF(lx, y, rx, y + 32.0f);
         ctx.brush->SetColor(pal.container_high);
@@ -941,16 +1041,16 @@ void Render(AppContext& ctx) {
         const D2D1_RECT_F active_seg = ctx.state.all_users ? seg_all : seg_user;
         ctx.brush->SetColor(pal.seg_active);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(active_seg, 7.0f, 7.0f), ctx.brush.Get());
-        DrawTextBox(ctx, L"仅为我安装", ctx.fmt_small_med.Get(), seg_user, !ctx.state.all_users ? pal.text : pal.muted);
-        DrawTextBox(ctx, L"所有用户", ctx.fmt_small_med.Get(), seg_all, ctx.state.all_users ? pal.text : pal.muted);
+        DrawTextBox(ctx, str.scope_user, ctx.fmt_small_med.Get(), seg_user, !ctx.state.all_users ? pal.text : pal.muted);
+        DrawTextBox(ctx, str.scope_all, ctx.fmt_small_med.Get(), seg_all, ctx.state.all_users ? pal.text : pal.muted);
         ctx.hits.push_back(HitTarget{ControlId::ScopeUser, seg_user});
         ctx.hits.push_back(HitTarget{ControlId::ScopeAll, seg_all});
         y += 46.0f;
 
         // Location row.
-        DrawTextBox(ctx, L"安装位置", ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx, y + 18.0f), pal.muted);
+        DrawTextBox(ctx, str.install_location, ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx, y + 18.0f), pal.muted);
         y += 22.0f;
-        const D2D1_RECT_F browse_btn = D2D1::RectF(rx - 54.0f, y, rx, y + 30.0f);
+        const D2D1_RECT_F browse_btn = D2D1::RectF(rx - 74.0f, y, rx, y + 30.0f);
         const D2D1_RECT_F path_box = D2D1::RectF(lx, y, browse_btn.left - 8.0f, y + 30.0f);
         ctx.brush->SetColor(pal.surface);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(path_box, 8.0f, 8.0f), ctx.brush.Get());
@@ -963,12 +1063,12 @@ void Render(AppContext& ctx) {
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(browse_btn, 8.0f, 8.0f), ctx.brush.Get());
         ctx.brush->SetColor(pal.outline);
         ctx.rt->DrawRoundedRectangle(D2D1::RoundedRect(browse_btn, 8.0f, 8.0f), ctx.brush.Get(), 1.0f);
-        DrawTextBox(ctx, L"浏览…", ctx.fmt_small_med.Get(), browse_btn, pal.text);
+        DrawTextBox(ctx, str.browse, ctx.fmt_small_med.Get(), browse_btn, pal.text);
         ctx.hits.push_back(HitTarget{ControlId::Browse, browse_btn});
         y += 46.0f;
 
         // Desktop shortcut switch.
-        DrawTextBox(ctx, L"创建桌面快捷方式", ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx - 48.0f, y + 26.0f), pal.text);
+        DrawTextBox(ctx, str.desktop_shortcut, ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx - 48.0f, y + 26.0f), pal.text);
         const D2D1_RECT_F sw = D2D1::RectF(rx - 38.0f, y + 2.0f, rx, y + 24.0f);
         ctx.brush->SetColor(ctx.state.desktop_shortcut ? pal.primary : pal.track_idle);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(sw, 11.0f, 11.0f), ctx.brush.Get());
@@ -983,7 +1083,7 @@ void Render(AppContext& ctx) {
 
     case Screen::Upgrade: {
       DrawKeevaMark(ctx, cx, 46.0f, 60.0f, pal);
-      DrawTextBox(ctx, L"更新 Keeva", ctx.fmt_title.Get(), D2D1::RectF(20, 120, w - 20, 146), pal.text);
+      DrawTextBox(ctx, str.upgrade_title, ctx.fmt_title.Get(), D2D1::RectF(20, 120, w - 20, 146), pal.text);
       std::wstring label = ver_w;
       if (!ctx.state.previous_version.empty() && ctx.state.previous_version != ctx.state.version) {
         label = L"v" + Utf8ToWide(ctx.state.previous_version) + L" \u2192 " + ver_w;
@@ -991,30 +1091,30 @@ void Render(AppContext& ctx) {
       DrawTextBox(ctx, label, ctx.fmt_small.Get(), D2D1::RectF(20, 150, w - 20, 166), pal.muted);
       DrawFilledPillButton(ctx, ControlId::UpgradeBtn,
                            D2D1::RectF(cx - 78.0f, 192.0f, cx + 78.0f, 230.0f),
-                           L"立即更新", pal.primary, pal.on_primary, false);
+                           str.upgrade_now, pal.primary, pal.on_primary, false);
       break;
     }
 
     case Screen::Conflict: {
       DrawKeevaMark(ctx, cx, 42.0f, 60.0f, pal);
-      DrawTextBox(ctx, L"Keeva 正在运行", ctx.fmt_title.Get(), D2D1::RectF(20, 116, w - 20, 142), pal.text);
+      DrawTextBox(ctx, str.conflict_title, ctx.fmt_title.Get(), D2D1::RectF(20, 116, w - 20, 142), pal.text);
       const wchar_t* conflict_body = ctx.state.done_kind == DoneKind::Uninstall
-                                         ? L"关闭后即可继续卸载"
-                                         : L"关闭后即可继续安装";
+                                         ? str.conflict_body_uninstall
+                                         : str.conflict_body_install;
       DrawTextBox(ctx, conflict_body, ctx.fmt_body.Get(), D2D1::RectF(20, 148, w - 20, 166), pal.muted);
       DrawSecondaryPillButton(ctx, ControlId::ConflictCancel,
-                              D2D1::RectF(cx - 126.0f, 194.0f, cx - 30.0f, 232.0f), L"取消", pal);
+                              D2D1::RectF(cx - 146.0f, 194.0f, cx - 50.0f, 232.0f), str.cancel, pal);
       DrawFilledPillButton(ctx, ControlId::ConflictContinue,
-                           D2D1::RectF(cx - 20.0f, 194.0f, cx + 126.0f, 232.0f),
-                           L"关闭并继续", pal.primary, pal.on_primary, false);
+                           D2D1::RectF(cx - 40.0f, 194.0f, cx + 146.0f, 232.0f),
+                           str.close_and_continue, pal.primary, pal.on_primary, false);
       break;
     }
 
     case Screen::Progress: {
       DrawKeevaMark(ctx, cx, 50.0f, 60.0f, pal);
-      const wchar_t* title = ctx.state.done_kind == DoneKind::Upgrade ? L"正在更新 Keeva"
-                           : ctx.state.done_kind == DoneKind::Uninstall ? L"正在卸载 Keeva"
-                           : L"正在安装 Keeva";
+      const wchar_t* title = ctx.state.done_kind == DoneKind::Upgrade ? str.progress_upgrade
+                           : ctx.state.done_kind == DoneKind::Uninstall ? str.progress_uninstall
+                           : str.progress_install;
       DrawTextBox(ctx, title, ctx.fmt_title.Get(), D2D1::RectF(20, 124, w - 20, 150), pal.text);
 
       const float track_w = 276.0f;
@@ -1060,32 +1160,32 @@ void Render(AppContext& ctx) {
           ctx.rt->DrawGeometry(chk.Get(), ctx.brush.Get(), 2.4f, ss.Get());
         }
       }
-      const wchar_t* title = ctx.state.done_kind == DoneKind::Upgrade ? L"更新完成"
-                           : ctx.state.done_kind == DoneKind::Uninstall ? L"卸载完成"
-                           : L"安装完成";
+      const wchar_t* title = ctx.state.done_kind == DoneKind::Upgrade ? str.done_upgrade
+                           : ctx.state.done_kind == DoneKind::Uninstall ? str.done_uninstall
+                           : str.done_install;
       DrawTextBox(ctx, title, ctx.fmt_title.Get(), D2D1::RectF(20, 126, w - 20, 152), pal.text);
       if (ctx.state.done_kind == DoneKind::Uninstall) {
         DrawFilledPillButton(ctx, ControlId::DoneFinish,
                              D2D1::RectF(cx - 78.0f, 186.0f, cx + 78.0f, 224.0f),
-                             L"完成", pal.primary, pal.on_primary, false);
+                             str.done, pal.primary, pal.on_primary, false);
       } else {
         DrawFilledPillButton(ctx, ControlId::DoneLaunch,
                              D2D1::RectF(cx - 78.0f, 186.0f, cx + 78.0f, 224.0f),
-                             L"打开 Keeva", pal.primary, pal.on_primary, false);
+                             str.open_keeva, pal.primary, pal.on_primary, false);
       }
       break;
     }
 
     case Screen::Uninstall: {
       DrawKeevaMark(ctx, cx, 42.0f, 60.0f, pal);
-      DrawTextBox(ctx, L"卸载 Keeva", ctx.fmt_title.Get(), D2D1::RectF(20, 116, w - 20, 142), pal.text);
-      DrawTextBox(ctx, L"仅移除应用程序，你的密码库文件不受影响", ctx.fmt_body.Get(),
+      DrawTextBox(ctx, str.uninstall_title, ctx.fmt_title.Get(), D2D1::RectF(20, 116, w - 20, 142), pal.text);
+      DrawTextBox(ctx, str.uninstall_body, ctx.fmt_body.Get(),
                   D2D1::RectF(20, 148, w - 20, 166), pal.muted);
       DrawSecondaryPillButton(ctx, ControlId::UninstallCancel,
-                              D2D1::RectF(cx - 108.0f, 194.0f, cx - 12.0f, 232.0f), L"取消", pal);
+                              D2D1::RectF(cx - 108.0f, 194.0f, cx - 12.0f, 232.0f), str.cancel, pal);
       DrawFilledPillButton(ctx, ControlId::UninstallBtn,
                            D2D1::RectF(cx - 2.0f, 194.0f, cx + 108.0f, 232.0f),
-                           L"卸载", pal.error, pal.on_error, false);
+                           str.uninstall_btn, pal.error, pal.on_error, false);
       break;
     }
 
@@ -1097,7 +1197,7 @@ void Render(AppContext& ctx) {
                   D2D1::RectF(42, 144, w - 42, 192), pal.muted);
       DrawFilledPillButton(ctx, ControlId::ErrorClose,
                            D2D1::RectF(cx - 78.0f, 198.0f, cx + 78.0f, 236.0f),
-                           L"完成", pal.primary, pal.on_primary, false);
+                           str.done, pal.primary, pal.on_primary, false);
       break;
     }
   }

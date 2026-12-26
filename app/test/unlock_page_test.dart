@@ -18,6 +18,8 @@ import 'package:keeva/ui/glyphs.dart' show IdentityGlyph, IdentityGlyphIcon;
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 void main() {
   const target = VaultSummary(
     sourceKind: VaultSourceKindView.local,
@@ -58,6 +60,9 @@ void main() {
     VoidCallback? onCreate,
   }) => t.pumpWidget(
     MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(brightness: Brightness.light),
       home: Scaffold(
         body: UnlockPage(
@@ -266,6 +271,9 @@ void main() {
     var remoteOpens = 0;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -292,6 +300,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -328,6 +339,9 @@ void main() {
     var sourceOpens = 0;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -370,6 +384,9 @@ void main() {
   testWidgets('开场标志经过密码框时仍可点入输入框', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -398,6 +415,9 @@ void main() {
   testWidgets('开场标志沿窗口中线飞向表单标志，不会飞向左上角', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -431,6 +451,9 @@ void main() {
     final intents = <AccessIntent>[];
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -470,6 +493,9 @@ void main() {
     addTearDown(view.dispose);
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: ValueListenableBuilder(
@@ -558,6 +584,9 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(view: same, onIntent: (_) {}, onCreate: () {}),
@@ -591,6 +620,9 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: UnlockPage(
@@ -632,6 +664,9 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light)
             .copyWith(platform: TargetPlatform.android),
         home: Scaffold(
@@ -711,6 +746,9 @@ void main() {
     final intents = <AccessIntent>[];
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -792,6 +830,9 @@ void main() {
         );
         await t.pumpWidget(
           MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             theme: keevaTheme(brightness: Brightness.light)
                 .copyWith(platform: platform),
             home: Scaffold(
@@ -933,6 +974,9 @@ void main() {
     final intents = <AccessIntent>[];
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -988,6 +1032,9 @@ void main() {
     final intents = <AccessIntent>[];
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -1056,6 +1103,9 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(
             brightness: Brightness.light,
             platform: platform,
@@ -1102,6 +1152,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(
           brightness: Brightness.light,
           platform: TargetPlatform.android,
@@ -1159,6 +1212,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(
           brightness: Brightness.light,
           platform: TargetPlatform.android,
@@ -1216,6 +1272,9 @@ void main() {
   testWidgets('桌面端开场停留期间预构建解锁表单，但屏蔽交互与焦点直至展开', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(
           brightness: Brightness.light,
           platform: TargetPlatform.macOS,
@@ -1285,6 +1344,9 @@ void main() {
 
   testWidgets('Android 方案 A 首帧即全不透明无淡入，保持居中覆盖原生淡出后再起飞', (t) async {
     Widget buildPage(AccessPhase phase) => MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(
         brightness: Brightness.light,
         platform: TargetPlatform.android,
@@ -1375,6 +1437,9 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: UnlockPage(
@@ -1442,6 +1507,9 @@ void main() {
   testWidgets('阶段从 unlocking 回到 locked 时立即清除按钮 busy，不等未完成 Future', (t) async {
     final pending = Completer<void>();
     Widget buildPage(AccessPhase phase) => MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(brightness: Brightness.light),
       home: Scaffold(
         body: UnlockPage(
@@ -1500,6 +1568,9 @@ void main() {
         );
         await t.pumpWidget(
           MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             theme: keevaTheme(brightness: Brightness.light),
             home: Scaffold(
               body: UnlockPage(
@@ -1551,6 +1622,9 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: UnlockPage(
@@ -1592,6 +1666,9 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: UnlockPage(
@@ -1633,6 +1710,9 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: UnlockPage(
@@ -1680,6 +1760,9 @@ void main() {
 
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: ValueListenableBuilder<bool>(

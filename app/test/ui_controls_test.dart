@@ -12,11 +12,16 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 Widget _host(
   Widget child, {
   TargetPlatform platform = TargetPlatform.macOS,
   double scale = 1,
 }) => MaterialApp(
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  locale: kTestLocaleZh,
   theme: keevaTheme(brightness: Brightness.light).copyWith(platform: platform),
   home: MediaQuery(
     data: MediaQueryData(
@@ -77,6 +82,9 @@ void main() {
     var confirmed = false;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: MediaQuery(
           data: const MediaQueryData(viewInsets: EdgeInsets.only(bottom: 180)),
@@ -117,6 +125,9 @@ void main() {
     addTearDown(node.dispose);
     addTearDown(controller.dispose);
     Widget host(bool highContrast) => MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(
         brightness: Brightness.dark,
         highContrast: highContrast,
@@ -891,6 +902,9 @@ void main() {
     Future<(Rect, Rect)> measure(double scale) async {
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(scale)),
@@ -925,6 +939,9 @@ void main() {
   testWidgets('提示沿用主题浅色表面，读屏不重复读', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: const Scaffold(
           body: Center(
@@ -982,6 +999,9 @@ void main() {
   testWidgets('深色模式下 KFileButton 使用高对比度 onPrimaryContainer 前景色', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.dark)
             .copyWith(platform: TargetPlatform.android),
         home: Scaffold(
@@ -1017,6 +1037,9 @@ void main() {
     }) async {
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(
             brightness: Brightness.light,
             surfaceMaterial: surfaceMaterial,
@@ -1079,6 +1102,9 @@ void main() {
         addTearDown(t.view.reset);
         await t.pumpWidget(
           MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             theme: keevaTheme(brightness: Brightness.light),
             home: MediaQuery(
               data: MediaQueryData(
@@ -1191,6 +1217,9 @@ void main() {
       (t) async {
         await t.pumpWidget(
           MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleZh,
             theme: keevaTheme(
               brightness: Brightness.light,
               surfaceMaterial: material,

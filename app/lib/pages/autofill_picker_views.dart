@@ -2,6 +2,7 @@ import 'dart:async' show FutureOr;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
 import '../theme/theme.dart';
@@ -10,23 +11,35 @@ import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'unlock_page.dart';
 
-String autofillCandidatePrimaryLabel(SystemAutofillCandidateView item) {
+String autofillCandidatePrimaryLabel(
+  SystemAutofillCandidateView item, {
+  AppLocalizations? l10n,
+}) {
   final primary = item.primaryDisplay?.trim();
-  return (primary != null && primary.isNotEmpty) ? primary : '未命名条目';
+  return (primary != null && primary.isNotEmpty)
+      ? primary
+      : (l10n ?? lookupAppLocalizations(const Locale('zh'))).commonUnnamedEntry;
 }
 
-String autofillMatchLabel(SystemAutofillCandidateView item) {
+String autofillMatchLabel(
+  SystemAutofillCandidateView item, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   final level = switch (item.matchLevel) {
-    SystemAutofillMatchLevelView.app => '应用匹配',
-    SystemAutofillMatchLevelView.host => '精确匹配',
-    SystemAutofillMatchLevelView.site => '同注册域名',
-    SystemAutofillMatchLevelView.manual => '手动搜索',
+    SystemAutofillMatchLevelView.app => l.autofillMatchApp,
+    SystemAutofillMatchLevelView.host => l.autofillMatchHost,
+    SystemAutofillMatchLevelView.site => l.autofillMatchSite,
+    SystemAutofillMatchLevelView.manual => l.autofillMatchManual,
   };
-  return item.hasTotp ? '$level · 含验证码' : level;
+  return item.hasTotp ? l.autofillMatchWithTotp(level) : level;
 }
 
-String autofillCandidateSubtitle(SystemAutofillCandidateView item) {
-  final match = autofillMatchLabel(item);
+String autofillCandidateSubtitle(
+  SystemAutofillCandidateView item, {
+  AppLocalizations? l10n,
+}) {
+  final match = autofillMatchLabel(item, l10n: l10n);
   final secondary = item.secondaryDisplay?.trim();
   return (secondary != null && secondary.isNotEmpty)
       ? '$secondary · $match'
@@ -54,6 +67,9 @@ class AutofillUnlockView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final chrome = KWindowChrome.directionalPaddingOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,10 +83,10 @@ class AutofillUnlockView extends StatelessWidget {
           ),
           child: KPageHeader(
             compact: true,
-            title: '解锁 Keeva',
+            title: l10n.autofillUnlockTitle,
             leading: KIconAction(
               key: const Key('autofill-cancel'),
-              label: '取消',
+              label: l10n.commonCancel,
               glyph: Glyph.close,
               style: KIconActionStyle.standard,
               onPressed: onCancel,
@@ -88,7 +104,7 @@ class AutofillUnlockView extends StatelessWidget {
               onIntent: onIntent,
               onCreate: () => showToast(
                 context,
-                '请先打开 Keeva 主应用新建密码库',
+                l10n.autofillOpenMainToCreate,
                 tone: KToastTone.info,
               ),
             ),
@@ -129,6 +145,9 @@ class AutofillCandidatePickerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final chrome = KWindowChrome.directionalPaddingOf(context);
     return Align(
@@ -144,23 +163,27 @@ class AutofillCandidatePickerView extends StatelessWidget {
           ),
           header: KPageHeader(
             compact: true,
-            title: '选择条目',
+            title: l10n.autofillSelectEntryTitle,
             titleKey: const Key('autofill-picker-title'),
             leading: KIconAction(
               key: const Key('autofill-cancel'),
-              label: '取消',
+              label: l10n.commonCancel,
               glyph: Glyph.close,
               style: KIconActionStyle.standard,
               onPressed: busy ? null : onCancel,
             ),
           ),
-          body: _buildBody(ui, chrome),
+          body: _buildBody(l10n, ui, chrome),
         ),
       ),
     );
   }
 
-  Widget _buildBody(KUi ui, EdgeInsetsDirectional chrome) {
+  Widget _buildBody(
+    AppLocalizations l10n,
+    KUi ui,
+    EdgeInsetsDirectional chrome,
+  ) {
     final c = ui.colors;
     return CustomScrollView(
       slivers: [
@@ -175,7 +198,7 @@ class AutofillCandidatePickerView extends StatelessWidget {
             slivers: [
               SliverToBoxAdapter(
                 child: SettingsSection(
-                  title: '请求来源',
+                  title: l10n.autofillRequestSource,
                   child: SettingsRows(
                     children: [SettingsActionRow(title: target)],
                   ),
@@ -185,7 +208,7 @@ class AutofillCandidatePickerView extends StatelessWidget {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(top: KSpace.lg),
-                    child: _buildSearchInput(ui, c),
+                    child: _buildSearchInput(l10n, ui, c),
                   ),
                 ),
               SliverToBoxAdapter(
@@ -201,8 +224,8 @@ class AutofillCandidatePickerView extends StatelessWidget {
                       children: [
                         Text(
                           searchController.text.trim().isEmpty
-                              ? '匹配条目'
-                              : '搜索结果',
+                              ? l10n.autofillMatchedEntries
+                              : l10n.autofillSearchResults,
                           style: ui.style(
                             KTypeTokens.settingsSection,
                             color: c.onSurfaceVariant,
@@ -214,7 +237,7 @@ class AutofillCandidatePickerView extends StatelessWidget {
                   ),
                 ),
               ),
-              _buildCandidateList(),
+              _buildCandidateList(l10n),
             ],
           ),
         ),
@@ -222,38 +245,39 @@ class AutofillCandidatePickerView extends StatelessWidget {
     );
   }
 
-  Widget _buildSearchInput(KUi ui, KColors c) => KInputSurface(
-    key: const Key('autofill-search'),
-    pill: true,
-    controller: searchController,
-    focusNode: searchFocusNode,
-    leading: GlyphIcon(
-      Glyph.search,
-      size: ui.metrics.buttonIcon,
-      color: c.onSurfaceVariant,
-    ),
-    hint: '搜索条目',
-    semanticLabel: '搜索条目',
-    onChanged: (_) => onSearchChanged(),
-    onSubmitted: (_) => onSearchSubmitted(),
-    trailing: searchController.text.isEmpty
-        ? null
-        : KIconAction(
-            key: const Key('autofill-search-clear'),
-            label: '清除搜索',
-            glyph: Glyph.close,
-            onPressed: onSearchClear,
-          ),
-  );
+  Widget _buildSearchInput(AppLocalizations l10n, KUi ui, KColors c) =>
+      KInputSurface(
+        key: const Key('autofill-search'),
+        pill: true,
+        controller: searchController,
+        focusNode: searchFocusNode,
+        leading: GlyphIcon(
+          Glyph.search,
+          size: ui.metrics.buttonIcon,
+          color: c.onSurfaceVariant,
+        ),
+        hint: l10n.autofillSearchHint,
+        semanticLabel: l10n.autofillSearchHint,
+        onChanged: (_) => onSearchChanged(),
+        onSubmitted: (_) => onSearchSubmitted(),
+        trailing: searchController.text.isEmpty
+            ? null
+            : KIconAction(
+                key: const Key('autofill-search-clear'),
+                label: l10n.autofillClearSearch,
+                glyph: Glyph.close,
+                onPressed: onSearchClear,
+              ),
+      );
 
-  Widget _buildCandidateList() {
+  Widget _buildCandidateList(AppLocalizations l10n) {
     if (candidates.isEmpty) {
       final keyword = searchController.text.trim();
       final message = !showAppSearch
-          ? '无匹配条目'
+          ? l10n.autofillNoMatches
           : keyword.isNotEmpty
-          ? '未找到与「$keyword」匹配的条目'
-          : '无匹配条目，可输入关键词搜索';
+          ? l10n.autofillNoSearchResults(keyword)
+          : l10n.autofillNoMatchesSearchHint;
       return SliverToBoxAdapter(
         child: SettingsRows(
           children: [
@@ -325,8 +349,18 @@ class _PickerCandidateRow extends StatelessWidget {
               ),
             KNavigationItem(
               key: ValueKey('autofill-candidate-${item.entryToken}'),
-              label: autofillCandidatePrimaryLabel(item),
-              subtitle: autofillCandidateSubtitle(item),
+              label: autofillCandidatePrimaryLabel(
+                item,
+                l10n:
+                    AppLocalizations.of(context) ??
+                    lookupAppLocalizations(const Locale('en')),
+              ),
+              subtitle: autofillCandidateSubtitle(
+                item,
+                l10n:
+                    AppLocalizations.of(context) ??
+                    lookupAppLocalizations(const Locale('en')),
+              ),
               glyph: IdentityGlyph.key,
               iconFill: item.requiresConfirmation ? c.orangeC : c.blueC,
               iconInk: item.requiresConfirmation ? c.onOrangeC : c.onBlueC,

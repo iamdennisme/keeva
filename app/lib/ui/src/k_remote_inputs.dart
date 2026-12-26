@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
 import 'k_action.dart';
@@ -12,18 +13,21 @@ class KRemoteCopyBar extends StatelessWidget {
     required this.value,
     required this.onCopy,
     this.copyKey,
-    this.copyLabel = '复制',
+    this.copyLabel,
     this.helper,
   });
 
   final String value;
   final VoidCallback onCopy;
   final Key? copyKey;
-  final String copyLabel;
+  final String? copyLabel;
   final String? helper;
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,7 +63,7 @@ class KRemoteCopyBar extends StatelessWidget {
               KIconAction(
                 key: copyKey,
                 glyph: Glyph.copy,
-                label: copyLabel,
+                label: copyLabel ?? l10n.commonCopy,
                 onPressed: onCopy,
               ),
             ],
@@ -142,6 +146,9 @@ class KCreateLocationField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final hc = MediaQuery.highContrastOf(context);
@@ -179,7 +186,7 @@ class KCreateLocationField extends StatelessWidget {
               ? KListAction(
                   key: triggerKey,
                   focusNode: focusNode,
-                  label: '$label：$valueLabel',
+                  label: l10n.uiRemoteFieldLabelA11y(label, valueLabel),
                   minHeight: ui.fieldExtent,
                   cornerRadius: radius,
                   onPressed: onPressed!,
@@ -188,7 +195,7 @@ class KCreateLocationField extends StatelessWidget {
               : Semantics(
                   key: triggerKey,
                   enabled: false,
-                  label: '$label：$valueLabel',
+                  label: l10n.uiRemoteFieldLabelA11y(label, valueLabel),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: ui.fieldExtent),
                     child: Center(child: content),

@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
 import { initTestProtocol, inspectFormsWithWasm } from './helpers/wasm.mjs';
+import { createChromeI18n } from './helpers/i18n.mjs';
 
 await initTestProtocol();
 
@@ -157,6 +158,7 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
       get src() { return this._src; }
     },
     chrome: {
+      i18n: createChromeI18n('zh_CN'),
       runtime: {
         id: 'fixture',
         getURL: (p) => {
@@ -202,7 +204,7 @@ function documentPort({ qrElements = [], isTotpProbe = false, xhtml = false } = 
     },
   });
   if (xhtml) ctx.HTMLElement = Element;
-  for (const path of ['../ui_assets.g.js', '../forms.js', '../content_dom.js', '../qr_dom.js', '../content.js'])
+  for (const path of ['../ui_assets.g.js', '../i18n.js', '../forms.js', '../content_dom.js', '../qr_dom.js', '../content.js'])
     vm.runInContext(readFileSync(new URL(path, import.meta.url), 'utf8'), ctx);
   function documentMessage(message) {
     return new Promise((resolve) => worker({ action: 'document', ...message }, { id: 'fixture' }, resolve));

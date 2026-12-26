@@ -3,6 +3,8 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 void main() {
   test('登录首字取首个字母或数字，保留组合音标', () {
     for (final (title, initial) in [
@@ -54,7 +56,12 @@ void main() {
     const eye = GlyphIcon(Glyph.eye, color: ink);
     const lock = IdentityGlyphIcon(IdentityGlyph.lock, color: ink);
     await tester.pumpWidget(
-      const MaterialApp(home: Row(children: [eye, lock])),
+      const MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        home: Row(children: [eye, lock]),
+      ),
     );
     expect(
       find.byWidget(eye),
@@ -83,6 +90,9 @@ void main() {
     for (final pack in KIconPack.values) {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light, iconPack: pack),
           themeAnimationDuration: Duration.zero,
           home: IconTheme(
@@ -119,6 +129,9 @@ void main() {
     for (final pack in KIconPack.values) {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light, iconPack: pack),
           themeAnimationDuration: Duration.zero,
           home: Wrap(

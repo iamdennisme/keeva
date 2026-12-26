@@ -12,6 +12,15 @@
 
 namespace {
 
+const wchar_t* InitialSettingsTitle() {
+  const std::string locale = keeva::win::DetectOsLocale();
+  const bool is_zh = locale.size() >= 2 &&
+                     (locale[0] == 'z' || locale[0] == 'Z') &&
+                     (locale[1] == 'h' || locale[1] == 'H') &&
+                     (locale.size() == 2 || locale[2] == '-' || locale[2] == '_');
+  return is_zh ? L"设置" : L"Settings";
+}
+
 class EnginePluginRegistry : public flutter::PluginRegistry {
  public:
   explicit EnginePluginRegistry(FlutterDesktopEngineRef engine) : engine_(engine) {}
@@ -283,7 +292,8 @@ std::optional<int64_t> FlutterWindow::OpenSettingsView(
                            : nullptr;
   Win32Window::Point origin(120, 120);
   Win32Window::Size size(780, 580);
-  if (!window->Create(L"设置", origin, size, preferred)) {
+  const wchar_t* settings_title = InitialSettingsTitle();
+  if (!window->Create(settings_title, origin, size, preferred)) {
     return std::nullopt;
   }
   const auto view_id = window->view_id();
@@ -292,7 +302,7 @@ std::optional<int64_t> FlutterWindow::OpenSettingsView(
     return std::nullopt;
   }
   window->SetQuitOnClose(false);
-  window->ApplyPresentation(L"设置", 640.0, 460.0, std::nullopt);
+  window->ApplyPresentation(settings_title, 640.0, 460.0, std::nullopt);
   settings_window_ = std::move(window);
   settings_window_->Show();
   settings_window_->ActivateWindow();

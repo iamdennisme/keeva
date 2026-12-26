@@ -12,6 +12,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 class _UpdateTestApi extends AccessFixture {
   final checkCalls = <bool>[];
@@ -157,6 +158,9 @@ void main() {
     TargetPlatform platform = TargetPlatform.macOS,
     bool disableAnimations = false,
   }) => MaterialApp(
+    localizationsDelegates: kTestLocalizationsDelegates,
+    supportedLocales: kTestSupportedLocales,
+    locale: kTestLocaleZh,
     theme: keevaTheme(brightness: Brightness.light)
         .copyWith(platform: platform),
     builder: (context, inner) => MediaQuery(
@@ -518,6 +522,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
