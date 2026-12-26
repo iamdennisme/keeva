@@ -935,7 +935,7 @@ void AppHost::Shutdown() {
     std::unique_lock<std::mutex> lock(work_mutex_);
     alive_ = false;
     while (!work_queue_.empty()) {
-      work_queue_.pop();
+      work_queue_.pop_front();
     }
     workers_cv_.wait(lock, [this]() { return active_workers_ == 0; });
   }
