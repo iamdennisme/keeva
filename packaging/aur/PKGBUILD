@@ -29,7 +29,7 @@ makedepends=(
 )
 optdepends=(
   'libayatana-appindicator: system tray icon support'
-  'org.freedesktop.secrets: system keyring backend for quick unlock'
+  'org.freedesktop.secrets: system keyring backend for remote credentials and tokens'
   'xdg-desktop-portal: screen capture for QR/TOTP scanning'
 )
 provides=('keeva')
