@@ -33,10 +33,10 @@ fn encode_v2(key: &[u8; 32]) -> Result<Zeroizing<Vec<u8>>, CreateError> {
     write!(
         &mut *xml,
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<KeyFile>\n\t<Meta>\n\t\t<Version>2.0</Version>\n\t</Meta>\n\t<Key>\n\t\t<Data Hash=\"{}\">\n\t\t\t",
-        &*hash,
+        *hash,
     )
     .map_err(|_| CreateError::Encode)?;
-    for (i, group) in data.chunks_exact(8).enumerate() {
+    for (i, group) in data.as_chunks::<8>().0.iter().enumerate() {
         if i == 4 {
             xml.extend_from_slice(b"\n\t\t\t");
         } else if i != 0 {

@@ -1,176 +1,4 @@
 //! Bounded browser image upload. Buffers are wiped on every terminal path.
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    #[derive(Default)]
-    struct FakeClock(AtomicU64);
-
-    impl crate::Clock for FakeClock {
-        fn wall_ms(&self) -> u64 {
-            self.0.load(Ordering::SeqCst)
-        }
-        fn monotonic_ms(&self) -> u64 {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
-
-    #[test]
-    fn u_web_02_upload_enforces_declared_bounds_and_strict_encoding() {
-        let clock = Arc::new(FakeClock::default());
-        for (total, chunks, mime, expected) in [
-            (0, 1, "image/png", WebTotpBindError::InvalidUpload),
-            (1, 0, "image/png", WebTotpBindError::InvalidUpload),
-            (1, 65, "image/png", WebTotpBindError::InvalidUpload),
-            (2_097_153, 64, "image/png", WebTotpBindError::TooLarge),
-            (1, 1, "image/gif", WebTotpBindError::UnsupportedFormat),
-            (32_769, 1, "image/png", WebTotpBindError::InvalidUpload),
-        ] {
-            assert!(
-                Upload::begin(total, chunks, mime, 10, clock.clone()).err() == Some(expected),
-                "invalid declaration is rejected"
-            );
-        }
-        let mut largest = Upload::begin(MAX_UPLOAD_BYTES, 64, "image/jpeg", 10, clock.clone())
-            .expect("maximum valid declaration");
-        let data = URL_SAFE_NO_PAD.encode([7; 32_768]);
-        for index in 0..64 {
-            let bytes = largest
-                .chunk(index, &data, 11)
-                .expect("maximum chunk accepted");
-            assert!(
-                bytes.is_some() == (index == 63),
-                "only exact final chunk completes"
-            );
-        }
-        for data in ["", "AA==", "AB", "a+", "a/", "AA\n"] {
-            let mut upload =
-                Upload::begin(1, 1, "image/png", 10, clock.clone()).expect("valid declaration");
-            assert!(
-                upload.chunk(0, data, 11).is_err(),
-                "noncanonical chunk is rejected"
-            );
-            assert!(
-                upload.bytes.is_empty() && upload.finished,
-                "failure drops the wiping buffer"
-            );
-        }
-    }
-
-    #[test]
-    fn u_web_03_upload_rejects_duplicate_missing_bytes_and_timeout() {
-        let clock = Arc::new(FakeClock::default());
-        for (index, data, now, expected) in [
-            (1, "AQ", 11, WebTotpBindError::InvalidUpload),
-            (0, "AQI", 11, WebTotpBindError::InvalidUpload),
-            (0, "AQ", 15_010, WebTotpBindError::Timeout),
-            (0, "AQ", 9, WebTotpBindError::Timeout),
-        ] {
-            let mut upload =
-                Upload::begin(1, 1, "image/png", 10, clock.clone()).expect("valid declaration");
-            assert!(
-                upload.chunk(index, data, now).err() == Some(expected),
-                "sequence and lifetime are enforced"
-            );
-            assert!(
-                upload.bytes.is_empty() && upload.finished,
-                "terminal failure releases all image bytes"
-            );
-        }
-        let mut upload =
-            Upload::begin(3, 2, "image/png", 10, clock.clone()).expect("valid declaration");
-        assert!(upload.chunk(0, "AQ", 11).is_ok());
-        assert!(
-            upload.chunk(0, "Ag", 12).is_err(),
-            "duplicate chunk terminates upload"
-        );
-        let mut short =
-            Upload::begin(3, 2, "image/png", 10, clock.clone()).expect("valid declaration");
-        assert!(short.chunk(0, "AQ", 11).is_ok());
-        assert!(
-            short.chunk(1, "Ag", 12).is_err(),
-            "final total must be exact"
-        );
-    }
-
-    #[test]
-    fn u_web_01_upload_preserves_budget_and_sequence() {
-        let clock = Arc::new(FakeClock::default());
-        let mut upload = Upload::begin(3, 2, "image/png", 100, clock).expect("valid declaration");
-        assert!(matches!(
-            upload.chunk(0, &URL_SAFE_NO_PAD.encode([1]), 101),
-            Ok(None)
-        ));
-        let bytes = upload
-            .chunk(1, &URL_SAFE_NO_PAD.encode([2, 3]), 102)
-            .expect("complete upload")
-            .expect("last chunk");
-        assert!(bytes.as_slice() == [1, 2, 3], "upload order is preserved");
-        assert!(
-            upload.chunk(2, "AA", 103).is_err(),
-            "completed upload cannot repeat"
-        );
-    }
-
-    #[test]
-    fn u_web_04_upload_expires_on_injected_monotonic_clock_without_wall_advance() {
-        let clock = Arc::new(FakeClock(AtomicU64::new(500)));
-        let mut upload =
-            Upload::begin(3, 2, "image/png", 100, clock.clone()).expect("valid declaration");
-        clock.0.fetch_add(UPLOAD_TIMEOUT_MS - 1, Ordering::SeqCst);
-        assert!(matches!(upload.chunk(0, "AQ", 101), Ok(None)));
-        clock.0.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(
-            upload.chunk(1, "AgM", 102).err(),
-            Some(WebTotpBindError::Timeout)
-        );
-        assert!(upload.bytes.is_empty() && upload.finished);
-    }
-
-    #[test]
-    fn u_web_05_parse_and_upload_errors_map_typed_variants_to_exact_wire_codes() {
-        let valid_id = URL_SAFE_NO_PAD.encode([7u8; 16]);
-        let invalid_json = serde_json::to_vec(&serde_json::json!({
-            "type": "webTotpBegin",
-            "requestId": valid_id,
-            "unexpected": true
-        }))
-        .unwrap();
-        assert!(matches!(
-            parse(&invalid_json, None),
-            Some(Err((ref id, WebTotpBindError::InvalidUpload))) if id == &valid_id
-        ));
-        let bad_id_json = serde_json::to_vec(&serde_json::json!({
-            "type": "webTotpBegin",
-            "requestId": "not-valid-id"
-        }))
-        .unwrap();
-        assert!(matches!(
-            parse(&bad_id_json, None),
-            Some(Err((ref id, WebTotpBindError::Denied))) if id.is_empty()
-        ));
-        let unowned_cancel = serde_json::to_vec(&serde_json::json!({
-            "type": "cancel",
-            "requestId": valid_id
-        }))
-        .unwrap();
-        assert!(parse(&unowned_cancel, None).is_none());
-
-        for (error, code) in [
-            (WebTotpBindError::InvalidUpload, "invalidUpload"),
-            (WebTotpBindError::TooLarge, "tooLarge"),
-            (WebTotpBindError::UnsupportedFormat, "unsupportedFormat"),
-            (WebTotpBindError::Unavailable, "unavailable"),
-            (WebTotpBindError::Timeout, "timeout"),
-            (WebTotpBindError::Denied, "denied"),
-        ] {
-            assert_eq!(error.code(), code);
-        }
-    }
-}
-
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -626,5 +454,177 @@ impl Drop for Capture {
     fn drop(&mut self) {
         self.revocation
             .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[derive(Default)]
+    struct FakeClock(AtomicU64);
+
+    impl crate::Clock for FakeClock {
+        fn wall_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+        fn monotonic_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    #[test]
+    fn u_web_02_upload_enforces_declared_bounds_and_strict_encoding() {
+        let clock = Arc::new(FakeClock::default());
+        for (total, chunks, mime, expected) in [
+            (0, 1, "image/png", WebTotpBindError::InvalidUpload),
+            (1, 0, "image/png", WebTotpBindError::InvalidUpload),
+            (1, 65, "image/png", WebTotpBindError::InvalidUpload),
+            (2_097_153, 64, "image/png", WebTotpBindError::TooLarge),
+            (1, 1, "image/gif", WebTotpBindError::UnsupportedFormat),
+            (32_769, 1, "image/png", WebTotpBindError::InvalidUpload),
+        ] {
+            assert!(
+                Upload::begin(total, chunks, mime, 10, clock.clone()).err() == Some(expected),
+                "invalid declaration is rejected"
+            );
+        }
+        let mut largest = Upload::begin(MAX_UPLOAD_BYTES, 64, "image/jpeg", 10, clock.clone())
+            .expect("maximum valid declaration");
+        let data = URL_SAFE_NO_PAD.encode([7; 32_768]);
+        for index in 0..64 {
+            let bytes = largest
+                .chunk(index, &data, 11)
+                .expect("maximum chunk accepted");
+            assert!(
+                bytes.is_some() == (index == 63),
+                "only exact final chunk completes"
+            );
+        }
+        for data in ["", "AA==", "AB", "a+", "a/", "AA\n"] {
+            let mut upload =
+                Upload::begin(1, 1, "image/png", 10, clock.clone()).expect("valid declaration");
+            assert!(
+                upload.chunk(0, data, 11).is_err(),
+                "noncanonical chunk is rejected"
+            );
+            assert!(
+                upload.bytes.is_empty() && upload.finished,
+                "failure drops the wiping buffer"
+            );
+        }
+    }
+
+    #[test]
+    fn u_web_03_upload_rejects_duplicate_missing_bytes_and_timeout() {
+        let clock = Arc::new(FakeClock::default());
+        for (index, data, now, expected) in [
+            (1, "AQ", 11, WebTotpBindError::InvalidUpload),
+            (0, "AQI", 11, WebTotpBindError::InvalidUpload),
+            (0, "AQ", 15_010, WebTotpBindError::Timeout),
+            (0, "AQ", 9, WebTotpBindError::Timeout),
+        ] {
+            let mut upload =
+                Upload::begin(1, 1, "image/png", 10, clock.clone()).expect("valid declaration");
+            assert!(
+                upload.chunk(index, data, now).err() == Some(expected),
+                "sequence and lifetime are enforced"
+            );
+            assert!(
+                upload.bytes.is_empty() && upload.finished,
+                "terminal failure releases all image bytes"
+            );
+        }
+        let mut upload =
+            Upload::begin(3, 2, "image/png", 10, clock.clone()).expect("valid declaration");
+        assert!(upload.chunk(0, "AQ", 11).is_ok());
+        assert!(
+            upload.chunk(0, "Ag", 12).is_err(),
+            "duplicate chunk terminates upload"
+        );
+        let mut short =
+            Upload::begin(3, 2, "image/png", 10, clock.clone()).expect("valid declaration");
+        assert!(short.chunk(0, "AQ", 11).is_ok());
+        assert!(
+            short.chunk(1, "Ag", 12).is_err(),
+            "final total must be exact"
+        );
+    }
+
+    #[test]
+    fn u_web_01_upload_preserves_budget_and_sequence() {
+        let clock = Arc::new(FakeClock::default());
+        let mut upload = Upload::begin(3, 2, "image/png", 100, clock).expect("valid declaration");
+        assert!(matches!(
+            upload.chunk(0, &URL_SAFE_NO_PAD.encode([1]), 101),
+            Ok(None)
+        ));
+        let bytes = upload
+            .chunk(1, &URL_SAFE_NO_PAD.encode([2, 3]), 102)
+            .expect("complete upload")
+            .expect("last chunk");
+        assert!(bytes.as_slice() == [1, 2, 3], "upload order is preserved");
+        assert!(
+            upload.chunk(2, "AA", 103).is_err(),
+            "completed upload cannot repeat"
+        );
+    }
+
+    #[test]
+    fn u_web_04_upload_expires_on_injected_monotonic_clock_without_wall_advance() {
+        let clock = Arc::new(FakeClock(AtomicU64::new(500)));
+        let mut upload =
+            Upload::begin(3, 2, "image/png", 100, clock.clone()).expect("valid declaration");
+        clock.0.fetch_add(UPLOAD_TIMEOUT_MS - 1, Ordering::SeqCst);
+        assert!(matches!(upload.chunk(0, "AQ", 101), Ok(None)));
+        clock.0.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(
+            upload.chunk(1, "AgM", 102).err(),
+            Some(WebTotpBindError::Timeout)
+        );
+        assert!(upload.bytes.is_empty() && upload.finished);
+    }
+
+    #[test]
+    fn u_web_05_parse_and_upload_errors_map_typed_variants_to_exact_wire_codes() {
+        let valid_id = URL_SAFE_NO_PAD.encode([7u8; 16]);
+        let invalid_json = serde_json::to_vec(&serde_json::json!({
+            "type": "webTotpBegin",
+            "requestId": valid_id,
+            "unexpected": true
+        }))
+        .unwrap();
+        assert!(matches!(
+            parse(&invalid_json, None),
+            Some(Err((ref id, WebTotpBindError::InvalidUpload))) if id == &valid_id
+        ));
+        let bad_id_json = serde_json::to_vec(&serde_json::json!({
+            "type": "webTotpBegin",
+            "requestId": "not-valid-id"
+        }))
+        .unwrap();
+        assert!(matches!(
+            parse(&bad_id_json, None),
+            Some(Err((ref id, WebTotpBindError::Denied))) if id.is_empty()
+        ));
+        let unowned_cancel = serde_json::to_vec(&serde_json::json!({
+            "type": "cancel",
+            "requestId": valid_id
+        }))
+        .unwrap();
+        assert!(parse(&unowned_cancel, None).is_none());
+
+        for (error, code) in [
+            (WebTotpBindError::InvalidUpload, "invalidUpload"),
+            (WebTotpBindError::TooLarge, "tooLarge"),
+            (WebTotpBindError::UnsupportedFormat, "unsupportedFormat"),
+            (WebTotpBindError::Unavailable, "unavailable"),
+            (WebTotpBindError::Timeout, "timeout"),
+            (WebTotpBindError::Denied, "denied"),
+        ] {
+            assert_eq!(error.code(), code);
+        }
     }
 }

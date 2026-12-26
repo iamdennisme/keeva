@@ -383,7 +383,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.92.0
+          toolchain: 1.101.0
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -489,7 +489,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.92.0
+          toolchain: 1.101.0
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -581,7 +581,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.92.0
+          toolchain: 1.101.0
           targets: aarch64-linux-android
 
       - name: Cache Rust dependencies
@@ -668,7 +668,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.92.0
+          toolchain: 1.101.0
           targets: wasm32-unknown-unknown
 
       - name: Cache Rust dependencies

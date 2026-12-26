@@ -129,8 +129,7 @@ fn kdf_kind(data: &[u8]) -> Result<KdfKind, CoreError> {
     let entries = dictionary(data)?;
     let uuid = typed(&entries, "$UUID", 0x42)?;
     let allowed: &[&str];
-    let kind;
-    if uuid == AES3 || uuid == AES4 {
+    let kind = if uuid == AES3 || uuid == AES4 {
         allowed = &["$UUID", "S", "R"];
         if typed(&entries, "S", 0x42)?.len() != 32 {
             return Err(CoreError::InvalidDatabase);
@@ -142,7 +141,7 @@ fn kdf_kind(data: &[u8]) -> Result<KdfKind, CoreError> {
         if rounds > MAX_AES_ROUNDS {
             return Err(CoreError::ResourceLimit);
         }
-        kind = KdfKind::AesKdf;
+        KdfKind::AesKdf
     } else if uuid == ARGON2D || uuid == ARGON2ID {
         allowed = &["$UUID", "S", "M", "I", "P", "V"];
         let memory = uint64(&entries, "M")?;
@@ -168,14 +167,14 @@ fn kdf_kind(data: &[u8]) -> Result<KdfKind, CoreError> {
         if !matches!(uint32(&entries, "V")?, 0x10 | 0x13) {
             return Err(CoreError::UnsupportedFormat);
         }
-        kind = if uuid == ARGON2D {
+        if uuid == ARGON2D {
             KdfKind::Argon2d
         } else {
             KdfKind::Argon2id
-        };
+        }
     } else {
         return Err(CoreError::UnsupportedFormat);
-    }
+    };
     // The selected codec ignores Argon2 secret/associated-data and unknown KDF keys.
     // Refuse these instead of silently deriving a key with different semantics.
     if entries.keys().any(|key| !allowed.contains(key)) {
