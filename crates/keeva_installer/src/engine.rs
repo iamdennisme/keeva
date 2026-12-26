@@ -506,7 +506,10 @@ pub mod win32 {
 
     use keeva_native_host::browser_host::{BrowserHostRegistrar, ChromeRegistrar, DEFAULT_HOST_ID};
 
-    use super::{InstalledRecord, SystemError, SystemOps, register_windows_browser_host};
+    use super::{
+        InstalledRecord, SystemError, SystemOps, build_windows_command_line_args,
+        register_windows_browser_host,
+    };
     use crate::payload::extract_embedded_payload;
     use crate::state::InstallScope;
 
