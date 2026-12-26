@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
 import 'k_action.dart';
@@ -20,7 +21,7 @@ class KDialogShell extends StatelessWidget {
     this.trailing,
     this.onClose,
     this.closeKey,
-    this.closeLabel = '关闭',
+    this.closeLabel,
     this.focusClose = false,
     this.showClose = true,
     this.compact,
@@ -39,7 +40,7 @@ class KDialogShell extends StatelessWidget {
   final Widget? subtitle, leading, trailing, footer;
   final VoidCallback? onClose;
   final Key? closeKey;
-  final String closeLabel;
+  final String? closeLabel;
   final bool headerDivider, footerDivider;
   final bool? compact;
   final bool focusClose, showClose, scrollable, expandBody;
@@ -47,7 +48,10 @@ class KDialogShell extends StatelessWidget {
   final EdgeInsetsGeometry? bodyPadding;
   final Widget child;
 
-  Widget _header(KUi ui, bool isCompact) {
+  Widget _header(BuildContext context, KUi ui, bool isCompact) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final row = Row(
       spacing: KSpace.sm,
       children: [
@@ -67,7 +71,7 @@ class KDialogShell extends StatelessWidget {
         if (showClose)
           KIconAction(
             key: closeKey,
-            label: closeLabel,
+            label: closeLabel ?? l10n.commonClose,
             glyph: Glyph.close,
             style: KIconActionStyle.frostedClose,
             autofocus: focusClose,
@@ -115,7 +119,12 @@ class KDialogShell extends StatelessWidget {
     );
   }
 
-  List<Widget> _heading(KUi ui, bool isCompact, bool hasHeader) {
+  List<Widget> _heading(
+    BuildContext context,
+    KUi ui,
+    bool isCompact,
+    bool hasHeader,
+  ) {
     final showHandle = isCompact && onClose != null;
     if (!showHandle && !hasHeader) return const [];
     final topChrome = Column(
@@ -141,7 +150,7 @@ class KDialogShell extends StatelessWidget {
               ),
             ),
           ),
-        if (hasHeader) _header(ui, isCompact),
+        if (hasHeader) _header(context, ui, isCompact),
       ],
     );
     if (showHandle) {
@@ -175,7 +184,7 @@ class KDialogShell extends StatelessWidget {
       child: child,
     );
     final panelFooter = _footer(ui);
-    final heading = _heading(ui, isCompact, hasHeader);
+    final heading = _heading(context, ui, isCompact, hasHeader);
     // 极矮视口容不下固定操作区时，整张短表单仍可滚动。
     final controlsHeight =
         (hasHeader ? ui.actionExtent + KSpace.md : 0.0) +

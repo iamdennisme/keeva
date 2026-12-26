@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/draft_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 class _DropSink {
   final controller = StreamController<DroppedFile>.broadcast(sync: true);
@@ -839,6 +840,9 @@ void main() {
 
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(brightness: Brightness.light),
           home: Scaffold(
             body: ValueListenableBuilder<String>(

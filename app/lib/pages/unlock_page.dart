@@ -1,5 +1,6 @@
 import 'dart:async' show FutureOr, unawaited;
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -513,30 +514,35 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
     },
   );
 
-  List<Widget> _buildWelcomeChildren() => [
-    if (_recent.isNotEmpty) ...[
-      const SizedBox(height: KSpace.lg),
-      _buildPicker(null),
-    ],
-    SizedBox(height: _recent.isEmpty ? KSpace.welcomeActionGap : KSpace.xl),
-    KButton(
-      '打开密码库…',
-      key: const Key('open'),
-      kind: KButtonKind.primary,
-      glyph: Glyph.folder,
-      layout: KButtonLayout.form,
-      onPressed: _canOpen ? _openSource : null,
-    ),
-    const SizedBox(height: KSpace.md),
-    KButton(
-      '新建密码库',
-      key: const Key('create'),
-      kind: KButtonKind.tonal,
-      glyph: Glyph.plus,
-      layout: KButtonLayout.form,
-      onPressed: _busy ? null : widget.onCreate,
-    ),
-  ];
+  List<Widget> _buildWelcomeChildren() {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return [
+      if (_recent.isNotEmpty) ...[
+        const SizedBox(height: KSpace.lg),
+        _buildPicker(null),
+      ],
+      SizedBox(height: _recent.isEmpty ? KSpace.welcomeActionGap : KSpace.xl),
+      KButton(
+        l10n.unlockOpenVault,
+        key: const Key('open'),
+        kind: KButtonKind.primary,
+        glyph: Glyph.folder,
+        layout: KButtonLayout.form,
+        onPressed: _canOpen ? _openSource : null,
+      ),
+      const SizedBox(height: KSpace.md),
+      KButton(
+        l10n.unlockNewVault,
+        key: const Key('create'),
+        kind: KButtonKind.tonal,
+        glyph: Glyph.plus,
+        layout: KButtonLayout.form,
+        onPressed: _busy ? null : widget.onCreate,
+      ),
+    ];
+  }
 
   Widget _access(BuildContext context) {
     final ui = KUi.of(context);

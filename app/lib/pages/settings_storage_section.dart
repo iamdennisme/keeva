@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../theme/theme.dart';
@@ -48,12 +49,18 @@ class SettingsStorageSection extends StatelessWidget {
         );
         if (!context.mounted) return;
         if (outcome.error case final submitError?) {
+          final l10n =
+              AppLocalizations.of(context) ??
+              lookupAppLocalizations(const Locale('en'));
           final message = switch (submitError) {
             RemoteSubmitErrorView_Remote(:final error) => remoteErrorText(
               error,
+              l10n: l10n,
             ),
-            RemoteSubmitErrorView_DropboxDisabled() => '请先配置 Dropbox App Key',
-            RemoteSubmitErrorView_AccessIssue() => '重新授权失败，请稍后重试',
+            RemoteSubmitErrorView_DropboxDisabled() =>
+              l10n.remoteDropboxAppKeyRequired,
+            RemoteSubmitErrorView_AccessIssue() =>
+              l10n.settingsStorageReauthFailed,
           };
           showToast(context, message, tone: KToastTone.error);
         }
@@ -107,6 +114,9 @@ class SettingsStorageSection extends StatelessWidget {
     KUi ui,
     ConnectionSummaryView connection,
   ) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final subtitle = connection.subtitle?.trim();
     return ConstrainedBox(
       key: Key('settings-storage-row-${connection.id}'),
@@ -136,7 +146,7 @@ class SettingsStorageSection extends StatelessWidget {
                       if (connection.authExpired)
                         KStatusChip(
                           key: Key('settings-storage-expired-${connection.id}'),
-                          label: '需重新授权',
+                          label: l10n.remoteAuthExpiredChip,
                           tone: KStatusTone.error,
                           pill: true,
                         ),
@@ -164,7 +174,7 @@ class SettingsStorageSection extends StatelessWidget {
                 KMenuRow(
                   key: Key('settings-storage-reauth-${connection.id}'),
                   leading: const GlyphIcon(Glyph.globe),
-                  label: '重新授权',
+                  label: l10n.commonReauthorize,
                   onPressed: busy
                       ? null
                       : () => unawaited(_reauthorize(context, connection)),
@@ -177,7 +187,7 @@ class SettingsStorageSection extends StatelessWidget {
                   key: Key('settings-storage-delete-${connection.id}'),
                   destructive: true,
                   leading: const GlyphIcon(Glyph.trash),
-                  label: '删除',
+                  label: l10n.commonDelete,
                   onPressed: busy
                       ? null
                       : () => unawaited(_delete(context, connection)),
@@ -185,7 +195,7 @@ class SettingsStorageSection extends StatelessWidget {
               ],
               builder: (context, controller) => KIconAction(
                 key: Key('settings-storage-more-${connection.id}'),
-                label: '存储操作 · ${connection.displayName}',
+                label: l10n.remoteStorageActionFor(connection.displayName),
                 glyph: Glyph.more,
                 showTooltip: false,
                 onPressed: busy
@@ -214,7 +224,9 @@ class SettingsStorageSection extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  '暂无云存储',
+                  (AppLocalizations.of(context) ??
+                          lookupAppLocalizations(const Locale('en')))
+                      .settingsSummaryStorageCount(0),
                   key: const Key('settings-storage-empty'),
                   style: ui.style(
                     ui.type.body,

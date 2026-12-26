@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../theme/theme.dart';
@@ -12,6 +13,7 @@ import 'remote_sources_controller.dart';
 import 'remote_webdav_form_view.dart';
 
 String remoteDialogTitle({
+  required AppLocalizations l10n,
   required RemotePage page,
   required bool pickFolderMode,
   required bool unifiedOpenMode,
@@ -21,12 +23,13 @@ String remoteDialogTitle({
 }) => switch (page) {
   RemotePage.connections =>
     addStorageOnly
-        ? '添加存储'
+        ? l10n.createAddStorage
         : pickFolderMode
-        ? '选择存储位置'
-        : '打开密码库',
-  RemotePage.webdav => reauthorizing ? '重新授权' : '添加 WebDAV',
-  RemotePage.browser => connection?.displayName ?? '选择密码库',
+        ? l10n.remoteTitlePickFolder
+        : l10n.remoteTitleOpenVault,
+  RemotePage.webdav =>
+    reauthorizing ? l10n.commonReauthorize : l10n.remoteTitleWebdavAdd,
+  RemotePage.browser => connection?.displayName ?? l10n.remoteTitleChooseVault,
 };
 
 Widget? remoteDialogSubtitle(
@@ -39,8 +42,11 @@ Widget? remoteDialogSubtitle(
       !hasDistinctRemoteDisplayName(connection.kind, connection.displayName)) {
     return null;
   }
+  final l10n =
+      AppLocalizations.of(ui.context) ??
+      lookupAppLocalizations(const Locale('en'));
   return Text(
-    sourceKindLabel(connectionSourceKind(connection.kind)),
+    sourceKindLabel(connectionSourceKind(connection.kind), l10n: l10n),
     key: const Key('remote-browser-provider'),
     style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
   );
@@ -67,31 +73,38 @@ class RemoteDialogLeading extends StatelessWidget {
   final VoidCallback onBrowserBack;
 
   @override
-  Widget build(BuildContext context) => switch (page) {
-    RemotePage.connections => const SizedBox.shrink(),
-    RemotePage.webdav =>
-      modalReauthorize
-          ? const SizedBox.shrink()
-          : KIconAction(
-              key: const Key('remote-back'),
-              label: reauthorizingBrowser ? '返回选择密码库' : '返回存储',
-              glyph: Glyph.back,
-              onPressed: busy ? null : onCancelWebdav,
-            ),
-    RemotePage.browser => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: KSpace.sm,
-      children: [
-        KIconAction(
-          key: const Key('remote-back'),
-          label: '返回存储',
-          glyph: Glyph.back,
-          onPressed: busy ? null : onBrowserBack,
-        ),
-        if (connection != null) KRemoteMark.provider(connection!.kind),
-      ],
-    ),
-  };
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return switch (page) {
+      RemotePage.connections => const SizedBox.shrink(),
+      RemotePage.webdav =>
+        modalReauthorize
+            ? const SizedBox.shrink()
+            : KIconAction(
+                key: const Key('remote-back'),
+                label: reauthorizingBrowser
+                    ? l10n.remoteBackToBrowser
+                    : l10n.remoteBackToStorage,
+                glyph: Glyph.back,
+                onPressed: busy ? null : onCancelWebdav,
+              ),
+      RemotePage.browser => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: KSpace.sm,
+        children: [
+          KIconAction(
+            key: const Key('remote-back'),
+            label: l10n.remoteBackToStorage,
+            glyph: Glyph.back,
+            onPressed: busy ? null : onBrowserBack,
+          ),
+          if (connection != null) KRemoteMark.provider(connection!.kind),
+        ],
+      ),
+    };
+  }
 }
 
 class RemoteBrowserActionsMenu extends StatelessWidget {
@@ -113,47 +126,52 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
   final VoidCallback onManageConnections;
 
   @override
-  Widget build(BuildContext context) => KMenuAnchor(
-    alignEnd: true,
-    adaptiveSheet: true,
-    sheetTitle: '存储操作',
-    outerWidth: KPopover.contextWidth,
-    menuChildren: [
-      KMenuRow(
-        key: const Key('browser-refresh'),
-        leading: const GlyphIcon(Glyph.refresh),
-        label: '刷新',
-        onPressed: busy ? null : onRefresh,
-      ),
-      if (canCreateHere)
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KMenuAnchor(
+      alignEnd: true,
+      adaptiveSheet: true,
+      sheetTitle: l10n.remoteStorageActions,
+      outerWidth: KPopover.contextWidth,
+      menuChildren: [
         KMenuRow(
-          key: const Key('browser-create-here'),
-          leading: const GlyphIcon(Glyph.plus),
-          label: '在此新建密码库',
-          onPressed: busy ? null : onCreateHere,
+          key: const Key('browser-refresh'),
+          leading: const GlyphIcon(Glyph.refresh),
+          label: l10n.commonRefresh,
+          onPressed: busy ? null : onRefresh,
         ),
-      KMenuRow(
-        key: const Key('browser-reauth'),
-        leading: const GlyphIcon(Glyph.globe),
-        label: '重新授权',
-        onPressed: busy ? null : onReauthorize,
+        if (canCreateHere)
+          KMenuRow(
+            key: const Key('browser-create-here'),
+            leading: const GlyphIcon(Glyph.plus),
+            label: l10n.uiRemoteCreateHere,
+            onPressed: busy ? null : onCreateHere,
+          ),
+        KMenuRow(
+          key: const Key('browser-reauth'),
+          leading: const GlyphIcon(Glyph.globe),
+          label: l10n.commonReauthorize,
+          onPressed: busy ? null : onReauthorize,
+        ),
+        KMenuRow(
+          key: const Key('browser-manage'),
+          leading: const GlyphIcon(Glyph.settings),
+          label: l10n.remoteSwitchStorage,
+          onPressed: busy ? null : onManageConnections,
+        ),
+      ],
+      builder: (context, controller) => KIconAction(
+        key: const Key('remote-browser-menu'),
+        label: l10n.remoteStorageActions,
+        glyph: Glyph.more,
+        onPressed: busy
+            ? null
+            : () => controller.isOpen ? controller.close() : controller.open(),
       ),
-      KMenuRow(
-        key: const Key('browser-manage'),
-        leading: const GlyphIcon(Glyph.settings),
-        label: '切换存储',
-        onPressed: busy ? null : onManageConnections,
-      ),
-    ],
-    builder: (context, controller) => KIconAction(
-      key: const Key('remote-browser-menu'),
-      label: '存储操作',
-      glyph: Glyph.more,
-      onPressed: busy
-          ? null
-          : () => controller.isOpen ? controller.close() : controller.open(),
-    ),
-  );
+    );
+  }
 }
 
 class RemotePanelBody extends StatelessWidget {
@@ -370,18 +388,21 @@ class _RemoteDeleteConfirmationDialogState
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final affected = widget.affectedVaults;
     if (affected.isEmpty) {
       return PopScope<bool>(
         canPop: !_busy,
         child: KConfirmation(
           key: const Key('remote-delete'),
-          title: '删除存储？',
+          title: l10n.remoteDeleteConfirmTitle,
           subject: widget.connection.displayName,
-          detail: '仅从 Keeva 移除，不删除云端文件。',
-          error: _error == null ? null : remoteErrorText(_error!),
-          cancel: '取消',
-          action: _busy ? '正在删除…' : '删除',
+          detail: l10n.remoteDeleteConfirmDetail,
+          error: _error == null ? null : remoteErrorText(_error!, l10n: l10n),
+          cancel: l10n.commonCancel,
+          action: _busy ? l10n.commonDeleting : l10n.commonDelete,
           danger: true,
           cancelKey: const Key('delete-connection-cancel'),
           actionKey: const Key('delete-connection-confirm'),
@@ -398,7 +419,7 @@ class _RemoteDeleteConfirmationDialogState
       canPop: !_busy,
       child: KDialogShell(
         key: const Key('remote-delete'),
-        title: '删除存储？',
+        title: l10n.remoteDeleteConfirmTitle,
         subtitle: Text(
           widget.connection.displayName,
           style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
@@ -406,7 +427,7 @@ class _RemoteDeleteConfirmationDialogState
         compact: compact,
         maxWidth: KLayout.dialogMax,
         closeKey: const Key('delete-connection-cancel'),
-        closeLabel: '取消',
+        closeLabel: l10n.commonCancel,
         showClose: false,
         onClose: _busy ? null : () => widget.onClose(false),
         footer: Row(
@@ -414,14 +435,14 @@ class _RemoteDeleteConfirmationDialogState
           spacing: KSpace.sm,
           children: [
             KButton(
-              '取消',
+              l10n.commonCancel,
               key: const Key('delete-connection-cancel'),
               kind: KButtonKind.neutral,
               capsule: true,
               onPressed: _busy ? null : () => widget.onClose(false),
             ),
             KButton(
-              _busy ? '正在删除…' : '删除',
+              _busy ? l10n.commonDeleting : l10n.commonDelete,
               key: const Key('delete-connection-confirm'),
               kind: KButtonKind.danger,
               capsule: true,
@@ -436,7 +457,7 @@ class _RemoteDeleteConfirmationDialogState
           spacing: KSpace.md,
           children: [
             Text(
-              '将同时从列表移除以下密码库，云端文件不受影响。',
+              l10n.remoteDeleteConfirmAffected,
               style: ui.style(ui.type.body, color: ui.colors.onSurfaceVariant),
             ),
             SettingsRows(
@@ -455,15 +476,15 @@ class _RemoteDeleteConfirmationDialogState
                           _vaultBadge(ui.colors, vault),
                           Expanded(
                             child: Text(
-                              vault.label,
+                              vault.localizedLabel(l10n),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: ui.style(ui.settingsRowTitle),
                             ),
                           ),
                           if (vault.id == widget.currentVaultId)
-                            const KStatusChip(
-                              label: '当前',
+                            KStatusChip(
+                              label: l10n.commonCurrent,
                               tone: KStatusTone.accent,
                               pill: true,
                             ),
@@ -476,7 +497,7 @@ class _RemoteDeleteConfirmationDialogState
             if (_error != null)
               KNotice(
                 tone: KNoticeTone.error,
-                body: remoteErrorText(_error!),
+                body: remoteErrorText(_error!, l10n: l10n),
                 liveRegion: true,
               ),
           ],

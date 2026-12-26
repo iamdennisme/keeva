@@ -32,6 +32,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/draft_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 class _SettingsChromeApp extends StatefulWidget {
   const _SettingsChromeApp({
@@ -68,6 +69,9 @@ class _SettingsChromeAppState extends State<_SettingsChromeApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       debugShowCheckedModeBanner: false,
       theme: widget.theme,
       builder: (_, child) => buildAppWindowChrome(
@@ -170,6 +174,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: keevaTheme(brightness: brightness).copyWith(platform: platform),
         builder: (context, child) => MediaQuery(
@@ -1110,7 +1117,8 @@ void main() {
         ..recent = const []
         ..startup = null
         ..phase = AccessPhase.welcome
-        ..settingsMode = AppearanceModeView.light;
+        ..settingsMode = AppearanceModeView.light
+        ..settingsLanguage = AppLanguageView.zhHans;
 
       const channel = PlatformChannel();
       final host = EffectHost(channel, observeSystemEvents: false);
@@ -1133,6 +1141,9 @@ void main() {
       isMaximized = true;
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           theme: keevaTheme(
             brightness: Brightness.light,
             platform: TargetPlatform.windows,

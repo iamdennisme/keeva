@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 void _expectContrast(
   WidgetTester t,
@@ -53,6 +54,9 @@ void main() {
           (t) async {
             await t.pumpWidget(
               MaterialApp(
+                localizationsDelegates: kTestLocalizationsDelegates,
+                supportedLocales: kTestSupportedLocales,
+                locale: kTestLocaleZh,
                 theme: keevaTheme(
                   brightness: brightness,
                   style: style,

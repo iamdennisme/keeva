@@ -8,7 +8,12 @@ import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 Widget _wrap(Widget child) => MaterialApp(
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  locale: kTestLocaleZh,
   theme: keevaTheme(brightness: Brightness.light),
   home: Scaffold(body: SingleChildScrollView(child: child)),
 );

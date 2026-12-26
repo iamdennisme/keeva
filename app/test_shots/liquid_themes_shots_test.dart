@@ -16,6 +16,7 @@ import '../test/support/credentials_fixture.dart';
 import '../test/support/workspace_harness.dart';
 
 import 'shot_fonts.dart';
+import '../test/support/l10n_test_helper.dart';
 
 const _shotsDir = String.fromEnvironment('SHOTS_DIR');
 const _size = Size(1036, 690);
@@ -114,6 +115,9 @@ Future<GlobalKey> _mountUnlock(WidgetTester tester, ThemeData theme) async {
     RepaintBoundary(
       key: boundary,
       child: MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => KFocusVisibility(child: child!),

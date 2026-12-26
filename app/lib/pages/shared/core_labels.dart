@@ -1,70 +1,91 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/menu.dart';
 import '../../src/rust/api/workspace_draft.dart';
 
-const kInteractiveKeychainPrompt = '验证身份以解锁密码库';
+AppLocalizations _l10n(AppLocalizations? l10n) =>
+    l10n ?? lookupAppLocalizations(const Locale('zh'));
 
-const kEnableBiometricKeychainPrompt = '验证身份以开启快速解锁';
+String menuItemLabel(MenuItemActionView action, {AppLocalizations? l10n}) {
+  final l = _l10n(l10n);
+  return switch (action) {
+    MenuItemActionView.openMain => l.menuOpenMain,
+    MenuItemActionView.generator => l.menuGenerator,
+    MenuItemActionView.lock => l.menuLock,
+    MenuItemActionView.appSettings => l.menuAppSettings,
+    MenuItemActionView.quit => l.menuQuit,
+    MenuItemActionView.newVault => l.menuNewVault,
+    MenuItemActionView.openVault => l.menuOpenVault,
+    MenuItemActionView.closeWindow => l.menuCloseWindow,
+    MenuItemActionView.newEntry => l.menuNewEntry,
+    MenuItemActionView.editEntry => l.menuEditEntry,
+    MenuItemActionView.recycleEntry => l.menuRecycleEntry,
+    MenuItemActionView.save => l.menuSave,
+    MenuItemActionView.vaultSettings => l.menuVaultSettings,
+    MenuItemActionView.importVault => l.menuImportVault,
+    MenuItemActionView.exportVault => l.menuExportVault,
+    MenuItemActionView.search => l.menuSearch,
+    MenuItemActionView.toggleSidebar => l.menuToggleSidebar,
+    MenuItemActionView.undo => l.menuUndo,
+    MenuItemActionView.redo => l.menuRedo,
+    MenuItemActionView.cut => l.menuCut,
+    MenuItemActionView.copy => l.menuCopy,
+    MenuItemActionView.paste => l.menuPaste,
+    MenuItemActionView.delete => l.menuDelete,
+    MenuItemActionView.selectAll => l.menuSelectAll,
+  };
+}
 
-String menuItemLabel(MenuItemActionView action) => switch (action) {
-  MenuItemActionView.openMain => '打开主窗口',
-  MenuItemActionView.generator => '生成密码',
-  MenuItemActionView.lock => '锁定密码库',
-  MenuItemActionView.appSettings => '应用设置…',
-  MenuItemActionView.quit => '退出 Keeva',
-  MenuItemActionView.newVault => '新建密码库',
-  MenuItemActionView.openVault => '打开密码库…',
-  MenuItemActionView.closeWindow => '关闭窗口',
-  MenuItemActionView.newEntry => '新建条目',
-  MenuItemActionView.editEntry => '编辑条目',
-  MenuItemActionView.recycleEntry => '移入回收站',
-  MenuItemActionView.save => '保存',
-  MenuItemActionView.vaultSettings => '当前密码库设置…',
-  MenuItemActionView.importVault => '导入…',
-  MenuItemActionView.exportVault => '导出…',
-  MenuItemActionView.search => '搜索密码库',
-  MenuItemActionView.toggleSidebar => '切换侧栏',
-  MenuItemActionView.undo => '撤销',
-  MenuItemActionView.redo => '重做',
-  MenuItemActionView.cut => '剪切',
-  MenuItemActionView.copy => '复制',
-  MenuItemActionView.paste => '粘贴',
-  MenuItemActionView.delete => '删除',
-  MenuItemActionView.selectAll => '全选',
-};
+String templateFieldLabel(
+  TemplateFieldKindView kind, {
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return switch (kind) {
+    TemplateFieldKindView.title => l.fieldTitle,
+    TemplateFieldKindView.username => l.fieldUsername,
+    TemplateFieldKindView.password => l.fieldPassword,
+    TemplateFieldKindView.url => l.fieldUrl,
+    TemplateFieldKindView.notes => l.fieldNotes,
+    TemplateFieldKindView.cardholder => l.fieldCardholder,
+    TemplateFieldKindView.cardNumber => l.fieldCardNumber,
+    TemplateFieldKindView.expiryDate => l.fieldExpiryDate,
+    TemplateFieldKindView.securityCode => l.fieldSecurityCode,
+    TemplateFieldKindView.fullName => l.fieldFullName,
+    TemplateFieldKindView.idNumber => l.fieldIdNumber,
+    TemplateFieldKindView.birthDate => l.fieldBirthDate,
+    TemplateFieldKindView.host => l.fieldHost,
+    TemplateFieldKindView.port => l.fieldPort,
+    TemplateFieldKindView.privateKey => l.fieldPrivateKey,
+  };
+}
 
-String templateFieldLabel(TemplateFieldKindView kind) => switch (kind) {
-  TemplateFieldKindView.title => '标题',
-  TemplateFieldKindView.username => '用户名',
-  TemplateFieldKindView.password => '密码',
-  TemplateFieldKindView.url => '网址',
-  TemplateFieldKindView.notes => '备注',
-  TemplateFieldKindView.cardholder => '持卡人',
-  TemplateFieldKindView.cardNumber => '卡号',
-  TemplateFieldKindView.expiryDate => '有效期',
-  TemplateFieldKindView.securityCode => '安全码',
-  TemplateFieldKindView.fullName => '姓名',
-  TemplateFieldKindView.idNumber => '证件号码',
-  TemplateFieldKindView.birthDate => '出生日期',
-  TemplateFieldKindView.host => '主机',
-  TemplateFieldKindView.port => '端口',
-  TemplateFieldKindView.privateKey => '私钥',
-};
-
-String fallbackVaultName(String? displayName, String? fileName) {
+String fallbackVaultName(
+  String? displayName,
+  String? fileName, {
+  AppLocalizations? l10n,
+}) {
   final name = displayName?.trim();
   if (name != null && name.isNotEmpty) return name;
   final file = fileName?.trim();
   if (file != null && file.isNotEmpty) return file;
-  return '未命名密码库';
+  return _l10n(l10n).commonUnnamedVault;
 }
 
-String fallbackFileName(String? name, {String fallback = '未命名文件'}) {
+String fallbackFileName(
+  String? name, {
+  String? fallback,
+  AppLocalizations? l10n,
+}) {
   final trimmed = name?.trim();
-  if (trimmed == null || trimmed.isEmpty) return fallback;
+  if (trimmed == null || trimmed.isEmpty) {
+    return fallback ?? _l10n(l10n).commonUnnamedFile;
+  }
   return trimmed;
 }
 
-String fallbackSaveName(List<String> extensions) {
+String fallbackSaveName(List<String> extensions, {AppLocalizations? l10n}) {
   final isLog = extensions.any((ext) => ext.trim().toLowerCase() == 'log');
-  return isLog ? 'keeva-diagnostics.log' : '未命名文件';
+  return isLog ? 'keeva-diagnostics.log' : _l10n(l10n).commonUnnamedFile;
 }

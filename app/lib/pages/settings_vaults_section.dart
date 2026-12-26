@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart';
@@ -58,10 +59,13 @@ class SettingsVaultsSection extends StatelessWidget {
   }
 
   Future<void> _showDetail(BuildContext context, VaultSummary vault) async {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final route = KModalRoute<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: '关闭密码库详情',
+      barrierLabel: l10n.settingsVaultCloseDetail,
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (dialogContext) => VaultInfoPanel(
         vault: vault,
@@ -90,19 +94,22 @@ class SettingsVaultsSection extends StatelessWidget {
   }
 
   Future<void> _confirmRemove(BuildContext context, VaultSummary vault) async {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final confirmed = await Navigator.of(context).push(
       confirmationRoute<bool>(
         context,
         cancelled: false,
         builder: (choose) => KConfirmation(
           key: Key('settings-vault-remove-confirm-${vault.id}'),
-          title: '移除密码库？',
-          subject: vault.label,
+          title: l10n.settingsVaultRemoveTitle,
+          subject: vault.localizedLabel(l10n),
           detail: vault.sourceKind == VaultSourceKindView.local
-              ? '仅从列表移除，不删除本机文件。'
-              : '仅从列表移除，不影响云端文件。',
-          cancel: '取消',
-          action: '移除',
+              ? l10n.settingsVaultRemoveLocalDetail
+              : l10n.settingsVaultRemoveRemoteDetail,
+          cancel: l10n.commonCancel,
+          action: l10n.commonRemove,
           danger: true,
           onCancel: () => choose(false),
           onAction: () => choose(true),
@@ -143,14 +150,15 @@ class SettingsVaultsSection extends StatelessWidget {
     if (moved) onRefresh();
   }
 
-  String? _cloudTooltip(VaultSummary vault) {
+  String? _cloudTooltip(AppLocalizations l10n, VaultSummary vault) {
     final label = vault.sourceLabel?.trim();
     if (label != null && label.isNotEmpty) return label;
-    return sourceKindLabel(vault.sourceKind);
+    return sourceKindLabel(vault.sourceKind, l10n: l10n);
   }
 
   List<Widget> _buildMenuItems(
     BuildContext context,
+    AppLocalizations l10n,
     VaultSummary vault,
     bool isCurrent,
   ) {
@@ -161,7 +169,7 @@ class SettingsVaultsSection extends StatelessWidget {
         KMenuRow(
           key: Key('settings-vault-relocate-${vault.id}'),
           leading: const GlyphIcon(Glyph.folder),
-          label: '重新定位',
+          label: l10n.commonRelocate,
           onPressed: busy
               ? null
               : () => unawaited(
@@ -181,7 +189,7 @@ class SettingsVaultsSection extends StatelessWidget {
         KMenuRow(
           key: Key('settings-vault-reauth-${vault.id}'),
           leading: const GlyphIcon(Glyph.globe),
-          label: '重新授权',
+          label: l10n.commonReauthorize,
           onPressed: busy
               ? null
               : () => unawaited(_reauthorize(context, vault)),
@@ -197,8 +205,8 @@ class SettingsVaultsSection extends StatelessWidget {
                 : Glyph.refresh,
           ),
           label: reason == UnavailableReasonView.permissionDenied
-              ? '重新授权'
-              : '重试',
+              ? l10n.commonReauthorize
+              : l10n.commonRetry,
           onPressed: busy
               ? null
               : () => unawaited(
@@ -221,7 +229,7 @@ class SettingsVaultsSection extends StatelessWidget {
           KMenuRow(
             key: Key('settings-vault-open-${vault.id}'),
             leading: const GlyphIcon(Glyph.vault),
-            label: '打开',
+            label: l10n.commonOpen,
             onPressed: busy
                 ? null
                 : () => unawaited(
@@ -241,7 +249,7 @@ class SettingsVaultsSection extends StatelessWidget {
         KMenuRow(
           key: Key('settings-vault-move-${vault.id}'),
           leading: const GlyphIcon(Glyph.move),
-          label: '移动',
+          label: l10n.commonMove,
           onPressed: busy ? null : () => unawaited(_relocate(context, vault)),
         ),
       );
@@ -253,7 +261,7 @@ class SettingsVaultsSection extends StatelessWidget {
           KMenuRow(
             key: Key('settings-vault-reveal-${vault.id}'),
             leading: const GlyphIcon(Glyph.folder),
-            label: '显示文件',
+            label: l10n.commonRevealFile,
             onPressed: busy
                 ? null
                 : () => unawaited(
@@ -272,7 +280,7 @@ class SettingsVaultsSection extends StatelessWidget {
       KMenuRow(
         key: Key('settings-vault-detail-${vault.id}'),
         leading: const GlyphIcon(Glyph.info),
-        label: '详情',
+        label: l10n.commonDetails,
         onPressed: busy ? null : () => unawaited(_showDetail(context, vault)),
       ),
     );
@@ -287,7 +295,7 @@ class SettingsVaultsSection extends StatelessWidget {
         key: Key('settings-vault-remove-${vault.id}'),
         destructive: true,
         leading: const GlyphIcon(Glyph.trash),
-        label: '移除',
+        label: l10n.commonRemove,
         onPressed: busy
             ? null
             : () => unawaited(_confirmRemove(context, vault)),
@@ -297,14 +305,17 @@ class SettingsVaultsSection extends StatelessWidget {
   }
 
   Widget _buildRow(BuildContext context, KUi ui, VaultSummary vault) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final currentId = access.target?.id;
     final isCurrent = vault.id == currentId;
     final (chipLabel, chipTone) = vault.unavailableReason != null
-        ? ('不可用', KStatusTone.error)
+        ? (l10n.commonUnavailable, KStatusTone.error)
         : isCurrent
-        ? ('当前', KStatusTone.accent)
+        ? (l10n.commonCurrent, KStatusTone.accent)
         : vault.readOnly
-        ? ('只读', KStatusTone.warning)
+        ? (l10n.commonReadOnly, KStatusTone.warning)
         : (null, null);
     return ConstrainedBox(
       key: Key('settings-vault-row-${vault.id}'),
@@ -321,7 +332,7 @@ class SettingsVaultsSection extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      vault.label,
+                      vault.localizedLabel(l10n),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ui.style(ui.settingsRowTitle),
@@ -341,17 +352,17 @@ class SettingsVaultsSection extends StatelessWidget {
               KRemoteInlineMark(
                 key: Key('settings-vault-source-${vault.id}'),
                 kind: vault.sourceKind,
-                tooltip: _cloudTooltip(vault),
+                tooltip: _cloudTooltip(l10n, vault),
               ),
             KMenuAnchor(
               alignEnd: true,
               adaptiveSheet: true,
-              sheetTitle: vault.label,
+              sheetTitle: vault.localizedLabel(l10n),
               outerWidth: KPopover.contextWidth,
-              menuChildren: _buildMenuItems(context, vault, isCurrent),
+              menuChildren: _buildMenuItems(context, l10n, vault, isCurrent),
               builder: (context, controller) => KIconAction(
                 key: Key('settings-vault-more-${vault.id}'),
-                label: '密码库操作 · ${vault.label}',
+                label: l10n.settingsVaultActionFor(vault.localizedLabel(l10n)),
                 glyph: Glyph.more,
                 onPressed: busy
                     ? null
@@ -380,7 +391,9 @@ class SettingsVaultsSection extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  '暂无密码库',
+                  (AppLocalizations.of(context) ??
+                          lookupAppLocalizations(const Locale('en')))
+                      .settingsSummaryVaultCount(0),
                   key: const Key('settings-vaults-empty'),
                   style: ui.style(
                     ui.type.body,

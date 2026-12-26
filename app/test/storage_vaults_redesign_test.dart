@@ -19,6 +19,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/remote_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 class _TestPlatform extends PlatformChannel {
   const _TestPlatform();
@@ -109,6 +110,9 @@ void main() {
   }
 
   Widget wrap(Widget child, {Size size = const Size(1100, 760)}) => MaterialApp(
+    localizationsDelegates: kTestLocalizationsDelegates,
+    supportedLocales: kTestSupportedLocales,
+    locale: kTestLocaleZh,
     theme: keevaTheme(brightness: Brightness.light).copyWith(
       platform: size.width < KBreakpoint.medium
           ? TargetPlatform.android

@@ -21,6 +21,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/draft_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 enum _Page {
   unlock,
@@ -178,6 +179,9 @@ Future<void> _mount(
   };
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(brightness: Brightness.light)
           .copyWith(platform: viewport.platform),
       builder: (context, child) => MediaQuery(

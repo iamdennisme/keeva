@@ -22,6 +22,7 @@ import 'support/reader_media_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 Future<void> _openImagePreview(WidgetTester t, Finder ready) async {
   await t.runAsync(() async {
@@ -517,6 +518,9 @@ void main() {
 
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: WorkspaceAttachmentPreview(

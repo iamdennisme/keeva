@@ -4,6 +4,7 @@ import 'dart:math' show max;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import '../glyphs.dart';
 import 'k_context.dart';

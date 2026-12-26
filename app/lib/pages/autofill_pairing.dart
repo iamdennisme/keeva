@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/autofill.dart';
 import '../ui/ui.dart';
 
@@ -56,16 +57,19 @@ class PairingConfirmationPresenter {
     final shortId = pending.id.length <= 8
         ? pending.id
         : pending.id.substring(0, 8);
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final dialog = confirmationRoute<bool>(
       context,
       cancelled: false,
       builder: (close) => KConfirmation(
-        title: '允许新的 Chrome 扩展连接？',
-        subject: '扩展标识：$shortId',
-        detail: '仅在你刚点击 Chrome 扩展时允许，允许后可在解锁时自动填充',
-        cancel: '拒绝',
+        title: l10n.autofillPairingTitle,
+        subject: l10n.autofillPairingSubject(shortId),
+        detail: l10n.autofillPairingDetail,
+        cancel: l10n.commonDeny,
         onCancel: () => close(false),
-        action: '允许',
+        action: l10n.commonAllow,
         onAction: () => close(true),
       ),
     );
@@ -85,7 +89,9 @@ class PairingConfirmationPresenter {
           if (!_disposed && ctx != null && ctx.mounted) {
             KStatusToast.show(
               ctx,
-              '处理 Chrome 扩展授权失败，请重试',
+              (AppLocalizations.of(ctx) ??
+                      lookupAppLocalizations(const Locale('en')))
+                  .autofillPairingFailed,
               tone: KToastTone.error,
             );
           }

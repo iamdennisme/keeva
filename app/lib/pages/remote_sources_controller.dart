@@ -305,7 +305,7 @@ class RemoteSourcesController extends ChangeNotifier {
         closed: closed,
         clearCredentials: resolved.clearCredentials,
         storageAdded: storageAdded,
-        toastMessage: storageAdded ? '已添加存储' : errorOutcome?.toastMessage,
+        toastMessage: storageAdded ? null : errorOutcome?.toastMessage,
         toastIsError: storageAdded
             ? false
             : (errorOutcome?.toastIsError ?? true),

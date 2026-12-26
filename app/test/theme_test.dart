@@ -4,6 +4,8 @@ import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance(), lb = b.computeLuminance();
   final hi = la > lb ? la : lb, lo = la > lb ? lb : la;
@@ -276,6 +278,9 @@ void main() {
           ]) {
             await tester.pumpWidget(
               MaterialApp(
+                localizationsDelegates: kTestLocalizationsDelegates,
+                supportedLocales: kTestSupportedLocales,
+                locale: kTestLocaleZh,
                 theme: theme,
                 home: Scaffold(
                   body: Center(
@@ -458,6 +463,9 @@ void main() {
     addTearDown(counter.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: KAmbientCanvas.workspace(
@@ -502,6 +510,9 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(
           brightness: Brightness.light,
           platform: TargetPlatform.android,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import 'k_context.dart';
 
@@ -11,13 +12,23 @@ class KStrengthMeter extends StatelessWidget {
   final bool empty;
   final int score;
 
-  static const _labels = ['很弱', '较弱', '一般', '较强', '强'];
+  static List<String> _labels(AppLocalizations l10n) => [
+    l10n.uiStrengthVeryWeak,
+    l10n.uiStrengthWeak,
+    l10n.uiStrengthFair,
+    l10n.uiStrengthStrong,
+    l10n.uiStrengthVeryStrong,
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final labels = _labels(l10n);
     final ui = KUi.of(context);
     final c = ui.colors;
-    final level = empty ? '—' : _labels[score];
+    final level = empty ? '—' : labels[score];
     final activeColor = switch (score) {
       0 || 1 => c.error,
       2 => c.orange,
@@ -35,7 +46,7 @@ class KStrengthMeter extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      label: '密码强度',
+      label: l10n.uiStrengthLabel,
       value: level,
       excludeSemantics: true,
       child: Column(
@@ -48,7 +59,7 @@ class KStrengthMeter extends StatelessWidget {
             spacing: KSpace.sm,
             children: [
               Text(
-                '密码强度',
+                l10n.uiStrengthLabel,
                 style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
               ),
               Text(
@@ -65,7 +76,7 @@ class KStrengthMeter extends StatelessWidget {
               spacing: KControlShared.strengthGap,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var index = 0; index < _labels.length; index++)
+                for (var index = 0; index < labels.length; index++)
                   Expanded(
                     child: DecoratedBox(
                       decoration: kCornerDecoration(

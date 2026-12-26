@@ -14,6 +14,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 void main() {
   const macInsets = WindowInsets(
@@ -156,6 +157,9 @@ void main() {
       VoidCallback? onDrag,
       VoidCallback? onDoubleClick,
     }) => MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       debugShowCheckedModeBanner: false,
       theme: keevaTheme(brightness: Brightness.light),
       builder: (context, appChild) => Directionality(
@@ -283,6 +287,9 @@ void main() {
       late StateSetter updateHarness;
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: keevaTheme(brightness: Brightness.light),
           builder: (context, child) => KWindowChrome.host(
@@ -397,6 +404,9 @@ void main() {
       var doubleClicks = 0;
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: keevaTheme(brightness: Brightness.light),
           builder: (context, child) => KWindowChrome.host(
@@ -451,6 +461,9 @@ void main() {
 
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: keevaTheme(
             brightness: Brightness.light,
@@ -544,6 +557,9 @@ void main() {
 
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: keevaTheme(
             brightness: Brightness.dark,
@@ -578,6 +594,9 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
           debugShowCheckedModeBanner: false,
           theme: keevaTheme(
             brightness: Brightness.dark,

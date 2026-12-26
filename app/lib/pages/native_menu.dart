@@ -14,6 +14,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../platform/platform_channel.dart';
 import '../src/rust/api/menu.dart';
 import '../theme/theme.dart';
@@ -307,7 +308,14 @@ class NativeMenuHostState extends State<NativeMenuHost> {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay != null && overlay.mounted) {
       _lastMenuFailureToast = now;
-      KStatusToast.showIn(overlay, '无法更新应用菜单', tone: KToastTone.error);
+      final l10n =
+          AppLocalizations.of(context) ??
+          lookupAppLocalizations(const Locale('en'));
+      KStatusToast.showIn(
+        overlay,
+        l10n.menuUpdateFailed,
+        tone: KToastTone.error,
+      );
     }
   }
 

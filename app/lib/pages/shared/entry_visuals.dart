@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../src/rust/api/workspace_save.dart';
 import '../../theme/theme.dart';
@@ -14,14 +15,21 @@ EditableText? get focusedEditField {
   return context.findAncestorWidgetOfExactType<EditableText>();
 }
 
-String entryFieldLabel(FieldRoleView role, String name) => switch (role) {
-  FieldRoleView.title => '标题',
-  FieldRoleView.username => '用户名',
-  FieldRoleView.password => '密码',
-  FieldRoleView.url => '网址',
-  FieldRoleView.notes => '备注',
-  FieldRoleView.custom => name,
-};
+String entryFieldLabel(
+  FieldRoleView role,
+  String name, {
+  AppLocalizations? l10n,
+}) {
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (role) {
+    FieldRoleView.title => l.fieldTitle,
+    FieldRoleView.username => l.fieldUsername,
+    FieldRoleView.password => l.fieldPassword,
+    FieldRoleView.url => l.fieldUrl,
+    FieldRoleView.notes => l.fieldNotes,
+    FieldRoleView.custom => name,
+  };
+}
 
 Widget entryFieldBadge(KUi ui, FieldRoleView role) {
   final c = ui.colors;
@@ -222,8 +230,11 @@ class WorkspaceEntryIdentity extends StatelessWidget {
       textScaler: textScaler,
       maxLines: 1,
     );
+    final l10n =
+        AppLocalizations.of(ui.context) ??
+        lookupAppLocalizations(const Locale('en'));
     var buttonWidth = KControlShared.buttonMinWidth;
-    for (final label in const ['编辑', '恢复']) {
+    for (final label in [l10n.commonEdit, l10n.commonRestore]) {
       painter.text = TextSpan(text: label, style: style);
       painter.layout();
       final width = painter.width + 2 * padH;
@@ -245,12 +256,15 @@ class WorkspaceFieldsHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final row = Row(
       children: [
         Expanded(
           child: Text(
-            '字段',
+            l10n.fieldSectionHeading,
             style: ui
                 .style(ui.type.control, color: ui.colors.onSurfaceVariant)
                 .copyWith(fontWeight: KTypeTokens.medium),
@@ -275,9 +289,14 @@ class WorkspaceMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     return KEmptyState(
       title: message,
-      action: retry == null ? null : KButton('重试', onPressed: retry),
+      action: retry == null
+          ? null
+          : KButton(l10n.commonRetry, onPressed: retry),
     );
   }
 }
@@ -298,28 +317,37 @@ class SaveBlockBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final message = switch ((kind, onDiscard != null)) {
-      (SaveBlockKindView.externalModification, true) => '密码库已被其他应用修改，当前内容未被覆盖。',
-      (SaveBlockKindView.conflict, true) => '密码库版本冲突，当前内容未被覆盖。',
-      (SaveBlockKindView.outcomeUncertain, true) => '无法确认上次保存是否成功，草稿已保留。',
-      (SaveBlockKindView.externalModification, false) => '密码库已被其他应用修改。',
-      (SaveBlockKindView.conflict, false) => '密码库版本冲突。',
-      (SaveBlockKindView.outcomeUncertain, false) => '无法确认上次保存是否成功。',
+      (SaveBlockKindView.externalModification, true) =>
+        l10n.fieldSaveBlockExternalDraft,
+      (SaveBlockKindView.conflict, true) => l10n.fieldSaveBlockConflictDraft,
+      (SaveBlockKindView.outcomeUncertain, true) =>
+        l10n.fieldSaveBlockUncertainDraft,
+      (SaveBlockKindView.externalModification, false) =>
+        l10n.fieldSaveBlockExternal,
+      (SaveBlockKindView.conflict, false) => l10n.fieldSaveBlockConflict,
+      (SaveBlockKindView.outcomeUncertain, false) =>
+        l10n.fieldSaveBlockUncertain,
     };
     return KNotice(
       key: const Key('workspace-save-block'),
       tone: KNoticeTone.warning,
-      body: onDiscard == null ? message : '$message可先复制内容，重新加载将放弃当前草稿。',
+      body: onDiscard == null ? message : l10n.fieldSaveBlockDraftHint(message),
       actions: [
         KButton(
-          onDiscard == null ? '重新加载' : '加载最新版',
+          onDiscard == null
+              ? l10n.fieldSaveBlockReload
+              : l10n.fieldSaveBlockLoadLatest,
           kind: KButtonKind.tonal,
           busy: busy,
           onPressed: busy ? null : onReload,
         ),
         if (onDiscard != null)
           KButton(
-            '放弃修改',
+            l10n.fieldSaveBlockDiscard,
             kind: KButtonKind.danger,
             onPressed: busy ? null : onDiscard,
           ),

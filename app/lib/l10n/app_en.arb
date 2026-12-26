@@ -31,5 +31,959 @@
   "settingsLeaveCancel": "Keep editing",
   "settingsLeaveDiscard": "Discard and close",
   "commonCancel": "Cancel",
-  "commonClose": "Close"
+  "commonClose": "Close",
+  "commonRetry": "Retry",
+  "commonSave": "Save",
+  "commonDelete": "Delete",
+  "commonDeleting": "Deleting…",
+  "commonRemove": "Remove",
+  "commonOpen": "Open",
+  "commonNew": "New",
+  "commonAdd": "Add",
+  "commonBack": "Back",
+  "commonNext": "Next",
+  "commonChange": "Change",
+  "commonClear": "Clear",
+  "commonRefresh": "Refresh",
+  "commonEdit": "Edit",
+  "commonRestore": "Restore",
+  "commonCopy": "Copy",
+  "commonUpdating": "Updating…",
+  "commonLocal": "Local",
+  "commonLocalFileEllipsis": "Local file…",
+  "commonReauthorize": "Reauthorize",
+  "commonRelocate": "Relocate",
+  "commonOpenOfflineCache": "Open read-only offline cache",
+  "commonUnnamedVault": "Untitled vault",
+  "commonUnnamedFile": "Untitled file",
+  "commonUnnamedEntry": "Untitled entry",
+  "commonCurrent": "Current",
+  "commonReadOnly": "Read-only",
+  "commonUnavailable": "Unavailable",
+  "commonDetails": "Details",
+  "commonMove": "Move",
+  "commonRevealFile": "Show file",
+  "commonExportEllipsis": "Export…",
+  "commonShow": "Show",
+  "commonHide": "Hide",
+  "commonSkip": "Skip",
+  "commonLater": "Later",
+  "commonAllow": "Allow",
+  "commonDeny": "Deny",
+  "commonRevoke": "Revoke",
+  "commonReplace": "Replace",
+  "commonBind": "Bind",
+  "commonLogin": "Sign in",
+  "commonDiscard": "Discard",
+  "uiButtonBusy": "{label}, processing",
+  "@uiButtonBusy": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "uiChoiceSubtitleA11y": "{label}, {subtitle}",
+  "@uiChoiceSubtitleA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "subtitle": {
+        "type": "String"
+      }
+    }
+  },
+  "uiSelectValueA11y": "{title}, {value}",
+  "@uiSelectValueA11y": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "uiWindowMinimize": "Minimize",
+  "uiWindowMaximize": "Maximize",
+  "uiWindowRestore": "Restore",
+  "uiWindowClose": "Close",
+  "uiNavItemCountA11y": "{count, plural, one{{label}, {count} entry} other{{label}, {count} entries}}",
+  "@uiNavItemCountA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uiRemotePathLabel": "Remote path",
+  "uiRemoteFolderOnlyItemA11y": "{name}, folders only",
+  "@uiRemoteFolderOnlyItemA11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "uiRemoteFolderOnly": "Folders only",
+  "uiRemoteEmptyFolders": "No subfolders in this folder",
+  "uiRemoteEmptyVaults": "No vaults in this folder",
+  "uiRemoteCreateHere": "Create vault here",
+  "uiRemoteLoadingFolder": "Loading remote folder…",
+  "uiRemoteFieldLabelA11y": "{label}: {value}",
+  "@uiRemoteFieldLabelA11y": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "uiStrengthVeryWeak": "Very weak",
+  "uiStrengthWeak": "Weak",
+  "uiStrengthFair": "Fair",
+  "uiStrengthStrong": "Strong",
+  "uiStrengthVeryStrong": "Very strong",
+  "uiStrengthLabel": "Password strength",
+  "uiToastClearInSeconds": "{seconds, plural, one{Clears in {seconds} second} other{Clears in {seconds} seconds}}",
+  "@uiToastClearInSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "uiToastClose": "Dismiss notice",
+  "uiTotpRemainingSeconds": "{seconds, plural, one{{seconds} second remaining} other{{seconds} seconds remaining}}",
+  "@uiTotpRemainingSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "hostCloseSavingTitle": "Saving…",
+  "hostCloseSavingDetail": "Do not force quit until finished",
+  "hostCloseWindowSaveTitle": "Save changes before closing this window?",
+  "hostCloseWindowSaveAction": "Save and close",
+  "hostCloseWindowDiscardTitle": "Discard changes and close window?",
+  "hostCloseWindowDiscardAction": "Discard and close",
+  "hostCloseProcessSaveTitle": "Save changes before quitting?",
+  "hostCloseProcessSaveAction": "Save and quit",
+  "hostCloseProcessDiscardTitle": "Discard changes and quit?",
+  "hostCloseProcessDiscardAction": "Discard and quit",
+  "hostCloseSaveDetail": "Save your changes first, or discard unsaved edits.",
+  "hostCloseDiscardDetail": "Unable to save right now. Unsaved changes will be lost.",
+  "hostRevealInFinder": "Reveal in Finder",
+  "hostRevealInExplorer": "Show in File Explorer",
+  "hostRevealInFileManager": "Show in File Manager",
+  "menuOpenMain": "Open Main Window",
+  "menuGenerator": "Generate Password",
+  "menuLock": "Lock Vault",
+  "menuAppSettings": "Settings…",
+  "menuQuit": "Quit Keeva",
+  "menuNewVault": "New Vault",
+  "menuOpenVault": "Open Vault…",
+  "menuCloseWindow": "Close Window",
+  "menuNewEntry": "New Entry",
+  "menuEditEntry": "Edit Entry",
+  "menuRecycleEntry": "Move to Recycle Bin",
+  "menuSave": "Save",
+  "menuVaultSettings": "Vault Settings…",
+  "menuImportVault": "Import…",
+  "menuExportVault": "Export…",
+  "menuSearch": "Search Vault",
+  "menuToggleSidebar": "Toggle Sidebar",
+  "menuUndo": "Undo",
+  "menuRedo": "Redo",
+  "menuCut": "Cut",
+  "menuCopy": "Copy",
+  "menuPaste": "Paste",
+  "menuDelete": "Delete",
+  "menuSelectAll": "Select All",
+  "menuUpdateFailed": "Unable to update application menu",
+  "fieldTitle": "Title",
+  "fieldUsername": "Username",
+  "fieldPassword": "Password",
+  "fieldUrl": "URL",
+  "fieldNotes": "Notes",
+  "fieldCardholder": "Cardholder",
+  "fieldCardNumber": "Card number",
+  "fieldExpiryDate": "Expiry date",
+  "fieldSecurityCode": "Security code",
+  "fieldFullName": "Full name",
+  "fieldIdNumber": "ID number",
+  "fieldBirthDate": "Birth date",
+  "fieldHost": "Host",
+  "fieldPort": "Port",
+  "fieldPrivateKey": "Private key",
+  "fieldSectionHeading": "Fields",
+  "fieldAttachmentSlowSave": "{size} · Large attachment, saving may be slow",
+  "@fieldAttachmentSlowSave": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fieldSaveBlockExternalDraft": "The vault was modified by another app. Your current draft was not overwritten.",
+  "fieldSaveBlockConflictDraft": "Vault version conflict. Your current draft was not overwritten.",
+  "fieldSaveBlockUncertainDraft": "Could not confirm whether the last save succeeded. Your draft is preserved.",
+  "fieldSaveBlockExternal": "The vault was modified by another app.",
+  "fieldSaveBlockConflict": "Vault version conflict.",
+  "fieldSaveBlockUncertain": "Could not confirm whether the last save succeeded.",
+  "fieldSaveBlockDraftHint": "{message} Copy your edits first; reloading discards this draft.",
+  "@fieldSaveBlockDraftHint": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "fieldSaveBlockReload": "Reload",
+  "fieldSaveBlockLoadLatest": "Load latest",
+  "fieldSaveBlockDiscard": "Discard changes",
+  "totpIssuer": "Issuer",
+  "totpConfiguration": "Configuration",
+  "totpConfigurationValue": "{digits} digits · {period} s",
+  "@totpConfigurationValue": {
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      },
+      "period": {
+        "type": "int"
+      }
+    }
+  },
+  "totpRemainingShort": "{seconds, plural, one{{seconds} s left} other{{seconds} s left}}",
+  "@totpRemainingShort": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "totpWaitingRefresh": "Refreshing…",
+  "accessClipboardGeneratedPassword": "Generated password",
+  "accessClipboardTotp": "Verification code",
+  "accessClipboardCustomField": "“{name}”",
+  "@accessClipboardCustomField": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessClipboardCopiedHistory": "Copied previous version · {label}",
+  "@accessClipboardCopiedHistory": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "accessClipboardCopied": "Copied {label}",
+  "@accessClipboardCopied": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "accessLost": "This vault is no longer accessible",
+  "accessErrorWrongPassword": "Incorrect master password or key file. Check both and retry; if correct, verify the file was not modified.",
+  "accessErrorNotKdbx": "The selected file is not a readable vault",
+  "accessErrorUnsupportedVersion": "Only KDBX 4.0 and 4.1 are supported",
+  "accessErrorTooLarge": "The vault exceeds the size limit",
+  "accessErrorPasswordTooLong": "The master password exceeds the length limit",
+  "accessErrorResourceLimit": "File size or encryption parameters exceed supported limits. Adjust and retry.",
+  "accessErrorCorrupted": "The vault file is corrupted and cannot be read. Try opening a backup.",
+  "accessErrorNotFound": "Vault file not found. Check its location and retry.",
+  "accessErrorPermissionDenied": "Permission denied reading this vault. Check file permissions and retry.",
+  "accessErrorBusy": "Operation in progress. Please try again shortly.",
+  "accessErrorStaleSession": "The vault is locked. Please unlock again.",
+  "accessErrorNoSuchItem": "Entry does not exist",
+  "accessErrorInvalidWebsite": "Invalid URL. Check the format and retry.",
+  "accessErrorInvalidKeyFile": "Invalid key file format. Choose another file.",
+  "accessErrorEmptyPassword": "Enter the master password",
+  "accessErrorAlreadyExists": "A file with this name already exists. Choose a different name.",
+  "accessErrorUnsupported": "Saving is not supported at this location",
+  "accessErrorOutcomeUncertain": "Could not confirm creation. Check the destination folder.",
+  "accessErrorIo": "Failed to read the vault. Check the file and retry.",
+  "accessKeyFileErrorNotFound": "Key file not found. Check its location and choose again.",
+  "accessKeyFileErrorPermissionDenied": "Permission denied reading the key file. Check permissions or choose another file.",
+  "accessKeyFileErrorTooLarge": "Key file is too large. Confirm you selected the right file.",
+  "accessKeyFileErrorReadFailed": "Unable to read the key file. Choose another file.",
+  "accessCreateKeyFileSaved": "Key file “{name}” was saved and will not be deleted automatically",
+  "@accessCreateKeyFileSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessCreateKeyFileUncertain": "Key file “{name}” may have been created. Check the destination folder.",
+  "@accessCreateKeyFileUncertain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessLockReasonIdle": "Locked automatically due to inactivity",
+  "accessLockReasonScreenLocked": "Locked automatically when screen locked",
+  "accessLockReasonSleep": "Locked automatically on sleep",
+  "accessUnavailablePermissionHeading": "File access required",
+  "accessUnavailablePermissionDesc": "Keeva does not have permission to read this vault",
+  "accessUnavailableNotFoundHeading": "Vault file not found",
+  "accessUnavailableNotFoundDesc": "The original file may have been moved or deleted",
+  "accessUnavailableAuthExpiredHeading": "Reauthorization required",
+  "accessUnavailableAuthExpiredDesc": "Connection authorization expired. Please reauthorize.",
+  "accessUnavailableNetworkHeading": "Unable to reach remote server",
+  "accessUnavailableNetworkDesc": "Check your network connection and retry",
+  "accessUnavailableUnreadableHeading": "Unable to read vault",
+  "accessUnavailableUnreadableDesc": "Check the file location or connection status",
+  "accessUnavailableAuthExpiredSource": "{source} authorization expired",
+  "@accessUnavailableAuthExpiredSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "accessUnavailableOriginalPath": "{description}\nOriginal path: {path}",
+  "@accessUnavailableOriginalPath": {
+    "placeholders": {
+      "description": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "accessIssueRequiresPassword": "Verification succeeded, but the vault could not be opened. Unlock with your master password.",
+  "accessIssueDifferentFile": "The selected file does not match the original vault",
+  "accessIssueSaveFailed": "Unable to update the recent vaults list",
+  "accessQuickUnlockInvalidated": "Quick unlock expired. Unlock with your master password and enable it again.",
+  "accessQuickUnlockUnavailableNamed": "{name} is temporarily unavailable. Unlock with your master password.",
+  "@accessQuickUnlockUnavailableNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessQuickUnlockLabelDefault": "Quick unlock",
+  "accessBiometricFaceIdAndroid": "Face unlock",
+  "accessBiometricFingerprint": "Fingerprint",
+  "accessBiometricDevice": "Device authentication",
+  "accessQuickUnlockAction": "Unlock with {name}",
+  "@accessQuickUnlockAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessQuickUnlockSwitchNamed": "Use {name}",
+  "@accessQuickUnlockSwitchNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessQuickUnlockUnavailableGeneric": "Biometrics are currently unavailable",
+  "accessQuickUnlockUnavailableBiometric": "{name} is currently unavailable",
+  "@accessQuickUnlockUnavailableBiometric": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accessQuickUnlockEnableNotAvailable": "Unlock with your master password first",
+  "accessQuickUnlockEnableBusy": "Updating quick unlock. Please wait.",
+  "accessQuickUnlockEnableInvalidated": "Quick unlock expired. Enable it again.",
+  "accessQuickUnlockEnableFailed": "Failed to enable quick unlock. Please try again later.",
+  "accessQuickUnlockDisableFailed": "Failed to disable quick unlock. Please try again later.",
+  "accessPickOriginalFile": "Choose original file…",
+  "accessChooseAnotherVault": "Choose another vault…",
+  "remoteErrorInvalidUrl": "Enter a valid HTTPS URL",
+  "remoteErrorInsecureTransport": "Only HTTPS URLs are supported",
+  "remoteErrorAuthExpired": "Connection authorization expired. Please reauthorize.",
+  "remoteErrorNetworkUnavailable": "Unable to connect. Check your network and retry.",
+  "remoteErrorDropboxNotConfigured": "Dropbox authorization is not configured in this build",
+  "remoteErrorBusy": "Connection is in use. Try again shortly.",
+  "remoteErrorTlsFailed": "Unable to establish a secure connection. Check the server certificate.",
+  "remoteErrorInvalidPath": "Invalid remote path",
+  "remoteErrorInvalidResponse": "Received an unreadable response from the server",
+  "remoteErrorTooLarge": "Remote data exceeds the size limit",
+  "remoteErrorInvalidConnection": "Invalid connection details. Check and retry.",
+  "remoteErrorNotStarted": "Operation has not started. Please retry.",
+  "remoteErrorKeychain": "Unable to save or read connection credentials",
+  "remoteErrorStorage": "Unable to save or read connection settings",
+  "remoteErrorNotFound": "Remote file not found",
+  "remoteErrorUnsupported": "This operation is not supported for this connection",
+  "relocateErrorNotFound": "Original vault file not found",
+  "relocateErrorBusy": "Save or finish pending changes, or lock the vault, before moving.",
+  "relocateErrorInstallDirectory": "Cannot move a vault into the app installation directory",
+  "relocateErrorNotWritable": "Destination directory is not writable. Choose another location.",
+  "relocateErrorSameLocation": "Destination is the same as the current location",
+  "relocateErrorInvalidPath": "Invalid destination path",
+  "relocateErrorWriteFailed": "Failed to write destination file. Original file was unchanged.",
+  "relocateErrorVerifyFailed": "Failed to verify the copied file. Original file was kept.",
+  "relocateErrorHeaderInvalid": "Could not parse the vault header. Original file was kept.",
+  "relocateErrorStorageFailed": "Failed to update the vault index. Original file was kept.",
+  "relocateErrorRemote": "Cloud storage read/write failed. Check network or authorization and retry.",
+  "shellGeneratorClose": "Close password generator",
+  "shellCopyFailed": "Copy failed. Please retry.",
+  "shellAttachmentSaved": "Attachment saved",
+  "shellAttachmentPermissionDenied": "Permission denied saving to this location. Check permissions or choose another folder.",
+  "shellAttachmentNotFound": "Destination or attachment not found. Please retry.",
+  "shellAttachmentTooLarge": "Attachment exceeds the destination size limit. Choose another location.",
+  "shellAttachmentSaveFailed": "Failed to save attachment. Check the destination and retry.",
+  "shellWebsiteOpenFailed": "Unable to open URL. Check the URL format or default browser settings.",
+  "shellClipboardCleared": "Clipboard cleared",
+  "shellRecentSaveFailed": "Unable to update the recent vaults list. Your current vault is unaffected.",
+  "unlockOpenVault": "Open vault…",
+  "unlockNewVault": "New vault",
+  "unlockChecking": "Checking…",
+  "unlockUnlocking": "Unlocking…",
+  "unlockAction": "Unlock",
+  "unlockMasterPassword": "Master password",
+  "unlockHideMasterPassword": "Hide master password",
+  "unlockShowMasterPassword": "Show master password",
+  "unlockKeyFileOptional": "Key file (optional)",
+  "unlockChooseKeyFile": "Choose key file",
+  "unlockReplaceKeyFile": "Change key file · {name}",
+  "@unlockReplaceKeyFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "unlockClearKeyFile": "Remove key file",
+  "createDefaultKeyFileName": "keyfile.keyx",
+  "createDirInstallError": "Cannot write to this folder (app installation directory)",
+  "createDirInvalidError": "Cannot write to this folder",
+  "createExistingKeyReadError": "Unable to read key file",
+  "createNameRequired": "Enter a name",
+  "createPasswordMismatch": "Master passwords do not match",
+  "createAbandonTitle": "Discard new vault?",
+  "createAbandonDetail": "Your entered details will be lost",
+  "createAbandonCancel": "Keep editing",
+  "createStepKeyFileTitle": "Key file",
+  "createTitle": "New vault",
+  "createDismissError": "Dismiss error",
+  "createSubmitting": "Creating…",
+  "createSubmit": "Create vault",
+  "createConfirmPassword": "Confirm master password",
+  "createShowConfirmPassword": "Show confirm master password",
+  "createHideConfirmPassword": "Hide confirm master password",
+  "createNoFolderSelected": "No folder selected yet",
+  "createSaveTo": "Save to",
+  "createChooseFolder": "Choose folder…",
+  "createCheckingFolder": "Checking folder…",
+  "createAddStorage": "Add storage",
+  "createLocalWithPath": "Local · {path}",
+  "@createLocalWithPath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "createNoFolder": "No folder selected",
+  "createSameDirHint": "Recommend storing separately from the vault",
+  "createNoKeyFileSelected": "No key file selected",
+  "createChooseFile": "Choose file…",
+  "createKeyModeNone": "Do not use a key file",
+  "createKeyModeGenerate": "Generate a new key file",
+  "createKeyModeGenerateSubtitle": "Creates {name} (stored locally only)",
+  "@createKeyModeGenerateSubtitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createKeyModeExisting": "Use an existing key file",
+  "remoteConnectionMissing": "This connection was deleted or does not exist. Go back and select another.",
+  "remoteBusyReauthDropbox": "Reauthorizing Dropbox…",
+  "remoteBusyOpenVault": "Opening remote vault…",
+  "remoteConnectingLabel": "Connecting to {label}…",
+  "@remoteConnectingLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteStorageActions": "Storage actions",
+  "remoteBrowseFolders": "Browse folders",
+  "remoteBrowseVaults": "Browse vaults",
+  "remoteDeleteStorage": "Delete storage",
+  "remoteStorageActionFor": "Storage actions · {name}",
+  "@remoteStorageActionFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteAuthExpiredChip": "Reauth required",
+  "remoteReauthLabel": "Reauthorizing {name}…",
+  "@remoteReauthLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteDropboxDisabledTip": "Dropbox App Key is not configured. Go to Settings → Advanced to configure it.",
+  "remoteDropboxDisabledTipLabel": "View Dropbox configuration notice",
+  "remoteDropboxUnconfigured": "Dropbox (App Key not configured)",
+  "remoteCloudStorage": "Cloud storage",
+  "remoteDropboxAppKeyRequired": "Configure Dropbox App Key first",
+  "remoteConfigure": "Configure",
+  "remoteTitlePickFolder": "Choose storage location",
+  "remoteTitleOpenVault": "Open vault",
+  "remoteTitleWebdavAdd": "Add WebDAV",
+  "remoteTitleChooseVault": "Choose vault",
+  "remoteBackToBrowser": "Back to vault picker",
+  "remoteBackToStorage": "Back to storage",
+  "remoteSwitchStorage": "Switch storage",
+  "remoteCloseAddStorage": "Close add storage",
+  "remoteClosePickFolder": "Close storage location picker",
+  "remoteCloseOpenVault": "Close open vault",
+  "remoteUseThisFolder": "Use this folder",
+  "remoteStorageAdded": "Storage added",
+  "remoteDeleteConfirmTitle": "Delete storage?",
+  "remoteDeleteConfirmDetail": "Removes it from Keeva only. Cloud files are not deleted.",
+  "remoteDeleteConfirmAffected": "These vaults will also be removed from your list. Cloud files are unaffected.",
+  "remoteWebdavName": "Name",
+  "remoteWebdavNameError": "Check the name",
+  "remoteWebdavUrl": "HTTPS URL",
+  "remoteWebdavCredentialsError": "Check username and password",
+  "remoteWebdavCredentialsFormatError": "Check username and password format",
+  "remoteWebdavShowPassword": "Show password",
+  "remoteWebdavHidePassword": "Hide password",
+  "remoteWebdavUpdatingAuth": "Updating WebDAV authorization…",
+  "remoteWebdavConnecting": "Connecting to WebDAV…",
+  "remoteWebdavUpdateAuth": "Update authorization",
+  "remoteDropboxStatusCustom": "Current: Custom",
+  "remoteDropboxStatusBuiltin": "Current: Built-in",
+  "remoteDropboxStatusUnconfigured": "Current: Not configured",
+  "remoteDropboxStatusUnconfiguredLong": "Current: Not configured (Dropbox unavailable)",
+  "remoteDropboxConfigure": "Configure…",
+  "remoteDropboxCloseDialog": "Close Dropbox App Key settings",
+  "remoteDropboxRedirectCopied": "Redirect URI copied",
+  "remoteDropboxRedirectCopyFailed": "Failed to copy redirect URI. Select and copy it manually.",
+  "remoteDropboxKeyRequired": "Enter an App Key",
+  "remoteDropboxResetDone": "Restored default App Key",
+  "remoteDropboxClearedDone": "Cleared custom App Key",
+  "remoteDropboxSavedDone": "Saved Dropbox App Key",
+  "remoteDropboxSaveFailed": "Failed to save. Please try again later.",
+  "remoteDropboxKeyInvalid": "Invalid App Key format. Do not include spaces.",
+  "remoteDropboxLockFirst": "Lock the active Dropbox vault first",
+  "remoteDropboxResetDefault": "Restore default",
+  "remoteDropboxClearCustom": "Clear custom",
+  "remoteDropboxRedirectLabel": "Redirect URI",
+  "remoteDropboxRedirectCopy": "Copy redirect URI",
+  "remoteDropboxRedirectHelper": "Add this URI as an OAuth redirect URI in the Dropbox Developer Console",
+  "remoteDropboxLockFirstDetail": "Lock the active Dropbox vault before editing",
+  "remoteDropboxChangeUnavailable": "Unable to change Dropbox App Key right now. Try again later.",
+  "remoteDropboxChangeUnavailableShort": "Dropbox App Key cannot be changed right now",
+  "remoteDropboxCustomKeyLabel": "Custom App Key",
+  "autofillPairingTitle": "Allow a new Chrome extension connection?",
+  "autofillPairingSubject": "Extension ID: {id}",
+  "@autofillPairingSubject": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillPairingDetail": "Only allow this if you just clicked the Chrome extension. Once allowed, it can autofill while unlocked.",
+  "autofillPairingFailed": "Failed to process Chrome extension authorization. Please retry.",
+  "autofillPasskeyTitle": "Passkey",
+  "autofillPasskeyExpired": "Passkey request expired and was reloaded",
+  "autofillPasskeyAssertFailed": "Unable to complete passkey verification. Please retry.",
+  "autofillPasskeyPrepareFailed": "Unable to prepare passkey request. Please retry.",
+  "autofillPasskeySavedNoCallback": "Passkey saved to your vault, but could not return to the app or site. Check whether it succeeded.",
+  "autofillPasskeySaveFailedNoCallback": "Failed to save passkey. No registration result was returned to the site.",
+  "autofillPasskeySaveFailed": "Failed to save passkey. Please retry.",
+  "autofillConfirmTitle": "Confirm autofill?",
+  "autofillConfirmDetail": "Fill this entry into {target}",
+  "@autofillConfirmDetail": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillConfirmAction": "Fill",
+  "autofillMatchExpired": "Matches expired and were refreshed",
+  "autofillMissingFields": "This entry is missing fields required by this form. Complete them in Keeva first.",
+  "autofillFillFailed": "Unable to complete autofill. Please retry.",
+  "autofillCurrentApp": "Current app",
+  "autofillMatchApp": "App match",
+  "autofillMatchHost": "Exact match",
+  "autofillMatchSite": "Same domain",
+  "autofillMatchManual": "Manual search",
+  "autofillMatchWithTotp": "{level} · Has code",
+  "@autofillMatchWithTotp": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillUnlockTitle": "Unlock Keeva",
+  "autofillOpenMainToCreate": "Open Keeva to create a new vault first",
+  "autofillSelectEntryTitle": "Choose entry",
+  "autofillRequestSource": "Requested by",
+  "autofillMatchedEntries": "Matching entries",
+  "autofillSearchResults": "Search results",
+  "autofillSearchHint": "Search entries",
+  "autofillClearSearch": "Clear search",
+  "autofillNoMatches": "No matching entries",
+  "autofillNoSearchResults": "No entries matching “{keyword}”",
+  "@autofillNoSearchResults": {
+    "placeholders": {
+      "keyword": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillNoMatchesSearchHint": "No matching entries. Enter a keyword to search.",
+  "autofillSettingsUpdateFailed": "Failed to update autofill settings",
+  "autofillRevokeTitle": "Revoke browser authorization?",
+  "autofillRevokeDetail": "You will need to authorize it again after revoking",
+  "autofillRevokeAction": "Revoke",
+  "autofillServiceStopped": "Service not running",
+  "autofillChromeExtensionTitle": "Chrome extension",
+  "autofillBrowserTitle": "Browser autofill",
+  "autofillAuthorizedBrowsersTitle": "Authorized browsers",
+  "autofillRefreshing": "Refreshing…",
+  "autofillNoAuthorizedExtensions": "No authorized extensions",
+  "autofillIssueSecureStore": "Unable to access system secure storage",
+  "autofillIssueStartFailed": "Autofill service failed to start",
+  "autofillIssueConnectFailed": "Unable to connect to autofill service",
+  "autofillAndroidOpenFailed": "Unable to open. Enable it in system settings.",
+  "autofillAndroidChromeOpenFailed": "Unable to open Chrome settings. Enable “Autofill using another service” in Chrome.",
+  "autofillAndroidChecking": "Checking…",
+  "autofillAndroidUnavailable": "Unable to read status",
+  "autofillAndroidEnabled": "Enabled",
+  "autofillAndroidDisabled": "Not enabled",
+  "autofillAndroidSectionTitle": "System autofill",
+  "autofillAndroidSubtitle": "Responds only to system autofill requests",
+  "autofillAndroidOpenSettings": "Open system settings",
+  "autofillAndroidChromeEnabled": "Chrome third-party autofill enabled",
+  "autofillAndroidChromeDisabled": "Chrome third-party autofill not enabled",
+  "autofillAndroidChromeEnabledDesc": "Native third-party autofill is enabled in Chrome",
+  "autofillAndroidChromeDisabledDesc": "Enable “Autofill using another service” in Chrome settings and restart Chrome",
+  "autofillAndroidOpenChromeSettings": "Open Chrome settings",
+  "autofillExtensionRowLabel": "Chrome extension · {id}",
+  "@autofillExtensionRowLabel": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "passkeyBlockReadOnly": "Vault is read-only",
+  "passkeyBlockSaveBlocked": "Unfinished changes exist",
+  "passkeyBlockExcluded": "A passkey already exists for this site",
+  "passkeyErrorLocked": "Vault is locked",
+  "passkeyErrorUnsupported": "This passkey request is not supported",
+  "passkeyErrorUnsupportedAlgorithm": "This site's algorithm is not supported",
+  "passkeyErrorNoMatch": "No matching passkey",
+  "passkeyErrorExpired": "Request expired. Please retry.",
+  "passkeyErrorSaveFailed": "Save failed",
+  "passkeyErrorReadbackUncertain": "Save status unconfirmed",
+  "passkeyErrorUnavailable": "Unable to complete request right now",
+  "passkeyUnverifiedSourceWithPackage": "Unverified source · {package}",
+  "@passkeyUnverifiedSourceWithPackage": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
+  "passkeyUnverifiedSource": "Unverified source",
+  "passkeyChooseAccount": "Choose account",
+  "passkeySaveTitle": "Save passkey",
+  "passkeyPreparing": "Preparing…",
+  "passkeySaving": "Saving…",
+  "passkeyCannotSave": "Cannot save right now",
+  "passkeyExistingEntries": "Existing entries",
+  "passkeyCandidateHasKeyA11y": "{title}, has passkey",
+  "@passkeyCandidateHasKeyA11y": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "passkeyHasKeyChip": "Has key",
+  "passkeyNewEntry": "New entry",
+  "passkeyCollapseEditInfo": "Collapse details",
+  "passkeyExpandEditInfo": "Expand details",
+  "passkeyEditInfo": "Edit details",
+  "passkeyOverwriteTitle": "Replace passkey?",
+  "passkeyOverwriteDetail": "The previous passkey will remain in history.",
+  "settingsPreferenceSaveFailed": "Unable to save this setting. Previous value restored. Try again later.",
+  "settingsOpenVaultFirst": "Open and unlock a vault first",
+  "settingsCloseTitle": "Close settings",
+  "settingsBackTitle": "Back to settings",
+  "settingsCategoriesLabel": "Settings categories",
+  "settingsGroupPreferences": "Preferences",
+  "settingsGroupData": "Data",
+  "settingsGroupCurrentVault": "Current vault · {name}",
+  "@settingsGroupCurrentVault": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsGroupSystem": "System",
+  "settingsCategoryAppearance": "Appearance",
+  "settingsCategorySecurity": "Security",
+  "settingsCategoryAutofill": "Autofill",
+  "settingsCategoryVaults": "Vaults",
+  "settingsCategoryStorage": "Storage",
+  "settingsCategoryAdvanced": "Advanced",
+  "settingsCategoryAbout": "About",
+  "settingsCategoryGeneral": "General",
+  "settingsCategoryCredentials": "Password & key",
+  "settingsCategoryTransfer": "Import & export",
+  "settingsMinutes": "{minutes, plural, one{{minutes} minute} other{{minutes} minutes}}",
+  "@settingsMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSeconds": "{seconds, plural, one{{seconds} second} other{{seconds} seconds}}",
+  "@settingsSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsUnlockLandingAll": "All",
+  "settingsUnlockLandingTotp": "Codes",
+  "settingsUnlockLandingLastSection": "Last section",
+  "settingsSummarySecurityWithQuick": "Quick unlock · Idle {idle} · Clipboard {clipboard}",
+  "@settingsSummarySecurityWithQuick": {
+    "placeholders": {
+      "idle": {
+        "type": "String"
+      },
+      "clipboard": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSummarySecurity": "Idle {idle} · Clipboard {clipboard}",
+  "@settingsSummarySecurity": {
+    "placeholders": {
+      "idle": {
+        "type": "String"
+      },
+      "clipboard": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSummaryAutofill": "System autofill and passkeys",
+  "settingsSummaryVaultCount": "{count, plural, =0{No vaults} one{{count} vault} other{{count} vaults}}",
+  "@settingsSummaryVaultCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSummaryStorageCount": "{count, plural, =0{No cloud storage} one{{count} cloud storage} other{{count} cloud storages}}",
+  "@settingsSummaryStorageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSummaryHistoryMax": "{count, plural, one{Keep {count} history version} other{Keep {count} history versions}}",
+  "@settingsSummaryHistoryMax": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSummaryHistoryEnabled": "Keep history versions",
+  "settingsSummaryHistoryDisabled": "History disabled",
+  "settingsSummaryCredsWithKey": "Master password · Key file",
+  "settingsSummaryDiagnosticsEnabled": "Logging on",
+  "settingsSummaryDiagnosticsDisabled": "Logging off",
+  "settingsSummaryDiagnosticsHasLogs": "Logs available",
+  "settingsSummaryDiagnosticsReadFailed": "Failed to read log status",
+  "settingsSectionQuickUnlock": "Quick unlock",
+  "settingsSectionAutoLock": "Auto-lock",
+  "settingsSectionClipboard": "Clipboard",
+  "settingsSectionStartup": "Startup",
+  "settingsUnlockLandingTitle": "Default view after unlock",
+  "settingsQuickUnlockChecking": "Checking quick unlock status…",
+  "settingsQuickUnlockBiometricPaused": "{name} · Biometrics temporarily unavailable",
+  "@settingsQuickUnlockBiometricPaused": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsQuickUnlockUnlockWithPassword": "Unlock “{name}” with your master password first",
+  "@settingsQuickUnlockUnlockWithPassword": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsQuickUnlockCannotModify": "{name} · Quick unlock cannot be changed right now",
+  "@settingsQuickUnlockCannotModify": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsIdleLockTitle": "Lock when idle",
+  "settingsLockOnScreen": "Lock when screen locks",
+  "settingsLockOnScreenOrSleep": "Lock on screen lock or sleep",
+  "settingsClipboardAutoClearTitle": "Clear clipboard automatically",
+  "settingsStorageReauthFailed": "Reauthorization failed. Try again later.",
+  "settingsVaultCloseDetail": "Close vault details",
+  "settingsVaultRemoveTitle": "Remove vault?",
+  "settingsVaultRemoveLocalDetail": "Removes from list only. Local file is not deleted.",
+  "settingsVaultRemoveRemoteDetail": "Removes from list only. Cloud file is unaffected.",
+  "settingsVaultActionFor": "Vault actions · {name}",
+  "@settingsVaultActionFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsToggleFailed": "Unable to update logging switch. Try again later.",
+  "diagnosticsNoLogs": "No logs to export",
+  "diagnosticsBusy": "Processing logs. Try again later.",
+  "diagnosticsUnavailable": "Diagnostics service is unavailable. Restart the app and retry.",
+  "diagnosticsPermissionDenied": "Read/write permission denied. Check log folder or destination permissions.",
+  "diagnosticsExportFailed": "Failed to export diagnostic logs. Try again later.",
+  "diagnosticsExported": "Diagnostic logs exported",
+  "diagnosticsExportUncertain": "Could not confirm export succeeded. Check the destination file.",
+  "diagnosticsClearTitle": "Clear diagnostic logs?",
+  "diagnosticsClearDetailRecording": "Deletes all local logs permanently. Logging is currently on, so new logs will be created.",
+  "diagnosticsClearDetail": "Deletes all local logs permanently.",
+  "diagnosticsClearAction": "Clear logs",
+  "diagnosticsCleared": "Diagnostic logs cleared",
+  "diagnosticsClearPartial": "Could not clear all diagnostic logs. Some files may remain. Try again later.",
+  "diagnosticsClearing": "Clearing…",
+  "diagnosticsNoLogsStatus": "No logs",
+  "diagnosticsStatusFailed": "Unable to read log status",
+  "diagnosticsTitle": "Diagnostic logs",
+  "diagnosticsFooter": "Diagnostic logs are stored locally and exclude passwords and file paths.",
+  "diagnosticsRecording": "Record logs",
+  "diagnosticsStatusFailedHint": "Check local storage status and retry",
+  "updateInstall": "Install update",
+  "updateInstallAndRestart": "Install and restart",
+  "updateErrorNetwork": "Network connection failed",
+  "updateErrorTimeout": "Connection timed out",
+  "updateErrorSignatureInvalid": "Signature verification failed",
+  "updateErrorKeyNotConfigured": "Update public key is not configured",
+  "updateErrorManifestInvalid": "Invalid update manifest",
+  "updateErrorArtifactMissing": "No installer available for this platform",
+  "updateErrorDownloadTooLarge": "Installer exceeds the size limit",
+  "updateErrorChecksumMismatch": "File checksum verification failed",
+  "updateErrorCancelled": "Download cancelled",
+  "updateErrorHostNotAllowed": "Untrusted update host",
+  "updateErrorInstallFailed": "Failed to launch installer",
+  "updateErrorUnsupported": "Automatic updates are not supported on this platform",
+  "updateErrorIo": "Failed to read or write update files",
+  "updateErrorCheckFailed": "Failed to check for updates",
+  "updateActionFailed": "Update action failed",
+  "updateSaveSettingFailed": "Unable to save setting",
+  "updateVersionUpToDate": "{version} · Up to date",
+  "@updateVersionUpToDate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateVersionChecking": "{version} · Checking…",
+  "@updateVersionChecking": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckButton": "Check for updates",
+  "updateAutoCheckTitle": "Check for updates automatically",
+  "updateCheckingLabel": "Checking for updates",
+  "updateNewVersion": "New version v{version}",
+  "@updateNewVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailableFallback": "Update available",
+  "updateNowButton": "Update now",
+  "updateVerifying": "Verifying…",
+  "updateVerifyingLabel": "Verifying",
+  "updateReadyVersion": "v{version} ready",
+  "@updateReadyVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateReadyFallback": "Update ready",
+  "updateInstalling": "Installing…",
+  "updateInstallingLabel": "Installing",
+  "updateFallbackOpenedTitle": "Download page opened",
+  "updateFallbackOpenedBody": "Finish downloading in your browser",
+  "updateRecheckButton": "Check again",
+  "updatePermissionTitle": "Install permission required",
+  "updatePermissionBody": "Allow installing unknown apps in system settings",
+  "updateCheckFailedTitle": "Check failed",
+  "updateDownloadingVersion": "Downloading v{version}",
+  "@updateDownloadingVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownloadingFallback": "Downloading…",
+  "updateDownloadProgressLabel": "Download progress"
 }

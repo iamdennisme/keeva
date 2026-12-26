@@ -296,12 +296,17 @@ class KNavigationItem extends StatelessWidget {
         ],
       ],
     );
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     return Semantics(
       selected: selected,
       child: _KPressable(
         onPressed: onPressed,
         focusNode: focusNode,
-        semanticLabel: subtitle == null ? label : '$label，$subtitle',
+        semanticLabel: subtitle == null
+            ? label
+            : l10n.uiChoiceSubtitleA11y(label, subtitle!),
         builder: (context, hovered, pressed, ring) => _surface(
           ui: ui,
           fill: selected ? c.primaryContainer : Colors.transparent,
@@ -374,6 +379,9 @@ class KSelectRow<T extends Object> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final valueLabel = options[value] ?? '';
     final view = MediaQuery.of(context);
@@ -405,7 +413,7 @@ class KSelectRow<T extends Object> extends StatelessWidget {
                       style: triggerStyle,
                       pill: !useSheet,
                       label: valueLabel,
-                      semanticLabel: '$title，$valueLabel',
+                      semanticLabel: l10n.uiSelectValueA11y(title, valueLabel),
                       muted: !enabled,
                       onPressed: enabled ? () => _openSheet(context) : null,
                     )
@@ -427,7 +435,10 @@ class KSelectRow<T extends Object> extends StatelessWidget {
                             focusNode: focus,
                             open: controller.isOpen,
                             label: valueLabel,
-                            semanticLabel: '$title，$valueLabel',
+                            semanticLabel: l10n.uiSelectValueA11y(
+                              title,
+                              valueLabel,
+                            ),
                             muted: !enabled,
                             onPressed: enabled
                                 ? () {

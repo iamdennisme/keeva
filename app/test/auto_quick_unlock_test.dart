@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
 import 'support/ui_push_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 const _vault = VaultSummary(
   id: 'synthetic-vault',
@@ -95,6 +96,9 @@ PendingSystemFillRequest _fillRequest(String label) => PendingSystemFillRequest(
 
 Widget _app(Widget child, {TargetPlatform platform = TargetPlatform.windows}) =>
     MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: kTestSupportedLocales,
+      locale: kTestLocaleZh,
       theme: keevaTheme(brightness: Brightness.light)
           .copyWith(platform: platform),
       home: Scaffold(body: child),

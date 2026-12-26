@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph, IdentityGlyph;
@@ -52,6 +53,9 @@ class UnlockFormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final acceptsPassword = canUnlock && !busy;
     final quick = quickUnlockAction;
@@ -59,7 +63,7 @@ class UnlockFormCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildPasswordField(acceptsPassword, ui.touch),
+        _buildPasswordField(l10n, acceptsPassword, ui.touch),
         if (chooseKeyFileAction case final action?) ...[
           const SizedBox(height: KSpace.labelField),
           _UnlockKeyFileRow(
@@ -100,10 +104,10 @@ class UnlockFormCard extends StatelessWidget {
                 (value.text.isNotEmpty || target.keyFileName != null);
             return KButton(
               checking
-                  ? '正在检查…'
+                  ? l10n.unlockChecking
                   : busy
-                  ? '正在解锁…'
-                  : '解锁',
+                  ? l10n.unlockUnlocking
+                  : l10n.unlockAction,
               key: const Key('unlock'),
               kind: KButtonKind.primary,
               layout: KButtonLayout.form,
@@ -112,16 +116,20 @@ class UnlockFormCard extends StatelessWidget {
             );
           },
         ),
-        ..._buildQuickUnlockSection(quick),
+        ..._buildQuickUnlockSection(l10n, quick),
       ],
     );
   }
 
-  Widget _buildPasswordField(bool acceptsPassword, bool touch) => KField(
+  Widget _buildPasswordField(
+    AppLocalizations l10n,
+    bool acceptsPassword,
+    bool touch,
+  ) => KField(
     // Flutter #196761: a field that also clears its value must not
     // retain its native accessibility identity when disabled.
     key: ValueKey(acceptsPassword),
-    label: '主密码',
+    label: l10n.unlockMasterPassword,
     labelGap: touch ? KSpace.labelField : KSpace.sm,
     fieldKey: const Key('password'),
     controller: passwordController,
@@ -134,16 +142,21 @@ class UnlockFormCard extends StatelessWidget {
     trailing: KIconAction(
       key: const Key('toggle-password-visibility'),
       glyph: revealPassword && acceptsPassword ? Glyph.eyeOff : Glyph.eye,
-      label: revealPassword && acceptsPassword ? '隐藏主密码' : '显示主密码',
+      label: revealPassword && acceptsPassword
+          ? l10n.unlockHideMasterPassword
+          : l10n.unlockShowMasterPassword,
       onPressed: acceptsPassword ? onToggleReveal : null,
     ),
     onSubmitted: (_) => onUnlock(),
     onChanged: onPasswordChanged,
   );
 
-  List<Widget> _buildQuickUnlockSection(AccessAction? quick) {
+  List<Widget> _buildQuickUnlockSection(
+    AppLocalizations l10n,
+    AccessAction? quick,
+  ) {
     final quickButton = KButton(
-      quickUnlockActionLabel(biometric),
+      quickUnlockActionLabel(biometric, l10n: l10n),
       key: quick == null ? null : const Key('quick-unlock'),
       kind: KButtonKind.tonal,
       layout: KButtonLayout.form,
@@ -189,6 +202,9 @@ class _UnlockKeyFileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final name = this.name;
     final clear = onClear;
@@ -202,8 +218,10 @@ class _UnlockKeyFileRow extends StatelessWidget {
                 constraints: BoxConstraints(minHeight: ui.metrics.target),
                 child: KFileButton(
                   key: const Key('choose-key-file'),
-                  label: name ?? '密钥文件（可选）',
-                  actionLabel: name == null ? '选择密钥文件' : '更换密钥文件 · $name',
+                  label: name ?? l10n.unlockKeyFileOptional,
+                  actionLabel: name == null
+                      ? l10n.unlockChooseKeyFile
+                      : l10n.unlockReplaceKeyFile(name),
                   identityGlyph: IdentityGlyph.keyFile,
                   subtle: name == null,
                   focusNode: focusNode,
@@ -217,7 +235,7 @@ class _UnlockKeyFileRow extends StatelessWidget {
                 dimension: ui.metrics.target,
                 child: KIconAction(
                   key: const Key('clear-key-file'),
-                  label: '移除密钥文件',
+                  label: l10n.unlockClearKeyFile,
                   glyph: Glyph.removeCircle,
                   onPressed: clear == null
                       ? null

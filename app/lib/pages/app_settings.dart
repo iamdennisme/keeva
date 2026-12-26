@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../platform/android_fill_bridge.dart';
 import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart' show AccessIntent, AccessIntentKind;
@@ -75,6 +76,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       host: widget.host,
       onSessionChanged: _onSessionChanged,
       onQuickUnlockNotice: _toast,
+      l10nProvider: () => _l10n,
     )..addListener(_onCoordinatorChanged);
     _lifecycle = AppLifecycleListener(
       onResume: _coordinator.refresh,
@@ -132,11 +134,15 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     super.dispose();
   }
 
+  AppLocalizations get _l10n =>
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
+
   void _toast(String text, {KToastTone tone = KToastTone.error}) {
     if (mounted) showToast(context, text, tone: tone);
   }
 
-  void _preferenceFailed() => _toast('无法保存此设置，已恢复原值，请稍后重试');
+  void _preferenceFailed() => _toast(_l10n.settingsPreferenceSaveFailed);
 
   void _applicationBusyChanged(bool value) {
     if (!mounted) return;
@@ -197,7 +203,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     if (_coordinator.snapshot.library != null) {
       _openCategory(category);
     } else {
-      _toast('请先打开并解锁密码库');
+      _toast(_l10n.settingsOpenVaultFirst);
     }
   }
 
@@ -246,11 +252,11 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               cancelled: false,
               builder: (choose) => KConfirmation(
                 key: const Key('settings-leave-confirmation'),
-                title: '放弃修改并关闭？',
-                detail: '当前无法保存，未保存的修改将丢失',
-                cancel: '继续编辑',
+                title: _l10n.settingsLeaveTitle,
+                detail: _l10n.settingsLeaveDetail,
+                cancel: _l10n.settingsLeaveCancel,
                 onCancel: () => choose(false),
-                action: '放弃并关闭',
+                action: _l10n.settingsLeaveDiscard,
                 onAction: () => choose(true),
                 danger: true,
               ),
@@ -343,7 +349,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   ) => switch (category) {
     SettingsCategory.vaults => [
       KButton(
-        '打开',
+        _l10n.commonOpen,
         key: const Key('settings-vaults-open'),
         kind: KButtonKind.neutral,
         layout: KButtonLayout.compact,
@@ -351,7 +357,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
         onPressed: _controlsBusy ? null : () => unawaited(_openVaultPicker()),
       ),
       KButton(
-        '新建',
+        _l10n.commonNew,
         key: const Key('settings-vaults-create'),
         kind: KButtonKind.primary,
         layout: KButtonLayout.compact,
@@ -361,7 +367,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     ],
     SettingsCategory.storage => [
       KButton(
-        '添加',
+        _l10n.commonAdd,
         key: const Key('settings-storage-add'),
         glyph: Glyph.plus,
         kind: KButtonKind.primary,

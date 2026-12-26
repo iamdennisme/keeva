@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -39,9 +40,12 @@ class SettingsDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final closeButton = (!compact && canLeaveRoute)
         ? buildSettingsReturnButton(
-            label: '关闭设置',
+            label: l10n.settingsCloseTitle,
             glyph: Glyph.close,
             busy: busy,
             onLeaveRoute: onLeaveRoute,
@@ -64,7 +68,7 @@ class SettingsDetailHeader extends StatelessWidget {
       leading: showBack
           ? KIconAction(
               key: const Key('settings-back'),
-              label: '返回设置',
+              label: l10n.settingsBackTitle,
               glyph: Glyph.back,
               style: KIconActionStyle.standard,
               focusNode: backFocusNode,
@@ -146,6 +150,9 @@ class SettingsDetailPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final chrome = KWindowChrome.directionalPaddingOf(context);
     final inset = compact ? KSpace.compactSettingsInset : KSpace.settingsInset;
@@ -178,7 +185,7 @@ class SettingsDetailPane extends StatelessWidget {
                   showBack: showBack,
                   canLeaveRoute: canLeaveRoute,
                   busy: busy,
-                  title: selected.title,
+                  title: selected.localizedTitle(l10n),
                   titleKey: Key('settings-detail-${selected.name}'),
                   titleFocusNode: titleFocusNode,
                   backFocusNode: backFocusNode,

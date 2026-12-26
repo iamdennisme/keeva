@@ -27,6 +27,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 Widget _app({
   required Widget home,
@@ -36,6 +37,9 @@ Widget _app({
   bool highContrast = false,
   KIconPack iconPack = KIconPack.mingcute,
 }) => MaterialApp(
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  locale: kTestLocaleZh,
   theme: keevaTheme(
     brightness: brightness,
     surfaceMaterial: material,
@@ -127,6 +131,9 @@ void main() {
     final observer = _SheetRouteCounter();
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         navigatorObservers: [observer],
         theme: keevaTheme(brightness: Brightness.light)
             .copyWith(platform: TargetPlatform.android),

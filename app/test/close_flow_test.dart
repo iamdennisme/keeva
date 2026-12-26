@@ -14,6 +14,7 @@ import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/l10n_test_helper.dart';
 
 class _Platform extends PlatformChannel {
   const _Platform();
@@ -44,6 +45,9 @@ void main() {
     addTearDown(host.dispose);
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         navigatorKey: navigator,
         theme: keevaTheme(brightness: Brightness.light),
         home: const Scaffold(body: Text('原窗口')),
@@ -322,6 +326,9 @@ void main() {
     navigator = GlobalKey<NavigatorState>();
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         navigatorKey: navigator,
         theme: keevaTheme(brightness: Brightness.light),
         home: _DisposeRecorder(onDispose: () => events.add('unmount')),

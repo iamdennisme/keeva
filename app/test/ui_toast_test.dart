@@ -6,6 +6,8 @@ import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
+
 Widget _host({
   TargetPlatform platform = TargetPlatform.macOS,
   VoidCallback? undo,
@@ -15,6 +17,9 @@ Widget _host({
   KSurfaceMaterial material = KSurfaceMaterial.liquid,
   bool contrast = false,
 }) => MaterialApp(
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  locale: kTestLocaleZh,
   theme: keevaTheme(
     brightness: brightness,
     surfaceMaterial: material,
@@ -151,6 +156,9 @@ void main() {
     var calls = 0;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Builder(
           builder: (context) => GestureDetector(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
 import 'k_context.dart';
 import 'k_tooltip.dart';
@@ -43,7 +44,10 @@ class KTotpRing extends StatelessWidget {
                   alpha: KStateOpacity.selectionRim,
                 )
               : colors.teal.withValues(alpha: KStateOpacity.selectionRim));
-    final label = '剩余 $remainingSeconds 秒';
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final label = l10n.uiTotpRemainingSeconds(remainingSeconds);
     return KTooltip(
       message: label,
       excludeFromSemantics: true,

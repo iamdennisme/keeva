@@ -16,6 +16,7 @@ import 'support/access_fixture.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 void main() {
   final api = AccessFixture();
@@ -825,6 +826,9 @@ void main() {
   testWidgets('标题行图标按钮统一透明底，悬停才有底色', (t) async {
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light),
         home: Scaffold(
           body: Row(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../theme/theme.dart';
@@ -62,19 +63,19 @@ class WebdavFormView extends StatelessWidget {
   final ValueChanged<AccessAction> onRecoverAccess;
   final VoidCallback onClose;
 
-  Widget? _recoveryButton(RecoveryActionView action) {
+  Widget? _recoveryButton(AppLocalizations l10n, RecoveryActionView action) {
     final (
       String label,
       Key key,
       AccessIntentKind intentKind,
     ) = switch (action.kind) {
       RecoveryActionKindView_Retry() => (
-        '重试',
+        l10n.commonRetry,
         const Key('retry'),
         AccessIntentKind.retry,
       ),
       RecoveryActionKindView_OpenOfflineCache() => (
-        '以只读离线缓存打开',
+        l10n.commonOpenOfflineCache,
         const Key('offline-cache'),
         AccessIntentKind.openOfflineCache,
       ),
@@ -96,23 +97,26 @@ class WebdavFormView extends StatelessWidget {
     );
   }
 
-  Widget _networkRecoveryView() {
+  Widget _networkRecoveryView(AppLocalizations l10n) {
     final actions = access.recovery?.actions ?? const <RecoveryActionView>[];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KRemoteStatus(
-          message: remoteErrorText(error ?? RemoteErrorView.networkUnavailable),
+          message: remoteErrorText(
+            error ?? RemoteErrorView.networkUnavailable,
+            l10n: l10n,
+          ),
         ),
         const SizedBox(height: KSpace.md),
         for (final action in actions)
-          if (_recoveryButton(action) case final button?) ...[
+          if (_recoveryButton(l10n, action) case final button?) ...[
             button,
             const SizedBox(height: KSpace.md),
           ],
         KButton(
-          '取消',
+          l10n.commonCancel,
           key: const Key('webdav-cancel'),
           kind: KButtonKind.neutral,
           layout: KButtonLayout.form,
@@ -122,21 +126,23 @@ class WebdavFormView extends StatelessWidget {
     );
   }
 
-  List<Widget> _connectionFields(KUi ui) => [
+  List<Widget> _connectionFields(KUi ui, AppLocalizations l10n) => [
     KField(
-      label: '名称',
+      label: l10n.remoteWebdavName,
       fieldKey: const Key('webdav-name'),
       focusNode: nameFocus,
       controller: nameController,
       reserveValidationSpace: false,
-      error: error == RemoteErrorView.invalidConnection ? '请检查名称' : null,
+      error: error == RemoteErrorView.invalidConnection
+          ? l10n.remoteWebdavNameError
+          : null,
       enabled: !busy,
       autofocus: !ui.touch,
       onSubmitted: (_) => urlFocus?.requestFocus(),
     ),
     const SizedBox(height: KSpace.md),
     KField(
-      label: 'HTTPS 地址',
+      label: l10n.remoteWebdavUrl,
       fieldKey: const Key('webdav-url'),
       focusNode: urlFocus,
       controller: urlController,
@@ -145,22 +151,22 @@ class WebdavFormView extends StatelessWidget {
       error:
           error == RemoteErrorView.invalidUrl ||
               error == RemoteErrorView.insecureTransport
-          ? remoteErrorText(error!)
+          ? remoteErrorText(error!, l10n: l10n)
           : null,
       onSubmitted: (_) => usernameFocus.requestFocus(),
     ),
     const SizedBox(height: KSpace.md),
   ];
 
-  List<Widget> _credentialFields(KUi ui) {
+  List<Widget> _credentialFields(KUi ui, AppLocalizations l10n) {
     final credentialError = error == RemoteErrorView.authExpired
-        ? '请检查用户名和密码'
+        ? l10n.remoteWebdavCredentialsError
         : reauthorizing && error == RemoteErrorView.invalidConnection
-        ? '请检查用户名和密码格式'
+        ? l10n.remoteWebdavCredentialsFormatError
         : null;
     return [
       KField(
-        label: '用户名',
+        label: l10n.fieldUsername,
         fieldKey: const Key('webdav-username'),
         focusNode: usernameFocus,
         controller: usernameController,
@@ -171,7 +177,7 @@ class WebdavFormView extends StatelessWidget {
       ),
       const SizedBox(height: KSpace.md),
       KField(
-        label: '密码',
+        label: l10n.fieldPassword,
         fieldKey: const Key('webdav-password'),
         focusNode: passwordFocus,
         controller: passwordController,
@@ -182,7 +188,9 @@ class WebdavFormView extends StatelessWidget {
         trailing: KIconAction(
           key: const Key('toggle-webdav-password'),
           glyph: revealPassword ? Glyph.eyeOff : Glyph.eye,
-          label: revealPassword ? '隐藏密码' : '显示密码',
+          label: revealPassword
+              ? l10n.remoteWebdavHidePassword
+              : l10n.remoteWebdavShowPassword,
           onPressed: busy ? null : onToggleRevealPassword,
         ),
         error: credentialError,
@@ -201,21 +209,23 @@ class WebdavFormView extends StatelessWidget {
     _ => false,
   };
 
-  Widget _formFields(KUi ui) => Column(
+  Widget _formFields(KUi ui, AppLocalizations l10n) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!reauthorizing) ..._connectionFields(ui),
-      ..._credentialFields(ui),
+      if (!reauthorizing) ..._connectionFields(ui, l10n),
+      ..._credentialFields(ui, l10n),
       if (error != null && !_hasFieldError) ...[
         const SizedBox(height: KSpace.fieldGap),
-        KRemoteStatus(message: remoteErrorText(error!)),
+        KRemoteStatus(message: remoteErrorText(error!, l10n: l10n)),
       ] else if (busyKind == RemoteBusyKind.submitWebdav ||
           busyKind == RemoteBusyKind.reauthorizeWebdav) ...[
         const SizedBox(height: KSpace.fieldGap),
         KRemoteStatus(
           key: const Key('webdav-loading'),
-          message: reauthorizing ? '正在更新 WebDAV 授权…' : '正在连接 WebDAV…',
+          message: reauthorizing
+              ? l10n.remoteWebdavUpdatingAuth
+              : l10n.remoteWebdavConnecting,
           error: false,
           loading: true,
         ),
@@ -248,9 +258,12 @@ class WebdavFormView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (networkRecovery) return _networkRecoveryView();
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    if (networkRecovery) return _networkRecoveryView(l10n);
     final ui = KUi.of(context);
-    final fields = _formFields(ui);
+    final fields = _formFields(ui, l10n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -285,8 +298,11 @@ class WebdavFormFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final submit = KButton(
-      reauthorizing ? '更新授权' : '添加',
+      reauthorizing ? l10n.remoteWebdavUpdateAuth : l10n.commonAdd,
       key: const Key('webdav-submit'),
       kind: KButtonKind.primary,
       capsule: true,
@@ -302,7 +318,7 @@ class WebdavFormFooter extends StatelessWidget {
       spacing: KSpace.sm,
       children: [
         KButton(
-          '取消',
+          l10n.commonCancel,
           key: const Key('webdav-cancel'),
           kind: KButtonKind.neutral,
           capsule: true,

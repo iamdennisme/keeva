@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart' show supportsSystemAutofillSettings;
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/update.dart';
@@ -18,42 +19,54 @@ import 'app_settings_appearance.dart';
 import 'shared/core_labels.dart';
 import 'workspace_library_settings_views.dart';
 
-const kIdleOptions = {
-  IdleTimeoutView.oneMinute: '1 分钟',
-  IdleTimeoutView.fiveMinutes: '5 分钟',
-  IdleTimeoutView.fifteenMinutes: '15 分钟',
-  IdleTimeoutView.thirtyMinutes: '30 分钟',
+Map<IdleTimeoutView, String> idleOptions(AppLocalizations l10n) => {
+  IdleTimeoutView.oneMinute: l10n.settingsMinutes(1),
+  IdleTimeoutView.fiveMinutes: l10n.settingsMinutes(5),
+  IdleTimeoutView.fifteenMinutes: l10n.settingsMinutes(15),
+  IdleTimeoutView.thirtyMinutes: l10n.settingsMinutes(30),
 };
 
-const kClipboardOptions = {
-  ClipboardTimeoutView.fifteenSeconds: '15 秒',
-  ClipboardTimeoutView.thirtySeconds: '30 秒',
-  ClipboardTimeoutView.oneMinute: '1 分钟',
+Map<ClipboardTimeoutView, String> clipboardOptions(AppLocalizations l10n) => {
+  ClipboardTimeoutView.fifteenSeconds: l10n.settingsSeconds(15),
+  ClipboardTimeoutView.thirtySeconds: l10n.settingsSeconds(30),
+  ClipboardTimeoutView.oneMinute: l10n.settingsMinutes(1),
 };
 
-const kUnlockLandingOptions = {
-  UnlockLandingView.all: '全部',
-  UnlockLandingView.totp: '二次验证码',
-  UnlockLandingView.lastSection: '上次停留',
+Map<UnlockLandingView, String> unlockLandingOptions(AppLocalizations l10n) => {
+  UnlockLandingView.all: l10n.settingsUnlockLandingAll,
+  UnlockLandingView.totp: l10n.settingsUnlockLandingTotp,
+  UnlockLandingView.lastSection: l10n.settingsUnlockLandingLastSection,
 };
 
 enum SettingsCategory {
-  appearance('外观', IdentityGlyph.palette),
-  security('安全', IdentityGlyph.timer),
-  autofill('自动填充', IdentityGlyph.key),
-  vaults('密码库', IdentityGlyph.vault),
-  storage('存储', IdentityGlyph.globe),
-  advanced('高级', IdentityGlyph.terminal),
-  about('关于', IdentityGlyph.star),
-  general('常规', IdentityGlyph.vault, LibrarySettingsSection.general),
-  credentials('密码与密钥', IdentityGlyph.lock, LibrarySettingsSection.credentials),
-  transfer('导入与导出', IdentityGlyph.folder, LibrarySettingsSection.transfer);
+  appearance(IdentityGlyph.palette),
+  security(IdentityGlyph.timer),
+  autofill(IdentityGlyph.key),
+  vaults(IdentityGlyph.vault),
+  storage(IdentityGlyph.globe),
+  advanced(IdentityGlyph.terminal),
+  about(IdentityGlyph.star),
+  general(IdentityGlyph.vault, LibrarySettingsSection.general),
+  credentials(IdentityGlyph.lock, LibrarySettingsSection.credentials),
+  transfer(IdentityGlyph.folder, LibrarySettingsSection.transfer);
 
-  const SettingsCategory(this.title, this.glyph, [this.section]);
+  const SettingsCategory(this.glyph, [this.section]);
 
-  final String title;
   final IdentityGlyph glyph;
   final LibrarySettingsSection? section;
+
+  String localizedTitle(AppLocalizations l10n) => switch (this) {
+    appearance => l10n.settingsCategoryAppearance,
+    security => l10n.settingsCategorySecurity,
+    autofill => l10n.settingsCategoryAutofill,
+    vaults => l10n.settingsCategoryVaults,
+    storage => l10n.settingsCategoryStorage,
+    advanced => l10n.settingsCategoryAdvanced,
+    about => l10n.settingsCategoryAbout,
+    general => l10n.settingsCategoryGeneral,
+    credentials => l10n.settingsCategoryCredentials,
+    transfer => l10n.settingsCategoryTransfer,
+  };
 
   (Color, Color) mark(KColors c) => switch (this) {
     appearance || general || vaults || about => (c.blueC, c.onBlueC),
@@ -161,47 +174,51 @@ class SettingsNavigationPane extends StatelessWidget {
   final VoidCallback? onPrepareLeaveRoute;
   final VoidCallback? onCancelLeavePointer;
 
-  String _vaultDisplayName(String? libraryName) {
+  String _vaultDisplayName(AppLocalizations l10n, String? libraryName) {
     final trimmed = libraryName?.trim();
     final primary = (trimmed != null && trimmed.isNotEmpty)
         ? trimmed
         : accessTarget?.displayName;
-    return fallbackVaultName(primary, accessTarget?.fileName);
+    return fallbackVaultName(primary, accessTarget?.fileName, l10n: l10n);
   }
 
-  String? _categorySummary(SettingsCategory category) {
+  String? _categorySummary(AppLocalizations l10n, SettingsCategory category) {
     switch (category) {
       case SettingsCategory.appearance:
-        return '${colorStyleLabel(projection.colorStyle)} · ${kAppearanceModeLabels[projection.appearanceMode]}';
+        return '${colorStyleLabel(projection.colorStyle, l10n: l10n)} · ${appearanceModeLabel(projection.appearanceMode, l10n)}';
       case SettingsCategory.security:
-        final idle = kIdleOptions[projection.idleTimeout]!;
-        final clipboard = kClipboardOptions[projection.clipboardTimeout]!;
+        final idle = idleOptions(l10n)[projection.idleTimeout]!;
+        final clipboard = clipboardOptions(l10n)[projection.clipboardTimeout]!;
         return projection.quickUnlockConfigured
-            ? '快速解锁 · 闲置 $idle · 剪贴板 $clipboard'
-            : '闲置 $idle · 剪贴板 $clipboard';
+            ? l10n.settingsSummarySecurityWithQuick(idle, clipboard)
+            : l10n.settingsSummarySecurity(idle, clipboard);
       case SettingsCategory.autofill:
-        return '系统自动填充与通行密钥';
+        return l10n.settingsSummaryAutofill;
       case SettingsCategory.vaults:
-        return vaultCount == 0 ? '暂无密码库' : '$vaultCount 个密码库';
+        return l10n.settingsSummaryVaultCount(vaultCount);
       case SettingsCategory.storage:
-        return storageCount == 0 ? '暂无云存储' : '$storageCount 个云存储';
+        return l10n.settingsSummaryStorageCount(storageCount);
       case SettingsCategory.general:
         if (library == null) return null;
         final hist = library!.historyEnabled
             ? (library!.historyMaxItems != null
-                  ? '保留 ${library!.historyMaxItems} 个历史版本'
-                  : '保留历史版本')
-            : '不保留历史版本';
+                  ? l10n.settingsSummaryHistoryMax(library!.historyMaxItems!)
+                  : l10n.settingsSummaryHistoryEnabled)
+            : l10n.settingsSummaryHistoryDisabled;
         return hist;
       case SettingsCategory.credentials:
-        return accessTarget?.keyFileName != null ? '主密码 · 密钥文件' : '主密码';
+        return accessTarget?.keyFileName != null
+            ? l10n.settingsSummaryCredsWithKey
+            : l10n.unlockMasterPassword;
       case SettingsCategory.transfer:
         return 'CSV · JSON · KDBX';
       case SettingsCategory.advanced:
-        final switchPart = diagnostics.enabled ? '日志已开启' : '日志未开启';
+        final switchPart = diagnostics.enabled
+            ? l10n.settingsSummaryDiagnosticsEnabled
+            : l10n.settingsSummaryDiagnosticsDisabled;
         final logPart = switch (diagnostics.hasLogs) {
-          true => '已有日志',
-          null => '日志状态读取失败',
+          true => l10n.settingsSummaryDiagnosticsHasLogs,
+          null => l10n.settingsSummaryDiagnosticsReadFailed,
           false => null,
         };
         return logPart == null ? switchPart : '$switchPart · $logPart';
@@ -213,6 +230,9 @@ class SettingsNavigationPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final ui = KUi.of(context);
     final c = ui.colors;
     final hasAutofill = supportsSystemAutofillSettings(
@@ -224,10 +244,10 @@ class SettingsNavigationPane extends StatelessWidget {
       ),
       container: true,
       explicitChildNodes: true,
-      label: '设置分类',
-      child: _buildCategories(ui, hasAutofill),
+      label: l10n.settingsCategoriesLabel,
+      child: _buildCategories(l10n, ui, hasAutofill),
     );
-    final list = _buildScrollArea(context, ui, categories);
+    final list = _buildScrollArea(context, l10n, ui, categories);
     if (compact) {
       return ColoredBox(
         color: ui.liquid ? Colors.transparent : c.container,
@@ -245,28 +265,31 @@ class SettingsNavigationPane extends StatelessWidget {
     );
   }
 
-  Widget _buildCategories(KUi ui, bool hasAutofill) {
+  Widget _buildCategories(AppLocalizations l10n, KUi ui, bool hasAutofill) {
     return Column(
       spacing: KSpace.lg,
       children: [
-        _categoryGroup(ui, compact, '偏好', [
+        _categoryGroup(l10n, ui, compact, l10n.settingsGroupPreferences, [
           SettingsCategory.appearance,
           SettingsCategory.security,
           if (hasAutofill) SettingsCategory.autofill,
         ]),
-        _categoryGroup(ui, compact, '数据', [
+        _categoryGroup(l10n, ui, compact, l10n.settingsGroupData, [
           SettingsCategory.vaults,
           SettingsCategory.storage,
         ]),
         if (library case final activeLibrary?)
           _categoryGroup(
+            l10n,
             ui,
             compact,
-            '当前密码库 · ${_vaultDisplayName(activeLibrary.name)}',
+            l10n.settingsGroupCurrentVault(
+              _vaultDisplayName(l10n, activeLibrary.name),
+            ),
             SettingsCategory.values.where((c) => c.section != null),
             readOnly: !writable,
           ),
-        _categoryGroup(ui, compact, '系统', [
+        _categoryGroup(l10n, ui, compact, l10n.settingsGroupSystem, [
           SettingsCategory.advanced,
           SettingsCategory.about,
         ]),
@@ -274,7 +297,12 @@ class SettingsNavigationPane extends StatelessWidget {
     );
   }
 
-  Widget _buildScrollArea(BuildContext context, KUi ui, Widget categories) {
+  Widget _buildScrollArea(
+    BuildContext context,
+    AppLocalizations l10n,
+    KUi ui,
+    Widget categories,
+  ) {
     final chrome = KWindowChrome.directionalPaddingOf(context);
     final vertical = ui.touch ? KSpace.xl : KSpace.lg;
     final (horizontal, endInset) = switch ((compact, ui.touch)) {
@@ -296,7 +324,7 @@ class SettingsNavigationPane extends StatelessWidget {
           children: [
             if (canLeaveRoute)
               buildSettingsReturnButton(
-                label: '返回',
+                label: l10n.commonBack,
                 glyph: Glyph.back,
                 busy: busy,
                 onLeaveRoute: onLeaveRoute,
@@ -307,7 +335,7 @@ class SettingsNavigationPane extends StatelessWidget {
               child: Semantics(
                 header: true,
                 child: Text(
-                  '设置',
+                  l10n.settingsWindowTitle,
                   style: ui.style(
                     ui.touch ? KTypeTokens.pageTitle : KTypeTokens.dialogTitle,
                   ),
@@ -357,6 +385,7 @@ class SettingsNavigationPane extends StatelessWidget {
   }
 
   Widget _categoryGroup(
+    AppLocalizations l10n,
     KUi ui,
     bool compact,
     String title,
@@ -376,7 +405,7 @@ class SettingsNavigationPane extends StatelessWidget {
                     color: ui.colors.outline,
                   )
                 : const SizedBox(height: KSpace.xs),
-          _categoryItem(ui, category, compact),
+          _categoryItem(l10n, ui, category, compact),
         ],
       ],
     );
@@ -424,7 +453,7 @@ class SettingsNavigationPane extends StatelessWidget {
                         horizontal: KControlShared.chipPadH,
                         vertical: KControlShared.chipPadV,
                       ),
-                      child: Text('只读', style: style),
+                      child: Text(l10n.commonReadOnly, style: style),
                     ),
                   ),
               ],
@@ -441,12 +470,17 @@ class SettingsNavigationPane extends StatelessWidget {
     );
   }
 
-  Widget _categoryItem(KUi ui, SettingsCategory category, bool compact) {
+  Widget _categoryItem(
+    AppLocalizations l10n,
+    KUi ui,
+    SettingsCategory category,
+    bool compact,
+  ) {
     final (fill, ink) = category.mark(ui.colors);
     return KNavigationItem(
       key: Key('settings-category-${category.name}'),
-      label: category.title,
-      subtitle: compact ? _categorySummary(category) : null,
+      label: category.localizedTitle(l10n),
+      subtitle: compact ? _categorySummary(l10n, category) : null,
       drillIn: compact,
       glyph: category.glyph,
       iconFill: fill,

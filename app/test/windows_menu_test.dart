@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/structure_fixture.dart';
 import 'support/workspace_harness.dart';
+import 'support/l10n_test_helper.dart';
 
 class WindowsMenuFixture extends WorkspaceStructureFixture {
   @override
@@ -92,6 +93,9 @@ void main() {
     addTearDown(host.dispose);
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light)
             .copyWith(platform: platform),
         home: Scaffold(
@@ -273,6 +277,9 @@ void main() {
     addTearDown(host.dispose);
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
         theme: keevaTheme(brightness: Brightness.light)
             .copyWith(platform: platform),
         home: Workspace(host: host, onLock: () {}),

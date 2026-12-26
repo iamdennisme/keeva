@@ -153,11 +153,14 @@ class KButton extends StatelessWidget {
             kind != KButtonKind.quiet &&
             kind != KButtonKind.danger &&
             kind != KButtonKind.inverse);
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     return _KPressable(
       onPressed: enabled ? onPressed : null,
       autofocus: autofocus,
       focusNode: focusNode,
-      semanticLabel: busy ? '$label，正在处理' : null,
+      semanticLabel: busy ? l10n.uiButtonBusy(label) : null,
       builder: (context, hovered, pressed, ring) {
         final glass = ui.liquid && enabled;
         final inverted =

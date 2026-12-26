@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
@@ -281,6 +282,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     }
   }
 
+  AppLocalizations get _l10n =>
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
+
   Future<void> _selectPasskeyCandidate(PasskeyAssertCandidateView item) async {
     if (_busy) return;
     final generation = _requestGeneration;
@@ -288,10 +293,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     if (confirmed) {
       final accepted = await _confirmation.ask(
         context,
-        title: '通行密钥',
+        title: _l10n.autofillPasskeyTitle,
         subject: item.username.isNotEmpty ? item.username : item.entryTitle,
         detail: item.rpId,
-        action: '登录',
+        action: _l10n.commonLogin,
       );
       if (!_isActiveGeneration(generation) || !accepted) return;
     }
@@ -327,10 +332,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         setState(() => _busy = false);
         final accepted = await _confirmation.ask(
           context,
-          title: '通行密钥',
+          title: _l10n.autofillPasskeyTitle,
           subject: completion.entryTitle ?? title ?? '',
           detail: completion.targetLabel ?? _displayTarget(),
-          action: '登录',
+          action: _l10n.commonLogin,
         );
         if (!_isActiveGeneration(generation)) return;
         if (accepted) {
@@ -354,13 +359,13 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       case SystemFillStatus.expired:
       case SystemFillStatus.invalidToken:
         setState(() => _busy = false);
-        showToast(context, '通行密钥请求已过期，已重新加载', tone: KToastTone.info);
+        showToast(context, _l10n.autofillPasskeyExpired, tone: KToastTone.info);
         _queryPasskeyAssert(generation);
       case SystemFillStatus.unavailable:
       case SystemFillStatus.failed:
         setState(() {
           _busy = false;
-          _passkeyError = '无法完成通行密钥验证，请重试';
+          _passkeyError = _l10n.autofillPasskeyAssertFailed;
         });
     }
   }
@@ -387,13 +392,13 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       if (!_isActiveGeneration(generation)) return;
       setState(() {
         _passkeyCreate = null;
-        _passkeyError = passkeySessionErrorText(error);
+        _passkeyError = passkeySessionErrorText(error, l10n: _l10n);
       });
     } on Object {
       if (!_isActiveGeneration(generation)) return;
       setState(() {
         _passkeyCreate = null;
-        _passkeyError = '无法准备通行密钥请求，请重试';
+        _passkeyError = _l10n.autofillPasskeyPrepareFailed;
       });
     }
   }
@@ -435,7 +440,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
             setState(() {
               _busy = false;
               _saving = false;
-              _passkeyError = '通行密钥已保存到密码库，但无法返回给原应用或网站，请返回检查是否已生效';
+              _passkeyError = _l10n.autofillPasskeySavedNoCallback;
             });
             return;
           }
@@ -454,7 +459,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
           setState(() {
             _busy = false;
             _saving = false;
-            _passkeyError = '保存通行密钥失败，未向网站返回注册结果';
+            _passkeyError = _l10n.autofillPasskeySaveFailedNoCallback;
           });
       }
     } on PasskeySessionErrorView catch (error) {
@@ -462,14 +467,14 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       setState(() {
         _busy = false;
         _saving = false;
-        _passkeyError = passkeySessionErrorText(error);
+        _passkeyError = passkeySessionErrorText(error, l10n: _l10n);
       });
     } on Object {
       if (!_isActiveGeneration(generation)) return;
       setState(() {
         _busy = false;
         _saving = false;
-        _passkeyError = '保存通行密钥失败，请重试';
+        _passkeyError = _l10n.autofillPasskeySaveFailed;
       });
     }
   }
@@ -537,10 +542,10 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         final target = _displayTarget();
         final accepted = await _confirmation.ask(
           context,
-          title: '确认自动填充？',
-          subject: autofillCandidatePrimaryLabel(item),
-          detail: '将此条目填入 $target',
-          action: '确认填充',
+          title: _l10n.autofillConfirmTitle,
+          subject: autofillCandidatePrimaryLabel(item, l10n: _l10n),
+          detail: _l10n.autofillConfirmDetail(target),
+          action: _l10n.autofillConfirmAction,
         );
         if (!_isActiveGeneration(generation) || !accepted) return;
       }
@@ -595,10 +600,12 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         setState(() => _busy = false);
         final accepted = await _confirmation.ask(
           context,
-          title: '确认自动填充？',
+          title: _l10n.autofillConfirmTitle,
           subject: completion.entryTitle ?? title ?? '',
-          detail: '将此条目填入 ${completion.targetLabel ?? _displayTarget()}',
-          action: '确认填充',
+          detail: _l10n.autofillConfirmDetail(
+            completion.targetLabel ?? _displayTarget(),
+          ),
+          action: _l10n.autofillConfirmAction,
         );
         if (!_isActiveGeneration(generation)) return;
         if (accepted) {
@@ -627,18 +634,14 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       case SystemFillStatus.expired:
       case SystemFillStatus.invalidToken:
         setState(() => _busy = false);
-        showToast(context, '匹配结果已过期，已重新匹配', tone: KToastTone.info);
+        showToast(context, _l10n.autofillMatchExpired, tone: KToastTone.info);
         _runQuery(generation);
       case SystemFillStatus.unavailable:
         setState(() => _busy = false);
-        showToast(
-          context,
-          '此条目缺少当前表单所需字段，请先在 Keeva 中补全',
-          tone: KToastTone.error,
-        );
+        showToast(context, _l10n.autofillMissingFields, tone: KToastTone.error);
       case SystemFillStatus.failed:
         setState(() => _busy = false);
-        showToast(context, '无法完成填充，请重试', tone: KToastTone.error);
+        showToast(context, _l10n.autofillFillFailed, tone: KToastTone.error);
     }
   }
 
@@ -664,7 +667,9 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   String _displayTarget() {
     final label = _targetLabel?.trim() ?? '';
     if (label.isNotEmpty) return label;
-    return widget.request.webDomain ?? widget.request.appId ?? '当前应用';
+    return widget.request.webDomain ??
+        widget.request.appId ??
+        _l10n.autofillCurrentApp;
   }
 
   Widget _buildUnlockedBody() {

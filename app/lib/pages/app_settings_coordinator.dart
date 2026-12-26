@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueChanged, VoidCallback;
+import 'package:material_ui/material_ui.dart' show Locale;
 
 import '../host/effect_host.dart';
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/remote.dart';
@@ -43,6 +45,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
     required this.host,
     this.onSessionChanged,
     this.onQuickUnlockNotice,
+    this.l10nProvider,
   }) {
     _snapshot = _readSnapshot(notifySessionChange: false);
     _settingsChanges = host.settingsChanges.listen((_) => refresh());
@@ -58,6 +61,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
   final EffectHost host;
   final VoidCallback? onSessionChanged;
   final ValueChanged<String>? onQuickUnlockNotice;
+  final AppLocalizations Function()? l10nProvider;
 
   late final StreamSubscription<void> _settingsChanges;
   late final StreamSubscription<void> _accessChanges;
@@ -326,17 +330,25 @@ class AppSettingsCoordinator extends ChangeNotifier {
       final outcome = await setQuickUnlock(id: target.id, enabled: enabled);
       if (!_disposed) {
         if (outcome case QuickUnlockOutcomeView_Failed(:final error)) {
+          final l10n =
+              l10nProvider?.call() ??
+              lookupAppLocalizations(const Locale('en'));
           final notice = quickUnlockEnableNotice(
             error,
             _snapshot.access.biometric,
+            l10n: l10n,
           );
           if (notice != null) onQuickUnlockNotice?.call(notice);
         }
       }
     } on Object {
       if (!_disposed) {
+        final l10n =
+            l10nProvider?.call() ?? lookupAppLocalizations(const Locale('en'));
         onQuickUnlockNotice?.call(
-          enabled ? '开启快速解锁失败，请稍后重试' : '关闭快速解锁失败，请稍后重试',
+          enabled
+              ? l10n.accessQuickUnlockEnableFailed
+              : l10n.accessQuickUnlockDisableFailed,
         );
       }
     } finally {
