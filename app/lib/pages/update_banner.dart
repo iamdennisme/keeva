@@ -9,14 +9,14 @@ import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'about_update_settings.dart';
 
-Future<void> showUpdateDetailSheet(
+Future<bool?> showUpdateDetailSheet(
   BuildContext context, {
   required EffectHost host,
   UpdateStateView? initialState,
 }) {
   final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
-  return Navigator.of(context).push<void>(
-    KModalRoute<void>(
+  return Navigator.of(context).push<bool>(
+    KModalRoute<bool>(
       context: context,
       barrierDismissible: true,
       sheetTransition: compact,
@@ -24,6 +24,7 @@ Future<void> showUpdateDetailSheet(
         host: host,
         initialState: initialState,
         onClose: () => Navigator.of(routeContext).maybePop(),
+        onRequestDesktopInstall: () => Navigator.of(routeContext).pop(true),
       ),
     ),
   );
@@ -117,6 +118,17 @@ class _UpdateBannerState extends State<UpdateBanner> {
     }
   }
 
+  Future<void> _openDetailSheet(UpdateStateView state) async {
+    final shouldInstall = await showUpdateDetailSheet(
+      context,
+      host: widget.host,
+      initialState: state,
+    );
+    if (shouldInstall == true && mounted) {
+      await _runAction(updateInstall);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = _state;
@@ -160,13 +172,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
           capsule: true,
           onPressed: _actionBusy
               ? null
-              : () => unawaited(
-                  showUpdateDetailSheet(
-                    context,
-                    host: widget.host,
-                    initialState: state,
-                  ),
-                ),
+              : () => unawaited(_openDetailSheet(state)),
         ),
         if (showDismissActions) ...[
           KButton(
@@ -282,11 +288,13 @@ class UpdateDetailSheet extends StatefulWidget {
     required this.host,
     required this.onClose,
     this.initialState,
+    this.onRequestDesktopInstall,
   });
 
   final EffectHost host;
   final VoidCallback onClose;
   final UpdateStateView? initialState;
+  final VoidCallback? onRequestDesktopInstall;
 
   @override
   State<UpdateDetailSheet> createState() => _UpdateDetailSheetState();
@@ -340,6 +348,15 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         setState(() => _actionBusy = false);
       }
     }
+  }
+
+  void _triggerInstall(BuildContext context) {
+    if (usesDesktopWindows(Theme.of(context).platform) &&
+        widget.onRequestDesktopInstall != null) {
+      widget.onRequestDesktopInstall!();
+      return;
+    }
+    unawaited(_runAction(updateInstall));
   }
 
   @override
@@ -531,9 +548,7 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         kind: KButtonKind.primary,
         layout: KButtonLayout.compact,
         capsule: true,
-        onPressed: _actionBusy
-            ? null
-            : () => unawaited(_runAction(updateInstall)),
+        onPressed: _actionBusy ? null : () => _triggerInstall(context),
       ),
       UpdatePhaseView.error => KButton(
         '重试',
@@ -543,18 +558,21 @@ class _UpdateDetailSheetState extends State<UpdateDetailSheet> {
         capsule: true,
         onPressed: _actionBusy
             ? null
-            : () => unawaited(
-                _runAction(
-                  state.error == UpdateErrorView.installFailed
-                      ? updateInstall
-                      : (state.available != null &&
-                                (state.error == UpdateErrorView.cancelled ||
-                                    state.error ==
-                                        UpdateErrorView.checksumMismatch)
-                            ? updateDownload
-                            : () => updateCheck(manual: true)),
-                ),
-              ),
+            : () {
+                if (state.error == UpdateErrorView.installFailed) {
+                  _triggerInstall(context);
+                  return;
+                }
+                unawaited(
+                  _runAction(
+                    state.available != null &&
+                            (state.error == UpdateErrorView.cancelled ||
+                                state.error == UpdateErrorView.checksumMismatch)
+                        ? updateDownload
+                        : () => updateCheck(manual: true),
+                  ),
+                );
+              },
       ),
       _ => null,
     };

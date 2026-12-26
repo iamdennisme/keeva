@@ -23,6 +23,7 @@ class _UpdateTestApi extends AccessFixture {
   final autoCheckCalls = <bool>[];
 
   UpdateStateView? nextAfterAction;
+  VoidCallback? onInstall;
 
   void resetUpdateCalls() {
     checkCalls.clear();
@@ -33,6 +34,7 @@ class _UpdateTestApi extends AccessFixture {
     skipCalls = 0;
     autoCheckCalls.clear();
     nextAfterAction = null;
+    onInstall = null;
     autoCheckUpdates = true;
     updateState = UpdateStateView(
       currentVersion: '1.1.1',
@@ -75,6 +77,7 @@ class _UpdateTestApi extends AccessFixture {
 
   @override
   Future<UpdateStateView> crateApiUpdateUpdateInstall() async {
+    onInstall?.call();
     installCalls++;
     return _advance();
   }
@@ -667,6 +670,68 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('新版本 v1.2.0'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'UpdateDetailSheet pops before desktop updateInstall so shell route is current',
+    (tester) async {
+      final host = makeHost(tester);
+      final release = _sampleRelease();
+      api.updateState = UpdateStateView(
+        currentVersion: '1.1.1',
+        currentBuild: BigInt.from(4),
+        phase: UpdatePhaseView.readyToInstall,
+        available: release,
+        downloadedBytes: release.fileSize,
+        totalBytes: release.fileSize,
+        showBanner: true,
+      );
+      BuildContext? shellContext;
+      bool? routeCurrentDuringInstall;
+      api.onInstall = () {
+        routeCurrentDuringInstall = ModalRoute.of(shellContext!)?.isCurrent;
+      };
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(960, 640);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: keevaTheme(brightness: Brightness.light)
+              .copyWith(platform: TargetPlatform.macOS),
+          home: Builder(
+            builder: (context) {
+              shellContext = context;
+              return Scaffold(
+                body: Stack(
+                  children: [
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 16,
+                      child: UpdateBanner(host: host, autoCheckOnMount: false),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('update-banner-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-detail-sheet')), findsOneWidget);
+      expect(ModalRoute.of(shellContext!)?.isCurrent, isFalse);
+
+      await tester.tap(find.byKey(const Key('update-sheet-install')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-detail-sheet')), findsNothing);
+      expect(api.installCalls, 1);
+      expect(routeCurrentDuringInstall, isTrue);
     },
   );
 }
