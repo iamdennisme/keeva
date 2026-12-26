@@ -188,7 +188,11 @@ final class MacosPackageInstaller {
   static let supportedKind = "macos_dmg"
   static let appBundleName = "Keeva.app"
   static let helperRelativePath = "Contents/Helpers/KeevaNativeMessagingHost"
-  static let fallbackHint = "已验证更新镜像，请在打开的窗口中将 Keeva 拖入“应用程序”文件夹完成更新。"
+  static let fallbackHint = NSLocalizedString(
+    "updater.dmg_fallback_hint",
+    value: "Update image verified. Drag Keeva into the Applications folder in the opened window to finish updating.",
+    comment: ""
+  )
 
   private let ops: MacosPackageInstallOps
   private let temporaryDirectory: URL

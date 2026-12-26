@@ -56,10 +56,26 @@ enum InstallLocationGuard {
 
     let alert = NSAlert()
     alert.alertStyle = .informational
-    alert.messageText = "请将 Keeva 移至“应用程序”文件夹"
-    alert.informativeText = "将 Keeva 移至 /Applications 后即可继续使用。"
-    alert.addButton(withTitle: "移至“应用程序”并重新打开")
-    alert.addButton(withTitle: "退出")
+    alert.messageText = NSLocalizedString(
+      "install_location.move_title",
+      value: "Move Keeva to Applications",
+      comment: ""
+    )
+    alert.informativeText = NSLocalizedString(
+      "install_location.move_message",
+      value: "Move Keeva to /Applications to continue using it.",
+      comment: ""
+    )
+    alert.addButton(withTitle: NSLocalizedString(
+      "install_location.move_button",
+      value: "Move to Applications and Relaunch",
+      comment: ""
+    ))
+    alert.addButton(withTitle: NSLocalizedString(
+      "install_location.quit_button",
+      value: "Quit",
+      comment: ""
+    ))
 
     if alert.runModal() == .alertFirstButtonReturn {
       if installToCanonicalPathAndRelaunch(from: Bundle.main.bundleURL) {
@@ -68,9 +84,21 @@ enum InstallLocationGuard {
       }
       let failure = NSAlert()
       failure.alertStyle = .warning
-      failure.messageText = "无法自动移动 Keeva"
-      failure.informativeText = "请手动将 Keeva 拖入“应用程序”文件夹后再打开。"
-      failure.addButton(withTitle: "好")
+      failure.messageText = NSLocalizedString(
+        "install_location.move_failed_title",
+        value: "Could Not Move Keeva Automatically",
+        comment: ""
+      )
+      failure.informativeText = NSLocalizedString(
+        "install_location.move_failed_message",
+        value: "Drag Keeva into the Applications folder manually, then open it again.",
+        comment: ""
+      )
+      failure.addButton(withTitle: NSLocalizedString(
+        "install_location.ok_button",
+        value: "OK",
+        comment: ""
+      ))
       failure.runModal()
     }
 

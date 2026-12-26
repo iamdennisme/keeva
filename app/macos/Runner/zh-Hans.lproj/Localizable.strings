@@ -1,0 +1,9 @@
+"install_location.move_title" = "请将 Keeva 移至“应用程序”文件夹";
+"install_location.move_message" = "将 Keeva 移至 /Applications 后即可继续使用。";
+"install_location.move_button" = "移至“应用程序”并重新打开";
+"install_location.quit_button" = "退出";
+"install_location.move_failed_title" = "无法自动移动 Keeva";
+"install_location.move_failed_message" = "请手动将 Keeva 拖入“应用程序”文件夹后再打开。";
+"install_location.ok_button" = "好";
+"updater.dmg_fallback_hint" = "已验证更新镜像，请在打开的窗口中将 Keeva 拖入“应用程序”文件夹完成更新。";
+"settings.window_title" = "设置";

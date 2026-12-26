@@ -80,6 +80,8 @@ std::string NormalizeLocaleTag(std::string_view raw) {
   return out;
 }
 
+}  // namespace
+
 std::string ResolveOsLocale() {
   for (const char* var : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
     if (const char* val = ::getenv(var)) {
@@ -100,6 +102,8 @@ std::string ResolveOsLocale() {
   }
   return "en";
 }
+
+namespace {
 
 std::optional<WorkAreaRect> QueryMonitorWorkAreaForPoint(int32_t x, int32_t y) {
 #if GTK_CHECK_VERSION(3, 22, 0)
@@ -468,7 +472,8 @@ static std::optional<int64_t> open_settings_view_from_host(
   constexpr gint kSettingsMinHeight = 460;
 
   GtkWindow* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
-  gtk_window_set_title(window, "设置");
+  const char* settings_title = IsChineseLocale(ResolveOsLocale()) ? "设置" : "Settings";
+  gtk_window_set_title(window, settings_title);
   gtk_window_set_default_size(window, kSettingsWidth, kSettingsHeight);
   GdkGeometry geom{};
   geom.min_width = kSettingsMinWidth;

@@ -1,0 +1,9 @@
+"install_location.move_title" = "Move Keeva to Applications";
+"install_location.move_message" = "Move Keeva to /Applications to continue using it.";
+"install_location.move_button" = "Move to Applications and Relaunch";
+"install_location.quit_button" = "Quit";
+"install_location.move_failed_title" = "Could Not Move Keeva Automatically";
+"install_location.move_failed_message" = "Drag Keeva into the Applications folder manually, then open it again.";
+"install_location.ok_button" = "OK";
+"updater.dmg_fallback_hint" = "Update image verified. Drag Keeva into the Applications folder in the opened window to finish updating.";
+"settings.window_title" = "Settings";

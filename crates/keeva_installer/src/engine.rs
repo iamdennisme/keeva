@@ -5,13 +5,124 @@ use std::path::Path;
 use crate::cli::InstallerArgs;
 use crate::state::{DoneKind, InstallScope, Screen, UiCommand, UiResponse, UiState};
 
-pub const CROSS_SCOPE_ERROR: &str = "已安装其他范围的 Keeva，请先卸载后重试。";
-pub const STAGE_PREPARING: &str = "准备中…";
-pub const STAGE_CLOSING: &str = "正在关闭正在运行的 Keeva…";
-pub const STAGE_COPYING: &str = "正在安装应用文件…";
-pub const STAGE_CONFIGURING: &str = "正在完成系统配置…";
-pub const STAGE_REMOVING: &str = "正在移除应用文件…";
-pub const STAGE_CLEANING: &str = "正在清理系统快捷入口…";
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InstallerLocale {
+    #[default]
+    En,
+    ZhHans,
+}
+
+impl InstallerLocale {
+    pub fn detect() -> Self {
+        #[cfg(target_os = "windows")]
+        {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetUserDefaultUILanguage() -> u16;
+            }
+            Self::from_windows_lang_id(unsafe { GetUserDefaultUILanguage() })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            Self::En
+        }
+    }
+
+    pub fn from_windows_lang_id(lang_id: u16) -> Self {
+        const LANG_CHINESE: u16 = 0x04;
+        if (lang_id & 0x03ff) == LANG_CHINESE {
+            Self::ZhHans
+        } else {
+            Self::En
+        }
+    }
+
+    pub fn cross_scope_error(self) -> &'static str {
+        match self {
+            Self::En => {
+                "Keeva is already installed for a different scope. Uninstall it first and try again."
+            }
+            Self::ZhHans => "已安装其他范围的 Keeva，请先卸载后重试。",
+        }
+    }
+
+    pub fn stage_preparing(self) -> &'static str {
+        match self {
+            Self::En => "Preparing…",
+            Self::ZhHans => "准备中…",
+        }
+    }
+
+    pub fn stage_closing(self) -> &'static str {
+        match self {
+            Self::En => "Closing running Keeva…",
+            Self::ZhHans => "正在关闭正在运行的 Keeva…",
+        }
+    }
+
+    pub fn stage_copying(self) -> &'static str {
+        match self {
+            Self::En => "Installing application files…",
+            Self::ZhHans => "正在安装应用文件…",
+        }
+    }
+
+    pub fn stage_configuring(self) -> &'static str {
+        match self {
+            Self::En => "Finishing system configuration…",
+            Self::ZhHans => "正在完成系统配置…",
+        }
+    }
+
+    pub fn stage_removing(self) -> &'static str {
+        match self {
+            Self::En => "Removing application files…",
+            Self::ZhHans => "正在移除应用文件…",
+        }
+    }
+
+    pub fn stage_cleaning(self) -> &'static str {
+        match self {
+            Self::En => "Cleaning up system shortcuts…",
+            Self::ZhHans => "正在清理系统快捷入口…",
+        }
+    }
+
+    pub fn permission_denied(self) -> &'static str {
+        match self {
+            Self::En => "Administrator permission is required to continue. Please try again.",
+            Self::ZhHans => "需要管理员权限才能继续，请重试。",
+        }
+    }
+
+    pub fn err_cannot_install(self) -> &'static str {
+        match self {
+            Self::En => "Cannot Continue Installation",
+            Self::ZhHans => "无法继续安装",
+        }
+    }
+
+    pub fn err_install_incomplete(self) -> &'static str {
+        match self {
+            Self::En => "Installation Incomplete",
+            Self::ZhHans => "安装未完成",
+        }
+    }
+
+    pub fn err_cannot_uninstall(self) -> &'static str {
+        match self {
+            Self::En => "Cannot Continue Uninstall",
+            Self::ZhHans => "无法继续卸载",
+        }
+    }
+
+    pub fn err_uninstall_incomplete(self) -> &'static str {
+        match self {
+            Self::En => "Uninstall Incomplete",
+            Self::ZhHans => "卸载未完成",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstalledRecord {
@@ -28,8 +139,12 @@ pub enum SystemError {
 
 impl SystemError {
     pub fn display_text(&self) -> String {
+        self.display_text_for(InstallerLocale::detect())
+    }
+
+    pub fn display_text_for(&self, locale: InstallerLocale) -> String {
         match self {
-            Self::PermissionDenied => "需要管理员权限才能继续，请重试。".to_owned(),
+            Self::PermissionDenied => locale.permission_denied().to_owned(),
             Self::Message(msg) => msg.clone(),
         }
     }
@@ -84,6 +199,7 @@ pub struct InstallerEngine<S: SystemOps> {
     pub ops: S,
     pub args: InstallerArgs,
     pub state: UiState,
+    locale: InstallerLocale,
     pending_action: PendingAction,
     auto_start_elevated: bool,
 }
@@ -96,6 +212,15 @@ enum PendingAction {
 
 impl<S: SystemOps> InstallerEngine<S> {
     pub fn new(ops: S, args: InstallerArgs, version: String) -> Self {
+        Self::new_with_locale(ops, args, version, InstallerLocale::detect())
+    }
+
+    pub fn new_with_locale(
+        ops: S,
+        args: InstallerArgs,
+        version: String,
+        locale: InstallerLocale,
+    ) -> Self {
         let initial_scope = if args.all_users {
             InstallScope::AllUsers
         } else {
@@ -138,7 +263,7 @@ impl<S: SystemOps> InstallerEngine<S> {
                     initial_scope,
                     ops.default_install_dir(initial_scope),
                 );
-                state.set_error("无法继续安装", CROSS_SCOPE_ERROR);
+                state.set_error(locale.err_cannot_install(), locale.cross_scope_error());
                 (state, PendingAction::Install)
             } else {
                 let dir = args
@@ -158,12 +283,13 @@ impl<S: SystemOps> InstallerEngine<S> {
             // user never sees the Install/Upgrade screen flash a second time.
             state.screen = Screen::Progress;
             state.progress = 5;
-            state.stage = STAGE_PREPARING.to_owned();
+            state.stage = locale.stage_preparing().to_owned();
         }
         Self {
             ops,
             args,
             state,
+            locale,
             pending_action,
             auto_start_elevated,
         }
@@ -260,7 +386,9 @@ impl<S: SystemOps> InstallerEngine<S> {
                 .is_some()
                 && self.ops.installed_info(self.state.scope).is_none()
             {
-                return Err(SystemError::Message(CROSS_SCOPE_ERROR.to_owned()));
+                return Err(SystemError::Message(
+                    self.locale.cross_scope_error().to_owned(),
+                ));
             }
             if let Some(res) = self.maybe_relaunch_silent_elevated(false) {
                 return res;
@@ -301,7 +429,10 @@ impl<S: SystemOps> InstallerEngine<S> {
             .is_some()
             && self.ops.installed_info(self.state.scope).is_none()
         {
-            self.state.set_error("无法继续安装", CROSS_SCOPE_ERROR);
+            self.state.set_error(
+                self.locale.err_cannot_install(),
+                self.locale.cross_scope_error(),
+            );
             return UiResponse::State {
                 state: self.state.clone(),
             };
@@ -321,7 +452,10 @@ impl<S: SystemOps> InstallerEngine<S> {
             return match self.ops.relaunch_elevated(&elevated) {
                 Ok(()) => UiResponse::CloseWindow,
                 Err(err) => {
-                    self.state.set_error("无法继续安装", err.display_text());
+                    self.state.set_error(
+                        self.locale.err_cannot_install(),
+                        err.display_text_for(self.locale),
+                    );
                     UiResponse::State {
                         state: self.state.clone(),
                     }
@@ -329,7 +463,10 @@ impl<S: SystemOps> InstallerEngine<S> {
             };
         }
         if let Err(err) = self.execute_install_with_progress(force_close, on_progress) {
-            self.state.set_error("安装未完成", err.display_text());
+            self.state.set_error(
+                self.locale.err_install_incomplete(),
+                err.display_text_for(self.locale),
+            );
         }
         UiResponse::State {
             state: self.state.clone(),
@@ -356,7 +493,10 @@ impl<S: SystemOps> InstallerEngine<S> {
             return match self.ops.relaunch_elevated(&elevated) {
                 Ok(()) => UiResponse::CloseWindow,
                 Err(err) => {
-                    self.state.set_error("无法继续卸载", err.display_text());
+                    self.state.set_error(
+                        self.locale.err_cannot_uninstall(),
+                        err.display_text_for(self.locale),
+                    );
                     UiResponse::State {
                         state: self.state.clone(),
                     }
@@ -364,7 +504,10 @@ impl<S: SystemOps> InstallerEngine<S> {
             };
         }
         if let Err(err) = self.execute_uninstall_with_progress(force_close, on_progress) {
-            self.state.set_error("卸载未完成", err.display_text());
+            self.state.set_error(
+                self.locale.err_uninstall_incomplete(),
+                err.display_text_for(self.locale),
+            );
         }
         UiResponse::State {
             state: self.state.clone(),
@@ -384,12 +527,12 @@ impl<S: SystemOps> InstallerEngine<S> {
         };
         self.state.screen = Screen::Progress;
         if close_running && self.ops.running_processes() {
-            self.state.stage = STAGE_CLOSING.to_owned();
+            self.state.stage = self.locale.stage_closing().to_owned();
             self.state.progress = 12;
             on_progress(&self.state);
             self.ops.close_running_processes()?;
         }
-        self.state.stage = STAGE_COPYING.to_owned();
+        self.state.stage = self.locale.stage_copying().to_owned();
         self.state.progress = 15;
         on_progress(&self.state);
         let dir = self.state.install_dir.clone();
@@ -409,7 +552,7 @@ impl<S: SystemOps> InstallerEngine<S> {
             })?;
         let uninstaller = self.ops.write_uninstaller_copy(&dir)?;
 
-        self.state.stage = STAGE_CONFIGURING.to_owned();
+        self.state.stage = self.locale.stage_configuring().to_owned();
         self.state.progress = 90;
         on_progress(&self.state);
         self.ops
@@ -435,20 +578,20 @@ impl<S: SystemOps> InstallerEngine<S> {
         self.state.done_kind = DoneKind::Uninstall;
         self.state.screen = Screen::Progress;
         if close_running && self.ops.running_processes() {
-            self.state.stage = STAGE_CLOSING.to_owned();
+            self.state.stage = self.locale.stage_closing().to_owned();
             self.state.progress = 15;
             on_progress(&self.state);
             self.ops.close_running_processes()?;
         }
         let dir = self.state.install_dir.clone();
-        self.state.stage = STAGE_CLEANING.to_owned();
+        self.state.stage = self.locale.stage_cleaning().to_owned();
         self.state.progress = 45;
         on_progress(&self.state);
         self.ops.unregister_browser_host(self.state.scope, &dir)?;
         self.ops.remove_system_registry(self.state.scope)?;
         self.ops.remove_shortcuts(self.state.scope)?;
 
-        self.state.stage = STAGE_REMOVING.to_owned();
+        self.state.stage = self.locale.stage_removing().to_owned();
         self.state.progress = 85;
         on_progress(&self.state);
         self.ops.schedule_remove_install_dir(&dir)?;
@@ -1422,9 +1565,149 @@ mod tests {
             all_users: true,
             ..InstallerArgs::default()
         };
-        let engine = InstallerEngine::new(mock, args, "1.1.2".to_owned());
+        let engine = InstallerEngine::new_with_locale(
+            mock.clone(),
+            args.clone(),
+            "1.1.2".to_owned(),
+            InstallerLocale::En,
+        );
         assert_eq!(engine.state.screen, Screen::Error);
-        assert_eq!(engine.state.error_message, CROSS_SCOPE_ERROR);
+        assert_eq!(
+            engine.state.error_title,
+            InstallerLocale::En.err_cannot_install()
+        );
+        assert_eq!(
+            engine.state.error_message,
+            InstallerLocale::En.cross_scope_error()
+        );
+
+        let zh_engine = InstallerEngine::new_with_locale(
+            mock,
+            args,
+            "1.1.2".to_owned(),
+            InstallerLocale::ZhHans,
+        );
+        assert_eq!(zh_engine.state.screen, Screen::Error);
+        assert_eq!(
+            zh_engine.state.error_title,
+            InstallerLocale::ZhHans.err_cannot_install()
+        );
+        assert_eq!(
+            zh_engine.state.error_message,
+            InstallerLocale::ZhHans.cross_scope_error()
+        );
+    }
+
+    #[test]
+    fn installer_locale_selects_strings_for_en_and_zh() {
+        assert_eq!(
+            InstallerLocale::from_windows_lang_id(0x0409),
+            InstallerLocale::En
+        );
+        assert_eq!(
+            InstallerLocale::from_windows_lang_id(0x0804),
+            InstallerLocale::ZhHans
+        );
+        assert_eq!(
+            InstallerLocale::from_windows_lang_id(0x0404),
+            InstallerLocale::ZhHans
+        );
+
+        for (locale, expected_perm, expected_copy) in [
+            (
+                InstallerLocale::En,
+                "Administrator permission is required to continue. Please try again.",
+                "Installing application files…",
+            ),
+            (
+                InstallerLocale::ZhHans,
+                "需要管理员权限才能继续，请重试。",
+                "正在安装应用文件…",
+            ),
+        ] {
+            assert_eq!(
+                SystemError::PermissionDenied.display_text_for(locale),
+                expected_perm
+            );
+            assert_eq!(locale.stage_copying(), expected_copy);
+
+            let mock = MockOps(Rc::new(RefCell::new(MockState {
+                relaunch_error: Some(SystemError::PermissionDenied),
+                ..MockState::default()
+            })));
+            let mut engine = InstallerEngine::new_with_locale(
+                mock.clone(),
+                InstallerArgs::default(),
+                "1.1.2".to_owned(),
+                locale,
+            );
+            engine.handle_command(UiCommand::SetScope {
+                scope: InstallScope::AllUsers,
+            });
+            let resp = engine.handle_command(UiCommand::StartInstall);
+            assert!(matches!(
+                resp,
+                UiResponse::State { state }
+                    if state.screen == Screen::Error
+                        && state.error_title == locale.err_cannot_install()
+                        && state.error_message == expected_perm
+            ));
+
+            let mut uninstall_engine = InstallerEngine::new_with_locale(
+                mock,
+                InstallerArgs {
+                    uninstall: true,
+                    all_users: true,
+                    ..InstallerArgs::default()
+                },
+                "1.1.2".to_owned(),
+                locale,
+            );
+            let resp = uninstall_engine.handle_command(UiCommand::StartUninstall);
+            assert!(matches!(
+                resp,
+                UiResponse::State { state }
+                    if state.screen == Screen::Error
+                        && state.error_title == locale.err_cannot_uninstall()
+                        && state.error_message == expected_perm
+            ));
+        }
+
+        let mock = MockOps(Rc::new(RefCell::new(MockState {
+            running: true,
+            ..MockState::default()
+        })));
+        let mut en = InstallerEngine::new_with_locale(
+            mock.clone(),
+            InstallerArgs::default(),
+            "1.1.2".to_owned(),
+            InstallerLocale::En,
+        );
+        let mut stages = Vec::new();
+        let _ = en.handle_command_with_progress(UiCommand::CloseAndContinue, |st| {
+            stages.push(st.stage.clone());
+        });
+        assert!(stages.contains(&InstallerLocale::En.stage_closing().to_owned()));
+        assert!(stages.contains(&InstallerLocale::En.stage_copying().to_owned()));
+        assert!(stages.contains(&InstallerLocale::En.stage_configuring().to_owned()));
+
+        mock.0.borrow_mut().running = true;
+        let mut zh = InstallerEngine::new_with_locale(
+            mock,
+            InstallerArgs {
+                uninstall: true,
+                ..InstallerArgs::default()
+            },
+            "1.1.2".to_owned(),
+            InstallerLocale::ZhHans,
+        );
+        let mut zh_stages = Vec::new();
+        let _ = zh.handle_command_with_progress(UiCommand::CloseAndContinue, |st| {
+            zh_stages.push(st.stage.clone());
+        });
+        assert!(zh_stages.contains(&InstallerLocale::ZhHans.stage_closing().to_owned()));
+        assert!(zh_stages.contains(&InstallerLocale::ZhHans.stage_cleaning().to_owned()));
+        assert!(zh_stages.contains(&InstallerLocale::ZhHans.stage_removing().to_owned()));
     }
 
     #[test]
