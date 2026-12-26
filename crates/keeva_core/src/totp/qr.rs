@@ -95,7 +95,7 @@ pub fn decode(image_bytes: &[u8], limits: &Limits) -> Result<DecodedTotp, Decode
         if let Ok((_, text)) = grid.decode() {
             let text = Zeroizing::new(text);
             decoded_count += 1;
-            if text.starts_with("otpauth://") {
+            if super::is_otpauth_uri(&text) {
                 if candidate.is_some() {
                     return Err(DecodeError::MultipleQrCodes);
                 }
@@ -107,11 +107,12 @@ pub fn decode(image_bytes: &[u8], limits: &Limits) -> Result<DecodedTotp, Decode
         return Err(DecodeError::NoQrFound);
     }
     let uri = candidate.ok_or(DecodeError::NotOtpAuth)?;
-    if uri.starts_with("otpauth://hotp/") {
+    if super::is_hotp_uri(&uri) {
         return Err(DecodeError::UnsupportedHotp);
     }
     let (issuer, account, digits, period) =
         super::preview_metadata(&uri).ok_or(DecodeError::InvalidConfig)?;
+    let uri = super::normalize_totp_uri(&uri).ok_or(DecodeError::InvalidConfig)?;
     Ok(DecodedTotp {
         uri,
         issuer,
@@ -678,5 +679,35 @@ mod tests {
         let row_4097 = vec![0xFFu8; 4097];
         assert!(!probe_luma_qr_presence(&row_4097, 4097, 1, 4097));
         assert!(!probe_luma_qr_presence(&row_4097, 1, 4097, 1));
+    }
+
+    #[test]
+    fn qr_decode_accepts_uppercase_totp_scheme_and_rejects_uppercase_hotp() {
+        let upper_totp = Zeroizing::new(
+            "OTPAUTH://TOTP/Acme:alice+work@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=My+Company"
+                .to_owned(),
+        );
+        let decoded = decode(
+            &encode_image(qr_image(&upper_totp), ImageFormat::Png),
+            &Limits::default(),
+        )
+        .expect("uppercase OTPAUTH://TOTP QR must decode");
+        assert_eq!(
+            decoded.uri.as_str(),
+            "otpauth://totp/Acme:alice+work@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=My+Company"
+        );
+        assert_eq!(decoded.issuer.as_deref(), Some("My Company"));
+        assert_eq!(decoded.account, "alice+work@example.com");
+
+        let upper_hotp =
+            "OTPAUTH://HOTP/Synthetic?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&counter=1";
+        assert_eq!(
+            decode(
+                &encode_image(qr_image(upper_hotp), ImageFormat::Png),
+                &Limits::default(),
+            )
+            .unwrap_err(),
+            DecodeError::UnsupportedHotp
+        );
     }
 }

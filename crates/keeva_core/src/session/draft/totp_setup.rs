@@ -405,8 +405,9 @@ impl Core {
         self.with(|state| {
             let target = SetupTarget::from_option(session, revision);
             let replaces_existing = validate_totp_target(state, session, &target, true)?;
-            let raw = !input.trim().starts_with("otpauth://");
-            if input.trim().starts_with("otpauth://hotp/") {
+            let trimmed = input.trim();
+            let raw = !totp::is_otpauth_uri(trimmed);
+            if totp::is_hotp_uri(trimmed) {
                 return Err(TotpSetupError::UnsupportedHotp);
             }
             let uri = totp::prepare_configuration(&input).ok_or(TotpSetupError::InvalidConfig)?;
