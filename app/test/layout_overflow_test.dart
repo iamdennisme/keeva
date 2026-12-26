@@ -219,10 +219,24 @@ void main() {
             reason: '${page.name} must not overflow its available viewport',
           );
           if (viewport.name.endsWith('normal')) {
+            if (page == _Page.create) {
+              expect(
+                find.byKey(const Key('create-dest-local')),
+                findsOneWidget,
+              );
+              await tester.tap(find.byKey(const Key('create-step1-next')));
+              await tester.pumpAndSettle();
+              expect(
+                tester.takeException(),
+                isNull,
+                reason:
+                    'create step 2 must not overflow its available viewport',
+              );
+            }
             final control = find.byKey(
               Key(switch (page) {
                 _Page.unlock => 'unlock',
-                _Page.create => 'create-submit',
+                _Page.create => 'create-step2-next',
                 _Page.workspace ||
                 _Page.workspaceBlocked ||
                 _Page.workspaceOffline => 'workspace-search',

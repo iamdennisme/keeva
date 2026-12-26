@@ -4,6 +4,8 @@ import Cocoa
 class MenuWindow: NSWindow {
   var menuReferences: [String: String] = [:]
   var hiddenMenuIds: Set<String> = []
+  var passesTextActionsToContent: Bool { false }
+  private static let textActionIds: Set<String> = ["undo", "redo", "cut", "copy", "paste", "delete", "selectAll"]
 
   #if DEBUG
   private(set) static var debugScreenCaptureAllowed = ProcessInfo.processInfo.environment["KEEVA_ALLOW_SCREEN_CAPTURE"] == "1"
@@ -103,6 +105,13 @@ class MenuWindow: NSWindow {
         } == true
       }
     }
+    if passesTextActionsToContent,
+       matchesMenuItem({ item in
+         guard let id = item.identifier?.rawValue else { return false }
+         return Self.textActionIds.contains(id)
+       }) {
+      return contentView?.performKeyEquivalent(with: event) ?? false
+    }
     if matchesMenuItem({ $0.isHidden }) { return true }
     if menu.performKeyEquivalent(with: event) { return true }
     // AppKit returns false for a disabled item. Its key must not reach a Flutter shortcut.
@@ -181,5 +190,14 @@ enum MenuCommandRouting {
       return mainChannel
     }
     return foregroundChannel
+  }
+
+  static func usesNativeTextResponder(
+    isStatusMenu: Bool,
+    hasForegroundPlatform: Bool,
+    keyWindow: NSWindow?
+  ) -> Bool {
+    guard !isStatusMenu, !hasForegroundPlatform, let keyWindow else { return false }
+    return !(keyWindow is MenuWindow)
   }
 }

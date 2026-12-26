@@ -209,7 +209,7 @@ fn same_destination_or_reused_grant_is_rejected_before_either_write() {
         } else {
             f.platform.set_next_save(Some("/synthetic/nEW.KEYX"));
             f.platform
-                .pick_save_file("New.kdbx", &["keyx".into()])
+                .pick_save_file("New.kdbx", &["keyx".into()], None)
                 .map_err(|failure| failure.error)
         };
         let conflict = f.core.report(
@@ -267,7 +267,10 @@ fn same_opaque_destination_identity_with_different_names_and_dirs_is_rejected_be
     };
     f.platform
         .set_next_save(Some("/synthetic/dir-two/Beta.kdbx"));
-    let Ok(Some(mut vault_grant)) = f.platform.pick_save_file("New.kdbx", &["kdbx".into()]) else {
+    let Ok(Some(mut vault_grant)) = f
+        .platform
+        .pick_save_file("New.kdbx", &["kdbx".into()], None)
+    else {
         panic!("expected vault grant");
     };
     vault_grant.destination_identity = Some(shared_identity);
@@ -334,7 +337,10 @@ fn distinct_opaque_destination_identities_with_matching_labels_complete_creation
     };
     f.platform
         .set_next_save(Some("/synthetic/shared-two/Vault.kdbx"));
-    let Ok(Some(mut vault_grant)) = f.platform.pick_save_file("New.kdbx", &["kdbx".into()]) else {
+    let Ok(Some(mut vault_grant)) = f
+        .platform
+        .pick_save_file("New.kdbx", &["kdbx".into()], None)
+    else {
         panic!("expected vault grant");
     };
     vault_grant.display_name = Some("shared.kdbx".into());

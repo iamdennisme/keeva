@@ -29,7 +29,9 @@ mod passkey;
 mod quick_unlock;
 mod quick_unlock_sweep;
 mod receipt_diagnostics;
+mod relocate;
 mod remote;
+pub use relocate::{RelocateError, RelocateOutcome, RelocateTransaction};
 mod settings;
 mod state;
 mod types;
@@ -45,9 +47,10 @@ pub mod workspace;
 pub mod workspace_media;
 use access::*;
 pub(in crate::session) use connections::{PendingConnection, PendingConnectionMode};
-use create::PendingCreate;
+use create::{BoundKey, PendingCreate, PendingCreateKeyPick};
 pub use create::{
-    CreateDestination, CreateValidationError, CreatedKeyFileState, validate_create_vault_input,
+    CreateDestination, CreateKeyFileMode, CreateValidationError, CreatedKeyFileState,
+    validate_create_vault_input,
 };
 pub use dropbox_auth::DROPBOX_WEB_AUTH_TIMEOUT_MS;
 use keeva_platform::*;
@@ -97,6 +100,8 @@ pub struct Core {
     pub(super) diagnostics: Arc<DiagnosticLogger>,
     pub(super) builtin_dropbox_app_key: Option<String>,
     pub(super) dropbox_redirect_uri: &'static str,
+    pub(super) default_local_vault_dir: Option<String>,
+    pub(super) forbidden_vault_dirs: Vec<String>,
     pub(super) clock: Arc<dyn crate::Clock>,
 }
 
@@ -150,12 +155,44 @@ impl Core {
             diagnostics,
             builtin_dropbox_app_key,
             dropbox_redirect_uri,
+            default_local_vault_dir: config
+                .default_local_vault_dir
+                .as_deref()
+                .and_then(crate::settings::sanitize_local_vault_dir)
+                .map(str::to_owned),
+            forbidden_vault_dirs: config.forbidden_vault_dirs,
             clock,
         }
     }
 
     pub(crate) fn clock_source(&self) -> Arc<dyn crate::Clock> {
         Arc::clone(&self.clock)
+    }
+
+    pub fn effective_local_vault_dir(&self) -> Option<String> {
+        self.settings()
+            .last_local_vault_dir
+            .filter(|dir| self.validate_local_vault_dir(dir).is_ok())
+            .or_else(|| self.default_local_vault_dir.clone())
+    }
+
+    pub fn forbidden_vault_dirs(&self) -> &[String] {
+        &self.forbidden_vault_dirs
+    }
+
+    pub fn validate_local_vault_dir(
+        &self,
+        dir: &str,
+    ) -> Result<String, crate::remote::LocalDirError> {
+        crate::remote::validate_local_vault_dir(dir, &self.forbidden_vault_dirs)
+    }
+
+    pub fn record_last_local_vault_dir(&self, dir: &str) {
+        if let Ok(valid) = self.validate_local_vault_dir(dir)
+            && let Some(local) = self.local_data.get()
+        {
+            let _ = local.settings.set_last_local_vault_dir(Some(&valid));
+        }
     }
 
     fn wall_ms_i64(&self) -> Result<i64, OpenError> {

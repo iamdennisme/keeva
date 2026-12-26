@@ -399,7 +399,14 @@ void main() {
     expect(find.text('本地记录'), findsNothing);
     expect(find.text('已保留的日志'), findsNothing);
     expect(find.text('诊断日志仅存本机，不含密码与路径。'), findsOneWidget);
-    expect(find.byType(SettingsActionRow), findsAtLeastNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byType(SettingsSection).last,
+        matching: find.byType(SettingsActionRow),
+      ),
+      findsNothing,
+    );
+    expect(find.byType(SettingsActionRow), findsNWidgets(2));
 
     final exportBtn = tester.widget<KButton>(settingsKey('diagnostics-export'));
     final clearBtn = tester.widget<KButton>(settingsKey('diagnostics-clear'));

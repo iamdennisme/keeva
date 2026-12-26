@@ -8,6 +8,7 @@ class KListAction extends StatelessWidget {
     required this.child,
     required this.onPressed,
     this.selected = false,
+    this.selectedFill,
     this.cornerRadius,
     this.minHeight,
     this.liquidSelection = false,
@@ -18,6 +19,7 @@ class KListAction extends StatelessWidget {
   final Widget child;
   final VoidCallback? onPressed;
   final bool selected, liquidSelection;
+  final Color? selectedFill;
   final double? cornerRadius, minHeight;
   final FocusNode? focusNode;
 
@@ -35,7 +37,9 @@ class KListAction extends StatelessWidget {
         onPressed: onPressed,
         builder: (_, hovered, pressed, ring) => _surface(
           ui: ui,
-          fill: selected ? ui.colors.primaryContainer : Colors.transparent,
+          fill: selected
+              ? (selectedFill ?? ui.colors.primaryContainer)
+              : Colors.transparent,
           foreground: ui.colors.onSurface,
           hovered: hovered,
           pressed: pressed,

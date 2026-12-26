@@ -351,10 +351,18 @@ void main() {
       expectEdgeToEdge(t, find.byType(KAmbientCanvas), size, '新建库背景');
       expectClearOfTrafficLights(
         t,
+        find.byKey(const Key('create-dest-local')),
+        '新建库存储选择',
+      );
+      await t.tap(find.byKey(const Key('create-step1-next')));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expectClearOfTrafficLights(
+        t,
         find.byKey(const Key('create-name')),
         '新建库名称',
       );
-      await t.ensureVisible(find.byKey(const Key('create-submit')));
+      await t.ensureVisible(find.byKey(const Key('create-step2-next')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
     });
@@ -572,13 +580,16 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expectEdgeToEdge(t, find.byType(KAmbientCanvas), mobileSize, '手机新建页背景');
+      await t.tap(find.byKey(const Key('create-step1-next')));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
       final createName = t.getRect(find.byKey(const Key('create-name')));
       expect(createName.top, greaterThanOrEqualTo(mobilePadding.top));
-      await t.ensureVisible(find.byKey(const Key('create-cancel')));
+      await t.ensureVisible(find.byKey(const Key('create-step2-next')));
       await t.pumpAndSettle();
-      final cancel = t.getRect(find.byKey(const Key('create-cancel')));
+      final nextBtn = t.getRect(find.byKey(const Key('create-step2-next')));
       expect(
-        cancel.bottom,
+        nextBtn.bottom,
         lessThanOrEqualTo(mobileSize.height - mobilePadding.bottom),
       );
     });
@@ -674,10 +685,12 @@ void main() {
         t.getRect(workspaceKey('settings-back')).top,
         greaterThanOrEqualTo(mobilePadding.top),
       );
-      await t.ensureVisible(workspaceKey('library-credentials-save'));
+      await t.ensureVisible(
+        workspaceKey('library-credentials-change-password'),
+      );
       await t.pumpAndSettle();
       expect(
-        t.getRect(workspaceKey('library-credentials-save')).bottom,
+        t.getRect(workspaceKey('library-credentials-change-password')).bottom,
         lessThanOrEqualTo(mobileSize.height - mobilePadding.bottom),
       );
       await t.tap(workspaceKey('settings-back'));

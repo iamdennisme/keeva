@@ -25,26 +25,60 @@ pub enum CreateVaultOutcomeView {
     Cancelled,
 }
 
+pub fn pick_create_key_file() -> CreateKeyFilePickOutcomeView {
+    let events = dispatch_reply_wait_events(core().pick_create_key_file());
+    events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            keeva_core::Event::CreateKeyFilePicked {
+                display_name,
+                directory,
+            } => Some(CreateKeyFilePickOutcomeView::Picked {
+                display_name,
+                directory,
+            }),
+            keeva_core::Event::CreateKeyFileFailed { error } => {
+                Some(CreateKeyFilePickOutcomeView::Failed {
+                    error: error.into(),
+                })
+            }
+            keeva_core::Event::CreateKeyFileCancelled => {
+                Some(CreateKeyFilePickOutcomeView::Cancelled)
+            }
+            _ => None,
+        })
+        .unwrap_or(CreateKeyFilePickOutcomeView::Cancelled)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn release_create_key_file() {
+    let _ = dispatch_reply_events(core().release_create_key_file());
+}
+
 /// Runs on the default bridge worker, as local creation does.
 /// Validate vault creation inputs in Core before starting KDBX encoding or pickers.
 pub fn create_vault_validated(
     name: String,
     master: String,
     confirmation: String,
-    generate_key_file: bool,
+    key_file_mode: CreateKeyFileModeView,
     destination: CreateDestinationView,
+    local_directory: Option<String>,
+    key_file_directory: Option<String>,
 ) -> Result<CreateVaultOutcomeView, CreateValidationErrorView> {
     let master = Zeroizing::new(master);
     let confirmation = Zeroizing::new(confirmation);
-    let reply = core()
-        .create_vault_validated(
-            &name,
-            &master,
-            &confirmation,
-            generate_key_file,
-            destination.into(),
-        )
+    keeva_core::validate_create_vault_input(&name, &master, &confirmation)
         .map_err(CreateValidationErrorView::from)?;
+    let reply = core().create_vault_with_dirs(
+        &name,
+        &master,
+        key_file_mode.into(),
+        destination.into(),
+        local_directory,
+        key_file_directory,
+    );
     let events = dispatch_reply_wait_events(reply);
     Ok(events
         .into_iter()
@@ -128,8 +162,10 @@ mod tests {
                 "   ".into(),
                 "synthetic-pw".into(),
                 "synthetic-pw".into(),
-                false,
+                CreateKeyFileModeView::None,
                 CreateDestinationView::Local,
+                None,
+                None,
             ),
             Err(CreateValidationErrorView::EmptyName)
         ));

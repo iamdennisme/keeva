@@ -1218,35 +1218,153 @@ fn write_access(
 }
 
 #[test]
-fn deleting_current_remote_target_is_busy_and_preserves_metadata() {
+fn deleting_current_remote_target_cascades_and_falls_back_to_next_or_welcome() {
     let mut fixture = Fixture::new();
+    fixture.open("/syn/a.kdbx");
     connect_fixture(&mut fixture);
     let id = fixture.core.list_connections()[0].id.clone();
+    let local_record = serde_json::from_slice::<serde_json::Value>(
+        &std::fs::read(fixture.dir.path().join("access-v2.json")).unwrap(),
+    )
+    .unwrap()["vaults"][0]
+        .clone();
+    let local_id = local_record["id"].as_str().unwrap().to_owned();
     write_access(
         &fixture,
-        vec![remote_record("synthetic-active-remote", &id)],
+        vec![remote_record("synthetic-active-remote", &id), local_record],
         vec![],
     );
     fixture.restart();
-    assert!(
-        fixture.core.access_view().target.is_some(),
-        "remote startup must retain its selected target"
-    );
-    assert!(
-        fixture.core.delete_connection(&id) == Err(RemoteError::Busy),
-        "selected remote connection must not be removed"
-    );
-    assert!(
-        fixture.core.list_connections().len() == 1,
-        "busy deletion must preserve connection metadata"
-    );
-    assert!(
+    assert_eq!(
         fixture
+            .core
+            .access_view()
+            .target
+            .as_ref()
+            .map(|target| target.id.as_str()),
+        Some("synthetic-active-remote")
+    );
+    let reply = fixture
+        .core
+        .delete_connection(&id)
+        .expect("active remote connection must cascade delete");
+    assert!(
+        reply.http_tasks.is_empty(),
+        "never delete remote cloud files"
+    );
+    assert!(reply.events.contains(&Event::ConnectionsChanged));
+    assert!(reply.events.contains(&Event::AccessChanged));
+    fixture.run(reply);
+    assert!(fixture.core.list_connections().is_empty());
+    assert!(
+        !fixture
             .platform
             .keychain()
             .contains_key(&format!("remote-connection-v1:{id}")),
-        "busy deletion must preserve credentials"
+        "cascade delete must remove connection credentials"
     );
+    assert_eq!(
+        fixture
+            .core
+            .access_view()
+            .target
+            .as_ref()
+            .map(|target| target.id.as_str()),
+        Some(local_id.as_str()),
+        "target must fall back to the next remaining vault"
+    );
+    assert!(
+        !fixture
+            .core
+            .access_view()
+            .recent
+            .iter()
+            .any(|v| v.id == "synthetic-active-remote"),
+        "dependent vault must be removed from recent list"
+    );
+
+    // Deleting the sole remote target must return to Welcome phase.
+    let mut only_remote = Fixture::new();
+    connect_fixture(&mut only_remote);
+    let id2 = only_remote.core.list_connections()[0].id.clone();
+    write_access(
+        &only_remote,
+        vec![remote_record("synthetic-only-remote", &id2)],
+        vec![],
+    );
+    only_remote.restart();
+    let reply2 = only_remote
+        .core
+        .delete_connection(&id2)
+        .expect("sole active remote connection must cascade delete");
+    assert!(reply2.http_tasks.is_empty());
+    only_remote.run(reply2);
+    assert_eq!(
+        only_remote.core.access_view().phase,
+        keeva_core::AccessPhase::Welcome
+    );
+    assert!(only_remote.core.access_view().target.is_none());
+    assert!(only_remote.core.access_view().recent.is_empty());
+}
+
+#[test]
+fn deleting_connection_of_unlocked_remote_vault_locks_and_falls_back_without_remote_delete() {
+    use keeva_core::VaultSource;
+    use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
+
+    let mut fixture = Fixture::new();
+    connect_fixture(&mut fixture);
+    let id = fixture.core.list_connections()[0].id.clone();
+    let vault_id = "synthetic-unlocked-remote";
+    let source = VaultSource::WebDav {
+        connection_id: id.clone(),
+        remote_path: "/synthetic.kdbx".into(),
+    };
+    write_access(&fixture, vec![remote_record(vault_id, &id)], vec![]);
+    let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
+    cache
+        .put(
+            &CacheMetadata {
+                vault_id: vault_id.into(),
+                source,
+                remote_version: None,
+                updated_at_ms: 10,
+            },
+            &super::support::synthetic_vault(),
+        )
+        .unwrap();
+    fixture.restart();
+    let opened = fixture.core.open_offline_cache(vault_id, 20).unwrap();
+    fixture.run(opened);
+    let (events, _) = fixture.unlock(vault_id, super::support::PASSWORD);
+    assert!(events.contains(&Event::Unlocked));
+    assert_eq!(
+        fixture.core.access_view().phase,
+        keeva_core::AccessPhase::Unlocked
+    );
+
+    let reply = fixture
+        .core
+        .delete_connection(&id)
+        .expect("unlocked remote connection must cascade delete");
+    assert!(
+        reply.http_tasks.is_empty(),
+        "never delete remote cloud files"
+    );
+    assert!(
+        reply.events.iter().any(|e| matches!(e, Event::Locked(_))),
+        "deleting connection of unlocked vault must lock active session"
+    );
+    assert!(reply.events.contains(&Event::ConnectionsChanged));
+    assert!(reply.events.contains(&Event::AccessChanged));
+    fixture.run(reply);
+    assert_eq!(
+        fixture.core.access_view().phase,
+        keeva_core::AccessPhase::Welcome
+    );
+    assert!(fixture.core.access_view().target.is_none());
+    assert!(fixture.core.access_view().recent.is_empty());
+    assert!(fixture.core.list_connections().is_empty());
 }
 
 #[test]
@@ -1365,7 +1483,7 @@ fn connection_catalog_damage_refuses_writes_and_keychain_sweep() {
         .unwrap()
         .clone();
     std::fs::write(
-        fixture.dir.path().join("connections-v1.json"),
+        fixture.dir.path().join("connections-v2.json"),
         b"synthetic-truncated",
     )
     .unwrap();
@@ -1448,8 +1566,8 @@ fn failed_connection_metadata_commit_cleans_new_secret_and_preserves_previous_co
     connect_fixture(&mut fixture);
     let previous = fixture.core.list_connections()[0].id.clone();
     let pending = add(&fixture.core);
-    std::fs::remove_file(fixture.dir.path().join("connections-v1.json")).unwrap();
-    std::fs::create_dir(fixture.dir.path().join("connections-v1.json")).unwrap();
+    std::fs::remove_file(fixture.dir.path().join("connections-v2.json")).unwrap();
+    std::fs::create_dir(fixture.dir.path().join("connections-v2.json")).unwrap();
     let (events, _) = fixture.run(pending);
     assert!(
         events.contains(&Event::ConnectionFailed(RemoteError::Storage)),
@@ -1477,8 +1595,8 @@ fn failed_connection_deletion_commit_preserves_metadata_and_secret() {
     let mut fixture = Fixture::new();
     connect_fixture(&mut fixture);
     let id = fixture.core.list_connections()[0].id.clone();
-    std::fs::remove_file(fixture.dir.path().join("connections-v1.json")).unwrap();
-    std::fs::create_dir(fixture.dir.path().join("connections-v1.json")).unwrap();
+    std::fs::remove_file(fixture.dir.path().join("connections-v2.json")).unwrap();
+    std::fs::create_dir(fixture.dir.path().join("connections-v2.json")).unwrap();
     assert!(
         fixture.core.delete_connection(&id) == Err(RemoteError::Storage),
         "failed connection deletion commit must return before emitting cleanup effects"
@@ -3188,7 +3306,7 @@ fn dropbox_core_cycle1_authorization_is_bound_and_publishes_only_durable_credent
             fixture.run(fixture.core.lock());
         }
         if scenario == "catalog-fails" {
-            std::fs::create_dir(fixture.dir.path().join("connections-v1.json")).unwrap();
+            std::fs::create_dir(fixture.dir.path().join("connections-v2.json")).unwrap();
         }
         let finished = if scenario == "store-fails" {
             fixture.core.report(
@@ -4096,7 +4214,7 @@ fn remote_connection_reauthorization_webdav_keeps_identity_and_never_deletes_exi
         let account = format!("remote-connection-v1:{connection}");
         let original_secret = fixture.platform.keychain()[&account].clone();
         let original_catalog =
-            std::fs::read(fixture.dir.path().join("connections-v1.json")).unwrap();
+            std::fs::read(fixture.dir.path().join("connections-v2.json")).unwrap();
         for (username, password) in [
             ("synthetic:invalid-user", "synthetic-password"),
             ("synthetic\ninvalid-user", "synthetic-password"),
@@ -4188,7 +4306,7 @@ fn remote_connection_reauthorization_webdav_keeps_identity_and_never_deletes_exi
         }
         assert!(fixture.platform.keychain().contains_key(&account));
         assert!(
-            std::fs::read(fixture.dir.path().join("connections-v1.json")).unwrap()
+            std::fs::read(fixture.dir.path().join("connections-v2.json")).unwrap()
                 == original_catalog
         );
         assert!(
@@ -4284,7 +4402,7 @@ fn remote_connection_reauthorization_dropbox_rejects_other_accounts_and_preserve
         let account = format!("remote-connection-v1:{connection}");
         let original_secret = fixture.platform.keychain()[&account].clone();
         let original_catalog =
-            std::fs::read(fixture.dir.path().join("connections-v1.json")).unwrap();
+            std::fs::read(fixture.dir.path().join("connections-v2.json")).unwrap();
         let mut store = dropbox_reauthorization_store(
             &mut fixture,
             &connection,
@@ -4337,7 +4455,7 @@ fn remote_connection_reauthorization_dropbox_rejects_other_accounts_and_preserve
             assert!(fixture.platform.keychain().contains_key(&account));
         }
         assert!(
-            std::fs::read(fixture.dir.path().join("connections-v1.json")).unwrap()
+            std::fs::read(fixture.dir.path().join("connections-v2.json")).unwrap()
                 == original_catalog
         );
         assert_eq!(fixture.core.list_connections().len(), 1);
@@ -6361,6 +6479,7 @@ fn dropbox_loopback_redirect_uri_is_opt_in_and_strictly_validated() {
     let mut fixture = Fixture::with_config(CoreConfig {
         dropbox_client_id: Some("synthetic-client-id".into()),
         dropbox_redirect_uri: Some(DROPBOX_LOOPBACK_REDIRECT_URI.into()),
+        ..CoreConfig::default()
     });
     assert_eq!(
         fixture.core.dropbox_redirect_uri(),

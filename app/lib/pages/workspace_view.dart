@@ -26,6 +26,11 @@ class Workspace extends StatefulWidget {
     required this.host,
     required this.onLock,
     this.target,
+    this.recent = const [],
+    this.accessActions = const [],
+    this.onSelectVault,
+    this.onOpenVaultSource,
+    this.onCreateVault,
     this.onSettings,
     this.onEditMenuChanged,
   });
@@ -33,6 +38,11 @@ class Workspace extends StatefulWidget {
   final EffectHost host;
   final VoidCallback onLock;
   final VaultSummary? target;
+  final List<VaultSummary> recent;
+  final List<AccessAction> accessActions;
+  final ValueChanged<String>? onSelectVault;
+  final VoidCallback? onOpenVaultSource;
+  final VoidCallback? onCreateVault;
   final VoidCallback? onSettings;
   final VoidCallback? onEditMenuChanged;
 
@@ -213,6 +223,16 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
 
   void _cancelDraft() => unawaited(_editorKey.currentState?.cancel());
 
+  Future<void> _guardUnsavedAndRun(VoidCallback action) async {
+    final editor = _editorKey.currentState;
+    if (editor != null && editor.isBusy) return;
+    if (editor != null && editor.hasDirtyOrUnaccepted) {
+      final confirmed = await editor.confirmLeave();
+      if (!confirmed || !mounted) return;
+    }
+    action();
+  }
+
   Future<void> _requestManualLock() async {
     final editor = _editorKey.currentState;
     if (editor != null && editor.isBusy) return;
@@ -253,6 +273,19 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
         controller: _controller,
         host: widget.host,
         target: widget.target,
+        recent: widget.recent,
+        accessActions: widget.accessActions,
+        onSelectVault: widget.onSelectVault == null
+            ? null
+            : (id) => unawaited(
+                _guardUnsavedAndRun(() => widget.onSelectVault!(id)),
+              ),
+        onOpenVaultSource: widget.onOpenVaultSource == null
+            ? null
+            : () => unawaited(_guardUnsavedAndRun(widget.onOpenVaultSource!)),
+        onCreateVault: widget.onCreateVault == null
+            ? null
+            : () => unawaited(_guardUnsavedAndRun(widget.onCreateVault!)),
         onLock: () => unawaited(_requestManualLock()),
         onSettings: widget.onSettings,
         onEditMenuChanged: widget.onEditMenuChanged,

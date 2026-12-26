@@ -46,7 +46,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     ScopeKindView.favorites => '收藏',
     ScopeKindView.totp => '二次验证码',
     ScopeKindView.passkey => '通行密钥',
-    ScopeKindView.tag => model.scope.value ?? '标签',
+    ScopeKindView.tag => '全部',
     ScopeKindView.recycle => '回收站',
     ScopeKindView.group => model.page?.scopeName ?? '分组',
   };

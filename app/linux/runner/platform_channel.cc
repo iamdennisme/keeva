@@ -516,6 +516,29 @@ void PlatformChannel::DispatchMethod(
     };
     g_idle_add_full(
         G_PRIORITY_DEFAULT_IDLE, OnSettingsViewMethodIdle, ctx, DestroySettingsViewMethodContext);
+  } else if (method == "pickDirectory") {
+    const auto initial_dir = GetStringArg(args, "initialDirectory");
+    GtkWidget* dialog = gtk_file_chooser_dialog_new(
+        "选择文件夹",
+        nullptr,
+        GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+        "取消",
+        GTK_RESPONSE_CANCEL,
+        "选择",
+        GTK_RESPONSE_ACCEPT,
+        nullptr);
+    if (initial_dir.has_value() && !initial_dir->empty()) {
+      gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog), initial_dir->c_str());
+    }
+    g_autoptr(FlValue) response = nullptr;
+    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+      g_autofree gchar* folder = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+      if (folder != nullptr) {
+        response = fl_value_new_string(folder);
+      }
+    }
+    gtk_widget_destroy(dialog);
+    RespondSuccess(call, g_steal_pointer(&response));
   } else {
     g_autoptr(GError) err = nullptr;
     fl_method_call_respond_not_implemented(call, &err);

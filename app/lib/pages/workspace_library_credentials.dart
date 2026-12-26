@@ -7,8 +7,11 @@ import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'draft_save_feedback.dart';
+import 'shared/core_labels.dart';
 import 'shared/settings_feedback.dart';
 import 'workspace_library_credentials_views.dart';
+
+enum _CredentialDialogMode { password, keyFile }
 
 class LibraryCredentialsForm extends StatefulWidget {
   const LibraryCredentialsForm({
@@ -45,11 +48,222 @@ class LibraryCredentialsForm extends StatefulWidget {
 }
 
 class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
+  final _verifyFocus = FocusNode();
+  bool _dialogOpen = false;
+  bool _saving = false;
+  String? _submitIssueMessage;
+
+  bool get isBusy => _dialogOpen || _saving;
+  bool get hasUnsubmittedInput => _dialogOpen;
+
+  void _report() {
+    widget.onStateChanged(busy: isBusy, issue: _submitIssueMessage);
+  }
+
+  Future<void> _openDialog(_CredentialDialogMode mode) async {
+    if (!widget.enabled || isBusy || widget.verifying) return;
+    final session = widget.session;
+    setState(() {
+      _dialogOpen = true;
+      _submitIssueMessage = null;
+    });
+    _report();
+    bool saved = false;
+    bool verify = false;
+    String? issueMessage;
+    try {
+      final result = await Navigator.of(context).push(
+        confirmationRoute<({bool saved, bool verify, String? issue})>(
+          context,
+          cancelled: (saved: false, verify: false, issue: null),
+          barrierDismissible: false,
+          barrierLabel: mode == _CredentialDialogMode.password
+              ? '关闭更改主密码'
+              : '关闭设置密钥文件',
+          sheetTransition:
+              MediaQuery.sizeOf(context).width < KBreakpoint.medium,
+          builder: (close) => _LibraryCredentialDialog(
+            mode: mode,
+            session: session,
+            compact: widget.compact,
+            existingKeyFileName: widget.existingKeyFileName,
+            onPickKeyFile: widget.onPickKeyFile,
+            onGenerateKeyFile: widget.onGenerateKeyFile,
+            onReleaseKeyFile: widget.onReleaseKeyFile,
+            onValidate: widget.onValidate,
+            onSubmit: widget.onSubmit,
+            onClose: close,
+          ),
+        ),
+      );
+      if (result != null) {
+        saved = result.saved;
+        verify = result.verify;
+        issueMessage = result.issue;
+      }
+    } finally {
+      if (mounted && widget.session == session) {
+        setState(() {
+          _dialogOpen = false;
+          _submitIssueMessage = issueMessage;
+        });
+        _report();
+      }
+    }
+    if (!mounted || widget.session != session) return;
+    if (saved && !verify) widget.onSaved();
+  }
+
+  Future<void> _verifyPending() async {
+    if (!widget.enabled || isBusy || !widget.verifying) return;
+    final session = widget.session;
+    setState(() {
+      _saving = true;
+      _submitIssueMessage = null;
+    });
+    _report();
+    CredentialSaveResult result;
+    String? fallbackMessage;
+    try {
+      result = await widget.onVerify();
+    } on DraftSaveIssueView catch (issue) {
+      result = (issue: issue, verify: false);
+    } on Exception {
+      fallbackMessage = '暂时无法确认是否保存成功';
+      result = (issue: null, verify: true);
+    }
+    if (!mounted || widget.session != session) return;
+    final issueMessage =
+        fallbackMessage ??
+        (result.issue != null ? draftSaveIssueText(result.issue!) : null);
+    setState(() {
+      _saving = false;
+      _submitIssueMessage = issueMessage;
+    });
+    _report();
+    if (result.issue == null && fallbackMessage == null && !result.verify) {
+      widget.onSaved();
+    }
+  }
+
+  @override
+  void dispose() {
+    _verifyFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final existing = widget.existingKeyFileName;
+    final canOpen = widget.enabled && !isBusy && !widget.verifying;
+    if (widget.verifying) {
+      return LibraryCredentialSubmitButton(
+        compact: widget.compact,
+        verifying: true,
+        saving: _saving,
+        focusNode: _verifyFocus,
+        onPressed: widget.enabled && !isBusy ? _verifyPending : null,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSection(
+          title: '凭据',
+          child: SettingsRows(
+            children: [
+              SettingsActionRow(
+                title: '主密码',
+                subtitle: '已设置',
+                compact: widget.compact,
+                actions: [
+                  KButton(
+                    '更改…',
+                    key: const Key('library-credentials-change-password'),
+                    kind: KButtonKind.neutral,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: canOpen
+                        ? () => unawaited(
+                            _openDialog(_CredentialDialogMode.password),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+              SettingsActionRow(
+                title: '密钥文件',
+                subtitle: existing != null ? fallbackFileName(existing) : '未设置',
+                compact: widget.compact,
+                actions: [
+                  KButton(
+                    '设置…',
+                    key: const Key('library-credentials-change-key-file'),
+                    kind: KButtonKind.neutral,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: canOpen
+                        ? () => unawaited(
+                            _openDialog(_CredentialDialogMode.keyFile),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(
+            top: KSpace.xs,
+            left: KSpace.md,
+            right: KSpace.md,
+          ),
+          child: Text(
+            '更改主密码或密钥文件后，旧凭据将立即失效。',
+            style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LibraryCredentialDialog extends StatefulWidget {
+  const _LibraryCredentialDialog({
+    required this.mode,
+    required this.session,
+    required this.compact,
+    required this.existingKeyFileName,
+    required this.onPickKeyFile,
+    required this.onGenerateKeyFile,
+    required this.onReleaseKeyFile,
+    required this.onSubmit,
+    required this.onClose,
+    this.onValidate,
+  });
+
+  final _CredentialDialogMode mode;
+  final String? session;
+  final bool compact;
+  final String? existingKeyFileName;
+  final Future<LibraryKeyFile?> Function() onPickKeyFile, onGenerateKeyFile;
+  final Future<void> Function(BigInt reference) onReleaseKeyFile;
+  final LibraryCredentialValidator? onValidate;
+  final LibraryCredentialSubmitter onSubmit;
+  final ValueChanged<({bool saved, bool verify, String? issue})> onClose;
+
+  @override
+  State<_LibraryCredentialDialog> createState() =>
+      _LibraryCredentialDialogState();
+}
+
+class _LibraryCredentialDialogState extends State<_LibraryCredentialDialog> {
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirmation = TextEditingController();
   final _currentFocus = FocusNode();
-  final _verifyFocus = FocusNode();
   final _newFocus = FocusNode();
   final _confirmationFocus = FocusNode();
   final _keyFileFocus = FocusNode();
@@ -68,37 +282,28 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   bool _picking = false;
   bool _saving = false;
 
-  bool get isBusy => _picking || _saving || _confirming;
-  bool get hasUnsubmittedInput =>
-      !widget.verifying &&
-      (_current.text.isNotEmpty ||
-          _new.text.isNotEmpty ||
-          _confirmation.text.isNotEmpty ||
-          _policy != LibraryKeyFilePolicy.keep);
-  bool get _editable => widget.enabled && !isBusy && !widget.verifying;
+  bool get _isPasswordMode => widget.mode == _CredentialDialogMode.password;
+  bool get _isBusy => _picking || _saving || _confirming;
   bool get _generatingKeyFile => _policy == LibraryKeyFilePolicy.generate;
   bool get _needsKeyFile =>
       _policy == LibraryKeyFilePolicy.replace || _generatingKeyFile;
 
+  bool get _hasChange => _isPasswordMode
+      ? _new.text.isNotEmpty || _confirmation.text.isNotEmpty
+      : _policy != LibraryKeyFilePolicy.keep;
+
   bool get _canSubmit =>
-      _editable &&
+      !_isBusy &&
+      _hasChange &&
       (!_needsKeyFile || _picked != null) &&
       _preflightIssue == null;
-
-  String? get _panelIssue =>
-      _submitIssueKind == DraftSaveIssueView.currentCredentialRejected
-      ? null
-      : _submitIssueMessage;
 
   String? get _currentError {
     if (_submitIssueKind == DraftSaveIssueView.currentCredentialRejected) {
       return draftSaveIssueText(DraftSaveIssueView.currentCredentialRejected);
     }
     if (_preflightIssue == DraftSaveIssueView.currentCredentialRequired &&
-        (_touchedCurrent ||
-            _new.text.isNotEmpty ||
-            _confirmation.text.isNotEmpty ||
-            _policy != LibraryKeyFilePolicy.keep)) {
+        (_touchedCurrent || _hasChange)) {
       return draftSaveIssueText(DraftSaveIssueView.currentCredentialRequired);
     }
     if (_preflightIssue == DraftSaveIssueView.credentialTooLong &&
@@ -131,16 +336,16 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   }
 
   DraftSaveIssueView? _evaluatePreflight() {
-    if (!_editable || widget.verifying) {
+    if (_isBusy) {
       _preflightField = null;
       return null;
     }
     final detail = widget.onValidate?.call(
       currentPassword: _current.text,
-      newPassword: _new.text,
-      confirmation: _confirmation.text,
-      keyFilePolicy: _policy,
-      pickedReference: _picked?.reference,
+      newPassword: _isPasswordMode ? _new.text : '',
+      confirmation: _isPasswordMode ? _confirmation.text : '',
+      keyFilePolicy: _isPasswordMode ? LibraryKeyFilePolicy.keep : _policy,
+      pickedReference: _isPasswordMode ? null : _picked?.reference,
     );
     _preflightField = detail?.field;
     return detail?.issue;
@@ -150,58 +355,46 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   void initState() {
     super.initState();
     _preflightIssue = _evaluatePreflight();
-  }
-
-  void _focusAfterLayout(FocusNode node) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          widget.enabled &&
-          node.context != null &&
-          node.canRequestFocus) {
-        node.requestFocus();
+      if (mounted && _currentFocus.canRequestFocus) {
+        _currentFocus.requestFocus();
       }
     });
-  }
-
-  void _change(VoidCallback update) {
-    setState(update);
-    widget.onStateChanged(busy: isBusy, issue: _panelIssue);
   }
 
   void _toggleVisible(TextEditingController controller) {
     setState(() {
-      if (!_visible.remove(controller)) {
-        _visible.add(controller);
-      }
+      if (!_visible.remove(controller)) _visible.add(controller);
     });
   }
 
-  void _onFieldChanged(TextEditingController controller, String value) =>
-      _change(() {
-        if (controller == _current) {
-          _touchedCurrent = true;
-        } else if (controller == _confirmation) {
-          _touchedConfirmation = true;
-        }
-        _submitIssueKind = null;
-        _submitIssueMessage = null;
-        if (controller == _new) {
-          _score = value.isEmpty ? 0 : passwordStrength(password: value).score;
-        }
-        _preflightIssue = _evaluatePreflight();
-      });
+  void _onFieldChanged(TextEditingController controller, String value) {
+    setState(() {
+      if (controller == _current) {
+        _touchedCurrent = true;
+      } else if (controller == _confirmation) {
+        _touchedConfirmation = true;
+      }
+      _submitIssueKind = null;
+      _submitIssueMessage = null;
+      if (controller == _new) {
+        _score = value.isEmpty ? 0 : passwordStrength(password: value).score;
+      }
+      _preflightIssue = _evaluatePreflight();
+    });
+  }
 
   void _release(LibraryKeyFile? file) {
     if (file != null) unawaited(widget.onReleaseKeyFile(file.reference));
   }
 
   void _changePolicy(LibraryKeyFilePolicy policy) {
-    if (!_editable) return;
+    if (_isBusy) return;
     if (policy == LibraryKeyFilePolicy.keep ||
         policy == LibraryKeyFilePolicy.remove) {
       if (policy == _policy) return;
       final previous = _picked;
-      _change(() {
+      setState(() {
         _policy = policy;
         _picked = null;
         _submitIssueKind = null;
@@ -213,7 +406,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
     }
     final previousPolicy = _policy;
     final previousPicked = _picked;
-    _change(() {
+    setState(() {
       _policy = policy;
       _submitIssueKind = null;
       _submitIssueMessage = null;
@@ -231,24 +424,20 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
     LibraryKeyFilePolicy? revertPolicyOnCancel,
     LibraryKeyFile? previousPickedOnCancel,
   }) async {
-    if (!_editable) return;
+    if (_isBusy) return;
     final generate = _generatingKeyFile;
     const generationUncertain = '无法确认是否已生成，请检查目标位置';
-    _change(() {
+    setState(() {
       _visible.clear();
       _picking = true;
       _submitIssueKind = null;
       _submitIssueMessage = null;
     });
-    final session = widget.session;
     final pick = generate ? widget.onGenerateKeyFile : widget.onPickKeyFile;
     final release = widget.onReleaseKeyFile;
     try {
       final file = await pick();
-      if (!mounted ||
-          !widget.enabled ||
-          widget.verifying ||
-          widget.session != session) {
+      if (!mounted) {
         if (file != null) await release(file.reference);
         return;
       }
@@ -269,7 +458,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
         });
       }
     } on DraftSaveIssueView catch (issue) {
-      if (mounted && widget.session == session) {
+      if (mounted) {
         setState(() {
           if (revertPolicyOnCancel != null) {
             _policy = revertPolicyOnCancel;
@@ -284,7 +473,7 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
         });
       }
     } on Exception {
-      if (mounted && widget.session == session) {
+      if (mounted) {
         setState(() {
           if (revertPolicyOnCancel != null) {
             _policy = revertPolicyOnCancel;
@@ -297,8 +486,8 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
         });
       }
     } finally {
-      if (mounted && widget.session == session) {
-        _change(() {
+      if (mounted) {
+        setState(() {
           _picking = false;
           _preflightIssue = _evaluatePreflight();
         });
@@ -307,98 +496,54 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
   }
 
   Future<void> _requestSubmit() async {
-    final session = widget.session;
-    if (!widget.verifying) {
-      final issue = _evaluatePreflight();
-      if (issue != null) {
-        _change(() => _preflightIssue = issue);
-        _focusForIssue(issue);
-        return;
-      }
-      if (!_canSubmit) return;
-      _change(() {
-        _visible.clear();
-        _confirming = true;
-      });
-      final bool confirmed;
-      final confirmCopy = libraryCredentialConfirmCopy(
-        changingPassword: _new.text.isNotEmpty,
-        keyFilePolicy: _policy,
-        hasExistingKeyFile: widget.existingKeyFileName != null,
-      );
-      try {
-        confirmed = await _confirmationDialog.ask(
-          context,
-          title: confirmCopy.title,
-          detail: confirmCopy.detail,
-          action: '确认更新',
-        );
-      } finally {
-        if (mounted && widget.session == session) {
-          _change(() => _confirming = false);
-        }
-      }
-      if (!mounted ||
-          widget.session != session ||
-          widget.verifying ||
-          !_canSubmit) {
-        return;
-      }
-      if (!confirmed) {
-        _focusAfterLayout(_verifyFocus);
-        return;
-      }
+    final issue = _evaluatePreflight();
+    if (issue != null) {
+      setState(() => _preflightIssue = issue);
+      return;
     }
+    if (!_canSubmit) return;
+    setState(() {
+      _visible.clear();
+      _confirming = true;
+    });
+    final confirmCopy = libraryCredentialConfirmCopy(
+      changingPassword: _isPasswordMode && _new.text.isNotEmpty,
+      keyFilePolicy: _isPasswordMode ? LibraryKeyFilePolicy.keep : _policy,
+      hasExistingKeyFile: widget.existingKeyFileName != null,
+    );
+    bool confirmed = false;
+    try {
+      confirmed = await _confirmationDialog.ask(
+        context,
+        title: confirmCopy.title,
+        detail: confirmCopy.detail,
+        action: '确认更新',
+      );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    if (!mounted || !confirmed || !_canSubmit) return;
     await _submit();
   }
 
-  void _focusForIssue(DraftSaveIssueView issue) {
-    switch (issue) {
-      case DraftSaveIssueView.currentCredentialRejected:
-      case DraftSaveIssueView.currentCredentialRequired:
-        _focusAfterLayout(_currentFocus);
-      case DraftSaveIssueView.emptyCredential:
-        _focusAfterLayout(_newFocus);
-      case DraftSaveIssueView.credentialTooLong:
-        _focusAfterLayout(switch (_preflightField) {
-          CredentialErrorFieldView.current => _currentFocus,
-          CredentialErrorFieldView.confirmation => _confirmationFocus,
-          _ => _newFocus,
-        });
-      case DraftSaveIssueView.credentialConfirmationMismatch:
-        _focusAfterLayout(_confirmationFocus);
-      case DraftSaveIssueView.credentialKeyFileFailed:
-      case DraftSaveIssueView.credentialSameFile:
-        _focusAfterLayout(_keyFileFocus);
-      default:
-        break;
-    }
-  }
-
   Future<void> _submit() async {
-    if (!widget.enabled || isBusy || (!widget.verifying && !_canSubmit)) {
-      return;
-    }
-    final session = widget.session;
-    _change(() {
+    setState(() {
       _visible.clear();
       _saving = true;
     });
-    final picked = _picked;
+    final picked = _isPasswordMode ? null : _picked;
     final release = widget.onReleaseKeyFile;
     CredentialSaveResult result;
     DraftSaveIssueView? caughtIssue;
     String? fallbackMessage;
     try {
-      result = widget.verifying
-          ? await widget.onVerify()
-          : await widget.onSubmit(
-              currentPassword: _current.text,
-              newPassword: _new.text,
-              confirmation: _confirmation.text,
-              keyFilePolicy: _policy,
-              pickedReference: picked?.reference,
-            );
+      result = await widget.onSubmit(
+        currentPassword: _current.text,
+        newPassword: _isPasswordMode ? _new.text : '',
+        confirmation: _isPasswordMode ? _confirmation.text : '',
+        keyFilePolicy: _isPasswordMode ? LibraryKeyFilePolicy.keep : _policy,
+        pickedReference: picked?.reference,
+      );
     } on DraftSaveIssueView catch (issue) {
       caughtIssue = issue;
       result = (issue: issue, verify: false);
@@ -408,217 +553,238 @@ class LibraryCredentialsFormState extends State<LibraryCredentialsForm> {
     }
     final issueKind = result.issue ?? caughtIssue;
     final hasError = issueKind != null || fallbackMessage != null;
-    if (!mounted || widget.session != session) {
+    if (!mounted) {
       if (picked != null && hasError && !result.verify) {
         await release(picked.reference);
       }
       return;
     }
-    final isCurrentRejected =
-        issueKind == DraftSaveIssueView.currentCredentialRejected;
     final issueMessage =
         fallbackMessage ??
         (issueKind != null ? draftSaveIssueText(issueKind) : null);
     if (result.verify || !hasError) {
-      _resetDraft();
+      _picked = null;
+      widget.onClose((
+        saved: !hasError,
+        verify: result.verify,
+        issue: issueMessage,
+      ));
+      return;
     }
-    _change(() {
+    setState(() {
       _saving = false;
       _submitIssueKind = issueKind;
       _submitIssueMessage = issueMessage;
       _preflightIssue = _evaluatePreflight();
     });
-    if (isCurrentRejected) {
-      _focusAfterLayout(_currentFocus);
-    } else if (!hasError && !result.verify) {
-      widget.onSaved();
-      _focusAfterLayout(_currentFocus);
+    if (issueKind == DraftSaveIssueView.currentCredentialRejected) {
+      _currentFocus.requestFocus();
     }
   }
 
-  @override
-  void didUpdateWidget(LibraryCredentialsForm oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final sessionChanged = oldWidget.session != widget.session;
-    if (sessionChanged) {
-      _confirmationDialog.dispose();
-      if (!_saving && _picked != null) {
-        unawaited(oldWidget.onReleaseKeyFile(_picked!.reference));
-      }
-      _saving = false;
-      _picking = false;
-      _confirming = false;
-      _resetDraft();
-    }
-    if (!widget.enabled) _visible.clear();
-    if (_confirming && (!widget.enabled || widget.verifying)) {
-      _confirmationDialog.dispose();
-    }
-    if (oldWidget.verifying != widget.verifying) {
-      _submitIssueKind = null;
-      _submitIssueMessage = null;
-      if (widget.verifying && !_saving) {
-        _release(_picked);
-        _resetDraft();
-      }
-    }
-    if (widget.existingKeyFileName == null &&
-        _policy == LibraryKeyFilePolicy.remove) {
-      _policy = LibraryKeyFilePolicy.keep;
-    }
-    if (sessionChanged ||
-        oldWidget.enabled != widget.enabled ||
-        oldWidget.verifying != widget.verifying ||
-        oldWidget.existingKeyFileName != widget.existingKeyFileName ||
-        oldWidget.onValidate != widget.onValidate) {
-      _preflightIssue = _evaluatePreflight();
-    }
-  }
-
-  void _resetDraft() {
-    _clearPasswords();
-    _picked = null;
-    _visible.clear();
-    _policy = LibraryKeyFilePolicy.keep;
-    _score = 0;
-    _touchedCurrent = false;
-    _touchedConfirmation = false;
-    _submitIssueKind = null;
-    _submitIssueMessage = null;
-    _preflightIssue = _evaluatePreflight();
-  }
-
-  void _clearPasswords() {
-    _current.clear();
-    _new.clear();
-    _confirmation.clear();
+  void _cancel() {
+    if (_isBusy) return;
+    widget.onClose((saved: false, verify: false, issue: null));
   }
 
   @override
   void dispose() {
     _confirmationDialog.dispose();
     if (!_saving) _release(_picked);
-    _clearPasswords();
+    _current.clear();
+    _new.clear();
+    _confirmation.clear();
     _current.dispose();
     _new.dispose();
     _confirmation.dispose();
     _currentFocus.dispose();
-    _verifyFocus.dispose();
     _newFocus.dispose();
     _confirmationFocus.dispose();
     _keyFileFocus.dispose();
     super.dispose();
   }
 
-  Widget _buildNewPasswordGroup(KUi ui) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.symmetric(
-          horizontal: BorderSide(color: ui.colors.outline),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: KSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.settingsCredentialGap,
-          children: [
-            LibraryCredentialPasswordField(
-              label: '新主密码',
-              fieldKey: 'library-new-password',
-              hint: '不修改可留空',
-              controller: _new,
-              focusNode: _newFocus,
-              editable: _editable,
-              visible: _editable && _visible.contains(_new),
-              error: _newError,
-              onToggleVisibility: () => _toggleVisible(_new),
-              onChanged: (value) => _onFieldChanged(_new, value),
-              onSubmitted: (_) => _confirmationFocus.requestFocus(),
-              supportingGap: _new.text.isNotEmpty,
-              supporting: KStrengthMeter(
-                empty: _new.text.isEmpty,
-                score: _score,
+  Widget _buildKeyPolicyRadios(KUi ui) {
+    final c = ui.colors;
+    final hasExisting = widget.existingKeyFileName != null;
+    final options = <(LibraryKeyFilePolicy, String)>[
+      (LibraryKeyFilePolicy.keep, '保持不变'),
+      (LibraryKeyFilePolicy.replace, hasExisting ? '更换' : '选择已有文件'),
+      (LibraryKeyFilePolicy.generate, '生成新文件'),
+      if (hasExisting) (LibraryKeyFilePolicy.remove, '移除'),
+    ];
+    return SettingsRows(
+      children: [
+        for (final (value, label) in options)
+          KListAction(
+            key: Key('library-credentials-policy-${value.name}'),
+            label: label,
+            selected: _policy == value,
+            onPressed: _isBusy ? null : () => _changePolicy(value),
+            child: Padding(
+              padding: ui.settingsRowPadding,
+              child: Row(
+                spacing: KSpace.md,
+                children: [
+                  SizedBox.square(
+                    dimension: KControlShared.checkBox,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _policy == value ? c.primary : c.outlineStrong,
+                          width: _policy == value
+                              ? KControlShared.sliderTrack
+                              : KStroke.border,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(label, style: ui.style(ui.settingsRowTitle)),
+                  ),
+                ],
               ),
             ),
-            LibraryCredentialPasswordField(
-              label: '确认新主密码',
-              fieldKey: 'library-confirm-password',
-              controller: _confirmation,
-              focusNode: _confirmationFocus,
-              editable: _editable,
-              visible: _editable && _visible.contains(_confirmation),
-              error: _confirmationError,
-              onToggleVisibility: () => _toggleVisible(_confirmation),
-              onChanged: (value) => _onFieldChanged(_confirmation, value),
-              onSubmitted: (_) {
-                if (_canSubmit) {
-                  unawaited(_requestSubmit());
-                } else if (_preflightIssue case final issue?) {
-                  _focusForIssue(issue);
-                }
-              },
-            ),
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final existing = widget.existingKeyFileName;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KSpace.settingsCredentialGap,
-      children: [
-        if (!widget.verifying) ...[
-          LibraryCredentialPasswordField(
-            label: '当前主密码',
-            fieldKey: 'library-current-password',
-            controller: _current,
-            focusNode: _currentFocus,
-            editable: _editable,
-            visible: _editable && _visible.contains(_current),
-            error: _currentError,
-            onToggleVisibility: () => _toggleVisible(_current),
-            onChanged: (value) => _onFieldChanged(_current, value),
-            onSubmitted: (_) => _newFocus.requestFocus(),
-          ),
-          _buildNewPasswordGroup(ui),
-          LibraryCredentialKeyPolicyField(
-            compact: widget.compact,
-            editable: _editable,
-            policy: _policy,
-            hasExistingKeyFile: existing != null,
-            onChanged: _changePolicy,
-          ),
-          if (LibraryCredentialKeyFileField.showsContent(
-            _policy,
-            existing,
-            _picked,
-          ))
-            LibraryCredentialKeyFileField(
-              policy: _policy,
-              editable: _editable,
-              picked: _picked,
-              existingKeyFileName: existing,
-              focusNode: _keyFileFocus,
-              onPickKeyFile: _pickKeyFile,
-            ),
-        ],
-        LibraryCredentialSubmitButton(
-          compact: widget.compact,
-          verifying: widget.verifying,
-          saving: _saving,
-          focusNode: _verifyFocus,
-          onPressed:
-              widget.enabled && !isBusy && (widget.verifying || _canSubmit)
-              ? _requestSubmit
-              : null,
+    final inlineError =
+        _submitIssueKind != DraftSaveIssueView.currentCredentialRejected
+        ? _submitIssueMessage
+        : null;
+    return PopScope<({bool saved, bool verify, String? issue})>(
+      canPop: !_isBusy,
+      child: KDialogShell(
+        key: Key(
+          _isPasswordMode
+              ? 'library-password-dialog'
+              : 'library-key-file-dialog',
         ),
-      ],
+        title: _isPasswordMode ? '更改主密码' : '设置密钥文件',
+        compact: compact,
+        maxWidth: KLayout.dialogMax,
+        headerDivider: true,
+        footerDivider: true,
+        closeKey: const Key('library-credentials-cancel'),
+        closeLabel: '取消',
+        onClose: _isBusy ? null : _cancel,
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: KSpace.sm,
+          children: [
+            KButton(
+              '取消',
+              kind: KButtonKind.neutral,
+              capsule: true,
+              onPressed: _isBusy ? null : _cancel,
+            ),
+            KButton(
+              '保存更改',
+              key: const Key('library-credentials-save'),
+              kind: KButtonKind.primary,
+              capsule: true,
+              busy: _saving,
+              onPressed: _canSubmit ? () => unawaited(_requestSubmit()) : null,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.md,
+          children: [
+            LibraryCredentialPasswordField(
+              label: '当前主密码',
+              fieldKey: 'library-current-password',
+              controller: _current,
+              focusNode: _currentFocus,
+              editable: !_isBusy,
+              visible: !_isBusy && _visible.contains(_current),
+              error: _currentError,
+              onToggleVisibility: () => _toggleVisible(_current),
+              onChanged: (v) => _onFieldChanged(_current, v),
+              onSubmitted: (_) {
+                if (_isPasswordMode) _newFocus.requestFocus();
+              },
+            ),
+            if (_isPasswordMode) ...[
+              LibraryCredentialPasswordField(
+                label: '新主密码',
+                fieldKey: 'library-new-password',
+                controller: _new,
+                focusNode: _newFocus,
+                editable: !_isBusy,
+                visible: !_isBusy && _visible.contains(_new),
+                error: _newError,
+                onToggleVisibility: () => _toggleVisible(_new),
+                onChanged: (v) => _onFieldChanged(_new, v),
+                onSubmitted: (_) => _confirmationFocus.requestFocus(),
+                supporting: KStrengthMeter(
+                  empty: _new.text.isEmpty,
+                  score: _score,
+                ),
+              ),
+              LibraryCredentialPasswordField(
+                label: '确认新主密码',
+                fieldKey: 'library-confirm-password',
+                controller: _confirmation,
+                focusNode: _confirmationFocus,
+                editable: !_isBusy,
+                visible: !_isBusy && _visible.contains(_confirmation),
+                error: _confirmationError,
+                onToggleVisibility: () => _toggleVisible(_confirmation),
+                onChanged: (v) => _onFieldChanged(_confirmation, v),
+                onSubmitted: (_) {
+                  if (_canSubmit) unawaited(_requestSubmit());
+                },
+              ),
+            ] else ...[
+              Column(
+                key: const Key('library-credentials-key-policy'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KSpace.xs,
+                children: [
+                  Text(
+                    '密钥文件',
+                    style: ui.style(
+                      ui.type.fieldLabel,
+                      color: ui.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  _buildKeyPolicyRadios(ui),
+                ],
+              ),
+              if (LibraryCredentialKeyFileField.showsContent(
+                _policy,
+                existing,
+                _picked,
+              ))
+                LibraryCredentialKeyFileField(
+                  policy: _policy,
+                  editable: !_isBusy,
+                  picked: _picked,
+                  existingKeyFileName: existing,
+                  focusNode: _keyFileFocus,
+                  onPickKeyFile: _pickKeyFile,
+                ),
+            ],
+            if (inlineError != null)
+              KNotice(
+                tone: KNoticeTone.error,
+                body: inlineError,
+                liveRegion: true,
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -264,9 +264,8 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
     );
   }
 
-  Widget _buildEmptyHistory(KUi ui) => SingleChildScrollView(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: KLayout.historyEmptyHeight),
+  Widget _buildEmptyHistory(KUi ui) => Center(
+    child: SingleChildScrollView(
       child: Padding(
         padding: const EdgeInsets.all(KSpace.xl),
         child: Column(
@@ -346,7 +345,6 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
         (_localTextCache ??= WorkspaceTextLayoutCache());
     final versions = _versions;
     final panel = KDialogShell(
-      key: ValueKey(versions.isEmpty),
       title: '历史版本',
       leading: workspaceFieldBadge(
         context,
@@ -361,7 +359,7 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
       maxWidth: KReadMedia.historyWidth,
       maxHeight: KReadMedia.historyHeight,
       scrollable: false,
-      expandBody: versions.isNotEmpty,
+      expandBody: true,
       bodyPadding: EdgeInsets.zero,
       onClose: widget.onClose,
       closeKey: const Key('workspace-media-close'),

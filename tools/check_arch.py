@@ -60,6 +60,7 @@ FRB_SYNC_ALLOWLIST = frozenset({
     'parse_history_size_mib',
     'passkey_cancel_create',
     'password_strength',
+    'release_create_key_file',
     'remote_browse',
     'remote_error_for_unavailable',
     'report_activity',
@@ -126,6 +127,7 @@ UI_CHANNEL_METHODS = frozenset({
     'mainViewId',
     'openSettingsView',
     'closeSettingsView',
+    'pickDirectory',
 })
 ANDROID_FILL_METHODS = frozenset({
     'getSystemFillStatus',

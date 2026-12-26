@@ -647,10 +647,22 @@ FileResult<std::optional<FileReferenceInfo>> PickOpenFileDialog(
 
 FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     HWND owner, SaveGrantStore& grants, std::string_view suggested_name,
-    const std::vector<std::string>& allowed_extensions) {
+    const std::vector<std::string>& allowed_extensions,
+    std::string_view initial_directory) {
   auto picked = RunFileDialog<IFileSaveDialog>(
       owner, CLSID_FileSaveDialog, FOS_OVERWRITEPROMPT, allowed_extensions,
-      [suggested_name, &allowed_extensions](IFileSaveDialog* dialog) {
+      [suggested_name, &allowed_extensions, initial_directory](IFileSaveDialog* dialog) {
+        if (!initial_directory.empty()) {
+          if (auto dir_w = Utf16FromUtf8(initial_directory)) {
+            IShellItem* folder = nullptr;
+            if (SUCCEEDED(::SHCreateItemFromParsingName(
+                    dir_w->c_str(), nullptr, IID_PPV_ARGS(&folder))) &&
+                folder != nullptr) {
+              dialog->SetFolder(folder);
+              folder->Release();
+            }
+          }
+        }
         if (!suggested_name.empty()) {
           if (auto suggested_w = Utf16FromUtf8(suggested_name)) {
             dialog->SetFileName(suggested_w->c_str());

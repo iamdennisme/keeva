@@ -391,6 +391,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CreateDestinationView dco_decode_create_destination_view(dynamic raw);
 
   @protected
+  CreateKeyFileModeView dco_decode_create_key_file_mode_view(dynamic raw);
+
+  @protected
+  CreateKeyFilePickOutcomeView dco_decode_create_key_file_pick_outcome_view(
+    dynamic raw,
+  );
+
+  @protected
   CreateValidationErrorView dco_decode_create_validation_error_view(
     dynamic raw,
   );
@@ -647,6 +655,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecoveryActionView> dco_decode_list_recovery_action_view(dynamic raw);
 
   @protected
+  List<RemoteBreadcrumbView> dco_decode_list_remote_breadcrumb_view(
+    dynamic raw,
+  );
+
+  @protected
   List<RemoteEntryView> dco_decode_list_remote_entry_view(dynamic raw);
 
   @protected
@@ -673,6 +686,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<WorkspaceHistoryVersionView>
   dco_decode_list_workspace_history_version_view(dynamic raw);
+
+  @protected
+  LocalDirCheckView dco_decode_local_dir_check_view(dynamic raw);
 
   @protected
   LockReasonView dco_decode_lock_reason_view(dynamic raw);
@@ -931,6 +947,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecoveryActionView dco_decode_recovery_action_view(dynamic raw);
+
+  @protected
+  RelocateErrorView dco_decode_relocate_error_view(dynamic raw);
+
+  @protected
+  RelocateOutcomeView dco_decode_relocate_outcome_view(dynamic raw);
+
+  @protected
+  RemoteBreadcrumbView dco_decode_remote_breadcrumb_view(dynamic raw);
 
   @protected
   RemoteBrowseView dco_decode_remote_browse_view(dynamic raw);
@@ -1634,6 +1659,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CreateKeyFileModeView sse_decode_create_key_file_mode_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CreateKeyFilePickOutcomeView sse_decode_create_key_file_pick_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CreateValidationErrorView sse_decode_create_validation_error_view(
     SseDeserializer deserializer,
   );
@@ -1968,6 +2003,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RemoteBreadcrumbView> sse_decode_list_remote_breadcrumb_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<RemoteEntryView> sse_decode_list_remote_entry_view(
     SseDeserializer deserializer,
   );
@@ -2000,6 +2040,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<WorkspaceHistoryVersionView>
   sse_decode_list_workspace_history_version_view(SseDeserializer deserializer);
+
+  @protected
+  LocalDirCheckView sse_decode_local_dir_check_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LockReasonView sse_decode_lock_reason_view(SseDeserializer deserializer);
@@ -2312,6 +2357,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecoveryActionView sse_decode_recovery_action_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RelocateErrorView sse_decode_relocate_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RelocateOutcomeView sse_decode_relocate_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteBreadcrumbView sse_decode_remote_breadcrumb_view(
     SseDeserializer deserializer,
   );
 
@@ -3222,6 +3282,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_create_key_file_mode_view(
+    CreateKeyFileModeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_create_key_file_pick_outcome_view(
+    CreateKeyFilePickOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_create_validation_error_view(
     CreateValidationErrorView self,
     SseSerializer serializer,
@@ -3648,6 +3720,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_remote_breadcrumb_view(
+    List<RemoteBreadcrumbView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_remote_entry_view(
     List<RemoteEntryView> self,
     SseSerializer serializer,
@@ -3686,6 +3764,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_workspace_history_version_view(
     List<WorkspaceHistoryVersionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_dir_check_view(
+    LocalDirCheckView self,
     SseSerializer serializer,
   );
 
@@ -4064,6 +4148,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_recovery_action_view(
     RecoveryActionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_relocate_error_view(
+    RelocateErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_relocate_outcome_view(
+    RelocateOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_remote_breadcrumb_view(
+    RemoteBreadcrumbView self,
     SseSerializer serializer,
   );
 

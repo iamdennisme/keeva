@@ -80,6 +80,7 @@ impl Core {
                 | AccessIntent::ChooseKeyFile(_)
                 | AccessIntent::ClearKeyFile(_)
                 | AccessIntent::Retry(_)
+                | AccessIntent::Relocate(_)
                 | AccessIntent::Reauthorize(_)
                 | AccessIntent::OpenOfflineCache(_) => {
                     self.with(|s| s.quick.auto_unlock.disarm());
@@ -214,6 +215,9 @@ impl Core {
                 I::Retry(_) => {
                     self.begin_retry_target(s, &target.unwrap(), &mut reply);
                 }
+                I::Relocate(_) => {
+                    self.submit_relocate_target(s, target.unwrap(), &mut reply);
+                }
                 I::Reauthorize(_) => {
                     self.submit_reauthorize_target(s, target.unwrap(), &mut reply);
                 }
@@ -317,6 +321,38 @@ impl Core {
         ));
         s.queue(
             Job::new(s.epoch, op_id, None, None, Task::Inspect(Inspect::Open)),
+            |token| Effect::PickOpenFile {
+                token,
+                extensions: vec!["kdbx".into()],
+            },
+            reply,
+        );
+    }
+
+    fn submit_relocate_target(&self, s: &mut State, v: RecentVault, reply: &mut Reply) {
+        s.clear_inspected_remote();
+        let op_id = self.diagnostics.next_op_id();
+        let related_op_id = s.access.last_failure_op_id.get(&v.id).copied();
+        let vault_id = Some(v.id);
+        self.diagnostics.record(
+            DiagnosticEvent::new(
+                DiagnosticLevel::INFO,
+                DiagnosticOp::ReauthorizeVault,
+                DiagnosticStage::SystemPick,
+                DiagnosticOutcome::Started,
+                op_id,
+            )
+            .vault(vault_id.clone())
+            .related_op(related_op_id),
+        );
+        s.queue(
+            Job::new(
+                s.epoch,
+                op_id,
+                vault_id,
+                related_op_id,
+                Task::Inspect(Inspect::Relocate),
+            ),
             |token| Effect::PickOpenFile {
                 token,
                 extensions: vec!["kdbx".into()],

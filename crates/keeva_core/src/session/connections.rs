@@ -22,6 +22,16 @@ pub(super) struct RetiredConnectionWrite {
 
 impl Core {
     pub fn list_connections(&self) -> Vec<ConnectionSummary> {
+        let expired_ids: std::collections::HashSet<String> = self
+            .recent()
+            .map(RecentVaults::all_entries)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|vault| {
+                vault.unavailable_reason == Some(crate::recent::UnavailableReason::AuthExpired)
+            })
+            .filter_map(|vault| vault.source.connection_id().map(str::to_owned))
+            .collect();
         self.with(|state| {
             self.connections()
                 .map(|store| {
@@ -32,10 +42,16 @@ impl Core {
                             record.kind != ConnectionKind::Dropbox
                                 || state.connections.dropbox_app_key.is_some()
                         })
-                        .map(|record| ConnectionSummary {
-                            id: record.connection_id,
-                            kind: record.kind,
-                            display_name: record.display_name,
+                        .map(|record| {
+                            let subtitle = record.subtitle();
+                            let auth_expired = expired_ids.contains(&record.connection_id);
+                            ConnectionSummary {
+                                id: record.connection_id,
+                                kind: record.kind,
+                                display_name: record.display_name,
+                                subtitle,
+                                auth_expired,
+                            }
                         })
                         .collect()
                 })
@@ -81,14 +97,12 @@ impl Core {
                 epoch: state.epoch,
                 claimed: false,
                 mode: PendingConnectionMode::Create,
-                record: ConnectionRecord {
+                record: ConnectionRecord::webdav(
                     connection_id,
-                    kind: ConnectionKind::WebDav,
                     display_name,
-                    webdav_base_url: Some(base_url),
-                    dropbox_account_id: None,
-                    keychain_account: account.clone(),
-                },
+                    base_url,
+                    account.clone(),
+                ),
             });
             Ok(Reply {
                 http_tasks: Vec::new(),
@@ -172,10 +186,11 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
-            if state.connections.pending.is_some()
-                || state.access.connection_is_active(connection_id)
-                || state.connections.remote.connection_is_active(connection_id)
-            {
+            if state.connections.pending.is_some() {
+                return Err(RemoteError::Busy);
+            }
+            state.revoke_background_restore(Some(connection_id));
+            if state.connections.remote.connection_is_active(connection_id) {
                 return Err(RemoteError::Busy);
             }
             let connections = self.connections().ok_or(RemoteError::NotStarted)?;
@@ -196,10 +211,11 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
-            if state.connections.pending.is_some()
-                || state.access.connection_is_active(connection_id)
-                || state.connections.remote.connection_is_active(connection_id)
-            {
+            if state.connections.pending.is_some() {
+                return Err(RemoteError::Busy);
+            }
+            state.revoke_background_restore(Some(connection_id));
+            if state.connections.remote.connection_is_active(connection_id) {
                 return Err(RemoteError::Busy);
             }
             state.connections.remote.forget_connection(connection_id);
@@ -229,7 +245,22 @@ impl Core {
                 }],
                 events: vec![Event::ConnectionsChanged],
             };
+            let target_affected = state
+                .access
+                .target
+                .as_ref()
+                .is_some_and(|target| target.source.connection_id() == Some(connection_id));
+            if target_affected || recent_removed.is_ok() {
+                self.clear_deleted_connection_access(state, connection_id);
+            }
             self.apply_deleted_connection_recent(state, recent_removed, &mut reply);
+            if target_affected {
+                let next_target = self.visible_recent(state).into_iter().next();
+                self.switch_selection(state, next_target, &mut reply);
+                if !reply.events.contains(&Event::AccessChanged) {
+                    reply.events.push(Event::AccessChanged);
+                }
+            }
             if cache_failed {
                 reply
                     .events

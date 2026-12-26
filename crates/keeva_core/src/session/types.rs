@@ -157,6 +157,14 @@ pub enum Event {
         error: OpenError,
         key_file: Option<create::CreatedKeyFileState>,
     },
+    CreateKeyFilePicked {
+        display_name: String,
+        directory: String,
+    },
+    CreateKeyFileFailed {
+        error: OpenError,
+    },
+    CreateKeyFileCancelled,
     /// 快速解锁已开启（Keychain 写入成功并已登记）。
     QuickUnlockEnabled,
     QuickUnlockEnableFailed(QuickUnlockError),

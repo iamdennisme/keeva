@@ -1419,15 +1419,17 @@ void AppHost::CbPickOpenFile(void* user_data, uint64_t op_id, const char* extens
 }
 
 void AppHost::CbPickSaveFile(void* user_data, uint64_t op_id, const char* suggested_name,
-                             const char* extensions_json) {
+                             const char* extensions_json, const char* initial_directory) {
   auto* self = static_cast<AppHost*>(user_data);
   const std::string suggested = SafeCString(suggested_name);
   const std::string ext_json = SafeCString(extensions_json);
-  self->PostToHostThread([self, op_id, suggested, ext_json]() {
+  const std::string init_dir = SafeCString(initial_directory);
+  self->PostToHostThread([self, op_id, suggested, ext_json, init_dir]() {
     const std::vector<std::string> exts =
         JsonParseStringArray(ext_json).value_or(std::vector<std::string>{});
     self->BeginModalDialog();
-    auto picked = PickSaveFileDialog(self->DialogOwnerHwnd(), *self->grants_, suggested, exts);
+    auto picked =
+        PickSaveFileDialog(self->DialogOwnerHwnd(), *self->grants_, suggested, exts, init_dir);
     self->EndModalDialog();
     if (!picked.ok()) {
       self->CompleteOpError(op_id, *picked.error);

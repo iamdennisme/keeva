@@ -15,21 +15,22 @@ class KStrengthMeter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (empty) return const SizedBox.shrink();
     final ui = KUi.of(context);
     final c = ui.colors;
-    final level = _labels[score];
+    final level = empty ? '—' : _labels[score];
     final activeColor = switch (score) {
       0 || 1 => c.error,
       2 => c.orange,
       3 => c.blue,
       _ => c.teal,
     };
-    final levelColor = switch (score) {
-      0 || 1 => c.error,
-      4 => c.teal,
-      _ => c.onSurface,
-    };
+    final levelColor = empty
+        ? c.onSurfaceVariant
+        : switch (score) {
+            0 || 1 => c.error,
+            4 => c.teal,
+            _ => c.onSurface,
+          };
     final trackFill = c.surface.withValues(alpha: KStateOpacity.subtleTop);
     return Semantics(
       container: true,
@@ -68,8 +69,10 @@ class KStrengthMeter extends StatelessWidget {
                   Expanded(
                     child: DecoratedBox(
                       decoration: kCornerDecoration(
-                        color: index <= score ? activeColor : trackFill,
-                        side: index <= score
+                        color: !empty && index <= score
+                            ? activeColor
+                            : trackFill,
+                        side: !empty && index <= score
                             ? BorderSide.none
                             : BorderSide(
                                 color: c.outline,

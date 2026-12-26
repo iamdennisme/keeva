@@ -1,6 +1,6 @@
 use super::*;
 use crate::UnavailableReason;
-use crate::connections::{ConnectionKind, ConnectionRecord};
+use crate::connections::ConnectionRecord;
 use crate::remote::VaultSource;
 
 #[test]
@@ -44,14 +44,12 @@ fn queue_remote_emits_noninteractive_keychain_get() {
     let local = core.local_data.get().unwrap();
     local
         .connections
-        .upsert(ConnectionRecord {
-            connection_id: "conn-kget".into(),
-            kind: ConnectionKind::WebDav,
-            display_name: "Test".into(),
-            webdav_base_url: Some("https://dav.example.com".into()),
-            dropbox_account_id: None,
-            keychain_account: "remote-connection-v1:conn-kget".into(),
-        })
+        .upsert(ConnectionRecord::webdav(
+            "conn-kget".into(),
+            "Test".into(),
+            "https://dav.example.com".into(),
+            "remote-connection-v1:conn-kget".into(),
+        ))
         .unwrap();
     let reply = core.browse_remote_folder("conn-kget", "/").unwrap();
     assert!(reply.effects.iter().any(|effect| matches!(

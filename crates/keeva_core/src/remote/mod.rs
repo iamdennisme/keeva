@@ -2,6 +2,7 @@
 
 pub mod cache;
 pub mod dropbox;
+pub mod provider;
 pub mod webdav;
 
 use std::fmt;
@@ -20,18 +21,84 @@ pub fn sanitize_dropbox_app_key(raw: &str) -> Option<&str> {
         .then_some(trimmed)
 }
 
+/// Pure validation failure for local vault or key file directories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalDirError {
+    Empty,
+    ControlChars,
+    InstallDirectory,
+}
+
+impl fmt::Display for LocalDirError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "directory path is empty",
+            Self::ControlChars => "directory path contains control characters",
+            Self::InstallDirectory => {
+                "cannot store vaults inside the application install directory"
+            }
+        })
+    }
+}
+
+impl std::error::Error for LocalDirError {}
+
+fn normalize_dir_for_prefix(raw: &str) -> String {
+    let unified = raw.replace('\\', "/");
+    let trimmed = unified.trim().trim_end_matches('/');
+    if trimmed.is_empty() && unified.starts_with('/') {
+        "/".to_owned()
+    } else {
+        trimmed.to_ascii_lowercase()
+    }
+}
+
+/// Reject empty, control-bearing, or install-directory paths without filesystem I/O.
+pub fn validate_local_vault_dir(
+    dir: &str,
+    forbidden_dirs: &[String],
+) -> Result<String, LocalDirError> {
+    let trimmed = dir.trim();
+    if trimmed.is_empty() {
+        return Err(LocalDirError::Empty);
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(LocalDirError::ControlChars);
+    }
+    let normalized = normalize_dir_for_prefix(trimmed);
+    for forbidden in forbidden_dirs {
+        let prefix = normalize_dir_for_prefix(forbidden);
+        if prefix.is_empty() || prefix == "/" {
+            continue;
+        }
+        if normalized == prefix
+            || normalized
+                .strip_prefix(&prefix)
+                .is_some_and(|rest| rest.starts_with('/'))
+        {
+            return Err(LocalDirError::InstallDirectory);
+        }
+    }
+    // Reject macOS .app bundle internals even if not explicitly enumerated.
+    if normalized.split('/').any(|seg| seg.ends_with(".app")) {
+        return Err(LocalDirError::InstallDirectory);
+    }
+    Ok(trimmed.to_owned())
+}
+
 pub fn sanitize_dropbox_redirect_uri(raw: &str) -> &'static str {
     match raw.trim() {
         dropbox::LOOPBACK_REDIRECT_URI => dropbox::LOOPBACK_REDIRECT_URI,
         _ => dropbox::REDIRECT_URI,
     }
 }
-
 /// Build-time or host-supplied core configuration.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct CoreConfig {
     pub dropbox_client_id: Option<String>,
     pub dropbox_redirect_uri: Option<String>,
+    pub default_local_vault_dir: Option<String>,
+    pub forbidden_vault_dirs: Vec<String>,
 }
 
 impl CoreConfig {
@@ -41,6 +108,8 @@ impl CoreConfig {
                 .and_then(sanitize_dropbox_app_key)
                 .map(str::to_owned),
             dropbox_redirect_uri: None,
+            default_local_vault_dir: None,
+            forbidden_vault_dirs: Vec::new(),
         }
     }
 }
@@ -120,11 +189,26 @@ impl fmt::Debug for RemoteVersion {
     }
 }
 
+/// A single decoded navigation segment returned by Core for remote browsing.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RemoteBreadcrumb {
+    pub label: String,
+    pub path: String,
+}
+
+impl fmt::Debug for RemoteBreadcrumb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteBreadcrumb").finish_non_exhaustive()
+    }
+}
+
 /// A bounded directory listing. Paths are normalized by the source protocol.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RemoteBrowse {
     pub connection_id: String,
     pub folder_path: String,
+    pub display_path: String,
+    pub breadcrumbs: Vec<RemoteBreadcrumb>,
     pub entries: Vec<RemoteEntry>,
 }
 
@@ -273,6 +357,10 @@ pub struct ConnectionSummary {
     pub id: String,
     pub kind: ConnectionKind,
     pub display_name: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub auth_expired: bool,
 }
 
 impl fmt::Debug for ConnectionSummary {
@@ -475,6 +563,8 @@ mod tests {
             id: "synthetic-connection".into(),
             kind: ConnectionKind::Dropbox,
             display_name: "Synthetic connection".into(),
+            subtitle: Some("synthetic@example.invalid".into()),
+            auth_expired: false,
         };
         assert!(
             format!("{summary:?}") == "ConnectionSummary { .. }",

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/workspace.dart';
@@ -276,7 +277,7 @@ Widget tagOptionIcon(KUi ui, BrowseScopeView option) {
   );
 }
 
-class WorkspaceTagFilterButton extends StatelessWidget {
+class WorkspaceTagFilterButton extends StatefulWidget {
   const WorkspaceTagFilterButton({
     super.key,
     required this.tags,
@@ -292,40 +293,215 @@ class WorkspaceTagFilterButton extends StatelessWidget {
   final VoidCallback? onOpenTagSheet;
   final ValueChanged<BrowseScopeView> onNavigateScope;
 
-  Widget _buildTrigger(KUi ui, VoidCallback? press, [FocusNode? focus]) =>
-      SizedBox.square(
-        dimension: ui.fieldExtent,
-        child: KIconAction(
-          key: const Key('workspace-tags'),
-          focusNode: focus,
-          style: KIconActionStyle.liquidToolbar,
-          identityGlyph: IdentityGlyph.tag,
-          label: '标签',
-          selected: scope.kind == ScopeKindView.tag,
-          onPressed: press,
-        ),
-      );
+  @override
+  State<WorkspaceTagFilterButton> createState() =>
+      _WorkspaceTagFilterButtonState();
+}
+
+class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
+  final _triggerFocus = FocusNode(debugLabel: 'workspace-tags');
+  final _menu = MenuController();
+
+  @override
+  void dispose() {
+    _triggerFocus.dispose();
+    super.dispose();
+  }
+
+  void _pick(BrowseScopeView scope) {
+    _menu.close();
+    widget.onNavigateScope(scope);
+  }
+
+  void _traverseFromEmpty({required bool forward}) {
+    _menu.close();
+    _triggerFocus.requestFocus();
+    if (forward) {
+      _triggerFocus.nextFocus();
+    } else {
+      _triggerFocus.previousFocus();
+    }
+  }
+
+  Widget _buildTrigger(KUi ui, VoidCallback? press, [FocusNode? focus]) {
+    final button = SizedBox.square(
+      dimension: ui.fieldExtent,
+      child: KIconAction(
+        key: const Key('workspace-tags'),
+        focusNode: focus,
+        style: KIconActionStyle.liquidToolbar,
+        identityGlyph: IdentityGlyph.tag,
+        label: '标签',
+        selected: widget.scope.kind == ScopeKindView.tag,
+        onPressed: press,
+      ),
+    );
+    if (widget.compact || widget.tags.isNotEmpty || !_menu.isOpen) {
+      return button;
+    }
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_menu.isOpen) _menu.close();
+        },
+        const SingleActivator(LogicalKeyboardKey.tab): () {
+          if (_menu.isOpen) _traverseFromEmpty(forward: true);
+        },
+        const SingleActivator(LogicalKeyboardKey.tab, shift: true): () {
+          if (_menu.isOpen) _traverseFromEmpty(forward: false);
+        },
+      },
+      child: button,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    if (compact) return _buildTrigger(ui, onOpenTagSheet);
-    return KOptionMenu<BrowseScopeView>(
+    final c = ui.colors;
+    if (widget.compact) {
+      return _buildTrigger(ui, widget.onOpenTagSheet, _triggerFocus);
+    }
+    final hasActiveTag = widget.scope.kind == ScopeKindView.tag;
+    return KMenuAnchor(
       alignEnd: true,
-      width: KPopover.tagFilterWidth,
-      maxHeight:
-          MediaQuery.sizeOf(context).height * KLayout.tagMenuViewportFraction,
-      value: scope,
-      options: tagFilterOptions(tags, scope),
-      optionKey: tagOptionKey,
-      optionLeading: (option) => tagOptionIcon(ui, option),
-      footer: tags.isEmpty ? const KMenuRow(label: '暂无标签') : null,
-      onChanged: onNavigateScope,
-      openOnArrow: true,
-      builder: (_, menu, focus) => _buildTrigger(
+      controller: _menu,
+      childFocusNode: _triggerFocus,
+      outerWidth: KPopover.tagFilterWidth,
+      onOpen: () {
+        if (mounted) setState(() {});
+      },
+      onClose: () {
+        if (mounted) setState(() {});
+      },
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.all(KSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.sm,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '标签筛选',
+                      style: ui
+                          .style(ui.type.caption, color: c.onSurfaceVariant)
+                          .copyWith(fontWeight: KTypeTokens.medium),
+                    ),
+                  ),
+                  if (hasActiveTag)
+                    KButton(
+                      '清除',
+                      key: const Key('workspace-tag-clear'),
+                      kind: KButtonKind.quiet,
+                      layout: KButtonLayout.compact,
+                      textRole: ui.type.caption,
+                      onPressed: () =>
+                          _pick(const BrowseScopeView(kind: ScopeKindView.all)),
+                    ),
+                ],
+              ),
+              if (widget.tags.isEmpty)
+                const KMenuRow(label: '暂无标签')
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        MediaQuery.sizeOf(context).height *
+                        KLayout.tagMenuViewportFraction,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Wrap(
+                      spacing: KSpace.xs,
+                      runSpacing: KSpace.xs,
+                      children: [
+                        for (final tag in widget.tags)
+                          _TagCloudChip(
+                            key: Key('workspace-tag-$tag'),
+                            label: tag,
+                            selected:
+                                widget.scope.kind == ScopeKindView.tag &&
+                                widget.scope.value == tag,
+                            onPressed: () => _pick(
+                              BrowseScopeView(
+                                kind: ScopeKindView.tag,
+                                value: tag,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+      builder: (_, menu) => _buildTrigger(
         ui,
         () => menu.isOpen ? menu.close() : menu.open(),
-        focus,
+        _triggerFocus,
+      ),
+    );
+  }
+}
+
+class _TagCloudChip extends StatelessWidget {
+  const _TagCloudChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? c.tealC : c.container,
+              borderRadius: BorderRadius.circular(KRadius.pill),
+              border: Border.all(
+                color: selected ? c.teal : c.outline,
+                width: KStroke.border,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.sm,
+                vertical: KSpace.xs,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui
+                    .style(
+                      ui.type.caption,
+                      color: selected ? c.onTealC : c.onSurface,
+                    )
+                    .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

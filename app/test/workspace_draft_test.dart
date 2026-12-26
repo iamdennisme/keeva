@@ -631,27 +631,28 @@ void main() {
     expect(api.updates.last.change.template, DraftTemplateView.secureNote);
   });
 
-  testWidgets('工作区菜单标签聚焦当前项并支持键盘筛选', (t) async {
+  testWidgets('工作区菜单标签云展示标签并支持筛选与清除', (t) async {
     await mountWorkspace(t, api);
     await tapWorkspace(t, 'workspace-tags');
+    expect(find.text('标签筛选'), findsOneWidget);
     final team = workspaceKey('workspace-tag-团队');
     final work = workspaceKey('workspace-tag-工作');
-    expect(t.widget<KMenuRow>(team).focusNode?.hasPrimaryFocus, isTrue);
-    await press(t, LogicalKeyboardKey.arrowDown);
-    expect(t.widget<KMenuRow>(work).focusNode?.hasPrimaryFocus, isTrue);
-    await press(t, LogicalKeyboardKey.enter);
+    expect(team, findsOneWidget);
+    expect(work, findsOneWidget);
+    await t.tap(work);
+    await t.pumpAndSettle();
+    expect(workspaceKey('workspace-active-tag-strip'), findsOneWidget);
+    expect(workspaceKey('workspace-active-tag-clear'), findsOneWidget);
+    await tapWorkspace(t, 'workspace-active-tag-clear');
+    expect(workspaceKey('workspace-active-tag-strip'), findsNothing);
     await tapWorkspace(t, 'workspace-tags');
-    expect(t.widget<KMenuRow>(work).focusNode?.hasPrimaryFocus, isTrue);
-    expect(t.getSemantics(work).flagsCollection.isSelected, Tristate.isTrue);
-    await press(t, LogicalKeyboardKey.home);
-    final cancel = find.widgetWithText(KMenuRow, '清除标签筛选');
-    expect(t.widget<KMenuRow>(cancel).focusNode?.hasPrimaryFocus, isTrue);
-    await press(t, LogicalKeyboardKey.end);
-    expect(t.widget<KMenuRow>(work).focusNode?.hasPrimaryFocus, isTrue);
-    await press(t, LogicalKeyboardKey.escape);
-    expect(cancel, findsNothing);
-    await press(t, LogicalKeyboardKey.enter);
-    expect(cancel, findsOneWidget);
+    await t.tap(team);
+    await t.pumpAndSettle();
+    await tapWorkspace(t, 'workspace-tags');
+    expect(workspaceKey('workspace-tag-clear'), findsOneWidget);
+    await t.tap(workspaceKey('workspace-tag-clear'));
+    await t.pumpAndSettle();
+    expect(workspaceKey('workspace-active-tag-strip'), findsNothing);
   });
 
   testWidgets('新建模板选择器在文字后显示箭头', (t) async {

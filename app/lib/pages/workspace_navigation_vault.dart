@@ -3,51 +3,191 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/access.dart';
+import '../src/rust/api/remote.dart' show VaultSourceKindView;
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'shared/core_labels.dart';
 import 'vault_info_panel.dart';
+import 'vault_picker_content.dart';
 
-class WorkspaceNavigationVaultIdentity extends StatelessWidget {
+class WorkspaceNavigationVaultIdentity extends StatefulWidget {
   const WorkspaceNavigationVaultIdentity({
     super.key,
     required this.vault,
     required this.rail,
     required this.writeRestriction,
     required this.onVisibilityChanged,
+    this.recent = const [],
+    this.accessActions = const [],
+    this.onSelectVault,
+    this.onOpenVaultSource,
+    this.onCreateVault,
   });
 
   final VaultSummary? vault;
   final bool rail;
   final WriteRestrictionView? writeRestriction;
   final void Function(VoidCallback dismiss, bool visible) onVisibilityChanged;
+  final List<VaultSummary> recent;
+  final List<AccessAction> accessActions;
+  final ValueChanged<String>? onSelectVault;
+  final VoidCallback? onOpenVaultSource;
+  final VoidCallback? onCreateVault;
+
+  @override
+  State<WorkspaceNavigationVaultIdentity> createState() =>
+      _WorkspaceNavigationVaultIdentityState();
+}
+
+class _WorkspaceNavigationVaultIdentityState
+    extends State<WorkspaceNavigationVaultIdentity> {
+  final _menu = MenuController();
+  final _scroll = ScrollController();
+  final _focusNodes = <String, FocusNode>{};
+
+  FocusNode _focusFor(String key) =>
+      _focusNodes.putIfAbsent(key, () => FocusNode(debugLabel: key));
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _buildSwitcherTitle(
+    BuildContext context,
+    KUi ui,
+    VaultSummary target,
+    String label,
+    bool readOnly,
+  ) {
+    final cloudMark = target.sourceKind != VaultSourceKindView.local
+        ? KRemoteInlineMark(
+            key: const Key('workspace-vault-source'),
+            kind: target.sourceKind,
+            tooltip: target.sourceLabel,
+          )
+        : null;
+    final rowContent = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: KSpace.xs,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ui.style(KTypeTokens.workspaceVaultTitle),
+          ),
+        ),
+        ?cloudMark,
+        if (widget.recent.length > 1)
+          GlyphIcon(
+            Glyph.chevron,
+            size: KIconSize.sm,
+            color: ui.colors.onSurfaceVariant,
+          ),
+      ],
+    );
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        rowContent,
+        if (readOnly)
+          const Padding(
+            padding: EdgeInsets.only(top: KSpace.xs),
+            child: KStatusChip(
+              label: '只读',
+              tone: KStatusTone.warning,
+              pill: true,
+            ),
+          ),
+      ],
+    );
+    if (widget.recent.length <= 1) return titleBlock;
+    return KMenuAnchor(
+      controller: _menu,
+      width: KLayout.sidebar,
+      menuChildren: [
+        VaultPickerMenuContent(
+          recent: widget.recent,
+          selectedId: target.id,
+          infoRef: null,
+          actions: widget.accessActions,
+          busy: false,
+          canOpen: widget.onOpenVaultSource != null,
+          maxListHeight: KPopover.menuMax,
+          recentScroll: _scroll,
+          menuHeadingKey: null,
+          itemFocusNode: _focusFor,
+          infoFocusNode: _focusFor,
+          onSelectVault: (id) {
+            _menu.close();
+            if (id != target.id) widget.onSelectVault?.call(id);
+          },
+          onOpenFile: () {
+            _menu.close();
+            widget.onOpenVaultSource?.call();
+          },
+          onCreateVault: () {
+            _menu.close();
+            widget.onCreateVault?.call();
+          },
+          onInfo: (_, _) {},
+        ),
+      ],
+      builder: (context, controller) => KListAction(
+        key: const Key('workspace-vault-switcher'),
+        cornerRadius: KRadius.chip,
+        label: '切换密码库 · $label',
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KSpace.xs,
+            vertical: KSpace.xs,
+          ),
+          child: titleBlock,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    final target = vault;
+    final target = widget.vault;
     final label = target == null
         ? '密码库'
         : fallbackVaultName(target.displayName, target.fileName);
-    final readOnly = target?.readOnly == true || writeRestriction != null;
-    final mark = _VaultBrandMark(label: label, rail: rail, readOnly: readOnly);
+    final readOnly =
+        target?.readOnly == true || widget.writeRestriction != null;
+    final mark = _VaultBrandMark(
+      label: label,
+      rail: widget.rail,
+      readOnly: readOnly,
+    );
     final info = target == null
         ? null
         : _WorkspaceVaultInfo(
             vault: target,
-            onVisibilityChanged: onVisibilityChanged,
-            rail: rail,
-            writeRestriction: writeRestriction,
-            status: switch (writeRestriction) {
+            onVisibilityChanged: widget.onVisibilityChanged,
+            rail: widget.rail,
+            writeRestriction: widget.writeRestriction,
+            status: switch (widget.writeRestriction) {
               WriteRestrictionView.offlineCache => '离线缓存 · 只读',
               WriteRestrictionView.safePublicationUnavailable => '当前位置不支持保存',
               WriteRestrictionView.filePermission => '此文件只允许读取',
               null => null,
             },
           );
-    if (rail) return Column(spacing: KSpace.xs, children: [mark, ?info]);
+    if (widget.rail) return Column(spacing: KSpace.xs, children: [mark, ?info]);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: KSpace.sm),
       child: Row(
@@ -55,26 +195,14 @@ class WorkspaceNavigationVaultIdentity extends StatelessWidget {
           mark,
           const SizedBox(width: KSpace.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.style(KTypeTokens.workspaceVaultTitle),
-                ),
-                if (readOnly)
-                  const Padding(
-                    padding: EdgeInsets.only(top: KSpace.xs),
-                    child: KStatusChip(
-                      label: '只读',
-                      tone: KStatusTone.warning,
-                      pill: true,
-                    ),
-                  ),
-              ],
-            ),
+            child: target == null
+                ? Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(KTypeTokens.workspaceVaultTitle),
+                  )
+                : _buildSwitcherTitle(context, ui, target, label, readOnly),
           ),
           ?info,
         ],
@@ -266,6 +394,7 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
           anchor: anchor,
           beside: widget.rail ? KLayout.rail : KLayout.sidebar,
           alignLeft: KSpace.sm,
+          maxWidth: widget.rail ? null : KLayout.sidebar - KSpace.lg,
           groupId: _portal,
           status: widget.status,
           writeRestriction: widget.writeRestriction,

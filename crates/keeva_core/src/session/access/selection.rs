@@ -93,7 +93,7 @@ impl Core {
         self.switch_selection(s, Some(record), reply);
     }
 
-    pub(super) fn switch_selection(
+    pub(in crate::session) fn switch_selection(
         &self,
         s: &mut State,
         record: Option<RecentVault>,
@@ -108,6 +108,38 @@ impl Core {
             s.refresh_capability(reply);
         }
         self.release_access_refs(s, refs, reply);
+    }
+
+    pub(in crate::session) fn clear_deleted_connection_access(
+        &self,
+        state: &mut State,
+        connection_id: &str,
+    ) {
+        state.access.inflight.retain(|token, job| {
+            let matches = job
+                .file
+                .as_ref()
+                .is_some_and(|file| file.source.connection_id() == Some(connection_id));
+            if matches {
+                state.tokens.remove(*token);
+            }
+            !matches
+        });
+        state
+            .access
+            .reading
+            .retain(|_, read| read.source.connection_id() != Some(connection_id));
+        if state.access.target.as_ref().is_some_and(|target| {
+            target.source.connection_id() == Some(connection_id)
+                && matches!(
+                    state.quick.pending.as_ref(),
+                    Some(PendingQuick::Unlock { id, .. }) if id == &target.id
+                )
+        }) && let Some(PendingQuick::Unlock { token, .. }) = state.quick.pending.take()
+        {
+            state.tokens.remove(token);
+        }
+        state.clear_inspected_remote_for_connection(connection_id);
     }
 
     pub(in crate::session) fn release_access_refs(

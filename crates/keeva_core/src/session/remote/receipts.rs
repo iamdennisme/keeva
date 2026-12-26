@@ -206,9 +206,15 @@ impl Core {
                         if cursor.is_some() {
                             Ok(None)
                         } else {
+                            let breadcrumbs = crate::remote::webdav::dropbox_folder_breadcrumbs(
+                                &pending.connection,
+                                folder_path,
+                            );
                             Ok(Some(RemoteBrowse {
                                 connection_id: pending.connection.connection_id.clone(),
                                 folder_path: folder_path.clone(),
+                                display_path: folder_path.clone(),
+                                breadcrumbs,
                                 entries: std::mem::take(entries),
                             }))
                         }

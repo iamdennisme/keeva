@@ -124,8 +124,8 @@ impl std::fmt::Debug for InspectedRemote {
 pub(in crate::session) struct AccessState {
     pub(in crate::session) target: Option<RecentVault>,
     pub(in crate::session) key: Option<FileSelection>,
-    pub(super) source_mode: Option<SourceMode>,
-    pub(super) issue: Option<AccessIssue>,
+    pub(in crate::session) source_mode: Option<SourceMode>,
+    pub(in crate::session) issue: Option<AccessIssue>,
     pub(in crate::session) biometric: Option<BiometricMethod>,
     pub(in crate::session) capability_query: Option<Token>,
     pub(in crate::session) suspended: std::collections::HashSet<String>,
@@ -140,21 +140,6 @@ pub(in crate::session) struct AccessState {
 }
 
 impl AccessState {
-    pub(in crate::session) fn connection_is_active(&self, connection_id: &str) -> bool {
-        self.target
-            .as_ref()
-            .is_some_and(|target| target.source.connection_id() == Some(connection_id))
-            || self.inflight.values().any(|job| {
-                job.file
-                    .as_ref()
-                    .is_some_and(|file| file.source.connection_id() == Some(connection_id))
-            })
-            || self
-                .reading
-                .values()
-                .any(|read| read.source.connection_id() == Some(connection_id))
-    }
-
     pub(in crate::session) fn accept_saved_key_file(
         &mut self,
         key_file: Option<FileSelection>,
@@ -185,6 +170,7 @@ pub(in crate::session) enum Inspect {
     Retry,
     Reload,
     Reauthorize,
+    Relocate,
     Restore,
 }
 
@@ -262,7 +248,9 @@ impl Job {
             Task::Inspect(Inspect::Open) => DiagnosticOp::OpenVault,
             Task::Inspect(Inspect::Retry) => DiagnosticOp::RetryVault,
             Task::Inspect(Inspect::Reload) => DiagnosticOp::ReloadVault,
-            Task::Inspect(Inspect::Reauthorize) => DiagnosticOp::ReauthorizeVault,
+            Task::Inspect(Inspect::Reauthorize | Inspect::Relocate) => {
+                DiagnosticOp::ReauthorizeVault
+            }
             Task::Inspect(Inspect::Restore) => DiagnosticOp::StartupRestore,
             Task::ChooseKey => DiagnosticOp::ChooseKeyFile,
             Task::Unlock { quick: true, .. } | Task::KeyForUnlock { quick: true, .. } => {

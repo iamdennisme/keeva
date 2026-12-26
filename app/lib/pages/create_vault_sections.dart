@@ -1,99 +1,362 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/remote.dart';
+import '../src/rust/api/session_views.dart' show CreateKeyFileModeView;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph, GlyphIcon;
 import '../ui/ui.dart';
 import 'remote_sources_controller.dart' show RemoteFolderPick;
 
-class CreateLocationPicker extends StatelessWidget {
-  const CreateLocationPicker({
-    super.key,
-    required this.locationLabel,
-    required this.remoteDestination,
-    required this.remoteConnections,
-    required this.busy,
-    required this.onSelectLocal,
-    required this.onChooseRemoteConnection,
-    this.canAddRemote = false,
-  });
+class _CreateRadioCircle extends StatelessWidget {
+  const _CreateRadioCircle({required this.selected});
 
-  final String locationLabel;
-  final RemoteFolderPick? remoteDestination;
-  final List<ConnectionSummaryView> remoteConnections;
-  final bool busy;
-  final VoidCallback onSelectLocal;
-  final ValueChanged<ConnectionSummaryView?> onChooseRemoteConnection;
-  final bool canAddRemote;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    final leadingGlyph = switch (remoteDestination?.connection.kind) {
-      ConnectionKindView.dropbox => Glyph.providerDropbox,
-      ConnectionKindView.webDav => Glyph.providerWebdav,
-      null => Glyph.folder,
-    };
-    final leadingColor = switch (remoteDestination?.connection.kind) {
-      ConnectionKindView.dropbox => ui.colors.blue,
-      ConnectionKindView.webDav => ui.colors.teal,
-      null => ui.colors.onSurfaceVariant,
-    };
-    return LayoutBuilder(
-      builder: (context, box) => KMenuAnchor(
-        adaptiveSheet: true,
-        sheetTitle: '选择存储位置',
-        width:
-            (box.maxWidth.isFinite ? box.maxWidth : KLayout.authMax) -
-            2 * KControlShared.menuInset,
-        menuChildren: _buildMenuItems(),
-        builder: (context, controller) => KCreateLocationField(
-          label: '存储位置',
-          valueLabel: locationLabel,
-          leadingGlyph: leadingGlyph,
-          leadingColor: leadingColor,
-          open: controller.isOpen,
-          enabled: !busy,
-          triggerKey: const Key('create-location-trigger'),
-          labelKey: const Key('create-location-label'),
-          onPressed: busy
-              ? null
-              : () =>
-                    controller.isOpen ? controller.close() : controller.open(),
+    final c = KUi.of(context).colors;
+    return SizedBox.square(
+      dimension: KControlShared.checkBox,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected ? c.primary : c.outlineStrong,
+            width: selected ? KControlShared.sliderTrack : KStroke.border,
+          ),
         ),
       ),
     );
   }
+}
 
-  List<Widget> _buildMenuItems() => [
-    KMenuRow(
-      key: const Key('create-location-local'),
-      leading: const GlyphIcon(Glyph.folder),
-      label: '本机',
-      selected: remoteDestination == null,
-      onPressed: onSelectLocal,
-    ),
-    for (final conn in remoteConnections)
-      KMenuRow(
-        key: Key('create-location-${conn.id}'),
-        leading: KRemoteMark.provider(conn.kind, compact: true),
-        label: formatRemoteSourceLabel(conn.kind, conn.displayName),
-        selected: remoteDestination?.connection.id == conn.id,
-        onPressed: () => onChooseRemoteConnection(conn),
+class _CreateOptionCard extends StatelessWidget {
+  const _CreateOptionCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final cardRadius = BorderRadius.circular(
+      ui.liquid ? KRadius.liquidCard : KRadius.row,
+    );
+    return DecoratedBox(
+      decoration: kCornerDecoration(color: c.surface, borderRadius: cardRadius),
+      child: ClipRSuperellipse(
+        borderRadius: cardRadius,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: kCornerDecoration(
+            borderRadius: cardRadius,
+            side: BorderSide(
+              color: highContrast ? c.outlineStrong : c.outline,
+              width: highContrast ? KStroke.progress : KStroke.border,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0)
+                  Divider(
+                    height: KStroke.border,
+                    thickness: KStroke.border,
+                    color: c.outline,
+                  ),
+                child,
+              ],
+            ],
+          ),
+        ),
       ),
-    if (canAddRemote) ...[
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: KSpace.xs),
-        child: Divider(height: KStroke.border),
+    );
+  }
+}
+
+class CreateLocationStep extends StatelessWidget {
+  const CreateLocationStep({
+    super.key,
+    required this.connections,
+    required this.remoteDestination,
+    required this.localDirectory,
+    required this.localError,
+    required this.checkingLocal,
+    required this.busy,
+    required this.canAddStorage,
+    required this.canContinue,
+    required this.onSelectLocal,
+    required this.onPickLocalDirectory,
+    required this.onSelectConnection,
+    required this.onAddStorage,
+    required this.onNext,
+    this.showPrimaryButton = true,
+  });
+
+  final List<ConnectionSummaryView> connections;
+  final RemoteFolderPick? remoteDestination;
+  final String localDirectory;
+  final String? localError;
+  final bool checkingLocal;
+  final bool busy;
+  final bool canAddStorage;
+  final bool canContinue;
+  final VoidCallback onSelectLocal;
+  final VoidCallback onPickLocalDirectory;
+  final ValueChanged<ConnectionSummaryView> onSelectConnection;
+  final VoidCallback onAddStorage;
+  final VoidCallback onNext;
+  final bool showPrimaryButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final isLocalSelected = remoteDestination == null;
+    final localSubtitle =
+        localError ?? (localDirectory.isEmpty ? '尚未选择文件夹' : localDirectory);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KSpace.md,
+      children: [
+        Text(
+          '保存到',
+          style: ui.style(ui.type.fieldLabel, color: c.onSurfaceVariant),
+        ),
+        _CreateOptionCard(
+          children: [
+            KListAction(
+              key: const Key('create-dest-local'),
+              label: '本机',
+              selected: isLocalSelected,
+              selectedFill: c.container,
+              cornerRadius: 0,
+              onPressed: busy ? null : onSelectLocal,
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final stackButton =
+                      bounds.maxWidth < KPopover.infoWidth ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.5;
+                  final button = KButton(
+                    '选择文件夹…',
+                    key: const Key('create-pick-local-dir'),
+                    kind: KButtonKind.neutral,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: busy ? null : onPickLocalDirectory,
+                  );
+                  final headerRow = Row(
+                    spacing: KSpace.md,
+                    children: [
+                      _CreateRadioCircle(selected: isLocalSelected),
+                      const KRemoteMark.folder(),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '本机',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ui.style(ui.type.control),
+                            ),
+                            Text(
+                              checkingLocal ? '正在检查文件夹…' : localSubtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ui.style(
+                                ui.type.caption,
+                                color: localError != null
+                                    ? c.error
+                                    : c.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!stackButton) button,
+                    ],
+                  );
+                  return Padding(
+                    padding: const EdgeInsets.all(KSpace.sm),
+                    child: stackButton
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: KSpace.sm,
+                            children: [
+                              headerRow,
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: button,
+                              ),
+                            ],
+                          )
+                        : headerRow,
+                  );
+                },
+              ),
+            ),
+            for (final conn in connections) _buildCloudRow(ui, conn),
+          ],
+        ),
+        if (canAddStorage)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              '添加存储',
+              key: const Key('create-add-storage'),
+              glyph: Glyph.plus,
+              kind: KButtonKind.quiet,
+              layout: KButtonLayout.compact,
+              onPressed: busy ? null : onAddStorage,
+            ),
+          ),
+        if (showPrimaryButton) ...[
+          const SizedBox(height: KSpace.xs),
+          KButton(
+            '下一步',
+            key: const Key('create-step1-next'),
+            kind: KButtonKind.primary,
+            layout: KButtonLayout.form,
+            onPressed: !busy && canContinue ? onNext : null,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCloudRow(KUi ui, ConnectionSummaryView conn) {
+    final c = ui.colors;
+    final selected = remoteDestination?.connection.id == conn.id;
+    final subtitle = selected ? remoteDestination!.displayPath : conn.subtitle;
+    return KListAction(
+      key: Key('create-dest-${conn.id}'),
+      label: conn.displayName,
+      selected: selected,
+      selectedFill: c.container,
+      cornerRadius: 0,
+      onPressed: busy ? null : () => onSelectConnection(conn),
+      child: Padding(
+        padding: const EdgeInsets.all(KSpace.sm),
+        child: Row(
+          spacing: KSpace.md,
+          children: [
+            _CreateRadioCircle(selected: selected),
+            KRemoteMark.provider(conn.kind),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    conn.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.control),
+                  ),
+                  if (subtitle case final text? when text.isNotEmpty)
+                    Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            GlyphIcon(
+              Glyph.chevronRight,
+              size: KIconSize.sm,
+              color: c.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
-      KMenuRow(
-        key: const Key('create-location-add-remote'),
-        leading: const GlyphIcon(Glyph.plus),
-        label: '添加远端连接…',
-        onPressed: () => onChooseRemoteConnection(null),
+    );
+  }
+}
+
+class CreateChosenLocationRow extends StatelessWidget {
+  const CreateChosenLocationRow({
+    super.key,
+    required this.remoteDestination,
+    required this.localDirectory,
+    required this.busy,
+    required this.onChangeLocation,
+  });
+
+  final RemoteFolderPick? remoteDestination;
+  final String? localDirectory;
+  final bool busy;
+  final VoidCallback onChangeLocation;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final remote = remoteDestination;
+    final label = remote == null
+        ? (localDirectory == null || localDirectory!.isEmpty
+              ? '本机'
+              : '本机 · $localDirectory')
+        : '${remote.connection.displayName} · ${remote.displayPath}';
+    final leading = remote == null
+        ? GlyphIcon(Glyph.folder, size: KIconSize.sm, color: c.onSurfaceVariant)
+        : KRemoteMark.provider(remote.connection.kind, compact: true);
+    final radius = ui.liquid ? KRadius.liquidField : KRadius.control;
+    final fill = ui.liquid
+        ? Color.lerp(c.container, c.surface, ui.liquidTone.input)!
+        : c.container;
+    return DecoratedBox(
+      key: const Key('create-chosen-location'),
+      decoration: kCornerDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: c.outline, width: KStroke.border),
       ),
-    ],
-  ];
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: ui.fieldExtent),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            ui.metrics.fieldPadH,
+            KSpace.xs,
+            KSpace.xs,
+            KSpace.xs,
+          ),
+          child: Row(
+            spacing: KSpace.sm,
+            children: [
+              leading,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.style(ui.type.body, color: c.onSurface),
+                ),
+              ),
+              KButton(
+                '更改',
+                key: const Key('create-change-location'),
+                kind: KButtonKind.quiet,
+                layout: KButtonLayout.compact,
+                onPressed: busy ? null : onChangeLocation,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class CreateSecretField extends StatelessWidget {
@@ -150,83 +413,233 @@ class CreateSecretField extends StatelessWidget {
   );
 }
 
-class CreateKeyFileSection extends StatelessWidget {
-  const CreateKeyFileSection({
+class CreateKeyFileStep extends StatelessWidget {
+  const CreateKeyFileStep({
     super.key,
-    required this.generateKeyFile,
+    required this.mode,
     required this.pendingKeyFileName,
-    required this.hasRemoteDestination,
+    required this.keyFileDirectory,
+    required this.keyFileDirError,
+    required this.sameDirAsVault,
+    required this.existingFileName,
+    required this.existingFileDirectory,
+    required this.existingKeyError,
     required this.busy,
-    required this.onChanged,
+    required this.canSubmit,
+    required this.onModeChanged,
+    required this.onPickKeyFileDirectory,
+    required this.onPickExistingKeyFile,
+    required this.onSubmit,
+    this.showPrimaryButton = true,
   });
 
-  final bool generateKeyFile;
+  final CreateKeyFileModeView mode;
   final String pendingKeyFileName;
-  final bool hasRemoteDestination;
+  final String keyFileDirectory;
+  final String? keyFileDirError;
+  final bool sameDirAsVault;
+  final String? existingFileName;
+  final String? existingFileDirectory;
+  final String? existingKeyError;
   final bool busy;
-  final ValueChanged<bool> onChanged;
+  final bool canSubmit;
+  final ValueChanged<CreateKeyFileModeView> onModeChanged;
+  final VoidCallback onPickKeyFileDirectory;
+  final VoidCallback onPickExistingKeyFile;
+  final VoidCallback onSubmit;
+  final bool showPrimaryButton;
 
-  @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    final captionStyle = ui.style(
-      ui.type.caption,
-      color: ui.colors.onSurfaceVariant,
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        KSwitchRow(
-          key: const Key('create-key-file'),
-          compact: true,
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-          title: '生成密钥文件',
-          value: generateKeyFile,
-          onChanged: busy ? null : onChanged,
+  Widget _optionRow(
+    KUi ui, {
+    required Key key,
+    required CreateKeyFileModeView value,
+    required String title,
+    String? subtitle,
+  }) {
+    final selected = mode == value;
+    final c = ui.colors;
+    return KListAction(
+      key: key,
+      label: title,
+      selected: selected,
+      selectedFill: c.container,
+      cornerRadius: 0,
+      onPressed: busy ? null : () => onModeChanged(value),
+      child: Padding(
+        padding: ui.settingsRowPadding,
+        child: Row(
+          spacing: KSpace.md,
+          children: [
+            _CreateRadioCircle(selected: selected),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: selected
+                        ? ui
+                              .style(ui.settingsRowTitle)
+                              .copyWith(fontWeight: KTypeTokens.medium)
+                        : ui.style(ui.settingsRowTitle),
+                  ),
+                  if (subtitle case final text? when text.isNotEmpty)
+                    Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-        if (generateKeyFile) ...[
-          const SizedBox(height: KSpace.sm),
-          Text(
-            '将同时生成 $pendingKeyFileName',
-            key: const Key('create-key-file-hint'),
-            textAlign: TextAlign.center,
-            style: captionStyle,
-          ),
-        ],
-        const SizedBox(height: KSpace.md),
-        Text(
-          generateKeyFile && hasRemoteDestination
-              ? '主密码无法找回，密钥文件仅存于本机'
-              : generateKeyFile
-              ? '主密码无法找回，请将密钥文件分开保管'
-              : '主密码无法找回，请妥善保管',
-          key: const Key('create-notice'),
-          textAlign: TextAlign.center,
-          style: captionStyle,
-        ),
-      ],
+      ),
     );
   }
-}
 
-class CreateActionFooter extends StatelessWidget {
-  const CreateActionFooter({
-    super.key,
-    required this.error,
-    required this.busy,
-    required this.compact,
-    required this.hasRemoteDestination,
-    required this.onSubmit,
-    required this.onCancel,
-  });
-
-  final String? error;
-  final bool busy;
-  final bool compact;
-  final bool hasRemoteDestination;
-  final VoidCallback onSubmit;
-  final VoidCallback onCancel;
+  Widget _buildDetailBox(KUi ui) {
+    if (mode == CreateKeyFileModeView.none) {
+      return const SizedBox(
+        key: Key('create-key-file-detail-box'),
+        height: kKeyFileDetailHeight,
+      );
+    }
+    final c = ui.colors;
+    final cardRadius = BorderRadius.circular(
+      ui.liquid ? KRadius.liquidCard : KRadius.row,
+    );
+    final Widget content = switch (mode) {
+      CreateKeyFileModeView.none => const SizedBox.shrink(),
+      CreateKeyFileModeView.generate => Row(
+        spacing: KSpace.sm,
+        children: [
+          GlyphIcon(
+            Glyph.folder,
+            size: KIconSize.sm,
+            color: keyFileDirectory.isNotEmpty
+                ? c.onSurface
+                : c.onSurfaceVariant,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: KSpace.xs,
+              children: [
+                Text(
+                  keyFileDirectory.isEmpty ? '未选择文件夹' : keyFileDirectory,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.style(
+                    ui.type.caption,
+                    color: keyFileDirectory.isNotEmpty
+                        ? c.onSurface
+                        : c.onSurfaceVariant,
+                  ),
+                ),
+                if (keyFileDirError != null)
+                  Text(
+                    keyFileDirError!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.error),
+                  )
+                else if (sameDirAsVault)
+                  Text(
+                    '建议与密码库分开存放',
+                    key: const Key('create-key-file-same-dir-hint'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.orange),
+                  ),
+              ],
+            ),
+          ),
+          KButton(
+            '选择文件夹…',
+            key: const Key('create-pick-key-file-dir'),
+            kind: KButtonKind.neutral,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: busy ? null : onPickKeyFileDirectory,
+          ),
+        ],
+      ),
+      CreateKeyFileModeView.existing => Row(
+        spacing: KSpace.sm,
+        children: [
+          GlyphIcon(
+            Glyph.keyFile,
+            size: KIconSize.sm,
+            color: existingFileName != null ? c.onSurface : c.onSurfaceVariant,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: KSpace.xs,
+              children: [
+                Text(
+                  existingFileName ?? '未选择密钥文件',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: existingFileName != null
+                      ? ui
+                            .style(ui.type.caption, color: c.onSurface)
+                            .copyWith(fontWeight: KTypeTokens.medium)
+                      : ui.style(ui.type.caption, color: c.onSurfaceVariant),
+                ),
+                if (existingKeyError != null)
+                  Text(
+                    existingKeyError!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.error),
+                  )
+                else if (existingFileDirectory != null &&
+                    existingFileDirectory!.isNotEmpty)
+                  Text(
+                    existingFileDirectory!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+          KButton(
+            '选择文件…',
+            key: const Key('create-pick-existing-key-file'),
+            kind: KButtonKind.neutral,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: busy ? null : onPickExistingKeyFile,
+          ),
+        ],
+      ),
+    };
+    return SizedBox(
+      key: const Key('create-key-file-detail-box'),
+      height: kKeyFileDetailHeight,
+      child: DecoratedBox(
+        decoration: kCornerDecoration(
+          color: c.container,
+          borderRadius: cardRadius,
+          side: BorderSide(color: c.outline, width: KStroke.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KSpace.md),
+          child: content,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -234,35 +647,41 @@ class CreateActionFooter extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KSpace.md,
       children: [
-        if (error case final message?) ...[
-          const SizedBox(height: KSpace.sm),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: ui.style(ui.type.caption, color: ui.colors.error),
+        _CreateOptionCard(
+          children: [
+            _optionRow(
+              ui,
+              key: const Key('create-key-mode-none'),
+              value: CreateKeyFileModeView.none,
+              title: '不使用密钥文件',
             ),
-          ),
-        ],
-        const SizedBox(height: KSpace.md),
-        KButton(
-          busy ? '正在创建…' : (hasRemoteDestination ? '创建密码库' : '选择位置并创建'),
-          key: const Key('create-submit'),
-          kind: KButtonKind.primary,
-          layout: KButtonLayout.form,
-          busy: busy,
-          onPressed: busy ? null : onSubmit,
+            _optionRow(
+              ui,
+              key: const Key('create-key-mode-generate'),
+              value: CreateKeyFileModeView.generate,
+              title: '新建密钥文件',
+              subtitle: '生成 $pendingKeyFileName（仅存本机）',
+            ),
+            _optionRow(
+              ui,
+              key: const Key('create-key-mode-existing'),
+              value: CreateKeyFileModeView.existing,
+              title: '选择已有密钥文件',
+            ),
+          ],
         ),
-        if (!compact) ...[
-          const SizedBox(height: KSpace.sm),
+        _buildDetailBox(ui),
+        if (showPrimaryButton) ...[
+          const SizedBox(height: KSpace.xs),
           KButton(
-            '取消',
-            key: const Key('create-cancel'),
-            kind: KButtonKind.neutral,
+            busy ? '正在创建…' : '创建密码库',
+            key: const Key('create-submit'),
+            kind: KButtonKind.primary,
             layout: KButtonLayout.form,
-            onPressed: busy ? null : onCancel,
+            busy: busy,
+            onPressed: !busy && canSubmit ? onSubmit : null,
           ),
         ],
       ],

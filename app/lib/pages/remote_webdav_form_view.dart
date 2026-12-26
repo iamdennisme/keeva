@@ -124,21 +124,19 @@ class WebdavFormView extends StatelessWidget {
 
   List<Widget> _connectionFields(KUi ui) => [
     KField(
-      label: '连接名称',
-      hint: '例如 我的 WebDAV',
+      label: '名称',
       fieldKey: const Key('webdav-name'),
       focusNode: nameFocus,
       controller: nameController,
       reserveValidationSpace: false,
-      error: error == RemoteErrorView.invalidConnection ? '请检查连接名称' : null,
+      error: error == RemoteErrorView.invalidConnection ? '请检查名称' : null,
       enabled: !busy,
       autofocus: !ui.touch,
       onSubmitted: (_) => urlFocus?.requestFocus(),
     ),
-    const SizedBox(height: KSpace.fieldGap),
+    const SizedBox(height: KSpace.md),
     KField(
       label: 'HTTPS 地址',
-      hint: 'https://example.com/dav（存放密码库的文件夹地址）',
       fieldKey: const Key('webdav-url'),
       focusNode: urlFocus,
       controller: urlController,
@@ -151,7 +149,7 @@ class WebdavFormView extends StatelessWidget {
           : null,
       onSubmitted: (_) => usernameFocus.requestFocus(),
     ),
-    const SizedBox(height: KSpace.fieldGap),
+    const SizedBox(height: KSpace.md),
   ];
 
   List<Widget> _credentialFields(KUi ui) {
@@ -171,7 +169,7 @@ class WebdavFormView extends StatelessWidget {
         autofocus: !ui.touch && reauthorizing,
         onSubmitted: (_) => passwordFocus?.requestFocus(),
       ),
-      const SizedBox(height: KSpace.fieldGap),
+      const SizedBox(height: KSpace.md),
       KField(
         label: '密码',
         fieldKey: const Key('webdav-password'),
@@ -261,40 +259,56 @@ class WebdavFormView extends StatelessWidget {
           _reauthCard(ui),
           const SizedBox(height: KSpace.md),
         ],
-        if (compact)
-          fields
-        else
-          Container(
-            padding: const EdgeInsets.all(KSpace.lg),
-            decoration: kCornerDecoration(
-              color: ui.colors.container,
-              borderRadius: BorderRadius.circular(KRadius.liquidCard),
-              side: BorderSide(color: ui.colors.outline, width: KStroke.border),
-            ),
-            child: fields,
-          ),
-        const SizedBox(height: KSpace.lg),
+        fields,
+      ],
+    );
+  }
+}
+
+class WebdavFormFooter extends StatelessWidget {
+  const WebdavFormFooter({
+    super.key,
+    required this.reauthorizing,
+    required this.busy,
+    required this.busyKind,
+    required this.onSubmit,
+    required this.onCancel,
+    this.showCancel = true,
+  });
+
+  final bool reauthorizing;
+  final bool busy;
+  final RemoteBusyKind? busyKind;
+  final VoidCallback onSubmit;
+  final VoidCallback onCancel;
+  final bool showCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final submit = KButton(
+      reauthorizing ? '更新授权' : '添加',
+      key: const Key('webdav-submit'),
+      kind: KButtonKind.primary,
+      capsule: true,
+      busy:
+          busy &&
+          busyKind != RemoteBusyKind.submitWebdav &&
+          busyKind != RemoteBusyKind.reauthorizeWebdav,
+      onPressed: busy ? null : onSubmit,
+    );
+    if (!showCancel) return submit;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      spacing: KSpace.sm,
+      children: [
         KButton(
-          reauthorizing ? '更新授权' : '连接并浏览',
-          key: const Key('webdav-submit'),
-          kind: KButtonKind.primary,
-          layout: KButtonLayout.form,
-          busy:
-              busy &&
-              busyKind != RemoteBusyKind.submitWebdav &&
-              busyKind != RemoteBusyKind.reauthorizeWebdav,
-          onPressed: busy ? null : onSubmit,
+          '取消',
+          key: const Key('webdav-cancel'),
+          kind: KButtonKind.neutral,
+          capsule: true,
+          onPressed: busy ? null : onCancel,
         ),
-        if (!compact || showCompactCancel) ...[
-          const SizedBox(height: KSpace.md),
-          KButton(
-            '取消',
-            key: const Key('webdav-cancel'),
-            kind: KButtonKind.neutral,
-            layout: KButtonLayout.form,
-            onPressed: busy ? null : onCancel,
-          ),
-        ],
+        submit,
       ],
     );
   }

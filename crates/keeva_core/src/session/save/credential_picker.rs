@@ -350,6 +350,7 @@ impl Core {
                     token,
                     suggested_name,
                     extensions: vec!["keyx".into()],
+                    initial_directory: None,
                 }],
                 events: vec![],
             })

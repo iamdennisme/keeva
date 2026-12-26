@@ -18,6 +18,8 @@ private final class StubWindowHost: WindowChannelHost {
   var openSettingsViewArguments: [String?] = []
   var openSettingsViewResult: Int? = 2
   var closeSettingsViewCallCount = 0
+  var pickedDirectoryResult: String?
+  var lastPickDirectoryArgs: (initialDirectory: String?, windowId: String)?
   var metrics = WindowChromeMetrics(
     topInset: 38,
     extendsIntoTitlebar: true,
@@ -65,6 +67,11 @@ private final class StubWindowHost: WindowChannelHost {
   func closeSettingsView() -> Bool {
     closeSettingsViewCallCount += 1
     return true
+  }
+
+  func pickDirectory(initialDirectory: String?, windowId: String, completion: @escaping (String?) -> Void) {
+    lastPickDirectoryArgs = (initialDirectory, windowId)
+    completion(pickedDirectoryResult)
   }
 }
 

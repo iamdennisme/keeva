@@ -161,6 +161,28 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
     (NSApp.delegate as? AppDelegate)?.closeSettingsView() == true
   }
 
+  func pickDirectory(initialDirectory: String?, windowId: String, completion: @escaping (String?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.canCreateDirectories = true
+    if let initialDirectory, !initialDirectory.isEmpty {
+      var isDir: ObjCBool = false
+      if FileManager.default.fileExists(atPath: initialDirectory, isDirectory: &isDir), isDir.boolValue {
+        panel.directoryURL = URL(fileURLWithPath: initialDirectory, isDirectory: true)
+      }
+    }
+    if let target = targetWindow(for: windowId), target.isVisible, target.attachedSheet == nil {
+      panel.beginSheetModal(for: target) { response in
+        completion(response == .OK ? panel.url?.path : nil)
+      }
+    } else {
+      let response = panel.runModal()
+      completion(response == .OK ? panel.url?.path : nil)
+    }
+  }
+
   func applyWindowPresentation(_ presentation: WindowPresentation, windowId: String) -> Bool {
     guard let configurable = targetWindow(for: windowId) as? WindowPresentationConfigurable else { return false }
     return configurable.applyWindowPresentation(presentation)

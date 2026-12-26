@@ -33,17 +33,25 @@ impl Core {
 
     fn vault_summary(&self, vault: &RecentVault) -> VaultSummary {
         let mut summary = VaultSummary::from(vault);
-        summary.source_label = vault.source.connection_id().and_then(|id| {
-            self.local_data
-                .get()?
-                .connections
-                .get(id)
-                .map(|connection| connection.display_name)
-        });
+        if let Some(id) = vault.source.connection_id()
+            && let Some(connection) = self
+                .local_data
+                .get()
+                .and_then(|local| local.connections.get(id))
+        {
+            summary.source_label = Some(connection.display_name.clone());
+            if vault.source.kind() == crate::remote::VaultSourceKind::WebDav {
+                summary.directory =
+                    crate::remote::webdav::display_folder_path(&connection, &summary.directory);
+                summary.file_name = summary
+                    .file_name
+                    .map(|name| crate::remote::webdav::display_file_name(&name));
+            }
+        }
         summary
     }
 
-    pub(super) fn visible_recent(&self, s: &State) -> Vec<RecentVault> {
+    pub(in crate::session) fn visible_recent(&self, s: &State) -> Vec<RecentVault> {
         let mut recent = self.recent_vaults();
         recent.retain(|vault| {
             vault.source.kind() != crate::remote::VaultSourceKind::Dropbox
@@ -209,6 +217,9 @@ impl Core {
                     crate::recent::RecoveryAction::Retry => {
                         add(AccessActionKind::Retry, sign_in_available)
                     }
+                    crate::recent::RecoveryAction::Relocate => {
+                        add(AccessActionKind::Relocate, sign_in_available)
+                    }
                     crate::recent::RecoveryAction::Reauthorize => {
                         add(AccessActionKind::Reauthorize, sign_in_available)
                     }
@@ -226,6 +237,9 @@ impl Core {
                     }
                     crate::recent::RecoveryAction::ChooseOther => {}
                 }
+            }
+            if reason == crate::UnavailableReason::NotFound {
+                add(AccessActionKind::Retry, sign_in_available);
             }
         }
         let usable = sign_in_available && v.unavailable_reason.is_none();
@@ -289,6 +303,12 @@ impl Core {
                     enabled: sign_in_available,
                     is_primary,
                 }),
+                crate::recent::RecoveryAction::Relocate => actions.push(RecoveryAction {
+                    kind: RecoveryActionKind::Relocate,
+                    id: Some(vault.id.clone()),
+                    enabled: sign_in_available,
+                    is_primary,
+                }),
                 crate::recent::RecoveryAction::Reauthorize => actions.push(RecoveryAction {
                     kind: reauthorize_kind.clone(),
                     id: Some(vault.id.clone()),
@@ -325,7 +345,7 @@ impl Core {
             let before = self.project_access(s);
             let result = edit(s, reply);
             let after = self.project_access(s);
-            let needs_refresh = if reply.events.is_empty() && before == after {
+            let needs_refresh = if !emits_access_domain(&reply.events) && before == after {
                 self.visible_target(s)
                     .filter(|v| {
                         v.unavailable_reason.is_some() && v.source.connection_id().is_some()
@@ -334,7 +354,7 @@ impl Core {
             } else {
                 None
             };
-            if reply.events.is_empty() && before != after {
+            if !emits_access_domain(&reply.events) && before != after {
                 reply.events.push(Event::AccessChanged);
             }
             (result, needs_refresh, before)
@@ -350,7 +370,7 @@ impl Core {
                     .is_some_and(|v| v.id == id && v.source == source)
                 {
                     s.access.cached_offline_available = Some((id, source, available));
-                    if reply.events.is_empty() && before != self.project_access(s) {
+                    if !emits_access_domain(&reply.events) && before != self.project_access(s) {
                         reply.events.push(Event::AccessChanged);
                     }
                 }
@@ -363,9 +383,36 @@ impl Core {
         let before = self.access_view();
         let mut reply = f();
         self.autofill_session_changed(&mut reply);
-        if before != self.access_view() && reply.events.is_empty() {
+        if before != self.access_view() && !emits_access_domain(&reply.events) {
             reply.events.push(Event::AccessChanged);
         }
         reply
     }
+}
+
+fn emits_access_domain(events: &[Event]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            Event::AccessChanged
+                | Event::Unlocked
+                | Event::Locked(_)
+                | Event::RecentSaveFailed
+                | Event::Created
+                | Event::CreateFailed { .. }
+                | Event::QuickUnlockEnabled
+                | Event::QuickUnlockEnableFailed(_)
+                | Event::QuickUnlockDisabled
+                | Event::QuickUnlockFailed(_)
+                | Event::ConnectionsChanged
+                | Event::ConnectionAdded { .. }
+                | Event::ConnectionUpdated { .. }
+                | Event::RemoteReauthorized { .. }
+                | Event::RemoteVaultOpened { .. }
+                | Event::RemoteBrowseChanged
+                | Event::RemoteBrowseFailed(_)
+                | Event::DropboxAuthCancelled
+                | Event::ConnectionFailed(_)
+        )
+    })
 }

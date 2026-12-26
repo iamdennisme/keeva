@@ -55,6 +55,7 @@ impl ExportTx {
             token,
             suggested_name,
             extensions,
+            initial_directory: None,
         };
         (tx, effect)
     }

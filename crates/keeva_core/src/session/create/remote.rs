@@ -97,7 +97,7 @@ impl Core {
                 Err(error) => {
                     reply.events.push(failure(
                         super::super::remote::open_error(error),
-                        key.as_ref().map(BoundKey::saved),
+                        key.as_ref().and_then(BoundKey::saved),
                     ));
                     self.release_access_refs(
                         state,
@@ -122,7 +122,7 @@ impl Core {
             Err(error) => {
                 reply.events.push(failure(
                     super::super::remote::open_error(error),
-                    key.as_ref().map(BoundKey::saved),
+                    key.as_ref().and_then(BoundKey::saved),
                 ));
                 self.release_access_refs(
                     state,
@@ -178,7 +178,7 @@ impl Core {
                             state.tokens.remove(next_token);
                             reply.events.push(failure(
                                 super::super::remote::open_error(error),
-                                key.as_ref().map(BoundKey::saved),
+                                key.as_ref().and_then(BoundKey::saved),
                             ));
                         }
                     }
@@ -186,19 +186,19 @@ impl Core {
                 (Some(_), Ok(true)) => {
                     reply.events.push(failure(
                         OpenError::AlreadyExists,
-                        key.as_ref().map(BoundKey::saved),
+                        key.as_ref().and_then(BoundKey::saved),
                     ));
                 }
                 (Some(_), Err(error)) => {
                     reply.events.push(failure(
                         super::super::remote::open_error(error),
-                        key.as_ref().map(BoundKey::saved),
+                        key.as_ref().and_then(BoundKey::saved),
                     ));
                 }
                 (None, _) => {
                     reply.events.push(failure(
                         OpenError::Unsupported,
-                        key.as_ref().map(BoundKey::saved),
+                        key.as_ref().and_then(BoundKey::saved),
                     ));
                 }
             }
@@ -292,7 +292,7 @@ impl Core {
                         state.tokens.remove(next_token);
                         reply.events.push(failure(
                             super::super::remote::open_error(error),
-                            key.as_ref().map(BoundKey::saved),
+                            key.as_ref().and_then(BoundKey::saved),
                         ));
                     }
                 }
@@ -304,7 +304,7 @@ impl Core {
                 };
                 reply
                     .events
-                    .push(failure(error, key.as_ref().map(BoundKey::saved)));
+                    .push(failure(error, key.as_ref().and_then(BoundKey::saved)));
             }
             state.connections.remote.finish_create_connection();
             self.release_access_refs(
@@ -372,7 +372,7 @@ impl Core {
                             .unwrap_or(OpenError::OutcomeUncertain);
                         reply
                             .events
-                            .push(failure(error, key.as_ref().map(BoundKey::saved)));
+                            .push(failure(error, key.as_ref().and_then(BoundKey::saved)));
                     }
                     state.connections.remote.finish_create_connection();
                     self.release_access_refs(
@@ -411,9 +411,18 @@ impl Core {
             }
         });
         let persisted = taken.map(|(observed_epoch, name, target)| {
+            let unlocked_active = self.with(|state| state.unlocked.is_some());
             let _persist_guard = self.disk_persist_guard();
             let outcome = verified.and_then(|(minor, kdf)| {
-                self.persist_remote_created_off_lock(&name, &target, &work, minor, kdf, now_ms)
+                self.persist_remote_created_off_lock(
+                    &name,
+                    &target,
+                    &work,
+                    minor,
+                    kdf,
+                    now_ms,
+                    !unlocked_active,
+                )
             });
             (observed_epoch, outcome)
         });
@@ -422,7 +431,9 @@ impl Core {
                 match outcome {
                     Ok((record, released)) => {
                         if !state.access.stopped && state.epoch == observed_epoch {
-                            self.select(state, record, &mut reply);
+                            if state.unlocked.is_none() {
+                                self.select(state, record, &mut reply);
+                            }
                             reply.events.push(Event::Created);
                         }
                         self.release_access_refs(state, released, &mut reply);
@@ -431,7 +442,7 @@ impl Core {
                         if !state.access.stopped && state.epoch == observed_epoch {
                             reply
                                 .events
-                                .push(failure(error, work.key.as_ref().map(BoundKey::saved)));
+                                .push(failure(error, work.key.as_ref().and_then(BoundKey::saved)));
                         }
                     }
                 }
@@ -445,6 +456,7 @@ impl Core {
         reply
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn persist_remote_created_off_lock(
         &self,
         name: &str,
@@ -453,6 +465,7 @@ impl Core {
         minor: u16,
         kdf: kdbx::KdfKind,
         now_ms: u64,
+        set_last_opened: bool,
     ) -> Result<(crate::recent::RecentVault, Vec<String>), OpenError> {
         let local = self.local_data.get().ok_or(OpenError::Io)?;
         let record = crate::recent::RecentVault {
@@ -484,7 +497,7 @@ impl Core {
         let released = match self
             .recent()
             .ok_or(OpenError::Io)?
-            .store_entry(record.clone(), true)
+            .insert_entry(record.clone(), set_last_opened)
         {
             Ok(released) => released,
             Err(_) => {

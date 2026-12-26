@@ -385,6 +385,7 @@ void main() {
             id: 'dropbox-synthetic',
             kind: ConnectionKindView.dropbox,
             displayName: 'Dropbox',
+            authExpired: false,
           ),
         ];
         final dropboxRoot = await mountRemoteShell(
@@ -407,6 +408,10 @@ void main() {
           api.folder = RemoteBrowseView(
             connectionId: 'dav-synthetic',
             folderPath: folderPath,
+            displayPath: folderPath,
+            breadcrumbs: const [
+              RemoteBreadcrumbView(label: 'Synthetic WebDAV', path: '/'),
+            ],
             entries: const [],
           );
           return remoteOutcome(remoteBrowseChanged: true);

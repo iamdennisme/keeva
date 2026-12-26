@@ -171,6 +171,7 @@ fn capability_inventory_matches_effects() {
             token,
             suggested_name: String::new(),
             extensions: vec![],
+            initial_directory: None,
         },
         CreateReference {
             token,
@@ -463,6 +464,7 @@ fn ui_channel_methods_match_across_desktop_hosts_and_dart() {
         "mainViewId",
         "openSettingsView",
         "closeSettingsView",
+        "pickDirectory",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -857,7 +859,7 @@ fn readonly_reference_remains_readable_and_unchanged() {
 fn save_grant(platform: &FakePlatform, path: &str) -> String {
     platform.set_next_save(Some(path));
     platform
-        .pick_save_file("suggestion", &[])
+        .pick_save_file("suggestion", &[], None)
         .unwrap()
         .unwrap()
         .token

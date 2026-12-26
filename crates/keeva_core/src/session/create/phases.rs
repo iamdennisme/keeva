@@ -19,6 +19,7 @@ pub(super) struct StepContext<'a> {
     pub(super) op_id: u64,
     pub(super) name: &'a str,
     pub(super) remote: Option<&'a RemoteCreateDestination>,
+    pub(super) local_initial_dir: Option<&'a str>,
 }
 
 pub(super) enum AdvanceOutcome {
@@ -80,11 +81,17 @@ pub(super) fn discard_unclaimed(write: Write, reply: &mut Reply) {
     }
 }
 
-pub(super) fn picker(token: Token, name: &str, extension: &str) -> Effect {
+pub(super) fn picker(
+    token: Token,
+    name: &str,
+    extension: &str,
+    initial_directory: Option<&str>,
+) -> Effect {
     Effect::PickSaveFile {
         token,
         suggested_name: format!("{name}.{extension}"),
         extensions: vec![extension.into()],
+        initial_directory: initial_directory.map(str::to_owned),
     }
 }
 
@@ -201,6 +208,15 @@ impl Core {
         let op_id = ctx.op_id;
         match (phase, result) {
             (Phase::PickKey { vault, key }, Ok(Some(grant))) => {
+                if let Some(dir) = grant.directory.as_deref()
+                    && self.validate_local_vault_dir(dir).is_err()
+                {
+                    discard(grant.token, reply);
+                    reply
+                        .events
+                        .push(failure(OpenError::PermissionDenied, None));
+                    return AdvanceOutcome::Done;
+                }
                 self.diagnostics.record(DiagnosticEvent::new(
                     DiagnosticLevel::INFO,
                     DiagnosticOp::CreateVault,
@@ -222,12 +238,15 @@ impl Core {
                         },
                     );
                 }
-                reply.effects.push(picker(token, ctx.name, "kdbx"));
+                reply
+                    .effects
+                    .push(picker(token, ctx.name, "kdbx", ctx.local_initial_dir));
                 AdvanceOutcome::Continue(
                     token,
                     Phase::PickVault {
                         vault,
                         key: Some(KeyGrant { grant, key }),
+                        existing_key: None,
                     },
                 )
             }
@@ -235,9 +254,20 @@ impl Core {
                 Phase::PickVault {
                     vault,
                     key: Some(key),
+                    existing_key: None,
                 },
                 Ok(Some(grant)),
             ) => {
+                if let Some(dir) = grant.directory.as_deref()
+                    && self.validate_local_vault_dir(dir).is_err()
+                {
+                    discard(key.grant.token, reply);
+                    discard(grant.token, reply);
+                    reply
+                        .events
+                        .push(failure(OpenError::PermissionDenied, None));
+                    return AdvanceOutcome::Done;
+                }
                 if same_destination(&key.grant, &grant) {
                     self.diagnostics.record(
                         DiagnosticEvent::new(
@@ -281,7 +311,26 @@ impl Core {
                     },
                 )
             }
-            (Phase::PickVault { vault, key: None }, Ok(Some(grant))) => {
+            (
+                Phase::PickVault {
+                    vault,
+                    key: None,
+                    existing_key,
+                },
+                Ok(Some(grant)),
+            ) => {
+                if let Some(dir) = grant.directory.as_deref()
+                    && self.validate_local_vault_dir(dir).is_err()
+                {
+                    discard(grant.token, reply);
+                    if let Some(key) = existing_key {
+                        self.release_access_refs(state, vec![key.file.reference], reply);
+                    }
+                    reply
+                        .events
+                        .push(failure(OpenError::PermissionDenied, None));
+                    return AdvanceOutcome::Done;
+                }
                 self.diagnostics.record(DiagnosticEvent::new(
                     DiagnosticLevel::INFO,
                     DiagnosticOp::CreateVault,
@@ -297,7 +346,10 @@ impl Core {
                     op_id,
                 ));
                 let token = state.tokens.issue(TokenOwner::Create);
-                AdvanceOutcome::Continue(token, write_vault(token, grant, vault, None, reply))
+                AdvanceOutcome::Continue(
+                    token,
+                    write_vault(token, grant, vault, existing_key, reply),
+                )
             }
             (phase, Ok(None)) => {
                 self.diagnostics.record(DiagnosticEvent::new(
@@ -307,7 +359,8 @@ impl Core {
                     DiagnosticOutcome::Cancelled,
                     op_id,
                 ));
-                phase.revoke(reply);
+                let refs = phase.revoke(reply);
+                self.release_access_refs(state, refs, reply);
                 AdvanceOutcome::Done
             }
             (phase, Err(error)) => {
@@ -322,7 +375,8 @@ impl Core {
                     .reason(Some(reason_from_file_error(error)))
                     .system_error(system_error),
                 );
-                phase.revoke(reply);
+                let refs = phase.revoke(reply);
+                self.release_access_refs(state, refs, reply);
                 reply.events.push(failure(file_error(error), None));
                 AdvanceOutcome::Done
             }
@@ -418,7 +472,11 @@ impl Core {
                             op_id,
                         ));
                         let token = state.tokens.issue(TokenOwner::Create);
-                        let key = BoundKey { file, canonical };
+                        let key = BoundKey {
+                            file,
+                            canonical,
+                            generated: true,
+                        };
                         if let Some(remote) = ctx.remote {
                             match self.write_remote_created_vault(
                                 state,
@@ -507,7 +565,7 @@ impl Core {
                     };
                 reply
                     .events
-                    .push(failure(open_error, key.as_ref().map(BoundKey::saved)));
+                    .push(failure(open_error, key.as_ref().and_then(BoundKey::saved)));
                 self.release_access_refs(
                     state,
                     key.into_iter().map(|key| key.file.reference).collect(),
@@ -549,7 +607,7 @@ impl Core {
                 self.record_readback_failure(op_id, error, system_error);
                 reply.events.push(failure(
                     file_error(error),
-                    key.as_ref().map(BoundKey::saved),
+                    key.as_ref().and_then(BoundKey::saved),
                 ));
                 self.release_access_refs(state, references(&file, key.as_ref()), reply);
                 AdvanceOutcome::Done

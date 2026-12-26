@@ -146,7 +146,7 @@ impl Core {
                     .connections()
                     .and_then(|store| store.get(id))
                     .ok_or(RemoteError::NotFound)?;
-                if record.kind != ConnectionKind::Dropbox || record.dropbox_account_id.is_none() {
+                if record.kind != ConnectionKind::Dropbox || record.dropbox_account_id().is_none() {
                     return Err(RemoteError::InvalidConnection);
                 }
                 state.revoke_background_restore(Some(id));
@@ -313,7 +313,7 @@ impl Core {
                 {
                     Ok((secret, Some(account_id))) => {
                         if pending.target.as_ref().is_some_and(|record| {
-                            record.dropbox_account_id.as_deref() != Some(account_id.as_str())
+                            record.dropbox_account_id() != Some(account_id.as_str())
                         }) {
                             return Self::dropbox_auth_failure(RemoteError::AuthExpired, detail);
                         }
@@ -335,11 +335,11 @@ impl Core {
                     AuthPhase::Account { secret, account_id },
                     Receipt::HttpResponse { result, detail, .. },
                 ) => {
-                    let display_name = match result
+                    let account_info = match result
                         .map_err(super::remote::transport_error)
                         .and_then(|response| dropbox::parse_current_account(response, &account_id))
                     {
-                        Ok(name) => name,
+                        Ok(info) => info,
                         Err(error) => return Self::dropbox_auth_failure(error, detail),
                     };
                     let bytes = match serde_json::to_vec(&secret) {
@@ -350,7 +350,7 @@ impl Core {
                         return Reply::default();
                     }
                     let (record, mode) = if let Some(record) = pending.target {
-                        if record.dropbox_account_id.as_deref() != Some(account_id.as_str()) {
+                        if record.dropbox_account_id() != Some(account_id.as_str()) {
                             return Self::dropbox_auth_failure(RemoteError::AuthExpired, detail);
                         }
                         (record, PendingConnectionMode::Update)
@@ -358,14 +358,13 @@ impl Core {
                         let connection_id = uuid::Uuid::new_v4().to_string();
                         let account = format!("remote-connection-v1:{connection_id}");
                         (
-                            ConnectionRecord {
+                            ConnectionRecord::dropbox(
                                 connection_id,
-                                kind: ConnectionKind::Dropbox,
-                                display_name,
-                                webdav_base_url: None,
-                                dropbox_account_id: Some(account_id),
-                                keychain_account: account,
-                            },
+                                account_info.display_name,
+                                account_id,
+                                account_info.email,
+                                account,
+                            ),
                             PendingConnectionMode::Create,
                         )
                     };

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 import '../ui/ui.dart';
-import 'shared/core_labels.dart';
 import 'workspace_library_credentials.dart';
 import 'workspace_library_credentials_views.dart';
 import 'workspace_library_settings_rows.dart';
@@ -73,28 +72,21 @@ class LibrarySettingsBodyState extends State<LibrarySettingsBody> {
   Widget _buildCredentialsCard(bool showCredentials) => Visibility(
     visible: showCredentials,
     maintainState: true,
-    child: SettingsRows(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(KSpace.settingsCredentialCardInset),
-          child: LibraryCredentialsForm(
-            key: widget.credentialsKey ?? ValueKey(widget.session),
-            session: widget.session,
-            compact: widget.compact,
-            verifying: widget.verifyingCredentials,
-            enabled: widget.credentialsEnabled,
-            existingKeyFileName: widget.keyFileName,
-            onStateChanged: widget.credentials.onStateChanged,
-            onSaved: widget.credentials.onSaved,
-            onPickKeyFile: widget.credentials.onPickKeyFile,
-            onGenerateKeyFile: widget.credentials.onGenerateKeyFile,
-            onReleaseKeyFile: widget.credentials.onReleaseKeyFile,
-            onValidate: widget.credentials.onValidate,
-            onSubmit: widget.credentials.onSubmit,
-            onVerify: widget.credentials.onVerify,
-          ),
-        ),
-      ],
+    child: LibraryCredentialsForm(
+      key: widget.credentialsKey ?? ValueKey(widget.session),
+      session: widget.session,
+      compact: widget.compact,
+      verifying: widget.verifyingCredentials,
+      enabled: widget.credentialsEnabled,
+      existingKeyFileName: widget.keyFileName,
+      onStateChanged: widget.credentials.onStateChanged,
+      onSaved: widget.credentials.onSaved,
+      onPickKeyFile: widget.credentials.onPickKeyFile,
+      onGenerateKeyFile: widget.credentials.onGenerateKeyFile,
+      onReleaseKeyFile: widget.credentials.onReleaseKeyFile,
+      onValidate: widget.credentials.onValidate,
+      onSubmit: widget.credentials.onSubmit,
+      onVerify: widget.credentials.onVerify,
     ),
   );
 
@@ -162,7 +154,6 @@ class LibraryGeneralSection extends StatelessWidget {
   const LibraryGeneralSection({
     super.key,
     required this.compact,
-    required this.fileName,
     required this.nameController,
     required this.nameFocusNode,
     required this.editable,
@@ -173,7 +164,6 @@ class LibraryGeneralSection extends StatelessWidget {
   });
 
   final bool compact, editable, recycleEnabled;
-  final String? fileName;
   final TextEditingController nameController;
   final FocusNode nameFocusNode;
   final VoidCallback onNameSubmitted, onNameChanged;
@@ -205,18 +195,6 @@ class LibraryGeneralSection extends StatelessWidget {
                 keyboardType: TextInputType.text,
                 onSubmitted: (_) => onNameSubmitted(),
                 onChanged: (_) => onNameChanged(),
-              ),
-            ),
-            LibrarySettingsRow(
-              compact: compact,
-              label: '文件名',
-              value: Text(
-                fallbackFileName(fileName),
-                textAlign: TextAlign.end,
-                style: ui.style(
-                  ui.type.body,
-                  color: ui.colors.onSurfaceVariant,
-                ),
               ),
             ),
             KSwitchRow(

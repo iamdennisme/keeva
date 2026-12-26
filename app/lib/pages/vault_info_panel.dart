@@ -80,6 +80,8 @@ class VaultInfoPanel extends StatelessWidget {
 
   Widget _buildCompactModal(BuildContext context, Widget body) {
     final colors = KUi.of(context).colors;
+    final isReadOnly =
+        vault.readOnly || writeRestriction == WriteRestrictionView.offlineCache;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: TapRegion(
@@ -92,6 +94,13 @@ class VaultInfoPanel extends StatelessWidget {
             ink: colors.onPrimaryContainer,
             compact: true,
           ),
+          trailing: isReadOnly
+              ? const KStatusChip(
+                  label: '只读',
+                  tone: KStatusTone.warning,
+                  pill: true,
+                )
+              : null,
           headerDivider: false,
           showClose: false,
           bodyPadding: const EdgeInsets.fromLTRB(

@@ -319,10 +319,12 @@ impl Platform for JniPlatformAdapter {
         &self,
         suggested_name: &str,
         extensions: &[String],
+        initial_directory: Option<&str>,
     ) -> PlatformResult<Option<SaveGrant>, FileError> {
         let arg = serde_json::json!({
             "suggestedName": suggested_name,
             "extensions": extensions,
+            "initialDirectory": initial_directory,
         })
         .to_string();
         let comp = self.call_op_json("pickSaveFile", &arg);

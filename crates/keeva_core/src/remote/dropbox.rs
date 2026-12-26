@@ -56,10 +56,7 @@ pub(crate) fn join_vault_path(
 fn validate_connection(connection: &ConnectionRecord) -> Result<(), RemoteError> {
     if connection.kind != ConnectionKind::Dropbox
         || connection.connection_id.is_empty()
-        || !connection
-            .dropbox_account_id
-            .as_deref()
-            .is_some_and(valid_token)
+        || !connection.dropbox_account_id().is_some_and(valid_token)
     {
         return Err(RemoteError::InvalidConnection);
     }

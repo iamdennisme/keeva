@@ -17,13 +17,14 @@ String remoteDialogTitle({
   required bool unifiedOpenMode,
   required bool reauthorizing,
   required ConnectionSummaryView? connection,
+  bool addStorageOnly = false,
 }) => switch (page) {
   RemotePage.connections =>
-    pickFolderMode
+    addStorageOnly
+        ? '添加存储'
+        : pickFolderMode
         ? '选择存储位置'
-        : unifiedOpenMode
-        ? '打开密码库'
-        : '打开远端密码库',
+        : '打开密码库',
   RemotePage.webdav => reauthorizing ? '重新授权' : '添加 WebDAV',
   RemotePage.browser => connection?.displayName ?? '选择密码库',
 };
@@ -73,7 +74,7 @@ class RemoteDialogLeading extends StatelessWidget {
           ? const SizedBox.shrink()
           : KIconAction(
               key: const Key('remote-back'),
-              label: reauthorizingBrowser ? '返回选择密码库' : '返回远端连接',
+              label: reauthorizingBrowser ? '返回选择密码库' : '返回存储',
               glyph: Glyph.back,
               onPressed: busy ? null : onCancelWebdav,
             ),
@@ -83,7 +84,7 @@ class RemoteDialogLeading extends StatelessWidget {
       children: [
         KIconAction(
           key: const Key('remote-back'),
-          label: '返回远端连接',
+          label: '返回存储',
           glyph: Glyph.back,
           onPressed: busy ? null : onBrowserBack,
         ),
@@ -115,7 +116,7 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
   Widget build(BuildContext context) => KMenuAnchor(
     alignEnd: true,
     adaptiveSheet: true,
-    sheetTitle: '连接操作',
+    sheetTitle: '存储操作',
     outerWidth: KPopover.contextWidth,
     menuChildren: [
       KMenuRow(
@@ -140,13 +141,13 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
       KMenuRow(
         key: const Key('browser-manage'),
         leading: const GlyphIcon(Glyph.settings),
-        label: '切换连接',
+        label: '切换存储',
         onPressed: busy ? null : onManageConnections,
       ),
     ],
     builder: (context, controller) => KIconAction(
       key: const Key('remote-browser-menu'),
-      label: '连接操作',
+      label: '存储操作',
       glyph: Glyph.more,
       onPressed: busy
           ? null
@@ -186,14 +187,21 @@ class RemotePanelBody extends StatelessWidget {
     required this.onCreateHere,
     required this.onReauthorizeBrowser,
     required this.onOpenVault,
+    this.addStorageOnly = false,
+    this.unifiedOpenMode = false,
+    this.dropboxEnabled = true,
     this.onConfigureDropbox,
     this.onPickLocalFile,
+    this.onOpenAddStorage,
   });
 
   final RemoteSourcesController controller;
   final bool compact;
   final bool showCompactCancel;
   final bool pickFolderMode;
+  final bool addStorageOnly;
+  final bool unifiedOpenMode;
+  final bool dropboxEnabled;
   final bool canCreateHere;
   final TextEditingController nameController;
   final TextEditingController urlController;
@@ -221,6 +229,7 @@ class RemotePanelBody extends StatelessWidget {
   final ValueChanged<RemoteEntryView> onOpenVault;
   final VoidCallback? onConfigureDropbox;
   final VoidCallback? onPickLocalFile;
+  final VoidCallback? onOpenAddStorage;
 
   @override
   Widget build(BuildContext context) {
@@ -234,9 +243,13 @@ class RemotePanelBody extends StatelessWidget {
         busyConnectionId: controller.busyConnectionId,
         error: controller.error,
         dropboxDisabled: controller.dropboxDisabled,
+        dropboxEnabled: dropboxEnabled,
         pickFolderMode: pickFolderMode,
+        addStorageOnly: addStorageOnly,
+        unifiedOpenMode: unifiedOpenMode,
         onConfigureDropbox: onConfigureDropbox,
         onPickLocalFile: onPickLocalFile,
+        onOpenAddStorage: onOpenAddStorage,
         onBrowseConnection: (conn) => onBrowseFolder(conn, '/'),
         onReauthorizeConnection: onReauthorizeConnection,
         onDeleteConnection: onDeleteConnection,
@@ -302,9 +315,13 @@ class RemoteDeleteConfirmationDialog extends StatefulWidget {
     required this.connection,
     required this.onDelete,
     required this.onClose,
+    this.affectedVaults = const [],
+    this.currentVaultId,
   });
 
   final ConnectionSummaryView connection;
+  final List<VaultSummary> affectedVaults;
+  final String? currentVaultId;
   final Future<({bool deleted, RemoteErrorView? error})> Function(String id)
   onDelete;
   final ValueChanged<bool> onClose;
@@ -335,24 +352,136 @@ class _RemoteDeleteConfirmationDialogState
     }
   }
 
+  KVaultBadge _vaultBadge(KColors c, VaultSummary vault) {
+    if (vault.id == widget.currentVaultId) {
+      return KVaultBadge(fill: c.primary, ink: c.onPrimary, compact: true);
+    }
+    var h = 0;
+    for (final u in vault.id.codeUnits) {
+      h = (h * 31 + u) % 3;
+    }
+    final (fill, ink) = switch (h) {
+      0 => (c.roseC, c.onRoseC),
+      1 => (c.tealC, c.onTealC),
+      _ => (c.orangeC, c.onOrangeC),
+    };
+    return KVaultBadge(fill: fill, ink: ink, compact: true);
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope<bool>(
-    canPop: !_busy,
-    child: KConfirmation(
-      key: const Key('remote-delete'),
-      title: '删除连接？',
-      subject: widget.connection.displayName,
-      detail: '仅删除本机连接与缓存，不影响远端文件',
-      error: _error == null ? null : remoteErrorText(_error!),
-      cancel: '取消',
-      action: _busy ? '正在删除…' : '删除连接',
-      danger: true,
-      cancelKey: const Key('delete-connection-cancel'),
-      actionKey: const Key('delete-connection-confirm'),
-      onCancel: () {
-        if (!_busy) widget.onClose(false);
-      },
-      onAction: _busy ? null : _confirm,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final affected = widget.affectedVaults;
+    if (affected.isEmpty) {
+      return PopScope<bool>(
+        canPop: !_busy,
+        child: KConfirmation(
+          key: const Key('remote-delete'),
+          title: '删除存储？',
+          subject: widget.connection.displayName,
+          detail: '仅从 Keeva 移除，不删除云端文件。',
+          error: _error == null ? null : remoteErrorText(_error!),
+          cancel: '取消',
+          action: _busy ? '正在删除…' : '删除',
+          danger: true,
+          cancelKey: const Key('delete-connection-cancel'),
+          actionKey: const Key('delete-connection-confirm'),
+          onCancel: () {
+            if (!_busy) widget.onClose(false);
+          },
+          onAction: _busy ? null : _confirm,
+        ),
+      );
+    }
+    final ui = KUi.of(context);
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    return PopScope<bool>(
+      canPop: !_busy,
+      child: KDialogShell(
+        key: const Key('remote-delete'),
+        title: '删除存储？',
+        subtitle: Text(
+          widget.connection.displayName,
+          style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+        ),
+        compact: compact,
+        maxWidth: KLayout.dialogMax,
+        closeKey: const Key('delete-connection-cancel'),
+        closeLabel: '取消',
+        showClose: false,
+        onClose: _busy ? null : () => widget.onClose(false),
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: KSpace.sm,
+          children: [
+            KButton(
+              '取消',
+              key: const Key('delete-connection-cancel'),
+              kind: KButtonKind.neutral,
+              capsule: true,
+              onPressed: _busy ? null : () => widget.onClose(false),
+            ),
+            KButton(
+              _busy ? '正在删除…' : '删除',
+              key: const Key('delete-connection-confirm'),
+              kind: KButtonKind.danger,
+              capsule: true,
+              busy: _busy,
+              onPressed: _busy ? null : _confirm,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.md,
+          children: [
+            Text(
+              '将同时从列表移除以下密码库，云端文件不受影响。',
+              style: ui.style(ui.type.body, color: ui.colors.onSurfaceVariant),
+            ),
+            SettingsRows(
+              children: [
+                for (final vault in affected)
+                  ConstrainedBox(
+                    key: Key('delete-affected-vault-${vault.id}'),
+                    constraints: BoxConstraints(
+                      minHeight: ui.metrics.settingsRow,
+                    ),
+                    child: Padding(
+                      padding: ui.settingsRowPadding,
+                      child: Row(
+                        spacing: KSpace.md,
+                        children: [
+                          _vaultBadge(ui.colors, vault),
+                          Expanded(
+                            child: Text(
+                              vault.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ui.style(ui.settingsRowTitle),
+                            ),
+                          ),
+                          if (vault.id == widget.currentVaultId)
+                            const KStatusChip(
+                              label: '当前',
+                              tone: KStatusTone.accent,
+                              pill: true,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (_error != null)
+              KNotice(
+                tone: KNoticeTone.error,
+                body: remoteErrorText(_error!),
+                liveRegion: true,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

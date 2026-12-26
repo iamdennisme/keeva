@@ -221,7 +221,7 @@ impl Core {
                 Err(error) => return RefreshReceiptNext::Failed(refresh, error, detail),
             };
         if account_id.as_deref().is_some_and(|account| {
-            Some(account) != refresh.waiting[0].connection.dropbox_account_id.as_deref()
+            Some(account) != refresh.waiting[0].connection.dropbox_account_id()
         }) {
             return RefreshReceiptNext::Failed(refresh, RemoteError::AuthExpired, detail);
         }

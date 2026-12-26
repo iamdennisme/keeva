@@ -339,6 +339,8 @@ class AndroidPlatformHost internal constructor(
         val obj = parseJson(argJson)
         val suggestedName = obj?.stringOrNull("suggestedName") ?: ""
         val extensions = obj?.stringList("extensions") ?: emptyList()
+        // Android SAF ACTION_CREATE_DOCUMENT uses user-chosen folders directly; initialDirectory is accepted for parity.
+        val _ignoredInitialDirectory = obj?.stringOrNull("initialDirectory")
         mainPoster(Runnable {
             if (!hasActiveActivity()) {
                 complete(OP_ERR_UNAVAILABLE, null, null, false)

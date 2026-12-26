@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import '../host/effect_host.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/diagnostics.dart';
+import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
@@ -17,6 +18,7 @@ class AppSettingsSnapshot {
     required this.projection,
     required this.diagnostics,
     required this.access,
+    required this.connections,
     required this.session,
     required this.library,
     required this.writable,
@@ -26,6 +28,7 @@ class AppSettingsSnapshot {
   final SettingsProjectionView projection;
   final DiagnosticStatusView diagnostics;
   final AccessView access;
+  final List<ConnectionSummaryView> connections;
   final String? session;
   final LibrarySettingsView? library;
   final bool writable;
@@ -84,6 +87,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
         projection: _snapshot.projection,
         diagnostics: next,
         access: _snapshot.access,
+        connections: _snapshot.connections,
         session: _snapshot.session,
         library: _snapshot.library,
         writable: _snapshot.writable,
@@ -101,6 +105,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
   }) {
     final projection = settingsProjection();
     final access = accessView();
+    final connections = listConnections();
     String? session;
     LibrarySettingsView? library;
     var writable = false;
@@ -127,6 +132,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
       projection: projection,
       diagnostics: _diagnostics,
       access: access,
+      connections: connections,
       session: session,
       library: library,
       writable: writable,

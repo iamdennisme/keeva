@@ -51,6 +51,7 @@ class AccessRecoveryCard extends StatelessWidget {
         _RecoveryReasonBanner(
           key: const Key('unavailable-reason'),
           reason: reason,
+          target: target,
         ),
         if (actions.isNotEmpty) const SizedBox(height: KSpace.lg),
         for (var i = 0; i < actions.length; i++) ...[
@@ -75,6 +76,14 @@ class AccessRecoveryCard extends StatelessWidget {
         Glyph.folder,
         () => onIntent(
           AccessIntent(kind: AccessIntentKind.reauthorize, id: targetId),
+        ),
+      ),
+      RecoveryActionKindView_Relocate() => (
+        '重新定位',
+        const Key('relocate'),
+        Glyph.folder,
+        () => onIntent(
+          AccessIntent(kind: AccessIntentKind.relocate, id: targetId),
         ),
       ),
       RecoveryActionKindView_ReauthorizeDropbox() => (
@@ -135,21 +144,38 @@ class AccessRecoveryCard extends StatelessWidget {
 }
 
 class _RecoveryReasonBanner extends StatelessWidget {
-  const _RecoveryReasonBanner({super.key, required this.reason});
+  const _RecoveryReasonBanner({
+    super.key,
+    required this.reason,
+    required this.target,
+  });
 
   final UnavailableReasonView? reason;
+  final VaultSummary target;
 
   @override
   Widget build(BuildContext context) {
     final copy = unavailableCopy(reason);
     final isPermission = reason == UnavailableReasonView.permissionDenied;
+    final sourceLabel = target.sourceLabel?.trim();
+    final heading =
+        reason == UnavailableReasonView.authExpired &&
+            sourceLabel != null &&
+            sourceLabel.isNotEmpty
+        ? '$sourceLabel 授权已过期'
+        : copy.heading;
+    final body =
+        reason == UnavailableReasonView.notFound &&
+            target.directory.trim().isNotEmpty
+        ? '${copy.description}\n原路径：${target.directory.trim()}'
+        : copy.description;
     return KNotice(
       tone: isPermission ? KNoticeTone.warning : KNoticeTone.error,
       density: KNoticeDensity.hero,
       glyph: isPermission ? Glyph.lock : Glyph.error,
-      title: copy.heading,
+      title: heading,
       titleKey: const Key('unavailable-heading'),
-      body: copy.description,
+      body: body,
     );
   }
 }

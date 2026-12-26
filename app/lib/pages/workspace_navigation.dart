@@ -728,6 +728,11 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                         vault: model.target,
                         rail: rail,
                         writeRestriction: model.writeRestriction,
+                        recent: model.recent,
+                        accessActions: model.accessActions,
+                        onSelectVault: widget.actions.onSelectVault,
+                        onOpenVaultSource: widget.actions.onOpenVaultSource,
+                        onCreateVault: widget.actions.onCreateVault,
                         onVisibilityChanged:
                             widget.actions.onVaultInfoVisibilityChanged,
                       ),

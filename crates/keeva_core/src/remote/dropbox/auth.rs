@@ -235,6 +235,8 @@ struct AccountResponse {
     account_id: String,
     #[serde(default)]
     name: Option<AccountName>,
+    #[serde(default)]
+    email: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -243,17 +245,22 @@ struct AccountName {
     display_name: Option<String>,
 }
 
+pub(crate) struct CurrentAccount {
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
 pub(crate) fn parse_current_account(
     response: HttpResponse,
     expected_account: &str,
-) -> Result<String, RemoteError> {
+) -> Result<CurrentAccount, RemoteError> {
     metadata_status(&response)?;
     let account: AccountResponse =
         serde_json::from_slice(&response.body).map_err(|_| RemoteError::InvalidResponse)?;
     if account.account_id != expected_account {
         return Err(RemoteError::InvalidResponse);
     }
-    Ok(account
+    let display_name = account
         .name
         .and_then(|name| name.display_name)
         .filter(|name| {
@@ -261,7 +268,14 @@ pub(crate) fn parse_current_account(
                 && name.len() <= 16 * 1024
                 && !name.chars().any(char::is_control)
         })
-        .unwrap_or_else(|| "Dropbox".into()))
+        .unwrap_or_else(|| "Dropbox".into());
+    let email = account.email.filter(|value| {
+        !value.trim().is_empty() && value.len() <= 320 && !value.chars().any(char::is_control)
+    });
+    Ok(CurrentAccount {
+        display_name,
+        email,
+    })
 }
 
 pub(crate) fn refresh_request(

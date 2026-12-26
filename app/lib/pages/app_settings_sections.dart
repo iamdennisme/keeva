@@ -15,6 +15,9 @@ import 'app_settings_detail_pane.dart';
 import 'app_settings_navigation.dart';
 import 'autofill_settings.dart';
 import 'diagnostics_settings.dart';
+import 'remote_settings.dart';
+import 'settings_storage_section.dart';
+import 'settings_vaults_section.dart';
 import 'shared/core_labels.dart';
 import 'workspace_library_settings.dart';
 
@@ -138,19 +141,17 @@ class AdvancedSettingsSection extends StatelessWidget {
   const AdvancedSettingsSection({
     super.key,
     required this.host,
+    required this.compact,
     required this.projection,
-    required this.busy,
     required this.preferencesBusy,
-    required this.onOpenDropboxAppKey,
     required this.onUnlockLanding,
     required this.onApplicationBusyChanged,
   });
 
   final EffectHost host;
+  final bool compact;
   final SettingsProjectionView projection;
-  final bool busy;
   final bool preferencesBusy;
-  final VoidCallback onOpenDropboxAppKey;
   final ValueChanged<UnlockLandingView> onUnlockLanding;
   final ValueChanged<bool> onApplicationBusyChanged;
 
@@ -161,15 +162,11 @@ class AdvancedSettingsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        DropboxAppKeySettingsSection(host: host, compact: compact),
+        gap,
         DiagnosticsSettings(
           host: host,
           onBusyChanged: onApplicationBusyChanged,
-        ),
-        gap,
-        DropboxAppKeySettingsSection(
-          projection: projection,
-          busy: busy,
-          onOpenDropboxAppKey: onOpenDropboxAppKey,
         ),
         gap,
         UnlockLandingSettingSection(
@@ -361,7 +358,7 @@ Widget buildApplicationSettingsSection({
   required AndroidFillBridge androidBridge,
   required bool busy,
   required VoidCallback onPreferenceFailure,
-  required VoidCallback onOpenDropboxAppKey,
+  required VoidCallback onRefresh,
   required ValueChanged<bool> onApplicationBusyChanged,
 }) => switch (category) {
   SettingsCategory.appearance ||
@@ -378,12 +375,25 @@ Widget buildApplicationSettingsSection({
     onBusyChanged: onApplicationBusyChanged,
     androidBridge: androidBridge,
   ),
+  SettingsCategory.vaults => SettingsVaultsSection(
+    host: host,
+    access: snapshot.access,
+    connections: snapshot.connections,
+    busy: busy,
+    onRefresh: onRefresh,
+  ),
+  SettingsCategory.storage => SettingsStorageSection(
+    host: host,
+    access: snapshot.access,
+    connections: snapshot.connections,
+    busy: busy,
+    onRefresh: onRefresh,
+  ),
   SettingsCategory.advanced => AdvancedSettingsSection(
     host: host,
+    compact: compact,
     projection: snapshot.projection,
-    busy: busy,
     preferencesBusy: busy,
-    onOpenDropboxAppKey: onOpenDropboxAppKey,
     onUnlockLanding: (v) => unawaited(
       coordinator.changeUnlockLanding(v, onFailure: onPreferenceFailure),
     ),
@@ -393,6 +403,7 @@ Widget buildApplicationSettingsSection({
 };
 
 Widget? buildLibrarySettingsPane({
+  required BuildContext context,
   required GlobalKey<LibrarySettingsDetailState> libraryKey,
   required LibrarySettingsSection? section,
   required SettingsCategory selected,
@@ -426,7 +437,6 @@ Widget? buildLibrarySettingsPane({
         writable: snapshot.writable,
         saveBlock: snapshot.saveBlock,
         host: host,
-        fileName: fallbackFileName(target.fileName),
         keyFileName: target.keyFileName,
         onRefresh: onRefresh,
         onOpenCredentials: onOpenCredentials,

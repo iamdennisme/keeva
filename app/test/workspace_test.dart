@@ -300,17 +300,23 @@ void main() {
     );
     await t.pumpAndSettle();
     final card = workspaceKey('vault-info-panel');
-    for (final value in [
-      'workspace.kdbx',
-      '/synthetic',
-      'KDBX 4.1',
-      '当前位置不支持保存',
-    ]) {
+    for (final value in ['4.1', '当前位置不支持保存']) {
       expect(
         find.descendant(of: card, matching: find.text(value)),
         findsOneWidget,
       );
     }
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.textContaining('workspace.kdbx'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('synthetic')),
+      findsOneWidget,
+    );
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(card, findsNothing);

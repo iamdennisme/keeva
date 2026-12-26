@@ -94,6 +94,26 @@ pub enum ClipboardFieldView {
     Custom(String),
 }
 
+/// Key file strategy during vault creation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateKeyFileModeView {
+    None,
+    Generate,
+    Existing,
+}
+
+#[derive(Clone)]
+pub enum CreateKeyFilePickOutcomeView {
+    Picked {
+        display_name: String,
+        directory: String,
+    },
+    Cancelled,
+    Failed {
+        error: OpenErrorView,
+    },
+}
+
 /// Destination input. Core owns path validation and exclusive creation.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CreateDestinationView {

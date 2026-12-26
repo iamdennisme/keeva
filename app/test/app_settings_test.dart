@@ -711,11 +711,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.settingsReads, ['session-a']);
     await select(tester, 'credentials');
-    final field = keyed('library-current-password');
-    await tester.enterText(
-      find.descendant(of: field, matching: find.byType(EditableText)),
-      'fixture',
-    );
+    expect(keyed('library-credentials-change-password'), findsOneWidget);
+    expect(keyed('library-credentials-change-key-file'), findsOneWidget);
     await select(tester, 'general');
     api.session = 'session-b';
     api.uiHub.bump(access: true);
@@ -723,7 +720,7 @@ void main() {
     expect(keyed('settings-detail-appearance'), findsOneWidget);
     expect(api.settingsReads.last, 'session-b');
     await select(tester, 'credentials');
-    expect(tester.widget<KInputSurface>(field).controller.text.isEmpty, isTrue);
+    expect(keyed('library-credentials-change-password'), findsOneWidget);
     final reads = api.workspaceReads;
     api.unlocked = false;
     api.uiHub.bump(access: true);
@@ -739,7 +736,7 @@ void main() {
     );
   });
 
-  testWidgets('手机离开设置前处理跨分类保留的凭据草稿', (tester) async {
+  testWidgets('手机凭据页展示主密码与密钥文件入口卡片并可打开更改弹窗', (tester) async {
     api.unlocked = true;
     await pump(
       tester,
@@ -748,44 +745,19 @@ void main() {
       platform: TargetPlatform.android,
     );
     await select(tester, 'credentials');
-    final field = keyed('library-current-password');
-    final card = tester.getRect(
-      find.ancestor(of: field, matching: find.byType(SettingsRows)).first,
-    );
-    final label = tester.getRect(find.text('当前主密码'));
-    expect(label.top - card.top, closeTo(label.left - card.left, 1));
-    await tester.enterText(
-      find.descendant(of: field, matching: find.byType(EditableText)),
-      'fixture',
-    );
+    expect(find.text('凭据'), findsOneWidget);
+    expect(find.text('主密码'), findsOneWidget);
+    expect(find.text('密钥文件'), findsOneWidget);
+    expect(find.text('更改主密码或密钥文件后，旧凭据将立即失效。'), findsOneWidget);
+    await tester.tap(keyed('library-credentials-change-password'));
+    await tester.pumpAndSettle();
+    expect(keyed('library-password-dialog'), findsOneWidget);
+    await tester.tap(keyed('library-credentials-cancel'));
+    await tester.pumpAndSettle();
+    expect(keyed('library-password-dialog'), findsNothing);
     await tester.tap(keyed('settings-back'));
     await tester.pumpAndSettle();
-    await select(tester, 'appearance');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      keyed('settings-return'),
-      -200,
-      scrollable: find.descendant(
-        of: find.byKey(const PageStorageKey('settings-category-scroll')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(keyed('settings-return'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('继续编辑'));
-    await tester.pumpAndSettle();
-    await select(tester, 'credentials');
-    expect(
-      tester.widget<KInputSurface>(field).controller.text.isNotEmpty,
-      isTrue,
-    );
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('放弃并关闭'));
     await tester.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
   });
@@ -915,7 +887,7 @@ void main() {
     expect(keyed('settings-clipboard-time'), findsOneWidget);
   });
 
-  testWidgets('切换外观、安全与剪贴板和高级时，首张卡片顶部对齐', (tester) async {
+  testWidgets('切换外观、安全和高级时，首张卡片顶部对齐', (tester) async {
     api.unlocked = true;
     await pump(tester);
     double firstCardTop(String key) => tester.getTopLeft(keyed(key)).dy;
@@ -925,7 +897,10 @@ void main() {
     expect(firstCardTop('quick-unlock-switch'), appearanceTop);
 
     await select(tester, 'advanced');
-    expect(firstCardTop('diagnostics-enabled'), appearanceTop);
+    expect(
+      firstCardTop('settings-dropbox-app-key'),
+      greaterThan(appearanceTop),
+    );
   });
 
   testWidgets('手机横屏仍逐级返回，旋转保留分类', (tester) async {
@@ -1233,9 +1208,12 @@ void main() {
     expect(keyed('settings-category-diagnostics'), findsNothing);
     expect(keyed('settings-idle'), findsNothing);
     expect(keyed('settings-clipboard-time'), findsNothing);
-    expect(find.text('应用'), findsOneWidget);
+    expect(find.text('偏好'), findsOneWidget);
+    expect(find.text('数据'), findsOneWidget);
+    expect(find.text('系统'), findsOneWidget);
+    expect(find.text('应用'), findsNothing);
     expect(find.text('其他'), findsNothing);
-    expect(find.text('安全与剪贴板'), findsOneWidget);
+    expect(find.text('安全'), findsOneWidget);
     expect(find.text('海蓝 · 跟随系统'), findsOneWidget);
     expect(find.text('闲置 5 分钟 · 剪贴板 30 秒'), findsOneWidget);
     expect(
@@ -1251,7 +1229,7 @@ void main() {
     final appGroup = find
         .descendant(
           of: keyed('settings-category-list'),
-          matching: find.text('应用'),
+          matching: find.text('偏好'),
         )
         .first;
     final libraryGroup = find
@@ -1281,7 +1259,7 @@ void main() {
     expect(find.text('闲置 15 分钟 · 剪贴板 30 秒'), findsOneWidget);
   });
 
-  testWidgets('手机设置二级详情页不显示关闭按钮，返回后可在首页退回且未保存触发放弃确认', (tester) async {
+  testWidgets('手机设置二级详情页不显示关闭按钮，返回后可在首页退回', (tester) async {
     api.unlocked = true;
     await pump(
       tester,
@@ -1299,26 +1277,11 @@ void main() {
     expect(keyed('settings-return'), findsNothing);
     expect(keyed('settings-back'), findsOneWidget);
 
-    await tester.enterText(
-      find.descendant(
-        of: keyed('library-current-password'),
-        matching: find.byType(EditableText),
-      ),
-      'fixture',
-    );
     await tester.tap(keyed('settings-back'));
     await tester.pumpAndSettle();
     expect(keyed('settings-return'), findsOneWidget);
 
     await tester.tap(keyed('settings-return'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('继续编辑'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AppSettingsPage), findsOneWidget);
-
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('放弃并关闭'));
     await tester.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
   });
@@ -1362,9 +1325,7 @@ void main() {
       platform: TargetPlatform.macOS,
     );
     await select(tester, 'advanced');
-    await tester.ensureVisible(keyed('settings-dropbox-app-key-open'));
-    await tester.pumpAndSettle();
-    await tester.tap(keyed('settings-dropbox-app-key-open'));
+    await tester.tap(keyed('settings-dropbox-app-key'));
     await tester.pumpAndSettle();
     await tester.enterText(
       keyed('dropbox-app-key-input'),
@@ -1387,7 +1348,7 @@ void main() {
     expect(keyed('settings-detail-advanced'), findsOneWidget);
   });
 
-  testWidgets('设置页可配置自定义 Dropbox App Key 并支持恢复默认和锁定提示', (tester) async {
+  testWidgets('设置高级页可配置自定义 Dropbox App Key 并支持恢复默认和锁定提示', (tester) async {
     for (final (compact, size, platform) in [
       (true, const Size(390, 844), TargetPlatform.android),
       (false, const Size(900, 600), TargetPlatform.macOS),
@@ -1401,9 +1362,7 @@ void main() {
       await pump(tester, size: size, platform: platform);
       await select(tester, 'advanced');
       expect(keyed('settings-detail-advanced'), findsOneWidget);
-      await tester.ensureVisible(keyed('settings-dropbox-app-key-open'));
-      await tester.pumpAndSettle();
-      await tester.tap(keyed('settings-dropbox-app-key-open'));
+      await tester.tap(keyed('settings-dropbox-app-key'));
       await tester.pumpAndSettle();
       expect(keyed('dropbox-app-key-dialog'), findsOneWidget);
       await tester.enterText(
@@ -1416,9 +1375,7 @@ void main() {
       expect(keyed('dropbox-app-key-dialog'), findsNothing);
 
       api.hasBuiltinDropboxAppKey = true;
-      await tester.ensureVisible(keyed('settings-dropbox-app-key-open'));
-      await tester.pumpAndSettle();
-      await tester.tap(keyed('settings-dropbox-app-key-open'));
+      await tester.tap(keyed('settings-dropbox-app-key'));
       await tester.pumpAndSettle();
       expect(keyed('dropbox-app-key-reset'), findsOneWidget);
       await tester.tap(keyed('dropbox-app-key-reset'));
@@ -1426,9 +1383,7 @@ void main() {
       expect(api.customDropboxAppKey, isEmpty);
 
       api.canChangeDropboxAppKey = false;
-      await tester.ensureVisible(keyed('settings-dropbox-app-key-open'));
-      await tester.pumpAndSettle();
-      await tester.tap(keyed('settings-dropbox-app-key-open'));
+      await tester.tap(keyed('settings-dropbox-app-key'));
       await tester.pumpAndSettle();
       expect(keyed('dropbox-app-key-locked-notice'), findsOneWidget);
       expect(
@@ -1469,7 +1424,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('侧栏精确显示 4 个应用分类与 3 个当前密码库分类，无独立剪贴板/远端/历史/诊断分类', (tester) async {
+  testWidgets('侧栏精确显示 6 个应用分类与 3 个当前密码库分类，无独立剪贴板/远端/历史/诊断分类', (tester) async {
     api.unlocked = true;
     await pump(
       tester,
@@ -1479,12 +1434,14 @@ void main() {
     final sidebar = keyed('settings-category-sidebar');
     expect(
       find.descendant(of: sidebar, matching: find.byType(KNavigationItem)),
-      findsNWidgets(7),
+      findsNWidgets(9),
     );
     for (final id in [
       'appearance',
       'security',
       'autofill',
+      'vaults',
+      'storage',
       'advanced',
       'general',
       'credentials',
@@ -1500,7 +1457,7 @@ void main() {
     }
   });
 
-  testWidgets('高级分类显示诊断日志与 Dropbox App Key，并在紧凑首页动态显示摘要', (tester) async {
+  testWidgets('高级分类仅显示诊断日志与启动设置，并在紧凑首页动态显示摘要', (tester) async {
     await pump(
       tester,
       size: const Size(390, 844),
@@ -1508,19 +1465,17 @@ void main() {
     );
     expect(find.text('日志未开启'), findsOneWidget);
 
-    api
-      ..diagnosticsStatus = const DiagnosticStatusView(
-        enabled: true,
-        hasLogs: false,
-        clearing: false,
-        exportInProgress: false,
-        canExport: false,
-        canClear: false,
-      )
-      ..customDropboxAppKey = 'custom-key-1';
+    api.diagnosticsStatus = const DiagnosticStatusView(
+      enabled: true,
+      hasLogs: false,
+      clearing: false,
+      exportInProgress: false,
+      canExport: false,
+      canClear: false,
+    );
     api.uiHub.bumpAll();
     await tester.pumpAndSettle();
-    expect(find.text('日志已开启 · 自定义 Dropbox App Key'), findsOneWidget);
+    expect(find.text('日志已开启'), findsOneWidget);
 
     api.diagnosticsStatus = const DiagnosticStatusView(
       enabled: true,
@@ -1532,13 +1487,12 @@ void main() {
     );
     api.uiHub.bumpAll();
     await tester.pumpAndSettle();
-    expect(find.text('日志已开启 · 已有日志 · 自定义 Dropbox App Key'), findsOneWidget);
+    expect(find.text('日志已开启 · 已有日志'), findsOneWidget);
 
     await select(tester, 'advanced');
     expect(keyed('settings-detail-advanced'), findsOneWidget);
     expect(keyed('diagnostics-enabled'), findsOneWidget);
-    expect(keyed('settings-dropbox-app-key-open'), findsOneWidget);
-    expect(find.text('自定义'), findsOneWidget);
+    expect(keyed('settings-dropbox-app-key-open'), findsNothing);
   });
 
   testWidgets('紧凑首页所有分类均以图标入口呈现并进入二级详情页，且常规包含条目历史', (tester) async {
@@ -1569,7 +1523,7 @@ void main() {
 
     for (final (id, title) in [
       ('appearance', '外观'),
-      ('security', '安全与剪贴板'),
+      ('security', '安全'),
       ('autofill', '自动填充'),
       ('advanced', '高级'),
       ('general', '常规'),
@@ -1664,7 +1618,7 @@ void main() {
     expect(page.canRequestClose, isTrue);
   });
 
-  testWidgets('安全与剪贴板页面不显示冗余剪贴板延长副标题', (tester) async {
+  testWidgets('安全页面不显示冗余剪贴板延长副标题', (tester) async {
     await pump(tester, openSecurity: true);
     expect(find.text('自动清除剪贴板'), findsOneWidget);
     expect(find.text('延长时长仅对新复制内容生效'), findsNothing);

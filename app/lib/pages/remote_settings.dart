@@ -9,6 +9,87 @@ import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 
+/// 设置 → 高级中的 Dropbox App Key 配置入口。
+class DropboxAppKeySettingsSection extends StatefulWidget {
+  const DropboxAppKeySettingsSection({
+    super.key,
+    required this.host,
+    this.compact = false,
+  });
+
+  final EffectHost host;
+  final bool compact;
+
+  @override
+  State<DropboxAppKeySettingsSection> createState() =>
+      _DropboxAppKeySettingsSectionState();
+}
+
+class _DropboxAppKeySettingsSectionState
+    extends State<DropboxAppKeySettingsSection> {
+  late SettingsProjectionView _settings;
+  late final StreamSubscription<void> _settingsChanges;
+  late final StreamSubscription<void> _accessChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _settings = settingsProjection();
+    _settingsChanges = widget.host.settingsChanges.listen((_) => _refresh());
+    _accessChanges = widget.host.accessChanges.listen((_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_settingsChanges.cancel());
+    unawaited(_accessChanges.cancel());
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    setState(() => _settings = settingsProjection());
+  }
+
+  String _statusLabel() {
+    if ((_settings.customDropboxAppKey ?? '').isNotEmpty) {
+      return '当前：自定义';
+    }
+    if (_settings.hasBuiltinDropboxAppKey) {
+      return '当前：内置';
+    }
+    return '当前：未配置';
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: 'Dropbox',
+    child: SettingsRows(
+      children: [
+        SettingsActionRow(
+          title: 'Dropbox App Key',
+          subtitle: _statusLabel(),
+          compact: widget.compact,
+          actions: [
+            KButton(
+              '配置…',
+              key: const Key('settings-dropbox-app-key'),
+              kind: KButtonKind.neutral,
+              layout: KButtonLayout.compact,
+              capsule: true,
+              onPressed: () => unawaited(
+                showDropboxAppKeyDialog(context, host: widget.host).then((_) {
+                  if (mounted) _refresh();
+                }),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 /// 自定义 Dropbox App Key 覆盖对话框（桌面）或底部面板（手机）。
 /// 若保存成功或恢复默认后 Dropbox 可用，返回 `true`。
 Future<bool> showDropboxAppKeyDialog(

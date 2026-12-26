@@ -102,7 +102,8 @@ FileResult<std::optional<FileReferenceInfo>> PickOpenFileDialog(
     HWND owner, const std::vector<std::string>& allowed_extensions);
 FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     HWND owner, SaveGrantStore& grants, std::string_view suggested_name,
-    const std::vector<std::string>& allowed_extensions);
+    const std::vector<std::string>& allowed_extensions,
+    std::string_view initial_directory = {});
 
 FileResult<bool> RevealReferenceInExplorer(std::string_view reference);
 bool IsSafeExternalUrl(std::string_view url);

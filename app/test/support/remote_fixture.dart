@@ -13,11 +13,13 @@ const syntheticWebdav = ConnectionSummaryView(
   id: 'dav-synthetic',
   kind: ConnectionKindView.webDav,
   displayName: '合成 WebDAV',
+  authExpired: false,
 );
 const syntheticDropbox = ConnectionSummaryView(
   id: 'dropbox-synthetic',
   kind: ConnectionKindView.dropbox,
   displayName: '合成 Dropbox',
+  authExpired: false,
 );
 const syntheticRemoteVault = VaultSummary(
   id: 'remote-synthetic',
@@ -271,9 +273,20 @@ class RemoteFixture extends AccessFixture {
         isBrowse: true,
       );
     }
+    final segments = folderPath.split('/').where((s) => s.isNotEmpty);
+    var accum = '';
+    final crumbs = <RemoteBreadcrumbView>[
+      const RemoteBreadcrumbView(label: 'Synthetic', path: '/'),
+    ];
+    for (final segment in segments) {
+      accum = '$accum/$segment';
+      crumbs.add(RemoteBreadcrumbView(label: segment, path: accum));
+    }
     folder = RemoteBrowseView(
       connectionId: connectionId,
       folderPath: folderPath,
+      displayPath: folderPath,
+      breadcrumbs: crumbs,
       entries: folderPath == '/'
           ? const [
               RemoteEntryView(
@@ -323,11 +336,14 @@ class RemoteFixture extends AccessFixture {
         id: addedId,
         kind: ConnectionKindView.webDav,
         displayName: displayName,
+        authExpired: false,
       ),
     ];
     folder = const RemoteBrowseView(
       connectionId: addedId,
       folderPath: '/',
+      displayPath: '/',
+      breadcrumbs: [RemoteBreadcrumbView(label: 'Synthetic', path: '/')],
       entries: [
         RemoteEntryView(
           path: '/团队',

@@ -9,6 +9,8 @@ final class SettingsViewWindow: MenuWindow, NSWindowDelegate, WindowPresentation
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   private var isDetaching = false
 
+  override var passesTextActionsToContent: Bool { true }
+
   var onChromeMetricsChanged: ((WindowChromeMetrics) -> Void)?
 
   static func make(

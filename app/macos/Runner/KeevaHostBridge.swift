@@ -350,7 +350,12 @@ final class KeevaHostBridge {
     }
   }
 
-  fileprivate func handlePickSaveFile(opId: UInt64, suggestedName: String, extensions: [String]) {
+  fileprivate func handlePickSaveFile(
+    opId: UInt64,
+    suggestedName: String,
+    extensions: [String],
+    initialDirectory: String?
+  ) {
     onMain { [weak self] in
       guard let self else { return }
       let panel = NSSavePanel()
@@ -359,6 +364,14 @@ final class KeevaHostBridge {
       }
       panel.nameFieldStringValue = suggestedName
       panel.canCreateDirectories = true
+      if let initialDirectory, !initialDirectory.isEmpty {
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: initialDirectory, isDirectory: &isDir),
+          isDir.boolValue
+        {
+          panel.directoryURL = URL(fileURLWithPath: initialDirectory, isDirectory: true)
+        }
+      }
       self.presentPanel(panel) { [weak self] response in
         guard let self else { return }
         guard response == .OK, let url = panel.url else {
@@ -834,12 +847,14 @@ private func keevaPickSaveFile(
   _ userData: UnsafeMutableRawPointer?,
   _ opId: UInt64,
   _ suggestedName: UnsafePointer<CChar>?,
-  _ extensionsJSON: UnsafePointer<CChar>?
+  _ extensionsJSON: UnsafePointer<CChar>?,
+  _ initialDirectory: UnsafePointer<CChar>?
 ) {
   guard let bridge = bridgeFromUserData(userData) else { return }
   let name = cString(suggestedName)
   let exts = extensionsJSON.flatMap { KeevaHostCodec.decodeStringArray(from: String(cString: $0)) } ?? []
-  bridge.handlePickSaveFile(opId: opId, suggestedName: name, extensions: exts)
+  let dir = initialDirectory.map { String(cString: $0) }
+  bridge.handlePickSaveFile(opId: opId, suggestedName: name, extensions: exts, initialDirectory: dir)
 }
 
 private func keevaApplicationSupportDirectory(

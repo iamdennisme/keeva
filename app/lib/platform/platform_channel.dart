@@ -238,6 +238,19 @@ class PlatformChannel {
     }
   }
 
+  /// 调用原生目录选择器选择本地文件夹路径；取消或平台不支持时返回 `null`。
+  Future<String?> pickDirectory({String? initialDirectory}) async {
+    try {
+      return await _methods.invokeMethod<String>('pickDirectory', {
+        ...?_windowTarget,
+        if (initialDirectory != null && initialDirectory.isNotEmpty)
+          'initialDirectory': initialDirectory,
+      });
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   void setCloseHandler({
     Future<bool> Function(String id, String scope)? onRequestClose,
     Future<bool> Function(String windowId)? onWindowWillClose,

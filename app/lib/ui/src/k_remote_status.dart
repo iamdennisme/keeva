@@ -38,13 +38,16 @@ enum _KRemoteMarkKind { dropbox, webdav, folder, vault }
 
 /// 远端库的轻量来源图标。本机库不显示来源。
 class KRemoteInlineMark extends StatelessWidget {
-  const KRemoteInlineMark({super.key, required this.kind});
+  const KRemoteInlineMark({super.key, required this.kind, this.tooltip});
   final VaultSourceKindView kind;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    final label = sourceKindLabel(kind);
+    final label = (tooltip != null && tooltip!.trim().isNotEmpty)
+        ? tooltip!.trim()
+        : sourceKindLabel(kind);
     final (glyph, ink) = switch (kind) {
       VaultSourceKindView.dropbox => (Glyph.providerDropbox, ui.colors.blue),
       _ => (Glyph.providerWebdav, ui.colors.teal),
@@ -115,29 +118,38 @@ class KRemoteGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    return Container(
-      padding: const EdgeInsets.all(KSpace.xs),
+    final radius = BorderRadius.circular(
+      ui.liquid ? KRadius.liquidCard : KRadius.row,
+    );
+    return DecoratedBox(
       decoration: kCornerDecoration(
-        color: ui.colors.container,
-        borderRadius: BorderRadius.circular(KRadius.liquidCard),
-        side: BorderSide(color: ui.colors.outline, width: KStroke.border),
+        color: ui.colors.surface,
+        borderRadius: radius,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: KStroke.border,
-                thickness: KStroke.border,
-                indent: KSpace.xs + KIconSize.entrySlot + KSpace.md,
-                endIndent: KSpace.md,
-                color: ui.colors.outline,
-              ),
-            children[i],
-          ],
-        ],
+      child: ClipRSuperellipse(
+        borderRadius: radius,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: kCornerDecoration(
+            borderRadius: radius,
+            side: BorderSide(color: ui.colors.outline, width: KStroke.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: KStroke.border,
+                    thickness: KStroke.border,
+                    color: ui.colors.outline,
+                  ),
+                children[i],
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

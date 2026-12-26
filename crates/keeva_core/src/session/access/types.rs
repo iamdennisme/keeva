@@ -4,6 +4,7 @@ pub enum AccessIntent {
     OpenFile,
     SelectRecent(String),
     Retry(String),
+    Relocate(String),
     Reauthorize(String),
     ChooseKeyFile(String),
     ClearKeyFile(String),
@@ -26,6 +27,7 @@ impl AccessIntent {
             Self::ForgetRecent(id) => (A::ForgetRecent, Some(id)),
             Self::RevealRecent(id) => (A::RevealRecent, Some(id)),
             Self::Retry(id) => (A::Retry, Some(id)),
+            Self::Relocate(id) => (A::Relocate, Some(id)),
             Self::Reauthorize(id) => (A::Reauthorize, Some(id)),
             Self::ChooseKeyFile(id) => (A::ChooseKeyFile, Some(id)),
             Self::ClearKeyFile(id) => (A::ClearKeyFile, Some(id)),
@@ -70,6 +72,7 @@ pub enum AccessActionKind {
     OpenFile,
     SelectRecent,
     Retry,
+    Relocate,
     Reauthorize,
     ChooseKeyFile,
     ClearKeyFile,
@@ -104,6 +107,7 @@ pub struct AccessIssue {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecoveryActionKind {
     PickOriginalFile,
+    Relocate,
     ReauthorizeDropbox,
     ReauthorizeWebDav { connection_id: String },
     Retry,

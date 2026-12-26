@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
+import '../src/rust/api/vault.dart' show settingsProjection;
 import '../theme/theme.dart';
+import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'remote_settings.dart';
 import 'remote_sources_controller.dart';
 import 'remote_sources_views.dart';
+import 'remote_webdav_form_view.dart' show WebdavFormFooter;
 
 export 'remote_sources_controller.dart' show RemoteFolderPick;
 
@@ -19,6 +22,7 @@ Future<RemoteFolderPick?> showRemoteSources(
   required EffectHost host,
   String? reauthorizeConnectionId,
   bool pickFolderMode = false,
+  bool addStorageOnly = false,
   ConnectionSummaryView? initialConnection,
   VoidCallback? onPickLocalFile,
 }) async {
@@ -28,16 +32,23 @@ Future<RemoteFolderPick?> showRemoteSources(
       context,
       cancelled: null,
       barrierDismissible: true,
-      barrierLabel: pickFolderMode ? '关闭选择存储位置' : '关闭打开密码库',
+      barrierLabel: addStorageOnly
+          ? '关闭添加存储'
+          : pickFolderMode
+          ? '关闭选择存储位置'
+          : '关闭打开密码库',
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (close) => RemoteSourcesPanel(
         host: host,
         reauthorizeConnectionId: reauthorizeConnectionId,
         pickFolderMode: pickFolderMode,
+        addStorageOnly: addStorageOnly,
         initialConnection: initialConnection,
         onPickLocalFile: onPickLocalFile,
         onClose: () => close(null),
-        onCreateVaultHere: pickFolderMode ? null : (pick) => close(pick),
+        onCreateVaultHere: pickFolderMode || addStorageOnly
+            ? null
+            : (pick) => close(pick),
         onSelectFolder: pickFolderMode ? (pick) => close(pick) : null,
       ),
     ),
@@ -53,6 +64,7 @@ class RemoteSourcesPanel extends StatefulWidget {
     required this.onClose,
     this.reauthorizeConnectionId,
     this.pickFolderMode = false,
+    this.addStorageOnly = false,
     this.initialConnection,
     this.onCreateVaultHere,
     this.onSelectFolder,
@@ -62,6 +74,7 @@ class RemoteSourcesPanel extends StatefulWidget {
   final VoidCallback onClose;
   final String? reauthorizeConnectionId;
   final bool pickFolderMode;
+  final bool addStorageOnly;
   final ConnectionSummaryView? initialConnection;
   final ValueChanged<RemoteFolderPick>? onCreateVaultHere;
   final ValueChanged<RemoteFolderPick>? onSelectFolder;
@@ -84,10 +97,15 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
 
   late final RemoteSourcesController _controller;
   bool _revealPassword = false;
+  bool _showingAddStorage = false;
+
+  bool get _effectiveAddStorageOnly =>
+      widget.addStorageOnly || _showingAddStorage;
 
   bool get _unifiedOpenMode =>
       widget.onPickLocalFile != null &&
       !widget.pickFolderMode &&
+      !widget.addStorageOnly &&
       widget.reauthorizeConnectionId == null &&
       widget.initialConnection == null;
 
@@ -100,6 +118,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
       pickFolderMode: widget.pickFolderMode,
       initialConnection: widget.initialConnection,
       unifiedOpenMode: _unifiedOpenMode,
+      addStorageOnly: widget.addStorageOnly,
     )..addListener(_onControllerChanged);
 
     if (_controller.page == RemotePage.webdav) {
@@ -163,13 +182,18 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
       showToast(
         context,
         message,
-        tone: outcome.toastIsError ? KToastTone.error : KToastTone.info,
+        tone: outcome.storageAdded
+            ? KToastTone.success
+            : outcome.toastIsError
+            ? KToastTone.error
+            : KToastTone.info,
       );
     }
   }
 
   void _back() {
     _clearWebdavForm();
+    _showingAddStorage = false;
     _controller.backToConnections();
   }
 
@@ -224,10 +248,20 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
       baseUrl: _url.text,
       username: _username.text,
       password: _password.text,
+      pureAddStorage: _effectiveAddStorageOnly,
     );
     if (!mounted) return;
     if (outcome.clearCredentials) _clearCredentials();
     _showOutcomeToast(outcome);
+    if (outcome.storageAdded) {
+      _clearWebdavForm();
+      if (widget.addStorageOnly) {
+        widget.onClose();
+      } else {
+        setState(() => _showingAddStorage = false);
+      }
+      return;
+    }
     if (!outcome.closed &&
         _controller.page == RemotePage.webdav &&
         _controller.error != null) {
@@ -253,10 +287,25 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     if (saved) _controller.clearDropboxDisabled();
   }
 
+  void _openAddStorageInline() {
+    if (_controller.busy) return;
+    setState(() => _showingAddStorage = true);
+  }
+
   Future<void> _dropbox() async {
-    final outcome = await _controller.connectDropbox();
+    if (!settingsProjection().dropboxEnabled) return;
+    final outcome = await _controller.connectDropbox(
+      pureAddStorage: _effectiveAddStorageOnly,
+    );
     if (!mounted) return;
     _showOutcomeToast(outcome);
+    if (outcome.storageAdded) {
+      if (widget.addStorageOnly) {
+        widget.onClose();
+      } else {
+        setState(() => _showingAddStorage = false);
+      }
+    }
   }
 
   Future<void> _recoverAccess(AccessAction action) async {
@@ -268,10 +317,12 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
 
   void _createHere() {
     if (_controller.connection case final conn?) {
+      final current = _controller.browseForCurrentConnection;
       widget.onCreateVaultHere?.call(
         RemoteFolderPick(
           connection: conn,
-          folderPath: _controller.browseForCurrentConnection?.folderPath ?? '/',
+          folderPath: current?.folderPath ?? '/',
+          displayPath: current?.displayPath ?? '/',
         ),
       );
     }
@@ -320,12 +371,18 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
   }
 
   Future<void> _delete(ConnectionSummaryView connection) async {
+    final access = _controller.access;
+    final affected = access.recent
+        .where((v) => v.connectionId == connection.id)
+        .toList();
     await Navigator.of(context).push(
       confirmationRoute<bool>(
         context,
         cancelled: false,
         builder: (close) => RemoteDeleteConfirmationDialog(
           connection: connection,
+          affectedVaults: affected,
+          currentVaultId: access.target?.id,
           onDelete: _controller.deleteConnectionById,
           onClose: close,
         ),
@@ -340,7 +397,19 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
   }
 
   Widget? _buildLeading(RemotePage page, ConnectionSummaryView? connection) {
-    if (page == RemotePage.connections) return null;
+    if (page == RemotePage.connections) {
+      if (_showingAddStorage && !widget.addStorageOnly) {
+        return KIconAction(
+          key: const Key('remote-back'),
+          label: '返回打开密码库',
+          glyph: Glyph.back,
+          onPressed: _controller.busy
+              ? null
+              : () => setState(() => _showingAddStorage = false),
+        );
+      }
+      return null;
+    }
     if (page == RemotePage.webdav && widget.reauthorizeConnectionId != null) {
       return null;
     }
@@ -355,7 +424,22 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     );
   }
 
-  Widget? _buildFooter(bool showPickFooter, ConnectionSummaryView? connection) {
+  Widget? _buildFooter(
+    bool showPickFooter,
+    bool showWebdavFooter,
+    bool compact,
+    ConnectionSummaryView? connection,
+  ) {
+    if (showWebdavFooter) {
+      return WebdavFormFooter(
+        reauthorizing: _controller.reauthorizing,
+        busy: _controller.busy,
+        busyKind: _controller.busyKind,
+        showCancel: !compact || widget.reauthorizeConnectionId != null,
+        onSubmit: _submitWebdav,
+        onCancel: _cancelWebdav,
+      );
+    }
     if (!showPickFooter || connection == null) return null;
     final current = _controller.browseForCurrentConnection;
     final canPick =
@@ -370,6 +454,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
               RemoteFolderPick(
                 connection: connection,
                 folderPath: current.folderPath,
+                displayPath: current.displayPath,
               ),
             )
           : null,
@@ -382,6 +467,9 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         compact: compact,
         showCompactCancel: widget.reauthorizeConnectionId != null,
         pickFolderMode: widget.pickFolderMode,
+        addStorageOnly: _effectiveAddStorageOnly,
+        unifiedOpenMode: _unifiedOpenMode && !_showingAddStorage,
+        dropboxEnabled: settingsProjection().dropboxEnabled,
         canCreateHere: canCreateHere,
         nameController: _name,
         urlController: _url,
@@ -408,6 +496,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         onReauthorizeBrowser: _reauthorizeBrowser,
         onOpenVault: _open,
         onConfigureDropbox: _configureDropbox,
+        onOpenAddStorage: _openAddStorageInline,
         onPickLocalFile: widget.onPickLocalFile == null
             ? null
             : () {
@@ -422,13 +511,22 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final page = _controller.page;
     final connection = _controller.connection;
-    final hasBrowserEntries = _controller.hasBrowserEntries;
-    final keepBrowserHeight =
-        page == RemotePage.browser && (hasBrowserEntries || _controller.busy);
+    final isBrowser = page == RemotePage.browser;
+    final useStableHeight =
+        isBrowser ||
+        (!compact &&
+            !widget.addStorageOnly &&
+            widget.reauthorizeConnectionId == null);
+    final dialogHeight = compact
+        ? KGenerator.compactHeight
+        : KReadMedia.historyHeight;
     final showPickFooter =
         widget.pickFolderMode &&
         page == RemotePage.browser &&
         connection != null;
+    final showWebdavFooter =
+        page == RemotePage.webdav && !_controller.isNetworkRecovery;
+    final showFooterDivider = showPickFooter || showWebdavFooter;
     final canCreateHere =
         !widget.pickFolderMode &&
         widget.onCreateVaultHere != null &&
@@ -440,17 +538,21 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
           page == RemotePage.browser ? 'remote-browser' : 'remote-manager',
         ),
         headerDivider: true,
-        footerDivider: showPickFooter,
-        scrollable: !keepBrowserHeight,
-        expandBody: keepBrowserHeight,
-        maxHeight: keepBrowserHeight
-            ? (compact ? KGenerator.compactHeight : KReadMedia.historyHeight)
-            : double.infinity,
-        footer: _buildFooter(showPickFooter, connection),
+        footerDivider: showFooterDivider,
+        scrollable: !isBrowser,
+        expandBody: useStableHeight,
+        maxHeight: useStableHeight ? dialogHeight : double.infinity,
+        footer: _buildFooter(
+          showPickFooter,
+          showWebdavFooter,
+          compact,
+          connection,
+        ),
         title: remoteDialogTitle(
           page: page,
           pickFolderMode: widget.pickFolderMode,
           unifiedOpenMode: _unifiedOpenMode,
+          addStorageOnly: _effectiveAddStorageOnly,
           reauthorizing: _controller.reauthorizing,
           connection: connection,
         ),
@@ -459,7 +561,11 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         maxWidth: KLayout.dialogMax,
         onClose: _controller.busy ? null : widget.onClose,
         closeKey: const Key('remote-close'),
-        closeLabel: widget.pickFolderMode ? '关闭选择存储位置' : '关闭打开密码库',
+        closeLabel: _effectiveAddStorageOnly
+            ? '关闭添加存储'
+            : widget.pickFolderMode
+            ? '关闭选择存储位置'
+            : '关闭打开密码库',
         focusClose: page == RemotePage.connections,
         leading: _buildLeading(page, connection),
         trailing: page == RemotePage.browser && connection != null
