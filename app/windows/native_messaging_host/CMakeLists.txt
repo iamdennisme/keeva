@@ -42,6 +42,7 @@ target_link_libraries(KeevaNativeMessagingHost PRIVATE
   "crypt32.lib"
   "ntdll.lib"
   "shell32.lib"
+  "synchronization.lib"
   "user32.lib"
   "userenv.lib"
   "wintrust.lib"

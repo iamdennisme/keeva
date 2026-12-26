@@ -35,6 +35,7 @@ target_link_libraries(keeva_installer_stub PRIVATE
   "ws2_32.lib"
   "userenv.lib"
   "ntdll.lib"
+  "synchronization.lib"
   "bcrypt.lib"
   "crypt32.lib"
   "wintrust.lib"
