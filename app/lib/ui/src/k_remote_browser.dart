@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/remote.dart';
@@ -11,7 +13,7 @@ import 'k_remote_status.dart';
 export 'k_remote_inputs.dart';
 export 'k_remote_status.dart';
 
-class KRemoteBrowser extends StatelessWidget {
+class KRemoteBrowser extends StatefulWidget {
   const KRemoteBrowser({
     super.key,
     required this.connection,
@@ -36,21 +38,72 @@ class KRemoteBrowser extends StatelessWidget {
   final ValueChanged<String> onFolder;
   final ValueChanged<RemoteEntryView> onVault;
 
-  Widget _buildBreadcrumbs(KUi ui, String path) {
-    // This is presentation of Core's folder path, not URL parsing.
-    final segments = path.split('/').where((segment) => segment.isNotEmpty);
-    var ancestor = '';
-    final parts = <({Key key, String label, String path})>[
-      (key: const Key('remote-root'), label: connection.displayName, path: '/'),
-    ];
-    for (final segment in segments) {
-      ancestor = '$ancestor/$segment';
-      parts.add((
-        key: Key('remote-breadcrumb-$ancestor'),
-        label: segment,
-        path: ancestor,
-      ));
+  @override
+  State<KRemoteBrowser> createState() => _KRemoteBrowserState();
+}
+
+class _KRemoteBrowserState extends State<KRemoteBrowser> {
+  static const _deferredLoadingDelay = Duration(milliseconds: 180);
+
+  Timer? _loadingTimer;
+  bool _showDeferredLoading = false;
+
+  bool get _hasActiveView => widget.view?.connectionId == widget.connection.id;
+
+  void _syncLoadingTimer() {
+    if (widget.loading && _hasActiveView) {
+      if (_loadingTimer == null && !_showDeferredLoading) {
+        _loadingTimer = Timer(_deferredLoadingDelay, () {
+          _loadingTimer = null;
+          if (!mounted || !widget.loading || !_hasActiveView) return;
+          setState(() => _showDeferredLoading = true);
+        });
+      }
+      return;
     }
+    _loadingTimer?.cancel();
+    _loadingTimer = null;
+    _showDeferredLoading = false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLoadingTimer();
+  }
+
+  @override
+  void didUpdateWidget(KRemoteBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncLoadingTimer();
+  }
+
+  @override
+  void dispose() {
+    _loadingTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _buildBreadcrumbs(KUi ui, RemoteBrowseView? activeView) {
+    final raw = activeView?.breadcrumbs ?? const <RemoteBreadcrumbView>[];
+    final parts = raw.isEmpty
+        ? <({Key key, String label, String path})>[
+            (
+              key: const Key('remote-root'),
+              label: widget.connection.displayName,
+              path: '/',
+            ),
+          ]
+        : [
+            for (var i = 0; i < raw.length; i++)
+              (
+                key: i == 0
+                    ? const Key('remote-root')
+                    : Key('remote-breadcrumb-${raw[i].path}'),
+                label: raw[i].label,
+                path: raw[i].path,
+              ),
+          ];
     final breadcrumbs = <Widget>[];
     for (var i = 0; i < parts.length; i++) {
       if (i > 0) {
@@ -87,7 +140,7 @@ class KRemoteBrowser extends StatelessWidget {
             kind: KButtonKind.quiet,
             layout: KButtonLayout.compact,
             textRole: ui.type.caption,
-            onPressed: loading ? null : () => onFolder(part.path),
+            onPressed: widget.loading ? null : () => widget.onFolder(part.path),
           ),
         );
       }
@@ -120,7 +173,10 @@ class KRemoteBrowser extends StatelessWidget {
       enabled: false,
       label: '${entry.displayName}，仅可选择文件夹',
       child: Padding(
-        padding: const EdgeInsets.all(KSpace.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: KSpace.md,
+          vertical: KSpace.sm,
+        ),
         child: Row(
           spacing: KSpace.md,
           children: [
@@ -134,9 +190,7 @@ class KRemoteBrowser extends StatelessWidget {
                     entry.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: ui
-                        .style(ui.type.control, color: ui.disabled)
-                        .copyWith(fontWeight: KTypeTokens.medium),
+                    style: ui.style(ui.type.control, color: ui.disabled),
                   ),
                   Text(
                     '仅可选择文件夹',
@@ -152,24 +206,27 @@ class KRemoteBrowser extends StatelessWidget {
   }
 
   Widget _buildEntryRow(KUi ui, RemoteEntryView entry) {
-    if (pickFolderMode && entry.kind == RemoteEntryKindView.vault) {
+    if (widget.pickFolderMode && entry.kind == RemoteEntryKindView.vault) {
       return _buildDisabledVaultRow(ui, entry);
     }
     return KListAction(
       key: Key('remote-entry-${entry.path}'),
-      cornerRadius: KRadius.row,
+      cornerRadius: 0,
       label: entry.displayName,
       onPressed: () {
-        if (loading) return;
+        if (widget.loading) return;
         switch (entry.kind) {
           case RemoteEntryKindView.folder:
-            onFolder(entry.path);
+            widget.onFolder(entry.path);
           case RemoteEntryKindView.vault:
-            onVault(entry);
+            widget.onVault(entry);
         }
       },
       child: Padding(
-        padding: const EdgeInsets.all(KSpace.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: KSpace.md,
+          vertical: KSpace.sm,
+        ),
         child: Row(
           spacing: KSpace.md,
           children: [
@@ -181,9 +238,7 @@ class KRemoteBrowser extends StatelessWidget {
                 entry.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: ui
-                    .style(ui.type.control)
-                    .copyWith(fontWeight: KTypeTokens.medium),
+                style: ui.style(ui.type.control),
               ),
             ),
             if (entry.kind == RemoteEntryKindView.folder)
@@ -203,64 +258,73 @@ class KRemoteBrowser extends StatelessWidget {
     List<RemoteEntryView> entries, {
     required bool bounded,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(KSpace.xs),
+    final radius = BorderRadius.circular(
+      ui.liquid ? KRadius.liquidCard : KRadius.row,
+    );
+    return DecoratedBox(
       decoration: kCornerDecoration(
-        color: ui.colors.container,
-        borderRadius: BorderRadius.circular(KRadius.liquidCard),
-        side: BorderSide(color: ui.colors.outline, width: KStroke.border),
+        color: ui.colors.surface,
+        borderRadius: radius,
       ),
-      child: ListView.builder(
-        primary: false,
-        padding: EdgeInsets.zero,
-        shrinkWrap: !bounded,
-        physics: bounded ? null : const NeverScrollableScrollPhysics(),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          final row = _buildEntryRow(ui, entries[index]);
-          if (index == 0) return row;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Divider(
-                height: KStroke.border,
-                thickness: KStroke.border,
-                indent: KSpace.xs + KIconSize.entrySlot + KSpace.md,
-                endIndent: KSpace.md,
-                color: ui.colors.outline,
-              ),
-              row,
-            ],
-          );
-        },
+      child: ClipRSuperellipse(
+        borderRadius: radius,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: kCornerDecoration(
+            borderRadius: radius,
+            side: BorderSide(color: ui.colors.outline, width: KStroke.border),
+          ),
+          child: ListView.builder(
+            primary: false,
+            padding: EdgeInsets.zero,
+            shrinkWrap: !bounded,
+            physics: bounded ? null : const NeverScrollableScrollPhysics(),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final row = _buildEntryRow(ui, entries[index]);
+              if (index == 0) return row;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Divider(
+                    height: KStroke.border,
+                    thickness: KStroke.border,
+                    color: ui.colors.outline,
+                  ),
+                  row,
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
 
   List<Widget> _buildErrorSection() {
-    if (error == null) return const [];
+    if (widget.error == null) return const [];
     return [
-      KRemoteStatus(message: error!),
-      if (onReauthorize != null || onRetry != null) ...[
+      KRemoteStatus(message: widget.error!),
+      if (widget.onReauthorize != null || widget.onRetry != null) ...[
         const SizedBox(height: KSpace.sm),
         Wrap(
           spacing: KSpace.sm,
           runSpacing: KSpace.sm,
           children: [
-            if (onReauthorize != null)
+            if (widget.onReauthorize != null)
               KButton(
                 '重新授权',
                 key: const Key('reauthorize'),
                 kind: KButtonKind.primary,
-                onPressed: loading ? null : onReauthorize,
+                onPressed: widget.loading ? null : widget.onReauthorize,
               ),
-            if (onRetry != null)
+            if (widget.onRetry != null)
               KButton(
                 '重试',
                 key: const Key('remote-retry'),
                 kind: KButtonKind.tonal,
-                onPressed: loading ? null : onRetry,
+                onPressed: widget.loading ? null : widget.onRetry,
               ),
           ],
         ),
@@ -272,49 +336,72 @@ class KRemoteBrowser extends StatelessWidget {
   Widget _buildEmptyState(KUi ui) {
     return KEmptyState(
       key: const Key('remote-empty'),
-      title: pickFolderMode ? '此文件夹没有子文件夹' : '此文件夹没有密码库',
-      action: (!pickFolderMode && onCreateHere != null)
+      title: widget.pickFolderMode ? '此文件夹没有子文件夹' : '此文件夹没有密码库',
+      action: (!widget.pickFolderMode && widget.onCreateHere != null)
           ? KButton(
               '在此新建密码库',
               key: const Key('remote-create-here'),
               kind: KButtonKind.primary,
               glyph: Glyph.plus,
-              onPressed: loading ? null : onCreateHere,
+              onPressed: widget.loading ? null : widget.onCreateHere,
             )
           : null,
     );
   }
 
+  Widget _loadingStatus() => KRemoteStatus(
+    key: const Key('remote-loading'),
+    message: widget.loadingMessage ?? '正在读取远端文件夹…',
+    error: false,
+    loading: true,
+  );
+
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    final activeView = view?.connectionId == connection.id ? view : null;
-    final path = activeView?.folderPath ?? '/';
+    final activeView = _hasActiveView ? widget.view : null;
     final entries = activeView?.entries ?? const <RemoteEntryView>[];
+    final hasError = widget.error != null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounded = constraints.hasBoundedHeight;
-        final list = !loading && activeView != null && entries.isNotEmpty
-            ? _buildEntryList(ui, entries, bounded: bounded)
-            : null;
+        final Widget content;
+        if (widget.loading && activeView == null) {
+          final status = _loadingStatus();
+          content = bounded ? Center(child: status) : status;
+        } else if (activeView != null && !hasError && entries.isEmpty) {
+          final empty = _buildEmptyState(ui);
+          content = bounded ? Center(child: empty) : empty;
+        } else if (activeView != null && entries.isNotEmpty) {
+          content = _buildEntryList(ui, entries, bounded: bounded);
+        } else {
+          content = const SizedBox.shrink();
+        }
+        final body = activeView != null
+            ? Stack(
+                fit: bounded ? StackFit.expand : StackFit.loose,
+                children: [
+                  IgnorePointer(ignoring: widget.loading, child: content),
+                  if (widget.loading && _showDeferredLoading)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: ui.colors.surface.withValues(
+                          alpha: KStateOpacity.iconClose,
+                        ),
+                        child: Center(child: _loadingStatus()),
+                      ),
+                    ),
+                ],
+              )
+            : content;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            _buildBreadcrumbs(ui, path),
+            _buildBreadcrumbs(ui, activeView),
             const SizedBox(height: KSpace.md),
             ..._buildErrorSection(),
-            if (loading)
-              KRemoteStatus(
-                key: const Key('remote-loading'),
-                message: loadingMessage ?? '正在读取远端文件夹…',
-                error: false,
-                loading: true,
-              )
-            else if (activeView != null && error == null && entries.isEmpty)
-              _buildEmptyState(ui)
-            else if (list != null)
-              if (bounded) Expanded(child: list) else list,
+            if (bounded) Expanded(child: body) else body,
           ],
         );
       },

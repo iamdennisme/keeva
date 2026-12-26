@@ -200,6 +200,7 @@ mod tests {
             &self,
             _: &str,
             _: &[String],
+            _: Option<&str>,
         ) -> PlatformResult<Option<SaveGrant>, FileError> {
             Ok(None)
         }

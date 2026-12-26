@@ -503,6 +503,7 @@ impl Platform for FakePlatform {
         &self,
         _suggested_name: &str,
         extensions: &[String],
+        _initial_directory: Option<&str>,
     ) -> PlatformResult<Option<SaveGrant>, FileError> {
         let mut s = self.lock();
         let result = (|| {

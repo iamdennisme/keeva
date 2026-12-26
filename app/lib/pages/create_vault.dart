@@ -1,27 +1,45 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart'
-    show CreateVaultOutcomeView, createVaultValidated;
+    show
+        CreateVaultOutcomeView,
+        createVaultValidated,
+        pickCreateKeyFile,
+        releaseCreateKeyFile;
 import '../src/rust/api/session_views.dart';
-import '../src/rust/api/vault.dart' show passwordStrength;
+import '../src/rust/api/vault.dart'
+    show
+        LocalDirCheckView,
+        LocalDirCheckView_InstallDirectory,
+        LocalDirCheckView_InvalidPath,
+        LocalDirCheckView_NotWritable,
+        LocalDirCheckView_Valid,
+        checkLocalVaultDir,
+        defaultLocalVaultDir,
+        passwordStrength;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'create_vault_sections.dart';
-import 'remote_sources_controller.dart' show RemoteFolderPick;
-import 'shared/access_visuals.dart';
+import 'remote_sources.dart';
 
 typedef CreateVaultValidatedRunner = Future<CreateVaultOutcomeView> Function({
   required String name,
   required String master,
   required String confirmation,
-  required bool generateKeyFile,
+  required CreateKeyFileModeView keyFileMode,
   required CreateDestinationView destination,
+  String? localDirectory,
+  String? keyFileDirectory,
 });
+
+enum _CreateStep { location, info, keyFile }
 
 class CreateVaultForm extends StatefulWidget {
   const CreateVaultForm({
@@ -35,6 +53,9 @@ class CreateVaultForm extends StatefulWidget {
     this.remoteConnections = const [],
     this.initialDestination,
     this.onPickRemoteFolder,
+    this.onPickLocalDirectory,
+    this.onPickExistingKeyFile,
+    this.onReleaseExistingKeyFile,
   });
 
   final EffectHost? host;
@@ -50,6 +71,10 @@ class CreateVaultForm extends StatefulWidget {
     ConnectionSummaryView? initialConnection,
   )?
   onPickRemoteFolder;
+  final Future<String?> Function(String? initialDirectory)?
+  onPickLocalDirectory;
+  final Future<CreateKeyFilePickOutcomeView> Function()? onPickExistingKeyFile;
+  final VoidCallback? onReleaseExistingKeyFile;
 
   @override
   State<CreateVaultForm> createState() => _CreateVaultFormState();
@@ -63,20 +88,71 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
   final _masterFocus = FocusNode();
   final _confirmFocus = FocusNode();
   final _cancelConfirm = KConfirmationController();
+
+  late _CreateStep _step;
+  late List<ConnectionSummaryView> _connections;
+  RemoteFolderPick? _remoteDestination;
+  String _localDirRaw = '';
+  String _keyFileDirRaw = '';
+  LocalDirCheckView? _localDirCheck;
+  LocalDirCheckView? _keyFileDirCheck;
+  String? _localDirNormalized;
+  String? _keyFileDirNormalized;
+  bool _checkingLocalDir = false;
+  bool _checkingKeyFileDir = false;
+  bool _localDirInitialized = false;
+  int _localDirGen = 0;
+  int _keyFileDirGen = 0;
+
+  CreateKeyFileModeView _keyFileMode = CreateKeyFileModeView.none;
+  String? _existingKeyFileName;
+  String? _existingKeyFileDir;
+  String? _existingKeyError;
+  bool _pickingKeyFile = false;
+
   int _score = 0;
   bool _revealMaster = false;
   bool _revealConfirm = false;
   bool _submitting = false;
-  bool _generateKeyFile = false;
+  bool _nameTouched = false;
+  bool _masterTouched = false;
   CreateValidationErrorView? _validationError;
-  RemoteFolderPick? _remoteDestination;
+  String? _dismissedError;
 
-  bool get _isBusy => widget.busy || _submitting;
+  bool get _isBusy => widget.busy || _submitting || _pickingKeyFile;
 
   @override
   void initState() {
     super.initState();
+    _connections = List<ConnectionSummaryView>.from(widget.remoteConnections);
     _remoteDestination = widget.initialDestination;
+    _step = _remoteDestination != null
+        ? _CreateStep.info
+        : _CreateStep.location;
+    if (_remoteDestination == null) {
+      unawaited(_initLocalDirIfNeeded());
+    }
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus && mounted && !_nameTouched) {
+        setState(() => _nameTouched = true);
+      }
+    });
+    _masterFocus.addListener(() {
+      if (!_masterFocus.hasFocus && mounted && !_masterTouched) {
+        setState(() => _masterTouched = true);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(CreateVaultForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.remoteConnections != widget.remoteConnections) {
+      _connections = List<ConnectionSummaryView>.from(widget.remoteConnections);
+    }
+    if (oldWidget.error != widget.error) {
+      _dismissedError = null;
+    }
   }
 
   String _pendingKeyFileName() {
@@ -84,60 +160,281 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     return trimmed.isEmpty ? '密钥文件.keyx' : '$trimmed.keyx';
   }
 
-  String _locationLabel() {
-    final remote = _remoteDestination;
-    if (remote == null) return '本机';
-    final base = formatRemoteSourceLabel(
-      remote.connection.kind,
-      remote.connection.displayName,
-    );
-    return remote.folderPath == '/' ? base : '$base · ${remote.folderPath}';
+  String? _dirErrorText(LocalDirCheckView? check) => switch (check) {
+    LocalDirCheckView_InstallDirectory() => '无法写入此目录（不能保存在应用安装目录）',
+    LocalDirCheckView_NotWritable() ||
+    LocalDirCheckView_InvalidPath() => '无法写入此目录',
+    LocalDirCheckView_Valid() || null => null,
+  };
+
+  Future<String?> _pickDirectory(String? initial) {
+    if (widget.onPickLocalDirectory case final picker?) {
+      return picker(initial);
+    }
+    return pickDirectory(initialDirectory: initial);
   }
 
-  Future<void> _chooseRemoteConnection(ConnectionSummaryView? conn) async {
-    if (widget.onPickRemoteFolder case final picker?) {
-      final picked = await picker(conn);
-      if (mounted && picked != null) {
-        setState(() => _remoteDestination = picked);
+  Future<void> _initLocalDirIfNeeded() async {
+    if (_localDirInitialized) return;
+    _localDirInitialized = true;
+    try {
+      final fallback = await defaultLocalVaultDir();
+      if (!mounted) return;
+      if (_localDirRaw.isEmpty && fallback != null && fallback.isNotEmpty) {
+        _localDirRaw = fallback;
       }
-    } else if (conn != null) {
-      setState(
-        () => _remoteDestination = RemoteFolderPick(
-          connection: conn,
-          folderPath: '/',
-        ),
-      );
+      await _validateLocalDir(_localDirRaw);
+    } on Object {
+      if (mounted) await _validateLocalDir(_localDirRaw);
     }
   }
 
-  String? get _nameError => switch (_validationError) {
-    CreateValidationErrorView.emptyName => '请输入名称',
-    _ => null,
+  Future<void> _validateLocalDir(String raw) async {
+    final gen = ++_localDirGen;
+    if (raw.trim().isEmpty) {
+      setState(() {
+        _checkingLocalDir = false;
+        _localDirCheck = const LocalDirCheckView.invalidPath();
+        _localDirNormalized = null;
+      });
+      return;
+    }
+    setState(() => _checkingLocalDir = true);
+    try {
+      final result = await checkLocalVaultDir(path: raw);
+      if (!mounted || gen != _localDirGen) return;
+      setState(() {
+        _checkingLocalDir = false;
+        _localDirCheck = result;
+        _localDirNormalized = switch (result) {
+          LocalDirCheckView_Valid(:final normalized) => normalized,
+          _ => null,
+        };
+      });
+    } on Object {
+      if (!mounted || gen != _localDirGen) return;
+      setState(() {
+        _checkingLocalDir = false;
+        _localDirCheck = const LocalDirCheckView.notWritable();
+        _localDirNormalized = null;
+      });
+    }
+  }
+
+  Future<void> _pickLocalDirectory() async {
+    if (_isBusy) return;
+    final picked = await _pickDirectory(
+      _localDirNormalized ?? (_localDirRaw.isEmpty ? null : _localDirRaw),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _remoteDestination = null;
+      _localDirRaw = picked;
+    });
+    await _validateLocalDir(picked);
+  }
+
+  Future<void> _validateKeyFileDir(String raw) async {
+    final gen = ++_keyFileDirGen;
+    if (raw.trim().isEmpty) {
+      setState(() {
+        _checkingKeyFileDir = false;
+        _keyFileDirCheck = const LocalDirCheckView.invalidPath();
+        _keyFileDirNormalized = null;
+      });
+      return;
+    }
+    setState(() => _checkingKeyFileDir = true);
+    try {
+      final result = await checkLocalVaultDir(path: raw);
+      if (!mounted || gen != _keyFileDirGen) return;
+      setState(() {
+        _checkingKeyFileDir = false;
+        _keyFileDirCheck = result;
+        _keyFileDirNormalized = switch (result) {
+          LocalDirCheckView_Valid(:final normalized) => normalized,
+          _ => null,
+        };
+      });
+    } on Object {
+      if (!mounted || gen != _keyFileDirGen) return;
+      setState(() {
+        _checkingKeyFileDir = false;
+        _keyFileDirCheck = const LocalDirCheckView.notWritable();
+        _keyFileDirNormalized = null;
+      });
+    }
+  }
+
+  Future<void> _pickKeyFileDirectory() async {
+    if (_isBusy) return;
+    final picked = await _pickDirectory(
+      _keyFileDirNormalized ?? (_keyFileDirRaw.isEmpty ? null : _keyFileDirRaw),
+    );
+    if (!mounted || picked == null) return;
+    setState(() => _keyFileDirRaw = picked);
+    await _validateKeyFileDir(picked);
+  }
+
+  void _releaseExistingKey() {
+    if (_existingKeyFileName == null) return;
+    _existingKeyFileName = null;
+    _existingKeyFileDir = null;
+    _existingKeyError = null;
+    final release = widget.onReleaseExistingKeyFile ?? releaseCreateKeyFile;
+    release();
+  }
+
+  Future<void> _pickExistingKeyFile() async {
+    if (_isBusy) return;
+    setState(() {
+      _pickingKeyFile = true;
+      _existingKeyError = null;
+    });
+    try {
+      final pick = widget.onPickExistingKeyFile ?? pickCreateKeyFile;
+      final outcome = await pick();
+      if (!mounted) return;
+      switch (outcome) {
+        case CreateKeyFilePickOutcomeView_Picked(
+          :final displayName,
+          :final directory,
+        ):
+          setState(() {
+            _existingKeyFileName = displayName;
+            _existingKeyFileDir = directory;
+            _existingKeyError = null;
+          });
+        case CreateKeyFilePickOutcomeView_Cancelled():
+          break;
+        case CreateKeyFilePickOutcomeView_Failed(:final error):
+          setState(() => _existingKeyError = errorText(error));
+      }
+    } on Object {
+      if (mounted) setState(() => _existingKeyError = '无法读取密钥文件');
+    } finally {
+      if (mounted) setState(() => _pickingKeyFile = false);
+    }
+  }
+
+  void _onKeyFileModeChanged(CreateKeyFileModeView mode) {
+    if (_isBusy || mode == _keyFileMode) return;
+    if (_keyFileMode == CreateKeyFileModeView.existing &&
+        mode != CreateKeyFileModeView.existing) {
+      _releaseExistingKey();
+    }
+    setState(() {
+      _keyFileMode = mode;
+      _existingKeyError = null;
+    });
+  }
+
+  Future<void> _chooseRemoteConnection(ConnectionSummaryView conn) async {
+    RemoteFolderPick? picked;
+    if (widget.onPickRemoteFolder case final picker?) {
+      picked = await picker(conn);
+    } else {
+      picked = RemoteFolderPick(connection: conn, folderPath: '/');
+    }
+    if (!mounted || picked == null) return;
+    setState(() => _remoteDestination = picked);
+  }
+
+  Future<void> _addStorage() async {
+    final host = widget.host;
+    if (host == null) return;
+    await showRemoteSources(context, host: host, addStorageOnly: true);
+    if (!mounted) return;
+    try {
+      final next = listConnections();
+      setState(() => _connections = next);
+    } on Object {
+      // Keep current list on transient lookup failure.
+    }
+  }
+
+  String? get _nameError {
+    if (_validationError == CreateValidationErrorView.emptyName) {
+      return '请输入名称';
+    }
+    if (_nameTouched && _name.text.trim().isEmpty) {
+      return '请输入名称';
+    }
+    return null;
+  }
+
+  String? get _masterError {
+    if (_validationError == CreateValidationErrorView.emptyPassword) {
+      return '请输入主密码';
+    }
+    if (_validationError == CreateValidationErrorView.passwordTooLong) {
+      return errorText(OpenErrorView.passwordTooLong);
+    }
+    if (_masterTouched && _master.text.isEmpty) {
+      return '请输入主密码';
+    }
+    return null;
+  }
+
+  String? get _confirmError {
+    if (_validationError ==
+        CreateValidationErrorView.passwordConfirmationMismatch) {
+      return '两次输入的主密码不一致';
+    }
+    if (_confirm.text.isNotEmpty && _confirm.text != _master.text) {
+      return '两次输入的主密码不一致';
+    }
+    return null;
+  }
+
+  bool get _hasValidDestination =>
+      _remoteDestination != null ||
+      (_localDirCheck is LocalDirCheckView_Valid &&
+          !_checkingLocalDir &&
+          _localDirNormalized != null);
+
+  bool get _hasValidInfo =>
+      _name.text.trim().isNotEmpty &&
+      _master.text.isNotEmpty &&
+      _confirm.text == _master.text;
+
+  bool get _hasValidKeyFile => switch (_keyFileMode) {
+    CreateKeyFileModeView.none => true,
+    CreateKeyFileModeView.generate =>
+      _keyFileDirCheck is LocalDirCheckView_Valid &&
+          !_checkingKeyFileDir &&
+          _keyFileDirNormalized != null,
+    CreateKeyFileModeView.existing => _existingKeyFileName != null,
   };
 
-  String? get _masterError => switch (_validationError) {
-    CreateValidationErrorView.emptyPassword => '请输入主密码',
-    CreateValidationErrorView.passwordTooLong => errorText(
-      OpenErrorView.passwordTooLong,
-    ),
-    _ => null,
-  };
+  bool get _canSubmit =>
+      _hasValidDestination && _hasValidInfo && _hasValidKeyFile;
 
-  String? get _confirmError => switch (_validationError) {
-    CreateValidationErrorView.passwordConfirmationMismatch => '两次输入的主密码不一致',
-    _ => null,
-  };
+  bool get _sameDirAsVault {
+    if (_remoteDestination != null ||
+        _keyFileMode != CreateKeyFileModeView.generate) {
+      return false;
+    }
+    final a = _localDirNormalized?.trim().toLowerCase().replaceAll('\\', '/');
+    final b = _keyFileDirNormalized?.trim().toLowerCase().replaceAll('\\', '/');
+    if (a == null || b == null || a.isEmpty || b.isEmpty) return false;
+    return a.replaceAll(RegExp(r'/+$'), '') == b.replaceAll(RegExp(r'/+$'), '');
+  }
 
   void _focusForValidationError(CreateValidationErrorView error) {
-    switch (error) {
-      case CreateValidationErrorView.emptyName:
-        _nameFocus.requestFocus();
-      case CreateValidationErrorView.emptyPassword:
-      case CreateValidationErrorView.passwordTooLong:
-        _masterFocus.requestFocus();
-      case CreateValidationErrorView.passwordConfirmationMismatch:
-        _confirmFocus.requestFocus();
-    }
+    setState(() => _step = _CreateStep.info);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (error) {
+        case CreateValidationErrorView.emptyName:
+          _nameFocus.requestFocus();
+        case CreateValidationErrorView.emptyPassword:
+        case CreateValidationErrorView.passwordTooLong:
+          _masterFocus.requestFocus();
+        case CreateValidationErrorView.passwordConfirmationMismatch:
+          _confirmFocus.requestFocus();
+      }
+    });
   }
 
   void _updateStrength(String value) {
@@ -153,11 +450,12 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
   }
 
   Future<void> _submit() async {
-    if (_isBusy) return;
+    if (_isBusy || !_canSubmit) return;
     setState(() {
       _revealMaster = false;
       _revealConfirm = false;
       _validationError = null;
+      _dismissedError = null;
       _submitting = true;
     });
     final remote = _remoteDestination;
@@ -172,8 +470,12 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       name: _name.text,
       master: _master.text,
       confirmation: _confirm.text,
-      generateKeyFile: _generateKeyFile,
+      keyFileMode: _keyFileMode,
       destination: destination,
+      localDirectory: remote == null ? _localDirNormalized : null,
+      keyFileDirectory: _keyFileMode == CreateKeyFileModeView.generate
+          ? _keyFileDirNormalized
+          : null,
     );
     try {
       if (widget.onSubmit case final onSubmit?) {
@@ -199,8 +501,19 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       _name.text.isNotEmpty ||
       _master.text.isNotEmpty ||
       _confirm.text.isNotEmpty ||
-      _generateKeyFile ||
-      _remoteDestination != widget.initialDestination;
+      _keyFileMode != CreateKeyFileModeView.none;
+
+  void _handleBack() {
+    if (_isBusy) return;
+    switch (_step) {
+      case _CreateStep.location:
+        unawaited(_cancel());
+      case _CreateStep.info:
+        setState(() => _step = _CreateStep.location);
+      case _CreateStep.keyFile:
+        setState(() => _step = _CreateStep.info);
+    }
+  }
 
   Future<void> _cancel() async {
     if (_isBusy) return;
@@ -215,36 +528,78 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       );
       if (!mounted || !confirmed) return;
     }
+    _releaseExistingKey();
     _clearPasswords();
     setState(() {
-      _generateKeyFile = false;
+      _keyFileMode = CreateKeyFileModeView.none;
       _validationError = null;
     });
     widget.onCancel();
   }
 
+  String get _pageTitle => _step == _CreateStep.keyFile ? '密钥文件' : '新建密码库';
+
+  String? get _visibleError {
+    final err = widget.error;
+    if (err == null || err == _dismissedError) return null;
+    return err;
+  }
+
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    final error = _visibleError;
     return KWindowChrome.systemOverlay(
       brightness: Theme.of(context).brightness,
       child: PopScope<Object?>(
         canPop: false,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) _cancel();
+          if (!popped) _handleBack();
         },
         child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancel},
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              KWindowChrome.titlebarDragBand(context),
-              KAccessStage(
-                centerVertically: !compact,
-                topBar: compact ? _buildCompactTopBar() : null,
-                child: _buildFormContent(compact: compact),
-              ),
-            ],
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): _handleBack,
+          },
+          child: FocusScope(
+            autofocus: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                KWindowChrome.titlebarDragBand(context),
+                KAccessStage(
+                  centerVertically: !compact,
+                  minContentHeight: compact ? null : kCreateStageMinHeight,
+                  topBar: compact ? _buildCompactTopBar() : null,
+                  child: _buildContent(compact: compact),
+                ),
+                if (error != null)
+                  PositionedDirectional(
+                    start: KSpace.lg,
+                    end: KSpace.lg,
+                    bottom: KSpace.lg + MediaQuery.paddingOf(context).bottom,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: KLayout.dialogMax,
+                        ),
+                        child: KNotice(
+                          key: const Key('create-floating-error'),
+                          tone: KNoticeTone.error,
+                          body: error,
+                          liveRegion: true,
+                          trailing: KIconAction(
+                            key: const Key('create-error-dismiss'),
+                            glyph: Glyph.close,
+                            label: '关闭错误提示',
+                            onPressed: () =>
+                                setState(() => _dismissedError = error),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -253,24 +608,156 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
 
   Widget _buildCompactTopBar() => KPageHeader(
     compact: true,
-    title: '新建密码库',
+    title: _pageTitle,
     leading: KIconAction(
       key: const Key('create-cancel'),
       label: '返回',
       glyph: Glyph.back,
       style: KIconActionStyle.standard,
-      onPressed: _isBusy ? null : _cancel,
+      onPressed: _isBusy ? null : _handleBack,
     ),
   );
 
-  Widget _buildFormContent({required bool compact}) => Column(
+  Widget _buildDesktopHeader() => Row(
+    spacing: KSpace.sm,
+    children: [
+      KIconAction(
+        key: const Key('create-back'),
+        label: '返回',
+        glyph: Glyph.back,
+        style: KIconActionStyle.frostedClose,
+        onPressed: _isBusy ? null : _handleBack,
+      ),
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            _pageTitle,
+            textAlign: TextAlign.center,
+            style: KUi.of(context).style(KTypeTokens.pageTitle),
+          ),
+        ),
+      ),
+      const SizedBox(width: KIconSize.entrySlot),
+    ],
+  );
+
+  Widget _buildPrimaryCta() => switch (_step) {
+    _CreateStep.location => KButton(
+      '下一步',
+      key: const Key('create-step1-next'),
+      kind: KButtonKind.primary,
+      layout: KButtonLayout.form,
+      onPressed: !_isBusy && _hasValidDestination
+          ? () => setState(() => _step = _CreateStep.info)
+          : null,
+    ),
+    _CreateStep.info => KButton(
+      '下一步',
+      key: const Key('create-step2-next'),
+      kind: KButtonKind.primary,
+      layout: KButtonLayout.form,
+      onPressed: !_isBusy && _hasValidInfo
+          ? () => setState(() => _step = _CreateStep.keyFile)
+          : null,
+    ),
+    _CreateStep.keyFile => KButton(
+      _isBusy ? '正在创建…' : '创建密码库',
+      key: const Key('create-submit'),
+      kind: KButtonKind.primary,
+      layout: KButtonLayout.form,
+      busy: _isBusy,
+      onPressed: !_isBusy && _canSubmit ? () => unawaited(_submit()) : null,
+    ),
+  };
+
+  Widget _buildContent({required bool compact}) {
+    final stepBody = switch (_step) {
+      _CreateStep.location => CreateLocationStep(
+        connections: _connections,
+        remoteDestination: _remoteDestination,
+        localDirectory: _localDirNormalized ?? _localDirRaw,
+        localError: _dirErrorText(_localDirCheck),
+        checkingLocal: _checkingLocalDir,
+        busy: _isBusy,
+        canAddStorage: widget.host != null,
+        canContinue: _hasValidDestination,
+        showPrimaryButton: compact,
+        onSelectLocal: () {
+          setState(() => _remoteDestination = null);
+          unawaited(_initLocalDirIfNeeded());
+        },
+        onPickLocalDirectory: () => unawaited(_pickLocalDirectory()),
+        onSelectConnection: (conn) => unawaited(_chooseRemoteConnection(conn)),
+        onAddStorage: () => unawaited(_addStorage()),
+        onNext: () => setState(() => _step = _CreateStep.info),
+      ),
+      _CreateStep.info => _buildInfoStep(showPrimaryButton: compact),
+      _CreateStep.keyFile => CreateKeyFileStep(
+        mode: _keyFileMode,
+        pendingKeyFileName: _pendingKeyFileName(),
+        keyFileDirectory: _keyFileDirNormalized ?? _keyFileDirRaw,
+        keyFileDirError: _dirErrorText(_keyFileDirCheck),
+        sameDirAsVault: _sameDirAsVault,
+        existingFileName: _existingKeyFileName,
+        existingFileDirectory: _existingKeyFileDir,
+        existingKeyError: _existingKeyError,
+        busy: _isBusy,
+        canSubmit: _canSubmit,
+        showPrimaryButton: compact,
+        onModeChanged: _onKeyFileModeChanged,
+        onPickKeyFileDirectory: () => unawaited(_pickKeyFileDirectory()),
+        onPickExistingKeyFile: () => unawaited(_pickExistingKeyFile()),
+        onSubmit: () => unawaited(_submit()),
+      ),
+    };
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [stepBody],
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kCreateStageMinHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildDesktopHeader(),
+              const SizedBox(height: KSpace.xl),
+              stepBody,
+            ],
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: KSpace.lg),
+              _buildPrimaryCta(),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoStep({required bool showPrimaryButton}) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!compact) ...[
-        const AccessHeading(title: '新建密码库'),
-        const SizedBox(height: KSpace.xl),
-      ],
+      CreateChosenLocationRow(
+        remoteDestination: _remoteDestination,
+        localDirectory: _localDirNormalized ?? _localDirRaw,
+        busy: _isBusy,
+        onChangeLocation: () => setState(() => _step = _CreateStep.location),
+      ),
+      const SizedBox(height: KSpace.fieldGap),
       KField(
         label: '名称',
         fieldKey: const Key('create-name'),
@@ -278,26 +765,14 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
         focusNode: _nameFocus,
         error: _nameError,
         reserveValidationSpace: false,
-        onChanged: (_) {
+        onChanged: (_) => setState(() {
           if (_validationError == CreateValidationErrorView.emptyName) {
-            setState(() => _validationError = null);
-          } else if (_generateKeyFile) {
-            setState(() {});
+            _validationError = null;
           }
-        },
+        }),
         onSubmitted: (_) => _masterFocus.requestFocus(),
         autofocus: !KUi.of(context).touch,
         enabled: !_isBusy,
-      ),
-      const SizedBox(height: KSpace.fieldGap),
-      CreateLocationPicker(
-        locationLabel: _locationLabel(),
-        remoteDestination: _remoteDestination,
-        remoteConnections: widget.remoteConnections,
-        busy: _isBusy,
-        canAddRemote: widget.onPickRemoteFolder != null,
-        onSelectLocal: () => setState(() => _remoteDestination = null),
-        onChooseRemoteConnection: _chooseRemoteConnection,
       ),
       const SizedBox(height: KSpace.fieldGap),
       CreateSecretField(
@@ -315,9 +790,9 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
         onSubmitted: (_) => _confirmFocus.requestFocus(),
         onToggleReveal: () => setState(() => _revealMaster = !_revealMaster),
       ),
-      SizedBox(height: _master.text.isEmpty ? KSpace.fieldGap : KSpace.sm),
+      const SizedBox(height: KSpace.sm),
       KStrengthMeter(empty: _master.text.isEmpty, score: _score),
-      if (_master.text.isNotEmpty) const SizedBox(height: KSpace.fieldGap),
+      const SizedBox(height: KSpace.fieldGap),
       CreateSecretField(
         label: '确认主密码',
         fieldKey: const Key('create-confirm'),
@@ -329,36 +804,37 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
         error: _confirmError,
         reveal: _revealConfirm,
         busy: _isBusy,
-        onChanged: (_) {
+        onChanged: (_) => setState(() {
           if (_validationError ==
               CreateValidationErrorView.passwordConfirmationMismatch) {
-            setState(() => _validationError = null);
+            _validationError = null;
+          }
+        }),
+        onSubmitted: (_) {
+          if (_hasValidInfo && !_isBusy) {
+            setState(() => _step = _CreateStep.keyFile);
           }
         },
-        onSubmitted: (_) => _submit(),
         onToggleReveal: () => setState(() => _revealConfirm = !_revealConfirm),
       ),
-      const SizedBox(height: KSpace.fieldGap),
-      CreateKeyFileSection(
-        generateKeyFile: _generateKeyFile,
-        pendingKeyFileName: _pendingKeyFileName(),
-        hasRemoteDestination: _remoteDestination != null,
-        busy: _isBusy,
-        onChanged: (value) => setState(() => _generateKeyFile = value),
-      ),
-      CreateActionFooter(
-        error: widget.error,
-        busy: _isBusy,
-        compact: compact,
-        hasRemoteDestination: _remoteDestination != null,
-        onSubmit: _submit,
-        onCancel: _cancel,
-      ),
+      if (showPrimaryButton) ...[
+        const SizedBox(height: KSpace.lg),
+        KButton(
+          '下一步',
+          key: const Key('create-step2-next'),
+          kind: KButtonKind.primary,
+          layout: KButtonLayout.form,
+          onPressed: !_isBusy && _hasValidInfo
+              ? () => setState(() => _step = _CreateStep.keyFile)
+              : null,
+        ),
+      ],
     ],
   );
 
   @override
   void dispose() {
+    _releaseExistingKey();
     _cancelConfirm.dispose();
     _clearPasswords();
     _nameFocus.dispose();

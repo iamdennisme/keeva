@@ -22,6 +22,7 @@ pub enum AccessIntentKind {
     OpenFile,
     SelectRecent,
     Retry,
+    Relocate,
     Reauthorize,
     ChooseKeyFile,
     ClearKeyFile,
@@ -84,6 +85,7 @@ pub struct AccessIssue {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecoveryActionKindView {
     PickOriginalFile,
+    Relocate,
     ReauthorizeDropbox,
     ReauthorizeWebDav { connection_id: String },
     Retry,
@@ -231,6 +233,7 @@ impl From<domain::RecoveryActionKind> for RecoveryActionKindView {
     fn from(value: domain::RecoveryActionKind) -> Self {
         match value {
             domain::RecoveryActionKind::PickOriginalFile => Self::PickOriginalFile,
+            domain::RecoveryActionKind::Relocate => Self::Relocate,
             domain::RecoveryActionKind::ReauthorizeDropbox => Self::ReauthorizeDropbox,
             domain::RecoveryActionKind::ReauthorizeWebDav { connection_id } => {
                 Self::ReauthorizeWebDav { connection_id }
@@ -272,6 +275,7 @@ impl TryFrom<AccessIntent> for domain::AccessIntent {
             AccessIntentKind::OpenFile => Self::OpenFile,
             AccessIntentKind::SelectRecent => Self::SelectRecent(id()?),
             AccessIntentKind::Retry => Self::Retry(id()?),
+            AccessIntentKind::Relocate => Self::Relocate(id()?),
             AccessIntentKind::Reauthorize => Self::Reauthorize(id()?),
             AccessIntentKind::ChooseKeyFile => Self::ChooseKeyFile(id()?),
             AccessIntentKind::ClearKeyFile => Self::ClearKeyFile(id()?),
@@ -396,6 +400,7 @@ impl From<domain::AccessActionKind> for AccessIntentKind {
             domain::AccessActionKind::OpenFile => Self::OpenFile,
             domain::AccessActionKind::SelectRecent => Self::SelectRecent,
             domain::AccessActionKind::Retry => Self::Retry,
+            domain::AccessActionKind::Relocate => Self::Relocate,
             domain::AccessActionKind::Reauthorize => Self::Reauthorize,
             domain::AccessActionKind::ChooseKeyFile => Self::ChooseKeyFile,
             domain::AccessActionKind::ClearKeyFile => Self::ClearKeyFile,
@@ -414,6 +419,7 @@ impl From<AccessIntentKind> for domain::AccessActionKind {
             AccessIntentKind::OpenFile => Self::OpenFile,
             AccessIntentKind::SelectRecent => Self::SelectRecent,
             AccessIntentKind::Retry => Self::Retry,
+            AccessIntentKind::Relocate => Self::Relocate,
             AccessIntentKind::Reauthorize => Self::Reauthorize,
             AccessIntentKind::ChooseKeyFile => Self::ChooseKeyFile,
             AccessIntentKind::ClearKeyFile => Self::ClearKeyFile,

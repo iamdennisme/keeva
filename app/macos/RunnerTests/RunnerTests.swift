@@ -387,6 +387,91 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(action.count, 2)
   }
 
+  @MainActor
+  func testSettingsViewWindowPassesTextActionsToContentEvenWhenEnabledOrHidden() throws {
+    let application = NSApplication.shared
+    let previous = application.mainMenu
+    defer { application.mainMenu = previous }
+    let main = NSMenu()
+    let edit = NSMenu(title: "Edit")
+    edit.autoenablesItems = false
+    main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+    let action = MenuActionRecorder()
+    let copyItem = edit.addItem(withTitle: "Copy", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "c")
+    copyItem.identifier = .init("copy")
+    copyItem.target = action
+    copyItem.isEnabled = true
+    let pasteItem = edit.addItem(withTitle: "Paste", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "v")
+    pasteItem.identifier = .init("paste")
+    pasteItem.target = action
+    pasteItem.isEnabled = true
+    let selectAllItem = edit.addItem(withTitle: "Select All", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "a")
+    selectAllItem.identifier = .init("selectAll")
+    selectAllItem.target = action
+    selectAllItem.isEnabled = false
+    let undoItem = edit.addItem(withTitle: "Undo", action: #selector(MenuActionRecorder.record(_:)), keyEquivalent: "z")
+    undoItem.identifier = .init("undo")
+    undoItem.target = action
+    undoItem.isHidden = true
+    application.mainMenu = main
+    final class RecordingContentView: NSView {
+      var forwardedKeys: [String] = []
+      override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let chars = event.charactersIgnoringModifiers {
+          forwardedKeys.append(chars)
+        }
+        return true
+      }
+    }
+    final class TextShortcutWindow: MenuWindow {
+      override var passesTextActionsToContent: Bool { true }
+    }
+    let settings = TextShortcutWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    let contentView = RecordingContentView(frame: .zero)
+    settings.contentView = contentView
+    let mainWindow = MenuWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    let copyEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                   timestamp: 0, windowNumber: 0, context: nil,
+                                                   characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
+    let pasteEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                    timestamp: 0, windowNumber: 0, context: nil,
+                                                    characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
+    let selectAllEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                        timestamp: 0, windowNumber: 0, context: nil,
+                                                        characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+    let undoEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                   timestamp: 0, windowNumber: 0, context: nil,
+                                                   characters: "z", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
+    XCTAssertTrue(settings.performKeyEquivalent(with: copyEvent))
+    XCTAssertTrue(settings.performKeyEquivalent(with: pasteEvent))
+    XCTAssertTrue(settings.performKeyEquivalent(with: selectAllEvent))
+    XCTAssertTrue(settings.performKeyEquivalent(with: undoEvent))
+    XCTAssertEqual(contentView.forwardedKeys, ["c", "v", "a", "z"])
+    XCTAssertEqual(action.count, 0)
+
+    XCTAssertTrue(mainWindow.performKeyEquivalent(with: copyEvent))
+    XCTAssertEqual(action.count, 1)
+    XCTAssertTrue(mainWindow.performKeyEquivalent(with: selectAllEvent))
+    XCTAssertEqual(action.count, 1)
+    XCTAssertTrue(mainWindow.performKeyEquivalent(with: undoEvent))
+    XCTAssertEqual(action.count, 1)
+  }
+
+  @MainActor
+  func testUsesNativeTextResponderOnlyForNonMenuWindows() {
+    let menuWindow = MenuWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    final class SettingsLikeWindow: MenuWindow {}
+    let settingsWindow = SettingsLikeWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    let nativePanel = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+
+    XCTAssertFalse(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: false, hasForegroundPlatform: false, keyWindow: menuWindow))
+    XCTAssertFalse(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: false, hasForegroundPlatform: false, keyWindow: settingsWindow))
+    XCTAssertFalse(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: true, hasForegroundPlatform: false, keyWindow: nativePanel))
+    XCTAssertFalse(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: false, hasForegroundPlatform: true, keyWindow: nativePanel))
+    XCTAssertFalse(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: false, hasForegroundPlatform: false, keyWindow: nil))
+    XCTAssertTrue(MenuCommandRouting.usesNativeTextResponder(isStatusMenu: false, hasForegroundPlatform: false, keyWindow: nativePanel))
+  }
+
   func testCloseTimeoutCancelsOnceAndIgnoresLateApproval() {
     var replies: [Bool] = []
     var cancellations = 0

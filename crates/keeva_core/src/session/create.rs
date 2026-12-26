@@ -70,6 +70,14 @@ fn normalize_create_destination(destination: CreateDestination) -> CreateDestina
     }
 }
 
+/// Key file strategy during vault creation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreateKeyFileMode {
+    None,
+    Generate,
+    Existing,
+}
+
 /// The vault destination; generated key files always stay local.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CreateDestination {
@@ -115,6 +123,7 @@ pub(super) struct PendingCreate {
     pub(super) token: Token,
     pub(super) op_id: u64,
     name: String,
+    local_initial_dir: Option<String>,
     accepted_grants: Vec<String>,
     remote: Option<RemoteCreateDestination>,
     phase: Phase,
@@ -141,14 +150,27 @@ struct Write {
     claimed: bool,
 }
 
-struct BoundKey {
-    file: FileSelection,
-    canonical: Zeroizing<String>,
+pub(super) struct PendingCreateKeyPick {
+    token: Token,
+    epoch: u64,
+    phase: CreateKeyPickPhase,
+}
+
+enum CreateKeyPickPhase {
+    Choosing,
+    Reading(FileSelection),
+}
+
+pub(super) struct BoundKey {
+    pub(super) file: FileSelection,
+    pub(super) canonical: Zeroizing<String>,
+    pub(super) generated: bool,
 }
 
 impl BoundKey {
-    fn saved(&self) -> CreatedKeyFileState {
-        CreatedKeyFileState::saved(self.file.display_name.as_deref())
+    pub(super) fn saved(&self) -> Option<CreatedKeyFileState> {
+        self.generated
+            .then(|| CreatedKeyFileState::saved(self.file.display_name.as_deref()))
     }
 }
 
@@ -160,6 +182,7 @@ enum Phase {
     PickVault {
         vault: EncodedVault,
         key: Option<KeyGrant>,
+        existing_key: Option<BoundKey>,
     },
     WriteKey {
         vault: EncodedVault,
@@ -231,6 +254,9 @@ impl Phase {
 
     fn retains(&self, reference: &str) -> bool {
         match self {
+            Self::PickVault { existing_key, .. } => existing_key
+                .as_ref()
+                .is_some_and(|key| key.file.reference == reference),
             Self::ReadKey { file, .. } => file.reference == reference,
             Self::WriteVault { key, .. }
             | Self::CheckRemoteVault { key, .. }
@@ -251,7 +277,19 @@ impl Phase {
 
     fn revoke(self, reply: &mut Reply) -> Vec<String> {
         match self {
-            Self::PickVault { key: Some(key), .. } => discard(key.grant.token, reply),
+            Self::PickVault {
+                key: Some(key),
+                existing_key,
+                ..
+            } => {
+                discard(key.grant.token, reply);
+                return existing_key.into_iter().map(|k| k.file.reference).collect();
+            }
+            Self::PickVault {
+                key: None,
+                existing_key: Some(key),
+                ..
+            } => return vec![key.file.reference],
             Self::WriteKey {
                 vault_grant, write, ..
             } => {
@@ -275,8 +313,13 @@ impl Phase {
                 return key.into_iter().map(|key| key.file.reference).collect();
             }
             // The verifier still owns the references and releases them on return.
-            Self::PickKey { .. } | Self::PickVault { key: None, .. } | Self::VerifyVault { .. } => {
+            Self::PickKey { .. }
+            | Self::PickVault {
+                key: None,
+                existing_key: None,
+                ..
             }
+            | Self::VerifyVault { .. } => {}
         }
         Vec::new()
     }
@@ -287,13 +330,38 @@ impl State {
         self.access.started
             && !self.access.stopped
             && self.creation.is_none()
-            && matches!(self.phase(), AccessPhase::Locked | AccessPhase::Welcome)
+            && self.save.pending.is_none()
+            && matches!(
+                self.phase(),
+                AccessPhase::Locked | AccessPhase::Welcome | AccessPhase::Unlocked
+            )
+    }
+
+    pub(super) fn revoke_create_key_file(&mut self) -> Vec<String> {
+        let mut refs = Vec::new();
+        if let Some(pick) = self.pending_create_key_pick.take() {
+            self.tokens.remove(pick.token);
+            if let CreateKeyPickPhase::Reading(file) = pick.phase {
+                refs.push(file.reference);
+            }
+        }
+        if let Some(key) = self.pending_create_key_file.take() {
+            refs.push(key.file.reference);
+        }
+        refs
     }
 
     pub(super) fn creation_retains(&self, reference: &str) -> bool {
         self.creation
             .as_ref()
             .is_some_and(|create| create.phase.retains(reference))
+            || self
+                .pending_create_key_file
+                .as_ref()
+                .is_some_and(|key| key.file.reference == reference)
+            || self.pending_create_key_pick.as_ref().is_some_and(|pick| {
+                matches!(&pick.phase, CreateKeyPickPhase::Reading(file) if file.reference == reference)
+            })
     }
 
     pub(super) fn revoke_creation(&mut self, reply: &mut Reply) -> Vec<String> {
@@ -451,12 +519,156 @@ impl Core {
         Ok(self.create_vault_at(name, password, generate_key_file, destination))
     }
 
+    pub fn pick_create_key_file(&self) -> Reply {
+        let mut reply = Reply::default();
+        self.with(|state| {
+            if !state.access.started || state.access.stopped {
+                reply.events.push(Event::CreateKeyFileCancelled);
+                return;
+            }
+            let refs = state.revoke_create_key_file();
+            self.release_access_refs(state, refs, &mut reply);
+            let token = state.tokens.issue(TokenOwner::CreateKeyFile);
+            state.pending_create_key_pick = Some(PendingCreateKeyPick {
+                token,
+                epoch: state.epoch,
+                phase: CreateKeyPickPhase::Choosing,
+            });
+            reply.effects.push(keeva_platform::Effect::PickOpenFile {
+                token,
+                extensions: vec!["keyx".into(), "key".into()],
+            });
+        });
+        reply
+    }
+
+    pub fn release_create_key_file(&self) -> Reply {
+        let mut reply = Reply::default();
+        self.with(|state| {
+            let refs = state.revoke_create_key_file();
+            self.release_access_refs(state, refs, &mut reply);
+        });
+        reply
+    }
+
+    pub(super) fn report_create_key_file(
+        &self,
+        outcome: Outcome,
+        _system_error: Option<SystemErrorDetail>,
+    ) -> Reply {
+        let mut reply = Reply::default();
+        self.with(|state| {
+            let token = match &outcome {
+                Outcome::OpenFilePicked { token, .. } | Outcome::FileRead { token, .. } => *token,
+                _ => return,
+            };
+            let Some(pick) = state
+                .pending_create_key_pick
+                .take_if(|p| p.token == token && p.epoch == state.epoch)
+            else {
+                return;
+            };
+            state.tokens.remove(token);
+            match (pick.phase, outcome) {
+                (CreateKeyPickPhase::Choosing, Outcome::OpenFilePicked { result, .. }) => {
+                    match result {
+                        Ok(Some(file)) => {
+                            let next_token = state.tokens.issue(TokenOwner::CreateKeyFile);
+                            let reference = file.reference.clone();
+                            state.pending_create_key_pick = Some(PendingCreateKeyPick {
+                                token: next_token,
+                                epoch: state.epoch,
+                                phase: CreateKeyPickPhase::Reading(file),
+                            });
+                            reply.effects.push(keeva_platform::Effect::ReadFile {
+                                token: next_token,
+                                reference,
+                                max_bytes: kdbx::MAX_KEYFILE_BYTES as u64,
+                            });
+                        }
+                        Ok(None) => reply.events.push(Event::CreateKeyFileCancelled),
+                        Err(err) => reply.events.push(Event::CreateKeyFileFailed {
+                            error: super::file_error(err),
+                        }),
+                    }
+                }
+                (CreateKeyPickPhase::Reading(file), Outcome::FileRead { result, .. }) => {
+                    match result {
+                        Ok(read) => match kdbx::canonical_keyfile(&read.bytes) {
+                            Ok(canonical) => {
+                                let display_name = file.display_name.clone().unwrap_or_default();
+                                let directory = file.directory.clone().unwrap_or_default();
+                                let old = state.pending_create_key_file.replace(BoundKey {
+                                    file,
+                                    canonical,
+                                    generated: false,
+                                });
+                                if let Some(prev) = old {
+                                    self.release_access_refs(
+                                        state,
+                                        vec![prev.file.reference],
+                                        &mut reply,
+                                    );
+                                }
+                                reply.events.push(Event::CreateKeyFilePicked {
+                                    display_name,
+                                    directory,
+                                });
+                            }
+                            Err(err) => {
+                                self.release_access_refs(state, vec![file.reference], &mut reply);
+                                reply.events.push(Event::CreateKeyFileFailed {
+                                    error: OpenError::Read(err),
+                                });
+                            }
+                        },
+                        Err(err) => {
+                            self.release_access_refs(state, vec![file.reference], &mut reply);
+                            reply.events.push(Event::CreateKeyFileFailed {
+                                error: super::file_error(err),
+                            });
+                        }
+                    }
+                }
+                (CreateKeyPickPhase::Reading(file), _) => {
+                    self.release_access_refs(state, vec![file.reference], &mut reply);
+                    reply.events.push(Event::CreateKeyFileCancelled);
+                }
+                _ => reply.events.push(Event::CreateKeyFileCancelled),
+            }
+        });
+        reply
+    }
+
     pub fn create_vault_at(
         &self,
         name: &str,
         password: &str,
         generate_key_file: bool,
         destination: CreateDestination,
+    ) -> Reply {
+        self.create_vault_with_dirs(
+            name,
+            password,
+            if generate_key_file {
+                CreateKeyFileMode::Generate
+            } else {
+                CreateKeyFileMode::None
+            },
+            destination,
+            None,
+            None,
+        )
+    }
+
+    pub fn create_vault_with_dirs(
+        &self,
+        name: &str,
+        password: &str,
+        key_file_mode: CreateKeyFileMode,
+        destination: CreateDestination,
+        local_directory: Option<String>,
+        key_file_directory: Option<String>,
     ) -> Reply {
         self.track_access(|| {
             let mut reply = Reply::default();
@@ -493,11 +705,57 @@ impl Core {
                     }
                 }
             };
+            let local_initial_dir = local_directory
+                .as_deref()
+                .filter(|d| !d.trim().is_empty())
+                .map(str::to_owned)
+                .or_else(|| self.effective_local_vault_dir());
+            let key_initial_dir = key_file_directory
+                .as_deref()
+                .filter(|d| !d.trim().is_empty())
+                .map(str::to_owned)
+                .or_else(|| local_initial_dir.clone());
+            if remote.is_none()
+                && let Some(dir) = local_directory.as_deref().filter(|d| !d.trim().is_empty())
+                && self.validate_local_vault_dir(dir).is_err()
+            {
+                reply
+                    .events
+                    .push(failure(OpenError::PermissionDenied, None));
+                return reply;
+            }
+            if key_file_mode == CreateKeyFileMode::Generate
+                && let Some(dir) = key_file_directory
+                    .as_deref()
+                    .filter(|d| !d.trim().is_empty())
+                && self.validate_local_vault_dir(dir).is_err()
+            {
+                reply
+                    .events
+                    .push(failure(OpenError::PermissionDenied, None));
+                return reply;
+            }
+            let existing_key = if key_file_mode == CreateKeyFileMode::Existing {
+                match self.with(|state| state.pending_create_key_file.take()) {
+                    Some(key) => Some(key),
+                    None => {
+                        reply
+                            .events
+                            .push(failure(OpenError::Read(ReadError::InvalidKeyFile), None));
+                        return reply;
+                    }
+                }
+            } else {
+                None
+            };
             let prepared = (|| {
-                let key = generate_key_file
+                let key = (key_file_mode == CreateKeyFileMode::Generate)
                     .then(GeneratedKeyFile::generate)
                     .transpose()?;
-                let canonical = key.as_ref().map(|key| key.canonical.as_str());
+                let canonical = key
+                    .as_ref()
+                    .map(|key| key.canonical.as_str())
+                    .or_else(|| existing_key.as_ref().map(|k| k.canonical.as_str()));
                 let (bytes, kdf_key) = kdbx::create_with_keyfile(name, password, canonical)?;
                 Ok((
                     EncodedVault {
@@ -512,9 +770,15 @@ impl Core {
             })();
             self.with(|state| {
                 if state.epoch != epoch || state.access.stopped {
+                    if let Some(key) = existing_key {
+                        self.release_access_refs(state, vec![key.file.reference], &mut reply);
+                    }
                     return;
                 }
                 if !state.can_create() {
+                    if let Some(key) = existing_key {
+                        self.release_access_refs(state, vec![key.file.reference], &mut reply);
+                    }
                     self.diagnostics.record(
                         DiagnosticEvent::new(
                             DiagnosticLevel::WARN,
@@ -533,12 +797,18 @@ impl Core {
                     .is_some_and(|target| target.kind == ConnectionKind::Dropbox)
                     && state.connections.dropbox_app_key.is_none()
                 {
+                    if let Some(key) = existing_key {
+                        self.release_access_refs(state, vec![key.file.reference], &mut reply);
+                    }
                     reply.events.push(failure(OpenError::Io, None));
                     return;
                 }
                 let (vault, key) = match prepared {
                     Ok(prepared) => prepared,
                     Err(error) => {
+                        if let Some(key) = existing_key {
+                            self.release_access_refs(state, vec![key.file.reference], &mut reply);
+                        }
                         let mapped = match error {
                             CreateError::EmptyPassword => OpenError::EmptyPassword,
                             CreateError::PasswordTooLong => {
@@ -556,7 +826,7 @@ impl Core {
                             )
                             .reason(Some(reason_from_open_error(mapped)))
                             .meta(DiagnosticMeta {
-                                has_key_file: Some(generate_key_file),
+                                has_key_file: Some(key_file_mode != CreateKeyFileMode::None),
                                 ..DiagnosticMeta::default()
                             }),
                         );
@@ -573,7 +843,7 @@ impl Core {
                         op_id,
                     )
                     .meta(DiagnosticMeta {
-                        has_key_file: Some(key.is_some()),
+                        has_key_file: Some(key.is_some() || existing_key.is_some()),
                         ..DiagnosticMeta::default()
                     }),
                 );
@@ -587,7 +857,12 @@ impl Core {
                 }
                 let phase = match key {
                     Some(key) => {
-                        reply.effects.push(picker(token, &name, "keyx"));
+                        reply.effects.push(picker(
+                            token,
+                            &name,
+                            "keyx",
+                            key_initial_dir.as_deref(),
+                        ));
                         Phase::PickKey { vault, key }
                     }
                     None if remote.is_some() => {
@@ -596,7 +871,7 @@ impl Core {
                             token,
                             remote.as_ref().unwrap(),
                             vault,
-                            None,
+                            existing_key,
                             &mut reply,
                         ) {
                             Some(phase) => phase,
@@ -608,8 +883,17 @@ impl Core {
                         }
                     }
                     None => {
-                        reply.effects.push(picker(token, &name, "kdbx"));
-                        Phase::PickVault { vault, key: None }
+                        reply.effects.push(picker(
+                            token,
+                            &name,
+                            "kdbx",
+                            local_initial_dir.as_deref(),
+                        ));
+                        Phase::PickVault {
+                            vault,
+                            key: None,
+                            existing_key,
+                        }
                     }
                 };
                 state.creation = Some(PendingCreate {
@@ -617,6 +901,7 @@ impl Core {
                     token,
                     op_id,
                     name,
+                    local_initial_dir,
                     accepted_grants: Vec::new(),
                     remote,
                     phase,
@@ -665,7 +950,7 @@ impl Core {
                 };
                 state.tokens.remove(readback.token);
                 state.connections.remote.finish_create_connection();
-                let key_file = readback.key.as_ref().map(BoundKey::saved);
+                let key_file = readback.key.as_ref().and_then(BoundKey::saved);
                 match verified {
                     Ok((minor, kdf)) => {
                         let file = crate::remote::SourceSelection::from(selection(
@@ -758,21 +1043,32 @@ impl Core {
                 key_file,
             )) = pending_persist
             {
-                let store_result = recent.store_entry(v.clone(), true);
+                let unlocked_active = self.with(|state| state.unlocked.is_some());
+                let store_result = recent.insert_entry(v.clone(), !unlocked_active);
+                if store_result.is_ok()
+                    && v.source.local_reference().is_some()
+                    && !v.directory.is_empty()
+                {
+                    self.record_last_local_vault_dir(&v.directory);
+                }
                 self.with(|state| {
                     if !state.access.stopped && state.epoch == observed_epoch {
                         match store_result {
                             Ok(released) => {
                                 let vault_id = v.id.clone();
-                                self.commit_checked_record(
-                                    state,
-                                    super::access::Inspect::Open,
-                                    v,
-                                    retry_resolved_auth,
-                                    None,
-                                    released,
-                                    &mut reply,
-                                );
+                                if state.unlocked.is_none() {
+                                    self.commit_checked_record(
+                                        state,
+                                        super::access::Inspect::Open,
+                                        v,
+                                        retry_resolved_auth,
+                                        None,
+                                        released,
+                                        &mut reply,
+                                    );
+                                } else {
+                                    self.release_access_refs(state, released, &mut reply);
+                                }
                                 self.diagnostics.record(
                                     DiagnosticEvent::new(
                                         DiagnosticLevel::INFO,
@@ -862,6 +1158,7 @@ impl Core {
             op_id,
             name: &create.name,
             remote: create.remote.as_ref(),
+            local_initial_dir: create.local_initial_dir.as_deref(),
         };
         let step = match create.phase {
             phase @ (Phase::PickKey { .. } | Phase::PickVault { .. }) => {

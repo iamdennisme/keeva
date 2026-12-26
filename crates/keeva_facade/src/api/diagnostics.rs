@@ -263,6 +263,7 @@ mod tests {
             &self,
             _: &str,
             _: &[String],
+            _: Option<&str>,
         ) -> keeva_platform::PlatformResult<Option<SaveGrant>, FileError> {
             self.in_progress_during_pick.store(
                 self.core.diagnostic_status().export_in_progress,

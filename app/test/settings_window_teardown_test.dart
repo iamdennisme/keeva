@@ -112,14 +112,9 @@ void main() {
     await t.pumpAndSettle();
 
     await selectLibrarySection(t, 'credentials');
-    final trigger = find.descendant(
-      of: settingsKey('library-credentials-key-policy'),
-      matching: find.byType(KSelectionTrigger),
-    );
-    await t.ensureVisible(trigger);
-    await t.tap(trigger);
+    await t.tap(settingsKey('library-credentials-change-key-file'));
     await t.pumpAndSettle();
-    await t.tap(find.text('选择已有文件'));
+    await t.tap(settingsKey('library-credentials-policy-replace'));
     await t.pumpAndSettle();
     expect(
       t.widget<KFileButton>(settingsKey('library-credentials-key-file')).label,

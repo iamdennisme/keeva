@@ -387,57 +387,78 @@ class WorkspaceListHeader extends StatelessWidget {
     final ui = KUi.of(context);
     final c = ui.colors;
     final tag = model.scope.value!;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Semantics(
-        button: true,
-        label: '清除标签筛选：$tag',
-        child: ExcludeSemantics(
-          child: GestureDetector(
-            key: const Key('workspace-active-tag-clear'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => actions.onNavigateScope(
-              const BrowseScopeView(kind: ScopeKindView.all),
+    final count = model.page?.total ?? 0;
+    return DecoratedBox(
+      key: const Key('workspace-active-tag-strip'),
+      decoration: kCornerDecoration(
+        color: c.tealC,
+        borderRadius: BorderRadius.circular(KRadius.control),
+        side: BorderSide(color: c.outline, width: KStroke.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: KSpace.sm,
+          vertical: KSpace.xs,
+        ),
+        child: Row(
+          spacing: KSpace.xs,
+          children: [
+            IdentityGlyphIcon(
+              IdentityGlyph.tag,
+              size: KIconSize.sm,
+              color: c.onTealC,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.tealC,
-                borderRadius: BorderRadius.circular(KRadius.pill),
+            Text(
+              '标签',
+              style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+            ),
+            Flexible(
+              child: Text(
+                tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui
+                    .style(ui.type.caption, color: c.onTealC)
+                    .copyWith(fontWeight: KTypeTokens.medium),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KControlShared.chipPadH,
-                  vertical: KControlShared.chipPadV,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: KSpace.xs,
-                  children: [
-                    IdentityGlyphIcon(
-                      IdentityGlyph.tag,
-                      size: KIconSize.sm,
-                      color: c.onTealC,
-                    ),
-                    Flexible(
-                      child: Text(
-                        tag,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui
-                            .style(ui.type.caption, color: c.onTealC)
-                            .copyWith(fontWeight: KTypeTokens.medium),
+            ),
+            const Spacer(),
+            Text(
+              '$count 项',
+              style: ui
+                  .style(ui.type.caption, color: c.onSurfaceVariant)
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+            Semantics(
+              button: true,
+              label: '清除标签筛选：$tag',
+              child: ExcludeSemantics(
+                child: GestureDetector(
+                  key: const Key('workspace-active-tag-clear'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => actions.onNavigateScope(
+                    const BrowseScopeView(kind: ScopeKindView.all),
+                  ),
+                  child: SizedBox.square(
+                    dimension: KControlShared.toastBadge,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: GlyphIcon(
+                          Glyph.close,
+                          size: KIconSize.sm,
+                          color: c.onTealC,
+                        ),
                       ),
                     ),
-                    GlyphIcon(
-                      Glyph.close,
-                      size: KIconSize.sm,
-                      color: c.onTealC,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

@@ -47,7 +47,7 @@ pub struct KeevaPlatformVTable {
 
     pub pick_open_file: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
     pub pick_save_file:
-        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
+        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char, *const c_char)>,
     pub application_support_directory: Option<unsafe extern "C" fn(*mut c_void, u64)>,
     pub create_reference: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
     pub read_file: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, u64)>,
@@ -304,6 +304,7 @@ impl Platform for CPlatformAdapter {
         &self,
         suggested_name: &str,
         extensions: &[String],
+        initial_directory: Option<&str>,
     ) -> PlatformResult<Option<SaveGrant>, FileError> {
         let Some(f) = self.vtable.pick_save_file else {
             return Err(PlatformFailure::new(FileError::Unsupported));
@@ -312,8 +313,25 @@ impl Platform for CPlatformAdapter {
         let (Some(name), Some(exts)) = (try_cstr(suggested_name), try_cstr(&exts_json)) else {
             return Err(PlatformFailure::new(FileError::InvalidReference));
         };
+        let initial_dir_cstr = match initial_directory {
+            Some(dir) if !dir.trim().is_empty() => Some(
+                try_cstr(dir).ok_or_else(|| PlatformFailure::new(FileError::InvalidReference))?,
+            ),
+            _ => None,
+        };
+        let initial_dir_ptr = initial_dir_cstr
+            .as_ref()
+            .map_or(std::ptr::null(), |s| s.as_ptr());
         let (op_id, rx) = self.ops.allocate();
-        unsafe { f(self.vtable.user_data, op_id, name.as_ptr(), exts.as_ptr()) };
+        unsafe {
+            f(
+                self.vtable.user_data,
+                op_id,
+                name.as_ptr(),
+                exts.as_ptr(),
+                initial_dir_ptr,
+            )
+        };
         let comp = self.wait_op(rx);
         if comp.status != OP_OK {
             return Err(Self::map_file_err(comp.status, comp.system_error));
@@ -1209,6 +1227,7 @@ mod tests {
             _op_id: u64,
             _name: *const c_char,
             _exts: *const c_char,
+            _initial_dir: *const c_char,
         ) {
             panic!("callback must not run when suggested_name contains NUL");
         }
@@ -1287,7 +1306,10 @@ mod tests {
 
         // Embedded NUL in suggested_name must fail before allocating an OpTable entry.
         assert_eq!(
-            adapter.pick_save_file("bad\0name", &[]).unwrap_err().error,
+            adapter
+                .pick_save_file("bad\0name", &[], None)
+                .unwrap_err()
+                .error,
             FileError::InvalidReference
         );
         assert!(ops.pending.lock().unwrap().is_empty());

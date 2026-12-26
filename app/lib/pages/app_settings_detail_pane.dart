@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/vault.dart' show SettingsProjectionView;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
@@ -19,6 +18,7 @@ class SettingsDetailHeader extends StatelessWidget {
     required this.backFocusNode,
     required this.onBack,
     required this.onLeaveRoute,
+    this.headerActions = const [],
     this.onPrepareLeaveRoute,
     this.onCancelLeavePointer,
   });
@@ -33,11 +33,29 @@ class SettingsDetailHeader extends StatelessWidget {
   final FocusNode backFocusNode;
   final VoidCallback onBack;
   final VoidCallback onLeaveRoute;
+  final List<Widget> headerActions;
   final VoidCallback? onPrepareLeaveRoute;
   final VoidCallback? onCancelLeavePointer;
 
   @override
   Widget build(BuildContext context) {
+    final closeButton = (!compact && canLeaveRoute)
+        ? buildSettingsReturnButton(
+            label: '关闭设置',
+            glyph: Glyph.close,
+            busy: busy,
+            onLeaveRoute: onLeaveRoute,
+            onPrepareLeaveRoute: onPrepareLeaveRoute,
+            onCancelLeavePointer: onCancelLeavePointer,
+          )
+        : null;
+    final Widget? trailing = headerActions.isEmpty && closeButton == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: KSpace.sm,
+            children: [...headerActions, ?closeButton],
+          );
     return KPageHeader(
       compact: compact && showBack,
       title: title,
@@ -53,16 +71,7 @@ class SettingsDetailHeader extends StatelessWidget {
               onPressed: busy ? null : onBack,
             )
           : null,
-      trailing: (!compact && canLeaveRoute)
-          ? buildSettingsReturnButton(
-              label: '关闭设置',
-              glyph: Glyph.close,
-              busy: busy,
-              onLeaveRoute: onLeaveRoute,
-              onPrepareLeaveRoute: onPrepareLeaveRoute,
-              onCancelLeavePointer: onCancelLeavePointer,
-            )
-          : null,
+      trailing: trailing,
     );
   }
 }
@@ -111,6 +120,7 @@ class SettingsDetailPane extends StatelessWidget {
     required this.backFocusNode,
     required this.onBack,
     required this.onLeaveRoute,
+    this.headerActions = const [],
     this.onPrepareLeaveRoute,
     this.onCancelLeavePointer,
     required this.contentPadding,
@@ -127,6 +137,7 @@ class SettingsDetailPane extends StatelessWidget {
   final FocusNode backFocusNode;
   final VoidCallback onBack;
   final VoidCallback onLeaveRoute;
+  final List<Widget> headerActions;
   final VoidCallback? onPrepareLeaveRoute;
   final VoidCallback? onCancelLeavePointer;
   final EdgeInsetsDirectional contentPadding;
@@ -173,6 +184,7 @@ class SettingsDetailPane extends StatelessWidget {
                   backFocusNode: backFocusNode,
                   onBack: onBack,
                   onLeaveRoute: onLeaveRoute,
+                  headerActions: headerActions,
                   onPrepareLeaveRoute: onPrepareLeaveRoute,
                   onCancelLeavePointer: onCancelLeavePointer,
                 ),
@@ -193,56 +205,6 @@ class SettingsDetailPane extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DropboxAppKeySettingsSection extends StatelessWidget {
-  const DropboxAppKeySettingsSection({
-    super.key,
-    required this.projection,
-    required this.busy,
-    required this.onOpenDropboxAppKey,
-  });
-
-  final SettingsProjectionView projection;
-  final bool busy;
-  final VoidCallback onOpenDropboxAppKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final isCustom = (projection.customDropboxAppKey ?? '').isNotEmpty;
-    final configured = isCustom || projection.hasBuiltinDropboxAppKey;
-    final summary = isCustom
-        ? '自定义'
-        : projection.hasBuiltinDropboxAppKey
-        ? '内置'
-        : '未配置';
-    return SettingsSection(
-      title: '远端连接',
-      child: SettingsRows(
-        children: [
-          SettingsActionRow(
-            title: 'Dropbox App Key',
-            actions: [
-              KStatusChip(
-                key: const Key('settings-dropbox-app-key-status'),
-                label: summary,
-                tone: configured ? KStatusTone.neutral : KStatusTone.warning,
-                pill: true,
-              ),
-              KButton(
-                '配置…',
-                key: const Key('settings-dropbox-app-key-open'),
-                kind: KButtonKind.neutral,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: busy ? null : onOpenDropboxAppKey,
-              ),
-            ],
           ),
         ],
       ),

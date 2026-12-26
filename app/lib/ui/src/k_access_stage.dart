@@ -16,6 +16,7 @@ class KAccessStage extends StatelessWidget {
     this.reserveKeyboardToast = false,
     this.reserveTopAction = false,
     this.centerVertically = true,
+    this.minContentHeight,
   });
 
   final Widget child;
@@ -23,6 +24,7 @@ class KAccessStage extends StatelessWidget {
   final bool reserveKeyboardToast;
   final bool reserveTopAction;
   final bool centerVertically;
+  final double? minContentHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +116,10 @@ class KAccessStage extends StatelessWidget {
                 vertical: KLiquid.cardPadV,
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: KLayout.authMax),
+                constraints: BoxConstraints(
+                  maxWidth: KLayout.authMax,
+                  minHeight: minContentHeight ?? 0,
+                ),
                 child: child,
               ),
             ),

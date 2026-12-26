@@ -204,3 +204,17 @@ String remoteErrorText(RemoteErrorView error) => switch (error) {
   RemoteErrorView.notFound => '找不到远端文件',
   RemoteErrorView.unsupported => '当前连接不支持此操作',
 };
+
+String relocateErrorText(RelocateErrorView error) => switch (error) {
+  RelocateErrorView.notFound => '找不到原密码库文件',
+  RelocateErrorView.busy => '有未保存的更改或正在进行的操作，请先完成或锁定后再移动',
+  RelocateErrorView.installDirectory => '不能将密码库移动到应用安装目录',
+  RelocateErrorView.notWritable => '目标目录不可写入，请更换其他位置',
+  RelocateErrorView.sameLocation => '目标位置与当前位置相同',
+  RelocateErrorView.invalidPath => '目标路径无效',
+  RelocateErrorView.writeFailed => '写入目标文件失败，原文件未修改',
+  RelocateErrorView.verifyFailed => '目标文件回读校验失败，已保留原文件',
+  RelocateErrorView.headerInvalid => '无法解析密码库文件头，已保留原文件',
+  RelocateErrorView.storageFailed => '更新密码库索引失败，已保留原文件',
+  RelocateErrorView.remote => '云存储读写失败，请检查网络或授权后重试',
+};

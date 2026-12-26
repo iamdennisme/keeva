@@ -1,7 +1,7 @@
 // Flutter navigation, focus and intent forwarding only; all data is synthetic.
 import 'dart:async';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/remote_sources.dart';
@@ -68,6 +68,7 @@ void main() {
         size: compact ? const Size(390, 760) : const Size(1036, 690),
       );
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
       final pending = Completer<RemoteSubmitOutcomeView>();
@@ -124,10 +125,11 @@ void main() {
   testWidgets('busy delete rejects cancel Escape and system back', (
     tester,
   ) async {
-    await mountRemoteShell(tester, api);
-    await tapRemote(tester, 'open');
-    await tapRemote(tester, 'more-dav-synthetic');
-    await tapRemote(tester, 'delete-dav-synthetic');
+    await mountRemoteShell(tester, api, size: const Size(390, 760));
+    await tapRemote(tester, 'app-settings');
+    await tapRemote(tester, 'settings-category-storage');
+    await tapRemote(tester, 'settings-storage-more-dav-synthetic');
+    await tapRemote(tester, 'settings-storage-delete-dav-synthetic');
     final pending = Completer<DeleteConnectionOutcomeView>();
     api.deleteReply = () => pending.future;
     addTearDown(() {
@@ -172,6 +174,7 @@ void main() {
     ) async {
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
       api.addReply = () =>
@@ -225,6 +228,7 @@ void main() {
   ) async {
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
+    await tapRemote(tester, 'open-add-storage');
     await tapRemote(tester, 'add-webdav');
     expect(remoteInput(tester, 'webdav-name').focusNode.hasFocus, isTrue);
     await fillWebdav(tester);
@@ -280,9 +284,9 @@ void main() {
     await tapRemote(tester, 'webdav-submit');
     expect(api.additions, hasLength(2));
     expect(api.folderRequests, isEmpty);
-    expect(remoteKey('remote-browser'), findsOneWidget);
-    expect(remoteKey('remote-entry-/团队'), findsOneWidget);
-    await tapRemote(tester, 'remote-back');
+    expect(remoteKey('remote-manager'), findsOneWidget);
+    expect(remoteKey('remote-browser'), findsNothing);
+    await tapRemote(tester, 'open-add-storage');
     await tapRemote(tester, 'add-webdav');
     expect(
       remoteInput(tester, 'webdav-username').controller.text.isEmpty,
@@ -299,10 +303,12 @@ void main() {
     (tester) async {
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
       await tapRemote(tester, 'webdav-cancel');
       expect(api.additions, isEmpty);
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       expect(
         remoteInput(tester, 'webdav-password').controller.text.isEmpty,
@@ -320,23 +326,17 @@ void main() {
   testWidgets(
     'delete confirmation starts on cancel and Busy keeps connection',
     (tester) async {
-      await mountRemoteShell(tester, api);
-      await tapRemote(tester, 'open');
-      await tapRemote(tester, 'more-dav-synthetic');
-      await tapRemote(tester, 'delete-dav-synthetic');
+      await mountRemoteShell(tester, api, size: const Size(390, 760));
+      await tapRemote(tester, 'app-settings');
+      await tapRemote(tester, 'settings-category-storage');
+      await tapRemote(tester, 'settings-storage-more-dav-synthetic');
+      await tapRemote(tester, 'settings-storage-delete-dav-synthetic');
       expect(remoteButtonFocused(tester, 'delete-connection-cancel'), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(api.deletions, isEmpty);
-      expect(
-        tester
-            .widget<KIconAction>(remoteKey('more-dav-synthetic'))
-            .focusNode!
-            .hasFocus,
-        isTrue,
-      );
-      await tapRemote(tester, 'more-dav-synthetic');
-      await tapRemote(tester, 'delete-dav-synthetic');
+      await tapRemote(tester, 'settings-storage-more-dav-synthetic');
+      await tapRemote(tester, 'settings-storage-delete-dav-synthetic');
       api.deleteReply = () =>
           const DeleteConnectionOutcomeView.failed(error: RemoteErrorView.busy);
       await tapRemote(tester, 'delete-connection-confirm');
@@ -352,15 +352,7 @@ void main() {
         isNotNull,
       );
       await tapRemote(tester, 'delete-connection-cancel');
-      expect(
-        tester
-            .widget<KIconAction>(remoteKey('more-dav-synthetic'))
-            .focusNode!
-            .hasFocus,
-        isTrue,
-      );
-      await tapRemote(tester, 'connection-dav-synthetic');
-      expect(api.folderRequests.single.connectionId, 'dav-synthetic');
+      expect(remoteKey('settings-storage-row-dav-synthetic'), findsOneWidget);
     },
   );
 
@@ -369,6 +361,7 @@ void main() {
     (tester) async {
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       api.dropboxReply = () => remoteOutcome(
         error: const RemoteSubmitErrorView.remote(
           error: RemoteErrorView.dropboxNotConfigured,
@@ -448,6 +441,7 @@ void main() {
             .ignoring,
         isFalse,
       );
+      await tapRemote(tester, 'remote-back');
       await tapRemote(tester, 'connection-dropbox-synthetic');
       expect(api.folderRequests.single, (
         connectionId: 'dropbox-synthetic',
@@ -510,6 +504,7 @@ void main() {
       );
       expect(remoteInput(tester, 'password').focusNode.hasFocus, isTrue);
       await tester.enterText(remoteKey('password'), 'synthetic-unlock');
+      await tester.pump();
       await tapRemote(tester, 'unlock');
       expect(api.submitted(AccessIntentKind.unlockWithPassword), [
         'remote-synthetic',
@@ -611,6 +606,7 @@ void main() {
   ) async {
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
+    await tapRemote(tester, 'open-add-storage');
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);
     api.addReply = () => throw RemoteErrorView.networkUnavailable;
@@ -628,8 +624,9 @@ void main() {
     await tapRemote(tester, 'webdav-submit');
     expect(api.additions, hasLength(2));
     expect(api.folderRequests, isEmpty);
-    expect(remoteKey('remote-browser'), findsOneWidget);
-    expect(remoteKey('remote-entry-/团队'), findsOneWidget);
+    expect(remoteKey('remote-manager'), findsOneWidget);
+    expect(remoteKey('remote-browser'), findsNothing);
+    expect(find.text('已添加存储'), findsOneWidget);
   });
 
   testWidgets(
@@ -688,6 +685,7 @@ void main() {
         textScale: 1.3,
       );
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       expect(remoteKey('webdav-cancel'), findsNothing);
       await fillWebdav(tester);
@@ -706,8 +704,6 @@ void main() {
       expect(url.left, username.left);
       expect(username.left, password.left);
       expect(name.width, password.width);
-      expect(submit.left, lessThanOrEqualTo(password.left));
-      expect(submit.right, greaterThanOrEqualTo(password.right));
       expect(name.left, greaterThanOrEqualTo(0));
       expect(submit.right, lessThanOrEqualTo(tester.view.physicalSize.width));
       expect(submit.top, greaterThanOrEqualTo(password.bottom));
@@ -1008,6 +1004,7 @@ void main() {
       expect(remoteInput(tester, 'password').focusNode.hasFocus, isTrue);
       expect(remoteKey('remote-keyfile-hint'), findsNothing);
       await tester.enterText(remoteKey('password'), 'synthetic-unlock');
+      await tester.pump();
       await tapRemote(tester, 'unlock');
       expect(api.submitted(AccessIntentKind.unlockWithPassword), [
         'remote-synthetic',
@@ -1017,19 +1014,19 @@ void main() {
   );
 
   testWidgets(
-    'empty state in unified open shows local group and provider group; connected state keeps connections and provider group visible',
+    'empty state in unified open shows flat local and add-storage; connected state shows connections',
     (tester) async {
       api.connections = [];
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
       expect(find.text('暂无远端连接'), findsNothing);
       expect(find.text('选择一个远端服务开始连接'), findsNothing);
-      expect(find.byType(KRemoteGroup), findsNWidgets(2));
+      expect(find.byType(KRemoteGroup), findsOneWidget);
       expect(remoteKey('open-local-file'), findsOneWidget);
-      expect(remoteKey('remote-add-menu'), findsNothing);
+      expect(remoteKey('open-add-storage'), findsOneWidget);
+      await tapRemote(tester, 'open-add-storage');
       expect(remoteKey('add-dropbox'), findsOneWidget);
       expect(remoteKey('add-webdav'), findsOneWidget);
-      expect(remoteKey('dropbox-app-key-settings'), findsNothing);
 
       final pending = Completer<RemoteSubmitOutcomeView>();
       api.dropboxReply = () => pending.future;
@@ -1045,13 +1042,10 @@ void main() {
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'open');
       expect(remoteKey('open-local-file'), findsOneWidget);
-      expect(find.byType(KRemoteGroup), findsNWidgets(3));
-      expect(remoteKey('remote-add-menu'), findsNothing);
+      expect(find.byType(KRemoteGroup), findsOneWidget);
       expect(remoteKey('connection-dav-synthetic'), findsOneWidget);
       expect(remoteKey('connection-dropbox-synthetic'), findsOneWidget);
-      expect(remoteKey('add-dropbox'), findsOneWidget);
-      expect(remoteKey('add-webdav'), findsOneWidget);
-      expect(remoteKey('dropbox-app-key-settings'), findsNothing);
+      expect(remoteKey('open-add-storage'), findsOneWidget);
     },
   );
 
@@ -1159,6 +1153,7 @@ void main() {
         findsOneWidget,
       );
       expect(remoteKey('open-local-file'), findsOneWidget);
+      await tapRemote(tester, 'open-add-storage');
       expect(remoteKey('add-dropbox'), findsOneWidget);
       expect(remoteKey('add-webdav'), findsOneWidget);
       expect(remoteKey('dropbox-app-key-settings'), findsNothing);
@@ -1166,8 +1161,17 @@ void main() {
       expect(remoteKey('webdav-url'), findsOneWidget);
       expect(find.text('添加 WebDAV'), findsOneWidget);
       expect(remoteInput(tester, 'webdav-name').focusNode.hasFocus, isTrue);
+      for (final field in [
+        'webdav-name',
+        'webdav-url',
+        'webdav-username',
+        'webdav-password',
+      ]) {
+        expect(tester.widget<KInputSurface>(remoteKey(field)).hint, isNull);
+      }
       await tapRemote(tester, 'webdav-cancel');
       expect(remoteKey('remote-manager'), findsOneWidget);
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       await fillWebdav(tester);
       await tapRemote(tester, 'webdav-submit');
@@ -1179,7 +1183,9 @@ void main() {
         ),
       ]);
       expect(api.submittedSyntheticCredential, isTrue);
-      expect(remoteKey('remote-browser'), findsOneWidget);
+      expect(remoteKey('remote-manager'), findsOneWidget);
+      expect(remoteKey('remote-browser'), findsNothing);
+      expect(find.text('已添加存储'), findsOneWidget);
     },
   );
 
@@ -1233,14 +1239,17 @@ void main() {
       api.folder = RemoteBrowseView(
         connectionId: syntheticWebdav.id,
         folderPath: folderPath,
+        displayPath: folderPath,
+        breadcrumbs: [
+          RemoteBreadcrumbView(label: syntheticWebdav.displayName, path: '/'),
+        ],
         entries: const [],
       );
       return remoteOutcome(remoteBrowseChanged: true);
     };
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'create');
-    await tapRemote(tester, 'create-location-trigger');
-    await tapRemote(tester, 'create-location-dav-synthetic');
+    await tapRemote(tester, 'create-dest-dav-synthetic');
     expect(remoteKey('remote-use-folder'), findsOneWidget);
     expect(
       tester.widget<KRemoteBrowser>(find.byType(KRemoteBrowser)).pickFolderMode,
@@ -1258,6 +1267,7 @@ void main() {
     var notified = 0;
     final sub = mounted.host.accessChanges.listen((_) => notified++);
     addTearDown(sub.cancel);
+    await tapRemote(tester, 'open-add-storage');
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);
     await tapRemote(tester, 'webdav-submit');
@@ -1268,11 +1278,12 @@ void main() {
   testWidgets(
     'row menu reauthorize preserves connection identity and toggles password visibility',
     (tester) async {
-      await mountRemoteShell(tester, api);
-      await tapRemote(tester, 'open');
-      await tapRemote(tester, 'more-dav-synthetic');
-      await tapRemote(tester, 'reauth-dav-synthetic');
-      expect(find.text('合成 WebDAV'), findsOneWidget);
+      await mountRemoteShell(tester, api, size: const Size(390, 760));
+      await tapRemote(tester, 'app-settings');
+      await tapRemote(tester, 'settings-category-storage');
+      await tapRemote(tester, 'settings-storage-more-dav-synthetic');
+      await tapRemote(tester, 'settings-storage-reauth-dav-synthetic');
+      expect(find.text('合成 WebDAV'), findsWidgets);
       expect(find.text('更新授权'), findsOneWidget);
       expect(remoteInput(tester, 'webdav-password').obscureText, isTrue);
       await tapRemote(tester, 'toggle-webdav-password');
@@ -1299,20 +1310,18 @@ void main() {
       expect(remoteKey('menu-open-remote'), findsNothing);
       expect(remoteKey('menu-remote-dropbox'), findsNothing);
       await tapRemote(tester, 'create-menu');
-      await tapRemote(tester, 'create-location-trigger');
-      expect(remoteKey('create-location-dav-synthetic'), findsOneWidget);
-      expect(remoteKey('create-location-dropbox-synthetic'), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      await tapRemote(tester, 'create-cancel');
+      expect(remoteKey('create-dest-dav-synthetic'), findsOneWidget);
+      expect(remoteKey('create-dest-dropbox-synthetic'), findsNothing);
+      await tapRemote(tester, 'create-back');
       await tapRemote(tester, 'vault-trigger');
       await tapRemote(tester, 'open');
       expect(remoteKey('remote-manager'), findsOneWidget);
-      expect(remoteKey('remote-add-menu'), findsNothing);
+      expect(remoteKey('connection-dropbox-synthetic'), findsNothing);
+      await tapRemote(tester, 'open-add-storage');
       expect(remoteKey('add-dropbox'), findsOneWidget);
       expect(remoteKey('add-webdav'), findsOneWidget);
-      expect(remoteKey('dropbox-app-key-settings'), findsNothing);
-      expect(remoteKey('connection-dropbox-synthetic'), findsNothing);
+      expect(remoteKey('add-dropbox-disabled-tip'), findsOneWidget);
+      expect(remoteKey('remote-configure-dropbox-inline'), findsNothing);
       await tapRemote(tester, 'remote-close');
     },
   );
@@ -1325,6 +1334,7 @@ void main() {
           id: 'dropbox-synthetic',
           kind: ConnectionKindView.dropbox,
           displayName: 'Dropbox',
+          authExpired: false,
         ),
       ];
       await mountRemoteShell(tester, api);
@@ -1377,14 +1387,11 @@ void main() {
       );
       final versionValueFinder = find.descendant(
         of: infoPanel,
-        matching: find.text('KDBX 4.1'),
+        matching: find.text('4.1'),
       );
       expect(sourceLabelFinder, findsOneWidget);
       expect(dropboxValueFinder, findsOneWidget);
-      expect(
-        tester.getRect(dropboxValueFinder).right,
-        closeTo(tester.getRect(versionValueFinder).right, 2),
-      );
+      expect(versionValueFinder, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
@@ -1408,7 +1415,14 @@ void main() {
           of: remoteKey('vault-info-panel'),
           matching: find.text('来源'),
         ),
-        findsNothing,
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: remoteKey('vault-info-panel'),
+          matching: find.text('本机'),
+        ),
+        findsOneWidget,
       );
     },
   );
@@ -1420,6 +1434,10 @@ void main() {
         api.folder = RemoteBrowseView(
           connectionId: 'dav-synthetic',
           folderPath: folderPath,
+          displayPath: folderPath,
+          breadcrumbs: const [
+            RemoteBreadcrumbView(label: 'Synthetic WebDAV', path: '/'),
+          ],
           entries: const [],
         );
         return remoteOutcome(remoteBrowseChanged: true);
@@ -1431,18 +1449,42 @@ void main() {
       expect(remoteKey('remote-create-here'), findsOneWidget);
       await tapRemote(tester, 'remote-create-here');
       expect(
-        tester.widget<Text>(remoteKey('create-location-label')).data,
-        '合成 WebDAV · WebDAV',
-      );
-      expect(find.text('创建密码库'), findsOneWidget);
-      await tapRemote(tester, 'create-key-file');
-      expect(
-        tester.widget<Text>(remoteKey('create-notice')).data,
-        '主密码无法找回，密钥文件仅存于本机',
+        find.descendant(
+          of: remoteKey('create-chosen-location'),
+          matching: find.text('合成 WebDAV · /'),
+        ),
+        findsOneWidget,
       );
       await tester.enterText(remoteKey('create-name'), '合成远端新库');
       await tester.enterText(remoteKey('create-password'), 'synthetic-pass-1');
       await tester.enterText(remoteKey('create-confirm'), 'synthetic-pass-1');
+      await tester.pumpAndSettle();
+      await tapRemote(tester, 'create-step2-next');
+      await tapRemote(tester, 'create-key-mode-generate');
+      expect(
+        find.byKey(const Key('create-key-file-detail-box')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('仅存本机'), findsOneWidget);
+      expect(
+        tester.widget<KButton>(remoteKey('create-submit')).onPressed,
+        isNull,
+      );
+      const uiChannel = MethodChannel('keeva/ui');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        uiChannel,
+        (call) async => call.method == 'pickDirectory'
+            ? '/synthetic/Documents/Keeva'
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          uiChannel,
+          null,
+        ),
+      );
+      await tapRemote(tester, 'create-pick-key-file-dir');
+      await tester.ensureVisible(remoteKey('create-submit'));
       await tapRemote(tester, 'create-submit');
       expect(api.createDestinations, const [
         CreateDestinationView.remote(
@@ -1459,12 +1501,7 @@ void main() {
     (tester) async {
       await mountRemoteShell(tester, api);
       await tapRemote(tester, 'create');
-      expect(
-        tester.widget<Text>(remoteKey('create-location-label')).data,
-        '本机',
-      );
-      await tapRemote(tester, 'create-location-trigger');
-      await tapRemote(tester, 'create-location-dav-synthetic');
+      await tapRemote(tester, 'create-dest-dav-synthetic');
       expect(remoteKey('remote-use-folder'), findsOneWidget);
       await tapRemote(tester, 'remote-entry-/团队');
       expect(
@@ -1477,14 +1514,19 @@ void main() {
       await tapRemote(tester, 'remote-entry-/团队/Synthetic.kdbx');
       expect(api.opens, isEmpty);
       await tapRemote(tester, 'remote-use-folder');
+      await tapRemote(tester, 'create-step1-next');
       expect(
-        tester.widget<Text>(remoteKey('create-location-label')).data,
-        '合成 WebDAV · WebDAV · /团队',
+        find.descendant(
+          of: remoteKey('create-chosen-location'),
+          matching: find.text('合成 WebDAV · /团队'),
+        ),
+        findsOneWidget,
       );
-      expect(find.text('创建密码库'), findsOneWidget);
       await tester.enterText(remoteKey('create-name'), '合成团队库');
       await tester.enterText(remoteKey('create-password'), 'synthetic-pass-2');
       await tester.enterText(remoteKey('create-confirm'), 'synthetic-pass-2');
+      await tester.pumpAndSettle();
+      await tapRemote(tester, 'create-step2-next');
       await tapRemote(tester, 'create-submit');
       expect(api.createDestinations, const [
         CreateDestinationView.remote(
@@ -1495,12 +1537,13 @@ void main() {
     },
   );
 
-  testWidgets('0 连接点击 Dropbox 与 1+ 连接重新授权时显示明确 loading 状态', (tester) async {
+  testWidgets('0 连接点击 Dropbox 显示明确 loading 状态', (tester) async {
     api.connections = const [];
     final connectPending = Completer<RemoteSubmitOutcomeView>();
     api.dropboxReply = () => connectPending.future;
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
+    await tapRemote(tester, 'open-add-storage');
     await tester.tap(remoteKey('add-dropbox'));
     await tester.pump();
     expect(remoteKey('add-dropbox-loading'), findsOneWidget);
@@ -1510,74 +1553,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(remoteKey('add-dropbox-loading'), findsNothing);
     expect(remoteKey('remote-connections-loading'), findsNothing);
-
     await tapRemote(tester, 'remote-close');
-    api.resetRemote();
-    final reauthPending = Completer<RemoteSubmitOutcomeView>();
-    api.dropboxReply = () => reauthPending.future;
-    await mountRemoteShell(tester, api);
-    await tapRemote(tester, 'open');
-    await tapRemote(tester, 'more-dropbox-synthetic');
-    await tester.tap(remoteKey('reauth-dropbox-synthetic'));
-    await tester.pump();
-    expect(remoteKey('reauth-loading-dropbox-synthetic'), findsOneWidget);
-    expect(remoteKey('remote-connections-loading'), findsNothing);
-    expect(find.text('正在重新授权 Dropbox…'), findsNothing);
-    expect(remoteKey('add-dropbox-loading'), findsNothing);
-    expect(
-      tester
-          .widget<IgnorePointer>(
-            find
-                .ancestor(
-                  of: remoteKey('add-dropbox'),
-                  matching: find.byType(IgnorePointer),
-                )
-                .first,
-          )
-          .ignoring,
-      isTrue,
-    );
-    expect(
-      tester
-          .widget<IgnorePointer>(
-            find
-                .ancestor(
-                  of: remoteKey('add-webdav'),
-                  matching: find.byType(IgnorePointer),
-                )
-                .first,
-          )
-          .ignoring,
-      isTrue,
-    );
-    expect(
-      tester.widget<KIconAction>(remoteKey('more-dav-synthetic')).onPressed,
-      isNull,
-    );
-    await tester.tap(
-      remoteKey('connection-dav-synthetic'),
-      warnIfMissed: false,
-    );
-    await tester.pump();
-    expect(api.folderRequests, isEmpty);
-    expect(
-      tester.widget<KIconAction>(remoteKey('remote-close')).onPressed,
-      isNull,
-    );
-    await tester.tapAt(const Offset(5, 5));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.binding.handlePopRoute();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(remoteKey('remote-manager'), findsOneWidget);
-    reauthPending.complete(
-      remoteOutcome(
-        navigation: const RemoteSubmitNavigationView.connections(),
-        connectionsChanged: true,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(remoteKey('reauth-loading-dropbox-synthetic'), findsNothing);
-    expect(remoteKey('remote-connections-loading'), findsNothing);
   });
 
   testWidgets('WebDAV 提交、仅添加对话框文案与目录浏览 loading 均显示转圈提示', (tester) async {
@@ -1585,6 +1561,7 @@ void main() {
     api.addReply = () => submitPending.future;
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
+    await tapRemote(tester, 'open-add-storage');
     await tapRemote(tester, 'add-webdav');
     await fillWebdav(tester);
     await tester.ensureVisible(remoteKey('webdav-submit'));
@@ -1676,50 +1653,20 @@ void main() {
   });
 
   testWidgets(
-    'Open Vault directs unconfigured Dropbox to Settings and Settings configures custom key before auth',
+    'Add storage disables Dropbox with floating ! tip popover without layout jump',
     (tester) async {
       api.dropboxEnabled = false;
       api.hasBuiltinDropboxAppKey = false;
       api.connections = [];
       await mountRemoteShell(tester, api, size: const Size(390, 844));
       await tapRemote(tester, 'open');
-      await tapRemote(tester, 'add-dropbox');
-      expect(remoteKey('dropbox-app-key-dialog'), findsNothing);
+      await tapRemote(tester, 'open-add-storage');
+      expect(remoteKey('add-dropbox-disabled-tip'), findsOneWidget);
+      final beforeHeight = tester.getSize(remoteKey('remote-manager')).height;
+      await tapRemote(tester, 'add-dropbox-disabled-tip');
+      expect(find.text('未配置 Dropbox App Key，请前往「设置 → 高级」配置。'), findsOneWidget);
+      expect(tester.getSize(remoteKey('remote-manager')).height, beforeHeight);
       expect(api.dropboxAuthRequests, 0);
-      expect(find.text('请先在设置中配置 Dropbox App Key'), findsOneWidget);
-
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tapRemote(tester, 'app-settings');
-      await tapRemote(tester, 'settings-category-advanced');
-      expect(
-        tester
-            .widget<KStatusChip>(remoteKey('settings-dropbox-app-key-status'))
-            .label,
-        '未配置',
-      );
-      await tapRemote(tester, 'settings-dropbox-app-key-open');
-      expect(remoteKey('dropbox-app-key-dialog'), findsOneWidget);
-      expect(
-        tester.widget<Text>(remoteKey('dropbox-app-key-status')).data,
-        '当前：未配置（Dropbox 暂不可用）',
-      );
-      expect(remoteKey('dropbox-app-key-locked-notice'), findsNothing);
-      expect(find.text('keeva://auth/dropbox'), findsOneWidget);
-
-      await tester.enterText(
-        remoteKey('dropbox-app-key-input'),
-        'synthetic-custom-app-key',
-      );
-      await tapRemote(tester, 'dropbox-app-key-save');
-      expect(api.customDropboxAppKey, 'synthetic-custom-app-key');
-      expect(api.dropboxEnabled, isTrue);
-
-      await tapRemote(tester, 'settings-back');
-      await tapRemote(tester, 'settings-return');
-      await tapRemote(tester, 'open');
-      await tapRemote(tester, 'add-dropbox');
-      expect(api.dropboxAuthRequests, 1);
     },
   );
 
@@ -1733,21 +1680,19 @@ void main() {
         textScale: 1.3,
       );
       await tapRemote(tester, 'create');
-      await tapRemote(tester, 'create-location-trigger');
-      expect(find.text('选择存储位置'), findsOneWidget);
-      expect(remoteKey('create-location-dav-synthetic'), findsOneWidget);
-      await tapRemote(tester, 'create-location-local');
+      expect(remoteKey('create-dest-dav-synthetic'), findsOneWidget);
+      await tapRemote(tester, 'create-dest-local');
       await tapRemote(tester, 'create-cancel');
 
       await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
       await tapRemote(tester, 'add-webdav');
       expect(remoteKey('webdav-cancel'), findsNothing);
       final nameRect = tester.getRect(remoteKey('webdav-name'));
       final urlRect = tester.getRect(remoteKey('webdav-url'));
       final submitRect = tester.getRect(remoteKey('webdav-submit'));
-      expect(nameRect.left, closeTo(submitRect.left, 1));
-      expect(nameRect.width, closeTo(submitRect.width, 1));
       expect(urlRect.top, greaterThan(nameRect.bottom));
+      expect(submitRect.top, greaterThan(urlRect.bottom));
       expect(tester.takeException(), isNull);
     },
   );
@@ -1762,19 +1707,62 @@ void main() {
     expect(remoteKey('open'), findsOneWidget);
   });
 
-  testWidgets('打开密码库与存储位置面板不提供自定义 Dropbox App Key', (tester) async {
+  testWidgets('打开密码库不直接展示 Dropbox App Key，添加存储内用 ! 提示前往设置高级', (tester) async {
     api.dropboxEnabled = false;
     api.hasBuiltinDropboxAppKey = false;
     await mountRemoteShell(tester, api);
     await tapRemote(tester, 'open');
     expect(remoteKey('connection-dropbox-synthetic'), findsNothing);
-    expect(remoteKey('remote-dropbox-app-key'), findsNothing);
+    expect(remoteKey('remote-configure-dropbox-inline'), findsNothing);
 
-    await tapRemote(tester, 'remote-close');
-    await tapRemote(tester, 'create');
-    await tapRemote(tester, 'create-location-trigger');
-    await tapRemote(tester, 'create-location-add-remote');
-    expect(remoteKey('remote-manager'), findsOneWidget);
-    expect(remoteKey('remote-dropbox-app-key'), findsNothing);
+    await tapRemote(tester, 'open-add-storage');
+    expect(remoteKey('remote-configure-dropbox-inline'), findsNothing);
+    expect(remoteKey('add-dropbox-disabled-tip'), findsOneWidget);
+  });
+
+  testWidgets('桌面端远端弹窗在连接列表、非空目录和空目录间保持等高', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    api.browseReplyRemote = (folderPath) async {
+      api.folder = RemoteBrowseView(
+        connectionId: 'dav-synthetic',
+        folderPath: folderPath,
+        displayPath: folderPath,
+        breadcrumbs: [
+          const RemoteBreadcrumbView(label: '合成 WebDAV', path: '/'),
+          if (folderPath != '/')
+            RemoteBreadcrumbView(label: '空目录', path: folderPath),
+        ],
+        entries: folderPath == '/'
+            ? const [
+                RemoteEntryView(
+                  path: '/空目录',
+                  displayName: '空目录',
+                  kind: RemoteEntryKindView.folder,
+                ),
+              ]
+            : const [],
+      );
+      return remoteOutcome(
+        remoteBrowseChanged: true,
+        navigation: RemoteSubmitNavigationView.browser(
+          connectionId: 'dav-synthetic',
+          browseFolder: folderPath,
+        ),
+      );
+    };
+    await mountRemoteShell(tester, api);
+    await tapRemote(tester, 'open');
+    final listHeight = tester.getSize(remoteKey('remote-manager')).height;
+
+    await tapRemote(tester, 'connection-dav-synthetic');
+    final populatedHeight = tester.getSize(remoteKey('remote-browser')).height;
+    expect(populatedHeight, listHeight);
+
+    await tapRemote(tester, 'remote-entry-/空目录');
+    final emptyHeight = tester.getSize(remoteKey('remote-browser')).height;
+    expect(emptyHeight, populatedHeight);
   });
 }

@@ -1,6 +1,6 @@
 part of 'k_action.dart';
 
-enum KStatusTone { neutral, success, warning, error }
+enum KStatusTone { neutral, accent, success, warning, error }
 
 /// 状态色块（如「只读」「不可用」「回收站」）：tone 决定底色与文字色，圆角与内边距来自 token。
 class KStatusChip extends StatelessWidget {
@@ -25,6 +25,7 @@ class KStatusChip extends StatelessWidget {
     final c = ui.colors;
     final (bg, fg) = switch (tone) {
       KStatusTone.neutral => (c.neutralC, c.onNeutralC),
+      KStatusTone.accent => (c.primaryContainer, c.onPrimaryContainer),
       KStatusTone.success => (c.tealC, c.onTealC),
       KStatusTone.error => (c.roseC, c.onRoseC),
       KStatusTone.warning => (c.orangeC, c.onOrangeC),
@@ -140,6 +141,7 @@ class KSelectionTrigger extends StatelessWidget {
     final c = ui.colors;
     return switch (leadingTone) {
       KStatusTone.neutral => (c.neutralC, c.onNeutralC),
+      KStatusTone.accent => (c.primaryContainer, c.onPrimaryContainer),
       KStatusTone.success => (c.tealC, c.onTealC),
       KStatusTone.error => (c.errorContainer, c.onErrorContainer),
       KStatusTone.warning => (c.orangeC, c.onOrangeC),
@@ -159,6 +161,7 @@ class KSelectionTrigger extends StatelessWidget {
         : chevronSize;
     final dotColor = switch (leadingTone) {
       KStatusTone.neutral => ui.colors.onSurfaceVariant,
+      KStatusTone.accent => ui.colors.primary,
       KStatusTone.success => ui.colors.teal,
       KStatusTone.warning => ui.colors.orange,
       KStatusTone.error => ui.colors.error,

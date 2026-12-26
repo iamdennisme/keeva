@@ -400,14 +400,20 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
         continue
       }
       // Native panels retain the system responder chain for their own text fields.
-      if !status, foreground == nil, NSApp.keyWindow != nil, Self.nativeTextActions.contains(id) {
+      if MenuCommandRouting.usesNativeTextResponder(
+        isStatusMenu: status,
+        hasForegroundPlatform: foreground != nil,
+        keyWindow: NSApp.keyWindow
+      ), Self.nativeTextActions.contains(id) {
         item.isHidden = false
         item.target = nil
         item.action = NSSelectorFromString(id + ":")
         item.representedObject = nil
         continue
       }
-      if !status { item.isHidden = hiddenIds.contains(id) }
+      if !status {
+        item.isHidden = settingsKey && Self.nativeTextActions.contains(id) ? false : hiddenIds.contains(id)
+      }
       var selection: Selection?
       if status, termination == .running, !hasNativeModal,
          let action = statusPresentation?.action(id), action.enabled, !action.reference.isEmpty {

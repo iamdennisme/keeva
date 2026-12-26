@@ -17,6 +17,7 @@ pub enum Effect {
         token: Token,
         suggested_name: String,
         extensions: Vec<String>,
+        initial_directory: Option<String>,
     },
     LocalIpcListen {
         token: Token,

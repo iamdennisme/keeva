@@ -957,12 +957,15 @@ void RustHost::CbPickOpenFile(void* user_data, uint64_t op_id, const char* exten
 }
 
 void RustHost::CbPickSaveFile(
-    void* user_data, uint64_t op_id, const char* suggested_name, const char* extensions_json) {
+    void* user_data, uint64_t op_id, const char* suggested_name, const char* extensions_json,
+    const char* initial_directory) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   auto suggested = CopyCStr(suggested_name);
   auto exts = ParseJsonStringArray(CopyCStr(extensions_json));
-  self->PostToMain([self, op_id, suggested = std::move(suggested), exts = std::move(exts)]() {
+  auto init_dir = CopyCStr(initial_directory);
+  self->PostToMain([self, op_id, suggested = std::move(suggested), exts = std::move(exts),
+                    init_dir = std::move(init_dir)]() {
     if (self->modal_dialog_depth_ > 0) {
       self->CompleteEmpty(op_id, KEEVA_OP_ERR_IO);
       return;
@@ -973,7 +976,7 @@ void RustHost::CbPickSaveFile(
     }
     ++self->modal_dialog_depth_;
     GtkWindow* owner = self->services_.window_host ? self->services_.window_host->GetWindow() : nullptr;
-    auto res = PickSaveFileDialog(owner, *self->services_.grants, suggested, exts);
+    auto res = PickSaveFileDialog(owner, *self->services_.grants, suggested, exts, init_dir);
     --self->modal_dialog_depth_;
     if (!res.ok()) {
       self->CompleteError(op_id, *res.error);

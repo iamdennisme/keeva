@@ -16,6 +16,7 @@ pub trait Platform: Send + Sync {
         &self,
         suggested_name: &str,
         extensions: &[String],
+        initial_directory: Option<&str>,
     ) -> PlatformResult<Option<SaveGrant>, FileError>;
     fn application_support_directory(&self) -> PlatformResult<String, FileError>;
     fn create_reference(&self, handle: &str) -> PlatformResult<FileSelection, FileError>;
@@ -119,8 +120,9 @@ fn execute_file_effect(platform: &dyn Platform, effect: Effect) -> DispatchResul
             token,
             suggested_name,
             extensions,
+            initial_directory,
         } => result_dispatch(
-            platform.pick_save_file(&suggested_name, &extensions),
+            platform.pick_save_file(&suggested_name, &extensions, initial_directory.as_deref()),
             |result| Outcome::SaveFilePicked { token, result },
         ),
         Effect::CreateReference { token, handle } => {
@@ -425,6 +427,7 @@ mod tests {
             &self,
             _: &str,
             _: &[String],
+            _: Option<&str>,
         ) -> PlatformResult<Option<SaveGrant>, FileError> {
             Ok(None)
         }

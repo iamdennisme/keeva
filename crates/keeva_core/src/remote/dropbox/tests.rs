@@ -2,14 +2,13 @@ use super::*;
 use crate::http::HttpMethod;
 
 fn connection() -> ConnectionRecord {
-    ConnectionRecord {
-        connection_id: "synthetic-dropbox".into(),
-        kind: ConnectionKind::Dropbox,
-        display_name: "Synthetic Dropbox".into(),
-        webdav_base_url: None,
-        dropbox_account_id: Some("synthetic-account".into()),
-        keychain_account: "remote-connection-v1:synthetic-dropbox".into(),
-    }
+    ConnectionRecord::dropbox(
+        "synthetic-dropbox".into(),
+        "Synthetic Dropbox".into(),
+        "synthetic-account".into(),
+        None,
+        "remote-connection-v1:synthetic-dropbox".into(),
+    )
 }
 
 fn secret() -> DropboxSecret {

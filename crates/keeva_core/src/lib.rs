@@ -84,9 +84,10 @@ pub use session::transfer::{
 pub use session::workspace::DraftGroup;
 pub use session::{
     AUTO_QUICK_POST_BUSY_COOLDOWN_MS, ClipboardCopyInfo, ClipboardField, ClipboardSource, Core,
-    CreateDestination, CreateValidationError, CreatedKeyFileState, DEFAULT_CLIPBOARD_MS,
-    DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxAppKeyBlockReason, Event, HttpTaskSpec, LockReason,
-    OpenError, QuickUnlockError, RemoteSubmitError, RemoteSubmitKind, RemoteSubmitNavigation,
+    CreateDestination, CreateKeyFileMode, CreateValidationError, CreatedKeyFileState,
+    DEFAULT_CLIPBOARD_MS, DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxAppKeyBlockReason, Event,
+    HttpTaskSpec, LockReason, OpenError, QuickUnlockError, RelocateError, RelocateOutcome,
+    RelocateTransaction, RemoteSubmitError, RemoteSubmitKind, RemoteSubmitNavigation,
     RemoteSubmitOutcome, Reply, SettingsProjection, UnlockPresentation, WindowVisibility,
     app_data_dir_from_support, remote_error_for_unavailable, validate_create_vault_input,
 };

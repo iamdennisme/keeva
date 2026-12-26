@@ -38,8 +38,10 @@ const kUnlockLandingOptions = {
 
 enum SettingsCategory {
   appearance('外观', IdentityGlyph.palette),
-  security('安全与剪贴板', IdentityGlyph.timer),
+  security('安全', IdentityGlyph.timer),
   autofill('自动填充', IdentityGlyph.key),
+  vaults('密码库', IdentityGlyph.vault),
+  storage('存储', IdentityGlyph.globe),
   advanced('高级', IdentityGlyph.terminal),
   general('常规', IdentityGlyph.vault, LibrarySettingsSection.general),
   credentials('密码与密钥', IdentityGlyph.lock, LibrarySettingsSection.credentials),
@@ -52,9 +54,9 @@ enum SettingsCategory {
   final LibrarySettingsSection? section;
 
   (Color, Color) mark(KColors c) => switch (this) {
-    appearance || general => (c.blueC, c.onBlueC),
+    appearance || general || vaults => (c.blueC, c.onBlueC),
     autofill => (c.orangeC, c.onOrangeC),
-    security || transfer => (c.tealC, c.onTealC),
+    security || transfer || storage => (c.tealC, c.onTealC),
     advanced => (c.neutralC, c.onNeutralC),
     credentials => (c.roseC, c.onRoseC),
   };
@@ -127,6 +129,8 @@ class SettingsNavigationPane extends StatelessWidget {
     required this.projection,
     required this.diagnostics,
     required this.accessTarget,
+    this.vaultCount = 0,
+    this.storageCount = 0,
     required this.library,
     required this.writable,
     required this.navFocus,
@@ -143,6 +147,8 @@ class SettingsNavigationPane extends StatelessWidget {
   final SettingsProjectionView projection;
   final DiagnosticStatusView diagnostics;
   final VaultSummary? accessTarget;
+  final int vaultCount;
+  final int storageCount;
   final LibrarySettingsView? library;
   final bool writable;
   final Map<SettingsCategory, FocusNode> navFocus;
@@ -171,6 +177,10 @@ class SettingsNavigationPane extends StatelessWidget {
             : '闲置 $idle · 剪贴板 $clipboard';
       case SettingsCategory.autofill:
         return '系统自动填充与通行密钥';
+      case SettingsCategory.vaults:
+        return vaultCount == 0 ? '暂无密码库' : '$vaultCount 个密码库';
+      case SettingsCategory.storage:
+        return storageCount == 0 ? '暂无云存储' : '$storageCount 个云存储';
       case SettingsCategory.general:
         if (library == null) return null;
         final hist = library!.historyEnabled
@@ -190,10 +200,7 @@ class SettingsNavigationPane extends StatelessWidget {
           null => '日志状态读取失败',
           false => null,
         };
-        final diag = logPart == null ? switchPart : '$switchPart · $logPart';
-        final hasCustomDropbox =
-            (projection.customDropboxAppKey ?? '').isNotEmpty;
-        return hasCustomDropbox ? '$diag · 自定义 Dropbox App Key' : diag;
+        return logPart == null ? switchPart : '$switchPart · $logPart';
     }
   }
 
@@ -235,16 +242,15 @@ class SettingsNavigationPane extends StatelessWidget {
     return Column(
       spacing: KSpace.lg,
       children: [
-        _categoryGroup(
-          ui,
-          compact,
-          '应用',
-          SettingsCategory.values.where(
-            (category) =>
-                category.section == null &&
-                (category != SettingsCategory.autofill || hasAutofill),
-          ),
-        ),
+        _categoryGroup(ui, compact, '偏好', [
+          SettingsCategory.appearance,
+          SettingsCategory.security,
+          if (hasAutofill) SettingsCategory.autofill,
+        ]),
+        _categoryGroup(ui, compact, '数据', [
+          SettingsCategory.vaults,
+          SettingsCategory.storage,
+        ]),
         if (library case final activeLibrary?)
           _categoryGroup(
             ui,
@@ -253,6 +259,7 @@ class SettingsNavigationPane extends StatelessWidget {
             SettingsCategory.values.where((c) => c.section != null),
             readOnly: !writable,
           ),
+        _categoryGroup(ui, compact, '系统', [SettingsCategory.advanced]),
       ],
     );
   }

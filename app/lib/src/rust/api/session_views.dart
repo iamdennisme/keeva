@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'session_views.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 @freezed
 sealed class ClipboardFieldView with _$ClipboardFieldView {
@@ -37,6 +37,24 @@ sealed class CreateDestinationView with _$CreateDestinationView {
     required String connectionId,
     required String folderPath,
   }) = CreateDestinationView_Remote;
+}
+
+/// Key file strategy during vault creation.
+enum CreateKeyFileModeView { none, generate, existing }
+
+@freezed
+sealed class CreateKeyFilePickOutcomeView with _$CreateKeyFilePickOutcomeView {
+  const CreateKeyFilePickOutcomeView._();
+
+  const factory CreateKeyFilePickOutcomeView.picked({
+    required String displayName,
+    required String directory,
+  }) = CreateKeyFilePickOutcomeView_Picked;
+  const factory CreateKeyFilePickOutcomeView.cancelled() =
+      CreateKeyFilePickOutcomeView_Cancelled;
+  const factory CreateKeyFilePickOutcomeView.failed({
+    required OpenErrorView error,
+  }) = CreateKeyFilePickOutcomeView_Failed;
 }
 
 /// Vault creation input validation errors returned before encoding or pickers run.

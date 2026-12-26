@@ -1,18 +1,15 @@
 use crate::HttpMethod;
-use crate::connections::ConnectionKind;
 use crate::remote::{RemoteEntryKind, normalize_webdav_base_url};
 
 use super::*;
 
 fn connection() -> ConnectionRecord {
-    ConnectionRecord {
-        connection_id: "synthetic-webdav".into(),
-        kind: ConnectionKind::WebDav,
-        display_name: "Synthetic WebDAV".into(),
-        webdav_base_url: Some("https://synthetic.example/dav/".into()),
-        dropbox_account_id: None,
-        keychain_account: "remote-connection-v1:synthetic-webdav".into(),
-    }
+    ConnectionRecord::webdav(
+        "synthetic-webdav".into(),
+        "Synthetic WebDAV".into(),
+        "https://synthetic.example/dav/".into(),
+        "remote-connection-v1:synthetic-webdav".into(),
+    )
 }
 
 fn secret() -> WebDavSecret {
@@ -296,7 +293,9 @@ fn conditional_get_rejects_unconfirmed_not_modified_responses() {
         );
     }
     let mut invalid_connection = connection;
-    invalid_connection.webdav_base_url = Some("https://synthetic.example/dav/../escape/".into());
+    invalid_connection.meta = crate::connections::ConnectionMeta::WebDav {
+        base_url: "https://synthetic.example/dav/../escape/".into(),
+    };
     assert_eq!(
         parse_conditional_get_response(
             &invalid_connection,
@@ -351,7 +350,9 @@ fn conditional_get_falls_back_to_bounded_download_for_modified_responses() {
 #[test]
 fn validated_cached_source_matches_online_download_identity_and_permissions() {
     let mut connection = connection();
-    connection.webdav_base_url = Some("HTTPS://SYNTHETIC.EXAMPLE:443/dav".into());
+    connection.meta = crate::connections::ConnectionMeta::WebDav {
+        base_url: "HTTPS://SYNTHETIC.EXAMPLE:443/dav".into(),
+    };
     let version = RemoteVersion("\"synthetic-cached\"".into());
     let read = parse_get_response(
         &connection,
@@ -1002,5 +1003,71 @@ fn exists_check_request_and_response_classification_fail_closed() {
     assert_eq!(
         classify_exists_response(&response(404, &oversized)),
         Err(WebDavError::TooLarge)
+    );
+}
+
+#[test]
+fn display_folder_path_and_breadcrumbs_decode_and_strip_base_path() {
+    let conn = connection();
+    assert_eq!(display_folder_path(&conn, "/dav/"), "/");
+    assert_eq!(
+        display_folder_path(&conn, "/dav/sync%20place/%E5%AF%86%E7%A0%81%E5%BA%93"),
+        "/sync place/密码库"
+    );
+    assert_eq!(
+        display_file_name("sync%20vault%20%E5%BA%93.kdbx"),
+        "sync vault 库.kdbx"
+    );
+    let crumbs = folder_breadcrumbs(&conn, "/dav/sync%20place/%E4%B8%AD%E6%96%87");
+    assert_eq!(
+        crumbs,
+        vec![
+            crate::remote::RemoteBreadcrumb {
+                label: "Synthetic WebDAV".into(),
+                path: "/".into(),
+            },
+            crate::remote::RemoteBreadcrumb {
+                label: "sync place".into(),
+                path: "/dav/sync%20place".into(),
+            },
+            crate::remote::RemoteBreadcrumb {
+                label: "中文".into(),
+                path: "/dav/sync%20place/%E4%B8%AD%E6%96%87".into(),
+            },
+        ]
+    );
+    let xml = br#"<multistatus xmlns="DAV:"><response><href>/dav/sync%20place/</href><propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"#;
+    let browse = parse_propfind_response(&conn, "/dav/sync%20place/", response(207, xml)).unwrap();
+    assert_eq!(browse.display_path, "/sync place");
+    assert_eq!(browse.breadcrumbs.len(), 2);
+    assert_eq!(browse.breadcrumbs[1].label, "sync place");
+    assert_eq!(browse.breadcrumbs[1].path, "/dav/sync%20place");
+}
+
+#[test]
+fn dropbox_folder_breadcrumbs_keep_connection_root_and_segments() {
+    let conn = ConnectionRecord::dropbox(
+        "synthetic-dropbox".into(),
+        "Synthetic Dropbox".into(),
+        "dbid:synthetic".into(),
+        None,
+        "remote-connection-v1:synthetic-dropbox".into(),
+    );
+    assert_eq!(
+        dropbox_folder_breadcrumbs(&conn, "/团队/backup"),
+        vec![
+            crate::remote::RemoteBreadcrumb {
+                label: "Synthetic Dropbox".into(),
+                path: "/".into(),
+            },
+            crate::remote::RemoteBreadcrumb {
+                label: "团队".into(),
+                path: "/团队".into(),
+            },
+            crate::remote::RemoteBreadcrumb {
+                label: "backup".into(),
+                path: "/团队/backup".into(),
+            },
+        ]
     );
 }

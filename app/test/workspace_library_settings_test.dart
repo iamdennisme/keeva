@@ -5,14 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart'
-    show EditableText, FontWeight, Size, SizedBox, Text, TextAlign;
+    show EditableText, Size, SizedBox, Text, TextAlign;
 
 import 'support/library_settings_harness.dart';
 import 'support/structure_fixture.dart';
@@ -140,14 +139,8 @@ void main() {
 
   testWidgets('常规详情逐项保存库名和回收站', (t) async {
     await mountLibrarySettings(t, api);
-    final filename = find.text('文件名');
-    final colors = KUi.of(t.element(filename)).colors;
-    expect(t.widget<Text>(filename).style?.fontWeight, FontWeight.w400);
-    final value = find.descendant(
-      of: find.byType(LibrarySettingsDetail),
-      matching: find.text('workspace.kdbx'),
-    );
-    expect(t.widget<Text>(value).style?.color, colors.onSurfaceVariant);
+    expect(find.text('文件名'), findsNothing);
+    expect(settingsKey('library-settings-location'), findsNothing);
     await submit(t, 'name', '合成库');
     expect(
       api.settingsEdits.single,

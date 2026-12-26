@@ -32,6 +32,8 @@ pub enum UnavailableReason {
 pub enum RecoveryAction {
     /// 用记录的路径重新检查。
     Retry,
+    /// 选择移动后的新位置（文件丢失恢复）。
+    Relocate,
     /// 重新用系统面板选中同一个文件，签发新的访问授权。
     Reauthorize,
     OpenOfflineCache,
@@ -43,7 +45,8 @@ impl UnavailableReason {
     pub fn actions(self) -> &'static [RecoveryAction] {
         use RecoveryAction::*;
         match self {
-            Self::NotFound | Self::Unreadable => &[Retry, ChooseOther],
+            Self::NotFound => &[Relocate, ChooseOther],
+            Self::Unreadable => &[Retry, ChooseOther],
             Self::PermissionDenied => &[Reauthorize, ChooseOther],
             Self::AuthExpired => &[Reauthorize, OpenOfflineCache, ChooseOther],
             Self::NetworkUnavailable => &[Retry, OpenOfflineCache, ChooseOther],
@@ -289,6 +292,41 @@ impl RecentVaults {
         write_json(&*self.storage, FILE_NAME, &next)?;
         *state = next;
         Ok(result)
+    }
+
+    /// Insert a newly created vault entry. When `promote` is false, keep index 0
+    /// (the active/unlocked vault) first and place the new entry at index 1.
+    pub(crate) fn insert_entry(
+        &self,
+        mut entry: RecentVault,
+        promote: bool,
+    ) -> io::Result<Vec<String>> {
+        if promote {
+            return self.store_entry(entry, true);
+        }
+        if entry.last_opened_ms.is_none() {
+            entry.last_opened_ms = Some(self.clock.wall_ms());
+        }
+        self.update(|state| {
+            let previous: Vec<_> = state.references().map(str::to_owned).collect();
+            state.vaults.retain(|v| v.id != entry.id);
+            state.registrations.retain(|v| v.id != entry.id);
+            let index = 1.min(state.vaults.len());
+            state.vaults.insert(index, entry);
+            while state.vaults.len() > MAX_RECENT_VAULTS {
+                let old = state.vaults.pop().expect("nonempty");
+                if old.quick_unlock.is_some() {
+                    state.registrations.push(old);
+                }
+            }
+            state.registrations.retain(|v| v.quick_unlock.is_some());
+            let retained: HashSet<_> = state.references().collect();
+            let mut seen = HashSet::new();
+            previous
+                .into_iter()
+                .filter(|r| !retained.contains(r.as_str()) && seen.insert(r.clone()))
+                .collect()
+        })
     }
 
     pub(crate) fn store_entry(
@@ -901,7 +939,10 @@ pub(crate) mod tests {
     #[test]
     fn recovery_actions_follow_reason() {
         use RecoveryAction::*;
-        assert_eq!(UnavailableReason::NotFound.actions(), [Retry, ChooseOther]);
+        assert_eq!(
+            UnavailableReason::NotFound.actions(),
+            [Relocate, ChooseOther]
+        );
         assert_eq!(
             UnavailableReason::PermissionDenied.actions(),
             [Reauthorize, ChooseOther]
@@ -1084,5 +1125,15 @@ pub(crate) mod tests {
                 .and_then(|k| k.display_name.as_deref()),
             None
         );
+    }
+
+    #[test]
+    fn insert_entry_without_promote_preserves_index_zero_and_adds_at_index_one() {
+        let storage = std::sync::Arc::new(keeva_platform::MemoryAppStorage::new());
+        let (recent, _) = load_recent(storage);
+        recent.store_entry(vault("active"), true).unwrap();
+        recent.insert_entry(vault("created"), false).unwrap();
+        let ids: Vec<_> = recent.all_entries().into_iter().map(|v| v.id).collect();
+        assert_eq!(ids, vec!["active", "created"]);
     }
 }

@@ -62,11 +62,13 @@ impl Core {
         let expected = s.access.target.as_ref().and_then(|v| v.identity.as_ref());
         let expected_missing = expected.is_none();
         let reauthorize = matches!(job.task, Task::Inspect(Inspect::Reauthorize));
-        let compare = reauthorize
-            || matches!(
-                job.task,
-                Task::Inspect(Inspect::Retry | Inspect::Restore) | Task::Unlock { .. }
-            ) && !expected_missing;
+        let relocate = matches!(job.task, Task::Inspect(Inspect::Relocate));
+        let compare = !relocate
+            && (reauthorize
+                || matches!(
+                    job.task,
+                    Task::Inspect(Inspect::Retry | Inspect::Restore) | Task::Unlock { .. }
+                ) && !expected_missing);
         if compare && (expected_missing || expected != read.file.identity.as_ref()) {
             self.record_identity_mismatch(
                 s,

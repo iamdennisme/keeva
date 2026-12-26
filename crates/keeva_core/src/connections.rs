@@ -8,11 +8,41 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use keeva_platform::AppStorage;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConnectionKind {
     WebDav,
     Dropbox,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConnectionMeta {
+    WebDav {
+        base_url: String,
+    },
+    Dropbox {
+        account_id: String,
+        #[serde(default)]
+        email: Option<String>,
+    },
+}
+
+impl ConnectionMeta {
+    pub fn kind(&self) -> ConnectionKind {
+        match self {
+            Self::WebDav { .. } => ConnectionKind::WebDav,
+            Self::Dropbox { .. } => ConnectionKind::Dropbox,
+        }
+    }
+}
+
+impl fmt::Debug for ConnectionMeta {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ConnectionMeta")
+            .field("kind", &self.kind())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,31 +51,93 @@ pub struct ConnectionRecord {
     pub connection_id: String,
     pub kind: ConnectionKind,
     pub display_name: String,
-    pub webdav_base_url: Option<String>,
-    pub dropbox_account_id: Option<String>,
+    pub meta: ConnectionMeta,
     pub keychain_account: String,
 }
 
 impl ConnectionRecord {
+    pub fn webdav(
+        connection_id: String,
+        display_name: String,
+        base_url: String,
+        keychain_account: String,
+    ) -> Self {
+        Self {
+            connection_id,
+            kind: ConnectionKind::WebDav,
+            display_name,
+            meta: ConnectionMeta::WebDav { base_url },
+            keychain_account,
+        }
+    }
+
+    pub fn dropbox(
+        connection_id: String,
+        display_name: String,
+        account_id: String,
+        email: Option<String>,
+        keychain_account: String,
+    ) -> Self {
+        Self {
+            connection_id,
+            kind: ConnectionKind::Dropbox,
+            display_name,
+            meta: ConnectionMeta::Dropbox { account_id, email },
+            keychain_account,
+        }
+    }
+
+    pub fn webdav_base_url(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::WebDav { base_url } => Some(base_url.as_str()),
+            ConnectionMeta::Dropbox { .. } => None,
+        }
+    }
+
+    pub fn dropbox_account_id(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::Dropbox { account_id, .. } => Some(account_id.as_str()),
+            ConnectionMeta::WebDav { .. } => None,
+        }
+    }
+
+    pub fn dropbox_email(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::Dropbox { email, .. } => email.as_deref(),
+            ConnectionMeta::WebDav { .. } => None,
+        }
+    }
+
+    /// Safe UI subtitle: WebDAV host or Dropbox email. Never includes URL paths or credentials.
+    pub fn subtitle(&self) -> Option<String> {
+        match &self.meta {
+            ConnectionMeta::WebDav { base_url } => url::Url::parse(base_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned)),
+            ConnectionMeta::Dropbox { email, .. } => email
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty() && !value.chars().any(char::is_control))
+                .map(str::to_owned),
+        }
+    }
+
     fn valid(&self) -> bool {
         !self.connection_id.is_empty()
             && self.connection_id.trim() == self.connection_id
             && !self.connection_id.chars().any(char::is_control)
             && !self.display_name.trim().is_empty()
             && self.keychain_account == format!("remote-connection-v1:{}", self.connection_id)
-            && match self.kind {
-                ConnectionKind::WebDav => {
-                    self.dropbox_account_id.is_none()
-                        && self.webdav_base_url.as_deref().is_some_and(|url| {
-                            crate::remote::normalize_webdav_base_url(url).is_ok()
-                        })
+            && self.kind == self.meta.kind()
+            && match &self.meta {
+                ConnectionMeta::WebDav { base_url } => {
+                    crate::remote::normalize_webdav_base_url(base_url).is_ok()
                 }
-                ConnectionKind::Dropbox => {
-                    self.webdav_base_url.is_none()
-                        && self
-                            .dropbox_account_id
-                            .as_deref()
-                            .is_some_and(|account| !account.trim().is_empty())
+                ConnectionMeta::Dropbox { account_id, email } => {
+                    !account_id.trim().is_empty()
+                        && email.as_deref().is_none_or(|value| {
+                            !value.trim().is_empty() && !value.chars().any(char::is_control)
+                        })
                 }
             }
     }
@@ -78,8 +170,71 @@ impl fmt::Display for ConnectionStoreError {
 
 impl std::error::Error for ConnectionStoreError {}
 
-const FILE_NAME: &str = "connections-v1.json";
+const FILE_NAME: &str = "connections-v2.json";
+const LEGACY_FILE_NAME: &str = "connections-v1.json";
 const MAX_CATALOG_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredV1 {
+    version: u32,
+    connections: Vec<ConnectionRecordV1>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectionRecordV1 {
+    connection_id: String,
+    kind: ConnectionKind,
+    display_name: String,
+    webdav_base_url: Option<String>,
+    dropbox_account_id: Option<String>,
+    keychain_account: String,
+}
+
+impl StoredV1 {
+    fn into_v2(self) -> Option<Stored> {
+        if self.version != 1 {
+            return None;
+        }
+        let connections = self
+            .connections
+            .into_iter()
+            .map(|old| match old.kind {
+                ConnectionKind::WebDav => {
+                    if old.dropbox_account_id.is_some() {
+                        return None;
+                    }
+                    let base_url = old.webdav_base_url?;
+                    Some(ConnectionRecord::webdav(
+                        old.connection_id,
+                        old.display_name,
+                        base_url,
+                        old.keychain_account,
+                    ))
+                }
+                ConnectionKind::Dropbox => {
+                    if old.webdav_base_url.is_some() {
+                        return None;
+                    }
+                    let account_id = old.dropbox_account_id?;
+                    Some(ConnectionRecord::dropbox(
+                        old.connection_id,
+                        old.display_name,
+                        account_id,
+                        None,
+                        old.keychain_account,
+                    ))
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let stored = Stored {
+            version: 2,
+            connections,
+        };
+        stored.valid().then_some(stored)
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,7 +246,7 @@ struct Stored {
 impl Stored {
     fn valid(&self) -> bool {
         let mut ids = HashSet::new();
-        self.version == 1
+        self.version == 2
             && self
                 .connections
                 .iter()
@@ -156,7 +311,7 @@ impl ConnectionsStore {
     /// The second value reports catalog corruption or an unreadable catalog.
     pub fn load(storage: Arc<dyn AppStorage>) -> (Self, bool) {
         let empty = || Stored {
-            version: 1,
+            version: 2,
             connections: Vec::new(),
         };
         let (stored, complete) = match storage.read_bounded(FILE_NAME, MAX_CATALOG_BYTES) {
@@ -164,7 +319,23 @@ impl ConnectionsStore {
                 Ok(stored) if stored.valid() => (stored, true),
                 _ => (empty(), false),
             },
-            Ok(None) => (empty(), true),
+            Ok(None) => match storage.read_bounded(LEGACY_FILE_NAME, MAX_CATALOG_BYTES) {
+                Ok(Some(bytes)) => match serde_json::from_slice::<StoredV1>(&bytes)
+                    .ok()
+                    .and_then(StoredV1::into_v2)
+                {
+                    Some(migrated) => match BoundedCatalogBuffer::encode(&migrated)
+                        .ok()
+                        .and_then(|encoded| storage.write_atomic(FILE_NAME, &encoded).ok())
+                    {
+                        Some(()) => (migrated, true),
+                        None => (empty(), false),
+                    },
+                    None => (empty(), false),
+                },
+                Ok(None) => (empty(), true),
+                Err(_) => (empty(), false),
+            },
             Err(_) => (empty(), false),
         };
         (
@@ -260,14 +431,12 @@ mod tests {
     use keeva_platform::MemoryAppStorage;
 
     fn synthetic_record() -> ConnectionRecord {
-        ConnectionRecord {
-            connection_id: "synthetic-connection".into(),
-            kind: ConnectionKind::WebDav,
-            display_name: "Synthetic connection".into(),
-            webdav_base_url: Some("https://synthetic.example/dav/".into()),
-            dropbox_account_id: None,
-            keychain_account: "remote-connection-v1:synthetic-connection".into(),
-        }
+        ConnectionRecord::webdav(
+            "synthetic-connection".into(),
+            "Synthetic connection".into(),
+            "https://synthetic.example/dav/".into(),
+            "remote-connection-v1:synthetic-connection".into(),
+        )
     }
 
     #[test]
@@ -276,6 +445,10 @@ mod tests {
         assert!(
             format!("{record:?}") == "ConnectionRecord { .. }",
             "Debug must not disclose connection metadata"
+        );
+        assert!(
+            !format!("{:?}", record.meta).contains("synthetic"),
+            "ConnectionMeta Debug must not disclose URL, email, or account_id"
         );
     }
 
@@ -322,8 +495,8 @@ mod tests {
     fn malformed_or_unknown_fields_fail_closed() {
         for bytes in [
             b"{".as_slice(),
-            br#"{"version":1,"connections":[],"password":"synthetic-secret"}"#.as_slice(),
-            br#"{"version":1,"connections":[{"connection_id":"synthetic-id","kind":"dropbox","display_name":"Synthetic","webdav_base_url":null,"dropbox_account_id":"synthetic-account","keychain_account":"remote-connection-v1:synthetic-id","access_token":"synthetic-token"}]}"#.as_slice(),
+            br#"{"version":2,"connections":[],"password":"synthetic-secret"}"#.as_slice(),
+            br#"{"version":2,"connections":[{"connection_id":"synthetic-id","kind":"dropbox","display_name":"Synthetic","meta":{"kind":"dropbox","account_id":"synthetic-account"},"keychain_account":"remote-connection-v1:synthetic-id","access_token":"synthetic-token"}]}"#.as_slice(),
         ] {
             let storage = Arc::new(MemoryAppStorage::new());
             storage.seed_bytes(FILE_NAME, bytes);
@@ -338,10 +511,13 @@ mod tests {
     fn dropbox_metadata_updates_and_removal_persist() {
         let storage = Arc::new(MemoryAppStorage::new());
         let (store, _) = ConnectionsStore::load(storage.clone());
-        let mut record = synthetic_record();
-        record.kind = ConnectionKind::Dropbox;
-        record.webdav_base_url = None;
-        record.dropbox_account_id = Some("synthetic-dropbox-account".into());
+        let mut record = ConnectionRecord::dropbox(
+            "synthetic-connection".into(),
+            "Synthetic connection".into(),
+            "synthetic-dropbox-account".into(),
+            Some("synthetic@example.invalid".into()),
+            "remote-connection-v1:synthetic-connection".into(),
+        );
         assert!(
             store.upsert(record.clone()).is_ok(),
             "Dropbox metadata must persist"
@@ -378,7 +554,7 @@ mod tests {
     #[test]
     fn unreadable_catalog_does_not_authorize_credential_cleanup() {
         let storage = Arc::new(MemoryAppStorage::new());
-        storage.seed_bytes(FILE_NAME, br#"{"version":1,"connections":[]}"#);
+        storage.seed_bytes(FILE_NAME, br#"{"version":2,"connections":[]}"#);
         storage.set_file_mode(FILE_NAME, 0o000);
         let (store, corrupted) = ConnectionsStore::load(storage);
         assert!(corrupted, "an unreadable catalog is not a missing catalog");
@@ -396,14 +572,13 @@ mod tests {
     fn catalog_size_limit_rejects_reads_and_writes() {
         let storage = Arc::new(MemoryAppStorage::new());
         let (store, _) = ConnectionsStore::load(storage.clone());
-        let record = ConnectionRecord {
-            connection_id: "synthetic-large".into(),
-            kind: ConnectionKind::Dropbox,
-            display_name: "x".repeat(4 * 1024 * 1024),
-            webdav_base_url: None,
-            dropbox_account_id: Some("synthetic-account".into()),
-            keychain_account: "remote-connection-v1:synthetic-large".into(),
-        };
+        let record = ConnectionRecord::dropbox(
+            "synthetic-large".into(),
+            "x".repeat(4 * 1024 * 1024),
+            "synthetic-account".into(),
+            None,
+            "remote-connection-v1:synthetic-large".into(),
+        );
         assert!(
             store.upsert(record) == Err(ConnectionStoreError::TooLarge),
             "catalog over 4 MiB must reject persistence"
@@ -416,7 +591,7 @@ mod tests {
             !storage.exists(FILE_NAME).unwrap(),
             "oversized metadata must not create a catalog"
         );
-        let prefix = br#"{"version":1,"connections":[]}"#;
+        let prefix = br#"{"version":2,"connections":[]}"#;
         let mut bytes = vec![b' '; 4 * 1024 * 1024 + 1];
         bytes[..prefix.len()].copy_from_slice(prefix);
         storage.seed_bytes(FILE_NAME, bytes);
@@ -438,14 +613,12 @@ mod tests {
 
     #[test]
     fn invalid_connection_metadata_cannot_load_or_persist() {
-        let valid = ConnectionRecord {
-            connection_id: "synthetic-validated".into(),
-            kind: ConnectionKind::WebDav,
-            display_name: "Synthetic connection".into(),
-            webdav_base_url: Some("https://synthetic.example/dav/".into()),
-            dropbox_account_id: None,
-            keychain_account: "remote-connection-v1:synthetic-validated".into(),
-        };
+        let valid = ConnectionRecord::webdav(
+            "synthetic-validated".into(),
+            "Synthetic connection".into(),
+            "https://synthetic.example/dav/".into(),
+            "remote-connection-v1:synthetic-validated".into(),
+        );
         let mut invalid = valid.clone();
         invalid.keychain_account = "unrelated-keychain-account".into();
         let mut cases = vec![invalid];
@@ -456,14 +629,19 @@ mod tests {
             "https://synthetic.example/dav/#synthetic-fragment",
         ] {
             let mut invalid = valid.clone();
-            invalid.webdav_base_url = Some(url.into());
+            invalid.meta = ConnectionMeta::WebDav {
+                base_url: url.into(),
+            };
             cases.push(invalid);
         }
         let mut invalid = valid.clone();
         invalid.connection_id.clear();
         cases.push(invalid);
         let mut invalid = valid.clone();
-        invalid.webdav_base_url = None;
+        invalid.meta = ConnectionMeta::Dropbox {
+            account_id: "synthetic-account".into(),
+            email: None,
+        };
         cases.push(invalid);
         let mut invalid = valid;
         invalid.kind = ConnectionKind::Dropbox;
@@ -483,7 +661,7 @@ mod tests {
                 !storage.exists(FILE_NAME).unwrap(),
                 "case {index}: rejected metadata must not create a catalog"
             );
-            let catalog = serde_json::json!({"version": 1, "connections": [record]});
+            let catalog = serde_json::json!({"version": 2, "connections": [record]});
             storage.seed_bytes(FILE_NAME, serde_json::to_vec(&catalog).unwrap());
             let (reloaded, corrupted) = ConnectionsStore::load(storage);
             assert!(
@@ -508,12 +686,14 @@ mod tests {
             "connection_id": "synthetic-duplicate",
             "kind": "web_dav",
             "display_name": "Synthetic connection",
-            "webdav_base_url": "https://synthetic.example/dav/",
-            "dropbox_account_id": null,
+            "meta": {
+                "kind": "web_dav",
+                "base_url": "https://synthetic.example/dav/"
+            },
             "keychain_account": "remote-connection-v1:synthetic-duplicate"
         });
         let catalog = serde_json::json!({
-            "version": 1,
+            "version": 2,
             "connections": [record.clone(), record]
         });
         storage.seed_bytes(FILE_NAME, serde_json::to_vec(&catalog).unwrap());
@@ -532,7 +712,7 @@ mod tests {
     #[test]
     fn unknown_catalog_version_fails_closed_and_preserves_evidence() {
         let storage = Arc::new(MemoryAppStorage::new());
-        let bytes = br#"{"version":2,"connections":[]}"#;
+        let bytes = br#"{"version":3,"connections":[]}"#;
         storage.seed_bytes(FILE_NAME, bytes);
         let (store, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(corrupted, "unknown schema version must report corruption");
@@ -548,14 +728,12 @@ mod tests {
             store.keychain_accounts().is_empty(),
             "untrusted accounts must not be exposed"
         );
-        let record = ConnectionRecord {
-            connection_id: "synthetic-new".into(),
-            kind: ConnectionKind::WebDav,
-            display_name: "Synthetic connection".into(),
-            webdav_base_url: Some("https://synthetic.example/dav/".into()),
-            dropbox_account_id: None,
-            keychain_account: "remote-connection-v1:synthetic-new".into(),
-        };
+        let record = ConnectionRecord::webdav(
+            "synthetic-new".into(),
+            "Synthetic connection".into(),
+            "https://synthetic.example/dav/".into(),
+            "remote-connection-v1:synthetic-new".into(),
+        );
         assert!(
             store.upsert(record) == Err(ConnectionStoreError::IncompleteCatalog),
             "incomplete catalog must reject writes"
@@ -576,14 +754,12 @@ mod tests {
         let (store, corrupted) = ConnectionsStore::load(storage.clone());
         assert!(!corrupted, "missing catalog must not report corruption");
         assert!(store.is_complete(), "missing catalog must be complete");
-        let record = ConnectionRecord {
-            connection_id: "synthetic-connection".into(),
-            kind: ConnectionKind::WebDav,
-            display_name: "Synthetic connection".into(),
-            webdav_base_url: Some("https://synthetic.example/dav/".into()),
-            dropbox_account_id: None,
-            keychain_account: "remote-connection-v1:synthetic-connection".into(),
-        };
+        let record = ConnectionRecord::webdav(
+            "synthetic-connection".into(),
+            "Synthetic connection".into(),
+            "https://synthetic.example/dav/".into(),
+            "remote-connection-v1:synthetic-connection".into(),
+        );
         assert!(
             store.upsert(record.clone()).is_ok(),
             "valid metadata must persist"
@@ -605,13 +781,15 @@ mod tests {
     fn exact_max_catalog_bytes_persists_pretty_and_one_byte_over_rejects_too_large() {
         let storage = Arc::new(MemoryAppStorage::new());
         let (store, _) = ConnectionsStore::load(storage.clone());
-        let mut record = synthetic_record();
-        record.kind = ConnectionKind::Dropbox;
-        record.webdav_base_url = None;
-        record.dropbox_account_id = Some("synthetic-account".into());
-        record.display_name = String::new();
+        let mut record = ConnectionRecord::dropbox(
+            "synthetic-connection".into(),
+            String::new(),
+            "synthetic-account".into(),
+            None,
+            "remote-connection-v1:synthetic-connection".into(),
+        );
         let overhead = serde_json::to_vec_pretty(&Stored {
-            version: 1,
+            version: 2,
             connections: vec![record.clone()],
         })
         .unwrap()
@@ -634,5 +812,85 @@ mod tests {
         assert_eq!(storage.read_raw(FILE_NAME).unwrap(), persisted);
         let (reloaded, corrupted) = ConnectionsStore::load(storage);
         assert!(!corrupted && reloaded.list() == [record]);
+    }
+
+    #[test]
+    fn migrates_v1_catalog_to_v2_and_preserves_backup() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        let v1 = serde_json::to_vec(&serde_json::json!({
+            "version": 1,
+            "connections": [
+                {
+                    "connection_id": "dav-1",
+                    "kind": "web_dav",
+                    "display_name": "Synthetic DAV",
+                    "webdav_base_url": "https://dav.example.invalid/keeva/",
+                    "dropbox_account_id": null,
+                    "keychain_account": "remote-connection-v1:dav-1"
+                },
+                {
+                    "connection_id": "dbx-1",
+                    "kind": "dropbox",
+                    "display_name": "Synthetic Dropbox",
+                    "webdav_base_url": null,
+                    "dropbox_account_id": "acct-1",
+                    "keychain_account": "remote-connection-v1:dbx-1"
+                }
+            ]
+        }))
+        .unwrap();
+        storage.seed_bytes(LEGACY_FILE_NAME, v1.clone());
+        let (store, corrupted) = ConnectionsStore::load(storage.clone());
+        assert!(!corrupted && store.is_complete());
+        let list = store.list();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].subtitle().as_deref(), Some("dav.example.invalid"));
+        assert_eq!(list[1].dropbox_account_id(), Some("acct-1"));
+        assert_eq!(
+            storage.read_raw(LEGACY_FILE_NAME).as_deref(),
+            Some(v1.as_slice())
+        );
+        let persisted_v2: Stored =
+            serde_json::from_slice(&storage.read_raw(FILE_NAME).unwrap()).unwrap();
+        assert_eq!(persisted_v2.version, 2);
+        assert_eq!(persisted_v2.connections, list);
+    }
+
+    #[test]
+    fn corrupt_v1_or_failed_v2_write_fails_closed() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(LEGACY_FILE_NAME, br#"{"version":1,"connections":[{}]}"#);
+        let (store, corrupted) = ConnectionsStore::load(storage);
+        assert!(corrupted && !store.is_complete() && store.list().is_empty());
+
+        let storage = Arc::new(MemoryAppStorage::new());
+        let v1 = br#"{"version":1,"connections":[]}"#;
+        storage.seed_bytes(LEGACY_FILE_NAME, v1);
+        storage.set_fail_next_write(Some(keeva_platform::AppStorageWriteError::NotPublished(
+            io::Error::new(io::ErrorKind::PermissionDenied, "injected"),
+        )));
+        let (store, corrupted) = ConnectionsStore::load(storage.clone());
+        assert!(corrupted && !store.is_complete());
+        assert_eq!(
+            storage.read_raw(LEGACY_FILE_NAME).as_deref(),
+            Some(v1.as_slice())
+        );
+        assert!(!storage.exists(FILE_NAME).unwrap());
+    }
+
+    #[test]
+    fn v2_catalog_takes_precedence_over_legacy_v1_backup() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(LEGACY_FILE_NAME, b"{broken-backup");
+        let record = synthetic_record();
+        let v2 = serde_json::to_vec(&Stored {
+            version: 2,
+            connections: vec![record.clone()],
+        })
+        .unwrap();
+        storage.seed_bytes(FILE_NAME, v2);
+        let (store, corrupted) = ConnectionsStore::load(storage);
+        assert!(!corrupted && store.is_complete());
+        assert_eq!(store.list(), [record]);
     }
 }

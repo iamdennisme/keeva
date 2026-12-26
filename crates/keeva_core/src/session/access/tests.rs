@@ -210,7 +210,7 @@ fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
             reason: UnavailableReason::NotFound,
             actions: vec![
                 RecoveryAction {
-                    kind: RecoveryActionKind::Retry,
+                    kind: RecoveryActionKind::Relocate,
                     id: Some("local-missing".into()),
                     enabled: false,
                     is_primary: true,
@@ -266,4 +266,58 @@ fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
         }]
     ));
     let _ = PASSWORD;
+}
+
+#[test]
+fn non_access_event_does_not_suppress_access_changed_on_key_file_updates() {
+    let core = Core::new();
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+    let vault = remote_vault(
+        "local-key-test",
+        VaultSource::Local {
+            reference: "ref-key-test".into(),
+        },
+        None,
+    );
+    core.recent()
+        .unwrap()
+        .store_entry(vault.clone(), true)
+        .unwrap();
+    core.with(|s| s.access.target = Some(vault));
+
+    let attach_reply = core.track_access(|| {
+        let mut reply = Reply::default();
+        reply.events.push(Event::AutofillChanged);
+        core.with(|s| {
+            s.access.key = Some(FileSelection {
+                reference: "key-ref-1".into(),
+                display_name: Some("synthetic.keyx".into()),
+                directory: Some("/".into()),
+                writable: Some(false),
+            });
+        });
+        reply
+    });
+    assert_eq!(
+        core.access_view()
+            .target
+            .and_then(|target| target.key_file_name),
+        Some("synthetic.keyx".into())
+    );
+    assert!(attach_reply.events.contains(&Event::AutofillChanged));
+    assert!(attach_reply.events.contains(&Event::AccessChanged));
+
+    let mut edit_reply = Reply::default();
+    edit_reply.events.push(Event::AutofillChanged);
+    core.edit_access(&mut edit_reply, |s, _| {
+        s.access.key = None;
+    });
+    assert_eq!(
+        core.access_view()
+            .target
+            .and_then(|target| target.key_file_name),
+        None
+    );
+    assert!(edit_reply.events.contains(&Event::AutofillChanged));
+    assert!(edit_reply.events.contains(&Event::AccessChanged));
 }

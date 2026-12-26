@@ -121,6 +121,7 @@ void main() {
     await t.pumpAndSettle();
     expect(feedback, findsOneWidget);
     await t.enterText(control('password'), 'synthetic-b');
+    await t.pump();
     await t.tap(control('unlock'));
     expect((intents.single.kind, intents.single.id), (password.kind, 'b'));
     expect(intents.single.secret == 'synthetic-b', isTrue);
@@ -179,6 +180,7 @@ void main() {
     await showAccess(t, view(AccessPhase.locked), intents.add);
     await t.pumpAndSettle();
     await t.enterText(control('password'), 'synthetic');
+    await t.pump();
     await t.tap(control('unlock'));
     await t.tap(control('quick-unlock'));
     await t.tap(control('vault-trigger'));
@@ -448,6 +450,7 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('password')), 'synthetic');
+    await t.pump();
     await t.tap(find.byKey(const Key('unlock')));
     expect(intents.single.kind, AccessIntentKind.unlockWithPassword);
     expect(intents.single.id, 'a');
@@ -1404,6 +1407,7 @@ void main() {
     expect(find.byType(KSpinner), findsNothing);
 
     await t.enterText(find.byKey(const Key('password')), 'secret');
+    await t.pump();
     await t.tap(control('unlock'));
     await t.pump();
 
@@ -1461,6 +1465,7 @@ void main() {
     await t.pumpWidget(buildPage(AccessPhase.locked));
     await t.pump();
     await t.enterText(find.byKey(const Key('password')), 'secret');
+    await t.pump();
     await t.tap(control('unlock'));
     await t.pump();
     expect(t.widget<KButton>(control('unlock')).busy, isTrue);

@@ -175,6 +175,9 @@ impl Core {
             Some(TokenOwner::Create) => {
                 OwnedOutcome::Handled(self.report_creation(outcome, system_error, now_ms))
             }
+            Some(TokenOwner::CreateKeyFile) => {
+                OwnedOutcome::Handled(self.report_create_key_file(outcome, system_error))
+            }
             Some(TokenOwner::Save) => {
                 OwnedOutcome::Handled(self.report_save_receipt(outcome, system_error))
             }
@@ -427,6 +430,7 @@ impl Core {
                 | TokenOwner::DraftAttachmentPicker
                 | TokenOwner::TotpSetup
                 | TokenOwner::VaultImport
+                | TokenOwner::CreateKeyFile
                 | TokenOwner::RetiredFile => false,
             }
         })

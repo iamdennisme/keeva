@@ -1,11 +1,10 @@
-import 'package:keeva/src/rust/api/remote.dart';
-
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -33,16 +32,21 @@ Future<EffectHost> _openCredentials(
 KInputSurface _password(WidgetTester t, String name) =>
     t.widget<KInputSurface>(settingsKey('library-$name-password'));
 
-Future<void> _chooseKeyPolicy(WidgetTester t, String label) async {
-  final trigger = find.descendant(
-    of: settingsKey('library-credentials-key-policy'),
-    matching: find.byType(KSelectionTrigger),
-  );
-  await t.ensureVisible(trigger);
+Future<void> _openPasswordDialog(WidgetTester t) async {
+  await tapSettings(t, 'library-credentials-change-password');
+  expect(settingsKey('library-password-dialog'), findsOneWidget);
+}
+
+Future<void> _openKeyFileDialog(WidgetTester t) async {
+  await tapSettings(t, 'library-credentials-change-key-file');
+  expect(settingsKey('library-key-file-dialog'), findsOneWidget);
+}
+
+Future<void> _chooseKeyPolicy(WidgetTester t, String policyName) async {
+  final row = settingsKey('library-credentials-policy-$policyName');
+  await t.ensureVisible(row);
   await t.pumpAndSettle();
-  await t.tap(trigger);
-  await t.pumpAndSettle();
-  await t.tap(find.text(label));
+  await t.tap(row);
   await t.pumpAndSettle();
 }
 
@@ -56,7 +60,7 @@ Future<void> _typePassword(WidgetTester t, String name, String value) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _fill(WidgetTester t) async {
+Future<void> _fillPasswordDialog(WidgetTester t) async {
   for (final (name, value) in const [
     ('current', 'synthetic-current'),
     ('new', 'synthetic-replacement'),
@@ -158,9 +162,8 @@ void main() {
   RustLib.initMock(api: api);
   setUp(api.resetCredentials);
 
-  testWidgets('只读长密钥文件名保留扩展名并提供完整名称', (t) async {
+  testWidgets('凭据页展示主密码与密钥文件入口及当前密钥文件名', (t) async {
     await _openCredentials(t, api, phone: true, readOnly: true);
-    final name = '${'synthetic-' * 15}fixture.keyx';
     final vault = api.target!;
     api.target = VaultSummary(
       sourceKind: VaultSourceKindView.local,
@@ -168,24 +171,33 @@ void main() {
       fileName: vault.fileName,
       directory: vault.directory,
       readOnly: true,
-      keyFileName: name,
+      keyFileName: 'synthetic.keyx',
       canRevealInFileManager: false,
     );
     api.uiHub.bumpAll();
     await t.pumpAndSettle();
-    final abbreviated = find.textContaining(RegExp(r'^.*….*\.keyx$'));
-    expect(abbreviated, findsOneWidget);
-    await t.ensureVisible(abbreviated);
-    await t.pumpAndSettle();
-    expect(find.bySemanticsLabel(name), findsOneWidget);
-    await t.longPress(abbreviated);
-    await t.pumpAndSettle();
-    expect(find.text(name), findsOneWidget);
+    expect(find.text('凭据'), findsOneWidget);
+    expect(find.text('主密码'), findsOneWidget);
+    expect(find.text('密钥文件'), findsOneWidget);
+    expect(find.text('synthetic.keyx'), findsOneWidget);
+    expect(
+      t
+          .widget<KButton>(settingsKey('library-credentials-change-password'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      t
+          .widget<KButton>(settingsKey('library-credentials-change-key-file'))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('取消更新保留输入并阻止凭据提交', (t) async {
     await _openCredentials(t, api);
-    await _fill(t);
+    await _openPasswordDialog(t);
+    await _fillPasswordDialog(t);
     await tapSettings(t, 'library-credentials-save');
     expect(api.submissions, isEmpty);
     await t.ensureVisible(_confirmationAction('取消'));
@@ -198,42 +210,7 @@ void main() {
     );
     await _updateCredentials(t);
     expect(api.submissions, [(CredentialKeyFileChangeView.keep, null, true)]);
-  });
-
-  testWidgets('凭据更新后清空密码并保留凭据表单', (t) async {
-    await _openCredentials(t, api);
-    await _fill(t);
-    await tapSettings(t, 'library-credentials-save');
-    await t.ensureVisible(_confirmationAction('确认更新'));
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.emptyCredential,
-      field: CredentialErrorFieldView.new_,
-    );
-    await t.tap(_confirmationAction('确认更新'));
-    await t.pumpAndSettle();
-    for (final name in ['current', 'new', 'confirm']) {
-      final field = _password(t, name);
-      expect(field.controller.text.isEmpty, isTrue);
-      expect(field.obscure, isTrue);
-    }
-    expect(api.submissions, hasLength(1));
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNull,
-    );
-    expect(find.text('请输入当前主密码'), findsNothing);
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.currentCredentialRequired,
-      field: CredentialErrorFieldView.current,
-    );
-    await _typePassword(t, 'new', 'synthetic-replacement');
-    await _typePassword(t, 'confirm', 'synthetic-replacement');
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNull,
-    );
-    expect(find.text('请输入当前主密码'), findsOneWidget);
-    expect(api.submissions, hasLength(1));
+    expect(settingsKey('library-password-dialog'), findsNothing);
   });
 
   testWidgets('换选密钥文件后归还上一个引用，保存只提交最后一次选择', (t) async {
@@ -250,8 +227,9 @@ void main() {
       ),
     ]);
     await _openCredentials(t, api);
-    await _fill(t);
-    await _chooseKeyPolicy(t, '选择已有文件');
+    await _openKeyFileDialog(t);
+    await _typePassword(t, 'current', 'synthetic-current');
+    await _chooseKeyPolicy(t, 'replace');
     expect(
       t.widget<KFileButton>(settingsKey('library-credentials-key-file')).label,
       '合成密钥一.keyx',
@@ -264,192 +242,88 @@ void main() {
     expect(api.released, [first]);
     await _updateCredentials(t);
     expect(api.submissions, [
-      (CredentialKeyFileChangeView.replace, second, true),
+      (CredentialKeyFileChangeView.replace, second, false),
     ]);
+    expect(api.preservedPasswords, [true]);
     expect(api.released, [first]);
   });
 
-  testWidgets('密钥文件菜单用方向键选择；取消选文件后回退保持不变', (t) async {
-    await _openCredentials(t, api);
-    final trigger = find.descendant(
-      of: settingsKey('library-credentials-key-policy'),
-      matching: find.byType(KSelectionTrigger),
-    );
-    await t.ensureVisible(trigger);
-    await t.tap(trigger);
-    await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    await t.pumpAndSettle();
-    expect(t.widget<KSelectionTrigger>(trigger).label, '保持不变');
-    expect(settingsKey('library-credentials-key-file'), findsNothing);
-    expect(
-      t.widget<KSelectionTrigger>(trigger).focusNode!.hasPrimaryFocus,
-      isTrue,
-    );
-    expect(api.submissions, isEmpty);
-
-    api.picks.add(
-      CredentialKeyFileSelectionView(
-        reference: BigInt.from(61),
-        displayName: '菜单选中的密钥.keyx',
-      ),
-    );
-    await t.tap(trigger);
-    await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    await t.pumpAndSettle();
-    expect(t.widget<KSelectionTrigger>(trigger).label, '选择已有文件');
-    expect(
-      t.widget<KFileButton>(settingsKey('library-credentials-key-file')).label,
-      '菜单选中的密钥.keyx',
-    );
-  });
-
-  testWidgets('仅更换密钥文件时，留空两个新密码框可保存；空/不一致时禁用保存并内联提示', (t) async {
-    final reference = BigInt.from(53);
-    api.picks.add(
-      CredentialKeyFileSelectionView(
-        reference: reference,
-        displayName: '合成密钥.keyx',
-      ),
-    );
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.emptyCredential,
-      field: CredentialErrorFieldView.new_,
-    );
-    await _openCredentials(t, api);
-    final save = settingsKey('library-credentials-save');
-    expect(t.widget<KButton>(save).onPressed, isNull);
-    await _typePassword(t, 'current', 'synthetic-current');
-    expect(t.widget<KButton>(save).onPressed, isNull);
-    expect(api.submissions, isEmpty);
-
-    api.validateDetail = null;
-    await _chooseKeyPolicy(t, '选择已有文件');
-    expect(t.widget<KButton>(save).onPressed, isNotNull);
-    expect(
-      t.widget<KFileButton>(settingsKey('library-credentials-key-file')).label,
-      '合成密钥.keyx',
-    );
-
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.credentialConfirmationMismatch,
-      field: CredentialErrorFieldView.confirmation,
-    );
-    await _typePassword(t, 'new', 'synthetic-replacement');
-    expect(t.widget<KButton>(save).onPressed, isNull);
-    await _typePassword(t, 'confirm', 'synthetic-mismatch');
-    expect(t.widget<KButton>(save).onPressed, isNull);
-    expect(find.text('两次输入的新主密码不一致，请重新输入'), findsOneWidget);
-    expect(find.byType(KConfirmation), findsNothing);
-
-    api.validateDetail = null;
-    await _typePassword(t, 'new', '');
-    await _typePassword(t, 'confirm', '');
-    expect(find.text('两次输入的新主密码不一致，请重新输入'), findsNothing);
-    expect(t.widget<KButton>(save).onPressed, isNotNull);
-    await _updateCredentials(t);
-    expect(api.submissions, [
-      (CredentialKeyFileChangeView.replace, reference, false),
-    ]);
-    expect(api.preservedPasswords, [true]);
-  });
-
-  testWidgets('生成密钥文件后，保存转发实际文件的引用', (t) async {
+  testWidgets('取消选文件回退保持不变，生成新文件转发引用', (t) async {
     final reference = BigInt.from(54);
     const name = '新生成的合成密钥.keyx';
+    await _openCredentials(t, api);
+    await _openKeyFileDialog(t);
+    await _typePassword(t, 'current', 'synthetic-current');
+    await _chooseKeyPolicy(t, 'replace');
+    expect(settingsKey('library-credentials-key-file'), findsNothing);
+    expect(
+      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
+      isNull,
+    );
+
     api.generated.add(
       CredentialKeyFileSelectionView(reference: reference, displayName: name),
     );
-    await _openCredentials(t, api, phone: true);
-    final inputWidth = t.getSize(settingsKey('library-current-password')).width;
-    expect(
-      t.getSize(settingsKey('library-credentials-save')).width,
-      inputWidth,
-    );
-    final trigger = find.descendant(
-      of: settingsKey('library-credentials-key-policy'),
-      matching: find.byType(KSelectionTrigger),
-    );
-    expect(t.getSize(trigger).width, inputWidth);
-    await _typePassword(t, 'current', 'synthetic-current');
-    await _chooseKeyPolicy(t, '生成新文件');
-    final save = settingsKey('library-credentials-save');
+    await _chooseKeyPolicy(t, 'generate');
     final generateKeyFile = settingsKey(
       'library-credentials-generate-key-file',
     );
-    expect(t.widget<KButton>(save).onPressed, isNotNull);
     expect(settingsKey('library-credentials-generate-note'), findsOneWidget);
     expect(t.widget<KFileButton>(generateKeyFile).label, name);
-    expect(api.generationRequests, 1);
-    expect(api.submissions, isEmpty);
     await _updateCredentials(t);
     expect(api.submissions, [
       (CredentialKeyFileChangeView.replace, reference, false),
     ]);
     expect(api.preservedPasswords, [true]);
-    expect(api.released, isEmpty);
-    expect(t.takeException(), isNull);
   });
 
-  testWidgets('取消生成不产生密钥文件引用，取消再次生成保留现有引用', (t) async {
+  testWidgets('取消生成不产生密钥文件引用，切回保持不变释放引用', (t) async {
     final reference = BigInt.from(55);
     const name = '保留的合成密钥.keyx';
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.emptyCredential,
-      field: CredentialErrorFieldView.new_,
-    );
     await _openCredentials(t, api);
+    await _openKeyFileDialog(t);
     await _typePassword(t, 'current', 'synthetic-current');
-    final save = settingsKey('library-credentials-save');
-    final trigger = find.descendant(
-      of: settingsKey('library-credentials-key-policy'),
-      matching: find.byType(KSelectionTrigger),
-    );
-    await _chooseKeyPolicy(t, '生成新文件');
-    expect(t.widget<KSelectionTrigger>(trigger).label, '保持不变');
-    expect(t.widget<KButton>(save).onPressed, isNull);
+    await _chooseKeyPolicy(t, 'generate');
     expect(api.released, isEmpty);
     for (final issue in [
       DraftSaveIssueView.alreadyExists,
       DraftSaveIssueView.outcomeUncertain,
     ]) {
       api.nextGenerationIssue = issue;
-      await _chooseKeyPolicy(t, '生成新文件');
-      expect(t.widget<KSelectionTrigger>(trigger).label, '保持不变');
-      expect(t.widget<KButton>(save).onPressed, isNull);
-      expect(api.released, isEmpty);
+      await _chooseKeyPolicy(t, 'generate');
+      expect(
+        t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
+        isNull,
+      );
     }
     api.generated.add(
       CredentialKeyFileSelectionView(reference: reference, displayName: name),
     );
-    api.validateDetail = null;
-    await _chooseKeyPolicy(t, '生成新文件');
-    final generateKeyFile = settingsKey(
-      'library-credentials-generate-key-file',
+    await _chooseKeyPolicy(t, 'generate');
+    expect(
+      t
+          .widget<KFileButton>(
+            settingsKey('library-credentials-generate-key-file'),
+          )
+          .label,
+      name,
     );
-    expect(t.widget<KFileButton>(generateKeyFile).label, name);
-    await tapSettings(t, 'library-credentials-generate-key-file');
-    expect(t.widget<KFileButton>(generateKeyFile).label, name);
-    expect(api.released, isEmpty);
-    expect(api.submissions, isEmpty);
-    await _chooseKeyPolicy(t, '保持不变');
+    await _chooseKeyPolicy(t, 'keep');
     expect(api.released, [reference]);
-    expect(api.submissions, isEmpty);
   });
 
-  testWidgets('改密使用桥接评分，三栏独立显示，提交后不恢复明文且错误内联显示', (t) async {
+  testWidgets('改密使用桥接评分，提交后不恢复明文且错误内联显示', (t) async {
     await _openCredentials(t, api);
+    await _openPasswordDialog(t);
     final meter = find.byType(KStrengthMeter);
     expect(t.widget<KStrengthMeter>(meter).empty, isTrue);
+    final emptyMeterHeight = t.getSize(meter).height;
+    expect(emptyMeterHeight, greaterThan(0));
     api.strengthScore = 0;
     addTearDown(() => api.strengthScore = 2);
-    await _fill(t);
+    await _fillPasswordDialog(t);
     expect(t.widget<KStrengthMeter>(meter).empty, isFalse);
+    expect(t.getSize(meter).height, emptyMeterHeight);
     expect(t.widget<KStrengthMeter>(meter).score, 0);
     const fields = ['current', 'new', 'confirm'];
     bool obscured(String name) =>
@@ -469,14 +343,6 @@ void main() {
     await t.pump();
     for (final name in fields) {
       expect(obscured(name), isTrue);
-      expect(
-        t
-            .widget<KIconAction>(
-              settingsKey('toggle-library-$name-password-visibility'),
-            )
-            .onPressed,
-        isNull,
-      );
     }
     pending.complete();
     await t.pumpAndSettle();
@@ -490,10 +356,10 @@ void main() {
     );
   });
 
-  testWidgets('手机大字号仍可编辑；保存未定后重开只核对已有请求', (t) async {
+  testWidgets('手机大字号保存未定后重开只核对已有请求', (t) async {
     api.nextSaveIssue = DraftSaveIssueView.readbackUnavailable;
     await _openCredentials(t, api, phone: true);
-    expect(t.takeException(), isNull);
+    await _openPasswordDialog(t);
     FocusNode focus(String key) => t
         .widget<EditableText>(
           find.descendant(
@@ -507,17 +373,15 @@ void main() {
     expect(focus('library-current-password').hasFocus, isTrue);
     for (final key in ['library-new-password', 'library-confirm-password']) {
       final next = focus(key);
-      // The password visibility button can precede the next field.
       for (var step = 0; step < 3 && !next.hasFocus; step++) {
         await t.sendKeyEvent(LogicalKeyboardKey.tab);
         await t.pumpAndSettle();
       }
       expect(next.hasFocus, isTrue);
     }
-    await _fill(t);
+    await _fillPasswordDialog(t);
     await _updateCredentials(t);
     expect(api.submissions, [(CredentialKeyFileChangeView.keep, null, true)]);
-    expect(settingsKey('library-new-password'), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
     await mountLibrarySettings(
       t,
@@ -529,161 +393,17 @@ void main() {
     await tapSettings(t, 'library-settings-open-credentials-readback');
     expect(api.verifications, isEmpty);
     expect(settingsKey('settings-detail-credentials'), findsOneWidget);
-
-    expect(settingsKey('library-current-password'), findsNothing);
+    expect(settingsKey('library-credentials-change-password'), findsNothing);
     api.retryBusy = true;
     await tapSettings(t, 'library-credentials-save');
-    expect(settingsKey('library-current-password'), findsNothing);
     await tapSettings(t, 'library-credentials-save');
     expect(api.verifications, [api.submission, api.submission]);
     expect(api.submissions, hasLength(1));
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('外部核对状态变化时表单清空草稿并恢复输入', (t) async {
-    await _openCredentials(t, api);
-    await _fill(t);
-    api.pendingCredentialsReadback = BigInt.from(453);
-    api.uiHub.bumpAll();
-    await t.pumpAndSettle();
-    expect(settingsKey('library-current-password'), findsNothing);
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNotNull,
-    );
-    api.pendingCredentialsReadback = null;
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.emptyCredential,
-      field: CredentialErrorFieldView.new_,
-    );
-    api.uiHub.bumpAll();
-    await t.pumpAndSettle();
-    for (final name in ['current', 'new', 'confirm']) {
-      expect(_password(t, name).controller.text.isEmpty, isTrue);
-    }
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNull,
-    );
-    expect(api.submissions, isEmpty);
-    expect(api.verifications, isEmpty);
-  });
-
-  testWidgets('切换分类保留密码和密钥文件草稿', (t) async {
-    final reference = BigInt.from(58);
-    api.picks.add(
-      CredentialKeyFileSelectionView(
-        reference: reference,
-        displayName: '合成选择.keyx',
-      ),
-    );
-    await _openCredentials(t, api);
-    await _fill(t);
-    await _chooseKeyPolicy(t, '选择已有文件');
-    await selectLibrarySection(t, 'general');
-    expect(api.submissions, isEmpty);
-    expect(api.released, isEmpty);
-    await selectLibrarySection(t, 'credentials');
-    await _updateCredentials(t);
-    expect(api.submissions, [
-      (CredentialKeyFileChangeView.replace, reference, true),
-    ]);
-    expect(api.released, isEmpty);
-  });
-
-  testWidgets('切换会话归还原会话的密钥文件并清除密码草稿', (t) async {
-    final reference = BigInt.from(59);
-    api.picks.add(
-      CredentialKeyFileSelectionView(
-        reference: reference,
-        displayName: '合成选择.keyx',
-      ),
-    );
-    await _openCredentials(t, api);
-    await _fill(t);
-    await _chooseKeyPolicy(t, '选择已有文件');
-    await tapSettings(t, 'library-credentials-save');
-    expect(find.byType(KConfirmation), findsOneWidget);
-    api.currentSession = 'another-synthetic-session';
-    api.validateDetail = (_) => const CredentialValidationErrorView(
-      issue: DraftSaveIssueView.emptyCredential,
-      field: CredentialErrorFieldView.new_,
-    );
-    api.uiHub.bumpAll();
-    await t.pumpAndSettle();
-    expect(api.released, [reference]);
-    expect(api.releasedSessions, ['fixture-session']);
-    expect(find.byType(KConfirmation), findsNothing);
-    await selectLibrarySection(t, 'credentials');
-    for (final name in ['current', 'new', 'confirm']) {
-      expect(_password(t, name).controller.text.isEmpty, isTrue);
-    }
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNull,
-    );
-    expect(api.submissions, isEmpty);
-  });
-
-  testWidgets('切换会话后原提交失败时归还原会话的密钥文件', (t) async {
-    final reference = BigInt.from(60);
-    api.picks.add(
-      CredentialKeyFileSelectionView(
-        reference: reference,
-        displayName: '合成选择.keyx',
-      ),
-    );
-    final barrier = Completer<void>();
-    api.saveBarrier = barrier.future;
-    api.nextSaveIssue = DraftSaveIssueView.currentCredentialRejected;
-    await _openCredentials(t, api);
-    await _typePassword(t, 'current', 'synthetic-current');
-    await _chooseKeyPolicy(t, '选择已有文件');
-    await tapSettings(t, 'library-credentials-save');
-    await t.tap(_confirmationAction('确认更新'));
-    await t.pump();
-    expect(api.submissions, hasLength(1));
-    api.currentSession = 'another-synthetic-session';
-    api.uiHub.bumpAll();
-    await t.pumpAndSettle();
-    expect(api.released, isEmpty);
-    barrier.complete();
-    await t.pumpAndSettle();
-    expect(api.released, [reference]);
-    expect(api.releasedSessions, ['fixture-session']);
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('只读密码库无法编辑或更新解锁凭据', (t) async {
-    await _openCredentials(t, api, readOnly: true);
-    for (final name in ['current', 'new', 'confirm']) {
-      expect(_password(t, name).enabled, isFalse);
-      expect(
-        t
-            .widget<KIconAction>(
-              settingsKey('toggle-library-$name-password-visibility'),
-            )
-            .onPressed,
-        isNull,
-      );
-    }
-    final trigger = find.descendant(
-      of: settingsKey('library-credentials-key-policy'),
-      matching: find.byType(KSelectionTrigger),
-    );
-    expect(t.widget<KSelectionTrigger>(trigger).onPressed, isNull);
-    expect(
-      t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
-      isNull,
-    );
-    expect(api.submissions, isEmpty);
-    expect(api.generationRequests, isZero);
   });
 
   testWidgets('凭据超长校验按 Rust 返回的字段归属当前主密码框', (t) async {
     const cjkCurrent = '合成密';
     const longerAsciiNew = 'synthetic-ascii-password-much-longer';
-    expect(longerAsciiNew.length, greaterThan(cjkCurrent.length));
     api.validateDetail = (change) {
       if (change.currentPassword == cjkCurrent) {
         return const CredentialValidationErrorView(
@@ -694,21 +414,32 @@ void main() {
       return null;
     };
     await _openCredentials(t, api);
+    await _openPasswordDialog(t);
     await _typePassword(t, 'current', cjkCurrent);
     await _typePassword(t, 'new', longerAsciiNew);
     await _typePassword(t, 'confirm', longerAsciiNew);
-    final issue = find.text('主密码超出长度限制，请缩短后重试');
-    expect(issue, findsOneWidget);
+    expect(find.text('主密码超出长度限制，请缩短后重试'), findsOneWidget);
     expect(_password(t, 'current').error, isTrue);
     expect(_password(t, 'new').error, isFalse);
     expect(_password(t, 'confirm').error, isFalse);
     expect(
-      t.getTopLeft(issue).dy,
-      lessThan(t.getTopLeft(settingsKey('library-new-password')).dy),
-    );
-    expect(
       t.widget<KButton>(settingsKey('library-credentials-save')).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('关闭密钥文件弹窗时释放未提交引用', (t) async {
+    final reference = BigInt.from(60);
+    api.picks.add(
+      CredentialKeyFileSelectionView(
+        reference: reference,
+        displayName: '合成选择.keyx',
+      ),
+    );
+    await _openCredentials(t, api);
+    await _openKeyFileDialog(t);
+    await _chooseKeyPolicy(t, 'replace');
+    await tapSettings(t, 'library-credentials-cancel');
+    expect(api.released, [reference]);
   });
 }

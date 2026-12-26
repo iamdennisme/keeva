@@ -78,7 +78,7 @@ typedef struct KeevaPlatformVTable {
 
   /* Asynchronous request/receipt OS operations (reply via keeva_host_complete_op). */
   void (*pick_open_file)(void *user_data, uint64_t op_id, const char *extensions_json);
-  void (*pick_save_file)(void *user_data, uint64_t op_id, const char *suggested_name, const char *extensions_json);
+  void (*pick_save_file)(void *user_data, uint64_t op_id, const char *suggested_name, const char *extensions_json, const char *initial_directory);
   void (*application_support_directory)(void *user_data, uint64_t op_id);
   void (*create_reference)(void *user_data, uint64_t op_id, const char *handle);
   void (*read_file)(void *user_data, uint64_t op_id, const char *reference, uint64_t max_bytes);

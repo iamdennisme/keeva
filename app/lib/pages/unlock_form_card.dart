@@ -91,17 +91,26 @@ class UnlockFormCard extends StatelessWidget {
           ],
           const SizedBox(height: KSpace.md),
         ],
-        KButton(
-          checking
-              ? '正在检查…'
-              : busy
-              ? '正在解锁…'
-              : '解锁',
-          key: const Key('unlock'),
-          kind: KButtonKind.primary,
-          layout: KButtonLayout.form,
-          busy: busy,
-          onPressed: canUnlock ? onUnlock : null,
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: passwordController,
+          builder: (context, value, _) {
+            final readyToUnlock =
+                canUnlock &&
+                !busy &&
+                (value.text.isNotEmpty || target.keyFileName != null);
+            return KButton(
+              checking
+                  ? '正在检查…'
+                  : busy
+                  ? '正在解锁…'
+                  : '解锁',
+              key: const Key('unlock'),
+              kind: KButtonKind.primary,
+              layout: KButtonLayout.form,
+              busy: busy,
+              onPressed: readyToUnlock ? onUnlock : null,
+            );
+          },
         ),
         ..._buildQuickUnlockSection(quick),
       ],

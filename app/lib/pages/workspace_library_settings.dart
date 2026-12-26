@@ -31,7 +31,6 @@ class LibrarySettingsDetail extends StatefulWidget {
     required this.onRefresh,
     this.onBusyChanged,
     this.onOpenCredentials,
-    required this.fileName,
     this.saveBlock,
     this.active = true,
   });
@@ -42,7 +41,7 @@ class LibrarySettingsDetail extends StatefulWidget {
   final LibrarySettingsView settings;
   final LibrarySettingsSection section;
   final EffectHost host;
-  final String? keyFileName, fileName;
+  final String? keyFileName;
   final SaveBlockKindView? saveBlock;
   final VoidCallback onRefresh;
   final VoidCallback? onOpenCredentials;
@@ -505,7 +504,6 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
 
   Widget _buildGeneral(BuildContext context) => LibraryGeneralSection(
     compact: widget.compact,
-    fileName: widget.fileName,
     nameController: _inputs[_Field.name]!,
     nameFocusNode: _focus[_Field.name]!,
     editable: _visualEditable,

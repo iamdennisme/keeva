@@ -165,6 +165,15 @@ impl Core {
         file: FileSelection,
         reply: &mut Reply,
     ) {
+        if matches!(job.task, Task::Inspect(Inspect::Relocate))
+            && let Some(dir) = file.directory.as_deref()
+            && self.validate_local_vault_dir(dir).is_err()
+        {
+            let reference = file.reference.clone();
+            self.file_failure(s, &job.task, OpenError::PermissionDenied, reply);
+            self.release_access_refs(s, vec![reference], reply);
+            return;
+        }
         self.diagnostics.record(
             DiagnosticEvent::new(
                 DiagnosticLevel::INFO,

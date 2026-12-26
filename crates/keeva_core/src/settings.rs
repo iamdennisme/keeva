@@ -1,8 +1,10 @@
 //! 应用设置（product.md §11）。持久化到 `dir/settings.json`，与最近列表同目录。
 //! 文件缺失或损坏时用默认值；未知字段忽略，便于以后增加设置项。
 
+use crate::connections::ConnectionKind;
 use crate::write_json;
 use keeva_platform::AppStorage;
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -136,10 +138,15 @@ pub struct SettingsSnapshot {
     pub diagnostic_logging_enabled: bool,
     #[serde(default)]
     pub dropbox_app_key: Option<String>,
+    #[serde(default)]
+    pub provider_client_ids: BTreeMap<ConnectionKind, String>,
+    #[serde(default)]
+    pub last_local_vault_dir: Option<String>,
 }
 
 impl std::fmt::Debug for SettingsSnapshot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let provider_keys: Vec<_> = self.provider_client_ids.keys().copied().collect();
         f.debug_struct("SettingsSnapshot")
             .field("color_style", &self.color_style)
             .field("appearance_mode", &self.appearance_mode)
@@ -154,21 +161,71 @@ impl std::fmt::Debug for SettingsSnapshot {
                 "diagnostic_logging_enabled",
                 &self.diagnostic_logging_enabled,
             )
-            .field("dropbox_app_key_present", &self.dropbox_app_key.is_some())
+            .field(
+                "dropbox_app_key_present",
+                &self.custom_dropbox_app_key().is_some(),
+            )
+            .field("provider_client_ids_keys", &provider_keys)
+            .field(
+                "last_local_vault_dir_present",
+                &self.last_local_vault_dir.is_some(),
+            )
             .finish()
     }
 }
 
+pub fn sanitize_local_vault_dir(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty() && trimmed.len() <= 4096 && !trimmed.chars().any(char::is_control))
+        .then_some(trimmed)
+}
+
 impl SettingsSnapshot {
-    pub fn custom_dropbox_app_key(&self) -> Option<&str> {
-        self.dropbox_app_key
+    pub fn migrate_legacy_fields(&mut self) {
+        if !self
+            .provider_client_ids
+            .contains_key(&ConnectionKind::Dropbox)
+            && let Some(key) = self
+                .dropbox_app_key
+                .as_deref()
+                .and_then(crate::remote::sanitize_dropbox_app_key)
+                .map(str::to_owned)
+        {
+            self.provider_client_ids
+                .insert(ConnectionKind::Dropbox, key);
+        }
+        self.last_local_vault_dir = self
+            .last_local_vault_dir
             .as_deref()
+            .and_then(sanitize_local_vault_dir)
+            .map(str::to_owned);
+    }
+
+    pub fn custom_dropbox_app_key(&self) -> Option<&str> {
+        self.provider_client_ids
+            .get(&ConnectionKind::Dropbox)
+            .map(String::as_str)
+            .or(self.dropbox_app_key.as_deref())
             .and_then(crate::remote::sanitize_dropbox_app_key)
     }
 
     pub fn effective_dropbox_app_key<'a>(&'a self, builtin: Option<&'a str>) -> Option<&'a str> {
         self.custom_dropbox_app_key()
             .or_else(|| builtin.and_then(crate::remote::sanitize_dropbox_app_key))
+    }
+
+    pub fn set_custom_dropbox_app_key(&mut self, custom: Option<&str>) {
+        match custom.and_then(crate::remote::sanitize_dropbox_app_key) {
+            Some(key) => {
+                self.provider_client_ids
+                    .insert(ConnectionKind::Dropbox, key.to_owned());
+                self.dropbox_app_key = Some(key.to_owned());
+            }
+            None => {
+                self.provider_client_ids.remove(&ConnectionKind::Dropbox);
+                self.dropbox_app_key = None;
+            }
+        }
     }
 }
 
@@ -223,6 +280,8 @@ impl Default for SettingsSnapshot {
             clipboard_timeout: ClipboardTimeout::default(),
             diagnostic_logging_enabled: false,
             dropbox_app_key: None,
+            provider_client_ids: BTreeMap::new(),
+            last_local_vault_dir: None,
         }
     }
 }
@@ -235,16 +294,22 @@ pub struct AppSettings {
 impl AppSettings {
     /// 读取 `settings.json`；缺失或损坏时用默认值。
     pub fn load(storage: Arc<dyn AppStorage>) -> Self {
-        let state = storage
+        let mut state = storage
             .read_bounded(FILE_NAME, MAX_SETTINGS_BYTES)
             .ok()
             .flatten()
             .and_then(|b| serde_json::from_slice::<SettingsSnapshot>(&b).ok())
             .unwrap_or_default();
+        state.migrate_legacy_fields();
         Self {
             storage,
             state: Mutex::new(state),
         }
+    }
+
+    pub fn set_last_local_vault_dir(&self, dir: Option<&str>) -> io::Result<()> {
+        let sanitized = dir.and_then(sanitize_local_vault_dir).map(str::to_owned);
+        self.update(|s| s.last_local_vault_dir = sanitized)
     }
 
     pub fn color_style(&self) -> ColorStyle {
@@ -818,6 +883,42 @@ mod tests {
         assert_eq!(
             AppSettings::load(storage).snapshot(),
             SettingsSnapshot::default()
+        );
+    }
+
+    #[test]
+    fn migrates_legacy_dropbox_app_key_and_persists_last_local_vault_dir() {
+        let storage = Arc::new(MemoryAppStorage::new());
+        storage.seed_bytes(
+            FILE_NAME,
+            br#"{"dropbox_app_key":"synthetic-legacy-key","last_local_vault_dir":"  /synthetic/vaults  "}"#,
+        );
+        let settings = AppSettings::load(storage.clone());
+        let snap = settings.snapshot();
+        assert_eq!(
+            snap.provider_client_ids
+                .get(&ConnectionKind::Dropbox)
+                .map(String::as_str),
+            Some("synthetic-legacy-key")
+        );
+        assert_eq!(snap.custom_dropbox_app_key(), Some("synthetic-legacy-key"));
+        assert_eq!(
+            snap.last_local_vault_dir.as_deref(),
+            Some("/synthetic/vaults")
+        );
+        let debug = format!("{snap:?}");
+        assert!(!debug.contains("synthetic-legacy-key"));
+        assert!(!debug.contains("/synthetic/vaults"));
+
+        settings
+            .set_last_local_vault_dir(Some("/synthetic/next"))
+            .unwrap();
+        assert_eq!(
+            AppSettings::load(storage)
+                .snapshot()
+                .last_local_vault_dir
+                .as_deref(),
+            Some("/synthetic/next")
         );
     }
 }

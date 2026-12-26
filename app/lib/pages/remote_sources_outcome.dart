@@ -3,9 +3,14 @@ import '../src/rust/api/remote.dart';
 import 'access_feedback.dart';
 
 class RemoteFolderPick {
-  const RemoteFolderPick({required this.connection, required this.folderPath});
+  const RemoteFolderPick({
+    required this.connection,
+    required this.folderPath,
+    String? displayPath,
+  }) : displayPath = displayPath ?? folderPath;
   final ConnectionSummaryView connection;
   final String folderPath;
+  final String displayPath;
 }
 
 enum RemotePage { connections, webdav, browser }
@@ -25,6 +30,7 @@ class RemoteActionOutcome {
     this.closed = false,
     this.clearCredentials = false,
     this.dropboxDisabled = false,
+    this.storageAdded = false,
     this.toastMessage,
     this.toastIsError = true,
   });
@@ -32,6 +38,7 @@ class RemoteActionOutcome {
   final bool closed;
   final bool clearCredentials;
   final bool dropboxDisabled;
+  final bool storageAdded;
   final String? toastMessage;
   final bool toastIsError;
 }

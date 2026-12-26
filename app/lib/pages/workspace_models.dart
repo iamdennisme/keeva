@@ -123,6 +123,8 @@ class WorkspaceNavigationModel {
     required this.canWrite,
     required this.hasVault,
     this.target,
+    this.recent = const [],
+    this.accessActions = const [],
     this.rootGroup,
     this.recycleGroups = const [],
     this.tags = const [],
@@ -139,6 +141,8 @@ class WorkspaceNavigationModel {
   final bool canWrite;
   final bool hasVault;
   final VaultSummary? target;
+  final List<VaultSummary> recent;
+  final List<AccessAction> accessActions;
   final GroupNodeView? rootGroup;
   final List<GroupNodeView> recycleGroups;
   final List<String> tags;
@@ -164,6 +168,9 @@ class WorkspaceNavigationActions {
     required this.onLock,
     required this.onVaultInfoVisibilityChanged,
     this.onOpenSettings,
+    this.onSelectVault,
+    this.onOpenVaultSource,
+    this.onCreateVault,
   });
 
   final ValueChanged<BrowseScopeView> onNavigateScope;
@@ -174,6 +181,9 @@ class WorkspaceNavigationActions {
   final void Function(VoidCallback dismiss, bool visible)
   onVaultInfoVisibilityChanged;
   final VoidCallback? onOpenSettings;
+  final ValueChanged<String>? onSelectVault;
+  final VoidCallback? onOpenVaultSource;
+  final VoidCallback? onCreateVault;
 }
 
 int? savedEntryListIndex(BrowsePageView? page, String entryId) {

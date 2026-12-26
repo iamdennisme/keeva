@@ -18,6 +18,7 @@ class RemoteSourcesController extends ChangeNotifier {
     this.pickFolderMode = false,
     this.initialConnection,
     this.unifiedOpenMode = false,
+    this.addStorageOnly = false,
     AccessView Function()? readAccess,
     List<ConnectionSummaryView> Function()? readConnections,
     RemoteBrowseView? Function()? readBrowse,
@@ -35,6 +36,7 @@ class RemoteSourcesController extends ChangeNotifier {
   final bool pickFolderMode;
   final ConnectionSummaryView? initialConnection;
   final bool unifiedOpenMode;
+  final bool addStorageOnly;
   final AccessView Function() _readAccess;
   final List<ConnectionSummaryView> Function() _readConnections;
   final RemoteBrowseView? Function() _readBrowse;
@@ -107,6 +109,7 @@ class RemoteSourcesController extends ChangeNotifier {
       _page = RemotePage.browser;
       _pendingInitialBrowse = _connection;
     } else if (!unifiedOpenMode &&
+        !addStorageOnly &&
         _connections.length == 1 &&
         !pickFolderMode) {
       _connection = _connections.single;
@@ -240,6 +243,7 @@ class RemoteSourcesController extends ChangeNotifier {
   _applySubmitOutcome(
     RemoteSubmitOutcomeView resolved, {
     required bool reauthFromBrowser,
+    bool pureAddStorage = false,
   }) {
     if (resolved.connectionsChanged) {
       _connections = _readConnections();
@@ -262,24 +266,33 @@ class RemoteSourcesController extends ChangeNotifier {
     if (browseChanged) _browse = _readBrowse();
     RemoteBrowseRefresh? refreshBrowse;
     var closed = false;
-    switch (resolved.navigation) {
-      case RemoteSubmitNavigationView_Unchanged():
-        break;
-      case RemoteSubmitNavigationView_Connections():
-        backToConnections();
-      case RemoteSubmitNavigationView_Browser(
-        :final connectionId,
-        :final browseFolder,
-      ):
-        refreshBrowse = _applyBrowserNavigation(
-          connectionId,
-          browseFolder,
-          browseChanged,
-          resolved.connectionsChanged,
-          reauthFromBrowser: reauthFromBrowser,
-        );
-      case RemoteSubmitNavigationView_Close():
-        closed = true;
+    var storageAdded = false;
+    if (pureAddStorage &&
+        resolved.connectionsChanged &&
+        resolved.error == null &&
+        resolved.navigation is RemoteSubmitNavigationView_Browser) {
+      storageAdded = true;
+      backToConnections();
+    } else {
+      switch (resolved.navigation) {
+        case RemoteSubmitNavigationView_Unchanged():
+          break;
+        case RemoteSubmitNavigationView_Connections():
+          backToConnections();
+        case RemoteSubmitNavigationView_Browser(
+          :final connectionId,
+          :final browseFolder,
+        ):
+          refreshBrowse = _applyBrowserNavigation(
+            connectionId,
+            browseFolder,
+            browseChanged,
+            resolved.connectionsChanged,
+            reauthFromBrowser: reauthFromBrowser,
+          );
+        case RemoteSubmitNavigationView_Close():
+          closed = true;
+      }
     }
     if (!resolved.cancelled) _error = null;
     RemoteActionOutcome? errorOutcome;
@@ -291,8 +304,11 @@ class RemoteSourcesController extends ChangeNotifier {
       outcome: RemoteActionOutcome(
         closed: closed,
         clearCredentials: resolved.clearCredentials,
-        toastMessage: errorOutcome?.toastMessage,
-        toastIsError: errorOutcome?.toastIsError ?? true,
+        storageAdded: storageAdded,
+        toastMessage: storageAdded ? '已添加存储' : errorOutcome?.toastMessage,
+        toastIsError: storageAdded
+            ? false
+            : (errorOutcome?.toastIsError ?? true),
       ),
       refreshBrowse: refreshBrowse,
     );
@@ -303,6 +319,7 @@ class RemoteSourcesController extends ChangeNotifier {
     required Future<RemoteSubmitOutcomeView> Function() command,
     String? connectionId,
     bool reauthFromBrowser = false,
+    bool pureAddStorage = false,
     AccessIntentKind? recoveryAction,
     bool preserveErrorWhileBusy = false,
   }) async {
@@ -323,6 +340,7 @@ class RemoteSourcesController extends ChangeNotifier {
       pending = _applySubmitOutcome(
         resolved,
         reauthFromBrowser: reauthFromBrowser,
+        pureAddStorage: pureAddStorage,
       );
       if (pending.refreshBrowse == null) return pending.outcome;
     } on RemoteSubmitErrorView catch (error) {
@@ -404,6 +422,7 @@ class RemoteSourcesController extends ChangeNotifier {
     required String baseUrl,
     required String username,
     required String password,
+    bool pureAddStorage = false,
   }) {
     final id = _reauthorizeId;
     final reauthorizing = _reauthorizing;
@@ -416,6 +435,7 @@ class RemoteSourcesController extends ChangeNotifier {
           : RemoteBusyKind.submitWebdav,
       connectionId: id,
       reauthFromBrowser: reauthorizing && fromBrowser,
+      pureAddStorage: !reauthorizing && pureAddStorage,
       command: () => reauthorizing
           ? updateWebdavCredentials(
               connectionId: id!,
@@ -434,10 +454,12 @@ class RemoteSourcesController extends ChangeNotifier {
     );
   }
 
-  Future<RemoteActionOutcome> connectDropbox() => _executeSubmit(
-    busyKind: RemoteBusyKind.connectDropbox,
-    command: beginDropboxConnect,
-  );
+  Future<RemoteActionOutcome> connectDropbox({bool pureAddStorage = false}) =>
+      _executeSubmit(
+        busyKind: RemoteBusyKind.connectDropbox,
+        pureAddStorage: pureAddStorage,
+        command: beginDropboxConnect,
+      );
 
   Future<RemoteActionOutcome> recoverAccess(AccessAction action) =>
       _executeSubmit(

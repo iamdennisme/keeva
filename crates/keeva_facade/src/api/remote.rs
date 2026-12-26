@@ -43,6 +43,8 @@ pub struct ConnectionSummaryView {
     pub id: String,
     pub kind: ConnectionKindView,
     pub display_name: String,
+    pub subtitle: Option<String>,
+    pub auth_expired: bool,
 }
 
 impl From<domain::ConnectionSummary> for ConnectionSummaryView {
@@ -51,6 +53,8 @@ impl From<domain::ConnectionSummary> for ConnectionSummaryView {
             id: value.id,
             kind: value.kind.into(),
             display_name: value.display_name,
+            subtitle: value.subtitle,
+            auth_expired: value.auth_expired,
         }
     }
 }
@@ -88,9 +92,25 @@ impl From<remote::RemoteEntry> for RemoteEntryView {
     }
 }
 
+pub struct RemoteBreadcrumbView {
+    pub label: String,
+    pub path: String,
+}
+
+impl From<remote::RemoteBreadcrumb> for RemoteBreadcrumbView {
+    fn from(value: remote::RemoteBreadcrumb) -> Self {
+        Self {
+            label: value.label,
+            path: value.path,
+        }
+    }
+}
+
 pub struct RemoteBrowseView {
     pub connection_id: String,
     pub folder_path: String,
+    pub display_path: String,
+    pub breadcrumbs: Vec<RemoteBreadcrumbView>,
     pub entries: Vec<RemoteEntryView>,
 }
 
@@ -99,6 +119,8 @@ impl From<remote::RemoteBrowse> for RemoteBrowseView {
         Self {
             connection_id: value.connection_id,
             folder_path: value.folder_path,
+            display_path: value.display_path,
+            breadcrumbs: value.breadcrumbs.into_iter().map(Into::into).collect(),
             entries: value.entries.into_iter().map(Into::into).collect(),
         }
     }
@@ -459,6 +481,17 @@ mod tests {
         let view = RemoteBrowseView::from(remote::RemoteBrowse {
             connection_id: "synthetic-connection".into(),
             folder_path: "/synthetic".into(),
+            display_path: "/synthetic".into(),
+            breadcrumbs: vec![
+                remote::RemoteBreadcrumb {
+                    label: "Synthetic".into(),
+                    path: "/".into(),
+                },
+                remote::RemoteBreadcrumb {
+                    label: "synthetic".into(),
+                    path: "/synthetic".into(),
+                },
+            ],
             entries: vec![
                 remote::RemoteEntry {
                     path: "/synthetic/nested".into(),
@@ -500,10 +533,14 @@ mod tests {
                 id: "synthetic-connection".into(),
                 kind,
                 display_name: "Synthetic source".into(),
+                subtitle: Some("synthetic.example".into()),
+                auth_expired: false,
             });
             assert_eq!(view.id, "synthetic-connection");
             assert_eq!(view.kind, expected);
             assert_eq!(view.display_name, "Synthetic source");
+            assert_eq!(view.subtitle.as_deref(), Some("synthetic.example"));
+            assert!(!view.auth_expired);
         }
     }
 

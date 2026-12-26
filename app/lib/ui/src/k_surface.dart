@@ -100,11 +100,12 @@ class KGlassSurface extends StatelessWidget {
         enabled: blur,
         blur: KLiquid.sidebarBlur,
         fill: ui.liquid
-            ? ui.colors.glassSurface.withValues(
-                alpha: drawer
-                    ? KStateOpacity.drawerFill
-                    : ui.liquidTone.workspaceNav,
-              )
+            ? (drawer ? ui.colors.container : ui.colors.glassSurface)
+                  .withValues(
+                    alpha: drawer
+                        ? KStateOpacity.drawerFill
+                        : ui.liquidTone.workspaceNav,
+                  )
             : ui.colors.container,
         child: DecoratedBox(
           decoration: BoxDecoration(

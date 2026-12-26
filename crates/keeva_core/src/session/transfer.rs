@@ -2094,6 +2094,7 @@ mod tests {
                 token: *token,
                 suggested_name: "keeva-export.kdbx".into(),
                 extensions: vec!["kdbx".into()],
+                initial_directory: None,
             },
         );
         let write_reply = core.report(picked_outcome.unwrap(), 0);
@@ -2311,6 +2312,7 @@ mod tests {
                 token: *exp_pick_tok,
                 suggested_name: "keeva-export.kdbx".into(),
                 extensions: vec!["kdbx".into()],
+                initial_directory: None,
             },
         );
         let write_exp = core.report(picked_exp.unwrap(), 0);

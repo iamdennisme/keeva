@@ -33,6 +33,7 @@ class KIconAction extends StatelessWidget {
     this.onPressed,
     bool? selected,
     this.preventRepeat = false,
+    this.showTooltip = true,
     this.focusNode,
     this.autofocus = false,
   }) : assert(
@@ -42,6 +43,7 @@ class KIconAction extends StatelessWidget {
        _selection = selected;
 
   final bool autofocus;
+  final bool showTooltip;
 
   final FocusNode? focusNode;
   final Glyph? glyph;
@@ -272,27 +274,29 @@ class KIconAction extends StatelessWidget {
     final ui = KUi.of(context);
     final starred = selected && glyph == Glyph.star;
     final (ink, fill) = _baseColors(ui, starred: starred);
+    final pressable = _KPressable(
+      focusNode: focusNode,
+      autofocus: autofocus,
+      onPressed: onPressed,
+      preventRepeat: preventRepeat,
+      semanticLabel: label,
+      selected: _selection,
+      builder: (context, hovered, pressed, ring) => _buildFace(
+        context,
+        ui,
+        ink,
+        fill,
+        starred: starred,
+        hovered: hovered,
+        pressed: pressed,
+        ring: ring,
+      ),
+    );
+    if (!showTooltip) return pressable;
     return KTooltip(
       message: label,
       excludeFromSemantics: true,
-      child: _KPressable(
-        focusNode: focusNode,
-        autofocus: autofocus,
-        onPressed: onPressed,
-        preventRepeat: preventRepeat,
-        semanticLabel: label,
-        selected: _selection,
-        builder: (context, hovered, pressed, ring) => _buildFace(
-          context,
-          ui,
-          ink,
-          fill,
-          starred: starred,
-          hovered: hovered,
-          pressed: pressed,
-          ring: ring,
-        ),
-      ),
+      child: pressable,
     );
   }
 }

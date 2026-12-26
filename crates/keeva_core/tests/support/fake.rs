@@ -102,8 +102,10 @@ impl Platform for FakePlatform {
         &self,
         suggested_name: &str,
         extensions: &[String],
+        initial_directory: Option<&str>,
     ) -> PlatformResult<Option<SaveGrant>, FileError> {
-        self.inner.pick_save_file(suggested_name, extensions)
+        self.inner
+            .pick_save_file(suggested_name, extensions, initial_directory)
     }
     fn application_support_directory(&self) -> PlatformResult<String, FileError> {
         self.inner.application_support_directory()

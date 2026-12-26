@@ -319,6 +319,388 @@ pub fn set_clipboard_timeout(timeout: ClipboardTimeoutView) -> bool {
     ok
 }
 
+pub fn default_local_vault_dir() -> Option<String> {
+    core().effective_local_vault_dir()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LocalDirCheckView {
+    Valid { normalized: String },
+    InstallDirectory,
+    NotWritable,
+    InvalidPath,
+}
+
+fn dir_is_writable_probe(path: &std::path::Path) -> bool {
+    let mut candidate = path;
+    while !candidate.exists() {
+        let Some(parent) = candidate.parent() else {
+            return false;
+        };
+        if parent == candidate {
+            return false;
+        }
+        candidate = parent;
+    }
+    if !candidate.is_dir() {
+        return false;
+    }
+    static PROBE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = PROBE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let probe = candidate.join(format!(
+        ".keeva-write-probe-{}-{}-{}",
+        std::process::id(),
+        crate::runtime::wake::now_wall_ms(),
+        seq
+    ));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(file) => {
+            drop(file);
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+pub fn check_local_vault_dir(path: String) -> LocalDirCheckView {
+    let normalized = match core().validate_local_vault_dir(&path) {
+        Ok(norm) => norm,
+        Err(keeva_core::remote::LocalDirError::InstallDirectory) => {
+            return LocalDirCheckView::InstallDirectory;
+        }
+        Err(
+            keeva_core::remote::LocalDirError::Empty
+            | keeva_core::remote::LocalDirError::ControlChars,
+        ) => {
+            return LocalDirCheckView::InvalidPath;
+        }
+    };
+    if dir_is_writable_probe(std::path::Path::new(&normalized)) {
+        LocalDirCheckView::Valid { normalized }
+    } else {
+        LocalDirCheckView::NotWritable
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelocateErrorView {
+    NotFound,
+    Busy,
+    InstallDirectory,
+    NotWritable,
+    SameLocation,
+    InvalidPath,
+    WriteFailed,
+    VerifyFailed,
+    HeaderInvalid,
+    StorageFailed,
+    Remote,
+}
+
+impl From<keeva_core::RelocateError> for RelocateErrorView {
+    fn from(value: keeva_core::RelocateError) -> Self {
+        match value {
+            keeva_core::RelocateError::NotFound => Self::NotFound,
+            keeva_core::RelocateError::Busy => Self::Busy,
+            keeva_core::RelocateError::InstallDirectory => Self::InstallDirectory,
+            keeva_core::RelocateError::NotWritable => Self::NotWritable,
+            keeva_core::RelocateError::SameLocation => Self::SameLocation,
+            keeva_core::RelocateError::InvalidPath => Self::InvalidPath,
+            keeva_core::RelocateError::WriteFailed => Self::WriteFailed,
+            keeva_core::RelocateError::VerifyFailed => Self::VerifyFailed,
+            keeva_core::RelocateError::HeaderInvalid => Self::HeaderInvalid,
+            keeva_core::RelocateError::StorageFailed => Self::StorageFailed,
+            keeva_core::RelocateError::Remote(_) => Self::Remote,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RelocateOutcomeView {
+    Relocated {
+        new_directory: String,
+        new_file_name: Option<String>,
+    },
+    Cancelled,
+    Failed {
+        error: RelocateErrorView,
+    },
+}
+
+fn read_source_bytes_for_relocate(
+    platform: &dyn keeva_platform::Platform,
+    source: &keeva_core::VaultSource,
+) -> Result<keeva_core::Zeroizing<Vec<u8>>, RelocateErrorView> {
+    match source {
+        keeva_core::VaultSource::Local { reference } => platform
+            .read_file(reference, keeva_core::MAX_DATABASE_BYTES as u64)
+            .map(|read| read.bytes)
+            .map_err(|_| RelocateErrorView::NotFound),
+        remote @ (keeva_core::VaultSource::WebDav { connection_id, .. }
+        | keeva_core::VaultSource::Dropbox { connection_id, .. }) => {
+            let conn = core()
+                .connection_record(connection_id)
+                .ok_or(RelocateErrorView::NotFound)?;
+            let secret = platform
+                .keychain_get(&conn.keychain_account, false, None)
+                .map_err(|_| RelocateErrorView::Remote)?;
+            let req = core()
+                .build_relocate_remote_download(&conn, &secret, remote)
+                .map_err(RelocateErrorView::from)?;
+            let clock = keeva_core::SystemClock::default();
+            let (resp, _) = keeva_core::http::execute(req, crate::http::transport(), &clock);
+            let resp = resp.map_err(|_| RelocateErrorView::Remote)?;
+            core()
+                .parse_relocate_remote_download_response(&conn, remote, resp)
+                .map(|(bytes, _, _)| bytes)
+                .map_err(RelocateErrorView::from)
+        }
+    }
+}
+
+/// Four-step local relocation transaction. Always preserves the original file as backup.
+pub fn relocate_vault_local(vault_id: String) -> RelocateOutcomeView {
+    let Some(rt) = crate::runtime::HostRuntime::global() else {
+        return RelocateOutcomeView::Failed {
+            error: RelocateErrorView::StorageFailed,
+        };
+    };
+    let platform = rt.platform();
+    let snapshot = match core().vault_relocate_snapshot(&vault_id) {
+        Ok(s) => s,
+        Err(err) => {
+            return RelocateOutcomeView::Failed { error: err.into() };
+        }
+    };
+    let suggested = snapshot
+        .file_name
+        .clone()
+        .or_else(|| snapshot.display_name.clone().map(|n| format!("{n}.kdbx")))
+        .unwrap_or_else(|| "Vault.kdbx".into());
+    let initial_dir = core().effective_local_vault_dir();
+    let grant = match platform.pick_save_file(&suggested, &["kdbx".into()], initial_dir.as_deref())
+    {
+        Ok(Some(grant)) => grant,
+        Ok(None) => return RelocateOutcomeView::Cancelled,
+        Err(_) => {
+            return RelocateOutcomeView::Failed {
+                error: RelocateErrorView::WriteFailed,
+            };
+        }
+    };
+    let source_bytes = match read_source_bytes_for_relocate(platform.as_ref(), &snapshot.source) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            platform.discard_save_grant(&grant.token);
+            return RelocateOutcomeView::Failed { error };
+        }
+    };
+    let target_dir = grant.directory.clone().unwrap_or_default();
+    let target_name = grant.display_name.clone();
+    let provisional_source = keeva_core::VaultSource::Local {
+        reference: "pending".into(),
+    };
+    // Step 1: validate destination (rejects install dir, same location, empty path).
+    let mut tx = match keeva_core::RelocateTransaction::prepare(
+        &snapshot,
+        provisional_source,
+        target_dir.clone(),
+        target_name.clone(),
+        Some(true),
+        core().forbidden_vault_dirs(),
+        &source_bytes,
+    ) {
+        Ok(tx) => tx,
+        Err(err) => {
+            platform.discard_save_grant(&grant.token);
+            return RelocateOutcomeView::Failed { error: err.into() };
+        }
+    };
+    // Step 2: write target file exclusively.
+    let created = match platform.write_new_file(&grant.token, &source_bytes) {
+        Ok(file) => file,
+        Err(_) => {
+            return RelocateOutcomeView::Failed {
+                error: RelocateErrorView::WriteFailed,
+            };
+        }
+    };
+    // Step 3: full readback + SHA-256 + KDBX header verification.
+    let readback =
+        match platform.read_file(&created.reference, keeva_core::MAX_DATABASE_BYTES as u64) {
+            Ok(read) => read,
+            Err(_) => {
+                platform.release_reference(&created.reference);
+                return RelocateOutcomeView::Failed {
+                    error: RelocateErrorView::VerifyFailed,
+                };
+            }
+        };
+    tx.target_source = keeva_core::VaultSource::Local {
+        reference: created.reference.clone(),
+    };
+    tx.target_directory = created.directory.clone().unwrap_or(target_dir);
+    tx.target_file_name = created.display_name.clone().or(target_name);
+    tx.target_identity = created.identity.clone();
+    // Step 4: atomic metadata commit (never deletes original file).
+    match core().commit_relocated_vault(tx, &readback.bytes) {
+        Ok((outcome, reply)) => {
+            let _ = dispatch_reply_events(reply);
+            RelocateOutcomeView::Relocated {
+                new_directory: outcome.new_directory,
+                new_file_name: outcome.new_file_name,
+            }
+        }
+        Err(err) => {
+            platform.release_reference(&created.reference);
+            RelocateOutcomeView::Failed { error: err.into() }
+        }
+    }
+}
+
+/// Four-step remote relocation transaction. Always preserves the original file as backup.
+pub fn relocate_vault_remote(
+    vault_id: String,
+    connection_id: String,
+    folder_path: String,
+) -> RelocateOutcomeView {
+    let Some(rt) = crate::runtime::HostRuntime::global() else {
+        return RelocateOutcomeView::Failed {
+            error: RelocateErrorView::StorageFailed,
+        };
+    };
+    let platform = rt.platform();
+    let snapshot = match core().vault_relocate_snapshot(&vault_id) {
+        Ok(s) => s,
+        Err(err) => {
+            return RelocateOutcomeView::Failed { error: err.into() };
+        }
+    };
+    let file_name = snapshot
+        .file_name
+        .clone()
+        .or_else(|| snapshot.display_name.clone().map(|n| format!("{n}.kdbx")))
+        .unwrap_or_else(|| "Vault.kdbx".into());
+    let (_, target_path) =
+        match core().validate_remote_relocate_destination(&connection_id, &folder_path, &file_name)
+        {
+            Ok(pair) => pair,
+            Err(err) => {
+                return RelocateOutcomeView::Failed { error: err.into() };
+            }
+        };
+    let Some(conn) = core().connection_record(&connection_id) else {
+        return RelocateOutcomeView::Failed {
+            error: RelocateErrorView::NotFound,
+        };
+    };
+    let secret = match platform.keychain_get(&conn.keychain_account, false, None) {
+        Ok(secret) => secret,
+        Err(_) => {
+            return RelocateOutcomeView::Failed {
+                error: RelocateErrorView::Remote,
+            };
+        }
+    };
+    let source_bytes = match read_source_bytes_for_relocate(platform.as_ref(), &snapshot.source) {
+        Ok(bytes) => bytes,
+        Err(error) => return RelocateOutcomeView::Failed { error },
+    };
+    let provisional_source = match conn.kind {
+        keeva_core::connections::ConnectionKind::WebDav => keeva_core::VaultSource::WebDav {
+            connection_id: connection_id.clone(),
+            remote_path: target_path.clone(),
+        },
+        keeva_core::connections::ConnectionKind::Dropbox => keeva_core::VaultSource::Dropbox {
+            connection_id: connection_id.clone(),
+            file_id: "pending".into(),
+            path_display: target_path.clone(),
+        },
+    };
+    // Step 1: validate destination.
+    let mut tx = match keeva_core::RelocateTransaction::prepare(
+        &snapshot,
+        provisional_source,
+        folder_path.clone(),
+        Some(file_name),
+        Some(true),
+        core().forbidden_vault_dirs(),
+        &source_bytes,
+    ) {
+        Ok(tx) => tx,
+        Err(err) => {
+            return RelocateOutcomeView::Failed { error: err.into() };
+        }
+    };
+    // Step 2: upload target file via RemoteProvider.
+    let create_req =
+        match core().build_relocate_remote_create(&conn, &secret, &target_path, source_bytes) {
+            Ok(req) => req,
+            Err(err) => {
+                return RelocateOutcomeView::Failed { error: err.into() };
+            }
+        };
+    let clock = keeva_core::SystemClock::default();
+    let (create_resp, _) = keeva_core::http::execute(create_req, crate::http::transport(), &clock);
+    let create_resp = match create_resp {
+        Ok(resp) => resp,
+        Err(_) => {
+            return RelocateOutcomeView::Failed {
+                error: RelocateErrorView::WriteFailed,
+            };
+        }
+    };
+    let (new_source, created_version, created_identity) =
+        match core().parse_relocate_remote_create_response(&conn, &target_path, create_resp) {
+            Ok(info) => info,
+            Err(err) => {
+                return RelocateOutcomeView::Failed { error: err.into() };
+            }
+        };
+    // Step 3: full remote readback + SHA-256 + KDBX header verify.
+    let dl_req = match core().build_relocate_remote_download(&conn, &secret, &new_source) {
+        Ok(req) => req,
+        Err(err) => {
+            return RelocateOutcomeView::Failed { error: err.into() };
+        }
+    };
+    let (dl_resp, _) = keeva_core::http::execute(dl_req, crate::http::transport(), &clock);
+    let dl_resp = match dl_resp {
+        Ok(resp) => resp,
+        Err(_) => {
+            return RelocateOutcomeView::Failed {
+                error: RelocateErrorView::VerifyFailed,
+            };
+        }
+    };
+    let (readback_bytes, read_version, read_identity) =
+        match core().parse_relocate_remote_download_response(&conn, &new_source, dl_resp) {
+            Ok(info) => info,
+            Err(err) => {
+                return RelocateOutcomeView::Failed { error: err.into() };
+            }
+        };
+    tx.target_source = new_source;
+    tx.target_remote_version = read_version.or(created_version);
+    tx.target_identity = read_identity.or(created_identity);
+    // Step 4: atomic metadata commit (original file preserved).
+    match core().commit_relocated_vault(tx, &readback_bytes) {
+        Ok((outcome, reply)) => {
+            let _ = dispatch_reply_events(reply);
+            RelocateOutcomeView::Relocated {
+                new_directory: outcome.new_directory,
+                new_file_name: outcome.new_file_name,
+            }
+        }
+        Err(err) => RelocateOutcomeView::Failed { error: err.into() },
+    }
+}
+
 fn sync_appearance_side_effects() {
     #[cfg(not(target_os = "android"))]
     {
@@ -541,6 +923,7 @@ mod remote_projection_tests {
             &self,
             _: &str,
             _: &[String],
+            _: Option<&str>,
         ) -> keeva_platform::PlatformResult<Option<keeva_core::SaveGrant>, keeva_core::FileError>
         {
             Ok(None)

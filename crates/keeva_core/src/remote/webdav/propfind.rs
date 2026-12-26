@@ -253,9 +253,13 @@ impl<'a> PropfindSaxState<'a> {
                 .then_with(|| left.display_name.cmp(&right.display_name))
                 .then_with(|| left.path.cmp(&right.path))
         });
+        let display_path = super::display_folder_path(self.connection, &self.folder);
+        let breadcrumbs = super::folder_breadcrumbs(self.connection, &self.folder);
         Ok(RemoteBrowse {
             connection_id: self.connection.connection_id.clone(),
             folder_path: self.folder,
+            display_path,
+            breadcrumbs,
             entries,
         })
     }

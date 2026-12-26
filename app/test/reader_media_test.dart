@@ -248,7 +248,7 @@ void main() {
     expect(inside(find.text('10.0 MB · 较大附件，保存可能较慢')), findsOneWidget);
   });
 
-  testWidgets('删除末个历史版本后收缩对话框并显示空态', (t) async {
+  testWidgets('删除末个历史版本后保持对话框等高并显示空态', (t) async {
     api.deleted.add(('synthetic', 'older', true));
     await mountWorkspace(t, api);
     await tapWorkspace(t, 'entry-synthetic');
@@ -264,15 +264,7 @@ void main() {
     await t.tap(find.text('永久删除'));
     await t.pumpAndSettle();
     expect(find.text('暂无历史版本'), findsOneWidget);
-    expect(t.getSize(surface).height, lessThan(fullHeight));
-    final divider = find.descendant(
-      of: surface,
-      matching: find.byType(Divider),
-    );
-    expect(
-      t.getBottomLeft(surface).dy - t.getBottomLeft(divider).dy,
-      closeTo(KLayout.historyEmptyHeight, 1),
-    );
+    expect(t.getSize(surface).height, fullHeight);
     final close = find.descendant(
       of: workspaceKey('workspace-media-close'),
       matching: find.byType(FocusableActionDetector),

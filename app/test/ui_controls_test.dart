@@ -525,14 +525,18 @@ void main() {
     expect(semantics.evaluate().single.value, '2 位');
   });
 
-  testWidgets('密码强度在空输入时隐藏，五档分值各提供一个读屏状态', (t) async {
+  testWidgets('密码强度在空输入时保持固定占位高度，五档分值各提供一个读屏状态', (t) async {
     final meter = find.byType(KStrengthMeter);
     final nodes = find.semantics.byLabel('密码强度');
     await t.pumpWidget(_host(const KStrengthMeter(empty: true, score: 0)));
-    expect(t.getSize(meter).height, isZero);
-    expect(nodes, findsNothing);
+    final emptyHeight = t.getSize(meter).height;
+    expect(emptyHeight, greaterThan(0));
+    expect(find.text('—'), findsOneWidget);
+    expect(nodes, findsOne);
+    expect(nodes.evaluate().single.value, '—');
     for (final (score, level) in ['很弱', '较弱', '一般', '较强', '强'].indexed) {
       await t.pumpWidget(_host(KStrengthMeter(empty: false, score: score)));
+      expect(t.getSize(meter).height, emptyHeight);
       expect(find.text(level), findsOneWidget);
       expect(nodes, findsOne);
       expect(nodes.evaluate().single.value, level);

@@ -105,7 +105,10 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
         | Event::AttachmentExported
         | Event::AttachmentExportFailed(_)
         | Event::AttachmentPicker(_)
-        | Event::TotpSetup(_) => {}
+        | Event::TotpSetup(_)
+        | Event::CreateKeyFilePicked { .. }
+        | Event::CreateKeyFileFailed { .. }
+        | Event::CreateKeyFileCancelled => {}
     }
 }
 
@@ -528,13 +531,92 @@ pub(crate) fn platform_dropbox_redirect_uri() -> &'static str {
     keeva_core::DROPBOX_REDIRECT_URI
 }
 
+pub(crate) fn build_host_core_config() -> keeva_core::CoreConfig {
+    let mut config = keeva_core::CoreConfig::from_env();
+    config.dropbox_redirect_uri = Some(platform_dropbox_redirect_uri().to_owned());
+    let mut forbidden = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        forbidden.push(exe_dir.to_string_lossy().into_owned());
+        #[cfg(target_os = "macos")]
+        {
+            for ancestor in exe.ancestors() {
+                if ancestor
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+                {
+                    forbidden.push(ancestor.to_string_lossy().into_owned());
+                    break;
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        for key in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Ok(val) = std::env::var(key)
+                && !val.trim().is_empty()
+            {
+                forbidden.push(val);
+            }
+        }
+        if let Ok(home) = std::env::var("USERPROFILE")
+            && !home.trim().is_empty()
+        {
+            config.default_local_vault_dir = Some(
+                std::path::Path::new(&home)
+                    .join("Documents")
+                    .join("Keeva")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            config.default_local_vault_dir = Some(
+                std::path::Path::new(&home)
+                    .join("Documents")
+                    .join("Keeva")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        forbidden.push("/opt".into());
+        forbidden.push("/usr".into());
+        if let Ok(appdir) = std::env::var("APPDIR")
+            && !appdir.trim().is_empty()
+        {
+            forbidden.push(appdir);
+        }
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            config.default_local_vault_dir = Some(
+                std::path::Path::new(&home)
+                    .join("Documents")
+                    .join("Keeva")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    config.forbidden_vault_dirs = forbidden;
+    config
+}
+
 pub(crate) fn shared_core() -> Arc<Core> {
     static CORE: OnceLock<Arc<Core>> = OnceLock::new();
     Arc::clone(CORE.get_or_init(|| {
-        let mut config = keeva_core::CoreConfig::from_env();
-        config.dropbox_redirect_uri = Some(platform_dropbox_redirect_uri().to_owned());
         Arc::new(Core::with_config_and_clock(
-            config,
+            build_host_core_config(),
             Arc::new(LocalSystemClock::default()),
         ))
     }))
@@ -678,6 +760,10 @@ impl HostRuntime {
     #[allow(dead_code)]
     pub(crate) fn core(&self) -> &Core {
         &self.core
+    }
+
+    pub(crate) fn platform(&self) -> &Arc<dyn Platform> {
+        &self.platform
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -1147,6 +1233,7 @@ impl HostRuntime {
                 token,
                 suggested_name,
                 extensions,
+                initial_directory,
             } => {
                 let locale = self.locale();
                 let effective = if suggested_name.trim().is_empty() {
@@ -1155,7 +1242,11 @@ impl HostRuntime {
                     suggested_name
                 };
                 let outcome = platform_result_to_outcome(
-                    self.platform.pick_save_file(&effective, &extensions),
+                    self.platform.pick_save_file(
+                        &effective,
+                        &extensions,
+                        initial_directory.as_deref(),
+                    ),
                     |result| Outcome::SaveFilePicked { token, result },
                 );
                 (Some(outcome), None)
@@ -1428,6 +1519,7 @@ mod tests {
             &self,
             _: &str,
             _: &[String],
+            _: Option<&str>,
         ) -> PlatformResult<Option<SaveGrant>, FileError> {
             Ok(None)
         }
@@ -1729,8 +1821,9 @@ mod tests {
                 &self,
                 name: &str,
                 exts: &[String],
+                dir: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(name, exts)
+                self.inner.pick_save_file(name, exts, dir)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()
@@ -1948,6 +2041,7 @@ mod tests {
                 &self,
                 suggested_name: &str,
                 _: &[String],
+                _: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
                 let id = FileIdentity {
                     scope: "dev".into(),
@@ -2250,8 +2344,9 @@ mod tests {
                 &self,
                 n: &str,
                 e: &[String],
+                d: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(n, e)
+                self.inner.pick_save_file(n, e, d)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()
@@ -2535,8 +2630,9 @@ mod tests {
                 &self,
                 n: &str,
                 exts: &[String],
+                d: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(n, exts)
+                self.inner.pick_save_file(n, exts, d)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()
@@ -2763,8 +2859,9 @@ mod tests {
                 &self,
                 n: &str,
                 a: &[String],
+                d: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(n, a)
+                self.inner.pick_save_file(n, a, d)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()
@@ -3036,8 +3133,9 @@ mod tests {
                 &self,
                 n: &str,
                 a: &[String],
+                d: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(n, a)
+                self.inner.pick_save_file(n, a, d)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()
@@ -3553,8 +3651,9 @@ mod tests {
                 &self,
                 name: &str,
                 exts: &[String],
+                dir: Option<&str>,
             ) -> PlatformResult<Option<SaveGrant>, FileError> {
-                self.inner.pick_save_file(name, exts)
+                self.inner.pick_save_file(name, exts, dir)
             }
             fn application_support_directory(&self) -> PlatformResult<String, FileError> {
                 self.inner.application_support_directory()

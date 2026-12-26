@@ -657,14 +657,79 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     await crateApiSessionLock();
   }
 
+  String? defaultLocalDir = '/synthetic/Documents/Keeva';
+  LocalDirCheckView Function(String path)? checkLocalDirFn;
+  Future<RelocateOutcomeView> Function(String vaultId)? relocateLocalFn;
+  Future<RelocateOutcomeView> Function(
+    String vaultId,
+    String connectionId,
+    String folderPath,
+  )?
+  relocateRemoteFn;
+  final List<({String? localDirectory, String? keyFileDirectory})>
+  createDirectories = [];
+
+  @override
+  Future<String?> crateApiVaultDefaultLocalVaultDir() async => defaultLocalDir;
+
+  @override
+  Future<LocalDirCheckView> crateApiVaultCheckLocalVaultDir({
+    required String path,
+  }) async {
+    if (checkLocalDirFn case final cb?) return cb(path);
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return const LocalDirCheckView.invalidPath();
+    if (trimmed.toLowerCase().contains('.app') ||
+        trimmed.toLowerCase().contains('program files')) {
+      return const LocalDirCheckView.installDirectory();
+    }
+    return LocalDirCheckView.valid(normalized: trimmed);
+  }
+
+  @override
+  Future<RelocateOutcomeView> crateApiVaultRelocateVaultLocal({
+    required String vaultId,
+  }) async {
+    if (relocateLocalFn case final cb?) return cb(vaultId);
+    return const RelocateOutcomeView.relocated(
+      newDirectory: '/synthetic/Moved',
+    );
+  }
+
+  @override
+  Future<RelocateOutcomeView> crateApiVaultRelocateVaultRemote({
+    required String vaultId,
+    required String connectionId,
+    required String folderPath,
+  }) async {
+    if (relocateRemoteFn case final cb?) {
+      return cb(vaultId, connectionId, folderPath);
+    }
+    return RelocateOutcomeView.relocated(newDirectory: folderPath);
+  }
+
+  @override
+  Future<CreateKeyFilePickOutcomeView>
+  crateApiSessionPickCreateKeyFile() async =>
+      const CreateKeyFilePickOutcomeView.cancelled();
+
+  @override
+  void crateApiSessionReleaseCreateKeyFile() {}
+
   @override
   Future<CreateVaultOutcomeView> crateApiSessionCreateVaultValidated({
     required String name,
     required String master,
     required String confirmation,
-    required bool generateKeyFile,
+    required CreateKeyFileModeView keyFileMode,
     required CreateDestinationView destination,
+    String? localDirectory,
+    String? keyFileDirectory,
   }) async {
+    createDirectories.add((
+      localDirectory: localDirectory,
+      keyFileDirectory: keyFileDirectory,
+    ));
     if (nextCreateValidationError case final error?) {
       nextCreateValidationError = null;
       throw error;
@@ -688,7 +753,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     };
     final trimmedName = name.trim();
     createDestinations.add(normalizedDestination);
-    createRequests.add((name: trimmedName, generateKeyFile: generateKeyFile));
+    createRequests.add((
+      name: trimmedName,
+      generateKeyFile: keyFileMode == CreateKeyFileModeView.generate,
+    ));
     if (normalizedDestination is CreateDestinationView_Local) {
       final res = localCreateReply != null
           ? await localCreateReply!(trimmedName, normalizedDestination)

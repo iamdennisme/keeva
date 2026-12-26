@@ -6,7 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../platform/android_fill_bridge.dart';
 import '../platform/platform_channel.dart';
+import '../src/rust/api/access.dart' show AccessIntent, AccessIntentKind;
+import '../src/rust/api/remote.dart' show ConnectionSummaryView;
+import '../src/rust/api/session.dart'
+    show
+        CreateVaultOutcomeView_Cancelled,
+        CreateVaultOutcomeView_Created,
+        CreateVaultOutcomeView_Failed;
 import '../theme/theme.dart';
+import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'app_settings_close_guard.dart';
@@ -14,7 +22,8 @@ import 'app_settings_coordinator.dart';
 import 'app_settings_detail_pane.dart';
 import 'app_settings_navigation.dart';
 import 'app_settings_sections.dart';
-import 'remote_settings.dart';
+import 'create_vault.dart';
+import 'remote_sources.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_library_settings.dart';
 
@@ -174,6 +183,8 @@ class AppSettingsPageState extends State<AppSettingsPage> {
 
   bool get isModal => mounted && _modal;
 
+  bool get _routeCanPop => _route != null && !_route!.isFirst;
+
   bool get canRequestClose =>
       mounted && !_settingsBusy && !_modal && !_composing;
 
@@ -224,7 +235,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     if (_leaveGuard.isLeaving) return;
     final nav = Navigator.of(context);
     await _leaveGuard.leave(
-      routeCanPop: nav.canPop(),
+      routeCanPop: _routeCanPop,
       canRequestClose: () => canRequestClose,
       requestClose: () => runCloseRequest(() async {
         var approved = true;
@@ -247,7 +258,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
           );
           approved = confirmed == true;
         }
-        if (approved && mounted && nav.canPop()) nav.pop();
+        if (approved && mounted && _routeCanPop && nav.canPop()) nav.pop();
         return approved;
       }),
     );
@@ -256,11 +267,111 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   void _focusAfterLayout(FocusNode target) =>
       _focus.focusAfterLayout(target, isMounted: () => mounted);
 
-  Future<void> _openDropboxAppKey() async {
+  Future<void> _openVaultPicker() async {
     if (_settingsBusy) return;
-    await showDropboxAppKeyDialog(context, host: widget.host);
+    await showRemoteSources(
+      context,
+      host: widget.host,
+      onPickLocalFile: () => unawaited(
+        widget.host.submitAccessIntent(
+          const AccessIntent(kind: AccessIntentKind.openFile),
+        ),
+      ),
+    );
     if (mounted) _coordinator.refresh();
   }
+
+  Future<void> _openCreateVault() async {
+    if (_settingsBusy) return;
+    final nav = Navigator.of(context);
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) {
+          String? createError;
+          return StatefulBuilder(
+            builder: (ctx, setModalState) => Scaffold(
+              resizeToAvoidBottomInset: false,
+              backgroundColor: KUi.of(ctx).colors.surface,
+              body: KAmbientCanvas.settings(
+                child: CreateVaultForm(
+                  host: widget.host,
+                  remoteConnections: _coordinator.snapshot.connections,
+                  error: createError,
+                  onPickRemoteFolder: (ConnectionSummaryView? conn) =>
+                      showRemoteSources(
+                        ctx,
+                        host: widget.host,
+                        pickFolderMode: true,
+                        initialConnection: conn,
+                      ),
+                  onSubmit: (submit) async {
+                    final outcome = await submit();
+                    if (!ctx.mounted) return;
+                    switch (outcome) {
+                      case CreateVaultOutcomeView_Created():
+                        Navigator.of(ctx).pop();
+                      case CreateVaultOutcomeView_Failed(
+                        :final error,
+                        :final keyFile,
+                      ):
+                        setModalState(
+                          () => createError = createFailureText(error, keyFile),
+                        );
+                      case CreateVaultOutcomeView_Cancelled():
+                        break;
+                    }
+                  },
+                  onCancel: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted) _coordinator.refresh();
+  }
+
+  Future<void> _openAddStorage() async {
+    if (_settingsBusy) return;
+    await showRemoteSources(context, host: widget.host, addStorageOnly: true);
+    if (mounted) _coordinator.refresh();
+  }
+
+  List<Widget> _headerActionsFor(
+    SettingsCategory category,
+  ) => switch (category) {
+    SettingsCategory.vaults => [
+      KButton(
+        '打开',
+        key: const Key('settings-vaults-open'),
+        kind: KButtonKind.neutral,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _controlsBusy ? null : () => unawaited(_openVaultPicker()),
+      ),
+      KButton(
+        '新建',
+        key: const Key('settings-vaults-create'),
+        kind: KButtonKind.primary,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _controlsBusy ? null : () => unawaited(_openCreateVault()),
+      ),
+    ],
+    SettingsCategory.storage => [
+      KButton(
+        '添加',
+        key: const Key('settings-storage-add'),
+        glyph: Glyph.plus,
+        kind: KButtonKind.primary,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _controlsBusy ? null : () => unawaited(_openAddStorage()),
+      ),
+    ],
+    _ => const [],
+  };
 
   void _openCategory(SettingsCategory category) {
     if (_settingsBusy ||
@@ -345,7 +456,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       });
     }
     final detailOnly = compact && _compactDetail;
-    final routeCanPop = Navigator.canPop(context);
+    final routeCanPop = _routeCanPop;
     return PopScope<Object?>(
       canPop: SettingsRouteLeaveGuard.canPopRoute(
         detailOnly: detailOnly,
@@ -411,6 +522,8 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               projection: snapshot.projection,
               diagnostics: snapshot.diagnostics,
               accessTarget: snapshot.access.target,
+              vaultCount: snapshot.access.recent.length,
+              storageCount: snapshot.connections.length,
               library: snapshot.library,
               writable: snapshot.writable,
               navFocus: _focus.navFocus,
@@ -435,6 +548,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
             backFocusNode: _focus.backFocus,
             onBack: _returnToCategories,
             onLeaveRoute: () => unawaited(_leaveRoute()),
+            headerActions: _headerActionsFor(_selected),
             onPrepareLeaveRoute: _prepareLeaveRoute,
             onCancelLeavePointer: _cancelLeavePointer,
             contentPadding: contentPadding,
@@ -448,11 +562,12 @@ class AppSettingsPageState extends State<AppSettingsPage> {
                     androidBridge: widget.androidFillBridge,
                     busy: _controlsBusy,
                     onPreferenceFailure: _preferenceFailed,
-                    onOpenDropboxAppKey: () => unawaited(_openDropboxAppKey()),
+                    onRefresh: _coordinator.refresh,
                     onApplicationBusyChanged: _applicationBusyChanged,
                   )
                 : null,
             libraryChild: buildLibrarySettingsPane(
+              context: context,
               libraryKey: _libraryKey,
               section: _librarySection,
               selected: _selected,

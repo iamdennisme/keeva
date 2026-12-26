@@ -121,7 +121,8 @@ class RustHost {
 
   static void CbPickOpenFile(void* user_data, uint64_t op_id, const char* extensions_json);
   static void CbPickSaveFile(
-      void* user_data, uint64_t op_id, const char* suggested_name, const char* extensions_json);
+      void* user_data, uint64_t op_id, const char* suggested_name, const char* extensions_json,
+      const char* initial_directory);
   static void CbApplicationSupportDirectory(void* user_data, uint64_t op_id);
   static void CbCreateReference(void* user_data, uint64_t op_id, const char* handle);
   static void CbReadFile(void* user_data, uint64_t op_id, const char* reference, uint64_t max_bytes);

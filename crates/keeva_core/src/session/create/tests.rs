@@ -412,3 +412,192 @@ fn advance_creation_verify_phase_retains_references_under_state_and_revokes_on_l
     });
     assert!(revoked_refs.is_empty());
 }
+
+#[test]
+fn create_vault_while_unlocked_keeps_active_session_intact() {
+    let core = crate::session::tests::unlocked(100);
+    let active_workspace =
+        core.with(|state| state.unlocked.as_ref().expect("unlocked").workspace.clone());
+    let active_target_id = core
+        .access_view()
+        .target
+        .as_ref()
+        .expect("active target")
+        .id
+        .clone();
+
+    let pick_reply = core.create_vault_with_dirs(
+        "Second Synthetic",
+        PASSWORD,
+        CreateKeyFileMode::None,
+        CreateDestination::Local,
+        None,
+        None,
+    );
+    let [
+        Effect::PickSaveFile {
+            token: pick_token, ..
+        },
+    ] = pick_reply.effects.as_slice()
+    else {
+        panic!("expected save picker while unlocked, got {:?}", pick_reply);
+    };
+    let write_reply = core.report(
+        Outcome::SaveFilePicked {
+            token: *pick_token,
+            result: Ok(Some(grant(
+                "grant-second",
+                Some("Second.kdbx"),
+                Some("/syn"),
+                None,
+            ))),
+        },
+        101,
+    );
+    let [
+        Effect::WriteNewFile {
+            token: write_token,
+            bytes,
+            ..
+        },
+    ] = write_reply.effects.as_slice()
+    else {
+        panic!("expected exclusive write");
+    };
+    assert!(core.claim_effect(*write_token));
+    let written_bytes = bytes.clone();
+    let read_reply = core.report(
+        Outcome::NewFileWritten {
+            token: *write_token,
+            result: Ok(CreatedFile {
+                reference: "second-ref".into(),
+                display_name: Some("Second.kdbx".into()),
+                directory: Some("/syn".into()),
+                identity: Some(FileIdentity {
+                    scope: "test".into(),
+                    value: "second-id".into(),
+                }),
+            }),
+        },
+        102,
+    );
+    let [
+        Effect::ReadFile {
+            token: read_token, ..
+        },
+    ] = read_reply.effects.as_slice()
+    else {
+        panic!("expected readback");
+    };
+    let done = core.report(
+        Outcome::FileRead {
+            token: *read_token,
+            result: Ok(FileRead {
+                bytes: written_bytes,
+                identity: Some(FileIdentity {
+                    scope: "test".into(),
+                    value: "second-id".into(),
+                }),
+                writable: Some(true),
+            }),
+        },
+        103,
+    );
+    assert!(done.events.contains(&Event::Created));
+    assert!(core.with(|state| {
+        state
+            .unlocked
+            .as_ref()
+            .is_some_and(|u| u.workspace == active_workspace)
+    }));
+    let access = core.access_view();
+    assert_eq!(
+        access.target.as_ref().map(|t| t.id.as_str()),
+        Some(active_target_id.as_str())
+    );
+    assert!(
+        access
+            .recent
+            .iter()
+            .any(|v| v.display_name.as_deref() == Some("Second Synthetic"))
+    );
+}
+
+#[test]
+fn create_vault_with_existing_key_file_picks_encodes_verifies_and_releases_on_cancel() {
+    let core = Core::new();
+    core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+
+    let key = GeneratedKeyFile::generate().expect("generate key file");
+    let pick_key_reply = core.pick_create_key_file();
+    let [Effect::PickOpenFile { token, .. }] = pick_key_reply.effects.as_slice() else {
+        panic!("expected open picker for existing key file");
+    };
+    let read_key_reply = core.report(
+        Outcome::OpenFilePicked {
+            token: *token,
+            result: Ok(Some(FileSelection {
+                reference: "existing-key-ref".into(),
+                display_name: Some("existing.keyx".into()),
+                directory: Some("/keys".into()),
+                writable: Some(false),
+            })),
+        },
+        0,
+    );
+    let [
+        Effect::ReadFile {
+            token: read_key_token,
+            ..
+        },
+    ] = read_key_reply.effects.as_slice()
+    else {
+        panic!("expected read for picked key file");
+    };
+    assert!(core.with(|state| state.creation_retains("existing-key-ref")));
+    let picked_reply = core.report(
+        Outcome::FileRead {
+            token: *read_key_token,
+            result: Ok(FileRead {
+                bytes: key.xml,
+                identity: None,
+                writable: Some(false),
+            }),
+        },
+        0,
+    );
+    assert!(picked_reply.events.contains(&Event::CreateKeyFilePicked {
+        display_name: "existing.keyx".into(),
+        directory: "/keys".into(),
+    }));
+    assert!(core.with(|state| state.creation_retains("existing-key-ref")));
+
+    let pick_vault_reply = core.create_vault_with_dirs(
+        "WithExistingKey",
+        PASSWORD,
+        CreateKeyFileMode::Existing,
+        CreateDestination::Local,
+        None,
+        None,
+    );
+    let [
+        Effect::PickSaveFile {
+            token: vault_pick_token,
+            ..
+        },
+    ] = pick_vault_reply.effects.as_slice()
+    else {
+        panic!("expected vault save picker");
+    };
+    let cancel_reply = core.report(
+        Outcome::SaveFilePicked {
+            token: *vault_pick_token,
+            result: Ok(None),
+        },
+        0,
+    );
+    assert!(cancel_reply.effects.contains(&Effect::ReleaseReference {
+        reference: "existing-key-ref".into(),
+    }));
+    assert!(core.with(|state| !state.creation_retains("existing-key-ref")));
+}

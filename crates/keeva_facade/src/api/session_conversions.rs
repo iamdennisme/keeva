@@ -1,8 +1,8 @@
 use super::{close::*, session_views::*, ui::dispatch_reply_events};
 use keeva_core::{
-    ClipboardField, ClipboardSource, CloseScope, CreateDestination, CreateValidationError,
-    CreatedKeyFileState, Event, FileError, KeychainError, LockReason, OpenError, QuickUnlockError,
-    ReadError, close,
+    ClipboardField, ClipboardSource, CloseScope, CreateDestination, CreateKeyFileMode,
+    CreateValidationError, CreatedKeyFileState, Event, FileError, KeychainError, LockReason,
+    OpenError, QuickUnlockError, ReadError, close,
 };
 
 impl From<QuickUnlockError> for QuickUnlockErrorView {
@@ -188,6 +188,16 @@ impl From<ClipboardField> for ClipboardFieldView {
             ClipboardField::Totp => Self::Totp,
             ClipboardField::GeneratedPassword => Self::GeneratedPassword,
             ClipboardField::Custom(name) => Self::Custom(name),
+        }
+    }
+}
+
+impl From<CreateKeyFileModeView> for CreateKeyFileMode {
+    fn from(value: CreateKeyFileModeView) -> Self {
+        match value {
+            CreateKeyFileModeView::None => Self::None,
+            CreateKeyFileModeView::Generate => Self::Generate,
+            CreateKeyFileModeView::Existing => Self::Existing,
         }
     }
 }

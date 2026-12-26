@@ -311,6 +311,20 @@ impl Authenticated {
         })
     }
 
+    pub(in crate::session) fn relocate_to(
+        &mut self,
+        identity: Option<FileIdentity>,
+        remote_version: Option<RemoteVersion>,
+    ) {
+        if let Some(identity) = identity
+            && identity.scope.len() <= 1024
+            && identity.value.len() <= 1024
+        {
+            self.identity = identity;
+        }
+        self.remote_version = remote_version;
+    }
+
     pub(super) fn with_kdf_key(
         mut self,
         kdf_key: Option<crate::kdbx::Kdbx4TransformedKey>,

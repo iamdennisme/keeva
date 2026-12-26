@@ -125,8 +125,7 @@ impl Core {
                 Ok(state.connections.dropbox_app_key.clone())
             })?;
             let (previous_snapshot, next_snapshot) = settings.persist_candidate(|next| {
-                let custom = app_key.map(str::trim).filter(|k| !k.is_empty());
-                next.dropbox_app_key = custom.map(str::to_owned);
+                next.set_custom_dropbox_app_key(app_key);
                 Ok(())
             })?;
             let next_effective = next_snapshot

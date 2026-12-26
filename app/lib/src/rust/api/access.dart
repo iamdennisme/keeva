@@ -111,6 +111,7 @@ enum AccessIntentKind {
   openFile,
   selectRecent,
   retry,
+  relocate,
   reauthorize,
   chooseKeyFile,
   clearKeyFile,
@@ -277,6 +278,8 @@ sealed class RecoveryActionKindView with _$RecoveryActionKindView {
 
   const factory RecoveryActionKindView.pickOriginalFile() =
       RecoveryActionKindView_PickOriginalFile;
+  const factory RecoveryActionKindView.relocate() =
+      RecoveryActionKindView_Relocate;
   const factory RecoveryActionKindView.reauthorizeDropbox() =
       RecoveryActionKindView_ReauthorizeDropbox;
   const factory RecoveryActionKindView.reauthorizeWebDav({

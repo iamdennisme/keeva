@@ -150,8 +150,7 @@ fn base_url(connection: &ConnectionRecord) -> Result<Url, WebDavError> {
         return Err(WebDavError::InvalidConnection);
     }
     let input = connection
-        .webdav_base_url
-        .as_deref()
+        .webdav_base_url()
         .ok_or(WebDavError::InvalidConnection)?;
     let normalized =
         normalize_webdav_base_url(input).map_err(|_| WebDavError::InvalidConnection)?;
@@ -159,6 +158,91 @@ fn base_url(connection: &ConnectionRecord) -> Result<Url, WebDavError> {
     let path = canonical_path(base.path()).map_err(|_| WebDavError::InvalidConnection)?;
     base.set_path(&path);
     Ok(base)
+}
+
+fn strip_webdav_base_path<'a>(
+    connection: &ConnectionRecord,
+    encoded_path: &'a str,
+) -> (String, &'a str) {
+    let base = base_url(connection)
+        .map(|url| url.path().to_owned())
+        .unwrap_or_else(|_| "/".to_owned());
+    let base_trimmed = base.trim_end_matches('/');
+    let rest = if !base_trimmed.is_empty() && encoded_path.starts_with(base_trimmed) {
+        let after = &encoded_path[base_trimmed.len()..];
+        if after.is_empty() || after.starts_with('/') {
+            after
+        } else {
+            encoded_path
+        }
+    } else {
+        encoded_path
+    };
+    (base_trimmed.to_owned(), rest)
+}
+
+/// Decode a WebDAV file name segment for UI display.
+pub fn display_file_name(encoded_name: &str) -> String {
+    decode_segment(encoded_name).unwrap_or_else(|_| encoded_name.to_owned())
+}
+
+/// Decode a WebDAV path for UI display, stripping the connection's base path prefix.
+pub fn display_folder_path(connection: &ConnectionRecord, encoded_path: &str) -> String {
+    let (_, rest) = strip_webdav_base_path(connection, encoded_path);
+    let segments: Vec<String> = rest
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(|segment| decode_segment(segment).unwrap_or_else(|_| segment.to_owned()))
+        .collect();
+    if segments.is_empty() {
+        "/".to_owned()
+    } else {
+        format!("/{}", segments.join("/"))
+    }
+}
+
+/// Build decoded breadcrumbs for a WebDAV folder listing while preserving encoded request paths.
+pub fn folder_breadcrumbs(
+    connection: &ConnectionRecord,
+    encoded_path: &str,
+) -> Vec<super::RemoteBreadcrumb> {
+    let (base_trimmed, rest) = strip_webdav_base_path(connection, encoded_path);
+    let mut parts = vec![super::RemoteBreadcrumb {
+        label: connection.display_name.clone(),
+        path: "/".to_owned(),
+    }];
+    let mut accum = base_trimmed;
+    for segment in rest.split('/').filter(|segment| !segment.is_empty()) {
+        accum.push('/');
+        accum.push_str(segment);
+        let label = decode_segment(segment).unwrap_or_else(|_| segment.to_owned());
+        parts.push(super::RemoteBreadcrumb {
+            label,
+            path: accum.clone(),
+        });
+    }
+    parts
+}
+
+/// Build breadcrumbs for a Dropbox folder listing.
+pub(crate) fn dropbox_folder_breadcrumbs(
+    connection: &ConnectionRecord,
+    folder_path: &str,
+) -> Vec<super::RemoteBreadcrumb> {
+    let mut parts = vec![super::RemoteBreadcrumb {
+        label: connection.display_name.clone(),
+        path: "/".to_owned(),
+    }];
+    let mut accum = String::new();
+    for segment in folder_path.split('/').filter(|segment| !segment.is_empty()) {
+        accum.push('/');
+        accum.push_str(segment);
+        parts.push(super::RemoteBreadcrumb {
+            label: segment.to_owned(),
+            path: accum.clone(),
+        });
+    }
+    parts
 }
 
 /// Empty input and `/` select the configured base directory.

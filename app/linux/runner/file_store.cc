@@ -743,13 +743,18 @@ FileResult<std::optional<FileReferenceInfo>> PickOpenFileDialog(
 
 FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     GtkWindow* owner, SaveGrantStore& grants, std::string_view suggested_name,
-    const std::vector<std::string>& allowed_extensions) {
+    const std::vector<std::string>& allowed_extensions,
+    std::string_view initial_directory) {
   GtkFileChooserNative* native = gtk_file_chooser_native_new(
       "Save File", owner, GTK_FILE_CHOOSER_ACTION_SAVE, "_Save", "_Cancel");
   if (native == nullptr) {
     return FileResult<std::optional<SaveGrantInfo>>::Err("unavailable");
   }
   gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(native), FALSE);
+  if (!initial_directory.empty()) {
+    std::string dir(initial_directory);
+    gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(native), dir.c_str());
+  }
   if (!suggested_name.empty()) {
     std::string name(suggested_name);
     gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(native), name.c_str());

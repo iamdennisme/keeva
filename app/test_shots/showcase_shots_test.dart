@@ -677,12 +677,14 @@ const _nextcloudWebdav = ConnectionSummaryView(
   id: 'nextcloud-webdav',
   kind: ConnectionKindView.webDav,
   displayName: 'Nextcloud WebDAV',
+  authExpired: false,
 );
 
 const _dropboxConnection = ConnectionSummaryView(
   id: 'dropbox-demo',
   kind: ConnectionKindView.dropbox,
   displayName: 'Dropbox',
+  authExpired: false,
 );
 
 class _ShowcaseRemoteApi extends RemoteFixture {
@@ -703,6 +705,8 @@ class _ShowcaseRemoteApi extends RemoteFixture {
     folder = RemoteBrowseView(
       connectionId: connectionId,
       folderPath: folderPath,
+      displayPath: folderPath,
+      breadcrumbs: const [RemoteBreadcrumbView(label: 'Demo', path: '/')],
       entries: folderPath == '/'
           ? const [
               RemoteEntryView(

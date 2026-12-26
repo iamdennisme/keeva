@@ -580,6 +580,15 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return Workspace(
         key: _workspaceKey,
         target: view.target,
+        recent: view.recent,
+        accessActions: view.actions,
+        onSelectVault: (id) => unawaited(
+          widget.host.submitAccessIntent(
+            AccessIntent(kind: AccessIntentKind.selectRecent, id: id),
+          ),
+        ),
+        onOpenVaultSource: () => unawaited(_remoteSources()),
+        onCreateVault: () => _coordinator.openCreate(),
         onSettings: _settings,
         onEditMenuChanged: _queueMenuItems,
         host: widget.host,

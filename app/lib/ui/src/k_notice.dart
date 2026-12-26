@@ -22,6 +22,7 @@ class KNotice extends StatelessWidget {
     this.glyph,
     this.loading = false,
     this.actions = const [],
+    this.trailing,
     this.liveRegion,
   });
 
@@ -34,6 +35,7 @@ class KNotice extends StatelessWidget {
   final Glyph? glyph;
   final bool loading;
   final List<Widget> actions;
+  final Widget? trailing;
   final bool? liveRegion;
 
   (Color fill, Color ink, Color accent, Glyph defaultGlyph) _palette(KUi ui) {
@@ -255,6 +257,7 @@ class KNotice extends StatelessWidget {
                           ),
                   ),
                   Expanded(child: message),
+                  ?trailing,
                 ],
               ),
               if (actions.isNotEmpty)

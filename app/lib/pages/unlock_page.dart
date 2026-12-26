@@ -336,6 +336,9 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
             true) {
       return;
     }
+    if (_password.text.isEmpty && widget.view.target?.keyFileName == null) {
+      return;
+    }
     final text = _password.text;
     _password.clear();
     _revealPassword = false;

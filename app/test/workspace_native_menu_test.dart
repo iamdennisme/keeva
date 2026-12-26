@@ -410,10 +410,15 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
     await select(t, await openItem(t, 'newVault'));
     expect(workspaceKey('entry-synthetic'), findsNothing);
+    await t.tap(workspaceKey('create-step1-next'));
+    await t.pumpAndSettle();
     expect(workspaceKey('create-name'), findsOneWidget);
     await t.enterText(workspaceKey('create-name'), 'New');
     await t.enterText(workspaceKey('create-password'), 'synthetic');
     await t.enterText(workspaceKey('create-confirm'), 'synthetic');
+    await t.pump();
+    await t.tap(workspaceKey('create-step2-next'));
+    await t.pumpAndSettle();
     await t.tap(workspaceKey('create-submit'));
     await t.pump();
     events.success({'event': 'menuSelected', 'item': 'menuOpened'});
@@ -692,6 +697,8 @@ void main() {
       };
       await setupMenu(t);
       await select(t, await openItem(t, 'newVault'));
+      await t.tap(workspaceKey('create-step1-next'));
+      await t.pumpAndSettle();
       expect(workspaceKey('create-name'), findsOneWidget);
 
       // One-shot token is already consumed; a second non-menu Switched lock must reset the form.
@@ -711,6 +718,8 @@ void main() {
     await api.crateApiSessionLock();
     await t.pumpAndSettle();
     await tapWorkspace(t, 'create');
+    await t.tap(workspaceKey('create-step1-next'));
+    await t.pumpAndSettle();
     expect(workspaceKey('create-name'), findsOneWidget);
 
     api.uiHub.emitNotice(

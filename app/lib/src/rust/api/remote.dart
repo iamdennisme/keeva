@@ -14,7 +14,7 @@ import 'vault.dart';
 part 'remote.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `delete_connection_outcome_from_events`, `resolve_remote_events`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 List<ConnectionSummaryView> listConnections() =>
     RustLib.instance.api.crateApiRemoteListConnections();
@@ -102,15 +102,24 @@ class ConnectionSummaryView {
   final String id;
   final ConnectionKindView kind;
   final String displayName;
+  final String? subtitle;
+  final bool authExpired;
 
   const ConnectionSummaryView({
     required this.id,
     required this.kind,
     required this.displayName,
+    this.subtitle,
+    required this.authExpired,
   });
 
   @override
-  int get hashCode => id.hashCode ^ kind.hashCode ^ displayName.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      displayName.hashCode ^
+      subtitle.hashCode ^
+      authExpired.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,7 +128,9 @@ class ConnectionSummaryView {
           runtimeType == other.runtimeType &&
           id == other.id &&
           kind == other.kind &&
-          displayName == other.displayName;
+          displayName == other.displayName &&
+          subtitle == other.subtitle &&
+          authExpired == other.authExpired;
 }
 
 @freezed
@@ -133,20 +144,46 @@ sealed class DeleteConnectionOutcomeView with _$DeleteConnectionOutcomeView {
   }) = DeleteConnectionOutcomeView_Failed;
 }
 
+class RemoteBreadcrumbView {
+  final String label;
+  final String path;
+
+  const RemoteBreadcrumbView({required this.label, required this.path});
+
+  @override
+  int get hashCode => label.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RemoteBreadcrumbView &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          path == other.path;
+}
+
 class RemoteBrowseView {
   final String connectionId;
   final String folderPath;
+  final String displayPath;
+  final List<RemoteBreadcrumbView> breadcrumbs;
   final List<RemoteEntryView> entries;
 
   const RemoteBrowseView({
     required this.connectionId,
     required this.folderPath,
+    required this.displayPath,
+    required this.breadcrumbs,
     required this.entries,
   });
 
   @override
   int get hashCode =>
-      connectionId.hashCode ^ folderPath.hashCode ^ entries.hashCode;
+      connectionId.hashCode ^
+      folderPath.hashCode ^
+      displayPath.hashCode ^
+      breadcrumbs.hashCode ^
+      entries.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -155,6 +192,8 @@ class RemoteBrowseView {
           runtimeType == other.runtimeType &&
           connectionId == other.connectionId &&
           folderPath == other.folderPath &&
+          displayPath == other.displayPath &&
+          breadcrumbs == other.breadcrumbs &&
           entries == other.entries;
 }
 

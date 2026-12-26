@@ -720,6 +720,338 @@ as String,
 }
 
 /// @nodoc
+mixin _$CreateKeyFilePickOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateKeyFilePickOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'CreateKeyFilePickOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $CreateKeyFilePickOutcomeViewCopyWith<$Res>  {
+$CreateKeyFilePickOutcomeViewCopyWith(CreateKeyFilePickOutcomeView _, $Res Function(CreateKeyFilePickOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [CreateKeyFilePickOutcomeView].
+extension CreateKeyFilePickOutcomeViewPatterns on CreateKeyFilePickOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CreateKeyFilePickOutcomeView_Picked value)?  picked,TResult Function( CreateKeyFilePickOutcomeView_Cancelled value)?  cancelled,TResult Function( CreateKeyFilePickOutcomeView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked() when picked != null:
+return picked(_that);case CreateKeyFilePickOutcomeView_Cancelled() when cancelled != null:
+return cancelled(_that);case CreateKeyFilePickOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CreateKeyFilePickOutcomeView_Picked value)  picked,required TResult Function( CreateKeyFilePickOutcomeView_Cancelled value)  cancelled,required TResult Function( CreateKeyFilePickOutcomeView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked():
+return picked(_that);case CreateKeyFilePickOutcomeView_Cancelled():
+return cancelled(_that);case CreateKeyFilePickOutcomeView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CreateKeyFilePickOutcomeView_Picked value)?  picked,TResult? Function( CreateKeyFilePickOutcomeView_Cancelled value)?  cancelled,TResult? Function( CreateKeyFilePickOutcomeView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked() when picked != null:
+return picked(_that);case CreateKeyFilePickOutcomeView_Cancelled() when cancelled != null:
+return cancelled(_that);case CreateKeyFilePickOutcomeView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String displayName,  String directory)?  picked,TResult Function()?  cancelled,TResult Function( OpenErrorView error)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked() when picked != null:
+return picked(_that.displayName,_that.directory);case CreateKeyFilePickOutcomeView_Cancelled() when cancelled != null:
+return cancelled();case CreateKeyFilePickOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String displayName,  String directory)  picked,required TResult Function()  cancelled,required TResult Function( OpenErrorView error)  failed,}) {final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked():
+return picked(_that.displayName,_that.directory);case CreateKeyFilePickOutcomeView_Cancelled():
+return cancelled();case CreateKeyFilePickOutcomeView_Failed():
+return failed(_that.error);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String displayName,  String directory)?  picked,TResult? Function()?  cancelled,TResult? Function( OpenErrorView error)?  failed,}) {final _that = this;
+switch (_that) {
+case CreateKeyFilePickOutcomeView_Picked() when picked != null:
+return picked(_that.displayName,_that.directory);case CreateKeyFilePickOutcomeView_Cancelled() when cancelled != null:
+return cancelled();case CreateKeyFilePickOutcomeView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class CreateKeyFilePickOutcomeView_Picked extends CreateKeyFilePickOutcomeView {
+  const CreateKeyFilePickOutcomeView_Picked({required this.displayName, required this.directory}): super._();
+  
+
+ final  String displayName;
+ final  String directory;
+
+/// Create a copy of CreateKeyFilePickOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CreateKeyFilePickOutcomeView_PickedCopyWith<CreateKeyFilePickOutcomeView_Picked> get copyWith => _$CreateKeyFilePickOutcomeView_PickedCopyWithImpl<CreateKeyFilePickOutcomeView_Picked>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateKeyFilePickOutcomeView_Picked&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.directory, directory) || other.directory == directory));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,displayName,directory);
+
+@override
+String toString() {
+  return 'CreateKeyFilePickOutcomeView.picked(displayName: $displayName, directory: $directory)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CreateKeyFilePickOutcomeView_PickedCopyWith<$Res> implements $CreateKeyFilePickOutcomeViewCopyWith<$Res> {
+  factory $CreateKeyFilePickOutcomeView_PickedCopyWith(CreateKeyFilePickOutcomeView_Picked value, $Res Function(CreateKeyFilePickOutcomeView_Picked) _then) = _$CreateKeyFilePickOutcomeView_PickedCopyWithImpl;
+@useResult
+$Res call({
+ String displayName, String directory
+});
+
+
+
+
+}
+/// @nodoc
+class _$CreateKeyFilePickOutcomeView_PickedCopyWithImpl<$Res>
+    implements $CreateKeyFilePickOutcomeView_PickedCopyWith<$Res> {
+  _$CreateKeyFilePickOutcomeView_PickedCopyWithImpl(this._self, this._then);
+
+  final CreateKeyFilePickOutcomeView_Picked _self;
+  final $Res Function(CreateKeyFilePickOutcomeView_Picked) _then;
+
+/// Create a copy of CreateKeyFilePickOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? displayName = null,Object? directory = null,}) {
+  return _then(CreateKeyFilePickOutcomeView_Picked(
+displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
+as String,directory: null == directory ? _self.directory : directory // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CreateKeyFilePickOutcomeView_Cancelled extends CreateKeyFilePickOutcomeView {
+  const CreateKeyFilePickOutcomeView_Cancelled(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateKeyFilePickOutcomeView_Cancelled);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'CreateKeyFilePickOutcomeView.cancelled()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class CreateKeyFilePickOutcomeView_Failed extends CreateKeyFilePickOutcomeView {
+  const CreateKeyFilePickOutcomeView_Failed({required this.error}): super._();
+  
+
+ final  OpenErrorView error;
+
+/// Create a copy of CreateKeyFilePickOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CreateKeyFilePickOutcomeView_FailedCopyWith<CreateKeyFilePickOutcomeView_Failed> get copyWith => _$CreateKeyFilePickOutcomeView_FailedCopyWithImpl<CreateKeyFilePickOutcomeView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateKeyFilePickOutcomeView_Failed&&(identical(other.error, error) || other.error == error));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,error);
+
+@override
+String toString() {
+  return 'CreateKeyFilePickOutcomeView.failed(error: $error)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CreateKeyFilePickOutcomeView_FailedCopyWith<$Res> implements $CreateKeyFilePickOutcomeViewCopyWith<$Res> {
+  factory $CreateKeyFilePickOutcomeView_FailedCopyWith(CreateKeyFilePickOutcomeView_Failed value, $Res Function(CreateKeyFilePickOutcomeView_Failed) _then) = _$CreateKeyFilePickOutcomeView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ OpenErrorView error
+});
+
+
+
+
+}
+/// @nodoc
+class _$CreateKeyFilePickOutcomeView_FailedCopyWithImpl<$Res>
+    implements $CreateKeyFilePickOutcomeView_FailedCopyWith<$Res> {
+  _$CreateKeyFilePickOutcomeView_FailedCopyWithImpl(this._self, this._then);
+
+  final CreateKeyFilePickOutcomeView_Failed _self;
+  final $Res Function(CreateKeyFilePickOutcomeView_Failed) _then;
+
+/// Create a copy of CreateKeyFilePickOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+  return _then(CreateKeyFilePickOutcomeView_Failed(
+error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as OpenErrorView,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$CreatedKeyFileStateView {
 
  String? get displayName;

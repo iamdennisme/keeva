@@ -85,7 +85,8 @@ FileResult<std::optional<FileReferenceInfo>> PickOpenFileDialog(
     GtkWindow* owner, const std::vector<std::string>& allowed_extensions);
 FileResult<std::optional<SaveGrantInfo>> PickSaveFileDialog(
     GtkWindow* owner, SaveGrantStore& grants, std::string_view suggested_name,
-    const std::vector<std::string>& allowed_extensions);
+    const std::vector<std::string>& allowed_extensions,
+    std::string_view initial_directory = {});
 
 FileResult<bool> RevealReferenceInFileManager(std::string_view reference);
 bool IsValidHttpOrHttpsUrl(std::string_view url);

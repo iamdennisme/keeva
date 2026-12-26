@@ -174,6 +174,7 @@ void main() {
     expect(find.byKey(const Key('recent-b')), findsNothing, reason: '选完关闭菜单');
     expect(focused(tester, const Key('password')), isTrue);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(api.submitted(AccessIntentKind.unlockWithPassword), ['b']);
@@ -219,6 +220,7 @@ void main() {
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(api.submitted(AccessIntentKind.unlockWithPassword), ['a']);
@@ -258,6 +260,7 @@ void main() {
   testWidgets('启动预选来自 Rust：预选第二个库', (tester) async {
     await pumpWith(tester, [_v('a'), _v('b')], startup: 'b');
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(api.submitted(AccessIntentKind.unlockWithPassword), ['b']);
@@ -272,18 +275,28 @@ void main() {
     );
   }
 
+  Future<void> enterLocalCreateDetails(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-step1-next')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> fillCreate(
     WidgetTester tester, {
     String confirm = 'pw',
     bool open = true,
   }) async {
     if (open) {
-      await tester.tap(find.byKey(const Key('create')));
-      await tester.pumpAndSettle();
+      await enterLocalCreateDetails(tester);
     }
     await tester.enterText(find.byKey(const Key('create-name')), 'New');
     await tester.enterText(find.byKey(const Key('create-password')), 'pw');
     await tester.enterText(find.byKey(const Key('create-confirm')), confirm);
+    await tester.pumpAndSettle();
+    if (confirm != 'pw') return;
+    await tester.ensureVisible(find.byKey(const Key('create-step2-next')));
+    await tester.tap(find.byKey(const Key('create-step2-next')));
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('create-submit'));
     await tester.ensureVisible(submit);
@@ -291,7 +304,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('新建：两次密码不一致时不提交，更正后可提交', (tester) async {
+  testWidgets('新建：两次密码不一致时实时提示并禁用提交，更正后可提交', (tester) async {
     await pump(tester, const []);
     api.localCreateReply = (name, _) {
       api.created.add(('grant-new', name));
@@ -300,11 +313,19 @@ void main() {
     };
     addTearDown(() => api.localCreateReply = null);
     await fillCreate(tester, confirm: 'other');
-    expect(api.created, isEmpty);
-    expect(api.createRequests, isEmpty);
-    // 表单仍在，输入保留；只更正确认密码即可提交。
-    await fillCreate(tester, open: false);
-    expect(api.createRequests, [(name: 'New', generateKeyFile: false)]);
+    expect(find.text('两次输入的主密码不一致'), findsOneWidget);
+    expect(
+      tester
+          .widget<KButton>(find.byKey(const Key('create-step2-next')))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(find.byKey(const Key('create-confirm')), 'pw');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-step2-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-submit')));
+    await tester.pumpAndSettle();
     expect(api.created, [('grant-new', 'New')]);
   });
 
@@ -315,44 +336,57 @@ void main() {
     expect(api.created, isEmpty);
   });
 
-  testWidgets('新建等待保存面板时禁用密钥文件开关和取消', (tester) async {
+  testWidgets('新建等待保存面板时禁用密钥文件选项和返回', (tester) async {
     await pump(tester, const []);
     final panel = Completer<CreateVaultOutcomeView>();
     api.localCreateReply = (_, _) => panel.future;
     addTearDown(() => api.localCreateReply = null);
     final create = find.byKey(const Key('create'));
-    final keyFile = find.byKey(const Key('create-key-file'));
-    final cancel = find.byKey(const Key('create-cancel'));
+    final genMode = find.byKey(const Key('create-key-mode-generate'));
+    final back = find.byKey(const Key('create-back'));
     final submit = find.byKey(const Key('create-submit'));
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(keyFile);
-    await tester.tap(keyFile);
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
     await tester.enterText(find.byKey(const Key('create-name')), 'New');
     await tester.enterText(find.byKey(const Key('create-password')), 'pw');
     await tester.enterText(find.byKey(const Key('create-confirm')), 'pw');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-step2-next')));
+    await tester.pumpAndSettle();
+    const uiChannel = MethodChannel('keeva/ui');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      uiChannel,
+      (call) async =>
+          call.method == 'pickDirectory' ? '/synthetic/Documents/Keeva' : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        uiChannel,
+        null,
+      ),
+    );
+    await tester.tap(genMode);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-pick-key-file-dir')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pump();
 
     expect(api.createRequests, [(name: 'New', generateKeyFile: true)]);
-    expect(tester.widget<KSwitchRow>(keyFile).onChanged, isNull);
-    expect(tester.widget<KButton>(cancel).onPressed, isNull);
-    await tester.ensureVisible(keyFile);
-    await tester.tap(keyFile);
+    expect(tester.widget<KIconAction>(back).onPressed, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
     expect(create, findsNothing);
 
     panel.complete(const CreateVaultOutcomeView.cancelled());
     await tester.pumpAndSettle();
-    expect(tester.widget<KSwitchRow>(keyFile).onChanged, isNotNull);
-    expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
+    expect(tester.widget<KIconAction>(back).onPressed, isNotNull);
     expect(api.created, isEmpty);
-    await tester.ensureVisible(cancel);
-    await tester.tap(cancel);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
     await tester.pumpAndSettle();
     expect(find.text('放弃新建密码库？'), findsOneWidget);
     await tester.tap(find.widgetWithText(KButton, '放弃'));
@@ -360,30 +394,25 @@ void main() {
     expect(create.hitTestable(), findsOneWidget);
   });
 
-  testWidgets('新建逐项提示，焦点指向首个无效字段，强度取自桥接', (t) async {
+  testWidgets('新建实时校验并置灰提交，强度取自桥接', (t) async {
     await pump(t, const []);
-    await t.tap(find.byKey(const Key('create')));
-    await t.pumpAndSettle();
+    await enterLocalCreateDetails(t);
     Finder field(String name) => find.byKey(Key('create-$name'));
     KStrengthMeter meter() =>
         t.widget<KStrengthMeter>(find.byType(KStrengthMeter));
     bool obscured(String name) => t.widget<KInputSurface>(field(name)).obscure;
-    Future<void> submit() async {
-      await t.ensureVisible(field('submit'));
-      await t.tap(field('submit'));
-      await t.pumpAndSettle();
-    }
+    bool submitEnabled() =>
+        t.widget<KButton>(field('step2-next')).onPressed != null;
 
     expect(meter().empty, isTrue);
+    expect(submitEnabled(), isFalse);
     await t.enterText(field('name'), '  ');
-    await submit();
-    expect(find.text('请输入名称'), findsOneWidget);
-    expect(focused(t, const Key('create-name')), isTrue);
+    await t.pump();
+    expect(submitEnabled(), isFalse);
 
     await t.enterText(field('name'), '合成库');
-    await submit();
-    expect(find.text('请输入主密码'), findsOneWidget);
-    expect(focused(t, const Key('create-password')), isTrue);
+    await t.pump();
+    expect(submitEnabled(), isFalse);
     api.strengthScore = 4;
     addTearDown(() => api.strengthScore = 2);
     await t.enterText(field('password'), 'x');
@@ -391,29 +420,29 @@ void main() {
     expect(meter().empty, isFalse);
     expect(meter().score, 4);
     await t.enterText(field('confirm'), 'y');
+    await t.pump();
+    expect(find.text('两次输入的主密码不一致'), findsOneWidget);
+    expect(submitEnabled(), isFalse);
     for (final name in ['password', 'confirm']) {
       await t.tap(find.byKey(Key('toggle-create-$name-visibility')));
       await t.pump();
     }
-    await submit();
-    expect(find.text('两次输入的主密码不一致'), findsOneWidget);
-    expect(focused(t, const Key('create-confirm')), isTrue);
-    expect(obscured('password'), isTrue);
-    expect(obscured('confirm'), isTrue);
-    expect(api.created, isEmpty);
+    expect(obscured('password'), isFalse);
+    expect(obscured('confirm'), isFalse);
     await t.enterText(field('confirm'), 'x');
     await t.pump();
     expect(find.text('两次输入的主密码不一致'), findsNothing);
+    expect(submitEnabled(), isTrue);
     await t.enterText(field('password'), '');
     await t.pump();
     expect(meter().empty, isTrue);
+    expect(submitEnabled(), isFalse);
   });
 
   testWidgets('新建：显示明文后提交，主密码与确认重新隐藏', (tester) async {
     await pump(tester, const []);
     stubSavePanel(tester, null);
-    await tester.tap(find.byKey(const Key('create')));
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
     await tester.tap(
       find.byKey(const Key('toggle-create-password-visibility')),
     );
@@ -431,11 +460,13 @@ void main() {
     expect(obscured('create-confirm'), isFalse);
 
     await fillCreate(tester, open: false);
+    await tester.tap(find.byKey(const Key('create-back')));
+    await tester.pumpAndSettle();
     expect(obscured('create-password'), isTrue);
     expect(obscured('create-confirm'), isTrue);
   });
 
-  testWidgets('手机新建库显示校验反馈时保留输入与提交位置', (tester) async {
+  testWidgets('手机新建库实时校验反馈保留输入且不可提交', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
@@ -445,49 +476,35 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pump(tester, const []);
     stubSavePanel(tester, '/s/New.kdbx');
-    await tester.tap(find.byKey(const Key('create')));
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
 
     final name = find.byKey(const Key('create-name'));
-    final submit = find.byKey(const Key('create-submit'));
+    final next = find.byKey(const Key('create-step2-next'));
     await tester.enterText(find.byKey(const Key('create-password')), 'pw');
     await tester.enterText(find.byKey(const Key('create-confirm')), 'other');
-    await tester.ensureVisible(submit);
     await tester.pumpAndSettle();
-    final fieldBefore = tester.getRect(name);
-    final submitBefore = tester.getRect(submit);
-
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
+    expect(find.text('两次输入的主密码不一致'), findsOneWidget);
+    expect(tester.widget<KButton>(next).onPressed, isNull);
     expect(api.created, isEmpty);
-    expect(tester.getRect(name), fieldBefore);
-    expect(tester.getRect(submit).top, greaterThan(submitBefore.top));
-    expect(submit.hitTestable(), findsOneWidget);
-    final nameError = tester.getRect(find.text('请输入名称'));
-    final locationLabel = tester.getRect(find.text('存储位置'));
-    expect(locationLabel.top, greaterThan(nameError.bottom));
-    final nameErrorGap = locationLabel.top - nameError.bottom;
-
     await tester.enterText(name, '合成库');
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
+    await tester.enterText(find.byKey(const Key('create-confirm')), 'pw');
     await tester.pumpAndSettle();
-    final confirmError = tester.getRect(find.text('两次输入的主密码不一致'));
-    final keyFile = tester.getRect(find.byKey(const Key('create-key-file')));
-    expect(keyFile.top - confirmError.bottom, closeTo(nameErrorGap, 1));
+    expect(find.text('两次输入的主密码不一致'), findsNothing);
+    expect(tester.widget<KButton>(next).onPressed, isNotNull);
   });
 
   testWidgets('新建密码库字段紧凑无多余校验空白并采用统一字段间距', (tester) async {
     await pump(tester, const []);
-    await tester.tap(find.byKey(const Key('create')));
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
+    final chosenLocation = tester.getRect(
+      find.byKey(const Key('create-chosen-location')),
+    );
     final nameGroup = tester.getRect(
       find.ancestor(
         of: find.byKey(const Key('create-name')),
         matching: find.byType(KField),
       ),
     );
-    final location = tester.getRect(find.byType(KCreateLocationField));
     final passwordGroup = tester.getRect(
       find.ancestor(
         of: find.byKey(const Key('create-password')),
@@ -500,15 +517,15 @@ void main() {
         matching: find.byType(KField),
       ),
     );
-    expect(location.top - nameGroup.bottom, closeTo(KSpace.fieldGap, 1));
-    expect(passwordGroup.top - location.bottom, closeTo(KSpace.fieldGap, 1));
+    expect(nameGroup.top - chosenLocation.bottom, closeTo(KSpace.fieldGap, 1));
+    expect(passwordGroup.top - nameGroup.bottom, closeTo(KSpace.fieldGap, 1));
     expect(
       confirmGroup.top - passwordGroup.bottom,
-      closeTo(KSpace.fieldGap, 1),
+      greaterThan(KSpace.fieldGap),
     );
   });
 
-  testWidgets('手机窄屏放大文字时无法找回提示可换行，仍可取消新建', (tester) async {
+  testWidgets('手机窄屏放大文字时两步新建可完整滚动并取消', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
@@ -517,11 +534,10 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pump(tester, const []);
-    await tester.tap(find.byKey(const Key('create')));
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
 
-    final notice = find.byKey(const Key('create-notice'));
-    await tester.ensureVisible(notice);
+    final next = find.byKey(const Key('create-step2-next'));
+    await tester.ensureVisible(next);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final cancel = find.byKey(const Key('create-cancel'));
@@ -529,11 +545,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(cancel);
     await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('create')), findsOneWidget);
     expect(api.created, isEmpty);
   });
 
-  testWidgets('手机窄屏放大文字时可开启密钥文件并取消新建', (tester) async {
+  testWidgets('手机窄屏放大文字时可选择密钥文件并显示固定槽位', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
@@ -543,33 +561,56 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pump(tester, const []);
     final create = find.byKey(const Key('create'));
-    await tester.tap(create);
+    await enterLocalCreateDetails(tester);
+    await tester.enterText(find.byKey(const Key('create-name')), '合成');
+    await tester.enterText(find.byKey(const Key('create-password')), 'pw');
+    await tester.enterText(find.byKey(const Key('create-confirm')), 'pw');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('create-step2-next')));
+    await tester.tap(find.byKey(const Key('create-step2-next')));
     await tester.pumpAndSettle();
 
-    final keyFile = find.byKey(const Key('create-key-file'));
-    final notice = find.byKey(const Key('create-notice'));
-    String? reminder() => tester.widget<Text>(notice).data;
-    expect(tester.widget<KSwitchRow>(keyFile).value, isFalse);
-    expect(reminder(), '主密码无法找回，请妥善保管');
-    await tester.ensureVisible(keyFile);
-    await tester.tap(keyFile);
+    final genMode = find.byKey(const Key('create-key-mode-generate'));
+    await tester.ensureVisible(genMode);
+    await tester.tap(genMode);
     await tester.pumpAndSettle();
-    expect(tester.widget<KSwitchRow>(keyFile).value, isTrue);
-    expect(reminder(), '主密码无法找回，请将密钥文件分开保管');
-    await tester.ensureVisible(notice);
+    expect(find.byKey(const Key('create-key-file-detail-box')), findsOneWidget);
+    expect(find.text('未选择文件夹'), findsOneWidget);
+    expect(
+      tester.widget<KButton>(find.byKey(const Key('create-submit'))).onPressed,
+      isNull,
+    );
+    const uiChannel = MethodChannel('keeva/ui');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      uiChannel,
+      (call) async =>
+          call.method == 'pickDirectory' ? '/synthetic/Documents/Keeva' : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        uiChannel,
+        null,
+      ),
+    );
+    await tester.tap(find.byKey(const Key('create-pick-key-file-dir')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('create-key-file-same-dir-hint')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     final cancel = find.byKey(const Key('create-cancel'));
     await tester.ensureVisible(cancel);
     await tester.tap(cancel);
     await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('放弃'));
     await tester.pumpAndSettle();
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    expect(tester.widget<KSwitchRow>(keyFile).value, isFalse);
-    expect(reminder(), '主密码无法找回，请妥善保管');
+    expect(create, findsOneWidget);
     expect(api.created, isEmpty);
   });
 
@@ -585,8 +626,7 @@ void main() {
       const name = Key('create-name');
       const master = Key('create-password');
       const confirmation = Key('create-confirm');
-      await tester.tap(create);
-      await tester.pumpAndSettle();
+      await enterLocalCreateDetails(tester);
       await tester.enterText(find.byKey(name), '合成库');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
@@ -601,7 +641,11 @@ void main() {
       );
       if (systemBack) {
         await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
       } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       }
       await tester.pumpAndSettle();
@@ -610,8 +654,7 @@ void main() {
       expect(create.hitTestable(), findsOneWidget);
       expect(api.created, isEmpty);
 
-      await tester.tap(create);
-      await tester.pumpAndSettle();
+      await enterLocalCreateDetails(tester);
       for (final field in [name, master, confirmation]) {
         final input = find.descendant(
           of: find.byKey(field),
@@ -648,6 +691,7 @@ void main() {
     expect(api.created, [('grant-new', 'New')]);
     expect(find.byKey(const Key('create-submit')), findsNothing);
     await tester.enterText(find.byKey(const Key('password')), 'pw');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(api.submitted(AccessIntentKind.unlockWithPassword), ['created']);
@@ -844,6 +888,7 @@ void main() {
     api.hang = true;
     await pump(tester, [_v('a')]);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pump();
     expect(
@@ -877,6 +922,7 @@ void main() {
     api.unlockError = OpenErrorView.notFound;
     await pump(tester, [_v('a')]);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(find.byType(KStatusToast), findsOneWidget);
@@ -902,6 +948,7 @@ void main() {
     addTearDown(() => api.unlockError = OpenErrorView.wrongPassword);
     await pump(tester, [_v('a')]);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     final unlock = find.byKey(const Key('unlock'));
     await tester.ensureVisible(unlock);
     await tester.tap(unlock);
@@ -923,18 +970,22 @@ void main() {
     );
   });
 
-  testWidgets('空密码：Rust 返回字段错误，焦点留在密码框', (tester) async {
+  testWidgets('空密码且无密钥文件时解锁按钮禁用，不提交意图', (tester) async {
     await pump(tester, [_v('a')]);
+    expect(
+      tester.widget<KButton>(find.byKey(const Key('unlock'))).onPressed,
+      isNull,
+    );
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pump();
-    expect(api.submitted(AccessIntentKind.unlockWithPassword), ['a']);
-    expect(focused(tester, const Key('password')), isTrue);
+    expect(api.submitted(AccessIntentKind.unlockWithPassword), isEmpty);
   });
 
   testWidgets('凭据不匹配：原位报错，重新输入后清除', (tester) async {
     await pump(tester, [_v('a')]);
     expect(find.text(errorText(OpenErrorView.wrongPassword)), findsNothing);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     expect(find.text(errorText(OpenErrorView.wrongPassword)), findsOneWidget);
@@ -1023,6 +1074,7 @@ void main() {
     addTearDown(() => api.hang = false);
     await pump(tester, [_v('a')]);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pump();
     final c = KUi.of(tester.element(find.byKey(const Key('password')))).colors;
@@ -1042,6 +1094,7 @@ void main() {
   testWidgets('提交解锁即清空密码框（H5 submit 清空 value），错误提示保留', (tester) async {
     await pump(tester, [_v('a')]);
     await tester.enterText(find.byKey(const Key('password')), 'secret');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pumpAndSettle();
     final field = tester.widget<TextField>(
@@ -1083,18 +1136,25 @@ void main() {
 
     await tester.tap(find.byKey(const Key('info-a')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: panel, matching: vaultMark), findsNothing);
     expect(find.byKey(const Key('vault-info-close')), findsNothing);
     expect(
       tester.getRect(panel).left,
       closeTo(menu.right + KPopover.anchorGap, 1),
     );
-    for (final t in ['a.kdbx', '~/Documents', 'KDBX 4.1']) {
+    for (final t in ['4.1', '来源', '本机']) {
       expect(
         find.descendant(of: panel, matching: find.text(t)),
         findsOneWidget,
       );
     }
+    expect(
+      find.descendant(of: panel, matching: find.textContaining('a.kdbx')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.textContaining('Documents')),
+      findsOneWidget,
+    );
 
     // 桌面浮层没有关闭按钮，Esc 关闭。
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -1456,7 +1516,7 @@ void main() {
     expect(find.byKey(const Key('reauthorize')), findsNothing);
     expect(recoveryOrder(tester), ['retry', 'reselect']);
     expect(find.text('找不到密码库文件'), findsOneWidget);
-    expect(find.text('原文件可能已移动或删除'), findsOneWidget);
+    expect(find.textContaining('原文件可能已移动或删除'), findsOneWidget);
     expectUnlockFormHidden();
   });
 
@@ -1772,6 +1832,7 @@ void main() {
     api.hang = true;
     addTearDown(() => api.hang = false);
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('unlock')));
     await tester.pump();
     final spinner = tester.widget<CircularProgressIndicator>(
@@ -1828,8 +1889,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await pump(tester, []);
-    await tester.tap(find.byKey(const Key('create')));
-    await tester.pumpAndSettle();
+    await enterLocalCreateDetails(tester);
 
     await tester.enterText(
       find.byKey(const Key('create-password')),

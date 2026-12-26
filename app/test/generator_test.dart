@@ -194,6 +194,14 @@ void main() {
     await mountWorkspace(t, api, size: const Size(390, 740), textScale: 1.3);
     await searchWorkspace(t, 'atlas');
     await tapWorkspace(t, 'workspace-drawer');
+    await t.scrollUntilVisible(
+      workspaceKey('workspace-generator'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tapWorkspace(t, 'workspace-generator');
     final sheetSurface = find
         .descendant(
