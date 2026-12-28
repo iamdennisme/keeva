@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import tempfile
@@ -306,13 +307,21 @@ class LinuxInstallerTest(unittest.TestCase):
 
     def test_strips_real_elf_binaries_without_mutating_input_bundle(self):
         import shutil
+        if sys.platform != 'linux':
+            return
+        arch = {
+            'x86_64': 'x64',
+            'amd64': 'x64',
+            'aarch64': 'arm64',
+            'arm64': 'arm64',
+        }.get(platform.machine().lower())
         cc = shutil.which('clang') or shutil.which('cc') or shutil.which('gcc')
-        if os.name == 'nt' or not cc or not (shutil.which('llvm-strip') or shutil.which('strip')):
+        if not arch or not cc or not (shutil.which('llvm-strip') or shutil.which('strip')):
             return
         spec = load_spec()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bundle = self.make_bundle(root, arch='x64')
+            bundle = self.make_bundle(root, arch=arch)
             src_exe = root / 'hello.c'
             src_exe.write_text('int main(void) { return 0; }\n', encoding='utf-8')
             src_so = root / 'lib.c'
@@ -325,8 +334,8 @@ class LinuxInstallerTest(unittest.TestCase):
             )
             orig_so_size = (bundle / spec.linux.facade_so).stat().st_size
             output = root / 'out'
-            deb_path, tar_path = package(bundle, output, 'x64', spec)
-            check_packages(output, 'x64', spec)
+            deb_path, tar_path = package(bundle, output, arch, spec)
+            check_packages(output, arch, spec)
             self.assertEqual((bundle / spec.linux.facade_so).stat().st_size, orig_so_size)
             self.assertTrue(deb_path.is_file() and tar_path.is_file())
             if shutil.which('dpkg-deb'):
