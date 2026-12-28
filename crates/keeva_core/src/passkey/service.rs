@@ -16,7 +16,7 @@ use super::{
     schema::read_summary,
     types::{
         ParsedAssertOptions, ParsedCreateOptions, PasskeyCallerOrigin, PasskeyError, PasskeyMatch,
-        PasskeyRecord,
+        PasskeyParsePolicy, PasskeyRecord,
     },
 };
 use crate::autofill::protocol_constants::PASSKEY_ALLOWED_CREATE_EXTENSIONS;
@@ -29,22 +29,34 @@ const MIN_CHALLENGE_BYTES: usize = 16;
 
 fn decode_b64url_nonempty(raw: &str) -> Result<(Vec<u8>, String), PasskeyError> {
     let trimmed = raw.trim().trim_end_matches('=');
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(PasskeyError::InvalidRequest);
     }
+    let normalized: String = trimmed
+        .chars()
+        .map(|c| match c {
+            '+' => '-',
+            '/' => '_',
+            other => other,
+        })
+        .collect();
     let bytes = URL_SAFE_NO_PAD
-        .decode(trimmed)
+        .decode(&normalized)
         .map_err(|_| PasskeyError::InvalidRequest)?;
     if bytes.is_empty() {
         return Err(PasskeyError::InvalidRequest);
     }
-    Ok((bytes, trimmed.to_owned()))
+    let encoded = URL_SAFE_NO_PAD.encode(&bytes);
+    Ok((bytes, encoded))
 }
 
 fn parse_descriptor_ids(value: Option<&Value>) -> Result<Vec<Vec<u8>>, PasskeyError> {
     let Some(list) = value else {
         return Ok(Vec::new());
     };
+    if list.is_null() {
+        return Ok(Vec::new());
+    }
     let arr = list.as_array().ok_or(PasskeyError::InvalidRequest)?;
     if arr.len() > MAX_DESCRIPTOR_COUNT {
         return Err(PasskeyError::InvalidRequest);
@@ -89,6 +101,18 @@ pub fn parse_create_options(
     request_json: &str,
     caller: &PasskeyCallerOrigin,
 ) -> Result<ParsedCreateOptions, PasskeyError> {
+    parse_create_options_with_policy(
+        request_json,
+        caller,
+        PasskeyParsePolicy::StrictExtensionFallback,
+    )
+}
+
+pub fn parse_create_options_with_policy(
+    request_json: &str,
+    caller: &PasskeyCallerOrigin,
+    policy: PasskeyParsePolicy,
+) -> Result<ParsedCreateOptions, PasskeyError> {
     if request_json.is_empty() || request_json.len() > MAX_REQUEST_JSON_BYTES {
         return Err(PasskeyError::InvalidRequest);
     }
@@ -121,19 +145,30 @@ pub fn parse_create_options(
     if user_id.len() > MAX_USER_ID_BYTES {
         return Err(PasskeyError::InvalidRequest);
     }
-    let user_name = user
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-        .ok_or(PasskeyError::InvalidRequest)?
-        .to_owned();
     let user_display_name = user
         .get("displayName")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
         .map(str::to_owned);
+    let raw_user_name = match user.get("name") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => {
+            if s.chars().any(char::is_control) {
+                return Err(PasskeyError::InvalidRequest);
+            }
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_owned())
+            }
+        }
+        Some(_) => return Err(PasskeyError::InvalidRequest),
+    };
+    let user_name = raw_user_name
+        .or_else(|| user_display_name.clone())
+        .ok_or(PasskeyError::InvalidRequest)?;
 
     let (challenge_bytes, challenge_b64) = decode_b64url_nonempty(
         obj.get("challenge")
@@ -144,7 +179,9 @@ pub fn parse_create_options(
         return Err(PasskeyError::InvalidRequest);
     }
 
-    if let Some(params) = obj.get("pubKeyCredParams") {
+    if let Some(params) = obj.get("pubKeyCredParams")
+        && !params.is_null()
+    {
         let params = params.as_array().ok_or(PasskeyError::InvalidRequest)?;
         if !params.is_empty() {
             let supports_es256 = params.iter().any(|item| {
@@ -157,7 +194,9 @@ pub fn parse_create_options(
         }
     }
 
-    if let Some(selection) = obj.get("authenticatorSelection") {
+    if let Some(selection) = obj.get("authenticatorSelection")
+        && !selection.is_null()
+    {
         let selection = selection.as_object().ok_or(PasskeyError::InvalidRequest)?;
         if selection
             .get("authenticatorAttachment")
@@ -174,9 +213,10 @@ pub fn parse_create_options(
         && !extensions.is_null()
     {
         let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
-        if ext
-            .keys()
-            .any(|key| !PASSKEY_ALLOWED_CREATE_EXTENSIONS.contains(&key.as_str()))
+        if policy == PasskeyParsePolicy::StrictExtensionFallback
+            && ext
+                .keys()
+                .any(|key| !PASSKEY_ALLOWED_CREATE_EXTENSIONS.contains(&key.as_str()))
         {
             return Err(PasskeyError::Unsupported);
         }
@@ -203,6 +243,18 @@ pub fn parse_assert_options(
     request_json: &str,
     caller: &PasskeyCallerOrigin,
 ) -> Result<ParsedAssertOptions, PasskeyError> {
+    parse_assert_options_with_policy(
+        request_json,
+        caller,
+        PasskeyParsePolicy::StrictExtensionFallback,
+    )
+}
+
+pub fn parse_assert_options_with_policy(
+    request_json: &str,
+    caller: &PasskeyCallerOrigin,
+    policy: PasskeyParsePolicy,
+) -> Result<ParsedAssertOptions, PasskeyError> {
     if request_json.is_empty() || request_json.len() > MAX_REQUEST_JSON_BYTES {
         return Err(PasskeyError::InvalidRequest);
     }
@@ -222,7 +274,7 @@ pub fn parse_assert_options(
         && !extensions.is_null()
     {
         let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
-        if !ext.is_empty() {
+        if policy == PasskeyParsePolicy::StrictExtensionFallback && !ext.is_empty() {
             return Err(PasskeyError::Unsupported);
         }
     }

@@ -17,11 +17,12 @@ pub use schema::{
 };
 pub use service::{
     create_passkey_artifact, find_matching_credentials, has_excluded_credential,
-    parse_assert_options, parse_create_options, sign_passkey_assertion,
+    parse_assert_options, parse_assert_options_with_policy, parse_create_options,
+    parse_create_options_with_policy, sign_passkey_assertion,
 };
 pub use types::{
     ParsedAssertOptions, ParsedCreateOptions, PasskeyCallerOrigin, PasskeyError, PasskeyMatch,
-    PasskeyRecord, PasskeySummary,
+    PasskeyParsePolicy, PasskeyRecord, PasskeySummary,
 };
 
 /// Strict RFC 4648 URL-safe unpadded base64 decoder for exact 32-byte values (43 chars).

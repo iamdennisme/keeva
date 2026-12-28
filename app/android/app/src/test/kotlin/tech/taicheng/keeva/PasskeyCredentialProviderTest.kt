@@ -406,4 +406,53 @@ class PasskeyCredentialProviderTest {
         assertEquals(1, afterErrors.size)
         assertTrue(afterErrors[0] is CreateCredentialCancellationException)
     }
+
+    @Test
+    fun resolvePasskeyFieldsPrefersAuthoritativeSystemRequestOverBeginExtras() {
+        val authoritative = AutofillIntentContract.resolvePasskeyFields(
+            extraRequestJson = """{"rp":{"id":"stale.example.com"}}""",
+            extraClientDataHashB64 = "stale-hash",
+            extraApkCertSha256B64 = "stale-cert",
+            extraAppId = "com.stale.app",
+            rawCallingOrigin = null,
+            authRequestJson = """{"rp":{"id":"fresh.example.com"}}""",
+            authClientDataHashB64 = "fresh-hash",
+            authApkCertSha256B64 = "fresh-cert",
+            authAppId = "com.fresh.app",
+        )
+        assertEquals("""{"rp":{"id":"fresh.example.com"}}""", authoritative.requestJson)
+        assertEquals("fresh-hash", authoritative.clientDataHashB64)
+        assertEquals("fresh-cert", authoritative.apkCertSha256B64)
+        assertEquals("com.fresh.app", authoritative.appId)
+
+        val fallback = AutofillIntentContract.resolvePasskeyFields(
+            extraRequestJson = """{"rp":{"id":"extra.example.com"}}""",
+            extraClientDataHashB64 = "extra-hash",
+            extraApkCertSha256B64 = "extra-cert",
+            extraAppId = "com.extra.app",
+            rawCallingOrigin = null,
+            authRequestJson = null,
+            authClientDataHashB64 = "",
+            authApkCertSha256B64 = null,
+            authAppId = "",
+        )
+        assertEquals("""{"rp":{"id":"extra.example.com"}}""", fallback.requestJson)
+        assertEquals("extra-hash", fallback.clientDataHashB64)
+        assertEquals("extra-cert", fallback.apkCertSha256B64)
+        assertEquals("com.extra.app", fallback.appId)
+
+        val browserOrigin = AutofillIntentContract.resolvePasskeyFields(
+            extraRequestJson = """{"rpId":"example.com"}""",
+            extraClientDataHashB64 = null,
+            extraApkCertSha256B64 = "should-drop",
+            extraAppId = "com.android.chrome",
+            rawCallingOrigin = "https://example.com",
+            authRequestJson = null,
+            authClientDataHashB64 = "browser-hash",
+            authApkCertSha256B64 = "also-drop",
+            authAppId = "com.android.chrome",
+        )
+        assertNull(browserOrigin.apkCertSha256B64)
+        assertEquals("browser-hash", browserOrigin.clientDataHashB64)
+    }
 }

@@ -68,7 +68,7 @@ internal class AutofillEngineCache(
                     existing.idleTask = null
                 }
                 val activeLease = existing.currentLease
-                if (activeLease != null || existing.evictOnRelease) {
+                if (activeLease != null || existing.evictOnRelease || !existing.handle.isAlive()) {
                     if (activeLease != null) {
                         retiredHandles[activeLease] = existing.handle
                     } else {
@@ -151,7 +151,7 @@ internal class AutofillEngineCache(
                 val current = slot ?: return
                 if (current.currentLease !== lease) return
                 current.currentLease = null
-                if (!reusable || current.evictOnRelease || idleTtlMs <= 0L) {
+                if (!reusable || current.evictOnRelease || !current.handle.isAlive() || idleTtlMs <= 0L) {
                     current.idleTask?.let { scheduler.cancel(it) }
                     current.idleTask = null
                     slot = null

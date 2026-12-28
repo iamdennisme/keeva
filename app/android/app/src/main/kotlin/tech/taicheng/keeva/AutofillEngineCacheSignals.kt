@@ -24,6 +24,7 @@ internal fun defaultMainDispatcher(): (Runnable) -> Unit {
 }
 
 internal interface CachedEngineHandle {
+    fun isAlive(): Boolean = true
     fun destroy()
 }
 
@@ -32,6 +33,18 @@ internal class AndroidFlutterEngineHandle(
     private val mainDispatcher: (Runnable) -> Unit = defaultMainDispatcher(),
 ) : CachedEngineHandle {
     private val destroyed = AtomicBoolean(false)
+
+    init {
+        engine.addEngineLifecycleListener(object : io.flutter.embedding.engine.FlutterEngine.EngineLifecycleListener {
+            override fun onPreEngineRestart() = Unit
+
+            override fun onEngineWillDestroy() {
+                destroyed.set(true)
+            }
+        })
+    }
+
+    override fun isAlive(): Boolean = !destroyed.get()
 
     override fun destroy() {
         if (!destroyed.compareAndSet(false, true)) return

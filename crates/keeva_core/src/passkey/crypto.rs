@@ -259,9 +259,10 @@ pub fn build_client_data_json(
     map.insert("type".into(), Value::String(kind.as_str().into()));
     map.insert("challenge".into(), Value::String(challenge_b64.into()));
     map.insert("origin".into(), Value::String(origin.into()));
-    map.insert("crossOrigin".into(), Value::Bool(false));
     if let Some(pkg) = android_package_name {
         map.insert("androidPackageName".into(), Value::String(pkg.into()));
+    } else {
+        map.insert("crossOrigin".into(), Value::Bool(false));
     }
     serde_json::to_vec(&Value::Object(map)).unwrap_or_default()
 }

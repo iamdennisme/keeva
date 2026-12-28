@@ -8,7 +8,8 @@ use crate::autofill::passkey_session::{
 use crate::autofill::requests::{BoundedPacket, Context, UnlockLease, valid_id};
 use crate::autofill::web_passkey::{WebPasskeyCreatePhase, WebPasskeyCreateView};
 use crate::passkey::{
-    crypto::resolve_caller_origin, parse_assert_options, parse_create_options, read_summary,
+    PasskeyParsePolicy, crypto::resolve_caller_origin, parse_assert_options, parse_create_options,
+    read_summary,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -526,7 +527,10 @@ impl Connection {
                 create,
                 inline_confirm: false,
                 request: Some(request),
-                sessions: PasskeySessionState::with_clock(Arc::clone(&self.clock)),
+                sessions: PasskeySessionState::with_clock_and_policy(
+                    Arc::clone(&self.clock),
+                    PasskeyParsePolicy::StrictExtensionFallback,
+                ),
                 preview: None,
                 phase: WebPasskeyCreatePhase::PendingConfirm,
             },

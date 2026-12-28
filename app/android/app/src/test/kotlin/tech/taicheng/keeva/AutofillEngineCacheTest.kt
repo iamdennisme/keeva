@@ -1,6 +1,7 @@
 package tech.taicheng.keeva
 
 import android.content.ComponentCallbacks2
+import android.os.Bundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -10,8 +11,11 @@ import org.junit.Test
 
 class AutofillEngineCacheTest {
     private class FakeEngineHandle(val id: Int) : CachedEngineHandle {
+        var alive: Boolean = true
         var destroyed = false
             private set
+
+        override fun isAlive(): Boolean = alive && !destroyed
 
         override fun destroy() {
             destroyed = true
@@ -267,5 +271,82 @@ class AutofillEngineCacheTest {
             queuedDestroy.removeFirst().run()
         }
         assertTrue(created[0].destroyed)
+    }
+
+    @Test
+    fun acquireDiscardsExternallyDestroyedWarmHandle() {
+        val scheduler = FakeIdleScheduler()
+        val signals = FakeSignalRegistrar()
+        val created = mutableListOf<FakeEngineHandle>()
+        val cache = AutofillEngineCache(
+            idleTtlMs = 60_000L,
+            scheduler = scheduler,
+            signalRegistrar = signals,
+        )
+
+        val first = cache.acquire { FakeEngineHandle(1).also(created::add) }
+        cache.release(first.lease, reusable = true)
+        created[0].alive = false
+
+        val second = cache.acquire { FakeEngineHandle(2).also(created::add) }
+        assertFalse(second.isWarm)
+        assertNotSame(first.handle, second.handle)
+        assertEquals(2, created.size)
+        assertTrue(created[0].destroyed)
+        assertFalse(created[1].destroyed)
+
+        cache.release(second.lease, reusable = false)
+        assertTrue(created[1].destroyed)
+        assertFalse(signals.registered)
+    }
+
+    @Test
+    fun releaseEvictsExternallyDestroyedHandleEvenWhenReusable() {
+        val scheduler = FakeIdleScheduler()
+        val signals = FakeSignalRegistrar()
+        val created = mutableListOf<FakeEngineHandle>()
+        val cache = AutofillEngineCache(
+            idleTtlMs = 60_000L,
+            scheduler = scheduler,
+            signalRegistrar = signals,
+        )
+
+        val first = cache.acquire { FakeEngineHandle(1).also(created::add) }
+        created[0].alive = false
+
+        cache.release(first.lease, reusable = true)
+        assertTrue(created[0].destroyed)
+        assertFalse(scheduler.hasPending())
+        assertFalse(signals.registered)
+
+        val second = cache.acquire { FakeEngineHandle(2).also(created::add) }
+        assertFalse(second.isWarm)
+        assertNotSame(first.handle, second.handle)
+        assertEquals(2, created.size)
+        cache.release(second.lease, reusable = false)
+    }
+
+    @Test
+    fun configureNonDestroyingFragmentArgsForcesDestroyEngineWithFragmentFalse() {
+        val recordedNull = mutableListOf<Pair<String, Boolean>>()
+        val createdArgs = AutofillActivity.configureNonDestroyingFragmentArgs(
+            existing = null,
+            putBool = { _, key, value -> recordedNull.add(key to value) },
+        )
+        assertEquals(
+            listOf(AutofillActivity.ARG_DESTROY_ENGINE_WITH_FRAGMENT to false),
+            recordedNull,
+        )
+
+        val recordedExisting = mutableListOf<Pair<String, Boolean>>()
+        val returnedExisting = AutofillActivity.configureNonDestroyingFragmentArgs(
+            existing = createdArgs,
+            putBool = { _, key, value -> recordedExisting.add(key to value) },
+        )
+        assertSame(createdArgs, returnedExisting)
+        assertEquals(
+            listOf(AutofillActivity.ARG_DESTROY_ENGINE_WITH_FRAGMENT to false),
+            recordedExisting,
+        )
     }
 }

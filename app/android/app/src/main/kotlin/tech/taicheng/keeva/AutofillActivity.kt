@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.provider.PendingIntentHandler
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import java.util.concurrent.Executor
@@ -238,6 +239,11 @@ class AutofillActivity : FlutterFragmentActivity() {
     }
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    override fun createFlutterFragment(): FlutterFragment =
+        super.createFlutterFragment().apply {
+            arguments = configureNonDestroyingFragmentArgs(arguments)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         SystemAutofillNative.preloadAsync(applicationContext)
@@ -581,5 +587,16 @@ class AutofillActivity : FlutterFragmentActivity() {
             AutofillEngineCache.shared(applicationContext).release(lease, reusable = reusable)
         }
         engineLease = null
+    }
+
+    companion object {
+        internal const val ARG_DESTROY_ENGINE_WITH_FRAGMENT = "destroy_engine_with_fragment"
+
+        internal fun configureNonDestroyingFragmentArgs(
+            existing: Bundle?,
+            putBool: (Bundle, String, Boolean) -> Unit = Bundle::putBoolean,
+        ): Bundle = (existing ?: Bundle()).also { bundle ->
+            putBool(bundle, ARG_DESTROY_ENGINE_WITH_FRAGMENT, false)
+        }
     }
 }

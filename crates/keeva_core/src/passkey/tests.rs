@@ -198,6 +198,10 @@ fn create_and_sign_roundtrip_for_both_provider_client_data_and_browser_hash() {
     assert_eq!(cd_parsed["type"], "webauthn.get");
     assert_eq!(cd_parsed["origin"], android.origin_str());
     assert_eq!(cd_parsed["androidPackageName"], "com.example.wallet");
+    assert!(
+        cd_parsed.get("crossOrigin").is_none(),
+        "native Android clientDataJSON should omit crossOrigin"
+    );
     let auth_data = URL_SAFE_NO_PAD
         .decode(assertion["response"]["authenticatorData"].as_str().unwrap())
         .unwrap();
@@ -299,6 +303,14 @@ fn unsupported_algorithm_and_exclude_credentials_and_debug_redaction() {
     assert_eq!(
         parse_assert_options(&assert_with_ext, &browser).err(),
         Some(PasskeyError::Unsupported)
+    );
+    assert!(
+        parse_assert_options_with_policy(
+            &assert_with_ext,
+            &browser,
+            PasskeyParsePolicy::WebAuthnCompatible
+        )
+        .is_ok()
     );
 
     let keypair = generate_p256_keypair().unwrap();
@@ -652,4 +664,147 @@ fn bench_1000_entries_query_and_sign() {
             p95_us
         );
     }
+}
+
+#[test]
+fn android_compat_policy_handles_extensions_nulls_base64_and_client_data() {
+    use base64::engine::general_purpose::STANDARD;
+
+    let android = sample_android_caller();
+    let browser = sample_browser_caller();
+
+    // 1. Unknown/PRF extensions accepted under WebAuthnCompatible, still rejected under strict desktop policy.
+    let create_with_exts = json!({
+        "rp": { "id": "whatsapp.com", "name": "WhatsApp" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "+15550100001" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "extensions": {
+            "credProps": true,
+            "prf": { "eval": { "first": URL_SAFE_NO_PAD.encode([7u8; 32]) } },
+            "uvm": true,
+            "largeBlob": { "support": "preferred" }
+        }
+    })
+    .to_string();
+    assert_eq!(
+        parse_create_options(&create_with_exts, &android).err(),
+        Some(PasskeyError::Unsupported)
+    );
+    let parsed_compat = parse_create_options_with_policy(
+        &create_with_exts,
+        &android,
+        PasskeyParsePolicy::WebAuthnCompatible,
+    )
+    .expect("Android compat accepts unknown extensions");
+    assert!(parsed_compat.cred_props_requested);
+
+    // 2. Explicit null optional fields accepted on both create and assert.
+    let null_create = json!({
+        "rp": { "id": "PasskeyLab.Example.COM." },
+        "user": { "id": STANDARD.encode([0xfe, 0xfb, 0xef, 0xbe, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc]), "name": "", "displayName": "Display Only" },
+        "challenge": STANDARD.encode((0u8..20).map(|i| i.wrapping_mul(37) ^ 0xfb).collect::<Vec<u8>>()),
+        "pubKeyCredParams": Value::Null,
+        "excludeCredentials": Value::Null,
+        "authenticatorSelection": Value::Null
+    })
+    .to_string();
+    let parsed_null = parse_create_options_with_policy(
+        &null_create,
+        &android,
+        PasskeyParsePolicy::WebAuthnCompatible,
+    )
+    .expect("null optional fields and standard base64 accepted");
+    assert_eq!(parsed_null.rp_id, "passkeylab.example.com");
+    assert_eq!(parsed_null.rp_name, "passkeylab.example.com");
+    assert_eq!(parsed_null.user_name, "Display Only");
+    assert!(!parsed_null.challenge_b64.contains(['+', '/', '=']));
+
+    let null_assert = json!({
+        "rpId": "example.com",
+        "challenge": URL_SAFE_NO_PAD.encode([4u8; 32]),
+        "allowCredentials": Value::Null,
+        "extensions": { "prf": {} }
+    })
+    .to_string();
+    assert!(
+        parse_assert_options_with_policy(
+            &null_assert,
+            &browser,
+            PasskeyParsePolicy::WebAuthnCompatible
+        )
+        .is_ok()
+    );
+
+    // 3. Native Android clientDataJSON omits crossOrigin; browser keeps crossOrigin: false.
+    let (_, android_reg) = create_passkey_artifact(&parsed_null, &android, None).unwrap();
+    let android_reg_v: Value = serde_json::from_str(&android_reg).unwrap();
+    let android_cd: Value = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(
+                android_reg_v["response"]["clientDataJSON"]
+                    .as_str()
+                    .unwrap(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(android_cd.get("crossOrigin").is_none());
+    assert_eq!(android_cd["androidPackageName"], "com.example.wallet");
+
+    let browser_opts = parse_create_options_with_policy(
+        &sample_create_json("example.com", "alice@example.com"),
+        &browser,
+        PasskeyParsePolicy::WebAuthnCompatible,
+    )
+    .unwrap();
+    let (_, browser_reg) = create_passkey_artifact(&browser_opts, &browser, None).unwrap();
+    let browser_reg_v: Value = serde_json::from_str(&browser_reg).unwrap();
+    let browser_cd: Value = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(
+                browser_reg_v["response"]["clientDataJSON"]
+                    .as_str()
+                    .unwrap(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(browser_cd["crossOrigin"], false);
+    assert!(browser_cd.get("androidPackageName").is_none());
+
+    // 4. Security gates remain enforced under WebAuthnCompatible.
+    let cross_platform = json!({
+        "rp": { "id": "example.com", "name": "Example" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "authenticatorSelection": { "authenticatorAttachment": "cross-platform" }
+    })
+    .to_string();
+    assert_eq!(
+        parse_create_options_with_policy(
+            &cross_platform,
+            &android,
+            PasskeyParsePolicy::WebAuthnCompatible
+        )
+        .err(),
+        Some(PasskeyError::Unsupported)
+    );
+    let short_challenge = json!({
+        "rp": { "id": "example.com", "name": "Example" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 8]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }]
+    })
+    .to_string();
+    assert_eq!(
+        parse_create_options_with_policy(
+            &short_challenge,
+            &android,
+            PasskeyParsePolicy::WebAuthnCompatible
+        )
+        .err(),
+        Some(PasskeyError::InvalidRequest)
+    );
 }

@@ -14,8 +14,9 @@ use super::matching::{MatchLevel, Target};
 use super::requests::{Lifetime, Vault, nonce};
 use crate::passkey::{
     ParsedAssertOptions, ParsedCreateOptions, PasskeyCallerOrigin, PasskeyError,
-    crypto::resolve_caller_origin, find_matching_credentials, has_excluded_credential,
-    parse_assert_options, parse_create_options, read_record, read_summary, sign_passkey_assertion,
+    PasskeyParsePolicy, crypto::resolve_caller_origin, find_matching_credentials,
+    has_excluded_credential, parse_assert_options_with_policy, parse_create_options_with_policy,
+    read_record, read_summary, sign_passkey_assertion,
 };
 use crate::session::workspace::trash_groups;
 
@@ -317,6 +318,7 @@ impl PasskeyCreateSession {
 
 pub(crate) struct PasskeySessionState {
     clock: Arc<dyn crate::Clock>,
+    parse_policy: PasskeyParsePolicy,
     next_serial: u64,
     assert_offers: HashMap<String, PasskeyAssertOffer>,
     create_sessions: HashMap<String, PasskeyCreateSession>,
@@ -330,8 +332,16 @@ impl Default for PasskeySessionState {
 
 impl PasskeySessionState {
     pub(crate) fn with_clock(clock: Arc<dyn crate::Clock>) -> Self {
+        Self::with_clock_and_policy(clock, PasskeyParsePolicy::WebAuthnCompatible)
+    }
+
+    pub(crate) fn with_clock_and_policy(
+        clock: Arc<dyn crate::Clock>,
+        parse_policy: PasskeyParsePolicy,
+    ) -> Self {
         Self {
             clock,
+            parse_policy,
             next_serial: 0,
             assert_offers: HashMap::new(),
             create_sessions: HashMap::new(),
@@ -424,7 +434,11 @@ impl PasskeySessionState {
                 };
             }
         };
-        let parsed = match parse_assert_options(&request.request_json, &caller) {
+        let parsed = match parse_assert_options_with_policy(
+            &request.request_json,
+            &caller,
+            self.parse_policy,
+        ) {
             Ok(parsed) => parsed,
             Err(error) => {
                 return PasskeyAssertQueryResult::Error {
@@ -617,7 +631,11 @@ impl PasskeySessionState {
                 };
             }
         };
-        let parsed = match parse_create_options(&request.request_json, &caller) {
+        let parsed = match parse_create_options_with_policy(
+            &request.request_json,
+            &caller,
+            self.parse_policy,
+        ) {
             Ok(parsed) => parsed,
             Err(error) => {
                 return PasskeyBeginCreateStatus::Error {
@@ -662,7 +680,8 @@ impl PasskeySessionState {
             request.raw_verified_origin.as_deref(),
             request.apk_cert_sha256,
         )?;
-        let parsed = parse_create_options(&request.request_json, &caller)?;
+        let parsed =
+            parse_create_options_with_policy(&request.request_json, &caller, self.parse_policy)?;
         let Vault::Open {
             epoch,
             generation,

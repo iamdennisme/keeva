@@ -174,6 +174,14 @@ impl fmt::Debug for PasskeyMatch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasskeyParsePolicy {
+    /// Rejects unsupported extensions so desktop browser extensions can fall back to native WebAuthn.
+    StrictExtensionFallback,
+    /// Ignores unknown optional extensions per WebAuthn §9 for Android Credential Provider.
+    WebAuthnCompatible,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasskeyError {
     InvalidRequest,
     Unsupported,
