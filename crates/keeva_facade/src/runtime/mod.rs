@@ -904,8 +904,7 @@ impl HostRuntime {
         if self.stopped.load(Ordering::Acquire) || reference.is_empty() {
             return;
         }
-        let ctx = background_menu_context();
-        let exec = self.core.menu_execute(reference, &ctx);
+        let exec = self.core.execute_status_action(reference);
         let command = exec.command;
         match command {
             Some(MenuItemAction::OpenMain) => {
@@ -936,9 +935,6 @@ impl HostRuntime {
             }
             Some(MenuItemAction::AppSettings) => {
                 self.platform.activate_window();
-            }
-            Some(MenuItemAction::Lock) => {
-                self.refresh_background_status_async();
             }
             Some(MenuItemAction::Quit) if !has_terminate => {
                 self.platform.request_application_termination();
@@ -1864,6 +1860,116 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn status_actions_from_main_window_snapshot_execute_and_refresh_references() {
+        let host = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(
+            Arc::new(Core::new()),
+            host.clone(),
+            host.clone(),
+            "zh-CN".into(),
+        );
+        let snap = rt.core.menu_snapshot(MenuContext {
+            window: "main".into(),
+            ..Default::default()
+        });
+        rt.submit_and_wait_events(snap.reply);
+
+        let initial_item = host
+            .state
+            .lock()
+            .unwrap()
+            .status_items
+            .last()
+            .cloned()
+            .flatten()
+            .expect("main status item");
+        let quit_ref = initial_item
+            .actions
+            .iter()
+            .find(|a| a.id == "quit")
+            .unwrap()
+            .reference
+            .clone();
+        let before_refresh = host.state.lock().unwrap().status_items.len();
+
+        rt.execute_status_action(&quit_ref);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().termination_requested < 1
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(
+            host.state.lock().unwrap().termination_requested,
+            1,
+            "quit from main-window status item must request termination"
+        );
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().status_items.len() <= before_refresh
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let refreshed_item = host
+            .state
+            .lock()
+            .unwrap()
+            .status_items
+            .last()
+            .cloned()
+            .flatten()
+            .expect("refreshed status item");
+        let quit_ref_2 = refreshed_item
+            .actions
+            .iter()
+            .find(|a| a.id == "quit")
+            .unwrap()
+            .reference
+            .clone();
+        assert!(!quit_ref_2.is_empty());
+        assert_ne!(quit_ref_2, quit_ref);
+
+        rt.execute_status_action(&quit_ref);
+        thread::sleep(std::time::Duration::from_millis(30));
+        assert_eq!(host.state.lock().unwrap().termination_requested, 1);
+
+        rt.execute_status_action(&quit_ref_2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().termination_requested < 2
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(host.state.lock().unwrap().termination_requested, 2);
+
+        let open_item = host
+            .state
+            .lock()
+            .unwrap()
+            .status_items
+            .last()
+            .cloned()
+            .flatten()
+            .expect("refreshed status item for openMain");
+        let open_ref = open_item
+            .actions
+            .iter()
+            .find(|a| a.id == "openMain")
+            .unwrap()
+            .reference
+            .clone();
+        rt.execute_status_action(&open_ref);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().activated < 1 && std::time::Instant::now() < deadline {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(host.state.lock().unwrap().activated >= 1);
+
+        rt.shutdown();
     }
 
     #[test]

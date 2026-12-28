@@ -167,7 +167,19 @@ pub struct Execution {
 }
 
 // Each window retains just its latest projection. A consumed reference never returns.
-pub(super) type Bindings = HashMap<String, Binding>;
+#[derive(Default)]
+pub(super) struct Bindings {
+    windows: HashMap<String, Binding>,
+    status_window: Option<String>,
+}
+
+impl Bindings {
+    pub(super) fn clear(&mut self) {
+        self.windows.clear();
+        self.status_window = None;
+    }
+}
+
 pub(super) struct Binding {
     context: Context,
     state: Projection,
@@ -504,7 +516,82 @@ fn status_item(status: &StatusProjection) -> StatusItem {
     }
 }
 
+fn sync_binding(s: &mut State, key: &str, context: &Context) -> Vec<Item> {
+    let projection = Projection::new(s, context);
+    let refs = s
+        .menus
+        .windows
+        .entry(key.to_owned())
+        .or_insert_with(|| Binding {
+            context: context.clone(),
+            state: Projection::default(),
+            items: Vec::new(),
+        });
+    if &refs.context != context || refs.state != projection {
+        refs.items = projection
+            .actions
+            .iter()
+            .map(|bound| Item {
+                id: bound.item.id(),
+                action: bound.item,
+                visible: bound.visible,
+                enabled: bound.enabled.is_some(),
+                reference: String::new(),
+            })
+            .collect();
+        refs.state = projection;
+        refs.context = context.clone();
+    }
+    for item in &mut refs.items {
+        if item.visible && item.enabled && item.reference.is_empty() {
+            item.reference = uuid::Uuid::new_v4().to_string();
+        }
+    }
+    refs.items.clone()
+}
+
 impl Core {
+    fn apply_menu_command(
+        &self,
+        s: &mut State,
+        command: MenuItemAction,
+        focused_text: bool,
+        result: &mut Execution,
+    ) {
+        result.command = Some(command);
+        match command {
+            MenuItemAction::Lock => self.lock_state(s, &mut result.reply, LockReason::Manual),
+            MenuItemAction::Quit => result
+                .reply
+                .effects
+                .push(Effect::RequestApplicationTermination),
+            MenuItemAction::OpenMain => {
+                let before_ready = self.auto_quick_unlock_ready_in(s);
+                let now_ms = self.clock.monotonic_ms();
+                s.quick.auto_unlock.arm_for_external_activation(
+                    s.phase(),
+                    s.close_coordination_active(),
+                    now_ms,
+                );
+                if !before_ready && self.auto_quick_unlock_ready_in(s) {
+                    result.reply.events.push(crate::Event::AccessChanged);
+                }
+                result.reply.effects.push(Effect::ActivateWindow);
+            }
+            MenuItemAction::Generator => {
+                result.reply.effects.push(Effect::ActivateWindow);
+                result.action = Some(command.id());
+            }
+            MenuItemAction::OpenVault | MenuItemAction::NewVault => {
+                if s.unlocked.is_some() {
+                    self.lock_state(s, &mut result.reply, LockReason::Switched);
+                }
+                result.action = Some(command.id());
+            }
+            _ => result.action = Some(command.execution_id(focused_text)),
+        }
+    }
+
     pub fn menu_snapshot(&self, context: Context) -> Snapshot {
         self.with(|s| {
             let key = context.window.clone();
@@ -519,36 +606,13 @@ impl Core {
                 };
             }
             let publishes_status = matches!(key.as_str(), "main" | "settings" | "background");
-            let projection = Projection::new(s, &context);
-            let refs = s.menus.entry(key).or_insert_with(|| Binding {
-                context: context.clone(),
-                state: Projection::default(),
-                items: Vec::new(),
-            });
-            if refs.context != context || refs.state != projection {
-                refs.items = projection
-                    .actions
-                    .iter()
-                    .map(|bound| Item {
-                        id: bound.item.id(),
-                        action: bound.item,
-                        visible: bound.visible,
-                        enabled: bound.enabled.is_some(),
-                        reference: String::new(),
-                    })
-                    .collect();
-                refs.state = projection;
-                refs.context = context;
-            }
-            for item in &mut refs.items {
-                if item.visible && item.enabled && item.reference.is_empty() {
-                    item.reference = uuid::Uuid::new_v4().to_string();
-                }
-            }
-            let items = refs.items.clone();
-            let status = publishes_status
-                .then(|| status_projection(s, &items))
-                .flatten();
+            let items = sync_binding(s, &key, &context);
+            let status = if publishes_status {
+                s.menus.status_window = Some(key);
+                status_projection(s, &items)
+            } else {
+                None
+            };
             let mut reply = Reply::default();
             if publishes_status {
                 reply.effects.push(Effect::SetStatusItem {
@@ -570,7 +634,7 @@ impl Core {
             if reference.is_empty() {
                 return result;
             }
-            let Some((binding, index)) = s.menus.values_mut().find_map(|binding| {
+            let Some((binding, index)) = s.menus.windows.values_mut().find_map(|binding| {
                 let index = binding
                     .items
                     .iter()
@@ -590,38 +654,58 @@ impl Core {
             let Some(command) = bound.enabled else {
                 return result;
             };
-            result.command = Some(command);
-            match command {
-                MenuItemAction::Lock => self.lock_state(s, &mut result.reply, LockReason::Manual),
-                MenuItemAction::Quit => result
-                    .reply
-                    .effects
-                    .push(Effect::RequestApplicationTermination),
-                MenuItemAction::OpenMain => {
-                    let before_ready = self.auto_quick_unlock_ready_in(s);
-                    let now_ms = self.clock.monotonic_ms();
-                    s.quick.auto_unlock.arm_for_external_activation(
-                        s.phase(),
-                        s.close_coordination_active(),
-                        now_ms,
-                    );
-                    if !before_ready && self.auto_quick_unlock_ready_in(s) {
-                        result.reply.events.push(crate::Event::AccessChanged);
-                    }
-                    result.reply.effects.push(Effect::ActivateWindow);
-                }
-                MenuItemAction::Generator => {
-                    result.reply.effects.push(Effect::ActivateWindow);
-                    result.action = Some(command.id());
-                }
-                MenuItemAction::OpenVault | MenuItemAction::NewVault => {
-                    if s.unlocked.is_some() {
-                        self.lock_state(s, &mut result.reply, LockReason::Switched);
-                    }
-                    result.action = Some(command.id());
-                }
-                _ => result.action = Some(command.execution_id(bound.focused_text)),
+            self.apply_menu_command(s, command, bound.focused_text, &mut result);
+            result
+        });
+        self.autofill_session_changed(&mut result.reply);
+        result
+    }
+
+    pub fn execute_status_action(&self, reference: &str) -> Execution {
+        let mut result = self.with(|s| {
+            let mut result = Execution::default();
+            if reference.is_empty() {
+                return result;
             }
+            let Some(status_window) = s.menus.status_window.clone() else {
+                return result;
+            };
+            let (context, index) = {
+                let Some(binding) = s.menus.windows.get_mut(&status_window) else {
+                    return result;
+                };
+                let Some(index) = binding
+                    .items
+                    .iter()
+                    .position(|item| item.reference == reference)
+                else {
+                    return result;
+                };
+                if !STATUS_ACTIONS.contains(&binding.items[index].action) {
+                    return result;
+                }
+                binding.items[index].reference.clear();
+                (binding.context.clone(), index)
+            };
+            let projection = Projection::new(s, &context);
+            let matches_state = s
+                .menus
+                .windows
+                .get(&status_window)
+                .is_some_and(|binding| binding.state == projection);
+            if matches_state {
+                let bound = projection.actions[index];
+                if bound.visible
+                    && let Some(command) = bound.enabled
+                {
+                    self.apply_menu_command(s, command, bound.focused_text, &mut result);
+                }
+            }
+            let items = sync_binding(s, &status_window, &context);
+            let status = status_projection(s, &items);
+            result.reply.effects.push(Effect::SetStatusItem {
+                item: status.as_ref().map(status_item),
+            });
             result
         });
         self.autofill_session_changed(&mut result.reply);

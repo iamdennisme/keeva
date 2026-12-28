@@ -498,6 +498,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
       if statusItem?.menu !== trackingMenu { removeStatusItem() }
       return true
     }
+    guard termination == .running else { return true }
     guard let presentation = StatusItemPresentation(arguments: arguments) else { return false }
     guard presentation != statusPresentation else { return true }
     statusPresentation = presentation

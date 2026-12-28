@@ -792,3 +792,146 @@ fn import_and_export_vault_menu_permissions_match_session_and_writability() {
             .enabled
     );
 }
+
+#[test]
+fn execute_status_action_uses_active_status_window_and_refreshes_references() {
+    for window in ["main", "settings", "background"] {
+        for expected in STATUS_ACTIONS {
+            let core = if expected == MenuItemAction::Lock {
+                crate::session::tests::unlocked(0)
+            } else {
+                Core::new()
+            };
+            let context = Context {
+                window: window.into(),
+                ..Default::default()
+            };
+            let snapshot = core.menu_snapshot(context.clone());
+            let [Effect::SetStatusItem { item: Some(item) }] = snapshot.reply.effects.as_slice()
+            else {
+                panic!("expected status item effect for {window}");
+            };
+            let action = item.actions.iter().find(|a| a.id == expected.id()).unwrap();
+            assert!(action.enabled && !action.reference.is_empty());
+
+            let exec = core.execute_status_action(&action.reference);
+            assert_eq!(exec.command, Some(expected), "window={window}");
+            match expected {
+                MenuItemAction::Quit => {
+                    assert!(
+                        exec.reply
+                            .effects
+                            .iter()
+                            .any(|e| matches!(e, Effect::RequestApplicationTermination))
+                    );
+                }
+                MenuItemAction::OpenMain | MenuItemAction::Generator => {
+                    assert!(
+                        exec.reply
+                            .effects
+                            .iter()
+                            .any(|e| matches!(e, Effect::ActivateWindow))
+                    );
+                }
+                MenuItemAction::AppSettings => assert_eq!(exec.action, Some("appSettings")),
+                MenuItemAction::Lock => {
+                    assert!(
+                        exec.reply
+                            .events
+                            .iter()
+                            .any(|e| matches!(e, crate::Event::Locked(_)))
+                    );
+                }
+                _ => unreachable!(),
+            }
+            let refreshed = exec
+                .reply
+                .effects
+                .iter()
+                .find_map(|e| match e {
+                    Effect::SetStatusItem { item } => item.as_ref(),
+                    _ => None,
+                })
+                .expect("refreshed status item effect");
+            if expected == MenuItemAction::Lock {
+                assert!(refreshed.actions.iter().all(|a| a.id != "lock"));
+            } else {
+                let next_action = refreshed
+                    .actions
+                    .iter()
+                    .find(|a| a.id == expected.id())
+                    .unwrap();
+                assert!(next_action.enabled && !next_action.reference.is_empty());
+                assert_ne!(next_action.reference, action.reference);
+
+                let replay = core.execute_status_action(&action.reference);
+                assert!(replay.command.is_none());
+                assert!(replay.reply.effects.is_empty());
+
+                let second = core.execute_status_action(&next_action.reference);
+                assert_eq!(second.command, Some(expected));
+            }
+        }
+    }
+}
+
+#[test]
+fn execute_status_action_rejects_non_status_refs_and_drifted_state() {
+    let core = Core::new();
+    let main = main_window();
+    let snap = core.menu_snapshot(main.clone());
+    let new_vault = snap.items.iter().find(|i| i.id == "newVault").unwrap();
+    assert!(new_vault.enabled && !new_vault.reference.is_empty());
+
+    let rejected = core.execute_status_action(&new_vault.reference);
+    assert!(rejected.command.is_none());
+    assert!(rejected.reply.effects.is_empty());
+    assert_eq!(
+        core.menu_execute(&new_vault.reference, &main).command,
+        Some(MenuItemAction::NewVault)
+    );
+
+    let unlocked = crate::session::tests::unlocked(0);
+    let snap = unlocked.menu_snapshot(main.clone());
+    let [Effect::SetStatusItem { item: Some(item) }] = snap.reply.effects.as_slice() else {
+        panic!("expected unlocked status item");
+    };
+    let generator_ref = item
+        .actions
+        .iter()
+        .find(|a| a.id == "generator")
+        .unwrap()
+        .reference
+        .clone();
+
+    unlocked.with(|s| {
+        s.epoch += 1;
+    });
+
+    let drifted = unlocked.execute_status_action(&generator_ref);
+    assert!(drifted.command.is_none());
+    let refreshed = drifted
+        .reply
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::SetStatusItem { item } => item.as_ref(),
+            _ => None,
+        })
+        .expect("refreshed status item after drifted state");
+    let fresh_gen = refreshed
+        .actions
+        .iter()
+        .find(|a| a.id == "generator")
+        .unwrap();
+    assert!(fresh_gen.enabled && !fresh_gen.reference.is_empty());
+    assert_ne!(fresh_gen.reference, generator_ref);
+
+    unlocked.with(|s| {
+        let mut reply = Reply::default();
+        unlocked.lock_state(s, &mut reply, LockReason::Manual);
+    });
+    let after_lock = unlocked.execute_status_action(&fresh_gen.reference);
+    assert!(after_lock.command.is_none());
+    assert!(after_lock.reply.effects.is_empty());
+}
