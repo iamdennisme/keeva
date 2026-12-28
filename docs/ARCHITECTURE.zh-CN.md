@@ -36,7 +36,7 @@ flowchart TD
 
 桌面端关闭主窗口时保持 Rust 会话已解锁，并释放主 Flutter 引擎降低内存占用；从托盘、Dock 或设置入口再次打开时在单引擎主窗口中重新挂载 UI（窗口位置与尺寸持久化在 Rust `AppStorage`）。
 
-Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信。调用 `attach_ui` 会原子注册接收端并将 `UiPushFrame::Bootstrap` 作为第 0 帧发出，随后按五个领域（`access`、`workspace`、`settings`、`autofill`、`diagnostics`）推送单调递增的 `DomainRevisions`。全局通知与启动意图通过同一推流中的 `GlobalNoticeView` 和 `UiLaunchIntentView` 传递，各 FRB 命令直接返回强类型结果，不再传递无类型事件列表。
+Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信。调用 `attach_ui` 会原子注册接收端并将 `UiPushFrame::Bootstrap` 作为第 0 帧发出，随后按五个领域（`access`、`workspace`、`settings`、`autofill`、`diagnostics`）推送单调递增的 `DomainRevisions`。推流接收端的挂载仅由 FRB `attach_ui` 负责，桌面原生宿主只在隐藏或销毁引擎时调用单向 `keeva_host_detach_ui`，与 `keeva/ui/events` 通道生命周期解耦。全局通知与启动意图通过同一推流中的 `GlobalNoticeView` 和 `UiLaunchIntentView` 传递，各 FRB 命令直接返回强类型结果，不再传递无类型事件列表。
 
 静态与契约门禁由 [`tools/check_arch.py`](../tools/check_arch.py)、[`tools/check_ui.py`](../tools/check_ui.py)、[`tools/gen_tokens.py`](../tools/gen_tokens.py) 的 `--check` 模式和 [`crates/keeva_platform/tests/contract.rs`](../crates/keeva_platform/tests/contract.rs) 共同承担，校验分层边界、设计令牌、状态反馈组件、零跳测与各端能力一致性。
 

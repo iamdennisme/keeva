@@ -56,13 +56,10 @@ struct ChannelCallbackState {
 
 class PlatformChannel {
  public:
-  using UiAttachedCallback = std::function<void(const std::string& window_id, bool attached)>;
-
   PlatformChannel(
       FlBinaryMessenger* messenger,
       PlatformWindowHost* host,
-      std::string default_window_id = "main",
-      UiAttachedCallback on_ui_attached = nullptr);
+      std::string default_window_id = "main");
   ~PlatformChannel();
 
   PlatformChannel(const PlatformChannel&) = delete;
@@ -94,17 +91,14 @@ class PlatformChannel {
   static FlMethodErrorResponse* OnEventCancel(
       FlEventChannel* channel, FlValue* args, gpointer user_data);
 
-  void NotifyUiAttached(bool attached);
   bool EmitEventMap(const char* event_name, FlValue* map);
   bool EmitRawEvent(FlValue* value);
 
   PlatformWindowHost* host_ = nullptr;
   std::string default_window_id_;
-  UiAttachedCallback on_ui_attached_;
   FlMethodChannel* methods_ = nullptr;
   FlEventChannel* events_ = nullptr;
   bool event_listening_ = false;
-  bool ui_attached_reported_ = false;
   std::shared_ptr<ChannelCallbackState> callback_state_;
 
   struct WindowDrain {

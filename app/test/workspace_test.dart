@@ -10,12 +10,14 @@ import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/access_feedback.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/shared/core_labels.dart';
+import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/pages/workspace_controller.dart';
 import 'package:keeva/pages/workspace_controller_operations.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
+import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/ui/glyphs.dart';
@@ -736,5 +738,21 @@ void main() {
     await pending;
     expect(controller.selected?.id, e2.id);
     expect(controller.selectionFavorite, e2.favorite);
+  });
+
+  testWidgets('browse 返回 staleSession 时静默抑制错误页并在收到 Locked 推送后切回解锁页', (t) async {
+    await mountWorkspace(t, api);
+    api.phase = AccessPhase.locked;
+    api.browseReply = (_) => throw OpenErrorView.staleSession;
+    await tapWorkspace(t, 'workspace-favorites');
+    expect(find.textContaining('密码库已锁定'), findsNothing);
+    expect(find.text('重试'), findsNothing);
+
+    api.uiHub.bump(access: true);
+    api.uiHub.emitNotice(
+      const GlobalNoticeView.locked(reason: LockReasonView.idle),
+    );
+    await t.pumpAndSettle();
+    expect(find.byType(UnlockPage), findsOneWidget);
   });
 }

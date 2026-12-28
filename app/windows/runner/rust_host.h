@@ -133,7 +133,7 @@ class RustHost {
   void ReportSystemEvent(uint32_t event_code);
   void ExecuteStatusAction(const std::string& reference);
   void FileDropped(const std::string& handle);
-  void SetUiAttached(const std::string& window_id, bool attached);
+  void DetachUi(const std::string& window_id);
   void BeginCloseCoordination(uint32_t kind);
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
   void WakeNow();
@@ -151,7 +151,7 @@ class RustHost {
   using ReportSystemEventFn = void (*)(uint32_t);
   using ExecuteStatusActionFn = void (*)(const char*);
   using FileDroppedFn = void (*)(const char*);
-  using SetUiAttachedFn = void (*)(const char*, bool);
+  using DetachUiFn = void (*)(const char*);
   using BeginCloseCoordinationFn = void (*)(uint32_t);
   using ReportWindowCloseResultFn = void (*)(const char*, bool);
   using WakeNowFn = void (*)();
@@ -167,7 +167,7 @@ class RustHost {
   ReportSystemEventFn report_system_event_fn_ = nullptr;
   ExecuteStatusActionFn execute_status_action_fn_ = nullptr;
   FileDroppedFn file_dropped_fn_ = nullptr;
-  SetUiAttachedFn set_ui_attached_fn_ = nullptr;
+  DetachUiFn detach_ui_fn_ = nullptr;
   BeginCloseCoordinationFn begin_close_coordination_fn_ = nullptr;
   ReportWindowCloseResultFn report_window_close_result_fn_ = nullptr;
   WakeNowFn wake_now_fn_ = nullptr;
@@ -200,7 +200,7 @@ class AppHost {
   void OnDpiChanged();
 
   void ReportSystemEvent(uint32_t event_code);
-  void SetUiAttached(const std::string& window_id, bool attached);
+  void DetachUi(const std::string& window_id);
   void HandleFileDrop(std::wstring path, PlatformChannel* active_channel);
   void BeginCloseCoordination(uint32_t kind);
   void HandleQueryEndSession();

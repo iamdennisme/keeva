@@ -1043,6 +1043,33 @@ class CheckArchTest(unittest.TestCase):
 
         self.assertEqual(check_arch.check_c_abi_parity(ROOT), [])
 
+    def test_ui_detach_boundary_guards(self):
+        for rel, snippet in (
+            ('crates/keeva_facade/src/c_api.rs', 'pub extern "C" fn keeva_host_set_ui_attached() {}\n'),
+            ('app/macos/Runner/AppDelegate.swift', 'KeevaHostBridge.shared.setUIAttached(windowId: "main", attached: false)\n'),
+            ('app/linux/runner/my_application.cc', 'self->services->rust_host.SetUiAttached("main", false);\n'),
+            ('app/windows/runner/flutter_window.h', 'void NotifyUiAttached(const std::string& window_id, bool attached) override;\n'),
+        ):
+            probs = check_arch.check_source(rel, snippet)
+            self.assertTrue(any('假对称 UI 挂载符号' in p for p in probs), (rel, probs))
+
+        for rel, snippet in (
+            ('app/macos/Runner/PlatformChannel.swift', 'KeevaHostBridge.shared.detachUI(windowId: windowId)\n'),
+            ('app/linux/runner/platform_channel.cc', 'rust_host.DetachUi("main");\n'),
+            ('app/windows/runner/platform_channel.cpp', 'host_->DetachUi(window_id_);\n'),
+        ):
+            probs = check_arch.check_source(rel, snippet)
+            self.assertTrue(any('PlatformChannel 禁止引用' in p for p in probs), (rel, probs))
+
+        self.assertEqual(
+            check_arch.check_source('app/macos/Runner/AppDelegate.swift', 'KeevaHostBridge.shared.detachUI(windowId: "main")\n'),
+            [],
+        )
+        self.assertEqual(
+            check_arch.check_source('app/macos/Runner/PlatformChannel.swift', '// detachUI is owned by AppDelegate\n'),
+            [],
+        )
+
     def test_f11_orphan_rust_files_gate(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td).resolve()

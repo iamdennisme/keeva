@@ -1008,9 +1008,11 @@ pub unsafe extern "C" fn keeva_host_file_dropped(handle: *const c_char) {
 ///
 /// `window_id`, when non-null, must be a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn keeva_host_set_ui_attached(window_id: *const c_char, attached: bool) {
+pub unsafe extern "C" fn keeva_host_detach_ui(window_id: *const c_char) {
     let w = unsafe { read_cstr(window_id) };
-    if !attached && let Some(rt) = HostRuntime::global() {
+    if !w.is_empty()
+        && let Some(rt) = HostRuntime::global()
+    {
         rt.detach_ui(&w);
     }
 }

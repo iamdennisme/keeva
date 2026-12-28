@@ -862,13 +862,15 @@ impl HostRuntime {
     }
 
     pub(crate) fn detach_ui(&self, window_id: &str) {
-        self.ui_hub.detach(window_id);
+        let detached = self.ui_hub.detach(window_id);
         if window_id == MAIN_WINDOW_ID && !self.stopped.load(Ordering::Acquire) {
             let reply = self
                 .core
                 .report_window_visibility(keeva_core::WindowVisibility::Hidden, true);
             self.submit_sync_events(reply);
-            self.refresh_background_status_async();
+            if detached {
+                self.refresh_background_status_async();
+            }
         }
     }
 
@@ -4272,6 +4274,31 @@ mod tests {
             }
             ui_hub::UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
         }
+    }
+
+    #[test]
+    fn duplicate_detach_ui_refreshes_background_status_only_once() {
+        let core = Arc::new(Core::new());
+        let host = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(core, host.clone(), host.clone(), "zh-CN".into());
+
+        rt.attach_ui(MAIN_WINDOW_ID.into(), Box::new(|_| true));
+        let before = host.state.lock().unwrap().status_items.len();
+
+        rt.detach_ui(MAIN_WINDOW_ID);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while host.state.lock().unwrap().status_items.len() <= before
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let after_first = host.state.lock().unwrap().status_items.len();
+        assert_eq!(after_first, before + 1);
+
+        rt.detach_ui(MAIN_WINDOW_ID);
+        thread::sleep(std::time::Duration::from_millis(50));
+        assert_eq!(host.state.lock().unwrap().status_items.len(), after_first);
+        rt.shutdown();
     }
 
     #[test]

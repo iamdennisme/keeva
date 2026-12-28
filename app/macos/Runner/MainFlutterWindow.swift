@@ -182,7 +182,7 @@ class MainFlutterWindow: MenuWindow, NSWindowDelegate, WindowPresentationConfigu
     startupReveal?.cancel()
     guard !didShutDownEngine else { return }
     saveWindowBounds()
-    KeevaHostBridge.shared.setUIAttached(windowId: "main", attached: false)
+    KeevaHostBridge.shared.detachUI(windowId: "main")
     KeevaHostBridge.shared.cancelWindowOperations(closingStore: false)
   }
 

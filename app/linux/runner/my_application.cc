@@ -894,6 +894,9 @@ static gboolean finish_main_window_teardown(gpointer user_data) {
     UnregisterChromeWindow(window);
   }
   disconnect_main_window_signals(self);
+  if (self->services != nullptr) {
+    self->services->rust_host.DetachUi("main");
+  }
   if (self->platform_channel != nullptr) {
     self->platform_channel->Shutdown();
     delete self->platform_channel;
@@ -954,7 +957,7 @@ static void hide_main_window_from_host(MyApplication* self) {
   if (self->services != nullptr) {
     self->services->web_auth.CancelActive();
     self->services->StopWebAuthTimer();
-    self->services->rust_host.SetUiAttached("main", false);
+    self->services->rust_host.DetachUi("main");
   }
   gtk_widget_hide(GTK_WIDGET(self->main_window));
 
@@ -1029,10 +1032,7 @@ static void my_application_activate(GApplication* application) {
   self->platform_channel = new PlatformChannel(
       fl_engine_get_binary_messenger(engine),
       self->host,
-      "main",
-      [services](const std::string& window_id, bool attached) {
-        services->rust_host.SetUiAttached(window_id, attached);
-      });
+      "main");
   self->host->SetHandles(window, engine, view);
   services->window_manager.SetMainHost(
       self->host, self->platform_channel, &services->rust_host);
@@ -1130,6 +1130,7 @@ static void my_application_dispose(GObject* object) {
   self->termination_draining = TRUE;
   self->main_view = nullptr;
   if (self->services != nullptr) {
+    self->services->rust_host.DetachUi("main");
     self->services->system_events.Stop();
     self->services->StopWebAuthTimer();
     self->services->web_auth.CancelActive();

@@ -125,7 +125,7 @@ void keeva_host_set_locale(const char *locale);
 void keeva_host_report_system_event(uint32_t event_code);
 void keeva_host_execute_status_action(const char *reference);
 void keeva_host_file_dropped(const char *handle);
-void keeva_host_set_ui_attached(const char *window_id, bool attached);
+void keeva_host_detach_ui(const char *window_id);
 void keeva_host_begin_close_coordination(uint32_t kind);
 void keeva_host_report_window_close_result(const char *request_id, bool approved);
 void keeva_host_wake_now(void);

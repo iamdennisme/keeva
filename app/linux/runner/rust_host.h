@@ -67,7 +67,7 @@ class RustHost {
   void ReportSystemEventCode(uint32_t event_code);
   void ExecuteStatusAction(const std::string& reference);
   void FileDropped(const std::string& handle);
-  void SetUiAttached(const std::string& window_id, bool attached);
+  void DetachUi(const std::string& window_id);
   void BeginCloseCoordination(uint32_t kind);
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
   void WakeNow();
@@ -99,7 +99,7 @@ class RustHost {
     decltype(&::keeva_host_report_system_event) report_system_event = nullptr;
     decltype(&::keeva_host_execute_status_action) execute_status_action = nullptr;
     decltype(&::keeva_host_file_dropped) file_dropped = nullptr;
-    decltype(&::keeva_host_set_ui_attached) set_ui_attached = nullptr;
+    decltype(&::keeva_host_detach_ui) detach_ui = nullptr;
     decltype(&::keeva_host_begin_close_coordination) begin_close_coordination = nullptr;
     decltype(&::keeva_host_report_window_close_result) report_window_close_result = nullptr;
     decltype(&::keeva_host_wake_now) wake_now = nullptr;

@@ -45,7 +45,6 @@ class FlutterWindow : public Win32Window, public keeva::win::PlatformWindowHost 
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) override;
   void RequestClose(std::string_view window_id) override;
-  void NotifyUiAttached(const std::string& window_id, bool attached) override;
   std::optional<int64_t> MainViewId() const override;
   std::optional<int64_t> OpenSettingsView(
       const std::optional<std::string>& argument) override;

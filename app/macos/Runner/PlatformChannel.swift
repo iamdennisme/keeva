@@ -65,7 +65,6 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
 
   func prepareToClose(completion: @escaping () -> Void) {
     detachSecurity()
-    KeevaHostBridge.shared.setUIAttached(windowId: windowId, attached: false)
     closePrepare.prepare(
       windowOnly: true,
       invoke: { [methods, windowId] _, callback in
@@ -82,7 +81,6 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
 
   func detachForShutdown() {
     detachSecurity()
-    KeevaHostBridge.shared.setUIAttached(windowId: windowId, attached: false)
     detachHandlers()
   }
 
@@ -244,7 +242,6 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
     removeObservers()
     sink = events
-    KeevaHostBridge.shared.setUIAttached(windowId: windowId, attached: true)
     windowHandler.flushPendingWindowArguments()
     if let window {
       observeWindowChrome(window, local: NotificationCenter.default)
@@ -258,7 +255,6 @@ final class PlatformChannel: NSObject, FlutterStreamHandler, WindowChannelHost {
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     removeObservers()
     sink = nil
-    KeevaHostBridge.shared.setUIAttached(windowId: windowId, attached: false)
     return nil
   }
 

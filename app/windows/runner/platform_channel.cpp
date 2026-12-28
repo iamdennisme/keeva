@@ -131,11 +131,6 @@ PlatformChannel::PlatformChannel(flutter::BinaryMessenger* messenger, std::strin
         return nullptr;
       });
   events_->SetStreamHandler(std::move(stream_handler));
-
-  if (host_ != nullptr) {
-    host_->NotifyUiAttached(window_id_, true);
-    ui_attached_notified_ = true;
-  }
 }
 
 PlatformChannel::~PlatformChannel() {
@@ -166,10 +161,6 @@ void PlatformChannel::Shutdown() {
   }
   if (events_) {
     events_->SetStreamHandler(nullptr);
-  }
-  if (ui_attached_notified_ && host_ != nullptr) {
-    ui_attached_notified_ = false;
-    host_->NotifyUiAttached(window_id_, false);
   }
 }
 

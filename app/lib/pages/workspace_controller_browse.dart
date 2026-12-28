@@ -38,6 +38,16 @@ class WorkspaceBrowseCoordinator {
 
   void resetScrollOffset() => _offset = 0;
 
+  bool _handleLocked(OpenErrorView error) {
+    if (error != OpenErrorView.staleSession) return false;
+    _store.error = null;
+    _store.results = null;
+    _store.selected = null;
+    _store.undoState = null;
+    _store.showDetail = false;
+    return true;
+  }
+
   LibrarySettingsView? initialize() {
     _rememberMarker = null;
     _favoriteMarker = null;
@@ -46,7 +56,7 @@ class WorkspaceBrowseCoordinator {
     final previousSession = _store.start?.session;
     final outcome = loadWorkspaceStart();
     if (outcome.error case final error?) {
-      _store.error = error;
+      if (!_handleLocked(error)) _store.error = error;
       return null;
     }
     final start = outcome.start!;
@@ -90,6 +100,7 @@ class WorkspaceBrowseCoordinator {
       selectedId: focusedEntry ?? _store.selected?.id,
     );
     if (outcome.error case final error?) {
+      if (_handleLocked(error)) return;
       _store.error = error;
       _store.results = null;
       if (outcome.clearSelection) _store.selected = null;
@@ -131,10 +142,10 @@ class WorkspaceBrowseCoordinator {
       _store.refreshUndoState();
       return true;
     } on OpenErrorView catch (error) {
+      if (_handleLocked(error)) return false;
       _store.error = error;
       _store.results = null;
       _store.undoState = null;
-      if (error == OpenErrorView.staleSession) _store.selected = null;
       _store.showDetail = false;
       return false;
     }
@@ -158,9 +169,11 @@ class WorkspaceBrowseCoordinator {
       read();
       _store.onNotify();
     } on OpenErrorView catch (error) {
-      _store.error = error;
-      _store.undoState = null;
-      _store.showDetail = false;
+      if (!_handleLocked(error)) {
+        _store.error = error;
+        _store.undoState = null;
+        _store.showDetail = false;
+      }
       _store.onNotify();
     }
   }

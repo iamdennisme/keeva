@@ -159,7 +159,7 @@ impl UiSubscriptionHub {
         // so Bootstrap is always frame #0. For main, _main_guard serializes all sends.
         let secondary_guard =
             (!is_main).then(|| send_lock.lock().unwrap_or_else(|e| e.into_inner()));
-        let (id, revisions, is_reattach, initial_intent, pending_notices) = {
+        let (id, revisions, is_reattach, initial_intent, pending_notices, replaced_entry) = {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let id = guard.next_sink_id;
             guard.next_sink_id = guard.next_sink_id.wrapping_add(1).max(1);
@@ -175,7 +175,7 @@ impl UiSubscriptionHub {
             } else {
                 (false, None, Vec::new())
             };
-            guard.sinks.insert(
+            let replaced_entry = guard.sinks.insert(
                 window_id.clone(),
                 SinkEntry {
                     id,
@@ -183,8 +183,16 @@ impl UiSubscriptionHub {
                     send_lock: Arc::clone(&send_lock),
                 },
             );
-            (id, revisions, is_reattach, initial_intent, pending_notices)
+            (
+                id,
+                revisions,
+                is_reattach,
+                initial_intent,
+                pending_notices,
+                replaced_entry,
+            )
         };
+        drop(replaced_entry);
         let ok = sink(UiPushFrame::Bootstrap {
             revisions,
             initial_intent,
@@ -212,12 +220,13 @@ impl UiSubscriptionHub {
         }
     }
 
-    pub(crate) fn detach(&self, window_id: &str) {
+    pub(crate) fn detach(&self, window_id: &str) -> bool {
         self.inner
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .sinks
-            .remove(window_id);
+            .remove(window_id)
+            .is_some()
     }
 
     #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -982,5 +991,62 @@ mod tests {
             }
             UiPushFrame::Delta { .. } => panic!("expected bootstrap frame"),
         }
+    }
+
+    #[test]
+    fn detach_returns_whether_a_sink_was_removed() {
+        let hub = UiSubscriptionHub::new();
+        assert!(!hub.detach(MAIN_WINDOW_ID));
+
+        hub.attach(MAIN_WINDOW_ID.to_owned(), Box::new(|_| true));
+        assert!(hub.detach(MAIN_WINDOW_ID));
+        assert!(!hub.detach(MAIN_WINDOW_ID));
+    }
+
+    #[test]
+    fn replacing_active_main_sink_drops_previous_sink_after_releasing_inner_lock() {
+        let hub = Arc::new(UiSubscriptionHub::new());
+        struct DropObserver {
+            hub: Arc<UiSubscriptionHub>,
+            saw_unlocked: Arc<AtomicBool>,
+        }
+        impl Drop for DropObserver {
+            fn drop(&mut self) {
+                self.saw_unlocked
+                    .store(self.hub.is_main_attached(), Ordering::Release);
+            }
+        }
+
+        let saw_unlocked = Arc::new(AtomicBool::new(false));
+        let observer = DropObserver {
+            hub: Arc::clone(&hub),
+            saw_unlocked: Arc::clone(&saw_unlocked),
+        };
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |_| {
+                let _ = &observer;
+                true
+            }),
+        );
+
+        let frames = Arc::new(Mutex::new(Vec::<UiPushFrame>::new()));
+        let rec = Arc::clone(&frames);
+        hub.attach(
+            MAIN_WINDOW_ID.to_owned(),
+            Box::new(move |frame| {
+                rec.lock().unwrap().push(frame);
+                true
+            }),
+        );
+
+        assert!(saw_unlocked.load(Ordering::Acquire));
+        assert!(matches!(
+            frames.lock().unwrap().first(),
+            Some(UiPushFrame::Bootstrap {
+                is_reattach: true,
+                ..
+            })
+        ));
     }
 }

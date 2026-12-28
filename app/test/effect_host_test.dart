@@ -311,6 +311,34 @@ void main() {
     expect(detached, isTrue);
   });
 
+  test(
+    'asserts in debug when active host is used after push stream closes',
+    () async {
+      final controller = StreamController<UiPushFrameView>();
+      final platform = _DropPlatform();
+      addTearDown(platform.close);
+
+      final host = EffectHost(
+        platform,
+        attachUiFn: (_) => controller.stream,
+        detachUiFn: (_) {},
+      );
+      addTearDown(host.dispose);
+
+      await controller.close();
+      await host.bootstrapped;
+      expect(host.isPushStreamClosed, isTrue);
+
+      await expectLater(host.activity(), throwsA(isA<AssertionError>()));
+      expect(
+        () => host.submitAccessIntent(
+          const AccessIntent(kind: AccessIntentKind.openFile),
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    },
+  );
+
   test('disposing EffectHost from synchronous notices listener mid-batch does not throw and closes notices', () async {
     final hub = FakeUiPushHub();
     final platform = _DropPlatform();

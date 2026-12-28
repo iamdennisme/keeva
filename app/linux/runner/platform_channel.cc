@@ -192,11 +192,9 @@ void DestroySettingsViewMethodContext(gpointer user_data) {
 PlatformChannel::PlatformChannel(
     FlBinaryMessenger* messenger,
     PlatformWindowHost* host,
-    std::string default_window_id,
-    UiAttachedCallback on_ui_attached)
+    std::string default_window_id)
     : host_(host),
       default_window_id_(std::move(default_window_id)),
-      on_ui_attached_(std::move(on_ui_attached)),
       callback_state_(std::make_shared<ChannelCallbackState>()) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   methods_ = fl_method_channel_new(messenger, "keeva/ui", FL_METHOD_CODEC(codec));
@@ -226,8 +224,6 @@ void PlatformChannel::Shutdown() {
     callback_state_->alive = false;
   }
 
-  NotifyUiAttached(false);
-
   if (methods_ != nullptr) {
     fl_method_channel_set_method_call_handler(methods_, nullptr, nullptr, nullptr);
     g_object_unref(methods_);
@@ -239,16 +235,6 @@ void PlatformChannel::Shutdown() {
     events_ = nullptr;
   }
   event_listening_ = false;
-}
-
-void PlatformChannel::NotifyUiAttached(bool attached) {
-  if (attached == ui_attached_reported_) {
-    return;
-  }
-  ui_attached_reported_ = attached;
-  if (on_ui_attached_) {
-    on_ui_attached_(default_window_id_, attached);
-  }
 }
 
 void PlatformChannel::OnMethodCall(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
@@ -264,11 +250,9 @@ void PlatformChannel::OnMethodCall(FlMethodChannel*, FlMethodCall* call, gpointe
 FlMethodErrorResponse* PlatformChannel::OnEventListen(
     FlEventChannel*, FlValue*, gpointer user_data) {
   auto* self = static_cast<PlatformChannel*>(user_data);
-  if (self == nullptr) {
-    return nullptr;
+  if (self != nullptr) {
+    self->event_listening_ = true;
   }
-  self->event_listening_ = true;
-  self->NotifyUiAttached(true);
   return nullptr;
 }
 
@@ -277,7 +261,6 @@ FlMethodErrorResponse* PlatformChannel::OnEventCancel(
   auto* self = static_cast<PlatformChannel*>(user_data);
   if (self != nullptr) {
     self->event_listening_ = false;
-    self->NotifyUiAttached(false);
   }
   return nullptr;
 }

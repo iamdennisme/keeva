@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, VoidCallback, debugPrint;
+    show TargetPlatform, VoidCallback, debugPrint, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -72,6 +72,7 @@ class EffectHost {
         _onPushFrame,
         onError: _streamError('ui'),
         onDone: () {
+          if (!_disposed) _pushStreamClosed = true;
           if (!_bootstrapped.isCompleted) _bootstrapped.complete();
         },
       );
@@ -124,6 +125,8 @@ class EffectHost {
   _DropRegistration? _dropRegistration;
   bool _attached = false;
   bool _disposed = false;
+  bool _pushStreamClosed = false;
+  bool _loggedPushStreamClosed = false;
   int _syncDispatchDepth = 0;
   BigInt? _lastActivityMs;
   BigInt _seenAccess = BigInt.zero;
@@ -140,6 +143,10 @@ class EffectHost {
 
   Stream<ui.GlobalNoticeView> get notices => _notices.stream;
   Stream<void> get accessChanges => _accessChanges.stream;
+
+  @visibleForTesting
+  bool get isPushStreamClosed => _pushStreamClosed;
+
   Stream<void> get workspaceChanges => _workspaceChanges.stream;
   Stream<void> get vaultEntriesChanges => _vaultEntriesChanges.stream;
   Stream<void> get settingsChanges => _settingsChanges.stream;
@@ -309,46 +316,69 @@ class EffectHost {
     }
   }
 
+  void _assertPushStreamAlive(String action) {
+    if (_disposed || !_pushStreamClosed) return;
+    if (!_loggedPushStreamClosed) {
+      _loggedPushStreamClosed = true;
+      debugPrint(
+        'EffectHost($windowId) push stream closed while host is still active ($action)',
+      );
+    }
+    assert(
+      !_pushStreamClosed,
+      'EffectHost($windowId) push stream closed while host is still active ($action)',
+    );
+  }
+
   Future<remote.RemoteSubmitOutcomeView> submitAccessIntent(
     AccessIntent intent,
-  ) => _disposed
-      ? Future<remote.RemoteSubmitOutcomeView>.value(
-          const remote.RemoteSubmitOutcomeView(
-            navigation: remote.RemoteSubmitNavigationView.unchanged(),
-            clearCredentials: false,
-            connectionsChanged: false,
-            needsAccessRefresh: false,
-            cancelled: false,
-            remoteBrowseChanged: false,
-          ),
-        )
-      : submitAccessAt(intent: intent, nowMs: _clock?.call());
+  ) {
+    if (_disposed) {
+      return Future<remote.RemoteSubmitOutcomeView>.value(
+        const remote.RemoteSubmitOutcomeView(
+          navigation: remote.RemoteSubmitNavigationView.unchanged(),
+          clearCredentials: false,
+          connectionsChanged: false,
+          needsAccessRefresh: false,
+          cancelled: false,
+          remoteBrowseChanged: false,
+        ),
+      );
+    }
+    _assertPushStreamAlive('submitAccessIntent');
+    return submitAccessAt(intent: intent, nowMs: _clock?.call());
+  }
 
   Future<remote.RemoteSubmitOutcomeView> openRemoteVaultAt({
     required String connectionId,
     required String path,
     String? fileId,
-  }) => _disposed
-      ? Future<remote.RemoteSubmitOutcomeView>.value(
-          const remote.RemoteSubmitOutcomeView(
-            navigation: remote.RemoteSubmitNavigationView.unchanged(),
-            clearCredentials: false,
-            connectionsChanged: false,
-            needsAccessRefresh: false,
-            cancelled: false,
-            remoteBrowseChanged: false,
-          ),
-        )
-      : remote.openRemoteVault(
-          connectionId: connectionId,
-          path: path,
-          fileId: fileId,
-          nowMs: _clock?.call(),
-        );
+  }) {
+    if (_disposed) {
+      return Future<remote.RemoteSubmitOutcomeView>.value(
+        const remote.RemoteSubmitOutcomeView(
+          navigation: remote.RemoteSubmitNavigationView.unchanged(),
+          clearCredentials: false,
+          connectionsChanged: false,
+          needsAccessRefresh: false,
+          cancelled: false,
+          remoteBrowseChanged: false,
+        ),
+      );
+    }
+    _assertPushStreamAlive('openRemoteVaultAt');
+    return remote.openRemoteVault(
+      connectionId: connectionId,
+      path: path,
+      fileId: fileId,
+      nowMs: _clock?.call(),
+    );
+  }
 
   /// Reports user activity at most once per second.
   Future<void> activity() async {
     if (_disposed) return;
+    _assertPushStreamAlive('activity');
     final clock = _clock;
     final now = clock != null ? clock() : _now();
     final last = _lastActivityMs;

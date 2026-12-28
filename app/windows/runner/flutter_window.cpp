@@ -144,6 +144,7 @@ void FlutterWindow::OnDestroy() {
     platform_channel_->Shutdown();
   }
   if (app_host_ != nullptr) {
+    app_host_->DetachUi("main");
     app_host_->OnMainWindowDestroyed(this);
   }
   platform_channel_.reset();
@@ -347,12 +348,6 @@ std::optional<SavedWindowBounds> FlutterWindow::LoadWindowBounds() const {
 void FlutterWindow::SaveWindowBounds(const SavedWindowBounds& bounds) const {
   if (app_host_ != nullptr) {
     app_host_->SaveWindowBounds(bounds);
-  }
-}
-
-void FlutterWindow::NotifyUiAttached(const std::string& window_id, bool attached) {
-  if (app_host_ != nullptr) {
-    app_host_->SetUiAttached(window_id, attached);
   }
 }
 

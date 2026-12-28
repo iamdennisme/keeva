@@ -161,9 +161,9 @@ final class KeevaHostBridge {
     handle.withCString { keeva_host_file_dropped($0) }
   }
 
-  func setUIAttached(windowId: String, attached: Bool) {
+  func detachUI(windowId: String) {
     guard isInitialized else { return }
-    windowId.withCString { keeva_host_set_ui_attached($0, attached) }
+    windowId.withCString { keeva_host_detach_ui($0) }
   }
 
   func beginCloseCoordination(kind: KeevaHostCloseKind) {

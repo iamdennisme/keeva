@@ -42,7 +42,6 @@ class PlatformWindowHost {
       std::optional<double> min_height,
       std::optional<uint32_t> background_argb) = 0;
   virtual void RequestClose(std::string_view window_id) = 0;
-  virtual void NotifyUiAttached(const std::string& window_id, bool attached) = 0;
   virtual std::optional<int64_t> MainViewId() const = 0;
   virtual std::optional<int64_t> OpenSettingsView(
       const std::optional<std::string>& argument) = 0;
@@ -101,7 +100,6 @@ class PlatformChannel {
   std::mutex sink_mutex_;
   std::shared_ptr<ChannelCallbackState> callback_state_;
   std::optional<WindowChromeInsets> last_insets_;
-  bool ui_attached_notified_ = false;
   bool drain_active_ = false;
   std::shared_ptr<bool> drain_settled_;
   std::function<void()> drain_complete_;

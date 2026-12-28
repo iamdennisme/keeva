@@ -625,7 +625,7 @@ bool RustHost::LoadLibrary() {
       LoadSymbol(dl_handle_, "keeva_host_report_system_event", &symbols_.report_system_event) &&
       LoadSymbol(dl_handle_, "keeva_host_execute_status_action", &symbols_.execute_status_action) &&
       LoadSymbol(dl_handle_, "keeva_host_file_dropped", &symbols_.file_dropped) &&
-      LoadSymbol(dl_handle_, "keeva_host_set_ui_attached", &symbols_.set_ui_attached) &&
+      LoadSymbol(dl_handle_, "keeva_host_detach_ui", &symbols_.detach_ui) &&
       LoadSymbol(
           dl_handle_, "keeva_host_begin_close_coordination", &symbols_.begin_close_coordination) &&
       LoadSymbol(
@@ -883,9 +883,9 @@ void RustHost::FileDropped(const std::string& handle) {
   }
 }
 
-void RustHost::SetUiAttached(const std::string& window_id, bool attached) {
-  if (initialized_ && symbols_.set_ui_attached != nullptr) {
-    symbols_.set_ui_attached(window_id.c_str(), attached);
+void RustHost::DetachUi(const std::string& window_id) {
+  if (initialized_ && symbols_.detach_ui != nullptr) {
+    symbols_.detach_ui(window_id.c_str());
   }
 }
 

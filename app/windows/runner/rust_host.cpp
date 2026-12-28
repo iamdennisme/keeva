@@ -700,7 +700,7 @@ bool RustHost::Load() {
       LoadSymbol(module_, "keeva_host_report_system_event", &report_system_event_fn_) &&
       LoadSymbol(module_, "keeva_host_execute_status_action", &execute_status_action_fn_) &&
       LoadSymbol(module_, "keeva_host_file_dropped", &file_dropped_fn_) &&
-      LoadSymbol(module_, "keeva_host_set_ui_attached", &set_ui_attached_fn_) &&
+      LoadSymbol(module_, "keeva_host_detach_ui", &detach_ui_fn_) &&
       LoadSymbol(module_, "keeva_host_begin_close_coordination",
                  &begin_close_coordination_fn_) &&
       LoadSymbol(module_, "keeva_host_report_window_close_result",
@@ -726,7 +726,7 @@ void RustHost::Unload() {
   report_system_event_fn_ = nullptr;
   execute_status_action_fn_ = nullptr;
   file_dropped_fn_ = nullptr;
-  set_ui_attached_fn_ = nullptr;
+  detach_ui_fn_ = nullptr;
   begin_close_coordination_fn_ = nullptr;
   report_window_close_result_fn_ = nullptr;
   wake_now_fn_ = nullptr;
@@ -773,9 +773,9 @@ void RustHost::FileDropped(const std::string& handle) {
   }
 }
 
-void RustHost::SetUiAttached(const std::string& window_id, bool attached) {
-  if (set_ui_attached_fn_ != nullptr) {
-    set_ui_attached_fn_(window_id.c_str(), attached);
+void RustHost::DetachUi(const std::string& window_id) {
+  if (detach_ui_fn_ != nullptr) {
+    detach_ui_fn_(window_id.c_str());
   }
 }
 
@@ -974,9 +974,9 @@ void AppHost::ReportSystemEvent(uint32_t event_code) {
   }
 }
 
-void AppHost::SetUiAttached(const std::string& window_id, bool attached) {
+void AppHost::DetachUi(const std::string& window_id) {
   if (rust_initialized_) {
-    rust_.SetUiAttached(window_id, attached);
+    rust_.DetachUi(window_id);
   }
 }
 
@@ -1172,7 +1172,7 @@ void AppHost::HideMainWindow() {
   closing_win->SuppressNextFrameShow();
   closing_win->HideWindow();
   window_manager_.SetMainWindow(nullptr);
-  SetUiAttached("main", false);
+  DetachUi("main");
 
   auto finish_drain = [this, closing_gen]() {
     PostToHostThread([this, closing_gen]() {
@@ -1240,6 +1240,7 @@ void AppHost::FinishProcessExit() {
 
 void AppHost::CompleteShutdownAndQuit() {
   pending_main_activate_ = false;
+  DetachUi("main");
   if (owned_main_window_) {
     owned_main_window_->CloseSettingsView();
     owned_main_window_->CompleteApprovedClose();

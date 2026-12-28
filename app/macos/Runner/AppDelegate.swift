@@ -232,11 +232,11 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
           self.handleTeardownCompletion(completion)
         }
       }
+      KeevaHostBridge.shared.detachUI(windowId: "main")
       if let platform {
-        // Steps 2-3: synchronous Dart unmount + drain, detach security/handlers, setUIAttached(false).
+        // Steps 2-3: synchronous Dart unmount + drain and detach security/handlers.
         platform.prepareToClose(completion: finalize)
       } else {
-        KeevaHostBridge.shared.setUIAttached(windowId: "main", attached: false)
         finalize()
       }
       return true
@@ -320,6 +320,7 @@ class AppDelegate: FlutterAppDelegate, NSMenuDelegate, NSMenuItemValidation {
       }
       main.cancelStartupRevealForHide()
       main.saveWindowBounds()
+      KeevaHostBridge.shared.detachUI(windowId: "main")
       main.platform?.detachForShutdown()
       main.orderOut(nil)
       main.contentViewController = nil
