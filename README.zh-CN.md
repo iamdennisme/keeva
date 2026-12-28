@@ -11,7 +11,8 @@
     <a href="https://keeva.taicheng.tech/">官网</a> ·
     <a href="#下载">下载</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
-    <a href="docs/ARCHITECTURE.zh-CN.md">架构与构建</a>
+    <a href="docs/ARCHITECTURE.zh-CN.md">架构与构建</a> ·
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx">Telegram 交流群</a>
   </p>
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
 </div>
@@ -107,7 +108,7 @@
 
 ## 社区与许可证
 
-反馈问题或建议请前往 [GitHub Issues](https://github.com/iamdennisme/keeva/issues)。安全漏洞按 [SECURITY.md](.github/SECURITY.md) 私密提交，请勿附带真实密码库或凭据。
+日常交流与快速排查问题欢迎加入 [Telegram 交流群](https://t.me/+Z3Kn1Tr4pSQwYjcx)，也可以在 [GitHub Issues](https://github.com/iamdennisme/keeva/issues) 提交问题或建议。安全漏洞按 [SECURITY.md](.github/SECURITY.md) 私密提交，请勿附带真实密码库或凭据。
 
 源代码采用 [Apache-2.0](LICENSE)。第三方署名、随包资源与 vendored 代码见 [NOTICE](NOTICE) 与[第三方声明](docs/THIRD_PARTY_NOTICES.md)。Geist Mono 采用 SIL OFL，MiSans 字体保留小米字体协议。
 

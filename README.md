@@ -11,7 +11,8 @@
     <a href="https://keeva.taicheng.tech/">Website</a> ·
     <a href="#download">Download</a> ·
     <a href="CHANGELOG.md">Changelog</a> ·
-    <a href="docs/ARCHITECTURE.md">Architecture</a>
+    <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx">Telegram</a>
   </p>
   <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
@@ -107,7 +108,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layer boundaries, security
 
 ## Community and license
 
-Report bugs or request features in [GitHub Issues](https://github.com/iamdennisme/keeva/issues). Report security vulnerabilities privately via [SECURITY.md](.github/SECURITY.md) without real vaults or credentials.
+Join the [Telegram group](https://t.me/+Z3Kn1Tr4pSQwYjcx) for quick discussion and troubleshooting, or report bugs and request features in [GitHub Issues](https://github.com/iamdennisme/keeva/issues). Report security vulnerabilities privately via [SECURITY.md](.github/SECURITY.md) without real vaults or credentials.
 
 Source code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](docs/THIRD_PARTY_NOTICES.md) for bundled assets and vendored code. Geist Mono uses SIL OFL, and MiSans fonts retain Xiaomi's font license.
 
