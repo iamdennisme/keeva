@@ -265,7 +265,7 @@ class UpdateManifestTest(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("KEEVA_UPDATE_SIGNING_KEY", res.stderr)
 
-    def test_extract_notes_prefers_chinese_subsection_and_normalizes_bullets(self) -> None:
+    def test_extract_notes_supports_bilingual_manifest_and_full_markdown(self) -> None:
         changelog = """# Changelog
 
 ## [1.1.2] - 2026-12-26
@@ -277,11 +277,20 @@ Full diff: https://github.com/iamdennisme/keeva/compare/v1.1.1...v1.1.2
 #### 体验优化
 
 - **更新流程优化**：支持 `取消` 下载。
+
+#### 问题修复
+
 - 修复跳过后状态未复位的问题。
 
 ### English
 
-- English entry.
+#### Improvements
+
+- **Update flow**: Added `cancel` support.
+
+#### Bug fixes
+
+- Fixed skipped state reset.
 
 ## [1.1.1] - 2026-12-25
 
@@ -291,19 +300,48 @@ Full diff: https://github.com/iamdennisme/keeva/compare/v1.1.1...v1.1.2
             root = Path(tmp)
             cl_path = root / "CHANGELOG.md"
             out_path = root / "notes.txt"
+            md_path = root / "notes.md"
+            single_path = root / "single.txt"
             cl_path.write_text(changelog, encoding="utf-8")
 
             res = _run_cli([
                 "extract-notes",
                 "--changelog", str(cl_path),
                 "--version", "1.1.2",
+                "--format", "manifest",
                 "--output", str(out_path),
             ])
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(
                 out_path.read_text(encoding="utf-8").strip(),
-                "• 更新流程优化：支持 取消 下载。\n• 修复跳过后状态未复位的问题。",
+                "中文\n体验优化\n• 更新流程优化：支持 取消 下载。\n\n问题修复\n• 修复跳过后状态未复位的问题。\n\n"
+                "English\nImprovements\n• Update flow: Added cancel support.\n\nBug fixes\n• Fixed skipped state reset.",
             )
+
+            res_md = _run_cli([
+                "extract-notes",
+                "--changelog", str(cl_path),
+                "--version", "1.1.2",
+                "--format", "markdown",
+                "--output", str(md_path),
+            ])
+            self.assertEqual(res_md.returncode, 0, res_md.stderr)
+            md_text = md_path.read_text(encoding="utf-8").strip()
+            self.assertIn("Full diff:", md_text)
+            self.assertIn("### 中文", md_text)
+            self.assertIn("#### 体验优化", md_text)
+            self.assertIn("**更新流程优化**", md_text)
+            self.assertIn("### English", md_text)
+            self.assertNotIn("Older entry", md_text)
+
+            res_single = _run_cli([
+                "extract-notes",
+                "--changelog", str(cl_path),
+                "--version", "1.1.1",
+                "--output", str(single_path),
+            ])
+            self.assertEqual(res_single.returncode, 0, res_single.stderr)
+            self.assertEqual(single_path.read_text(encoding="utf-8").strip(), "• Older entry.")
 
             missing_out = root / "missing.txt"
             res_missing = _run_cli([

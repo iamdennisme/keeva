@@ -1556,4 +1556,79 @@ void main() {
       expect(find.text('前往下载'), findsOneWidget);
     },
   );
+
+  testWidgets('UpdateNotesBox 按当前语言展示双语更新日志，未知语言回退英文，单语原样兜底', (tester) async {
+    const zhExpected = '功能改进\n• 优化自动填充。\n\n问题修复\n• 修复通行密钥兼容问题。';
+    const enExpected =
+        'Improvements\n• Improved autofill.\n\nBug fixes\n• Fixed passkey compatibility.';
+    const bilingual = '中文\n$zhExpected\n\nEnglish\n$enExpected';
+    const plain = '• Single language note.';
+
+    expect(selectLocalizedUpdateNotes(bilingual, 'zh'), zhExpected);
+    expect(selectLocalizedUpdateNotes(bilingual, 'zh_CN'), zhExpected);
+    expect(selectLocalizedUpdateNotes(bilingual, 'en'), enExpected);
+    expect(selectLocalizedUpdateNotes(bilingual, 'ja'), enExpected);
+    expect(selectLocalizedUpdateNotes(bilingual, 'fr'), enExpected);
+
+    final localeNotifier = ValueNotifier<Locale>(const Locale('zh'));
+    addTearDown(localeNotifier.dispose);
+
+    await tester.pumpWidget(
+      ValueListenableBuilder<Locale>(
+        valueListenable: localeNotifier,
+        builder: (_, locale, _) => MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: locale,
+          theme: keevaTheme(
+            brightness: Brightness.light,
+            platform: TargetPlatform.macOS,
+          ),
+          home: const Scaffold(
+            body: UpdateNotesBox(
+              notes: bilingual,
+              style: TextStyle(fontSize: 14),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(zhExpected), findsOneWidget);
+    expect(find.textContaining('English'), findsNothing);
+    expect(find.textContaining('Fixed passkey'), findsNothing);
+
+    // Switch locale live on the same mounted tree.
+    localeNotifier.value = const Locale('en');
+    await tester.pumpAndSettle();
+    expect(find.text(enExpected), findsOneWidget);
+    expect(find.textContaining('修复通行密钥'), findsNothing);
+    expect(find.textContaining('中文'), findsNothing);
+
+    // Switch back live to Chinese.
+    localeNotifier.value = const Locale('zh');
+    await tester.pumpAndSettle();
+    expect(find.text(zhExpected), findsOneWidget);
+    expect(find.textContaining('Fixed passkey'), findsNothing);
+
+    // Single-language notes fall back verbatim in both locales.
+    for (final locale in const [Locale('zh'), Locale('en')]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: locale,
+          theme: keevaTheme(
+            brightness: Brightness.light,
+            platform: TargetPlatform.macOS,
+          ),
+          home: const Scaffold(
+            body: UpdateNotesBox(notes: plain, style: TextStyle(fontSize: 14)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(plain), findsOneWidget);
+    }
+  });
 }

@@ -435,8 +435,8 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
-def extract_changelog_notes(changelog_text: str, version: str) -> str:
-    """Extract release notes for X.Y.Z from CHANGELOG.md, preferring the Chinese subsection."""
+def _extract_version_section(changelog_text: str, version: str) -> list[str]:
+    """Return raw lines inside the ## [X.Y.Z] section of CHANGELOG.md."""
     header_re = re.compile(rf"^##\s+\[{re.escape(version)}\](?:\s|$).*$")
     lines = changelog_text.splitlines()
     start = None
@@ -445,34 +445,32 @@ def extract_changelog_notes(changelog_text: str, version: str) -> str:
             start = idx + 1
             break
     if start is None:
-        return ""
+        return []
     section: list[str] = []
     for line in lines[start:]:
         if line.startswith("## "):
             break
         section.append(line)
+    return section
 
-    # Prefer the Chinese subsection when bilingual notes exist.
-    zh_lines: list[str] = []
-    in_zh = False
-    has_zh = False
-    for line in section:
-        stripped = line.strip()
-        if stripped.startswith("### "):
-            if stripped == "### 中文":
-                in_zh = True
-                has_zh = True
-            else:
-                in_zh = False
-            continue
-        if in_zh:
-            zh_lines.append(line)
-    source = zh_lines if has_zh else section
 
-    bullets: list[str] = []
-    for raw in source:
+def extract_release_markdown(changelog_text: str, version: str) -> str:
+    """Extract the full bilingual Markdown body for X.Y.Z from CHANGELOG.md."""
+    return "\n".join(_extract_version_section(changelog_text, version)).strip()
+
+
+def _normalize_notes_lines(lines: list[str]) -> list[str]:
+    out: list[str] = []
+    pending_heading: str | None = None
+    for raw in lines:
         stripped = raw.strip()
-        if not stripped or stripped.startswith("Full diff:") or stripped.startswith("#"):
+        if not stripped or stripped.startswith("Full diff:"):
+            continue
+        if stripped.startswith("#### "):
+            heading = stripped[5:].strip()
+            pending_heading = heading or None
+            continue
+        if stripped.startswith("#"):
             continue
         if stripped.startswith(("- ", "* ")):
             text = stripped[2:].strip()
@@ -480,30 +478,92 @@ def extract_changelog_notes(changelog_text: str, version: str) -> str:
             text = stripped
         text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
         text = text.replace("`", "")
-        bullets.append(f"• {text}")
+        if pending_heading is not None:
+            if out:
+                out.append("")
+            out.append(pending_heading)
+            pending_heading = None
+        out.append(f"• {text}")
+    return out
 
-    output = "\n".join(bullets).strip()
-    if len(output.encode("utf-8")) <= MAX_NOTES_BYTES:
-        return output
+
+def _truncate_lines_to_bytes(lines: list[str], budget: int) -> list[str]:
     truncated: list[str] = []
     used = 0
-    for item in bullets:
-        encoded_len = len((item + "\n").encode("utf-8"))
-        if used + encoded_len > MAX_NOTES_BYTES:
+    for item in lines:
+        encoded_len = len(item.encode("utf-8")) + (1 if truncated else 0)
+        if used + encoded_len > budget:
             break
         truncated.append(item)
         used += encoded_len
-    return "\n".join(truncated).strip()
+    while truncated and not truncated[-1].strip().startswith("• "):
+        truncated.pop()
+    return truncated
+
+
+def extract_changelog_notes(changelog_text: str, version: str) -> str:
+    """Extract plain-text release notes for update-manifest.json, preserving groups and bilingual sections."""
+    section = _extract_version_section(changelog_text, version)
+    if not section:
+        return ""
+
+    zh_lines: list[str] = []
+    en_lines: list[str] = []
+    current: str | None = None
+    for line in section:
+        stripped = line.strip()
+        if stripped.startswith("### "):
+            if stripped == "### 中文":
+                current = "zh"
+            elif stripped == "### English":
+                current = "en"
+            else:
+                current = None
+            continue
+        if current == "zh":
+            zh_lines.append(line)
+        elif current == "en":
+            en_lines.append(line)
+
+    zh_formatted = _normalize_notes_lines(zh_lines)
+    en_formatted = _normalize_notes_lines(en_lines)
+    if zh_formatted and en_formatted:
+        full_output = "中文\n" + "\n".join(zh_formatted) + "\n\nEnglish\n" + "\n".join(en_formatted)
+        if len(full_output.encode("utf-8")) <= MAX_NOTES_BYTES:
+            return full_output
+        overhead = len("中文\n\n\nEnglish\n".encode("utf-8"))
+        remaining = max(0, MAX_NOTES_BYTES - overhead)
+        zh_budget = remaining // 2
+        trimmed_zh = _truncate_lines_to_bytes(zh_formatted, zh_budget)
+        zh_used = len("\n".join(trimmed_zh).encode("utf-8"))
+        trimmed_en = _truncate_lines_to_bytes(en_formatted, remaining - zh_used)
+        en_used = len("\n".join(trimmed_en).encode("utf-8"))
+        if zh_used + en_used < remaining:
+            trimmed_zh = _truncate_lines_to_bytes(zh_formatted, remaining - en_used)
+        parts: list[str] = []
+        if trimmed_zh:
+            parts.append("中文\n" + "\n".join(trimmed_zh))
+        if trimmed_en:
+            parts.append("English\n" + "\n".join(trimmed_en))
+        return "\n\n".join(parts).strip()
+
+    source_lines = zh_formatted or en_formatted or _normalize_notes_lines(section)
+    output = "\n".join(source_lines).strip()
+    if len(output.encode("utf-8")) <= MAX_NOTES_BYTES:
+        return output
+    return "\n".join(_truncate_lines_to_bytes(source_lines, MAX_NOTES_BYTES)).strip()
 
 
 def _cmd_extract_notes(args: argparse.Namespace) -> int:
     changelog_path = Path(args.changelog)
     notes = ""
     if changelog_path.is_file():
-        notes = extract_changelog_notes(
-            changelog_path.read_text(encoding="utf-8"),
-            validate_version(args.version),
-        )
+        text = changelog_path.read_text(encoding="utf-8")
+        version = validate_version(args.version)
+        if args.format == "markdown":
+            notes = extract_release_markdown(text, version)
+        else:
+            notes = extract_changelog_notes(text, version)
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text((notes + "\n") if notes else "", encoding="utf-8")
@@ -548,6 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
     ext = subparsers.add_parser("extract-notes", help="Extract release notes for a version from CHANGELOG.md")
     ext.add_argument("--changelog", required=True, help="Path to CHANGELOG.md")
     ext.add_argument("--version", required=True, help="Release SemVer version (X.Y.Z)")
+    ext.add_argument("--format", choices=("manifest", "markdown"), default="manifest", help="Output format")
     ext.add_argument("--output", required=True, help="Output file path for extracted UTF-8 notes")
     ext.set_defaults(handler=_cmd_extract_notes)
 

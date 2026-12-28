@@ -768,12 +768,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         constraints: const BoxConstraints(
                           maxWidth: KLayout.toastMax,
                         ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: KSpace.sm,
-                          children: [UpdateBanner(host: widget.host)],
-                        ),
+                        child: UpdateBanner(host: widget.host),
                       ),
                     ),
                   ),

@@ -780,15 +780,16 @@ jobs:
           print(spec.version_short, spec.build_number)
           PY
           )
-          NOTES_PATH="$RUNNER_TEMP/release-notes.txt"
+          MANIFEST_NOTES_PATH="$RUNNER_TEMP/manifest-notes.txt"
           python3 -B tools/update_manifest.py extract-notes \
             --changelog CHANGELOG.md \
             --version "$VERSION" \
-            --output "$NOTES_PATH"
-          if [ ! -s "$NOTES_PATH" ]; then
+            --format manifest \
+            --output "$MANIFEST_NOTES_PATH"
+          if [ ! -s "$MANIFEST_NOTES_PATH" ]; then
             gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="$TAG" \
-              --jq '.body' > "$NOTES_PATH" || true
+              --jq '.body' > "$MANIFEST_NOTES_PATH" || true
           fi
           PUB_PATH="$RUNNER_TEMP/keeva-update-pub.pem"
           printf '%s\n' "$KEEVA_UPDATE_SIGNING_KEY" | openssl pkey -pubout -out "$PUB_PATH"
@@ -798,7 +799,7 @@ jobs:
             --assets-dir dist \
             --output dist/update-manifest.json \
             --release-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
-            --notes-file "$NOTES_PATH"
+            --notes-file "$MANIFEST_NOTES_PATH"
           python3 -B tools/update_manifest.py verify \
             --manifest dist/update-manifest.json \
             --public-key-file "$PUB_PATH"
@@ -811,12 +812,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          NOTES_PATH="$RUNNER_TEMP/release-notes.txt"
+          RELEASE_NOTES_PATH="$RUNNER_TEMP/release-notes.md"
+          python3 -B tools/update_manifest.py extract-notes \
+            --changelog CHANGELOG.md \
+            --version "$VERSION" \
+            --format markdown \
+            --output "$RELEASE_NOTES_PATH"
           args=(release create "$TAG" dist/* --title "Keeva $TAG")
-          if [ -s "$NOTES_PATH" ]; then
-            args+=(--notes-file "$NOTES_PATH")
+          if [ -s "$RELEASE_NOTES_PATH" ]; then
+            args+=(--notes-file "$RELEASE_NOTES_PATH")
           else
             args+=(--generate-notes)
           fi

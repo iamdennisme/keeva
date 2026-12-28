@@ -2,6 +2,34 @@
 
 All notable changes to Keeva are documented in this file.
 
+## [1.2.1] - 2026-12-28
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.0...v1.2.1
+
+### 中文
+
+#### 功能改进
+
+- **Android 多浏览器自动填充**：扩展 Via 及更多主流 Android 浏览器的网址匹配，优化聚焦表单与域名识别；支持检测 Chrome、Brave、Vivaldi、Edge 第三方自动填充状态并一键跳转设置，新增列表顶部未开启提醒卡与设置页状态提示。
+- **界面与交互打磨**：对齐条目阅读与编辑页排版，统一移动端底部弹窗、侧边栏、标签选择器与确认弹窗样式；编辑页所属分组改为内联弹出选择，并精简 Android 自动填充设置页布局。
+
+#### 问题修复
+
+- **Android 通行密钥兼容修复**：修复 WhatsApp 等应用因扩展字段、空可选字段、Base64 变体或空用户名导致通行密钥唤起与创建失败的问题，并修复复用引擎时的崩溃。
+- **桌面端菜单与生命周期修复**：修复状态栏菜单操作未关联当前活跃窗口的问题，并修复桌面端平台通道在窗口卸载时的生命周期耦合异常。
+
+### English
+
+#### Improvements
+
+- **Android multi-browser autofill**: Expanded trusted browser matching (including Via and other common Android browsers) and improved focused-form domain detection. Added third-party autofill status checks and settings deep-links for Chrome, Brave, Vivaldi, and Edge, plus an embedded home list reminder card and settings attention badge.
+- **UI and interaction polish**: Aligned entry reader and editor layouts, unified mobile bottom sheets, sidebar, tag picker, and confirmation dialogs, replaced the draft group modal with an inline selector, and streamlined the Android autofill settings page.
+
+#### Bug fixes
+
+- **Android passkey compatibility**: Fixed passkey prompt and registration failures in apps such as WhatsApp caused by extension fields, null optional fields, Base64 variants, or empty usernames, and fixed a warm-engine reuse crash.
+- **Desktop menu and lifecycle**: Fixed status bar menu actions not targeting the active window context, and decoupled desktop platform channel handling from unidirectional UI teardown.
+
 ## [1.2.0] - 2026-12-27
 
 Full diff: https://github.com/iamdennisme/keeva/compare/v1.0.0...v1.2.0

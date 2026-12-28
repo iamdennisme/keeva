@@ -85,6 +85,33 @@ UpdateStateView? readUpdateStateSafely() {
   }
 }
 
+/// Picks the matching language block from bilingual plain-text manifest notes.
+/// Falls back to [notes] verbatim when no bilingual split is present.
+String selectLocalizedUpdateNotes(String notes, String languageCode) {
+  final normalized = notes.replaceAll('\r\n', '\n').trim();
+  const separator = '\n\nEnglish\n';
+  final splitIndex = normalized.indexOf(separator);
+  if (splitIndex <= 0) return normalized;
+  final firstBlock = normalized.substring(0, splitIndex).trim();
+  final enPart = normalized.substring(splitIndex + separator.length).trim();
+  if (enPart.isEmpty) return normalized;
+  final lines = firstBlock.split('\n');
+  if (lines.length < 2) return normalized;
+  final header = lines.first.trim();
+  final hasBodyBullet = lines
+      .skip(1)
+      .any((line) => line.trimLeft().startsWith('• '));
+  if (header.startsWith('• ') ||
+      header.startsWith('- ') ||
+      header.startsWith('* ') ||
+      !hasBodyBullet) {
+    return normalized;
+  }
+  final zhPart = lines.skip(1).join('\n').trim();
+  if (zhPart.isEmpty) return normalized;
+  return languageCode.toLowerCase().startsWith('zh') ? zhPart : enPart;
+}
+
 class UpdateNotesBox extends StatefulWidget {
   const UpdateNotesBox({
     super.key,
@@ -110,9 +137,32 @@ class _UpdateNotesBoxState extends State<UpdateNotesBox> {
     super.dispose();
   }
 
+  TextSpan _buildNotesSpan(String text, TextStyle base) {
+    final lines = text.split('\n');
+    final hasBullets = lines.any((line) => line.trimLeft().startsWith('• '));
+    if (!hasBullets) {
+      return TextSpan(text: text, style: base);
+    }
+    final headingStyle = base.copyWith(fontWeight: KTypeTokens.semibold);
+    final children = <InlineSpan>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final trimmed = line.trim();
+      final isHeading = trimmed.isNotEmpty && !trimmed.startsWith('• ');
+      final suffix = i + 1 < lines.length ? '\n' : '';
+      children.add(
+        TextSpan(text: '$line$suffix', style: isHeading ? headingStyle : base),
+      );
+    }
+    return TextSpan(style: base, children: children);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
+    final languageCode =
+        Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
+    final displayNotes = selectLocalizedUpdateNotes(widget.notes, languageCode);
     final radius = BorderRadius.circular(KRadius.row);
     return DecoratedBox(
       decoration: kCornerDecoration(
@@ -143,7 +193,9 @@ class _UpdateNotesBoxState extends State<UpdateNotesBox> {
                   ),
                   child: SizedBox(
                     width: double.infinity,
-                    child: Text(widget.notes, style: widget.style),
+                    child: Text.rich(
+                      _buildNotesSpan(displayNotes, widget.style),
+                    ),
                   ),
                 ),
               ),
