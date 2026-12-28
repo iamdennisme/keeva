@@ -5,9 +5,14 @@ import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_detail_pane.dart' show SettingsNote;
 import 'package:keeva/pages/autofill_settings.dart';
+import 'package:keeva/pages/workspace_list.dart';
+import 'package:keeva/pages/workspace_models.dart';
 import 'package:keeva/platform/android_fill_bridge.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
+import 'package:keeva/src/rust/api/vault.dart'
+    show EntryGlyphKindView, RemoveMenuKindView;
+import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/theme/theme.dart';
@@ -347,14 +352,17 @@ void main() {
 
     await mount(tester);
     expect(settingsKey('settings-category-autofill'), findsOneWidget);
-    expect(find.text('需设置'), findsOneWidget);
+    expect(settingsKey('settings-autofill-attention'), findsOneWidget);
+    expect(find.text('需设置'), findsNothing);
     await tapSettings(tester, 'settings-category-autofill');
     expect(find.text('系统自动填充'), findsOneWidget);
     expect(find.text('说明'), findsNothing);
-    expect(settingsKey('android-autofill-notice'), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsNothing);
     expect(settingsKey('android-autofill-status'), findsOneWidget);
-    expect(settingsKey('android-autofill-recheck'), findsOneWidget);
+    expect(settingsKey('android-autofill-recheck'), findsNothing);
     expect(find.text('未开启'), findsOneWidget);
+    expect(find.textContaining('在系统设置中启用 Keeva'), findsNothing);
+    expect(find.textContaining('重启浏览器'), findsNothing);
     expect(find.text('仅响应系统自动填充请求'), findsNothing);
     expect(find.text('打开系统设置'), findsNothing);
 
@@ -370,6 +378,7 @@ void main() {
     expect(find.text('已开启'), findsOneWidget);
     expect(settingsKey('android-autofill-notice'), findsNothing);
     await tapSettings(tester, 'settings-back');
+    expect(settingsKey('settings-autofill-attention'), findsNothing);
     expect(find.text('需设置'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
@@ -422,10 +431,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await mount(tester);
-    expect(find.text('需设置'), findsOneWidget);
+    expect(settingsKey('settings-autofill-attention'), findsOneWidget);
+    expect(find.text('需设置'), findsNothing);
     await tapSettings(tester, 'settings-category-autofill');
-    expect(settingsKey('android-autofill-notice'), findsOneWidget);
-    expect(find.textContaining('重启浏览器'), findsWidgets);
+    expect(settingsKey('android-autofill-notice'), findsNothing);
+    expect(settingsKey('android-autofill-recheck'), findsNothing);
+    expect(find.textContaining('在系统设置中启用 Keeva'), findsNothing);
+    expect(find.textContaining('重启浏览器'), findsNothing);
     expect(find.text('浏览器自动填充'), findsOneWidget);
     expect(
       settingsKey('android-browser-autofill-com.android.chrome'),
@@ -446,10 +458,26 @@ void main() {
     expect(
       tester
           .widget<SettingsDisclosureRow>(
+            settingsKey('android-browser-autofill-com.android.chrome'),
+          )
+          .subtitle,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<SettingsDisclosureRow>(
             settingsKey('android-browser-autofill-com.brave.browser'),
           )
           .value,
       '已开启',
+    );
+    expect(
+      tester
+          .widget<SettingsDisclosureRow>(
+            settingsKey('android-browser-autofill-com.brave.browser'),
+          )
+          .subtitle,
+      isNull,
     );
 
     await tapSettings(tester, 'android-browser-autofill-com.android.chrome');
@@ -474,6 +502,7 @@ void main() {
     );
     expect(settingsKey('android-autofill-notice'), findsNothing);
     await tapSettings(tester, 'settings-back');
+    expect(settingsKey('settings-autofill-attention'), findsNothing);
     expect(find.text('需设置'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
@@ -517,7 +546,48 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(settingsKey('android-autofill-status'), findsOneWidget);
-    expect(settingsKey('android-autofill-notice'), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsNothing);
+    expect(settingsKey('android-autofill-recheck'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Android 状态读取失败时展示重新检查并支持重试', (tester) async {
+    AndroidFillStatus? status;
+    final bridge = _NullableAndroidBridgeStub(() => status);
+    final host = EffectHost(
+      _Platform(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
+    addTearDown(host.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: Scaffold(
+          body: AutofillSettings(
+            host: host,
+            onBusyChanged: (_) {},
+            androidBridge: bridge,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('无法读取状态'), findsOneWidget);
+    expect(settingsKey('android-autofill-retry'), findsOneWidget);
+    expect(settingsKey('android-autofill-recheck'), findsNothing);
+
+    status = const AndroidFillStatus(autofillEnabled: true);
+    await tapSettings(tester, 'android-autofill-retry');
+    expect(find.text('已开启'), findsOneWidget);
+    expect(settingsKey('android-autofill-retry'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('AndroidAutofillBanner 按状态展示提醒、支持去设置与稍后隐藏，并在恢复后自动消失', (
@@ -525,6 +595,7 @@ void main() {
   ) async {
     var status = const AndroidFillStatus(autofillEnabled: false);
     var setupCalls = 0;
+    var dismissCalls = 0;
     final bridge = _MutableAndroidBridgeStub(() => status);
 
     await tester.pumpWidget(
@@ -540,12 +611,13 @@ void main() {
           body: AndroidAutofillBanner(
             bridge: bridge,
             onOpenSettings: () => setupCalls++,
+            onDismiss: () => dismissCalls++,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('尚未开启 Android 自动填充服务'), findsOneWidget);
+    expect(find.text('未开启自动填充'), findsOneWidget);
 
     await tapSettings(tester, 'android-autofill-banner-setup');
     expect(setupCalls, 1);
@@ -563,7 +635,27 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Chrome 尚未开启第三方自动填充'), findsOneWidget);
+    expect(find.text('配置 Chrome 自动填充'), findsOneWidget);
+
+    status = const AndroidFillStatus(
+      autofillEnabled: true,
+      browsers: [
+        AndroidBrowserFillStatus(
+          packageName: 'com.android.chrome',
+          displayName: 'Chrome',
+          state: BrowserThirdPartyAutofillState.disabled,
+        ),
+        AndroidBrowserFillStatus(
+          packageName: 'com.brave.browser',
+          displayName: 'Brave',
+          state: BrowserThirdPartyAutofillState.enabled,
+        ),
+      ],
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('配置 Chrome 自动填充'), findsOneWidget);
 
     status = const AndroidFillStatus(
       autofillEnabled: true,
@@ -583,7 +675,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Chrome 等 2 个浏览器尚未开启第三方自动填充'), findsOneWidget);
+    expect(find.text('配置 Chrome 等 2 个浏览器'), findsOneWidget);
 
     status = const AndroidFillStatus(
       autofillEnabled: true,
@@ -606,7 +698,124 @@ void main() {
     await tester.pumpAndSettle();
     expect(settingsKey('android-autofill-banner'), findsOneWidget);
     await tapSettings(tester, 'android-autofill-banner-dismiss');
+    expect(dismissCalls, 1);
     expect(settingsKey('android-autofill-banner'), findsNothing);
+  });
+
+  testWidgets('WorkspaceEntryList 内嵌 topBanner 不与右下角新建 FAB 重叠', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final searchCtrl = TextEditingController();
+    final searchFocus = FocusNode();
+    final drawerFocus = FocusNode();
+    final newEntryFocus = FocusNode();
+    final scrollCtrl = ScrollController();
+    addTearDown(() {
+      searchCtrl.dispose();
+      searchFocus.dispose();
+      drawerFocus.dispose();
+      newEntryFocus.dispose();
+      scrollCtrl.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: Scaffold(
+          body: WorkspaceEntryList(
+            topBanner: AndroidAutofillBanner(
+              bridge: _MutableAndroidBridgeStub(
+                () => const AndroidFillStatus(autofillEnabled: false),
+              ),
+              onOpenSettings: () {},
+            ),
+            model: const WorkspaceListModel(
+              session: 'synthetic',
+              scope: BrowseScopeView(kind: ScopeKindView.all),
+              order: BrowseOrderView.title,
+              descending: false,
+              canWrite: true,
+              canAscend: false,
+              inRecycle: false,
+              compact: true,
+              single: true,
+              rail: false,
+              page: BrowsePageView(
+                groups: [],
+                entries: [
+                  BrowseEntryView(
+                    id: 'entry-1',
+                    title: 'Alpha',
+                    username: 'alice@example.invalid',
+                    groupId: 'root',
+                    groupName: 'Root',
+                    favorite: false,
+                    safeNote: false,
+                    hasPasskey: false,
+                    recycled: false,
+                    titleSection: 'A',
+                    glyph: EntryGlyphKindView.key,
+                    toneSlot: 0,
+                    removeMenu: RemoveMenuKindView.moveToRecycle,
+                  ),
+                ],
+                total: 1,
+                selectedMatches: false,
+                inRecycle: false,
+                totalEntries: 1,
+                favoriteEntries: 0,
+                totpEntries: 0,
+                passkeyEntries: 0,
+                showSections: true,
+                removeMenu: RemoveMenuKindView.moveToRecycle,
+              ),
+            ),
+            controls: WorkspaceListControls(
+              searchController: searchCtrl,
+              searchFocus: searchFocus,
+              drawerFocus: drawerFocus,
+              newEntryFocus: newEntryFocus,
+              scrollController: scrollCtrl,
+              savedEntryKey: GlobalKey(),
+            ),
+            actions: WorkspaceListActions(
+              onOpenDrawer: () {},
+              onToggleRail: () {},
+              onBack: () {},
+              onQueryChanged: (_) {},
+              onClearQuery: () {},
+              onSortChanged: (_) {},
+              onSelectEntry: (_) {},
+              onNavigateScope: (_, {drill = false}) {},
+              onBeginNewEntry: () {},
+              onOpenStructure: (_) {},
+              onSubmitUndo: (_, _) {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final bannerFinder = settingsKey('android-autofill-banner');
+    final fabFinder = settingsKey('workspace-new-entry');
+    expect(bannerFinder, findsOneWidget);
+    expect(fabFinder, findsOneWidget);
+    final bannerRect = tester.getRect(bannerFinder);
+    final fabRect = tester.getRect(fabFinder);
+    expect(bannerRect.overlaps(fabRect), isFalse);
+    expect(bannerRect.bottom, lessThan(fabRect.top));
+    expect(find.text('未开启自动填充'), findsOneWidget);
   });
 
   testWidgets('不支持自动填充的平台隐藏自动填充分类', (tester) async {
@@ -717,6 +926,13 @@ class _AndroidBridgeStub extends AndroidFillBridge {
 class _MutableAndroidBridgeStub extends AndroidFillBridge {
   const _MutableAndroidBridgeStub(this.read);
   final AndroidFillStatus Function() read;
+  @override
+  Future<AndroidFillStatus?> getSystemFillStatus() async => read();
+}
+
+class _NullableAndroidBridgeStub extends AndroidFillBridge {
+  const _NullableAndroidBridgeStub(this.read);
+  final AndroidFillStatus? Function() read;
   @override
   Future<AndroidFillStatus?> getSystemFillStatus() async => read();
 }

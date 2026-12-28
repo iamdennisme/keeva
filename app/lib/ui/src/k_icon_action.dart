@@ -16,6 +16,7 @@ class _KCompactExtent extends InheritedWidget {
 enum KIconActionStyle {
   standard,
   round,
+  compact,
   generatorResult,
   frostedClose,
   liquidToolbar,
@@ -192,7 +193,8 @@ class KIconAction extends StatelessWidget {
     final result = style == KIconActionStyle.generatorResult;
     final close = style == KIconActionStyle.frostedClose;
     final toolbar = style == KIconActionStyle.liquidToolbar;
-    final round = style == KIconActionStyle.round || result;
+    final compact = style == KIconActionStyle.compact;
+    final round = style == KIconActionStyle.round || result || compact;
     final appearance = _faceAppearance(
       ui,
       ink,
@@ -212,6 +214,8 @@ class KIconAction extends StatelessWidget {
     };
     final iconSize = result
         ? KControlMetrics.pointer.buttonIcon
+        : compact
+        ? KIconSize.sm
         : ui.metrics.icon;
     final chrome = _frostedChrome(
       ui,

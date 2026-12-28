@@ -681,8 +681,8 @@
   "autofillAndroidSectionTitle": "System autofill",
   "autofillAndroidBrowsersSectionTitle": "Browser autofill",
   "autofillAndroidBadgeSetup": "Setup",
-  "autofillAndroidBannerServiceDisabled": "Android autofill service is not enabled",
-  "autofillAndroidBannerBrowserDisabled": "{browser} third-party autofill is not enabled",
+  "autofillAndroidBannerServiceDisabled": "Autofill is not enabled",
+  "autofillAndroidBannerBrowserDisabled": "Set up {browser} autofill",
   "@autofillAndroidBannerBrowserDisabled": {
     "placeholders": {
       "browser": {
@@ -690,7 +690,7 @@
       }
     }
   },
-  "autofillAndroidBannerBrowsersDisabled": "{count} browsers including {browser} need third-party autofill enabled",
+  "autofillAndroidBannerBrowsersDisabled": "Set up {browser} ({count} browsers)",
   "@autofillAndroidBannerBrowsersDisabled": {
     "placeholders": {
       "browser": {
@@ -703,9 +703,6 @@
   },
   "autofillAndroidBannerActionSetup": "Set up",
   "autofillAndroidBannerDismiss": "Later",
-  "autofillAndroidNoticeServiceDisabled": "Enable Keeva as your Android autofill service to fill passwords in apps and browsers.",
-  "autofillAndroidNoticeBrowserRestart": "After switching a browser to “Autofill using another service”, restart that browser for it to take effect.",
-  "autofillAndroidNoticeBoth": "Enable Keeva as your Android autofill service, then switch listed browsers to “Autofill using another service” and restart them.",
   "passkeyBlockReadOnly": "Vault is read-only",
   "passkeyBlockSaveBlocked": "Unfinished changes exist",
   "passkeyBlockExcluded": "A passkey already exists for this site",
@@ -1846,7 +1843,6 @@
   "settingsAppearanceDisplayTitle": "Display",
   "settingsBadgeUpdateAvailable": "Update",
   "autofillAndroidServiceTitle": "Autofill service",
-  "autofillAndroidBrowserDisabledShort": "Enable “Autofill using another service”, then restart",
   "createKeyLocalOnlyNote": "Newly created key files are stored on this device only.",
   "remoteDropboxStatusCustomShort": "Custom",
   "remoteDropboxStatusBuiltinShort": "Built-in",

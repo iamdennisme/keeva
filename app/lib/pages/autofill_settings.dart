@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../platform/android_fill_bridge.dart';
 import '../src/rust/api/autofill.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'app_settings_detail_pane.dart' show SettingsNote;
 
@@ -299,11 +300,13 @@ class AndroidAutofillBanner extends StatefulWidget {
     super.key,
     this.bridge = const AndroidFillBridge(),
     required this.onOpenSettings,
+    this.onDismiss,
     this.refreshVersion = 0,
   });
 
   final AndroidFillBridge bridge;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onDismiss;
   final int refreshVersion;
 
   @override
@@ -363,37 +366,115 @@ class _AndroidAutofillBannerState extends State<AndroidAutofillBanner> {
     );
   }
 
+  void _dismiss() {
+    setState(() => _dismissed = true);
+    widget.onDismiss?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = _status;
     if (_dismissed || status == null || !status.needsAttention) {
       return const SizedBox.shrink();
     }
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
-    return KNotice(
-      key: const Key('android-autofill-banner'),
-      tone: KNoticeTone.warning,
-      body: _message(l10n, status),
-      actions: [
-        KButton(
-          l10n.autofillAndroidBannerDismiss,
-          key: const Key('android-autofill-banner-dismiss'),
-          kind: KButtonKind.neutral,
-          layout: KButtonLayout.compact,
-          capsule: true,
-          onPressed: () => setState(() => _dismissed = true),
+    final cardRadius = BorderRadius.circular(KRadius.liquidCard);
+    return Padding(
+      padding: const EdgeInsets.only(top: KSpace.sm, bottom: KSpace.xs),
+      child: Semantics(
+        key: const Key('android-autofill-banner'),
+        container: true,
+        liveRegion: true,
+        child: ClipRSuperellipse(
+          borderRadius: cardRadius,
+          child: DecoratedBox(
+            decoration: ui.liquid && !highContrast
+                ? BoxDecoration(
+                    borderRadius: cardRadius,
+                    color: c.surface.withValues(
+                      alpha: ui.liquidTone.settingsCard,
+                    ),
+                    border: Border(
+                      top: BorderSide(
+                        color: c.surface.withValues(
+                          alpha: KStateOpacity.settingsRim,
+                        ),
+                      ),
+                    ),
+                  )
+                : kCornerDecoration(
+                    borderRadius: cardRadius,
+                    color: c.surface,
+                    side: BorderSide(
+                      color: highContrast ? c.outlineStrong : c.outline,
+                      width: highContrast ? KStroke.progress : KStroke.border,
+                    ),
+                  ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                KSpace.md,
+                KSpace.xs,
+                0,
+                KSpace.xs,
+              ),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: KIconSize.lg,
+                    child: DecoratedBox(
+                      decoration: kCornerDecoration(
+                        color: c.orangeC,
+                        borderRadius: BorderRadius.circular(
+                          KRadius.navigationMark,
+                        ),
+                      ),
+                      child: Center(
+                        child: IdentityGlyphIcon(
+                          IdentityGlyph.key,
+                          size: KIconSize.md,
+                          color: c.onOrangeC,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: KSpace.sm),
+                  Expanded(
+                    child: Text(
+                      _message(l10n, status),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui
+                          .style(ui.type.control, color: c.onSurface)
+                          .copyWith(fontWeight: KTypeTokens.medium),
+                    ),
+                  ),
+                  const SizedBox(width: KSpace.sm),
+                  KButton(
+                    l10n.autofillAndroidBannerActionSetup,
+                    key: const Key('android-autofill-banner-setup'),
+                    kind: KButtonKind.neutral,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: widget.onOpenSettings,
+                  ),
+                  KIconAction(
+                    key: const Key('android-autofill-banner-dismiss'),
+                    glyph: Glyph.close,
+                    style: KIconActionStyle.compact,
+                    label: l10n.autofillAndroidBannerDismiss,
+                    onPressed: _dismiss,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-        KButton(
-          l10n.autofillAndroidBannerActionSetup,
-          key: const Key('android-autofill-banner-setup'),
-          kind: KButtonKind.secondary,
-          layout: KButtonLayout.compact,
-          capsule: true,
-          onPressed: widget.onOpenSettings,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -501,17 +582,6 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
     }
   }
 
-  String _noticeText(AppLocalizations l10n, AndroidFillStatus status) {
-    final hasDisabledBrowser = status.disabledBrowsers.isNotEmpty;
-    if (!status.autofillEnabled && hasDisabledBrowser) {
-      return l10n.autofillAndroidNoticeBoth;
-    }
-    if (!status.autofillEnabled) {
-      return l10n.autofillAndroidNoticeServiceDisabled;
-    }
-    return l10n.autofillAndroidNoticeBrowserRestart;
-  }
-
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
@@ -531,14 +601,6 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (status != null && status.needsAttention) ...[
-          KNotice(
-            key: const Key('android-autofill-notice'),
-            tone: KNoticeTone.warning,
-            body: _noticeText(l10n, status),
-          ),
-          gap,
-        ],
         SettingsSection(
           title: l10n.autofillAndroidSectionTitle,
           child: SettingsRows(
@@ -549,7 +611,7 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
                 value: statusLabel,
                 valueColor: status?.autofillEnabled == true
                     ? ui.colors.teal
-                    : null,
+                    : (_loaded && status == null ? ui.colors.error : null),
                 busy: _opening,
                 onPressed: _opening ? null : _openSystemSettings,
               ),
@@ -572,9 +634,6 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
                   SettingsDisclosureRow(
                     key: Key('android-browser-autofill-${browser.packageName}'),
                     title: browser.displayName,
-                    subtitle: browser.isDisabled
-                        ? l10n.autofillAndroidBrowserDisabledShort
-                        : null,
                     value: browser.isEnabled
                         ? l10n.autofillAndroidEnabled
                         : l10n.autofillAndroidDisabled,
@@ -586,19 +645,6 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
                   ),
               ],
             ),
-          ),
-        ],
-        if (_loaded && status != null) ...[
-          gap,
-          SettingsRows(
-            children: [
-              SettingsDisclosureRow(
-                key: const Key('android-autofill-recheck'),
-                title: l10n.autofillAndroidRecheck,
-                showChevron: false,
-                onPressed: _opening ? null : () => unawaited(_refresh()),
-              ),
-            ],
           ),
         ],
       ],

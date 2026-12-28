@@ -179,6 +179,8 @@ class KNavigationItem extends StatelessWidget {
     required this.label,
     this.subtitle,
     this.trailingValue,
+    this.trailing,
+    this.trailingSemanticLabel,
     required this.glyph,
     required this.iconFill,
     required this.iconInk,
@@ -191,6 +193,8 @@ class KNavigationItem extends StatelessWidget {
   final String label;
   final String? subtitle;
   final String? trailingValue;
+  final Widget? trailing;
+  final String? trailingSemanticLabel;
   final IdentityGlyph glyph;
   final Color iconFill, iconInk;
   final VoidCallback? onPressed;
@@ -306,6 +310,10 @@ class KNavigationItem extends StatelessWidget {
             ),
           ),
         ],
+        if (trailing case final widget?) ...[
+          const SizedBox(width: KSpace.sm),
+          widget,
+        ],
         if (drillIn) ...[
           const SizedBox(width: KSpace.sm),
           RotatedBox(
@@ -319,7 +327,7 @@ class KNavigationItem extends StatelessWidget {
         ],
       ],
     );
-    final semanticDetail = subtitle ?? trailingValue;
+    final semanticDetail = subtitle ?? trailingValue ?? trailingSemanticLabel;
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));

@@ -181,8 +181,6 @@ class SettingsNavigationPane extends StatelessWidget {
     AppLocalizations l10n,
     SettingsCategory category,
   ) => switch (category) {
-    SettingsCategory.autofill =>
-      androidAutofillNeedsAttention ? l10n.autofillAndroidBadgeSetup : null,
     SettingsCategory.vaults => vaultCount > 0 ? '$vaultCount' : null,
     SettingsCategory.storage => storageCount > 0 ? '$storageCount' : null,
     SettingsCategory.advanced =>
@@ -436,10 +434,25 @@ class SettingsNavigationPane extends StatelessWidget {
     bool compact,
   ) {
     final (fill, ink) = category.mark(ui.colors);
+    final showAutofillAttention =
+        compact &&
+        category == SettingsCategory.autofill &&
+        androidAutofillNeedsAttention;
     return KNavigationItem(
       key: Key('settings-category-${category.name}'),
       label: category.localizedTitle(l10n),
       trailingValue: compact ? _categoryTrailingValue(l10n, category) : null,
+      trailing: showAutofillAttention
+          ? GlyphIcon(
+              Glyph.error,
+              key: const Key('settings-autofill-attention'),
+              size: KIconSize.md,
+              color: ui.colors.orange,
+            )
+          : null,
+      trailingSemanticLabel: showAutofillAttention
+          ? l10n.autofillAndroidBadgeSetup
+          : null,
       drillIn: compact,
       glyph: category.glyph,
       iconFill: fill,

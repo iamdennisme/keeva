@@ -35,6 +35,7 @@ class Workspace extends StatefulWidget {
     this.onCreateVault,
     this.onSettings,
     this.onEditMenuChanged,
+    this.listTopBanner,
   });
 
   final EffectHost host;
@@ -47,6 +48,7 @@ class Workspace extends StatefulWidget {
   final VoidCallback? onCreateVault;
   final VoidCallback? onSettings;
   final VoidCallback? onEditMenuChanged;
+  final Widget? listTopBanner;
 
   @override
   State<Workspace> createState() => WorkspaceState();
@@ -319,6 +321,7 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
         onLock: () => unawaited(_requestManualLock()),
         onSettings: widget.onSettings,
         onEditMenuChanged: widget.onEditMenuChanged,
+        listTopBanner: widget.listTopBanner,
         ui: ui,
         width: width,
         compact: compact,

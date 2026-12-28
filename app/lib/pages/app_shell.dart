@@ -78,6 +78,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _reportedLifecycleVisibility = false;
   int _pendingMenuSwitchLocks = 0;
   int _androidFillRefreshVersion = 0;
+  bool _androidAutofillBannerDismissed = false;
   VoidCallback? _unregisterUpdateInstallPreparer;
 
   @visibleForTesting
@@ -644,6 +645,16 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onEditMenuChanged: _queueMenuItems,
         host: widget.host,
         onLock: () => unawaited(lock()),
+        listTopBanner:
+            Theme.of(context).platform == TargetPlatform.android &&
+                !_androidAutofillBannerDismissed
+            ? AndroidAutofillBanner(
+                refreshVersion: _androidFillRefreshVersion,
+                onOpenSettings: () => unawaited(_settings('autofill')),
+                onDismiss: () =>
+                    setState(() => _androidAutofillBannerDismissed = true),
+              )
+            : null,
       );
     }
     if (_coordinator.creating) {
@@ -761,17 +772,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: KSpace.sm,
-                          children: [
-                            if (Theme.of(context).platform ==
-                                    TargetPlatform.android &&
-                                unlocked)
-                              AndroidAutofillBanner(
-                                refreshVersion: _androidFillRefreshVersion,
-                                onOpenSettings: () =>
-                                    unawaited(_settings('autofill')),
-                              ),
-                            UpdateBanner(host: widget.host),
-                          ],
+                          children: [UpdateBanner(host: widget.host)],
                         ),
                       ),
                     ),

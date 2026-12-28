@@ -80,7 +80,9 @@ Widget buildWorkspaceListPane({
   required bool compact,
   required bool single,
   required bool rail,
+  Widget? topBanner,
 }) => WorkspaceEntryList(
+  topBanner: topBanner,
   model: WorkspaceListModel(
     session: controller.activeSession,
     scope: controller.scope,
@@ -203,6 +205,7 @@ Widget _buildListContainer({
   required double width,
   required bool compact,
   required bool single,
+  Widget? listTopBanner,
 }) => RepaintBoundary(
   child: KGlassSurface.workspaceList(
     ui,
@@ -214,6 +217,7 @@ Widget _buildListContainer({
         compact: compact,
         single: single,
         rail: controller.isRailForWidth(width),
+        topBanner: listTopBanner,
       ),
     ),
   ),
@@ -348,6 +352,7 @@ Widget _buildSingleStageSwitcher({
   required KUi ui,
   required double width,
   required bool compact,
+  Widget? listTopBanner,
 }) => ListenableBuilder(
   listenable: controller.singleStageActiveListenable,
   builder: (context, _) {
@@ -371,6 +376,7 @@ Widget _buildSingleStageSwitcher({
             width: width,
             compact: compact,
             single: true,
+            listTopBanner: listTopBanner,
           );
   },
 );
@@ -390,6 +396,7 @@ Widget _buildScaffoldBody({
   required VoidCallback onLock,
   required VoidCallback? onSettings,
   required VoidCallback? onEditMenuChanged,
+  Widget? listTopBanner,
   required KUi ui,
   required Widget paneDivider,
   required double width,
@@ -426,6 +433,7 @@ Widget _buildScaffoldBody({
           ui: ui,
           width: width,
           compact: compact,
+          listTopBanner: listTopBanner,
         ),
       )
     else ...[
@@ -438,6 +446,7 @@ Widget _buildScaffoldBody({
           width: width,
           compact: compact,
           single: false,
+          listTopBanner: listTopBanner,
         ),
       ),
       paneDivider,
@@ -473,6 +482,7 @@ Widget buildWorkspaceScaffold({
   required VoidCallback onLock,
   required VoidCallback? onSettings,
   required VoidCallback? onEditMenuChanged,
+  Widget? listTopBanner,
   required KUi ui,
   required double width,
   required bool compact,
@@ -523,6 +533,7 @@ Widget buildWorkspaceScaffold({
       onLock: onLock,
       onSettings: onSettings,
       onEditMenuChanged: onEditMenuChanged,
+      listTopBanner: listTopBanner,
       ui: ui,
       paneDivider: paneDivider,
       width: width,

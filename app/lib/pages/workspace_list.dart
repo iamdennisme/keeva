@@ -19,11 +19,13 @@ class WorkspaceEntryList extends StatefulWidget {
     required this.model,
     required this.controls,
     required this.actions,
+    this.topBanner,
   });
 
   final WorkspaceListModel model;
   final WorkspaceListControls controls;
   final WorkspaceListActions actions;
+  final Widget? topBanner;
 
   @override
   State<WorkspaceEntryList> createState() => _WorkspaceEntryListState();
@@ -128,7 +130,47 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   ) {
     final query = controls.searchController.text.trim();
     final empty = page == null || (page.groups.isEmpty && page.entries.isEmpty);
+    final banner = !inRecycle && query.isEmpty ? widget.topBanner : null;
     const horizontal = KSpace.lg;
+    final body = empty
+        ? (banner != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    banner,
+                    Expanded(child: _buildEmptyState(context, query)),
+                  ],
+                )
+              : _buildEmptyState(context, query))
+        : model.scope.kind == ScopeKindView.totp
+        ? (banner != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    banner,
+                    Expanded(
+                      child: WorkspaceTotpList(
+                        model: model,
+                        controls: controls,
+                        actions: actions,
+                        entries: page.entries,
+                        query: query,
+                        padding: EdgeInsets.only(
+                          bottom: KSpace.sm + chrome.bottom,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : WorkspaceTotpList(
+                  model: model,
+                  controls: controls,
+                  actions: actions,
+                  entries: page.entries,
+                  query: query,
+                  padding: EdgeInsets.only(bottom: KSpace.sm + chrome.bottom),
+                ))
+        : _buildListView(context, page, query, inRecycle, chrome, banner);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         horizontal + (model.compact ? chrome.start : 0),
@@ -136,18 +178,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         horizontal + (model.single ? chrome.end : 0),
         0,
       ),
-      child: empty
-          ? _buildEmptyState(context, query)
-          : model.scope.kind == ScopeKindView.totp
-          ? WorkspaceTotpList(
-              model: model,
-              controls: controls,
-              actions: actions,
-              entries: page.entries,
-              query: query,
-              padding: EdgeInsets.only(bottom: KSpace.sm + chrome.bottom),
-            )
-          : _buildListView(context, page, query, inRecycle, chrome),
+      child: body,
     );
   }
 
@@ -212,9 +243,12 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     String query,
     bool inRecycle,
     EdgeInsetsDirectional chrome,
+    Widget? banner,
   ) {
     final ui = KUi.of(context);
     final showSections = page.showSections;
+    final hasBanner = banner != null;
+    final bannerOffset = hasBanner ? 1 : 0;
     return ListView.separated(
       key: PageStorageKey(model.scope),
       controller: controls.scrollController,
@@ -226,12 +260,20 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             chrome.bottom,
       ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: page.groups.length + page.entries.length,
-      separatorBuilder: (_, index) =>
-          _buildSeparator(ui, page, index, showSections),
+      itemCount: bannerOffset + page.groups.length + page.entries.length,
+      separatorBuilder: (_, index) {
+        if (hasBanner && index == 0) {
+          return const SizedBox.shrink();
+        }
+        return _buildSeparator(ui, page, index - bannerOffset, showSections);
+      },
       itemBuilder: (_, index) {
-        if (index < page.groups.length) {
-          final group = page.groups[index];
+        if (hasBanner && index == 0) {
+          return banner;
+        }
+        final listIndex = index - bannerOffset;
+        if (listIndex < page.groups.length) {
+          final group = page.groups[listIndex];
           return WorkspaceListGroupRow(
             group: group,
             scope: model.scope,
@@ -246,7 +288,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             ),
           );
         }
-        final offset = index - page.groups.length;
+        final offset = listIndex - page.groups.length;
         final entry = page.entries[offset];
         final l = context.l10n;
         final section = showSections
