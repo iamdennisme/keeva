@@ -29,11 +29,14 @@ class KListAction extends StatelessWidget {
     final c = ui.colors;
     final glass = liquidSelection && selected && ui.liquid;
     final contrast = MediaQuery.highContrastOf(context);
-    final grouped = KGroupedRowScope.resolve(context);
+    final inSheetGroup = KSheetGroup.contains(context);
+    final grouped = inSheetGroup ? null : KGroupedRowScope.resolve(context);
     final insetGrouped =
         grouped != null && (cornerRadius == null || cornerRadius == 0);
     final effectiveInset = insetGrouped ? grouped.inset : null;
-    final effectiveRadius = insetGrouped
+    final effectiveRadius = inSheetGroup
+        ? 0.0
+        : insetGrouped
         ? grouped.cornerRadius
         : (cornerRadius ?? KRadius.control);
     return Semantics(

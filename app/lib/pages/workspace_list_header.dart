@@ -372,14 +372,14 @@ class WorkspaceListHeader extends StatelessWidget {
     return DecoratedBox(
       key: const Key('workspace-active-tag-strip'),
       decoration: kCornerDecoration(
-        color: c.tealC,
+        color: c.primaryContainer,
         borderRadius: BorderRadius.circular(KRadius.control),
         side: BorderSide(color: c.outline, width: KStroke.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KSpace.sm,
-          vertical: KSpace.xs,
+        padding: const EdgeInsetsDirectional.only(
+          start: KSpace.sm,
+          end: KSpace.xs,
         ),
         child: Row(
           spacing: KSpace.xs,
@@ -387,7 +387,7 @@ class WorkspaceListHeader extends StatelessWidget {
             IdentityGlyphIcon(
               IdentityGlyph.tag,
               size: KIconSize.sm,
-              color: c.onTealC,
+              color: c.onPrimaryContainer,
             ),
             Text(
               l.commonTags,
@@ -399,7 +399,7 @@ class WorkspaceListHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: ui
-                    .style(ui.type.caption, color: c.onTealC)
+                    .style(ui.type.caption, color: c.onPrimaryContainer)
                     .copyWith(fontWeight: KTypeTokens.medium),
               ),
             ),
@@ -411,33 +411,13 @@ class WorkspaceListHeader extends StatelessWidget {
                   .style(ui.type.caption, color: c.onSurfaceVariant)
                   .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
-            Semantics(
-              button: true,
+            KIconAction(
+              key: const Key('workspace-active-tag-clear'),
               label: l.listClearTagFilterA11y(tag),
-              child: ExcludeSemantics(
-                child: GestureDetector(
-                  key: const Key('workspace-active-tag-clear'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => actions.onNavigateScope(
-                    const BrowseScopeView(kind: ScopeKindView.all),
-                  ),
-                  child: SizedBox.square(
-                    dimension: KControlShared.toastBadge,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: GlyphIcon(
-                          Glyph.close,
-                          size: KIconSize.sm,
-                          color: c.onTealC,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              glyph: Glyph.close,
+              style: KIconActionStyle.round,
+              onPressed: () => actions.onNavigateScope(
+                const BrowseScopeView(kind: ScopeKindView.all),
               ),
             ),
           ],

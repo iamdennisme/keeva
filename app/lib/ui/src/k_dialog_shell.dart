@@ -54,9 +54,6 @@ class KDialogShell extends StatelessWidget {
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
-    final titleRole = isCompact && (leading != null || trailing != null)
-        ? KTypeScale.touch.barTitle
-        : KTypeTokens.dialogTitle;
     final row = Row(
       spacing: KSpace.sm,
       children: [
@@ -71,7 +68,7 @@ class KDialogShell extends StatelessWidget {
                   title!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ui.style(titleRole),
+                  style: ui.style(KTypeTokens.dialogTitle),
                 ),
               ?subtitle,
             ],

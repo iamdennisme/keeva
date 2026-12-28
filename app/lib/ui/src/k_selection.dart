@@ -27,13 +27,16 @@ class KCheckChoice extends StatelessWidget {
     final mark = _CheckMark(
       value: value,
       enabled: onChanged != null,
-      circular: cardRow,
+      cardRow: cardRow,
     );
     final title = Text(
       label,
       style: ui.style(cardRow ? ui.type.body : ui.type.caption, color: ink),
     );
-    final grouped = cardRow ? KGroupedRowScope.resolve(context) : null;
+    final inSheetGroup = cardRow && KSheetGroup.contains(context);
+    final grouped = cardRow && !inSheetGroup
+        ? KGroupedRowScope.resolve(context)
+        : null;
     return Semantics(
       checked: value,
       child: _KPressable(
@@ -42,10 +45,12 @@ class KCheckChoice extends StatelessWidget {
         builder: (_, hovered, pressed, ring) => _surface(
           ui: ui,
           fill: cardRow && value ? colors.primaryContainer : Colors.transparent,
-          cornerRadius: cardRow
+          cornerRadius: inSheetGroup
+              ? 0
+              : cardRow
               ? (grouped?.cornerRadius ?? KRadius.row)
               : KRadius.control,
-          surfaceInset: grouped?.inset,
+          surfaceInset: inSheetGroup ? null : grouped?.inset,
           foreground: ink,
           hovered: hovered,
           pressed: pressed,
@@ -55,7 +60,9 @@ class KCheckChoice extends StatelessWidget {
               minHeight: cardRow ? KControlShared.checkRow : ui.metrics.target,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+              padding: EdgeInsets.symmetric(
+                horizontal: cardRow ? KSpace.md : KSpace.sm,
+              ),
               child: ExcludeSemantics(
                 child: Row(
                   spacing: KSpace.iconLabel,
@@ -123,10 +130,10 @@ class _CheckMark extends StatelessWidget {
   const _CheckMark({
     required this.value,
     this.enabled = true,
-    this.circular = false,
+    this.cardRow = false,
   });
 
-  final bool value, enabled, circular;
+  final bool value, enabled, cardRow;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +142,15 @@ class _CheckMark extends StatelessWidget {
     final highContrast = MediaQuery.highContrastOf(context);
     final stroke = enabled
         ? (value ? c.primary : c.onSurfaceVariant)
+        : ui.disabled;
+    final unselectedBorder = enabled
+        ? (cardRow && !highContrast
+              ? c.outlineStrong.withValues(
+                  alpha: KStateOpacity.emptyMarkOutline,
+                )
+              : cardRow
+              ? c.outlineStrong
+              : stroke)
         : ui.disabled;
     final gradient = ui.liquid && value && enabled
         ? KSurfaceGradient(
@@ -150,39 +166,18 @@ class _CheckMark extends StatelessWidget {
             child: KCheckGlyph(size: KIconSize.sm, color: c.onPrimary),
           )
         : null;
-    if (circular) {
-      final unselectedBorder = enabled
-          ? (highContrast
-                ? c.outlineStrong
-                : c.outlineStrong.withValues(
-                    alpha: KStateOpacity.emptyMarkOutline,
-                  ))
-          : ui.disabled;
-      return SizedBox.square(
-        dimension: KControlShared.previewCheck,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: value
-                ? stroke
-                : ui.liquid
-                ? c.surface.withValues(alpha: KStateOpacity.choiceFill)
-                : c.surface,
-            gradient: gradient,
-            border: value
-                ? null
-                : Border.all(color: unselectedBorder, width: KStroke.progress),
-          ),
-          child: check,
-        ),
-      );
-    }
     return SizedBox.square(
-      dimension: KControlShared.checkBox,
+      dimension: cardRow
+          ? KControlShared.previewCheck
+          : KControlShared.checkBox,
       child: DecoratedBox(
         decoration: kCornerDecoration(
           color: value
               ? stroke
+              : cardRow
+              ? (ui.liquid
+                    ? c.surface.withValues(alpha: KStateOpacity.choiceFill)
+                    : c.surface)
               : ui.liquid
               ? Color.lerp(
                   c.surface,
@@ -193,7 +188,7 @@ class _CheckMark extends StatelessWidget {
           gradient: gradient,
           side: ui.liquid && value && enabled
               ? BorderSide.none
-              : BorderSide(color: stroke, width: KStroke.progress),
+              : BorderSide(color: unselectedBorder, width: KStroke.progress),
           borderRadius: BorderRadius.circular(
             ui.liquid ? KRadius.liquidCheck : KRadius.check,
           ),

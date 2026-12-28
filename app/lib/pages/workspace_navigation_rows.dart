@@ -125,20 +125,14 @@ class NavigationRow extends StatelessWidget {
   Widget _buildLabelContent(AppLocalizations l, KUi ui, Widget mark) {
     final c = ui.colors;
     final capped = depth.clamp(0, kSidebarIndentCap);
-    final start = showDisclosureSlot
-        ? KSpace.xs + capped * KSpace.sm
-        : KSpace.sm + capped * KSpace.md;
+    final start = KSpace.sm + capped * KSpace.md;
     final content = Padding(
       padding: EdgeInsetsDirectional.only(start: start, end: KSpace.sm),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          if (showDisclosureSlot) ...[
-            _buildDisclosure(l, ui),
-            const SizedBox(width: KSpace.xs),
-          ],
           mark,
-          SizedBox(width: showDisclosureSlot ? KSpace.sm : KSpace.md),
+          const SizedBox(width: KSpace.sm),
           Expanded(
             child: Text(
               label,
@@ -152,6 +146,10 @@ class NavigationRow extends StatelessWidget {
                   .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
             ),
           ),
+          if (showDisclosureSlot && hasChildren) ...[
+            const SizedBox(width: KSpace.xs),
+            _buildDisclosure(l, ui),
+          ],
           if (drawer && group && hasChildren) ...[
             const SizedBox(width: KSpace.sm),
             GlyphIcon(
@@ -181,7 +179,7 @@ class NavigationRow extends StatelessWidget {
       children: [
         content,
         PositionedDirectional(
-          start: kSidebarIndentCap * KSpace.sm,
+          start: kSidebarIndentCap * KSpace.md,
           top: 0,
           bottom: 0,
           child: Container(
@@ -279,12 +277,11 @@ Key? tagOptionKey(BrowseScopeView option) => option.kind == ScopeKindView.tag
     ? Key('workspace-tag-${option.value}')
     : null;
 
-Widget tagOptionIcon(KUi ui, BrowseScopeView option) {
+Widget tagOptionIcon(KUi ui, BrowseScopeView option, {bool selected = false}) {
   final tag = option.kind == ScopeKindView.tag;
-  return NavigationIcon(
-    fill: tag ? ui.colors.tealC : ui.colors.blueC,
-    ink: tag ? ui.colors.onTealC : ui.colors.onBlueC,
-    child: IdentityGlyphIcon(tag ? IdentityGlyph.tag : IdentityGlyph.vault),
+  return IdentityGlyphIcon(
+    tag ? IdentityGlyph.tag : IdentityGlyph.vault,
+    color: selected ? ui.colors.onPrimaryContainer : ui.colors.onSurfaceVariant,
   );
 }
 
@@ -408,6 +405,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
                       context.l10n.commonClear,
                       key: const Key('workspace-tag-clear'),
                       kind: KButtonKind.quiet,
+                      capsule: true,
                       layout: KButtonLayout.compact,
                       textRole: ui.type.caption,
                       onPressed: () =>
@@ -427,7 +425,7 @@ class _WorkspaceTagFilterButtonState extends State<WorkspaceTagFilterButton> {
                   child: SingleChildScrollView(
                     primary: false,
                     child: Wrap(
-                      spacing: KSpace.xs,
+                      spacing: KSpace.sm,
                       runSpacing: KSpace.xs,
                       children: [
                         for (final tag in widget.tags)
@@ -474,48 +472,17 @@ class _TagCloudChip extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    final c = ui.colors;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: ExcludeSemantics(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: selected ? c.tealC : c.container,
-              borderRadius: BorderRadius.circular(KRadius.pill),
-              border: Border.all(
-                color: selected ? c.teal : c.outline,
-                width: KStroke.border,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KSpace.sm,
-                vertical: KSpace.xs,
-              ),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui
-                    .style(
-                      ui.type.caption,
-                      color: selected ? c.onTealC : c.onSurface,
-                    )
-                    .copyWith(fontWeight: selected ? KTypeTokens.medium : null),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: KButton(
+      label,
+      kind: selected ? KButtonKind.tonal : KButtonKind.secondary,
+      capsule: true,
+      layout: KButtonLayout.compact,
+      textRole: KUi.of(context).type.caption,
+      onPressed: onPressed,
+    ),
+  );
 }
 
 class WorkspaceTagSheet extends StatefulWidget {
@@ -600,7 +567,12 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
       maxWidth: double.infinity,
       maxHeight:
           MediaQuery.sizeOf(context).height * KLayout.tagSheetViewportFraction,
-      bodyPadding: const EdgeInsets.all(KControlShared.menuInset),
+      bodyPadding: const EdgeInsets.fromLTRB(
+        KSpace.lg,
+        KSpace.md,
+        KSpace.lg,
+        KSpace.lg,
+      ),
       child: widget.tags.isEmpty && optionList.isEmpty
           ? Focus(
               focusNode: _initialFocus,
@@ -622,30 +594,37 @@ class _WorkspaceTagSheetState extends State<WorkspaceTagSheet> {
                 ),
               ),
             )
-          : ListView.builder(
+          : SingleChildScrollView(
               controller: _scroll,
               primary: false,
-              shrinkWrap: optionList.length <= 12,
-              itemCount: optionList.length + (widget.tags.isEmpty ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index == optionList.length) {
-                  return KMenuRow(label: l.navNoTags);
-                }
-                final entry = optionList[index];
-                return Semantics(
-                  selected: entry.key.kind == ScopeKindView.tag
-                      ? entry.key == widget.scope
-                      : null,
-                  child: KMenuRow(
-                    key: tagOptionKey(entry.key),
-                    label: entry.value,
-                    leading: tagOptionIcon(ui, entry.key),
-                    selected: entry.key == widget.scope,
-                    focusNode: entry.key == initial ? _initialFocus : null,
-                    onPressed: () => widget.onPick(entry.key),
-                  ),
-                );
-              },
+              child: KSheetGroup(
+                children: [
+                  for (final entry in optionList)
+                    Semantics(
+                      selected: entry.key.kind == ScopeKindView.tag
+                          ? entry.key == widget.scope
+                          : null,
+                      child: KMenuRow(
+                        key: tagOptionKey(entry.key),
+                        label: entry.value,
+                        leading: tagOptionIcon(
+                          ui,
+                          entry.key,
+                          selected: entry.key == widget.scope,
+                        ),
+                        selected: entry.key == widget.scope,
+                        minHeight: KControlShared.sheetOptionHeight,
+                        focusNode: entry.key == initial ? _initialFocus : null,
+                        onPressed: () => widget.onPick(entry.key),
+                      ),
+                    ),
+                  if (widget.tags.isEmpty)
+                    KMenuRow(
+                      label: l.navNoTags,
+                      minHeight: KControlShared.sheetOptionHeight,
+                    ),
+                ],
+              ),
             ),
     );
   }

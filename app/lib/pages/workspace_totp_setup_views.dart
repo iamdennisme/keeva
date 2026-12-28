@@ -182,48 +182,63 @@ class TotpSetupSources extends StatelessWidget {
       onPickPhoto,
       onEnterManual;
 
-  Widget _mobileSources(AppLocalizations l) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: KSpace.sm,
-    children: [
-      KButton(
-        l.totpSetupScanQr,
-        key: const Key('workspace-totp-mobile-scan'),
-        focusNode: cameraFocus,
-        glyph: Glyph.search,
-        kind: KButtonKind.primary,
-        layout: KButtonLayout.form,
-        onPressed: canRead ? onCaptureCamera : null,
-      ),
-      KButton(
-        l.totpSetupPickAlbum,
-        key: const Key('workspace-totp-mobile-album'),
-        focusNode: albumFocus,
-        glyph: Glyph.folder,
-        kind: KButtonKind.tonal,
-        layout: KButtonLayout.form,
-        onPressed: canRead ? onPickPhoto : null,
-      ),
-      KButton(
-        l.totpSetupReadClipboard,
-        key: const Key('workspace-totp-paste'),
-        focusNode: pasteFocus,
-        glyph: Glyph.copy,
-        kind: KButtonKind.tonal,
-        layout: KButtonLayout.form,
-        onPressed: canRead ? onPasteImage : null,
-      ),
-      KButton(
-        l.totpSetupManualInput,
-        key: const Key('workspace-totp-manual'),
-        focusNode: manualFocus,
-        glyph: Glyph.key,
-        kind: KButtonKind.neutral,
-        layout: KButtonLayout.form,
-        onPressed: canRead ? onEnterManual : null,
-      ),
-    ],
-  );
+  Widget _mobileSources(BuildContext context, AppLocalizations l) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final mutedColor = canRead ? c.onSurfaceVariant : ui.disabled;
+    final trailing = GlyphIcon(
+      Glyph.chevronRight,
+      size: KIconSize.sm,
+      color: mutedColor,
+    );
+    return KSheetGroup(
+      children: [
+        KMenuRow(
+          key: const Key('workspace-totp-mobile-scan'),
+          focusNode: cameraFocus,
+          label: l.totpSetupScanQr,
+          leading: GlyphIcon(
+            Glyph.qrScan,
+            color: canRead ? c.primary : ui.disabled,
+          ),
+          status: trailing,
+          minHeight: KControlShared.sheetOptionHeight,
+          closeOnPressed: false,
+          onPressed: canRead ? onCaptureCamera : null,
+        ),
+        KMenuRow(
+          key: const Key('workspace-totp-mobile-album'),
+          focusNode: albumFocus,
+          label: l.totpSetupPickAlbum,
+          leading: GlyphIcon(Glyph.photo, color: mutedColor),
+          status: trailing,
+          minHeight: KControlShared.sheetOptionHeight,
+          closeOnPressed: false,
+          onPressed: canRead ? onPickPhoto : null,
+        ),
+        KMenuRow(
+          key: const Key('workspace-totp-paste'),
+          focusNode: pasteFocus,
+          label: l.totpSetupReadClipboard,
+          leading: GlyphIcon(Glyph.clipboard, color: mutedColor),
+          status: trailing,
+          minHeight: KControlShared.sheetOptionHeight,
+          closeOnPressed: false,
+          onPressed: canRead ? onPasteImage : null,
+        ),
+        KMenuRow(
+          key: const Key('workspace-totp-manual'),
+          focusNode: manualFocus,
+          label: l.totpSetupManualInput,
+          leading: GlyphIcon(Glyph.key, color: mutedColor),
+          status: trailing,
+          minHeight: KControlShared.sheetOptionHeight,
+          closeOnPressed: false,
+          onPressed: canRead ? onEnterManual : null,
+        ),
+      ],
+    );
+  }
 
   Widget _desktopSources(BuildContext context, AppLocalizations l) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,18 +260,20 @@ class TotpSetupSources extends StatelessWidget {
                 : l.totpSetupReadClipboardOther,
             key: const Key('workspace-totp-paste'),
             focusNode: pasteFocus,
-            glyph: Glyph.copy,
+            glyph: Glyph.clipboard,
             capsule: true,
-            kind: KButtonKind.quiet,
+            kind: KButtonKind.secondary,
+            layout: KButtonLayout.compact,
             onPressed: canRead ? onPasteImage : null,
           ),
           KButton(
             l.totpSetupScanScreen,
             key: const Key('workspace-totp-screen'),
             focusNode: screenFocus,
-            glyph: Glyph.search,
+            glyph: Glyph.qrScan,
             capsule: true,
-            kind: KButtonKind.quiet,
+            kind: KButtonKind.secondary,
+            layout: KButtonLayout.compact,
             onPressed: canRead ? onScanScreen : null,
           ),
           KButton(
@@ -265,7 +282,8 @@ class TotpSetupSources extends StatelessWidget {
             focusNode: manualFocus,
             glyph: Glyph.key,
             capsule: true,
-            kind: KButtonKind.quiet,
+            kind: KButtonKind.secondary,
+            layout: KButtonLayout.compact,
             onPressed: canRead ? onEnterManual : null,
           ),
         ],
@@ -276,7 +294,7 @@ class TotpSetupSources extends StatelessWidget {
   @override
   Widget build(BuildContext context) => desktop
       ? _desktopSources(context, context.l10n)
-      : _mobileSources(context.l10n);
+      : _mobileSources(context, context.l10n);
 }
 
 class TotpSetupPersistentMessage extends StatelessWidget {
@@ -529,6 +547,14 @@ class TotpSetupPanel extends StatelessWidget {
         closeKey: const Key('workspace-totp-close'),
         onClose: onClose,
         focusClose: true,
+        bodyPadding: compact
+            ? const EdgeInsets.fromLTRB(
+                KSpace.lg,
+                KSpace.md,
+                KSpace.lg,
+                KSpace.lg,
+              )
+            : null,
         footer: _buildFooter(l, compact),
         child: _buildBody(l, ui, compact),
       ),

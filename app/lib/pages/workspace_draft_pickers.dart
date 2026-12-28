@@ -135,25 +135,32 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
     ],
   );
 
-  Widget _buildOptionSliver(List<String> options) => SliverList.builder(
-    itemCount: options.length * 2 - 1,
-    itemBuilder: (context, index) {
-      if (index.isOdd) return const SizedBox(height: KSpace.xs);
-      final tag = options[index ~/ 2];
-      return KCheckChoice(
-        label: tag,
-        key: Key('draft-tag-$tag'),
-        cardRow: true,
-        trailing: true,
-        value: _selected.contains(tag),
-        onChanged: (selected) => _select(
-          selected
-              ? [..._selected, tag]
-              : _selected.where((other) => other != tag).toList(),
-        ),
-      );
-    },
+  Widget _buildTagChoice(String tag) => KCheckChoice(
+    label: tag,
+    key: Key('draft-tag-$tag'),
+    cardRow: true,
+    trailing: true,
+    value: _selected.contains(tag),
+    onChanged: (selected) => _select(
+      selected
+          ? [..._selected, tag]
+          : _selected.where((other) => other != tag).toList(),
+    ),
   );
+
+  Widget _buildOptionSliver(List<String> options) => widget.compact
+      ? SliverToBoxAdapter(
+          child: KSheetGroup(
+            children: [for (final tag in options) _buildTagChoice(tag)],
+          ),
+        )
+      : SliverList.builder(
+          itemCount: options.length * 2 - 1,
+          itemBuilder: (context, index) {
+            if (index.isOdd) return const SizedBox(height: KSpace.sm);
+            return _buildTagChoice(options[index ~/ 2]);
+          },
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -161,11 +168,13 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
     final ui = KUi.of(context);
     final options = {...widget.available, ..._selected}.toList(growable: false);
     final Widget? trailing = options.isNotEmpty && !_creating
-        ? KIconAction(
+        ? KButton(
+            l.draftNewTag,
             key: const Key('draft-tag-create'),
-            label: l.draftNewTag,
             glyph: Glyph.plus,
-            style: KIconActionStyle.frostedClose,
+            kind: KButtonKind.tonal,
+            capsule: true,
+            layout: KButtonLayout.compact,
             focusNode: _createFocus,
             onPressed: _startCreate,
           )
@@ -211,6 +220,14 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
       compact: widget.compact,
       scrollable: false,
       maxHeight: KReadMedia.historyHeight,
+      bodyPadding: widget.compact
+          ? const EdgeInsets.fromLTRB(
+              KSpace.lg,
+              KSpace.md,
+              KSpace.lg,
+              KSpace.lg,
+            )
+          : null,
       onClose: _done,
       trailing: trailing,
       child: body,
@@ -218,44 +235,61 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
   }
 }
 
-class DraftGroupPicker extends StatefulWidget {
-  const DraftGroupPicker({
+class DraftGroupMenu extends StatefulWidget {
+  const DraftGroupMenu({
     super.key,
     required this.session,
     required this.groupId,
-    required this.compact,
-    required this.onClose,
+    required this.currentGroupLabel,
+    required this.focusNode,
+    required this.enabled,
     required this.onSelect,
   });
 
   final String session;
   final String groupId;
-  final bool compact;
-  final VoidCallback onClose;
+  final String currentGroupLabel;
+  final FocusNode focusNode;
+  final bool enabled;
   final void Function(String id, String name) onSelect;
 
   @override
-  State<DraftGroupPicker> createState() => _DraftGroupPickerState();
+  State<DraftGroupMenu> createState() => _DraftGroupMenuState();
 }
 
-class _DraftGroupPickerState extends State<DraftGroupPicker> {
-  List<DraftGroupView>? _groups;
-  OpenErrorView? _error;
-  late String _selectedId = widget.groupId;
+class _DraftGroupMenuState extends State<DraftGroupMenu> {
+  List<DraftGroupView> _groups = const [];
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _refreshGroups();
   }
 
-  void _load() {
+  @override
+  void didUpdateWidget(covariant DraftGroupMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) _refreshGroups();
+  }
+
+  bool _refreshGroups({bool showErrors = false}) {
     try {
-      _groups = workspaceDraftGroups(session: widget.session);
-      _error = null;
+      final groups = workspaceDraftGroups(session: widget.session);
+      if (mounted && showErrors) {
+        setState(() => _groups = groups);
+      } else {
+        _groups = groups;
+      }
+      return true;
     } on OpenErrorView catch (error) {
-      _groups = null;
-      _error = error;
+      if (showErrors && mounted) {
+        showToast(
+          context,
+          errorText(error, l10n: context.l10n),
+          tone: KToastTone.error,
+        );
+      }
+      return false;
     }
   }
 
@@ -265,171 +299,62 @@ class _DraftGroupPickerState extends State<DraftGroupPicker> {
     return group.isRoot ? l.commonVaultRoot : l.commonUnnamedGroup;
   }
 
-  DraftGroupView? get _selectedGroup {
-    final groups = _groups;
-    if (groups == null) return null;
-    for (final group in groups) {
-      if (group.id == _selectedId) return group;
-    }
-    return null;
-  }
-
-  Widget _buildFooter(AppLocalizations l, KButton select) => Wrap(
-    alignment: WrapAlignment.end,
-    spacing: KSpace.sm,
-    runSpacing: KSpace.sm,
-    children: [
-      KButton(l.commonCancel, capsule: true, onPressed: widget.onClose),
-      select,
-    ],
-  );
-
-  Widget _buildGroupRow(
-    AppLocalizations l,
-    KUi ui,
-    DraftGroupView group, {
-    required bool compact,
-  }) {
-    final selected = group.id == _selectedId;
-    final label = _labelFor(l, group);
-    final indent = group.depth.clamp(0, kSidebarIndentCap) * KSpace.md;
-    if (compact) {
-      final c = ui.colors;
-      return KListAction(
-        key: Key('draft-group-${group.id}'),
-        label: label,
-        selected: selected,
-        cornerRadius: 0,
-        minHeight: KControlShared.sheetOptionHeight,
-        onPressed: () => widget.onSelect(group.id, label),
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            KSpace.md + indent,
-            KSpace.sm,
-            KSpace.md,
-            KSpace.sm,
-          ),
-          child: Row(
-            spacing: KSpace.sm,
-            children: [
-              IdentityGlyphIcon(
-                IdentityGlyph.folder,
-                size: ui.metrics.buttonIcon,
-                color: selected ? c.onPrimaryContainer : c.primary,
-              ),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.style(
-                    ui.type.control,
-                    color: selected ? c.onPrimaryContainer : c.onSurface,
-                  ),
-                ),
-              ),
-              if (selected)
-                SizedBox.square(
-                  dimension: KControlShared.previewCheck,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: c.primary,
-                    ),
-                    child: Center(
-                      child: KCheckGlyph(
-                        size: KIconSize.sm,
-                        color: c.onPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Padding(
-      padding: EdgeInsetsDirectional.only(start: indent),
-      child: KMenuRow(
-        key: Key('draft-group-${group.id}'),
-        label: label,
-        selected: selected,
-        settingsRow: true,
-        leading: IdentityGlyphIcon(
-          IdentityGlyph.folder,
-          color: selected ? ui.colors.onPrimaryContainer : ui.colors.primary,
-        ),
-        onPressed: () => setState(() => _selectedId = group.id),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ui = KUi.of(context);
-    final groups = _groups;
-    final selected = _selectedGroup;
-    final select = KButton(
-      l.draftSelectGroup,
-      capsule: true,
-      kind: KButtonKind.primary,
-      onPressed: selected == null
-          ? null
-          : () => widget.onSelect(selected.id, _labelFor(l, selected)),
-    );
-    return KDialogShell(
-      title: l.draftGroupSectionTitle,
-      showClose: !widget.compact,
-      focusClose: !widget.compact,
-      compact: widget.compact,
-      scrollable: groups == null || widget.compact,
+    final options = <String, String>{};
+    final byId = <String, DraftGroupView>{};
+    for (final group in _groups) {
+      options[group.id] = _labelFor(l, group);
+      byId[group.id] = group;
+    }
+    return KOptionMenu<String>(
+      focusNode: widget.focusNode,
+      value: widget.groupId,
+      options: options,
+      openOnArrow: widget.enabled,
       maxHeight: KReadMedia.historyHeight,
-      onClose: widget.onClose,
-      bodyPadding: widget.compact
-          ? const EdgeInsets.fromLTRB(
-              KSpace.lg,
-              KSpace.md,
-              KSpace.lg,
-              KSpace.lg,
-            )
-          : null,
-      footer: widget.compact ? null : _buildFooter(l, select),
-      child: groups == null
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: KSpace.xs,
-              children: [
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error == null
-                        ? l.draftLoadGroupsFailed
-                        : errorText(_error!, l10n: l),
-                    style: ui.style(ui.type.caption, color: ui.colors.error),
-                  ),
-                ),
-                KButton(l.commonRetry, onPressed: () => setState(_load)),
-              ],
-            )
-          : widget.compact
-          ? KSheetGroup(
-              children: [
-                for (final group in groups)
-                  _buildGroupRow(l, ui, group, compact: true),
-              ],
-            )
-          : ListView.separated(
-              padding: EdgeInsets.zero,
-              primary: false,
-              shrinkWrap: groups.length <= 12,
-              itemCount: groups.length,
-              separatorBuilder: (_, _) => const SizedBox(height: KSpace.xs),
-              itemBuilder: (context, index) =>
-                  _buildGroupRow(l, ui, groups[index], compact: false),
-            ),
+      sheetTitle: l.draftGroupSectionTitle,
+      optionKey: (id) => Key('draft-group-$id'),
+      optionIndent: (id) =>
+          (byId[id]?.depth.clamp(0, kSidebarIndentCap) ?? 0) * KSpace.md,
+      optionLeading: (id) {
+        final group = byId[id];
+        final selected = id == widget.groupId;
+        final color = selected
+            ? ui.colors.onPrimaryContainer
+            : ui.colors.onSurfaceVariant;
+        return IdentityGlyphIcon(
+          group?.isRoot == true ? IdentityGlyph.vault : IdentityGlyph.folder,
+          color: color,
+        );
+      },
+      onChanged: (id) {
+        if (widget.enabled) {
+          widget.onSelect(id, options[id] ?? widget.currentGroupLabel);
+        }
+      },
+      builder: (context, menu, fieldFocus) => KSelectionTrigger(
+        key: const Key('workspace-draft-group'),
+        style: KSelectionTriggerStyle.inline,
+        inlineGlyph: Glyph.folder,
+        focusNode: fieldFocus,
+        open: menu.isOpen,
+        label: widget.currentGroupLabel,
+        semanticLabel: l.draftGroupA11y(widget.currentGroupLabel),
+        onPressed: !widget.enabled
+            ? null
+            : () {
+                if (menu.isOpen) {
+                  menu.close();
+                  return;
+                }
+                if (_refreshGroups(showErrors: true)) {
+                  menu.open();
+                }
+              },
+      ),
     );
   }
 }

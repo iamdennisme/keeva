@@ -291,30 +291,42 @@ class _KInputSurfaceState extends State<KInputSurface> {
         : KStroke.border;
     final inline = widget.inlineTextRole != null;
     final role = widget.inlineTextRole ?? ui.type.body;
-    final body = ui.style(
-      role,
-      color: widget.enabled ? c.onSurface : ui.disabled,
-    );
+    final body = ui
+        .style(role, color: widget.enabled ? c.onSurface : ui.disabled)
+        .copyWith(leadingDistribution: TextLeadingDistribution.even);
     final growing = widget.grow && !widget.obscure;
+    final capsule = widget.pill && !inline;
     final extent = inline
         ? null
         : widget.compact
-        ? KControlShared.circleFace
+        ? (widget.quiet && !capsule
+              ? KControlShared.quietField
+              : KControlShared.circleFace)
         : ui.fieldExtent;
     final quietIdle = widget.quiet && !focused && !_hovered && !widget.error;
-    final borderExtra = quietIdle ? 0.0 : width - KStroke.border;
+    final quietSurface =
+        widget.quiet && !capsule && !inline && !widget.error && !hc;
     final liquidPill = widget.pill && ui.liquid && !inline;
-    final capsule = widget.pill && !inline;
     final radius = BorderRadius.circular(
       capsule
           ? KRadius.pill
+          : widget.compact
+          ? KRadius.tag
           : ui.liquid
           ? KRadius.liquidField
           : KRadius.control,
     );
     final outlineSide = quietIdle
         ? const BorderSide(color: Colors.transparent, width: KStroke.border)
+        : quietSurface && focused
+        ? BorderSide(
+            color: c.primary.withValues(alpha: KStateOpacity.tonalFill),
+            width: KStroke.border,
+          )
+        : quietSurface && _hovered
+        ? const BorderSide(color: Colors.transparent, width: KStroke.border)
         : BorderSide(color: color, width: width);
+    final borderExtra = quietIdle ? 0.0 : outlineSide.width - KStroke.border;
     final restingFill = ui.liquid
         ? ui.dark
               ? c.glassInput.withValues(alpha: ui.liquidTone.input)
@@ -330,6 +342,16 @@ class _KInputSurfaceState extends State<KInputSurface> {
         ? null
         : quietIdle
         ? Colors.transparent
+        : quietSurface && focused
+        ? (ui.dark
+              ? c.glassInput.withValues(alpha: ui.liquidTone.inputFocus)
+              : Color.lerp(
+                  c.surface,
+                  c.primaryContainer,
+                  KStateOpacity.checkTint,
+                )!)
+        : quietSurface && _hovered
+        ? c.hover
         : focused
         ? focusedFill
         : inline
@@ -349,6 +371,13 @@ class _KInputSurfaceState extends State<KInputSurface> {
             stops: const [0, KLiquid.searchSheenStop],
           )
         : null;
+    final inlinePadH = widget.quiet ? KSpace.sm - KStroke.border : KSpace.md;
+    final padH = (widget.quiet && !capsule)
+        ? KSpace.sm - KStroke.border
+        : m.fieldPadH;
+    final padV = growing
+        ? (widget.compact ? KSpace.xs : m.fieldPadV) - borderExtra
+        : 0.0;
     final field = Container(
       key: const Key('k-input-surface'),
       height: growing || inline ? null : extent,
@@ -373,17 +402,14 @@ class _KInputSurfaceState extends State<KInputSurface> {
       // 描边加粗时内边距减掉多出的宽度，文字位置不跳。
       padding: inline
           ? EdgeInsets.symmetric(
-              horizontal: KSpace.md - borderExtra,
+              horizontal: inlinePadH - borderExtra,
               vertical: KSpace.xs - borderExtra,
             )
           : EdgeInsetsDirectional.only(
-              start: m.fieldPadH - borderExtra,
-              top: growing ? m.fieldPadV - borderExtra : 0,
-              end: quietIdle
-                  ? 0
-                  : (widget.trailing != null ? KSpace.xs : m.fieldPadH) -
-                        borderExtra,
-              bottom: growing ? m.fieldPadV - borderExtra : 0,
+              start: padH - borderExtra,
+              top: padV,
+              end: (widget.trailing != null ? KSpace.xs : padH) - borderExtra,
+              bottom: padV,
             ),
       child: Row(
         crossAxisAlignment: growing

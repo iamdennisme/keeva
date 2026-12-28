@@ -153,19 +153,13 @@ class _ReaderFieldListState extends State<ReaderFieldList>
     final ui = KUi.of(context);
     final label = entryFieldLabel(f.role, f.key, l10n: context.l10n);
     final revealed = f.protected ? _tracker.revealedValue(f.key) : null;
-    final valueRow = _buildValueRow(
-      context,
-      ui,
-      f,
-      label,
-      revealed: revealed,
-      textCache: textCache,
-    );
     final labelText = Text(
       label,
       style: ui.style(ui.type.fieldLabel, color: ui.colors.onSurfaceVariant),
     );
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    final multiLine = f.role == FieldRoleView.notes;
+    final actions = _buildActions(context, f, label, visible: revealed != null);
     return Padding(
       key: Key('field-${f.key}'),
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
@@ -179,84 +173,90 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                   children: [
                     entryFieldBadge(ui, f.role),
                     Expanded(child: labelText),
+                    if (actions.isNotEmpty)
+                      Row(mainAxisSize: MainAxisSize.min, children: actions),
                   ],
                 ),
-                valueRow,
+                _buildValueView(
+                  ui,
+                  f,
+                  revealed: revealed,
+                  textCache: textCache,
+                ),
               ],
             )
           : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: multiLine
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
-                entryFieldBadge(ui, f.role),
-                const SizedBox(width: KSpace.sm),
+                Padding(
+                  padding: multiLine
+                      ? const EdgeInsets.only(top: KSpace.xs)
+                      : EdgeInsets.zero,
+                  child: entryFieldBadge(ui, f.role),
+                ),
+                const SizedBox(width: KSpace.lg),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KSpace.xs,
                     children: [
                       labelText,
-                      const SizedBox(height: KSpace.xs),
-                      valueRow,
+                      _buildValueView(
+                        ui,
+                        f,
+                        revealed: revealed,
+                        textCache: textCache,
+                      ),
                     ],
                   ),
+                ),
+                const SizedBox(width: KSpace.xs),
+                Padding(
+                  padding: multiLine
+                      ? const EdgeInsets.only(top: KSpace.xs)
+                      : EdgeInsets.zero,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
                 ),
               ],
             ),
     );
   }
 
-  Widget _buildValueRow(
+  List<Widget> _buildActions(
     BuildContext context,
-    KUi ui,
     FieldViewDto f,
     String label, {
-    required String? revealed,
-    required WorkspaceTextLayoutCache textCache,
-  }) {
-    final visible = revealed != null;
-    final multiLine =
-        f.role == FieldRoleView.notes || f.role == FieldRoleView.url;
-    return Row(
-      crossAxisAlignment: multiLine
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: _buildValueView(
-            ui,
-            f,
-            revealed: revealed,
-            textCache: textCache,
-          ),
-        ),
-        if (f.role == FieldRoleView.url && widget.onWebsite != null)
-          KIconAction(
-            style: KIconActionStyle.round,
-            key: const Key('workspace-open-website'),
-            label: f.protected && !visible
-                ? context.l10n.readerRevealUrlFirst
-                : context.l10n.readerOpenUrl,
-            glyph: Glyph.openWebsite,
-            preventRepeat: true,
-            onPressed: f.protected && !visible ? null : widget.onWebsite,
-          ),
-        if (f.protected)
-          KIconAction(
-            style: KIconActionStyle.round,
-            key: Key('reveal-${f.key}'),
-            glyph: visible ? Glyph.eyeOff : Glyph.eye,
-            label: visible
-                ? context.l10n.commonHideField(label)
-                : context.l10n.commonShowField(label),
-            onPressed: () => _toggle(f.key),
-          ),
-        ReaderCopyAction(
-          actionKey: Key('copy-${f.key}'),
-          label: context.l10n.commonCopyField(label),
-          onCopy: () => widget.onCopy(f.key),
-        ),
-      ],
-    );
-  }
+    required bool visible,
+  }) => [
+    if (f.role == FieldRoleView.url && widget.onWebsite != null)
+      KIconAction(
+        style: KIconActionStyle.round,
+        key: const Key('workspace-open-website'),
+        label: f.protected && !visible
+            ? context.l10n.readerRevealUrlFirst
+            : context.l10n.readerOpenUrl,
+        glyph: Glyph.openWebsite,
+        preventRepeat: true,
+        onPressed: f.protected && !visible ? null : widget.onWebsite,
+      ),
+    if (f.protected)
+      KIconAction(
+        style: KIconActionStyle.round,
+        key: Key('reveal-${f.key}'),
+        glyph: visible ? Glyph.eyeOff : Glyph.eye,
+        label: visible
+            ? context.l10n.commonHideField(label)
+            : context.l10n.commonShowField(label),
+        onPressed: () => _toggle(f.key),
+      ),
+    ReaderCopyAction(
+      actionKey: Key('copy-${f.key}'),
+      label: context.l10n.commonCopyField(label),
+      onCopy: () => widget.onCopy(f.key),
+    ),
+  ];
 
   Widget _buildValueView(
     KUi ui,
@@ -398,20 +398,20 @@ class _ReaderNotes extends StatelessWidget {
           else
             SelectionArea(child: Text(text, style: style)),
           if (long)
-            KListAction(
-              label: expanded
-                  ? context.l10n.readerCollapseNotes
-                  : context.l10n.readerExpandNotes,
-              onPressed: onToggle,
-              child: Align(
-                widthFactor: 1,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  expanded
-                      ? context.l10n.readerCollapseNotes
-                      : context.l10n.readerExpandNotes,
-                  style: ui.style(ui.type.control, color: ui.colors.primary),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: KSpace.sm),
+              child: KButton(
+                expanded
+                    ? context.l10n.readerCollapseNotes
+                    : context.l10n.readerExpandNotes,
+                key: const Key('workspace-notes-toggle'),
+                kind: KButtonKind.tonal,
+                capsule: true,
+                layout: KButtonLayout.compact,
+                textRole: ui.type.caption,
+                trailingGlyph: Glyph.chevron,
+                trailingTurns: expanded ? 2 : 0,
+                onPressed: onToggle,
               ),
             ),
         ],

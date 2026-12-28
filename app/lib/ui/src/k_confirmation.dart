@@ -372,6 +372,8 @@ class KConfirmation extends StatelessWidget {
                     Text(
                       title,
                       textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: ui.style(KTypeTokens.workspaceHeading),
                     ),
                     if (subject case final subject?) ...[
@@ -381,7 +383,10 @@ class KConfirmation extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: ui.style(KTypeTokens.confirmSubject),
+                        style: ui.style(
+                          KTypeTokens.confirmSubject,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
                       ),
                     ],
                     if (detail case final message?) ...[

@@ -489,12 +489,17 @@ class _HistoryEntryTitleState extends State<_HistoryEntryTitle> {
               maxLines: _previewLines,
               overflow: TextOverflow.ellipsis,
             ),
-          KListAction(
-            label: action,
-            onPressed: () => setState(() => _expanded = !_expanded),
-            child: Text(
+          Padding(
+            padding: const EdgeInsets.only(top: KSpace.sm),
+            child: KButton(
               action,
-              style: ui.style(ui.type.control, color: ui.colors.primary),
+              kind: KButtonKind.tonal,
+              capsule: true,
+              layout: KButtonLayout.compact,
+              textRole: ui.type.caption,
+              trailingGlyph: Glyph.chevron,
+              trailingTurns: _expanded ? 2 : 0,
+              onPressed: () => setState(() => _expanded = !_expanded),
             ),
           ),
         ],

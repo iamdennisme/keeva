@@ -10,6 +10,7 @@ import 'draft_editor_controller.dart';
 import 'shared/core_labels.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_draft_fields.dart';
+import 'workspace_draft_pickers.dart';
 
 class DraftEditorFocus {
   final title = FocusNode();
@@ -50,8 +51,9 @@ class WorkspaceDraftIdentity extends StatelessWidget {
     required this.templateLabels,
     this.entry,
     required this.onApply,
-    required this.onPickGroup,
+    required this.onSelectGroup,
     required this.onSelectTemplate,
+    this.actions,
   });
 
   final String session;
@@ -60,8 +62,9 @@ class WorkspaceDraftIdentity extends StatelessWidget {
   final Map<DraftTemplateView, String> templateLabels;
   final BrowseEntryView? entry;
   final bool Function(DraftChangeView change) onApply;
-  final VoidCallback onPickGroup;
+  final void Function(String id, String name) onSelectGroup;
   final ValueChanged<DraftTemplateView> onSelectTemplate;
+  final Widget? actions;
 
   Widget _templateOptionIcon(BuildContext context, DraftTemplateView choice) {
     final c = KUi.of(context).colors;
@@ -97,14 +100,13 @@ class WorkspaceDraftIdentity extends StatelessWidget {
       runSpacing: KSpace.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        KSelectionTrigger(
-          key: const Key('workspace-draft-group'),
-          style: KSelectionTriggerStyle.compactField,
-          pill: true,
+        DraftGroupMenu(
+          session: session,
+          groupId: draft.groupId,
+          currentGroupLabel: currentGroup,
           focusNode: focus.group,
-          label: currentGroup,
-          semanticLabel: context.l10n.draftGroupA11y(currentGroup),
-          onPressed: controller.isBusy ? null : onPickGroup,
+          enabled: !controller.isBusy,
+          onSelect: onSelectGroup,
         ),
         if (draft.template case final template? when draft.entryId == null)
           KOptionMenu<DraftTemplateView>(
@@ -119,8 +121,7 @@ class WorkspaceDraftIdentity extends StatelessWidget {
             },
             builder: (_, menu, fieldFocus) => KSelectionTrigger(
               key: const Key('workspace-draft-template'),
-              style: KSelectionTriggerStyle.compactField,
-              pill: true,
+              style: KSelectionTriggerStyle.inline,
               focusNode: fieldFocus,
               open: menu.isOpen,
               label: templateLabels[template]!,
@@ -162,6 +163,7 @@ class WorkspaceDraftIdentity extends StatelessWidget {
         readOnly: controller.isBusy,
         label: titleLabel,
         showHint: true,
+        quiet: true,
         focus: focus.title,
         sensitive: title.isSecret,
         obscure: title.isSecret,
@@ -179,12 +181,18 @@ class WorkspaceDraftIdentity extends StatelessWidget {
           ),
         ),
       ),
+      actions: actions,
+      fixedActionsWidth: false,
+      contentSpacing: KSpace.xs,
       issue: switch (controller.titleIssue) {
-        final issue? => Semantics(
-          liveRegion: true,
-          child: Text(
-            issue,
-            style: ui.style(ui.type.caption, color: ui.colors.error),
+        final issue? => Padding(
+          padding: const EdgeInsetsDirectional.only(start: KSpace.sm),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              issue,
+              style: ui.style(ui.type.caption, color: ui.colors.error),
+            ),
           ),
         ),
         _ => null,

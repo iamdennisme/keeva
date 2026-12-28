@@ -504,17 +504,11 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     ),
   );
 
-  void _pickGroup() => _openPrompt(
-    origin: _focus.group,
-    dismissible: true,
-    draftGroupPickerPrompt(
-      session: widget.session,
-      controller: _controller,
-      compact: widget.compact,
-      isCurrent: _isCurrent,
-      onApply: _apply,
-    ),
-  );
+  void _selectGroup(String id, String name) {
+    if (_apply(DraftChangeView(kind: DraftChangeKindView.setGroup, text: id))) {
+      _controller.rememberGroupName(id, name);
+    }
+  }
 
   void _pickTags() => _openPrompt(
     origin: _focus.tag,
@@ -650,7 +644,7 @@ class WorkspaceDraftEditorState extends State<WorkspaceDraftEditor>
     onDiscard: _confirmDiscard,
     onReloadLatest: _confirmReload,
     onApply: _apply,
-    onPickGroup: _pickGroup,
+    onSelectGroup: _selectGroup,
     onSelectTemplate: (choice) => _apply(
       DraftChangeView(kind: DraftChangeKindView.setTemplate, template: choice),
       templateOrigin: _focus.template,

@@ -76,7 +76,7 @@ class _WorkspaceNavigationVaultIdentityState
           )
         : null;
     final rowContent = Row(
-      spacing: KSpace.sm,
+      spacing: KSpace.xs,
       children: [
         mark,
         Expanded(
@@ -120,10 +120,7 @@ class _WorkspaceNavigationVaultIdentityState
       ],
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KSpace.xs,
-        vertical: KSpace.xs,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
       child: rowContent,
     );
   }
@@ -224,7 +221,7 @@ class _WorkspaceNavigationVaultIdentityState
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         crossAxisAlignment: CrossAxisAlignment.center,
-        spacing: KSpace.sm,
+        spacing: KSpace.xs,
         children: [
           Expanded(
             child: target == null

@@ -80,7 +80,7 @@ class WorkspacePasskeyCard extends StatelessWidget {
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: KSpace.sm,
+            spacing: KSpace.lg,
             children: [
               workspaceFieldBadge(
                 context,

@@ -283,8 +283,7 @@ void main() {
     expect(find.text('已复制'), findsNothing);
 
     await tapWorkspace(t, 'entry-npm');
-    expect(workspaceKey('workspace-reader-totp-only-hint'), findsOneWidget);
-    expect(find.text('仅包含二次验证码，随时可点「编辑」补充密码和网址。'), findsOneWidget);
+    expect(workspaceKey('workspace-reader-totp-only-hint'), findsNothing);
   });
 
   testWidgets('只读库在二次验证码栏目隐藏添加、编辑与纯2FA提示，仍保留可用本机收藏', (t) async {
@@ -324,7 +323,7 @@ void main() {
 
     await tapWorkspace(t, 'workspace-totp-detail-npm');
     expect(workspaceKey('workspace-reader-title'), findsOneWidget);
-    expect(workspaceKey('workspace-reader-totp-only-hint'), findsOneWidget);
+    expect(workspaceKey('workspace-reader-totp-only-hint'), findsNothing);
   });
 
   testWidgets('移动端卡片右侧详情箭头使用朝右 chevronRight', (t) async {

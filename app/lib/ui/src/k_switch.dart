@@ -36,14 +36,14 @@ class KSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final inGroup = KSheetGroup.contains(context);
-    final grouped = KGroupedRowScope.resolve(context);
+    final grouped = inGroup ? null : KGroupedRowScope.resolve(context);
     final ink = onChanged == null ? ui.disabled : ui.colors.onSurface;
     return _SwitchAction(
       focusNode: focusNode,
       label: title,
       hint: subtitle,
-      cornerRadius: grouped?.cornerRadius ?? KRadius.row,
-      surfaceInset: grouped?.inset,
+      cornerRadius: inGroup ? 0 : grouped?.cornerRadius ?? KRadius.row,
+      surfaceInset: inGroup ? null : grouped?.inset,
       fill:
           fill ??
           (inGroup || grouped != null

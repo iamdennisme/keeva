@@ -47,7 +47,7 @@ class WorkspaceDraftShell extends StatelessWidget {
     required this.onDiscard,
     required this.onReloadLatest,
     required this.onApply,
-    required this.onPickGroup,
+    required this.onSelectGroup,
     required this.onSelectTemplate,
     required this.onOpenCustomField,
     required this.onCloseCustomField,
@@ -74,7 +74,8 @@ class WorkspaceDraftShell extends StatelessWidget {
   final bool promptDismissible;
   final DraftFieldCallbacks fieldCallbacks;
   final VoidCallback onClosePrompt, onCancel, onSave, onDiscard, onReloadLatest;
-  final VoidCallback onPickGroup, onOpenCustomField, onCloseCustomField;
+  final void Function(String id, String name) onSelectGroup;
+  final VoidCallback onOpenCustomField, onCloseCustomField;
   final ValueChanged<bool>? onCustomFieldDirtyChanged;
   final VoidCallback onPickTags, onSetupTotp, onPickAttachment;
   final VoidCallback? onRemoveTotp, onRemovePasskey;
@@ -90,10 +91,26 @@ class WorkspaceDraftShell extends StatelessWidget {
     key: const Key('workspace-draft-save'),
     kind: KButtonKind.primary,
     capsule: true,
-    layout: compact ? KButtonLayout.standard : KButtonLayout.editorFooter,
+    layout: compact ? KButtonLayout.standard : KButtonLayout.compact,
     reserveLabel: compact ? null : l10n.commonRetrySave,
     busy: controller.isSaving,
     onPressed: controller.canSave(saveBlock) ? onSave : null,
+  );
+
+  Widget _buildDesktopActions(AppLocalizations l10n) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: KSpace.sm,
+    children: [
+      KButton(
+        l10n.commonCancel,
+        key: const Key('workspace-draft-cancel'),
+        capsule: true,
+        layout: KButtonLayout.compact,
+        kind: KButtonKind.secondary,
+        onPressed: controller.isBusy ? null : onCancel,
+      ),
+      _saveButton(l10n),
+    ],
   );
 
   Widget _issueMessage(KUi ui, String message) => Padding(
@@ -165,7 +182,6 @@ class WorkspaceDraftShell extends StatelessWidget {
               context,
               KUi.of(context),
               hasToolbar: singleCompact,
-              hasBottomBar: !compact,
             ),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
@@ -187,8 +203,9 @@ class WorkspaceDraftShell extends StatelessWidget {
                     localizedDraftTemplateLabels(context.l10n),
                 entry: entry,
                 onApply: onApply,
-                onPickGroup: onPickGroup,
+                onSelectGroup: onSelectGroup,
                 onSelectTemplate: onSelectTemplate,
+                actions: compact ? null : _buildDesktopActions(context.l10n),
               ),
               const SizedBox(height: KSpace.fieldGap),
               _buildFieldsSection(),
@@ -225,64 +242,6 @@ class WorkspaceDraftShell extends StatelessWidget {
     return null;
   }
 
-  Widget _buildDesktopFooter(BuildContext context, KUi ui) {
-    final l = context.l10n;
-    final c = ui.colors;
-    final hint = _saveDisabledHint(l);
-    return Container(
-      decoration: BoxDecoration(
-        color: ui.liquid
-            ? c.surface.withValues(alpha: ui.liquidTone.workspaceCard)
-            : c.surface,
-        border: Border(
-          top: BorderSide(color: ui.liquid ? ui.workspaceRim : c.outline),
-        ),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: KLayout.editorMax),
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              workspaceEntryInset(context),
-              KSpace.entryRowCompact,
-              workspaceEntryInset(context) +
-                  KWindowChrome.directionalPaddingOf(context).end,
-              KSpace.entryRowCompact + KWindowChrome.paddingOf(context).bottom,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: KSpace.sm,
-              children: [
-                if (hint != null)
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        hint,
-                        style: ui.style(
-                          ui.type.caption,
-                          color: c.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                KButton(
-                  l.commonCancel,
-                  key: const Key('workspace-draft-cancel'),
-                  capsule: true,
-                  layout: KButtonLayout.editorFooter,
-                  kind: KButtonKind.secondary,
-                  onPressed: controller.isBusy ? null : onCancel,
-                ),
-                _saveButton(l),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _saveHintMessage(KUi ui, String message) => Padding(
     padding: EdgeInsets.symmetric(
       horizontal: ui.metrics.pageInset,
@@ -301,7 +260,7 @@ class WorkspaceDraftShell extends StatelessWidget {
     final l = context.l10n;
     final singleCompact = single && compact;
     final issue = controller.issue;
-    final hint = compact ? _saveDisabledHint(l) : null;
+    final hint = _saveDisabledHint(l);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -320,8 +279,6 @@ class WorkspaceDraftShell extends StatelessWidget {
             ),
           )
         else ...[
-          if (compact && issue != null) _issueMessage(ui, issue),
-          if (compact && hint != null) _saveHintMessage(ui, hint),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,14 +288,12 @@ class WorkspaceDraftShell extends StatelessWidget {
                     height: KWindowChrome.paddingOf(context).top,
                     child: const KWindowDragArea(),
                   ),
+                if (issue != null) _issueMessage(ui, issue),
+                if (hint != null) _saveHintMessage(ui, hint),
                 Expanded(child: _buildScrollBody(context, singleCompact)),
               ],
             ),
           ),
-        ],
-        if (!compact) ...[
-          if (issue != null) _issueMessage(ui, issue),
-          _buildDesktopFooter(context, ui),
         ],
       ],
     );
@@ -406,29 +361,6 @@ Widget Function(VoidCallback) draftTemplateConfirmPrompt({
                 flag: true,
               ),
             )) {
-          close();
-        }
-      },
-    );
-
-Widget Function(VoidCallback) draftGroupPickerPrompt({
-  required String session,
-  required DraftEditorController controller,
-  required bool compact,
-  required bool Function(DraftEditorController) isCurrent,
-  required bool Function(DraftChangeView) onApply,
-}) =>
-    (close) => DraftGroupPicker(
-      session: session,
-      groupId: controller.draft.groupId,
-      compact: compact,
-      onClose: close,
-      onSelect: (id, name) {
-        if (isCurrent(controller) &&
-            onApply(
-              DraftChangeView(kind: DraftChangeKindView.setGroup, text: id),
-            )) {
-          controller.rememberGroupName(id, name);
           close();
         }
       },

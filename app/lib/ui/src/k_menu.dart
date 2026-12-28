@@ -163,6 +163,7 @@ class KOptionMenu<T extends Object> extends StatefulWidget {
     this.focusNode,
     this.optionKey,
     this.optionLeading,
+    this.optionIndent,
     this.footer,
     this.alignBeside = false,
     this.width,
@@ -178,6 +179,7 @@ class KOptionMenu<T extends Object> extends StatefulWidget {
   final FocusNode? focusNode;
   final Key? Function(T)? optionKey;
   final Widget Function(T)? optionLeading;
+  final double Function(T)? optionIndent;
   final Widget? footer;
   final bool alignBeside;
   final T value;
@@ -232,6 +234,7 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
                     child: KMenuRow(
                       key: widget.optionKey?.call(key),
                       leading: widget.optionLeading?.call(key),
+                      leadingIndent: widget.optionIndent?.call(key) ?? 0,
                       label: widget.options[key]!,
                       selected: key == widget.value,
                       leadingCheck: false,
@@ -365,6 +368,7 @@ class _KOptionMenuState<T extends Object> extends State<KOptionMenu<T>> {
         child: KMenuRow(
           key: widget.optionKey?.call(key),
           leading: widget.optionLeading?.call(key),
+          leadingIndent: widget.optionIndent?.call(key) ?? 0,
           focusNode: _rows.putIfAbsent(key, FocusNode.new),
           label: widget.options[key]!,
           selected: key == widget.value,

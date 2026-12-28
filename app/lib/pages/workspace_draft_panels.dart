@@ -168,13 +168,10 @@ class DraftRemovedFieldRow extends StatelessWidget {
       key: Key('draft-removed-${field.name}'),
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: KSpace.sm,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: KSpace.lg,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: KSpace.xs),
-            child: entryFieldBadge(ui, field.role),
-          ),
+          entryFieldBadge(ui, field.role),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,7 +199,9 @@ class DraftRemovedFieldRow extends StatelessWidget {
           KButton(
             l.commonRestore,
             key: Key('draft-restore-${field.name}'),
-            kind: KButtonKind.quiet,
+            kind: KButtonKind.secondary,
+            capsule: true,
+            layout: KButtonLayout.compact,
             focusNode: restoreFocus,
             onPressed: busy ? null : onRestore,
           ),
@@ -273,18 +272,11 @@ class DraftDetailsPanel extends StatelessWidget {
   Widget _buildTotpRow(AppLocalizations l, KColors c) => DraftRelatedRow(
     title: l.accessClipboardTotp,
     icon: const IdentityGlyphIcon(IdentityGlyph.timer),
-    detail: draft.hasTotp ? l.commonAlreadySet : null,
+    detail: draft.hasTotp ? l.commonAlreadySet : l.commonNotSet,
+    hasValue: draft.hasTotp,
     fill: c.tealC,
     ink: c.onTealC,
     trailing: [
-      KButton(
-        draft.hasTotp ? l.draftChangeTemplateAction : l.draftSetTotp,
-        key: const Key('workspace-draft-totp'),
-        focusNode: totpFocus,
-        kind: KButtonKind.tealTonal,
-        layout: KButtonLayout.compact,
-        onPressed: busy ? null : onSetupTotp,
-      ),
       if (draft.hasTotp)
         KIconAction(
           glyph: Glyph.removeItem,
@@ -292,6 +284,15 @@ class DraftDetailsPanel extends StatelessWidget {
           label: l.draftRemoveTotpA11y,
           onPressed: busy ? null : onRemoveTotp,
         ),
+      KButton(
+        draft.hasTotp ? l.draftChangeTemplateAction : l.draftSetTotp,
+        key: const Key('workspace-draft-totp'),
+        focusNode: totpFocus,
+        kind: KButtonKind.secondary,
+        capsule: true,
+        layout: KButtonLayout.compact,
+        onPressed: busy ? null : onSetupTotp,
+      ),
     ],
   );
 
@@ -302,24 +303,41 @@ class DraftDetailsPanel extends StatelessWidget {
         fill: c.orangeC,
         ink: c.onOrangeC,
         detail: draft.attachments.isEmpty
-            ? null
+            ? l.draftNoAttachments
             : l.draftAttachmentCount(draft.attachments.length),
+        hasValue: draft.attachments.isNotEmpty,
         trailing: [
           KButton(
-            l.draftAddAttachment,
+            l.commonAdd,
             key: const Key('workspace-draft-add-attachment'),
             focusNode: attachmentFocus,
-            kind: KButtonKind.orangeTonal,
+            kind: KButtonKind.secondary,
+            capsule: true,
             layout: KButtonLayout.compact,
-            glyph: Glyph.plus,
             busy: addingAttachment && !hasPendingAttachmentDecision,
             onPressed: busy ? null : onPickAttachment,
           ),
         ],
       );
 
-  Widget _buildAttachmentRow(
+  Widget _buildAttachmentSection(
+    BuildContext context,
     AppLocalizations l,
+    KUi ui,
+    KColors c,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _buildAttachmentHeadingRow(l, c),
+      for (final file in draft.attachments)
+        _buildAttachmentRow(context, l, ui, c, file),
+    ],
+  );
+
+  Widget _buildAttachmentRow(
+    BuildContext context,
+    AppLocalizations l,
+    KUi ui,
     KColors c,
     DraftAttachmentView file,
   ) {
@@ -328,78 +346,79 @@ class DraftDetailsPanel extends StatelessWidget {
       slowSaveWarning: file.slowSaveWarning,
       l10n: l,
     );
-    return DraftRelatedRow(
-      title: file.name,
-      attachmentName: true,
-      icon: const IdentityGlyphIcon(IdentityGlyph.note),
-      fill: c.neutralC,
-      ink: c.onNeutralC,
-      detail: file.state == DraftAttachmentStateView.replacement
-          ? l.draftAttachmentPendingOverwrite(sizeText)
-          : sizeText,
-      trailing: [
-        KIconAction(
-          glyph: Glyph.removeItem,
-          style: KIconActionStyle.round,
-          label: l.commonRemoveWithName(file.name),
-          onPressed: busy ? null : () => onRemoveAttachment(file.name),
+    final indent = compact
+        ? KIconSize.fieldMarkCompact + KSpace.md
+        : KIconSize.fieldMark + KSpace.lg;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: indent, bottom: KSpace.sm),
+      child: Container(
+        decoration: kCornerDecoration(
+          color: c.container,
+          borderRadius: BorderRadius.circular(KRadius.control),
+          side: BorderSide(color: c.outline),
         ),
-      ],
-    );
-  }
-
-  Widget _buildTagsCard(
-    BuildContext context,
-    AppLocalizations l,
-    KUi ui,
-    String tags,
-  ) {
-    final c = ui.colors;
-    return KGlassSurface.fieldCard(
-      ui,
-      compact: compact,
-      child: KListAction(
-        key: const Key('workspace-draft-tags'),
-        label: l.draftTagsA11y(tags),
-        focusNode: tagFocus,
-        onPressed: busy ? null : onPickTags,
-        child: Padding(
-          padding: const EdgeInsets.all(KSpace.md),
-          child: Row(
-            spacing: KSpace.sm,
-            children: [
-              workspaceFieldBadge(
-                context,
-                const GlyphIcon(Glyph.tag),
-                c.primaryContainer,
-                c.onPrimaryContainer,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          KSpace.sm,
+          KSpace.xs,
+          KSpace.xs,
+          KSpace.xs,
+        ),
+        child: Row(
+          children: [
+            IdentityGlyphIcon(
+              IdentityGlyph.note,
+              size: KIconSize.sm,
+              color: c.onSurfaceVariant,
+            ),
+            const SizedBox(width: KSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AttachmentName(name: file.name),
+                  Text(
+                    file.state == DraftAttachmentStateView.replacement
+                        ? l.draftAttachmentPendingOverwrite(sizeText)
+                        : sizeText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+                  ),
+                ],
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.commonTags, style: ui.style(ui.type.rowTitle)),
-                    Text(
-                      tags,
-                      style: ui.style(
-                        ui.type.caption,
-                        color: c.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              GlyphIcon(
-                Glyph.chevron,
-                color: c.onSurfaceVariant,
-                size: KIconSize.sm,
-              ),
-            ],
-          ),
+            ),
+            KIconAction(
+              glyph: Glyph.removeItem,
+              style: KIconActionStyle.round,
+              label: l.commonRemoveWithName(file.name),
+              onPressed: busy ? null : () => onRemoveAttachment(file.name),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildTagsRow(AppLocalizations l, KColors c, String tags) =>
+      DraftRelatedRow(
+        title: l.commonTags,
+        icon: const GlyphIcon(Glyph.tag),
+        fill: c.primaryContainer,
+        ink: c.onPrimaryContainer,
+        detail: tags,
+        hasValue: draft.tags.isNotEmpty,
+        trailing: [
+          KButton(
+            draft.tags.isEmpty ? l.commonAdd : l.commonEdit,
+            key: const Key('workspace-draft-tags'),
+            focusNode: tagFocus,
+            kind: KButtonKind.secondary,
+            capsule: true,
+            layout: KButtonLayout.compact,
+            onPressed: busy ? null : onPickTags,
+          ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -410,16 +429,19 @@ class DraftDetailsPanel extends StatelessWidget {
         ? l.draftNoTags
         : draft.tags.join(l.draftTagSeparator);
     final rows = <Widget>[
+      _buildTagsRow(l, c, tags),
       if (draft.passkey != null) _buildPasskeyRow(l, c),
       if (draft.supportsTotp) _buildTotpRow(l, c),
-      _buildAttachmentHeadingRow(l, c),
-      for (final file in draft.attachments) _buildAttachmentRow(l, c, file),
+      _buildAttachmentSection(context, l, ui, c),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KSpace.lg,
+      spacing: KSpace.sm,
       children: [
-        _buildTagsCard(context, l, ui, tags),
+        WorkspaceFieldsHeading(
+          title: l.commonDetails,
+          reserveTrailingHeight: false,
+        ),
         workspaceGlassRows(ui, rows),
       ],
     );
@@ -475,53 +497,60 @@ class _DraftCustomFieldState extends State<DraftCustomField> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ui = KUi.of(context);
-    return Container(
-      decoration: kCornerDecoration(
-        color: ui.colors.surface,
-        side: BorderSide(color: ui.colors.outline),
-        borderRadius: BorderRadius.circular(KRadius.control),
-      ),
-      padding: const EdgeInsets.all(KSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: KSpace.sm,
-        children: [
-          Text(l.commonCustomField, style: ui.style(ui.type.rowTitle)),
-          KField(
-            label: l.commonFieldName,
-            reserveValidationSpace: false,
-            fieldKey: const Key('draft-custom-name'),
-            controller: _name,
-            focusNode: _focus,
-            error: _issue,
-            onChanged: (value) {
-              setState(() => _issue = null);
-              widget.onDirtyChanged?.call(value.trim().isNotEmpty);
-            },
-            onSubmitted: (_) => _submit(),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KCheckChoice(
-              label: l.draftProtectField,
-              value: _protected,
-              onChanged: (value) => setState(() => _protected = value),
+    return KGlassSurface.fieldCard(
+      ui,
+      compact: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
+      child: Padding(
+        padding: const EdgeInsets.all(KSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KSpace.sm,
+          children: [
+            Text(l.commonCustomField, style: ui.style(ui.type.rowTitle)),
+            KField(
+              label: l.commonFieldName,
+              reserveValidationSpace: false,
+              fieldKey: const Key('draft-custom-name'),
+              controller: _name,
+              focusNode: _focus,
+              error: _issue,
+              onChanged: (value) {
+                setState(() => _issue = null);
+                widget.onDirtyChanged?.call(value.trim().isNotEmpty);
+              },
+              onSubmitted: (_) => _submit(),
             ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: KSpace.sm,
-            children: [
-              KButton(l.commonCancel, onPressed: widget.onCancel),
-              KButton(
-                l.commonAdd,
-                key: const Key('draft-custom-apply'),
-                kind: KButtonKind.tonal,
-                onPressed: _name.text.trim().isEmpty ? null : _submit,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KCheckChoice(
+                label: l.draftProtectField,
+                value: _protected,
+                onChanged: (value) => setState(() => _protected = value),
               ),
-            ],
-          ),
-        ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: KSpace.sm,
+              children: [
+                KButton(
+                  l.commonCancel,
+                  kind: KButtonKind.secondary,
+                  capsule: true,
+                  layout: KButtonLayout.compact,
+                  onPressed: widget.onCancel,
+                ),
+                KButton(
+                  l.commonAdd,
+                  key: const Key('draft-custom-apply'),
+                  kind: KButtonKind.primary,
+                  capsule: true,
+                  layout: KButtonLayout.compact,
+                  onPressed: _name.text.trim().isEmpty ? null : _submit,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -536,11 +565,13 @@ class DraftRelatedRow extends StatelessWidget {
     required this.ink,
     required this.trailing,
     this.detail,
+    this.hasValue = true,
     this.attachmentName = false,
   });
 
   final String title;
   final bool attachmentName;
+  final bool hasValue;
   final String? detail;
   final Widget icon;
   final Color fill, ink;
@@ -552,30 +583,60 @@ class DraftRelatedRow extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
       child: Row(
-        spacing: KSpace.sm,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: KSpace.lg,
         children: [
           workspaceFieldBadge(context, icon, fill, ink),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                attachmentName
-                    ? AttachmentName(name: title)
-                    : Text(title, style: ui.style(ui.type.rowTitle)),
-                if (detail case final text?)
-                  Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(
-                      ui.type.caption,
-                      color: ui.colors.onSurfaceVariant,
-                    ),
+            child: attachmentName
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AttachmentName(name: title),
+                      if (detail case final text?)
+                        Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.style(
+                            ui.type.caption,
+                            color: ui.colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KSpace.xs,
+                    children: [
+                      Text(
+                        title,
+                        style: ui.style(
+                          ui.type.fieldLabel,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (detail case final text?)
+                        Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.style(
+                            ui.type.body,
+                            color: hasValue
+                                ? ui.colors.onSurface
+                                : ui.colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
-          ...trailing,
+          if (trailing.isNotEmpty)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: KSpace.xs,
+              children: trailing,
+            ),
         ],
       ),
     );

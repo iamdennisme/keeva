@@ -38,7 +38,6 @@ class WorkspaceNavigationPane extends StatefulWidget {
 class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
   final _groupCache = WorkspaceNavigationCache();
   final Set<String> _expandedGroups = {};
-  bool _groupsExpanded = true;
   bool _recycleExpanded = false;
   String? _seededRootId;
   BrowseScopeView? _lastScope;
@@ -67,7 +66,6 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
       _seededRootId = root.id;
       _lastScope = null;
       _expandedGroups.clear();
-      _groupsExpanded = true;
       _recycleExpanded = false;
       changed = true;
     }
@@ -84,12 +82,11 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           for (final id in found.ancestorIds) {
             changed = _expandedGroups.add(id) || changed;
           }
-          if (!found.inRecycle && !_groupsExpanded) {
-            _groupsExpanded = true;
+          if (found.inRecycle && !_recycleExpanded) {
+            _recycleExpanded = true;
             changed = true;
-          }
-          if (_recycleExpanded != found.inRecycle) {
-            _recycleExpanded = found.inRecycle;
+          } else if (!found.inRecycle && _recycleExpanded) {
+            _recycleExpanded = false;
             changed = true;
           }
         }
@@ -103,11 +100,6 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
 
   void _toggleGroup(String id) => setState(() {
     if (!_expandedGroups.remove(id)) _expandedGroups.add(id);
-    _expandVersion++;
-  });
-
-  void _toggleGroupsSection() => setState(() {
-    _groupsExpanded = !_groupsExpanded;
     _expandVersion++;
   });
 
@@ -405,80 +397,46 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     );
   }
 
-  Widget _buildGroupsHeader(
+  Widget _buildQuietNewGroupAction(
     AppLocalizations l,
     KUi ui,
-    int count,
     String rootGroupId,
   ) {
     final c = ui.colors;
-    final drawer = widget.model.drawer;
-    final minHeight = drawer
-        ? KControlMetrics.touch.target
-        : KControlMetrics.pointer.target;
-    final headingStyle = ui
-        .style(ui.type.control, color: c.onSurfaceVariant)
-        .copyWith(fontWeight: KTypeTokens.semibold);
-    final addAction = widget.model.canWrite
-        ? KIconAction(
-            key: const Key('workspace-new-group'),
-            glyph: Glyph.plus,
-            label: l.navNewGroup,
-            onPressed: () => _openCreateGroup(l, rootGroupId),
-          )
-        : null;
-    final heading = count == 0
-        ? Padding(
-            padding: const EdgeInsetsDirectional.only(start: KSpace.sm),
-            child: Text(
-              l.commonGroups,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: headingStyle,
-            ),
-          )
-        : KListAction(
-            key: const Key('workspace-groups-toggle'),
-            label: _groupsExpanded ? l.navCollapseGroups : l.navExpandGroups,
-            cornerRadius: KRadius.chip,
-            minHeight: minHeight,
-            onPressed: _toggleGroupsSection,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: KSpace.xs,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l.commonGroups,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: headingStyle,
-                    ),
-                  ),
-                  RotatedBox(
-                    quarterTurns: _groupsExpanded ? 0 : 3,
-                    child: GlyphIcon(
-                      Glyph.chevron,
-                      size: KIconSize.sm,
-                      color: c.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
     return Padding(
-      padding: const EdgeInsets.only(bottom: KSpace.xs),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: minHeight),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(child: heading),
-            ?addAction,
-          ],
+      padding: const EdgeInsets.only(top: KSpace.xs, bottom: KSpace.xs),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: KListAction(
+          key: const Key('workspace-new-group'),
+          label: l.navNewGroup,
+          minHeight: widget.model.drawer
+              ? KControlMetrics.touch.target
+              : KControlMetrics.pointer.menuRow,
+          cornerRadius: KRadius.control,
+          onPressed: () => _openCreateGroup(l, rootGroupId),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: KSpace.xs,
+              children: [
+                GlyphIcon(
+                  Glyph.plus,
+                  size: KIconSize.sm,
+                  color: c.onSurfaceVariant,
+                ),
+                Flexible(
+                  child: Text(
+                    l.navNewGroup,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -491,10 +449,8 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
     final drawer = model.drawer;
     final root = model.rootGroup;
     final hasGroups =
-        model.hasVault &&
-        root != null &&
-        (root.children.isNotEmpty || model.canWrite);
-    final groups = hasGroups && _groupsExpanded
+        model.hasVault && root != null && root.children.isNotEmpty;
+    final groups = hasGroups
         ? _groupCache.groupsFor(
             root,
             expanded: !drawer,
@@ -590,8 +546,11 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
           ],
         ),
         if (hasGroups) ...[
-          const SizedBox(height: KSpace.md),
-          _buildGroupsHeader(l, ui, root.children.length, root.id),
+          Divider(
+            color: dividerColor,
+            height: KSpace.lg,
+            thickness: KStroke.border,
+          ),
           for (final item in groups)
             _buildGroupItem(
               ui,
@@ -702,7 +661,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
             groupCache: _groupCache,
             recycleGroups: model.recycleGroups,
             expandedGroupIds: _expandedGroups,
-            groupsExpanded: _groupsExpanded,
+            groupsExpanded: true,
             recycleExpanded: _recycleExpanded,
             expandVersion: _expandVersion,
           )
@@ -774,6 +733,9 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                           )
                         : _buildExpandedSections(ui),
                   ),
+                  if (!rail && model.hasVault && model.canWrite)
+                    if (model.rootGroup case final root?)
+                      _buildQuietNewGroupAction(context.l10n, ui, root.id),
                   ..._buildFooter(ui),
                 ],
               ),

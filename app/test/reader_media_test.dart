@@ -243,7 +243,7 @@ void main() {
       inside(workspaceKey('workspace-attachment-export')),
       findsNWidgets(3),
     );
-    expect(inside(find.byType(Divider)), findsNWidgets(3));
+    expect(inside(find.byType(Divider)), findsNWidgets(4));
     expect(inside(find.text('148 B')), findsOneWidget);
     expect(inside(find.text('9.6 KB')), findsOneWidget);
     expect(inside(find.text('10.0 MB · 较大附件，保存可能较慢')), findsOneWidget);

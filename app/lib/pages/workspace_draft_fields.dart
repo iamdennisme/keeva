@@ -49,13 +49,17 @@ class DraftText extends StatefulWidget {
     this.invalid = false,
     this.title = false,
     this.showHint = false,
+    this.quiet = false,
+    this.compact = false,
+    this.hintText,
     this.trailing,
   });
 
   final Object identity;
-  final String? draftId;
+  final String? draftId, hintText;
   final String accepted, label;
   final bool sensitive, obscure, grow, readOnly, invalid, title, showHint;
+  final bool quiet, compact;
   final bool Function(String, BigInt) onInput;
   final void Function(Object, bool) unaccepted;
   final BigInt Function() nextEditGroup;
@@ -194,9 +198,11 @@ class DraftTextState extends State<DraftText> {
     obscure: widget.obscure,
     readOnly: widget.readOnly,
     grow: widget.grow,
+    quiet: widget.quiet,
+    compact: widget.compact,
     inlineTextRole: widget.title ? workspaceTitleRole(KUi.of(context)) : null,
     semanticLabel: widget.label,
-    hint: widget.showHint ? widget.label : null,
+    hint: widget.hintText ?? (widget.showHint ? widget.label : null),
     error: _rejected || widget.invalid,
     trailing: widget.trailing,
     contextMenuBuilder: _contextMenu,
@@ -226,7 +232,12 @@ class DraftFieldRow extends StatelessWidget {
       ? templateFieldLabel(field.templateFieldKind!, l10n: l10n)
       : entryFieldLabel(field.role, field.name, l10n: l10n);
 
-  Widget _buildFieldName(AppLocalizations l10n, KUi ui, String label) {
+  Widget _buildFieldName(
+    AppLocalizations l10n,
+    KUi ui,
+    String label, {
+    bool desktopQuiet = false,
+  }) {
     final name = field.name;
     if (field.fixedName) {
       return Text(
@@ -240,6 +251,8 @@ class DraftFieldRow extends StatelessWidget {
       draftId: draftId,
       label: l10n.commonFieldName,
       showHint: true,
+      quiet: desktopQuiet,
+      compact: desktopQuiet,
       accepted: name,
       readOnly: readOnly,
       invalid: callbacks.renameErrorFor?.call(name) != null,
@@ -252,6 +265,66 @@ class DraftFieldRow extends StatelessWidget {
           text: value,
           editGroup: group,
         ),
+      ),
+    );
+  }
+
+  Widget? _buildFieldMenu(AppLocalizations l10n, String label, bool compact) {
+    final name = field.name;
+    if (compact && !field.fixedName) return null;
+    return KMenuAnchor(
+      alignEnd: true,
+      adaptiveSheet: true,
+      sheetTitle: label,
+      menuChildren: [
+        if (compact)
+          KSwitchRow(
+            key: Key('draft-protect-$name'),
+            leading: const GlyphIcon(Glyph.lock),
+            title: l10n.draftProtectField,
+            value: field.isProtected,
+            onChanged: readOnly
+                ? null
+                : (value) => callbacks.onApply(
+                    DraftChangeView(
+                      kind: DraftChangeKindView.setProtection,
+                      field: name,
+                      flag: value,
+                    ),
+                  ),
+          )
+        else
+          KMenuRow(
+            key: Key('draft-protect-$name'),
+            label: field.isProtected
+                ? l10n.draftUnprotectField
+                : l10n.draftProtectField,
+            selected: false,
+            leading: GlyphIcon(field.isProtected ? Glyph.eye : Glyph.lock),
+            onPressed: readOnly
+                ? null
+                : () => callbacks.onApply(
+                    DraftChangeView(
+                      kind: DraftChangeKindView.setProtection,
+                      field: name,
+                      flag: !field.isProtected,
+                    ),
+                  ),
+          ),
+        KMenuRow(
+          key: Key('draft-remove-$name'),
+          label: l10n.commonRemoveWithName(label),
+          destructive: true,
+          leading: const GlyphIcon(Glyph.removeItem),
+          onPressed: readOnly ? null : () => callbacks.onRemove(name),
+        ),
+      ],
+      builder: (_, menu) => KIconAction(
+        key: Key('draft-field-menu-$name'),
+        label: l10n.draftFieldMoreActions(label),
+        glyph: Glyph.more,
+        style: KIconActionStyle.round,
+        onPressed: readOnly ? null : menu.open,
       ),
     );
   }
@@ -290,64 +363,8 @@ class DraftFieldRow extends StatelessWidget {
           ),
         ),
         if (!field.fixedName && !compact) const SizedBox(width: KSpace.sm),
-        if (field.fixedName && field.role != FieldRoleView.custom)
-          KMenuAnchor(
-            alignEnd: true,
-            adaptiveSheet: true,
-            sheetTitle: label,
-            menuChildren: [
-              if (compact)
-                KSwitchRow(
-                  key: Key('draft-protect-$name'),
-                  leading: const GlyphIcon(Glyph.lock),
-                  title: l10n.draftProtectField,
-                  value: field.isProtected,
-                  onChanged: readOnly
-                      ? null
-                      : (value) => callbacks.onApply(
-                          DraftChangeView(
-                            kind: DraftChangeKindView.setProtection,
-                            field: name,
-                            flag: value,
-                          ),
-                        ),
-                )
-              else
-                KMenuRow(
-                  key: Key('draft-protect-$name'),
-                  label: field.isProtected
-                      ? l10n.draftUnprotectField
-                      : l10n.draftProtectField,
-                  selected: false,
-                  leading: GlyphIcon(
-                    field.isProtected ? Glyph.eye : Glyph.lock,
-                  ),
-                  onPressed: readOnly
-                      ? null
-                      : () => callbacks.onApply(
-                          DraftChangeView(
-                            kind: DraftChangeKindView.setProtection,
-                            field: name,
-                            flag: !field.isProtected,
-                          ),
-                        ),
-                ),
-              KMenuRow(
-                key: Key('draft-remove-$name'),
-                label: l10n.commonRemoveWithName(label),
-                destructive: true,
-                leading: const GlyphIcon(Glyph.removeItem),
-                onPressed: readOnly ? null : () => callbacks.onRemove(name),
-              ),
-            ],
-            builder: (_, menu) => KIconAction(
-              key: Key('draft-field-menu-$name'),
-              label: l10n.draftFieldMoreActions(label),
-              glyph: Glyph.more,
-              style: KIconActionStyle.round,
-              onPressed: readOnly ? null : menu.open,
-            ),
-          )
+        if (_buildFieldMenu(l10n, label, compact) case final menu?)
+          menu
         else ...[
           KCompactSwitch(
             key: Key('draft-protect-$name'),
@@ -410,12 +427,28 @@ class DraftFieldRow extends StatelessWidget {
     );
   }
 
-  Widget _buildInput(
+  Widget? _buildDesktopRowActions(
     AppLocalizations l10n,
     String label,
     bool secret,
     VoidCallback? onGenerate,
   ) {
+    final trailing = _buildTrailing(l10n, label, secret, onGenerate);
+    final menu = _buildFieldMenu(l10n, label, false);
+    if (trailing == null && menu == null) return null;
+    return Row(mainAxisSize: MainAxisSize.min, children: [?trailing, ?menu]);
+  }
+
+  Widget _buildInput(
+    AppLocalizations l10n,
+    String label,
+    bool secret,
+    VoidCallback? onGenerate, {
+    bool quiet = false,
+    bool compactInput = false,
+    bool includeTrailing = true,
+    String? hintText,
+  }) {
     final name = field.name;
     return DraftText(
       key: GlobalObjectKey<DraftTextState>(identity),
@@ -427,6 +460,9 @@ class DraftFieldRow extends StatelessWidget {
       sensitive: secret,
       obscure: secret && !revealed,
       grow: field.role == FieldRoleView.notes,
+      quiet: quiet,
+      compact: compactInput,
+      hintText: hintText,
       unaccepted: callbacks.onLocalInput,
       nextEditGroup: callbacks.nextEditGroup,
       onInput: (value, group) => callbacks.onApply(
@@ -437,7 +473,9 @@ class DraftFieldRow extends StatelessWidget {
           editGroup: group,
         ),
       ),
-      trailing: _buildTrailing(l10n, label, secret, onGenerate),
+      trailing: includeTrailing
+          ? _buildTrailing(l10n, label, secret, onGenerate)
+          : null,
     );
   }
 
@@ -452,7 +490,85 @@ class DraftFieldRow extends StatelessWidget {
         : null;
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final compactCustom = compact && !field.fixedName;
-    final fieldName = _buildFieldName(l, ui, label);
+    final fieldName = _buildFieldName(l, ui, label, desktopQuiet: !compact);
+    if (!compact) {
+      final multiLine = field.role == FieldRoleView.notes;
+      final actions = _buildDesktopRowActions(l, label, secret, onGenerate);
+      return Padding(
+        // A custom name can change while its input has focus.
+        key: field.fixedName ? null : identity,
+        padding: EdgeInsets.symmetric(
+          vertical: workspaceFieldRowInset(context),
+        ),
+        child: Row(
+          crossAxisAlignment: multiLine
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: multiLine
+                  ? const EdgeInsets.only(top: KSpace.xs)
+                  : EdgeInsets.zero,
+              child: entryFieldBadge(ui, field.role),
+            ),
+            const SizedBox(width: KSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KSpace.xs,
+                children: [
+                  if (field.fixedName)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: KSpace.sm,
+                      ),
+                      child: fieldName,
+                    )
+                  else
+                    fieldName,
+                  if (callbacks.renameErrorFor?.call(field.name)
+                      case final error?)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: KSpace.sm,
+                      ),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: ui.style(
+                            ui.type.caption,
+                            color: ui.colors.error,
+                          ),
+                        ),
+                      ),
+                    ),
+                  _buildInput(
+                    l,
+                    label,
+                    secret,
+                    onGenerate,
+                    quiet: true,
+                    compactInput: true,
+                    includeTrailing: false,
+                    hintText: l.draftFieldHint(label),
+                  ),
+                ],
+              ),
+            ),
+            if (actions != null) ...[
+              const SizedBox(width: KSpace.xs),
+              Padding(
+                padding: multiLine
+                    ? const EdgeInsets.only(top: KSpace.xs)
+                    : EdgeInsets.zero,
+                child: actions,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       // A custom name can change while its input has focus.
       key: field.fixedName ? null : identity,
@@ -471,7 +587,14 @@ class DraftFieldRow extends StatelessWidget {
                 style: ui.style(ui.type.caption, color: ui.colors.error),
               ),
             ),
-          _buildInput(l, label, secret, onGenerate),
+          _buildInput(
+            l,
+            label,
+            secret,
+            onGenerate,
+            quiet: !compact,
+            hintText: l.draftFieldHint(label),
+          ),
         ],
       ),
     );

@@ -27,17 +27,17 @@ class KSheetGroup extends StatelessWidget {
     final c = ui.colors;
     final cardRadius = ui.liquid ? KRadius.liquidCard : KRadius.row;
     final radius = BorderRadius.circular(cardRadius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill ?? c.container,
-        borderRadius: radius,
-        border: Border.all(color: c.outline, width: KStroke.border),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: _InheritedSheetGroup(
-          child: KGroupedRowScope(
-            cardRadius: cardRadius,
+    return ClipRSuperellipse(
+      borderRadius: radius,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: kCornerDecoration(
+          borderRadius: radius,
+          side: BorderSide(color: c.outline, width: KStroke.border),
+        ),
+        child: ColoredBox(
+          color: fill ?? c.container,
+          child: _InheritedSheetGroup(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -102,6 +102,7 @@ class KMenuRow extends StatelessWidget {
     this.muted = false,
     this.destructive = false,
     this.leading,
+    this.leadingIndent = 0,
     this.reserveLeading = false,
     this.status,
     this.trailingActions = const [],
@@ -113,6 +114,9 @@ class KMenuRow extends StatelessWidget {
 
   /// 行与尾部按钮共同遵守的最小命中高度。
   final double? minHeight;
+
+  /// 内容起始缩进，保持外层悬停/选中底色通栏等宽。
+  final double leadingIndent;
 
   /// 多个尾部操作（如 ⓘ 与 ×）：并排贴右缘，命中区都等于行高。
   final List<Widget> trailingActions;
@@ -216,14 +220,18 @@ class KMenuRow extends StatelessWidget {
     required bool inSheet,
     required bool inGroup,
   }) {
+    final baseStart = settingsRow
+        ? KSpace.lg
+        : inGroup
+        ? KSpace.md
+        : KControlShared.menuPadH;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: extent),
       child: Padding(
-        padding: settingsRow
-            ? const EdgeInsetsDirectional.only(start: KSpace.lg, end: KSpace.xs)
-            : EdgeInsetsDirectional.only(
-                start: inGroup ? KSpace.md : KControlShared.menuPadH,
-              ),
+        padding: EdgeInsetsDirectional.only(
+          start: baseStart + leadingIndent,
+          end: settingsRow ? KSpace.xs : 0,
+        ),
         child: Row(
           children: [
             ..._buildLeading(ui, ink),
@@ -276,12 +284,12 @@ class KMenuRow extends StatelessWidget {
       minHeight ?? 0.0,
     );
     final grouped = KGroupedRowScope.resolve(context);
-    final insetGrouped = inGroup || grouped != null;
-    final groupInset = insetGrouped
-        ? (grouped?.inset ?? const EdgeInsets.all(KSpace.xs))
-        : null;
-    final rowCornerRadius = insetGrouped
-        ? (grouped?.cornerRadius ?? KRadius.tag)
+    final insetGrouped = !inGroup && grouped != null;
+    final groupInset = insetGrouped ? (grouped.inset) : null;
+    final rowCornerRadius = inGroup
+        ? 0.0
+        : insetGrouped
+        ? grouped.cornerRadius
         : settingsRow
         ? KRadius.row
         : inSheet && ui.liquid
@@ -436,7 +444,7 @@ Future<T?> showKBottomSheet<T>(
   BuildContext context, {
   String? title,
   String? semanticLabel,
-  bool showClose = false,
+  bool? showClose,
   bool dismissible = true,
   bool grouped = false,
   double maxHeight = double.infinity,
@@ -462,7 +470,7 @@ Future<T?> showKBottomSheet<T>(
       child: KDialogShell(
         title: title,
         semanticLabel: semanticLabel ?? title,
-        showClose: showClose,
+        showClose: showClose ?? (title != null),
         onClose: closeSheet,
         compact: true,
         maxHeight: maxHeight,

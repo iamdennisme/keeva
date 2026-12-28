@@ -832,7 +832,7 @@ class KShadow {
   static const switchThumb = KShadow._(1.5, 4.0, 0.0);
   static const sliderThumb = KShadow._(2.0, 8.0, 0.0);
   static const tooltip = KShadow._(4.0, 14.0, 0.0);
-  static const fieldFocus = KShadow._(0.0, 0.0, 3.0);
+  static const fieldFocus = KShadow._(0.0, 4.0, 2.0);
 }
 
 abstract final class KCurves {
@@ -1094,7 +1094,7 @@ class KLiquidTone {
 /// 描边宽度。
 abstract final class KStroke {
   static const double border = 1.0;
-  static const double focus = 2.0;
+  static const double focus = 1.5;
   static const double progress = 1.5;
 }
 
@@ -1143,7 +1143,7 @@ abstract final class KStateOpacity {
   static const double iconButtonShadow = 0.32;
   static const double switchThumbShadow = 0.26;
   static const double sliderThumbShadow = 0.32;
-  static const double fieldFocusShadow = 0.22;
+  static const double fieldFocusShadow = 0.16;
   static const double dangerRim = 0.22;
   static const double buttonTop = 0.12;
   static const double tonalAccentTop = 0.22;
@@ -1253,7 +1253,7 @@ abstract final class KPopover {
 
 /// 确认弹窗的专用几何。
 abstract final class KConfirm {
-  static const double desktopMax = 320.0;
+  static const double desktopMax = 336.0;
   static const double compactMax = 360.0;
   static const double badge = 40.0;
   static const double touchActionHeight = 46.0;
@@ -1335,6 +1335,7 @@ abstract final class KControlShared {
   static const double tonalFace = 32.0;
   static const double selectFace = 32.0;
   static const double circleFace = 30.0;
+  static const double quietField = 34.0;
   static const double totpRing = 28.0;
   static const double totpRingLarge = 32.0;
   static const double numberFieldWidth = 78.0;

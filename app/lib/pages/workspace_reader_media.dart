@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
+import 'shared/entry_visuals.dart';
 import 'workspace_media_requests.dart';
 import 'workspace_totp.dart';
 
@@ -85,27 +86,40 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
         minHeight: math.max(ui.metrics.target, KLayout.historyRowHeight),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+        padding: const EdgeInsets.symmetric(vertical: KSpace.sm),
         child: Row(
-          spacing: KSpace.sm,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          spacing: KSpace.lg,
           children: [
-            GlyphIcon(
-              Glyph.versions,
-              size: KIconSize.md,
-              color: c.onSurfaceVariant,
+            workspaceFieldBadge(
+              context,
+              const GlyphIcon(Glyph.versions),
+              c.neutralC,
+              c.onNeutralC,
             ),
             Expanded(
-              child: Text(
-                l.commonHistoryVersions,
-                style: ui.style(
-                  ui.type.body,
-                  color: _versions.isEmpty ? c.onSurfaceVariant : c.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: KSpace.xs,
+                children: [
+                  Text(
+                    l.commonHistoryVersions,
+                    style: ui.style(
+                      ui.type.fieldLabel,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    count,
+                    style: ui.style(
+                      ui.type.body,
+                      color: _versions.isEmpty
+                          ? c.onSurfaceVariant
+                          : c.onSurface,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Text(
-              count,
-              style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
             ),
             if (_versions.isNotEmpty)
               GlyphIcon(
@@ -150,6 +164,9 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
             entryId: widget.entry.id,
             host: widget.host,
             clock: widget.clock,
+            historyRow: (_error == null && _versions.isNotEmpty)
+                ? _buildHistoryTrigger(l, ui, count)
+                : null,
             attachments: [
               if (_error == null)
                 for (final attachment in _attachments)
@@ -186,8 +203,7 @@ class _WorkspaceReaderMediaState extends State<WorkspaceReaderMedia> {
               alignment: AlignmentDirectional.centerStart,
               child: KButton(l.commonRetry, onPressed: () => setState(_load)),
             ),
-          ] else if (_versions.isNotEmpty)
-            _buildHistoryTrigger(l, ui, count),
+          ],
         ],
       ),
     );

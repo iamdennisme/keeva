@@ -84,7 +84,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     final compact = model.compact;
     final single = model.single;
     final chrome = KWindowChrome.directionalPaddingOf(context);
-    final hasFooter = page != null && model.error == null && !compact;
     const horizontal = KSpace.lg;
 
     final content = Stack(
@@ -104,7 +103,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             scopeTitle: _scopeTitle(l),
             inRecycle: inRecycle,
           ),
-          body: _buildBody(context, page, inRecycle, chrome, hasFooter),
+          body: _buildBody(context, page, inRecycle, chrome),
         ),
         if (compact &&
             model.canWrite &&
@@ -126,7 +125,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     BrowsePageView? page,
     bool inRecycle,
     EdgeInsetsDirectional chrome,
-    bool hasFooter,
   ) {
     final query = controls.searchController.text.trim();
     final empty = page == null || (page.groups.isEmpty && page.entries.isEmpty);
@@ -136,37 +134,20 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         horizontal + (model.compact ? chrome.start : 0),
         0,
         horizontal + (model.single ? chrome.end : 0),
-        hasFooter ? KSpace.md + chrome.bottom : 0,
+        0,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: empty
-                ? _buildEmptyState(context, query)
-                : model.scope.kind == ScopeKindView.totp
-                ? WorkspaceTotpList(
-                    model: model,
-                    controls: controls,
-                    actions: actions,
-                    entries: page.entries,
-                    query: query,
-                    padding: EdgeInsets.only(
-                      bottom: hasFooter ? KSpace.sm : KSpace.sm + chrome.bottom,
-                    ),
-                  )
-                : _buildListView(
-                    context,
-                    page,
-                    query,
-                    inRecycle,
-                    chrome,
-                    hasFooter,
-                  ),
-          ),
-          if (hasFooter && page != null) _buildFooter(context, page),
-        ],
-      ),
+      child: empty
+          ? _buildEmptyState(context, query)
+          : model.scope.kind == ScopeKindView.totp
+          ? WorkspaceTotpList(
+              model: model,
+              controls: controls,
+              actions: actions,
+              entries: page.entries,
+              query: query,
+              padding: EdgeInsets.only(bottom: KSpace.sm + chrome.bottom),
+            )
+          : _buildListView(context, page, query, inRecycle, chrome),
     );
   }
 
@@ -231,7 +212,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     String query,
     bool inRecycle,
     EdgeInsetsDirectional chrome,
-    bool hasFooter,
   ) {
     final ui = KUi.of(context);
     final showSections = page.showSections;
@@ -239,12 +219,11 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
       key: PageStorageKey(model.scope),
       controller: controls.scrollController,
       padding: EdgeInsets.only(
-        bottom: hasFooter
-            ? KSpace.sm
-            : (model.compact && model.canWrite && !inRecycle
-                      ? KSpace.fabClearance
-                      : KSpace.sm) +
-                  chrome.bottom,
+        bottom:
+            (model.compact && model.canWrite && !inRecycle
+                ? KSpace.fabClearance
+                : KSpace.sm) +
+            chrome.bottom,
       ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: page.groups.length + page.entries.length,
@@ -327,65 +306,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
       indent: KSpace.sm + KIconSize.listBadge + KSpace.rowGap,
       endIndent: KSpace.sm,
       color: ui.colors.outline,
-    );
-  }
-
-  Widget _buildFooter(BuildContext context, BrowsePageView page) {
-    final l = context.l10n;
-    final ui = KUi.of(context);
-    final total = page.total.toInt();
-    final groups = page.groups.length;
-    final semanticCount = [
-      if (groups > 0) l.structureCountGroups(groups),
-      l.structureCountEntries(total),
-    ].join(' · ');
-    final countStyle = ui
-        .style(ui.type.caption, color: ui.colors.onSurfaceVariant)
-        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    return Column(
-      key: const Key('workspace-list-footer'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Divider(
-          height: KStroke.border,
-          thickness: KStroke.border,
-          color: ui.colors.outline,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: KSpace.sm),
-          child: Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-                  child: Semantics(
-                    container: true,
-                    label: semanticCount,
-                    excludeSemantics: true,
-                    child: groups == 0
-                        ? Text('$total', style: countStyle)
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: KSpace.xs,
-                            children: [
-                              IdentityGlyphIcon(
-                                IdentityGlyph.folder,
-                                size: KIconSize.sm,
-                                color: ui.colors.onSurfaceVariant,
-                              ),
-                              Text('$groups', style: countStyle),
-                              Text('·', style: countStyle),
-                              Text('$total', style: countStyle),
-                            ],
-                          ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 

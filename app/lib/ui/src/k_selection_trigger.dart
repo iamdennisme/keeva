@@ -99,7 +99,7 @@ class KVaultBadge extends StatelessWidget {
   );
 }
 
-enum KSelectionTriggerStyle { picker, title, field, compactField }
+enum KSelectionTriggerStyle { picker, title, field, compactField, inline }
 
 /// 居中的下拉触发器。非字段触发器可在标签前显示图标徽标。
 class KSelectionTrigger extends StatelessWidget {
@@ -116,6 +116,7 @@ class KSelectionTrigger extends StatelessWidget {
     this.semanticLabel,
     this.leadingGlyph,
     this.leadingTone,
+    this.inlineGlyph,
     this.focusNode,
     this.labelKey,
     this.trailingBadge,
@@ -130,6 +131,7 @@ class KSelectionTrigger extends StatelessWidget {
   final bool open, muted, wrapLabel, fullWidth, pill;
   final IdentityGlyph? leadingGlyph;
   final KStatusTone? leadingTone;
+  final Glyph? inlineGlyph;
 
   final Widget? trailingBadge;
 
@@ -254,6 +256,10 @@ class KSelectionTrigger extends StatelessWidget {
             pill ? KControlShared.circleFace : ui.fieldExtent,
           KSelectionTriggerStyle.compactField =>
             pill ? KControlShared.circleFace : KControlShared.selectFace,
+          KSelectionTriggerStyle.inline =>
+            ui.touch
+                ? KControlMetrics.touch.target
+                : KControlMetrics.pointer.menuRow,
         },
       ),
       child: Padding(
@@ -314,6 +320,54 @@ class KSelectionTrigger extends StatelessWidget {
     );
   }
 
+  Widget _buildInlineContent(
+    KUi ui, {
+    required Color ink,
+    required Color chevronInk,
+  }) => ConstrainedBox(
+    constraints: BoxConstraints(
+      minHeight: ui.touch
+          ? KControlMetrics.touch.target
+          : KControlMetrics.pointer.menuRow,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: KSpace.sm,
+        vertical: KSpace.xs,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (inlineGlyph case final icon?) ...[
+            GlyphIcon(icon, size: KIconSize.sm, color: ink),
+            const SizedBox(width: KSpace.iconLabel),
+          ],
+          Flexible(
+            child: ExcludeSemantics(
+              excluding: semanticLabel != null,
+              child: Text(
+                label,
+                key: labelKey,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.style(ui.type.caption, color: ink),
+              ),
+            ),
+          ),
+          const SizedBox(width: KSpace.xs),
+          RotatedBox(
+            quarterTurns: open ? 2 : 0,
+            child: GlyphIcon(
+              Glyph.chevron,
+              size: KIconSize.sm,
+              color: chevronInk,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _buildTriggerSurface(
     KUi ui, {
     required bool hovered,
@@ -321,6 +375,7 @@ class KSelectionTrigger extends StatelessWidget {
     required bool ring,
     required bool titleStyle,
     required bool fieldStyle,
+    required bool inlineStyle,
     required bool liquidTrigger,
     required BorderSide side,
     required IdentityGlyph? glyph,
@@ -330,14 +385,32 @@ class KSelectionTrigger extends StatelessWidget {
     final c = ui.colors;
     final tinted = titleStyle
         ? open
-        : !fieldStyle && (open || (liquidTrigger && hovered));
-    final ink = muted
+        : !fieldStyle && !inlineStyle && (open || (liquidTrigger && hovered));
+    final ink = inlineStyle
+        ? muted || onPressed == null
+              ? ui.disabled
+              : open
+              ? c.onPrimaryContainer
+              : hovered
+              ? c.onSurface
+              : c.onSurfaceVariant
+        : muted
         ? ui.disabled
         : tinted
         ? c.onPrimaryContainer
         : c.onSurface;
-    final chevronInk = fieldStyle || tinted || muted ? ink : c.onSurfaceVariant;
-    final fill = titleStyle
+    final chevronInk = inlineStyle
+        ? ink
+        : fieldStyle || tinted || muted
+        ? ink
+        : c.onSurfaceVariant;
+    final fill = inlineStyle
+        ? open
+              ? c.primaryContainer
+              : hovered
+              ? c.hover
+              : Colors.transparent
+        : titleStyle
         ? open
               ? c.primaryContainer
               : hovered
@@ -357,7 +430,9 @@ class KSelectionTrigger extends StatelessWidget {
             ),
             _ => c.containerHigh,
           };
-    final effectiveSide = titleStyle
+    final effectiveSide = inlineStyle
+        ? BorderSide.none
+        : titleStyle
         ? (!open && hovered
               ? BorderSide(
                   color: c.outline.withValues(alpha: KStateOpacity.tonalFill),
@@ -368,17 +443,21 @@ class KSelectionTrigger extends StatelessWidget {
       ui: ui,
       fill: fill,
       foreground: ink,
-      hovered: titleStyle ? false : hovered && !liquidTrigger,
+      hovered: titleStyle || inlineStyle ? false : hovered && !liquidTrigger,
       pressed: pressed,
       focusRing: ring,
-      cornerRadius: titleStyle || liquidTrigger || pill
+      cornerRadius: inlineStyle
+          ? KRadius.control
+          : titleStyle || liquidTrigger || pill
           ? KRadius.pill
           : fieldStyle && ui.liquid
           ? KRadius.liquidField
           : KRadius.control,
       side: effectiveSide,
-      sheen: titleStyle ? false : liquidTrigger,
-      child: titleStyle
+      sheen: titleStyle || inlineStyle ? false : liquidTrigger,
+      child: inlineStyle
+          ? _buildInlineContent(ui, ink: ink, chevronInk: chevronInk)
+          : titleStyle
           ? _buildTitleContent(ui, ink: ink, chevronInk: chevronInk)
           : _buildContent(
               ui,
@@ -402,11 +481,15 @@ class KSelectionTrigger extends StatelessWidget {
     final ui = KUi.of(context);
     final c = ui.colors;
     final titleStyle = style == KSelectionTriggerStyle.title;
+    final inlineStyle = style == KSelectionTriggerStyle.inline;
     final fieldStyle =
         style == KSelectionTriggerStyle.field ||
         style == KSelectionTriggerStyle.compactField;
-    final liquidTrigger = !fieldStyle && !titleStyle && ui.liquid;
-    final side = fieldStyle
+    final liquidTrigger =
+        !fieldStyle && !titleStyle && !inlineStyle && ui.liquid;
+    final side = inlineStyle
+        ? BorderSide.none
+        : fieldStyle
         ? pill
               ? BorderSide(
                   color: MediaQuery.highContrastOf(context)
@@ -419,7 +502,9 @@ class KSelectionTrigger extends StatelessWidget {
             color: c.outline.withValues(alpha: KStateOpacity.tonalFill),
           )
         : BorderSide.none;
-    final glyph = (fieldStyle || titleStyle) ? null : leadingGlyph;
+    final glyph = (fieldStyle || titleStyle || inlineStyle)
+        ? null
+        : leadingGlyph;
     final (badgeFill, badgeInk) = _badgeColors(ui, liquidTrigger);
     final pressable = _KPressable(
       focusNode: focusNode,
@@ -432,6 +517,7 @@ class KSelectionTrigger extends StatelessWidget {
         ring: ring,
         titleStyle: titleStyle,
         fieldStyle: fieldStyle,
+        inlineStyle: inlineStyle,
         liquidTrigger: liquidTrigger,
         side: side,
         glyph: glyph,
@@ -441,7 +527,7 @@ class KSelectionTrigger extends StatelessWidget {
     );
     final tip = tooltip;
     return Center(
-      widthFactor: fieldStyle ? 1 : null,
+      widthFactor: fieldStyle || inlineStyle ? 1 : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: fullWidth ? double.infinity : 0,

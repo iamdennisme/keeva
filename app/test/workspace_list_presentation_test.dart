@@ -222,18 +222,7 @@ void main() {
       KSpace.sm + KStroke.border + KSpace.md,
     );
     expect(nextSection.top - firstEntry.bottom, KSpace.sm + KSpace.md);
-    final count = t.getRect(
-      find.descendant(
-        of: workspaceKey('workspace-list-footer'),
-        matching: find.text('2'),
-      ),
-    );
-    expect(find.bySemanticsLabel('2 个条目'), findsOneWidget);
-    expect(count.left, firstSection.left);
-    expect(
-      count.bottom,
-      t.view.physicalSize.height / t.view.devicePixelRatio - KSpace.md,
-    );
+    expect(workspaceKey('workspace-list-footer'), findsNothing);
     await tapWorkspace(t, 'group-work');
     expect(workspaceKey('workspace-section-A'), findsNothing);
     expect(workspaceKey('workspace-section-B'), findsNothing);
@@ -603,9 +592,7 @@ void main() {
     }
     expect(used.length, greaterThan(1), reason: '默认登录条目应跨多组配色分布');
 
-    final listRect = t.getRect(find.byType(ListView).last);
-    final footerRect = t.getRect(workspaceKey('workspace-list-footer'));
-    expect(footerRect.top, greaterThanOrEqualTo(listRect.bottom));
+    expect(workspaceKey('workspace-list-footer'), findsNothing);
 
     await tapWorkspace(t, 'entry-synthetic');
     final detailSlot = find.byWidgetPredicate(

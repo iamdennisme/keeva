@@ -177,12 +177,18 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
                 key: PageStorageKey('reader-${entry.id}'),
                 padding: workspaceEntryPadding(context, ui, hasToolbar: single),
                 children: [
-                  _buildIdentity(context, ui, entry, actions, single),
+                  _buildIdentity(
+                    context,
+                    ui,
+                    entry,
+                    detail.tags,
+                    actions,
+                    single,
+                  ),
                   const SizedBox(height: KSpace.fieldGap),
                   _buildFieldList(entry, detail),
                   if (detail.passkey case final passkey?)
                     WorkspacePasskeyCard(passkey: passkey),
-                  if (detail.tags.isNotEmpty) _buildTagList(ui, detail.tags),
                   WorkspaceReaderMedia(
                     session: widget.session,
                     entry: entry,
@@ -190,15 +196,6 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
                     onOpen: widget.onMedia,
                     clock: widget.clock,
                   ),
-                  if (detail.totpOnly && widget.onEdit != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: KSpace.sm),
-                      child: KNotice(
-                        key: const Key('workspace-reader-totp-only-hint'),
-                        tone: KNoticeTone.neutral,
-                        body: context.l10n.readerTotpOnlyHint,
-                      ),
-                    ),
                   if (modifiedDate != null)
                     _buildModifiedDate(ui, modifiedDate),
                 ],
@@ -214,6 +211,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
     BuildContext context,
     KUi ui,
     BrowseEntryView entry,
+    List<String> tags,
     List<Widget> actions,
     bool single,
   ) {
@@ -235,34 +233,39 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
           forceStrutHeight: true,
         ),
       ),
-      metadata:
-          (entry.groupName.isNotEmpty ||
-              widget.onEdit == null ||
-              entry.recycled)
-          ? Wrap(
-              spacing: KSpace.sm,
-              runSpacing: KSpace.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (entry.groupName.isNotEmpty)
-                  _WorkspaceReadingLocation(entry.groupName),
-                if (entry.recycled)
-                  KStatusChip(
-                    key: const Key('workspace-reader-recycle-badge'),
-                    label: context.l10n.commonRecycleBin,
-                    tone: KStatusTone.neutral,
-                    pill: true,
-                  )
-                else if (widget.onEdit == null)
-                  KStatusChip(
-                    key: const Key('workspace-reader-readonly-badge'),
-                    label: context.l10n.commonReadOnly,
-                    tone: KStatusTone.warning,
-                    pill: true,
-                  ),
-              ],
+      metadata: Wrap(
+        spacing: KSpace.sm,
+        runSpacing: KSpace.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _WorkspaceReadingLocation(
+            entry.groupName.isNotEmpty
+                ? entry.groupName
+                : context.l10n.commonVaultRoot,
+          ),
+          if (entry.recycled)
+            KStatusChip(
+              key: const Key('workspace-reader-recycle-badge'),
+              label: context.l10n.commonRecycleBin,
+              tone: KStatusTone.neutral,
+              pill: true,
             )
-          : null,
+          else if (widget.onEdit == null)
+            KStatusChip(
+              key: const Key('workspace-reader-readonly-badge'),
+              label: context.l10n.commonReadOnly,
+              tone: KStatusTone.warning,
+              pill: true,
+            ),
+          for (final tag in tags)
+            KStatusChip(
+              label: tag,
+              tone: KStatusTone.accent,
+              identityGlyph: IdentityGlyph.tag,
+              pill: true,
+            ),
+        ],
+      ),
       actions: single
           ? null
           : Row(
@@ -277,7 +280,6 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
       ReaderFieldList(
         key: ValueKey((widget.session, entry.id)),
         identity: (widget.session, entry.id),
-        heading: const WorkspaceFieldsHeading(),
         fields: detail.fields,
         safeNote: entry.safeNote,
         hideRevealed: widget.hideRevealed,
@@ -288,23 +290,6 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
             workspaceCopy(session: widget.session, id: entry.id, key: key),
         onWebsite: entry.recycled ? null : _openWebsite,
       );
-
-  Widget _buildTagList(KUi ui, List<String> tags) => Padding(
-    padding: const EdgeInsets.only(top: KSpace.lg),
-    child: Wrap(
-      spacing: KSpace.sm,
-      runSpacing: KSpace.sm,
-      children: [
-        for (final tag in tags)
-          KStatusChip(
-            label: tag,
-            tone: KStatusTone.success,
-            identityGlyph: IdentityGlyph.tag,
-            pill: true,
-          ),
-      ],
-    ),
-  );
 
   Widget _buildModifiedDate(KUi ui, DateTime modifiedDate) => Padding(
     padding: const EdgeInsets.only(top: KSpace.lg, bottom: KSpace.sm),

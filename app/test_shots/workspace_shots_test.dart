@@ -557,7 +557,10 @@ void main() {
       await tapWorkspace(t, 'workspace-structure-cancel');
       await tapWorkspace(t, 'workspace-entry-actions');
       await tapWorkspace(t, 'workspace-entry-remove');
-      expect(find.text('永久删除？'), findsOneWidget);
+      expect(
+        find.text('永久删除「${recycledWorkspaceEntry.title}」？'),
+        findsOneWidget,
+      );
       await capture(t, recycle, 'delete-permanently-$surface');
     });
 

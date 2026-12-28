@@ -160,7 +160,7 @@ void main() {
       );
       final username = workspaceKey('field-UserName');
       expect(
-        t.getCenter(inside(username, find.text('lin@atlas.example'))).dy,
+        t.getCenter(inside(username, glyph(IdentityGlyph.identity))).dy,
         closeTo(t.getCenter(workspaceKey('copy-UserName')).dy, 1),
       );
       final readingBadge = t.getTopLeft(mark(reader));
@@ -225,22 +225,22 @@ void main() {
           .first;
       final nameInput = inside(nameRow, find.byType(KInputSurface));
       expect(
-        t.getTopLeft(nameInput).dx,
-        closeTo(t.getTopLeft(nameBadge).dx, 1),
-        reason: '字段输入左缘与阅读轴对齐',
+        t
+            .getTopLeft(
+              layout == '窄屏' ? nameInput : field('draft-field-UserName'),
+            )
+            .dx,
+        closeTo(t.getTopLeft(layout == '窄屏' ? nameBadge : nameLabels).dx, 1),
+        reason: layout == '窄屏' ? '窄屏字段输入左缘与徽标对齐' : '桌面字段输入文字左缘与字段标签对齐',
       );
       final editingTitle = field('workspace-draft-title');
       final editingOrigin = t.getTopLeft(editingTitle);
       expect(
         t.getTopLeft(workspaceKey('workspace-draft-title')).dx,
-        closeTo(readingTitle.dx, 1),
+        closeTo(readingTitle.dx - KSpace.sm, 1),
         reason: '标题输入框左边缘',
       );
-      expect(
-        editingOrigin.dx,
-        closeTo(readingTitle.dx + KSpace.md + KStroke.border, 1),
-        reason: '标题文字左边缘',
-      );
+      expect(editingOrigin.dx, closeTo(readingTitle.dx, 1), reason: '标题文字左边缘');
       expect(
         editingOrigin.dy,
         closeTo(
@@ -253,11 +253,7 @@ void main() {
       final editingGlyph = editable.localToGlobal(
         editable.getBoxesForSelection(firstGlyph).single.toRect().topLeft,
       );
-      expect(
-        editingGlyph.dx,
-        closeTo(readingGlyph.dx + KSpace.md + KStroke.border, 1),
-        reason: '首字横坐标',
-      );
+      expect(editingGlyph.dx, closeTo(readingGlyph.dx, 1), reason: '首字横坐标');
       expect(
         editingGlyph.dy,
         closeTo(
@@ -373,33 +369,50 @@ void main() {
     await tapWorkspace(t, 'workspace-edit-entry');
     await t.enterText(field('workspace-draft-title'), '合成修改');
     await t.pump();
-    for (final (trigger, panelLabel, isIconClose) in [
-      ('workspace-draft-group', '选择分组', false),
-      ('workspace-draft-tags', '关闭', true),
-    ]) {
-      await tapWorkspace(t, trigger);
-      final target = isIconClose
-          ? inside(find.byType(KDialogShell), find.bySemanticsLabel(panelLabel))
-          : find.widgetWithText(KButton, panelLabel);
-      expect(target, findsOneWidget);
-      final focused = FocusManager.instance.primaryFocus?.context;
-      expect(
-        focused?.findAncestorWidgetOfExactType<KIconAction>()?.label ??
-            focused?.findAncestorWidgetOfExactType<KButton>()?.label,
-        '关闭',
-      );
-      await t.sendKeyEvent(LogicalKeyboardKey.escape);
-      await t.pumpAndSettle();
-      expect(target, findsNothing);
-      expect(find.text('放弃修改？'), findsNothing);
-      expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
-      final returned = FocusManager.instance.primaryFocus?.context;
-      expect(
-        returned?.findAncestorWidgetOfExactType<KSelectionTrigger>()?.key ??
-            returned?.findAncestorWidgetOfExactType<KListAction>()?.key,
-        Key(trigger),
-      );
-    }
+
+    await tapWorkspace(t, 'workspace-draft-group');
+    final groupOption = workspaceKey('draft-group-work');
+    expect(groupOption, findsOneWidget);
+    final groupFocused = FocusManager.instance.primaryFocus?.context;
+    expect(
+      groupFocused?.findAncestorWidgetOfExactType<KMenuRow>()?.key,
+      const Key('draft-group-work'),
+    );
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(groupOption, findsNothing);
+    expect(find.text('放弃修改？'), findsNothing);
+    expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<KSelectionTrigger>()
+          ?.key,
+      const Key('workspace-draft-group'),
+    );
+
+    await tapWorkspace(t, 'workspace-draft-tags');
+    final tagClose = inside(
+      find.byType(KDialogShell),
+      find.bySemanticsLabel('关闭'),
+    );
+    expect(tagClose, findsOneWidget);
+    final tagFocused = FocusManager.instance.primaryFocus?.context;
+    expect(
+      tagFocused?.findAncestorWidgetOfExactType<KIconAction>()?.label ??
+          tagFocused?.findAncestorWidgetOfExactType<KButton>()?.label,
+      '关闭',
+    );
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(tagClose, findsNothing);
+    expect(find.text('放弃修改？'), findsNothing);
+    expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<KButton>()
+          ?.key,
+      const Key('workspace-draft-tags'),
+    );
     expect(api.discarded, isEmpty);
   });
 
@@ -1263,26 +1276,28 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
     await tapWorkspace(t, 'workspace-edit-entry');
     await tapWorkspace(t, 'workspace-draft-group');
-    final panel = find.byType(KDialogShell);
+    expect(find.byType(KDialogShell), findsNothing);
+    expect(find.text('选择分组'), findsNothing);
+    final rootRow = workspaceKey('draft-group-root');
+    final workRow = workspaceKey('draft-group-work');
+    expect(t.widget<KMenuRow>(workRow).selected, isTrue);
+    expect(t.getRect(rootRow).left, t.getRect(workRow).left);
     expect(
-      t
-          .widget<KMenuRow>(inside(panel, workspaceKey('draft-group-work')))
-          .selected,
-      isTrue,
+      t.getTopLeft(inside(workRow, find.text('工作'))).dx,
+      greaterThan(t.getTopLeft(inside(rootRow, find.text('合成密码库'))).dx),
     );
-    final leaf = inside(panel, workspaceKey('draft-group-home'));
+    expect(inside(rootRow, glyph(IdentityGlyph.vault)), findsOneWidget);
+    expect(inside(workRow, glyph(IdentityGlyph.folder)), findsOneWidget);
+    final leaf = workspaceKey('draft-group-home');
     await t.ensureVisible(leaf);
     await t.tap(leaf);
     await t.pumpAndSettle();
-    await t.tap(inside(panel, find.text('选择分组')));
-    await t.pumpAndSettle();
+    expect(leaf, findsNothing);
     expect(api.updates.single.change.kind, DraftChangeKindView.setGroup);
     expect(api.updates.single.change.text, 'home');
     await tapWorkspace(t, 'workspace-draft-group');
     expect(
-      t
-          .widget<KMenuRow>(inside(panel, workspaceKey('draft-group-home')))
-          .selected,
+      t.widget<KMenuRow>(workspaceKey('draft-group-home')).selected,
       isTrue,
     );
   });
@@ -1326,7 +1341,7 @@ void main() {
     final gap = first.top < second.top
         ? second.top - first.bottom
         : first.top - second.bottom;
-    expect(gap, KSpace.xs);
+    expect(gap, KSpace.sm);
     await tapWorkspace(t, 'draft-tag-工作');
     expect(api.updates.single.change.tags, ['团队', '工作']);
     await t.tap(workspaceKey('draft-tag-create'));
@@ -1537,7 +1552,7 @@ void main() {
       isNull,
     );
     expect(
-      t.widget<KListAction>(workspaceKey('workspace-draft-tags')).onPressed,
+      t.widget<KButton>(workspaceKey('workspace-draft-tags')).onPressed,
       isNull,
     );
     expect(
@@ -1842,7 +1857,9 @@ void main() {
         .first;
     final label = inside(row, find.text('用户名'));
     final value = inside(row, find.text('lin@atlas.example'));
+    final copy = workspaceKey('copy-UserName');
     expect(t.getCenter(label).dy, closeTo(t.getCenter(badge).dy, 1));
+    expect(t.getCenter(copy).dy, closeTo(t.getCenter(badge).dy, 1));
     expect(t.getTopLeft(value).dy, greaterThan(t.getBottomLeft(badge).dy));
     expect(t.getTopLeft(value).dx, closeTo(t.getTopLeft(badge).dx, 1));
   });

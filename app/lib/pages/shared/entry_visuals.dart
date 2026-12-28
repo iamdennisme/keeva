@@ -184,10 +184,14 @@ class WorkspaceEntryIdentity extends StatelessWidget {
     this.metadata,
     this.issue,
     this.actions,
+    this.fixedActionsWidth = true,
+    this.contentSpacing = KSpace.md,
   });
 
   final Widget badge, title;
   final Widget? metadata, issue, actions;
+  final bool fixedActionsWidth;
+  final double contentSpacing;
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +200,7 @@ class WorkspaceEntryIdentity extends StatelessWidget {
       crossAxisAlignment: metadata == null && issue == null
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
-      spacing: KSpace.md,
+      spacing: contentSpacing,
       children: [
         badge,
         Expanded(
@@ -207,7 +211,9 @@ class WorkspaceEntryIdentity extends StatelessWidget {
           ),
         ),
         if (actions case final actions?)
-          SizedBox(width: _actionsWidth(ui), child: actions),
+          fixedActionsWidth
+              ? SizedBox(width: _actionsWidth(ui), child: actions)
+              : actions,
       ],
     );
   }
@@ -250,9 +256,16 @@ class WorkspaceEntryIdentity extends StatelessWidget {
 }
 
 class WorkspaceFieldsHeading extends StatelessWidget {
-  const WorkspaceFieldsHeading({super.key, this.trailing});
+  const WorkspaceFieldsHeading({
+    super.key,
+    this.title,
+    this.trailing,
+    this.reserveTrailingHeight = true,
+  });
 
+  final String? title;
   final Widget? trailing;
+  final bool reserveTrailingHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +277,7 @@ class WorkspaceFieldsHeading extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            l10n.fieldSectionHeading,
+            title ?? l10n.fieldSectionHeading,
             style: ui
                 .style(ui.type.control, color: ui.colors.onSurfaceVariant)
                 .copyWith(fontWeight: KTypeTokens.medium),
@@ -273,7 +286,7 @@ class WorkspaceFieldsHeading extends StatelessWidget {
         ?trailing,
       ],
     );
-    if (trailing == null) return row;
+    if (!reserveTrailingHeight && trailing == null) return row;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: ui.actionExtent),
       child: row,

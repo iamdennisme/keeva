@@ -1338,7 +1338,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump();
     expect(hasFocus(tester, const Key('recent-a')), isTrue);
-    expect(side(const Key('recent-a')).width, 2, reason: '键盘焦点 2px');
+    expect(side(const Key('recent-a')).width, KStroke.focus, reason: '键盘焦点宽度');
     expect(side(const Key('recent-b')), BorderSide.none, reason: '未聚焦行无框');
   });
 

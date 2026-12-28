@@ -79,7 +79,7 @@ class _WorkspaceAttachmentRowState extends State<WorkspaceAttachmentRow> {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
       child: Row(
-        spacing: KSpace.sm,
+        spacing: KSpace.lg,
         children: [
           workspaceFieldBadge(
             context,

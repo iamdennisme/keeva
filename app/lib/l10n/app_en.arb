@@ -942,7 +942,6 @@
   "commonVaultRoot": "Vault root",
   "commonUnnamedGroup": "Untitled group",
   "commonGroup": "Group",
-  "commonGroups": "Groups",
   "commonTags": "Tags",
   "commonAttachments": "Attachments",
   "commonHistoryVersions": "History",
@@ -1113,7 +1112,7 @@
     }
   },
   "structureConfirmEmptyAll": "Everything in the Recycle Bin will be removed. This cannot be undone.",
-  "structureConfirmEmptyTarget": "Includes {target} (with history and attachments). This cannot be undone.",
+  "structureConfirmEmptyTarget": "{target} will be removed. This cannot be undone.",
   "@structureConfirmEmptyTarget": {
     "placeholders": {
       "target": {
@@ -1122,15 +1121,8 @@
     }
   },
   "structureConfirmDeleteThis": "This cannot be undone.",
-  "structureConfirmDeleteTargetWithEntries": "Includes {target} (with history and attachments). This cannot be undone.",
-  "@structureConfirmDeleteTargetWithEntries": {
-    "placeholders": {
-      "target": {
-        "type": "String"
-      }
-    }
-  },
-  "structureConfirmDeleteTarget": "Includes {target}. This cannot be undone.",
+  "structureConfirmDeleteEntry": "History and attachments will also be removed. This cannot be undone.",
+  "structureConfirmDeleteTarget": "{target} will be removed. This cannot be undone.",
   "@structureConfirmDeleteTarget": {
     "placeholders": {
       "target": {
@@ -1139,7 +1131,7 @@
     }
   },
   "structureConfirmTrashSimple": "You can restore it from the Recycle Bin.",
-  "structureConfirmTrashTarget": "This will move {target} to the Recycle Bin. You can restore it anytime.",
+  "structureConfirmTrashTarget": "Includes {target}. You can restore it anytime.",
   "@structureConfirmTrashTarget": {
     "placeholders": {
       "target": {
@@ -1157,7 +1149,23 @@
   "structureGroupName": "Group name",
   "structureConfirmEmptyTitle": "Empty Recycle Bin?",
   "structureConfirmDeleteTitle": "Delete permanently?",
+  "structureConfirmDeleteNamedTitle": "Delete \"{name}\" permanently?",
+  "@structureConfirmDeleteNamedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "structureConfirmTrashTitle": "Move to Recycle Bin?",
+  "structureConfirmTrashNamedTitle": "Move \"{name}\" to Recycle Bin?",
+  "@structureConfirmTrashNamedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "structureActionEmpty": "Empty Recycle Bin",
   "structureActionDelete": "Delete permanently",
   "structureActionTrash": "Move to Recycle Bin",
@@ -1211,6 +1219,14 @@
     }
   },
   "draftAddField": "Add field",
+  "draftFieldHint": "Enter {field}",
+  "@draftFieldHint": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
   "draftEmptyFieldsHint": "No fields",
   "draftGroupA11y": "Group, {group}",
   "@draftGroupA11y": {
@@ -1275,7 +1291,7 @@
       }
     }
   },
-  "draftAddAttachment": "Add attachment",
+  "draftNoAttachments": "No attachments",
   "draftAttachmentPendingOverwrite": "{size}, to replace",
   "@draftAttachmentPendingOverwrite": {
     "placeholders": {
@@ -1284,21 +1300,11 @@
       }
     }
   },
-  "draftTagsA11y": "Tags, {tags}",
-  "@draftTagsA11y": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "draftNoTags": "No tags",
   "draftTagSeparator": ", ",
   "draftNewTag": "New tag",
   "draftEmptyTagsHint": "No tags",
-  "draftSelectGroup": "Select group",
   "draftGroupSectionTitle": "Group",
-  "draftLoadGroupsFailed": "Could not load groups. Try again.",
   "listLoadError": "Failed to load entries: {error}",
   "@listLoadError": {
     "placeholders": {
@@ -1376,8 +1382,6 @@
   "listSearchEntriesHint": "Search entries",
   "listItemHasPasskey": "Has passkey",
   "navNewGroup": "New group",
-  "navCollapseGroups": "Collapse groups",
-  "navExpandGroups": "Expand groups",
   "navTotpShort": "2FA",
   "navGeneratorShort": "Generate",
   "navItemEntryCountA11y": "{count, plural, one{{label}, {count} entry} other{{label}, {count} entries}}",
@@ -1431,7 +1435,6 @@
   "navVaultInfo": "Vault info",
   "readerUnfavorite": "Remove from favorites",
   "readerFavorite": "Add to favorites",
-  "readerTotpOnlyHint": "Contains only a verification code. Click \"Edit\" anytime to add a password and URL.",
   "readerModifiedDate": "Updated {date}",
   "@readerModifiedDate": {
     "placeholders": {

@@ -140,6 +140,51 @@ void main() {
     expect(find.byKey(const Key('k-dialog-sheet-handle')), findsNothing);
   });
 
+  testWidgets('有标题底部抽屉默认显示关闭按钮且分组行铺满卡片无内缩缝隙', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => KButton(
+              '打开',
+              onPressed: () => showKBottomSheet<void>(
+                context,
+                title: '选项',
+                grouped: true,
+                builder: (_, _) => const KSheetGroup(
+                  children: [
+                    KMenuRow(label: '第一项', selected: true),
+                    KMenuRow(label: '第二项'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('打开'));
+    await t.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((w) => w is KIconAction && w.glyph == Glyph.close),
+      findsOneWidget,
+    );
+    final groupRect = t.getRect(find.byType(KSheetGroup));
+    final selectedSurface = find
+        .descendant(
+          of: find.widgetWithText(KMenuRow, '第一项'),
+          matching: find.byType(DecoratedBox),
+        )
+        .first;
+    final rowRect = t.getRect(selectedSurface);
+    expect(rowRect.left, groupRect.left);
+    expect(rowRect.right, groupRect.right);
+  });
+
   testWidgets('切换工作区高对比模式时保留输入和焦点', (t) async {
     final node = FocusNode();
     final controller = TextEditingController();

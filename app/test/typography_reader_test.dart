@@ -52,27 +52,13 @@ void main() {
       ),
     );
     expect(
-      style(find.text('分组')),
-      ui
-          .style(ui.type.control, color: ui.colors.onSurfaceVariant)
-          .copyWith(fontWeight: KTypeTokens.semibold),
-    );
-    expect(
       style(_inside('group-all', find.text('全部'))).fontWeight,
       FontWeight.w500,
     );
     expect(style(find.text('收藏')).fontWeight, FontWeight.w500);
     expect(style(find.text('锁定')).fontWeight, FontWeight.w500);
     expect(_inside('workspace-favorites', find.text('3')), findsOneWidget);
-    expect(
-      style(
-        find.descendant(
-          of: workspaceKey('workspace-list-footer'),
-          matching: find.text('83'),
-        ),
-      ).fontFeatures,
-      contains(const FontFeature.tabularFigures()),
-    );
+    expect(workspaceKey('workspace-list-footer'), findsNothing);
     expect(
       style(
         find.descendant(
@@ -82,7 +68,6 @@ void main() {
       ).fontFeatures,
       contains(const FontFeature.tabularFigures()),
     );
-    expect(find.bySemanticsLabel('83 个条目'), findsOneWidget);
     expect(
       style(_inside('entry-synthetic', find.text('A'))).fontWeight,
       KTypeTokens.workspaceHeading.weight,

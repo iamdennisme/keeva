@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
-import 'package:material_ui/material_ui.dart' show Size, Key, Text, Row, Offset;
+import 'package:material_ui/material_ui.dart'
+    show Divider, Size, Key, PageStorageKey, Text, Row, Offset;
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
@@ -300,9 +301,9 @@ void main() {
     expect(remove.destructive, isTrue);
     await tapWorkspace(t, 'workspace-entry-remove');
     final confirm = t.widget<KConfirmation>(find.byType(KConfirmation));
-    expect(confirm.title, '永久删除？');
-    expect(confirm.subject, recycledWorkspaceEntry.title);
-    expect(confirm.detail, '删除后无法恢复');
+    expect(confirm.title, '永久删除「${recycledWorkspaceEntry.title}」？');
+    expect(confirm.subject, isNull);
+    expect(confirm.detail, '历史版本和附件也会一并移除，无法恢复。');
     expect(api.committed, isEmpty);
     await t.tap(find.widgetWithText(KButton, '取消'));
     await t.pumpAndSettle();
@@ -446,7 +447,7 @@ void main() {
     expect(find.text('移动条目'), findsOneWidget);
     expect(
       t.getSize(workspaceKey('workspace-structure-target-ops')).height,
-      KControlMetrics.touch.target,
+      KControlShared.sheetOptionHeight,
     );
     final current = find.text('工作').hitTestable();
     expect(
@@ -601,22 +602,37 @@ void main() {
     expect(workspaceKey('workspace-history-actions'), findsNothing);
   });
 
-  testWidgets('展开侧栏在分组标题行右侧显示「新建分组」按钮并打开新建弹窗', (t) async {
+  testWidgets('展开侧栏把「新建分组」收在底栏上方，无分组时不渲染多余分隔线', (t) async {
     await mountWorkspace(t, api, size: const Size(1280, 800));
+    expect(find.text('分组'), findsNothing);
     final newGroup = workspaceKey('workspace-new-group');
     expect(newGroup, findsOneWidget);
-    final groupsHeading = find.text('分组');
-    expect(t.getCenter(newGroup).dy, closeTo(t.getCenter(groupsHeading).dy, 4));
-    expect(
-      t.getTopLeft(newGroup).dx,
-      greaterThan(t.getTopRight(groupsHeading).dx),
-    );
-    expect(
-      t.getRect(newGroup).right,
-      closeTo(t.getRect(workspaceKey('workspace-library-info')).right, 4),
-    );
+    final work = t.getRect(workspaceKey('group-work'));
+    final recycle = t.getRect(workspaceKey('workspace-recycle'));
+    final rule = t.getRect(workspaceKey('workspace-navigation-footer-rule'));
+    final newGroupRect = t.getRect(newGroup);
+    expect(newGroupRect.top, greaterThanOrEqualTo(recycle.bottom));
+    expect(newGroupRect.bottom, lessThanOrEqualTo(rule.top));
+    expect(newGroupRect.left, closeTo(work.left, 1));
     await tapWorkspace(t, 'workspace-new-group');
     expect(workspaceKey('workspace-structure-name'), findsOneWidget);
+
+    api.workspaceGroupsRoot = const GroupNodeView(
+      id: 'root',
+      name: '合成密码库',
+      entryCount: 0,
+      removeMenu: RemoveMenuKindView.moveToRecycle,
+      children: [],
+    );
+    addTearDown(() => api.workspaceGroupsRoot = workspaceRoot);
+    await mountWorkspace(t, api, size: const Size(1280, 800));
+    expect(workspaceKey('workspace-recycle'), findsOneWidget);
+    expect(workspaceKey('workspace-new-group'), findsOneWidget);
+    final navList = find.byKey(const PageStorageKey('navigation'));
+    expect(
+      find.descendant(of: navList, matching: find.byType(Divider)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('紧凑顶栏和分组菜单不再显示撤销与重做按钮', (t) async {
@@ -696,18 +712,18 @@ void main() {
         structureConfirmationDetail(
           preview(StructureActionView.trash, groups: 2, entries: 3),
         ),
-        '将把 2 个分组和 3 个条目 移入回收站，可随时恢复',
+        '内含 2 个分组和 3 个条目，可随时恢复。',
       );
       final groupsOnly = structureConfirmationDetail(
         preview(StructureActionView.trash, groups: 2, entries: 0),
       );
-      expect(groupsOnly, '将把 2 个分组 移入回收站，可随时恢复');
+      expect(groupsOnly, '内含 2 个分组，可随时恢复。');
       expect(groupsOnly, isNot(contains('0 个')));
 
       final entriesOnly = structureConfirmationDetail(
         preview(StructureActionView.trash, groups: 0, entries: 5),
       );
-      expect(entriesOnly, '将把 5 个条目 移入回收站，可随时恢复');
+      expect(entriesOnly, '内含 5 个条目，可随时恢复。');
       expect(entriesOnly, isNot(contains('0 个')));
     });
 
@@ -719,37 +735,59 @@ void main() {
           StructureActionView.emptyRecycle,
         ]) {
           final expected = action == StructureActionView.emptyRecycle
-              ? '回收站中的全部内容将被清空，无法恢复'
-              : '删除后无法恢复';
+              ? '回收站内的全部内容将无法恢复。'
+              : '删除后无法恢复。';
           expect(structureConfirmationDetail(preview(action)), expected);
           expect(
             structureConfirmationDetail(preview(action, groups: 0, entries: 0)),
             expected,
           );
 
+          final prefix = action == StructureActionView.emptyRecycle
+              ? '共'
+              : '内含';
           final suffix = action == StructureActionView.emptyRecycle
-              ? '清空后无法恢复'
-              : '删除后无法恢复';
+              ? '清空后无法恢复。'
+              : '删除后无法恢复。';
           final both = structureConfirmationDetail(
             preview(action, groups: 1, entries: 2),
           );
-          expect(both, '含 1 个分组和 2 个条目（包括历史版本和附件），$suffix');
+          expect(both, '$prefix 1 个分组和 2 个条目，$suffix');
 
           final entriesOnly = structureConfirmationDetail(
             preview(action, groups: 0, entries: 4),
           );
-          expect(entriesOnly, '含 4 个条目（包括历史版本和附件），$suffix');
+          expect(entriesOnly, '$prefix 4 个条目，$suffix');
           expect(entriesOnly, isNot(contains('0 个')));
 
           final groupsOnly = structureConfirmationDetail(
             preview(action, groups: 3, entries: 0),
           );
-          final expectedGroupsOnly = action == StructureActionView.emptyRecycle
-              ? '含 3 个分组（包括历史版本和附件），$suffix'
-              : '内含 3 个分组，$suffix';
-          expect(groupsOnly, expectedGroupsOnly);
+          expect(groupsOnly, '$prefix 3 个分组，$suffix');
           expect(groupsOnly, isNot(contains('0 个')));
         }
+        expect(
+          structureConfirmationDetail(
+            preview(
+              StructureActionView.deletePermanently,
+              groups: 0,
+              entries: 1,
+            ),
+            objectKind: StructureObjectKindView.entry,
+          ),
+          '历史版本和附件也会一并移除，无法恢复。',
+        );
+        expect(
+          structureConfirmationDetail(
+            preview(
+              StructureActionView.deletePermanently,
+              groups: 0,
+              entries: 1,
+            ),
+            objectKind: StructureObjectKindView.group,
+          ),
+          '内含 1 个条目，删除后无法恢复。',
+        );
       },
     );
 

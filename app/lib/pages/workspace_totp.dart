@@ -110,7 +110,7 @@ class _TotpRowState extends State<TotpRow> with WidgetsBindingObserver {
     final colors = ui.colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: KSpace.sm,
+      spacing: KSpace.lg,
       children: [
         workspaceFieldBadge(
           context,
@@ -188,6 +188,7 @@ class WorkspaceRelatedCard extends StatefulWidget {
     required this.entryId,
     required this.host,
     required this.attachments,
+    this.historyRow,
     this.clock,
   });
 
@@ -195,6 +196,7 @@ class WorkspaceRelatedCard extends StatefulWidget {
   final String entryId;
   final EffectHost host;
   final List<Widget> attachments;
+  final Widget? historyRow;
   final DateTime Function()? clock;
 
   @override
@@ -236,26 +238,41 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
   @override
   Widget build(BuildContext context) {
     final value = _value;
-    if (value == null && widget.attachments.isEmpty) {
+    if (value == null &&
+        widget.attachments.isEmpty &&
+        widget.historyRow == null) {
       return const SizedBox.shrink();
     }
     final ui = KUi.of(context);
-    return Padding(
-      key: const Key('workspace-related-card'),
-      padding: const EdgeInsets.only(bottom: KSpace.md),
-      child: workspaceGlassRows(ui, [
-        if (value != null)
-          TotpRow(
-            code: value,
-            clock: widget.clock,
-            onRefresh: () {
-              if (mounted) setState(_read);
-            },
-            onCopy: () =>
-                workspaceCopyTotp(session: widget.session, id: widget.entryId),
-          ),
-        ...widget.attachments,
-      ]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KSpace.sm,
+      children: [
+        WorkspaceFieldsHeading(
+          title: context.l10n.commonDetails,
+          reserveTrailingHeight: false,
+        ),
+        Padding(
+          key: const Key('workspace-related-card'),
+          padding: const EdgeInsets.only(bottom: KSpace.md),
+          child: workspaceGlassRows(ui, [
+            if (value != null)
+              TotpRow(
+                code: value,
+                clock: widget.clock,
+                onRefresh: () {
+                  if (mounted) setState(_read);
+                },
+                onCopy: () => workspaceCopyTotp(
+                  session: widget.session,
+                  id: widget.entryId,
+                ),
+              ),
+            ...widget.attachments,
+            ?widget.historyRow,
+          ]),
+        ),
+      ],
     );
   }
 }

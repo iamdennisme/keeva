@@ -11,6 +11,7 @@ class KButton extends StatelessWidget {
     this.kind = KButtonKind.secondary,
     this.glyph,
     this.trailingGlyph,
+    this.trailingTurns = 0,
     this.busy = false,
     this.layout = KButtonLayout.standard,
     this.textRole,
@@ -29,6 +30,7 @@ class KButton extends StatelessWidget {
   final KButtonKind kind;
   final KTypeRole? textRole;
   final Glyph? glyph, trailingGlyph;
+  final int trailingTurns;
   final FocusNode? focusNode;
   final KButtonLayout layout;
   final bool busy, autofocus, invertOnHover, capsule;
@@ -383,7 +385,12 @@ class KButton extends StatelessWidget {
         Flexible(child: actionLabel),
         if (trailingGlyph case final glyph?) ...[
           const SizedBox(width: KSpace.iconLabel),
-          GlyphIcon(glyph, size: m.buttonIcon, color: ink),
+          trailingTurns == 0
+              ? GlyphIcon(glyph, size: m.buttonIcon, color: ink)
+              : RotatedBox(
+                  quarterTurns: trailingTurns,
+                  child: GlyphIcon(glyph, size: m.buttonIcon, color: ink),
+                ),
         ],
       ],
     );

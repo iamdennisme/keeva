@@ -49,6 +49,8 @@ enum Glyph {
   error,
   wifiOff,
   refresh,
+  qrScan,
+  photo,
   key,
   card,
   wifi,
@@ -326,6 +328,30 @@ const Map<Glyph, _GlyphDef> _fixedGlyphs = {
     viewBox: 24,
     stroke: [
       _P('M21 12a9 9 0 1 1-2.636-6.364L21 8m0-5v5h-5', width: 1.5, opacity: 1),
+    ],
+    fill: [],
+  ),
+  Glyph.qrScan: (
+    viewBox: 24,
+    stroke: [
+      _P(
+        'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16',
+        width: 1.5,
+        opacity: 1,
+      ),
+    ],
+    fill: [],
+  ),
+  Glyph.photo: (
+    viewBox: 24,
+    stroke: [
+      _P(
+        'M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z',
+        width: 1.5,
+        opacity: 1,
+      ),
+      _C(8.5, 9.5, 1.5, width: 1.5, opacity: 1),
+      _P('m21 15-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19', width: 1.5, opacity: 1),
     ],
     fill: [],
   ),

@@ -42,6 +42,7 @@ String _structureIssueText(StructureIssueView error, AppLocalizations l) =>
 
 String structureConfirmationDetail(
   StructurePreviewView preview, {
+  StructureObjectKindView? objectKind,
   AppLocalizations? l10n,
 }) {
   final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
@@ -66,11 +67,12 @@ String structureConfirmationDetail(
           ? l.structureConfirmEmptyAll
           : l.structureConfirmEmptyTarget(target);
     }
+    if (objectKind == StructureObjectKindView.entry ||
+        (objectKind == null && !hasGroups && entries == BigInt.one)) {
+      return l.structureConfirmDeleteEntry;
+    }
     if (target == null) {
       return l.structureConfirmDeleteThis;
-    }
-    if (hasEntries) {
-      return l.structureConfirmDeleteTargetWithEntries(target);
     }
     return l.structureConfirmDeleteTarget(target);
   }
@@ -336,24 +338,45 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
           if (targets.children.isNotEmpty) ...[
             const SizedBox(height: KSpace.xs),
             Flexible(
-              child: ListView.separated(
-                primary: false,
-                shrinkWrap: targets.children.length <= 12,
-                itemCount: targets.children.length,
-                separatorBuilder: (_, _) => const SizedBox(height: KSpace.xs),
-                itemBuilder: (context, index) {
-                  final group = targets.children[index];
-                  return _WorkspaceGroupPickerRow(
-                    key: Key('workspace-structure-target-${group.id}'),
-                    name: group.name,
-                    minHeight: KControlShared.moveGroupRow,
-                    showChevron: group.hasChildren,
-                    onPressed: _saving || _submitBlocked
-                        ? null
-                        : () => _loadTargets(group.id),
-                  );
-                },
-              ),
+              child: widget.compact
+                  ? SingleChildScrollView(
+                      primary: false,
+                      child: KSheetGroup(
+                        children: [
+                          for (final group in targets.children)
+                            _WorkspaceGroupPickerRow(
+                              key: Key(
+                                'workspace-structure-target-${group.id}',
+                              ),
+                              name: group.name,
+                              minHeight: KControlShared.sheetOptionHeight,
+                              showChevron: group.hasChildren,
+                              onPressed: _saving || _submitBlocked
+                                  ? null
+                                  : () => _loadTargets(group.id),
+                            ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      primary: false,
+                      shrinkWrap: targets.children.length <= 12,
+                      itemCount: targets.children.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: KSpace.xs),
+                      itemBuilder: (context, index) {
+                        final group = targets.children[index];
+                        return _WorkspaceGroupPickerRow(
+                          key: Key('workspace-structure-target-${group.id}'),
+                          name: group.name,
+                          minHeight: KControlShared.moveGroupRow,
+                          showChevron: group.hasChildren,
+                          onPressed: _saving || _submitBlocked
+                              ? null
+                              : () => _loadTargets(group.id),
+                        );
+                      },
+                    ),
             ),
           ],
         ],
@@ -430,14 +453,25 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
     final l = context.l10n;
     final permanent = preview.action != StructureActionView.trash;
     final empty = preview.action == StructureActionView.emptyRecycle;
+    final objectKind = widget.request.intent.object?.kind;
+    final trimmedName = preview.name?.trim();
+    final hasName = trimmedName != null && trimmedName.isNotEmpty;
+    final title = empty
+        ? l.structureConfirmEmptyTitle
+        : permanent
+        ? (hasName
+              ? l.structureConfirmDeleteNamedTitle(trimmedName)
+              : l.structureConfirmDeleteTitle)
+        : (hasName
+              ? l.structureConfirmTrashNamedTitle(trimmedName)
+              : l.structureConfirmTrashTitle);
     return KConfirmation(
-      title: empty
-          ? l.structureConfirmEmptyTitle
-          : permanent
-          ? l.structureConfirmDeleteTitle
-          : l.structureConfirmTrashTitle,
-      subject: preview.name,
-      detail: structureConfirmationDetail(preview, l10n: l),
+      title: title,
+      detail: structureConfirmationDetail(
+        preview,
+        objectKind: objectKind,
+        l10n: l,
+      ),
       cancel: l.commonCancel,
       action: empty
           ? l.structureActionEmpty
@@ -581,7 +615,7 @@ class _WorkspaceGroupPickerRow extends StatelessWidget {
     minHeight: minHeight,
     leading: IdentityGlyphIcon(
       IdentityGlyph.folder,
-      color: KUi.of(context).colors.primary,
+      color: KUi.of(context).colors.onSurfaceVariant,
     ),
     status: showChevron
         ? const RotatedBox(quarterTurns: 3, child: GlyphIcon(Glyph.chevron))

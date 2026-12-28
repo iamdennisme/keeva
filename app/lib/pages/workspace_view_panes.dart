@@ -278,23 +278,26 @@ Widget _buildCompactDrawer({
   ),
   clipBehavior: Clip.antiAlias,
   semanticLabel: context.l10n.workspaceNavMenuLabel,
-  child: ListenableBuilder(
-    listenable: controller.navigationListenable,
-    builder: (context, _) => buildWorkspaceNavigationPane(
-      controller: controller,
-      scaffoldKey: scaffoldKey,
-      target: target,
-      recent: recent,
-      accessActions: accessActions,
-      onSelectVault: onSelectVault,
-      onOpenVaultSource: onOpenVaultSource,
-      onCreateVault: onCreateVault,
-      onLock: onLock,
-      onSettings: onSettings,
-      rail: false,
-      drawer: true,
-    ),
-  ),
+  child: (() {
+    final pane = ListenableBuilder(
+      listenable: controller.navigationListenable,
+      builder: (context, _) => buildWorkspaceNavigationPane(
+        controller: controller,
+        scaffoldKey: scaffoldKey,
+        target: target,
+        recent: recent,
+        accessActions: accessActions,
+        onSelectVault: onSelectVault,
+        onOpenVaultSource: onOpenVaultSource,
+        onCreateVault: onCreateVault,
+        onLock: onLock,
+        onSettings: onSettings,
+        rail: false,
+        drawer: true,
+      ),
+    );
+    return ui.liquid ? KAmbientCanvas.workspace(child: pane) : pane;
+  })(),
 );
 
 Widget _buildDesktopNavigation({

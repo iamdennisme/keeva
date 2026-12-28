@@ -364,50 +364,15 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
     required Key key,
     required String label,
     required VoidCallback? onPressed,
-  }) {
-    final enabled = onPressed != null;
-    return Semantics(
-      key: key,
-      button: true,
-      enabled: enabled,
-      label: label,
-      child: FocusableActionDetector(
-        enabled: enabled,
-        mouseCursor: enabled
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              onPressed?.call();
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KSpace.xs,
-              vertical: KSpace.settingsGroupPadV,
-            ),
-            child: ExcludeSemantics(
-              child: Text(
-                label,
-                style: ui
-                    .style(
-                      KTypeTokens.infoLabel,
-                      color: enabled ? ui.colors.primary : ui.disabled,
-                    )
-                    .copyWith(fontWeight: KTypeTokens.medium),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  }) => KButton(
+    label,
+    key: key,
+    kind: KButtonKind.tonal,
+    layout: KButtonLayout.compact,
+    capsule: true,
+    textRole: KTypeTokens.infoLabel,
+    onPressed: onPressed,
+  );
 
   Widget _buildSlotRowsCard(
     AppLocalizations l10n,
