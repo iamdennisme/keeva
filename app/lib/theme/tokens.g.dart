@@ -1192,7 +1192,7 @@ abstract final class KLayout {
   static const double groupDialogMax = 320.0;
   static const double toastMax = 520.0;
   static const double selectionTriggerMax = 300.0;
-  static const double sidebar = 220.0;
+  static const double sidebar = 244.0;
   static const double settingsSidebar = 212.0;
   static const double rail = 80.0;
   static const double entryList = 312.0;

@@ -34,7 +34,7 @@ class WorkspaceTotpList extends StatefulWidget {
   final WorkspaceListActions actions;
   final List<BrowseEntryView> entries;
   final String query;
-  final EdgeInsets padding;
+  final EdgeInsetsGeometry padding;
 
   @override
   State<WorkspaceTotpList> createState() => _WorkspaceTotpListState();

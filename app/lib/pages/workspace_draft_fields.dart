@@ -347,7 +347,7 @@ class DraftFieldRow extends StatelessWidget {
           child: Row(
             spacing: KSpace.sm,
             children: [
-              entryFieldBadge(ui, field.role),
+              entryFieldBadge(ui, field.role, protected: field.isProtected),
               Expanded(
                 child: compactCustom
                     ? Text(
@@ -509,7 +509,11 @@ class DraftFieldRow extends StatelessWidget {
               padding: multiLine
                   ? const EdgeInsets.only(top: KSpace.xs)
                   : EdgeInsets.zero,
-              child: entryFieldBadge(ui, field.role),
+              child: entryFieldBadge(
+                ui,
+                field.role,
+                protected: field.isProtected,
+              ),
             ),
             const SizedBox(width: KSpace.sm),
             Expanded(

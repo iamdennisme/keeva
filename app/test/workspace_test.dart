@@ -7,26 +7,31 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
+import 'package:keeva/l10n/l10n.dart';
 import 'package:keeva/pages/access_feedback.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/shared/core_labels.dart';
 import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/pages/workspace_controller.dart';
 import 'package:keeva/pages/workspace_controller_operations.dart';
+import 'package:keeva/pages/workspace_reader_fields.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
+import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
+import 'package:keeva/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/l10n_test_helper.dart';
 import 'support/structure_fixture.dart';
 import 'support/workspace_fixture.dart';
 import 'support/workspace_harness.dart';
@@ -98,6 +103,74 @@ void main() {
     expect(api.websiteRequests.single, ('fixture-session', 'synthetic'));
     expect(find.textContaining('网址无效'), findsOneWidget);
     expect(workspaceKey('copy-URL'), findsOneWidget);
+  });
+
+  testWidgets('点击网址文本可打开网站，回收站条目网址不可点击且不使用链接色', (t) async {
+    await mountWorkspace(t, api);
+    await tapWorkspace(t, 'entry-synthetic');
+    await tapWorkspace(t, 'workspace-open-website-link');
+    expect(api.websiteRequests.single, ('fixture-session', 'synthetic'));
+
+    api.browseReply = (_) =>
+        workspacePage(entries: [recycledWorkspaceEntry], inRecycle: true);
+    await tapWorkspace(t, 'workspace-recycle');
+    await tapWorkspace(t, 'entry-retired');
+    expect(workspaceKey('workspace-open-website-link'), findsNothing);
+    expect(workspaceKey('workspace-open-website'), findsNothing);
+    final urlText = find.descendant(
+      of: workspaceKey('field-URL'),
+      matching: find.text('https://atlas.example'),
+    );
+    expect(urlText, findsOneWidget);
+    final ui = KUi.of(t.element(urlText));
+    expect(t.widget<Text>(urlText).style?.color, isNot(ui.colors.primary));
+  });
+
+  testWidgets('受保护自定义字段使用密钥图标，普通自定义字段使用便签图标', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: ReaderFieldList(
+            fields: [
+              fieldView(
+                key: 'API Token',
+                role: FieldRoleView.custom,
+                protected: true,
+              ),
+              fieldView(
+                key: 'Region',
+                role: FieldRoleView.custom,
+                value: 'cn-east',
+              ),
+            ],
+            onReveal: (_) => RevealedFieldView(
+              value: 'secret',
+              deadlineMs: DateTime.now().millisecondsSinceEpoch + 30000,
+            ),
+            onCopy: (_) async =>
+                ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero),
+          ),
+        ),
+      ),
+    );
+    final tokenIcon = t.widget<IdentityGlyphIcon>(
+      find.descendant(
+        of: workspaceKey('field-API Token'),
+        matching: find.byType(IdentityGlyphIcon),
+      ),
+    );
+    final regionIcon = t.widget<IdentityGlyphIcon>(
+      find.descendant(
+        of: workspaceKey('field-Region'),
+        matching: find.byType(IdentityGlyphIcon),
+      ),
+    );
+    expect(tokenIcon.glyph, IdentityGlyph.key);
+    expect(regionIcon.glyph, IdentityGlyph.note);
   });
 
   testWidgets('切换分组和标签保留查询，标签替换分组范围', (t) async {
@@ -408,6 +481,7 @@ void main() {
   testWidgets('排序菜单聚焦当前项，方向键循环，提交和取消后回焦', (t) async {
     await mountWorkspace(t, api);
     final trigger = workspaceKey('workspace-sort');
+    expect(t.widget<KIconAction>(trigger).selected, isFalse);
     final focus = t.widget<KIconAction>(trigger).focusNode!;
     final rows = find.byType(KMenuRow);
     Future<void> press(LogicalKeyboardKey key) async {
@@ -423,6 +497,7 @@ void main() {
     await tapWorkspace(t, 'workspace-sort');
     await t.tap(find.text('修改时间'));
     await t.pumpAndSettle();
+    expect(t.widget<KIconAction>(trigger).selected, isTrue);
     expect(focus.hasPrimaryFocus, isTrue);
     await press(LogicalKeyboardKey.enter);
     expectFocus(2);

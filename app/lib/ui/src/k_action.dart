@@ -17,6 +17,7 @@ import 'k_tooltip.dart';
 part 'k_button.dart';
 part 'k_icon_action.dart';
 part 'k_file_button.dart';
+part 'k_link.dart';
 part 'k_menu.dart';
 part 'k_menu_rows.dart';
 part 'k_selection_trigger.dart';
@@ -47,6 +48,7 @@ class _KPressable extends StatefulWidget {
     required this.builder,
     this.autofocus = false,
     this.preventRepeat = false,
+    this.link = false,
     this.semanticLabel,
     this.selected,
     this.focusNode,
@@ -54,7 +56,7 @@ class _KPressable extends StatefulWidget {
 
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
-  final bool autofocus, preventRepeat;
+  final bool autofocus, preventRepeat, link;
   final String? semanticLabel;
   final bool? selected;
 
@@ -114,7 +116,8 @@ class _KPressableState extends State<_KPressable> {
   Widget build(BuildContext context) {
     final keyboard = KFocusVisibility.keyboardOf(context);
     return Semantics(
-      button: true,
+      button: !widget.link,
+      link: widget.link,
       enabled: _enabled,
       label: widget.semanticLabel,
       selected: widget.selected,

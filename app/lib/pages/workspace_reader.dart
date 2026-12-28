@@ -99,7 +99,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
             l.commonEdit,
             key: const Key('workspace-edit-entry'),
             focusNode: widget.editFocus,
-            kind: KButtonKind.tonal,
+            kind: KButtonKind.secondary,
             onPressed: widget.onEdit,
           ),
         if (widget.onStructure case final submit? when entry.recycled)
@@ -260,7 +260,7 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
           for (final tag in tags)
             KStatusChip(
               label: tag,
-              tone: KStatusTone.accent,
+              tone: KStatusTone.neutral,
               identityGlyph: IdentityGlyph.tag,
               pill: true,
             ),

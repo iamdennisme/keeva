@@ -31,13 +31,18 @@ String entryFieldLabel(
   };
 }
 
-Widget entryFieldBadge(KUi ui, FieldRoleView role) {
+Widget entryFieldBadge(KUi ui, FieldRoleView role, {bool protected = false}) {
   final c = ui.colors;
   final (glyph, ink, fill) = switch (role) {
     FieldRoleView.password => (IdentityGlyph.lock, c.onRoseC, c.roseC),
     FieldRoleView.username => (IdentityGlyph.identity, c.onBlueC, c.blueC),
     FieldRoleView.url => (IdentityGlyph.globe, c.onTealC, c.tealC),
     FieldRoleView.notes => (IdentityGlyph.note, c.onOrangeC, c.orangeC),
+    FieldRoleView.custom when protected => (
+      IdentityGlyph.key,
+      c.onRoseC,
+      c.roseC,
+    ),
     FieldRoleView.title ||
     FieldRoleView.custom => (IdentityGlyph.note, c.onNeutralC, c.neutralC),
   };

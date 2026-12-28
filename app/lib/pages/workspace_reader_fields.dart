@@ -171,13 +171,14 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                 Row(
                   spacing: KSpace.sm,
                   children: [
-                    entryFieldBadge(ui, f.role),
+                    entryFieldBadge(ui, f.role, protected: f.protected),
                     Expanded(child: labelText),
                     if (actions.isNotEmpty)
                       Row(mainAxisSize: MainAxisSize.min, children: actions),
                   ],
                 ),
                 _buildValueView(
+                  context,
                   ui,
                   f,
                   revealed: revealed,
@@ -194,7 +195,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                   padding: multiLine
                       ? const EdgeInsets.only(top: KSpace.xs)
                       : EdgeInsets.zero,
-                  child: entryFieldBadge(ui, f.role),
+                  child: entryFieldBadge(ui, f.role, protected: f.protected),
                 ),
                 const SizedBox(width: KSpace.lg),
                 Expanded(
@@ -204,6 +205,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                     children: [
                       labelText,
                       _buildValueView(
+                        context,
                         ui,
                         f,
                         revealed: revealed,
@@ -259,13 +261,25 @@ class _ReaderFieldListState extends State<ReaderFieldList>
   ];
 
   Widget _buildValueView(
+    BuildContext context,
     KUi ui,
     FieldViewDto f, {
     required String? revealed,
     required WorkspaceTextLayoutCache textCache,
   }) {
     final c = ui.colors;
+    final canOpenUrl = f.role == FieldRoleView.url && widget.onWebsite != null;
     if (f.protected) {
+      if (revealed != null && canOpenUrl) {
+        return KInlineLink(
+          key: const Key('workspace-open-website-link'),
+          text: revealed,
+          tooltip: context.l10n.readerOpenUrl,
+          semanticLabel: context.l10n.readerOpenUrl,
+          style: ui.monospace(ui.type.body).copyWith(color: c.primary),
+          onPressed: widget.onWebsite!,
+        );
+      }
       return revealed != null
           ? Text(revealed, style: ui.monospace(ui.type.body))
           : _PasswordMask(
@@ -282,15 +296,17 @@ class _ReaderFieldListState extends State<ReaderFieldList>
         onToggle: () => setState(() => _expandedNotes = !_expandedNotes),
       );
     }
-    return SelectionArea(
-      child: Text(
-        value,
-        style: ui.style(
-          ui.type.body,
-          color: f.role == FieldRoleView.url ? c.primary : null,
-        ),
-      ),
-    );
+    if (canOpenUrl) {
+      return KInlineLink(
+        key: const Key('workspace-open-website-link'),
+        text: value,
+        tooltip: context.l10n.readerOpenUrl,
+        semanticLabel: context.l10n.readerOpenUrl,
+        style: ui.style(ui.type.body, color: c.primary),
+        onPressed: widget.onWebsite!,
+      );
+    }
+    return SelectionArea(child: Text(value, style: ui.style(ui.type.body)));
   }
 }
 

@@ -204,7 +204,7 @@ class KIconAction extends StatelessWidget {
       ring: ring,
     );
     final frosted = toolbar && ui.liquid && onPressed != null;
-    final tinted = selected || glyph == Glyph.sort;
+    final tinted = selected;
     final target = _KCompactExtent.of(context) ?? ui.metrics.target;
     final faceSize = switch (style) {
       KIconActionStyle.generatorResult when !ui.touch =>

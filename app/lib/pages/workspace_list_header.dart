@@ -347,11 +347,14 @@ class WorkspaceListHeader extends StatelessWidget {
         ),
       ),
       builder: (_, menu, focus) {
+        final activeSort =
+            model.order != BrowseOrderView.title || model.descending;
         final button = KIconAction(
           key: const Key('workspace-sort'),
           focusNode: focus,
           style: KIconActionStyle.liquidToolbar,
           glyph: Glyph.sort,
+          selected: activeSort,
           label: l.listSortA11y(
             browseOrderLabel(model.order, l10n: l),
             model.descending ? l.listSortDescending : l.listSortAscending,

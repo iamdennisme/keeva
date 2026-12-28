@@ -132,53 +132,60 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     final empty = page == null || (page.groups.isEmpty && page.entries.isEmpty);
     final banner = !inRecycle && query.isEmpty ? widget.topBanner : null;
     const horizontal = KSpace.lg;
-    final body = empty
-        ? (banner != null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    banner,
-                    Expanded(child: _buildEmptyState(context, query)),
-                  ],
-                )
-              : _buildEmptyState(context, query))
-        : model.scope.kind == ScopeKindView.totp
-        ? (banner != null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    banner,
-                    Expanded(
-                      child: WorkspaceTotpList(
-                        model: model,
-                        controls: controls,
-                        actions: actions,
-                        entries: page.entries,
-                        query: query,
-                        padding: EdgeInsets.only(
-                          bottom: KSpace.sm + chrome.bottom,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : WorkspaceTotpList(
-                  model: model,
-                  controls: controls,
-                  actions: actions,
-                  entries: page.entries,
-                  query: query,
-                  padding: EdgeInsets.only(bottom: KSpace.sm + chrome.bottom),
-                ))
-        : _buildListView(context, page, query, inRecycle, chrome, banner);
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        horizontal + (model.compact ? chrome.start : 0),
-        0,
-        horizontal + (model.single ? chrome.end : 0),
-        0,
-      ),
-      child: body,
+    final startInset = horizontal + (model.compact ? chrome.start : 0);
+    final endInset = horizontal + (model.single ? chrome.end : 0);
+    final horizontalPad = EdgeInsetsDirectional.fromSTEB(
+      startInset,
+      0,
+      endInset,
+      0,
+    );
+    if (empty) {
+      return Padding(
+        padding: horizontalPad,
+        child: banner != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  banner,
+                  Expanded(child: _buildEmptyState(context, query)),
+                ],
+              )
+            : _buildEmptyState(context, query),
+      );
+    }
+    if (model.scope.kind == ScopeKindView.totp) {
+      final list = WorkspaceTotpList(
+        model: model,
+        controls: controls,
+        actions: actions,
+        entries: page.entries,
+        query: query,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          startInset,
+          0,
+          endInset,
+          KSpace.sm + chrome.bottom,
+        ),
+      );
+      if (banner == null) return list;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: horizontalPad, child: banner),
+          Expanded(child: list),
+        ],
+      );
+    }
+    return _buildListView(
+      context,
+      page,
+      query,
+      inRecycle,
+      chrome,
+      banner,
+      startInset,
+      endInset,
     );
   }
 
@@ -226,10 +233,10 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     if (isPasskey) {
       return KEmptyState(
         title: l.listEmptyPasskey,
-        iconFill: ui.colors.tealC,
+        iconFill: ui.colors.orangeC,
         icon: GlyphIcon(
           Glyph.fingerprint,
-          color: ui.colors.onTealC,
+          color: ui.colors.onOrangeC,
           size: KIconSize.lg,
         ),
       );
@@ -244,6 +251,8 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     bool inRecycle,
     EdgeInsetsDirectional chrome,
     Widget? banner,
+    double startInset,
+    double endInset,
   ) {
     final ui = KUi.of(context);
     final showSections = page.showSections;
@@ -252,9 +261,11 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     return ListView.separated(
       key: PageStorageKey(model.scope),
       controller: controls.scrollController,
-      padding: EdgeInsets.only(
-        bottom:
-            (model.compact && model.canWrite && !inRecycle
+      padding: EdgeInsetsDirectional.fromSTEB(
+        startInset,
+        0,
+        endInset,
+        (model.compact && model.canWrite && !inRecycle
                 ? KSpace.fabClearance
                 : KSpace.sm) +
             chrome.bottom,

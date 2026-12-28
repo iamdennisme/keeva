@@ -171,7 +171,7 @@ class DraftRemovedFieldRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         spacing: KSpace.lg,
         children: [
-          entryFieldBadge(ui, field.role),
+          entryFieldBadge(ui, field.role, protected: field.isProtected),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
