@@ -24,7 +24,11 @@ class KCheckChoice extends StatelessWidget {
         : cardRow
         ? colors.onSurface
         : colors.onSurfaceVariant;
-    final mark = _CheckMark(value: value, enabled: onChanged != null);
+    final mark = _CheckMark(
+      value: value,
+      enabled: onChanged != null,
+      circular: cardRow,
+    );
     final title = Text(
       label,
       style: ui.style(cardRow ? ui.type.body : ui.type.caption, color: ink),
@@ -71,18 +75,108 @@ class KCheckChoice extends StatelessWidget {
   }
 }
 
-class _CheckMark extends StatelessWidget {
-  const _CheckMark({required this.value, this.enabled = true});
+/// 纯对勾矢量绘制，避免在彩色容器内复用带外圆的 `Glyph.check` 造成套娃。
+class KCheckGlyph extends StatelessWidget {
+  const KCheckGlyph({super.key, required this.color, this.size = KIconSize.sm});
 
-  final bool value, enabled;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _CheckGlyphPainter(color)),
+    ),
+  );
+}
+
+class _CheckGlyphPainter extends CustomPainter {
+  const _CheckGlyphPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = KIconSize.stroke * size.shortestSide / KIconSize.sm;
+    final path = Path()
+      ..moveTo(size.width * 0.2, size.height * 0.52)
+      ..lineTo(size.width * 0.42, size.height * 0.74)
+      ..lineTo(size.width * 0.8, size.height * 0.28);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CheckGlyphPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+class _CheckMark extends StatelessWidget {
+  const _CheckMark({
+    required this.value,
+    this.enabled = true,
+    this.circular = false,
+  });
+
+  final bool value, enabled, circular;
 
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
     final stroke = enabled
         ? (value ? c.primary : c.onSurfaceVariant)
         : ui.disabled;
+    final gradient = ui.liquid && value && enabled
+        ? KSurfaceGradient(
+            KLiquid.checkAngle,
+            colors: [
+              Color.lerp(stroke, c.highlight, KStateOpacity.checkTop)!,
+              stroke,
+            ],
+          )
+        : null;
+    final check = value
+        ? Center(
+            child: KCheckGlyph(size: KIconSize.sm, color: c.onPrimary),
+          )
+        : null;
+    if (circular) {
+      final unselectedBorder = enabled
+          ? (highContrast
+                ? c.outlineStrong
+                : c.outlineStrong.withValues(
+                    alpha: KStateOpacity.emptyMarkOutline,
+                  ))
+          : ui.disabled;
+      return SizedBox.square(
+        dimension: KControlShared.previewCheck,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: value
+                ? stroke
+                : ui.liquid
+                ? c.surface.withValues(alpha: KStateOpacity.choiceFill)
+                : c.surface,
+            gradient: gradient,
+            border: value
+                ? null
+                : Border.all(color: unselectedBorder, width: KStroke.progress),
+          ),
+          child: check,
+        ),
+      );
+    }
     return SizedBox.square(
       dimension: KControlShared.checkBox,
       child: DecoratedBox(
@@ -96,23 +190,15 @@ class _CheckMark extends StatelessWidget {
                   KStateOpacity.checkTint,
                 )
               : c.surface,
-          gradient: ui.liquid && value && enabled
-              ? KSurfaceGradient(
-                  KLiquid.checkAngle,
-                  colors: [
-                    Color.lerp(stroke, c.highlight, KStateOpacity.checkTop)!,
-                    stroke,
-                  ],
-                )
-              : null,
+          gradient: gradient,
           side: ui.liquid && value && enabled
               ? BorderSide.none
               : BorderSide(color: stroke, width: KStroke.progress),
-          borderRadius: BorderRadius.circular(KRadius.chip),
+          borderRadius: BorderRadius.circular(
+            ui.liquid ? KRadius.liquidCheck : KRadius.check,
+          ),
         ),
-        child: value
-            ? GlyphIcon(Glyph.check, size: KIconSize.sm, color: c.onPrimary)
-            : null,
+        child: check,
       ),
     );
   }

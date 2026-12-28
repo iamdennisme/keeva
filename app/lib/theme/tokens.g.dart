@@ -144,7 +144,7 @@ class KColors {
     primaryContainer: Color(0xFFD6E6FF),
     rose: Color(0xFFD93864),
     roseC: Color(0xFFFFDBE5),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF141C2B),
     shadowTint: Color(0xFF195DDD),
     surface: Color(0xFFFFFFFF),
@@ -244,7 +244,7 @@ class KColors {
     primaryContainer: Color(0xFFD6E6FF),
     rose: Color(0xFFD93864),
     roseC: Color(0xFFFFDBE5),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF141C2B),
     shadowTint: Color(0xFF195DDD),
     surface: Color(0xFFFFFFFF),
@@ -344,7 +344,7 @@ class KColors {
     primaryContainer: Color(0xFFE6DEFF),
     rose: Color(0xFFD13884),
     roseC: Color(0xFFFFD9EC),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF18161E),
     shadowTint: Color(0xFF6747E6),
     surface: Color(0xFFFFFFFF),
@@ -444,7 +444,7 @@ class KColors {
     primaryContainer: Color(0xFFC9F4E2),
     rose: Color(0xFFCF3D58),
     roseC: Color(0xFFFFDCE3),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF141B18),
     shadowTint: Color(0xFF0D734F),
     surface: Color(0xFFFFFFFF),
@@ -544,7 +544,7 @@ class KColors {
     primaryContainer: Color(0xFFFFDDD4),
     rose: Color(0xFFB44025),
     roseC: Color(0xFFFFDDD4),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF1D1715),
     shadowTint: Color(0xFFB44025),
     surface: Color(0xFFFFFFFF),
@@ -644,7 +644,7 @@ class KColors {
     primaryContainer: Color(0xFFFFE6B8),
     rose: Color(0xFFCC3B52),
     roseC: Color(0xFFFFDBE1),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF1C1914),
     shadowTint: Color(0xFF925700),
     surface: Color(0xFFFFFFFF),
@@ -744,7 +744,7 @@ class KColors {
     primaryContainer: Color(0xFFFFD9EA),
     rose: Color(0xFFBB296F),
     roseC: Color(0xFFFFD9EA),
-    scrim: Color(0x4A1A2031),
+    scrim: Color(0x241A2031),
     shadowNeutral: Color(0xFF1D151A),
     shadowTint: Color(0xFFBB296F),
     surface: Color(0xFFFFFFFF),
@@ -823,7 +823,7 @@ class KShadow {
   static const liquidCard = KShadow._(22.0, 52.0, -26.0, outer: true);
   static const menuContact = KShadow._(1.0, 3.0, 0.0);
   static const liquidMenu = KShadow._(4.0, 14.0, -2.0);
-  static const liquidDialog = KShadow._(20.0, 50.0, -16.0, outer: true);
+  static const liquidDialog = KShadow._(12.0, 32.0, -12.0, outer: true);
   static const liquidToast = KShadow._(8.0, 22.0, -9.0, outer: true);
   static const button = KShadow._(4.0, 12.0, -4.0);
   static const tonalButton = KShadow._(3.0, 10.0, -6.0);
@@ -917,7 +917,7 @@ abstract final class KLiquid {
   static const double switchThumb = 18.0;
   static const double switchPad = 2.0;
   static const double searchBlur = 12.0;
-  static const double backdropBlur = 4.0;
+  static const double backdropBlur = 2.0;
   static const double dialogBlur = 28.0;
   static const double sidebarBlur = 28.0;
   static const double navSheetBlur = 20.0;
@@ -1042,7 +1042,7 @@ class KLiquidTone {
     tonalBottomAlpha: 0.2,
     rimBottomAlpha: 0.65,
     cardBottomSheenAlpha: 0.38,
-    dialogShadowAlpha: 0.3,
+    dialogShadowAlpha: 0.18,
     fieldCardShadowAlpha: 0.45,
     selectedRowShadowAlpha: 0.65,
     tonalTopAlpha: 0.12,
@@ -1253,7 +1253,9 @@ abstract final class KPopover {
 
 /// 确认弹窗的专用几何。
 abstract final class KConfirm {
+  static const double desktopMax = 320.0;
   static const double compactMax = 360.0;
+  static const double badge = 40.0;
   static const double touchActionHeight = 46.0;
   static const double actionMinWidth = 70.0;
   static const double stackGap = 6.0;

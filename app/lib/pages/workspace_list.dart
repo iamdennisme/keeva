@@ -333,7 +333,17 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   Widget _buildFooter(BuildContext context, BrowsePageView page) {
     final l = context.l10n;
     final ui = KUi.of(context);
+    final total = page.total.toInt();
+    final groups = page.groups.length;
+    final semanticCount = [
+      if (groups > 0) l.structureCountGroups(groups),
+      l.structureCountEntries(total),
+    ].join(' · ');
+    final countStyle = ui
+        .style(ui.type.caption, color: ui.colors.onSurfaceVariant)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     return Column(
+      key: const Key('workspace-list-footer'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -349,20 +359,26 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-                  child: Text(
-                    [
-                      if (page.groups.isNotEmpty)
-                        l.structureCountGroups(page.groups.length),
-                      l.structureCountEntries(page.total.toInt()),
-                    ].join(' · '),
-                    style: ui
-                        .style(
-                          ui.type.caption,
-                          color: ui.colors.onSurfaceVariant,
-                        )
-                        .copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                  child: Semantics(
+                    container: true,
+                    label: semanticCount,
+                    excludeSemantics: true,
+                    child: groups == 0
+                        ? Text('$total', style: countStyle)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: KSpace.xs,
+                            children: [
+                              IdentityGlyphIcon(
+                                IdentityGlyph.folder,
+                                size: KIconSize.sm,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                              Text('$groups', style: countStyle),
+                              Text('·', style: countStyle),
+                              Text('$total', style: countStyle),
+                            ],
+                          ),
                   ),
                 ),
               ),

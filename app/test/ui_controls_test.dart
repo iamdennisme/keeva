@@ -354,9 +354,7 @@ void main() {
       second.evaluate().single.flagsCollection.isChecked,
       CheckedState.isTrue,
     );
-    final mark = find.byWidgetPredicate(
-      (w) => w is GlyphIcon && w.glyph == Glyph.check,
-    );
+    final mark = find.byType(KCheckGlyph);
     expect(mark, findsOneWidget);
     final label = t.getRect(find.text('乙'));
     final check = t.getRect(mark);

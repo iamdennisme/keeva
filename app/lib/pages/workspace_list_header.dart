@@ -405,7 +405,8 @@ class WorkspaceListHeader extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              l.listTagResultCount(count.toInt()),
+              '${count.toInt()}',
+              semanticsLabel: l.listTagResultCount(count.toInt()),
               style: ui
                   .style(ui.type.caption, color: c.onSurfaceVariant)
                   .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),

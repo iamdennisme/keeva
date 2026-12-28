@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/close_flow.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/theme/theme.dart';
+import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -258,8 +259,8 @@ void main() {
         title.left - surface.left,
         compact ? KControlMetrics.touch.pageInset : KSpace.xl,
       );
-      expect(subject.top - title.bottom, KSpace.sm + KControlShared.chipPadV);
-      expect(detail.top - subject.bottom, KSpace.md + KControlShared.chipPadV);
+      expect(subject.top - title.bottom, KSpace.sm);
+      expect(detail.top - subject.bottom, KSpace.md);
       expect(save.top - detail.bottom, compact ? KSpace.lg : KSpace.xl);
       expect(cancel.top, compact ? greaterThan(save.bottom) : equals(save.top));
     });
@@ -319,7 +320,7 @@ void main() {
     }
     expect(
       t.widget<Text>(subject).style?.fontWeight,
-      KUi.of(t.element(subject)).type.caption.weight,
+      KTypeTokens.confirmSubject.weight,
     );
     expect(
       t.getTopLeft(subject).dy,
@@ -441,7 +442,54 @@ void main() {
     await t.pumpAndSettle();
     await t.pumpWidget(const SizedBox.shrink());
     controller.dismiss();
+    await t.pumpAndSettle();
     expect(await thirdAsk, isFalse);
+  });
+
+  testWidgets('双按钮危险确认框使用桌面窄宽、实心红主按钮并关闭旧 Toast', (t) async {
+    final controller = KConfirmationController();
+    addTearDown(controller.dispose);
+    late BuildContext hostContext;
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(brightness: Brightness.light)
+            .copyWith(platform: TargetPlatform.macOS),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              hostContext = context;
+              return const Text('host');
+            },
+          ),
+        ),
+      ),
+    );
+    KStatusToast.show(hostContext, '已恢复', tone: KToastTone.success);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('k-toast')), findsOneWidget);
+
+    final pending = controller.ask(
+      hostContext,
+      title: '永久删除？',
+      subject: '演示条目',
+      detail: '删除后无法恢复',
+      action: '永久删除',
+      danger: true,
+      glyph: Glyph.trash,
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('k-toast')), findsNothing);
+    final surface = t.getRect(find.byType(KGlassSurface));
+    expect(surface.width, KConfirm.desktopMax);
+    final c = KeevaTokens.of(t.element(find.byType(KConfirmation))).colors;
+    final actionText = t.widget<Text>(find.text('永久删除'));
+    expect(actionText.style?.color, c.onError);
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(await pending, isFalse);
   });
 }
 

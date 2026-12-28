@@ -90,54 +90,6 @@ class _InheritedSheetClose extends InheritedWidget {
       close != oldWidget.close;
 }
 
-class KMenuHeader extends StatelessWidget {
-  const KMenuHeader({
-    super.key,
-    required this.title,
-    this.trailing,
-    this.trailingKey,
-  });
-
-  final Key? trailingKey;
-
-  final String title;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = KUi.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KControlShared.menuPadH,
-        KSpace.xs,
-        KControlShared.menuPadH,
-        KSpace.sm,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: ui
-                  .style(ui.type.fieldLabel)
-                  .copyWith(fontWeight: KTypeTokens.medium),
-            ),
-          ),
-          if (trailing != null)
-            Text(
-              trailing!,
-              key: trailingKey,
-              style: ui.style(
-                ui.type.caption,
-                color: ui.colors.onSurfaceVariant,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 菜单行。点行执行 onPressed 并关闭菜单；尾部操作独立响应，不触发整行。
 class KMenuRow extends StatelessWidget {
   const KMenuRow({
@@ -235,11 +187,7 @@ class KMenuRow extends StatelessWidget {
                 color: c.primary,
               ),
               child: Center(
-                child: GlyphIcon(
-                  Glyph.check,
-                  size: KIconSize.sm,
-                  color: c.onPrimary,
-                ),
+                child: KCheckGlyph(size: KIconSize.sm, color: c.onPrimary),
               ),
             ),
           )

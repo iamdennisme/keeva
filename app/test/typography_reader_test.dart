@@ -64,12 +64,25 @@ void main() {
     expect(style(find.text('收藏')).fontWeight, FontWeight.w500);
     expect(style(find.text('锁定')).fontWeight, FontWeight.w500);
     expect(_inside('workspace-favorites', find.text('3')), findsOneWidget);
-    for (final label in ['83', '83 个条目']) {
-      expect(
-        style(find.text(label)).fontFeatures,
-        contains(const FontFeature.tabularFigures()),
-      );
-    }
+    expect(
+      style(
+        find.descendant(
+          of: workspaceKey('workspace-list-footer'),
+          matching: find.text('83'),
+        ),
+      ).fontFeatures,
+      contains(const FontFeature.tabularFigures()),
+    );
+    expect(
+      style(
+        find.descendant(
+          of: workspaceKey('group-all'),
+          matching: find.text('83'),
+        ),
+      ).fontFeatures,
+      contains(const FontFeature.tabularFigures()),
+    );
+    expect(find.bySemanticsLabel('83 个条目'), findsOneWidget);
     expect(
       style(_inside('entry-synthetic', find.text('A'))).fontWeight,
       KTypeTokens.workspaceHeading.weight,

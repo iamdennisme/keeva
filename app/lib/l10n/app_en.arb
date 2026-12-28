@@ -1078,8 +1078,8 @@
       }
     }
   },
-  "structureConfirmEmptyAll": "This will permanently empty everything in the Recycle Bin and cannot be undone.",
-  "structureConfirmEmptyTarget": "This will permanently delete {target} (including history and attachments) from the Recycle Bin and cannot be undone.",
+  "structureConfirmEmptyAll": "Everything in the Recycle Bin will be removed. This cannot be undone.",
+  "structureConfirmEmptyTarget": "Includes {target} (with history and attachments). This cannot be undone.",
   "@structureConfirmEmptyTarget": {
     "placeholders": {
       "target": {
@@ -1087,8 +1087,8 @@
       }
     }
   },
-  "structureConfirmDeleteThis": "This item will be permanently deleted and cannot be undone.",
-  "structureConfirmDeleteTargetWithEntries": "This will permanently delete {target} (including history and attachments) and cannot be undone.",
+  "structureConfirmDeleteThis": "This cannot be undone.",
+  "structureConfirmDeleteTargetWithEntries": "Includes {target} (with history and attachments). This cannot be undone.",
   "@structureConfirmDeleteTargetWithEntries": {
     "placeholders": {
       "target": {
@@ -1096,7 +1096,7 @@
       }
     }
   },
-  "structureConfirmDeleteTarget": "This will permanently delete {target} and cannot be undone.",
+  "structureConfirmDeleteTarget": "Includes {target}. This cannot be undone.",
   "@structureConfirmDeleteTarget": {
     "placeholders": {
       "target": {
@@ -1659,15 +1659,6 @@
   "vaultInfoSourceLabel": "Source",
   "vaultInfoForgetRecent": "Remove from recent",
   "vaultPickerChooseVault": "Choose vault",
-  "vaultPickerRecentTitle": "Recent",
-  "vaultPickerRecentCount": "{count, plural, one{{count} vault} other{{count} vaults}}",
-  "@vaultPickerRecentCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "vaultPickerInfoA11y": "Vault info for {name}",
   "@vaultPickerInfoA11y": {
     "placeholders": {

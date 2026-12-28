@@ -92,7 +92,7 @@ class KChoice extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(shape: BoxShape.circle, color: c.primary),
         child: Center(
-          child: GlyphIcon(Glyph.check, size: KIconSize.sm, color: c.onPrimary),
+          child: KCheckGlyph(size: KIconSize.sm, color: c.onPrimary),
         ),
       ),
     );

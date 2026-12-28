@@ -302,7 +302,7 @@ void main() {
     final confirm = t.widget<KConfirmation>(find.byType(KConfirmation));
     expect(confirm.title, '永久删除？');
     expect(confirm.subject, recycledWorkspaceEntry.title);
-    expect(confirm.detail, '将永久删除此项，不可撤销');
+    expect(confirm.detail, '删除后无法恢复');
     expect(api.committed, isEmpty);
     await t.tap(find.widgetWithText(KButton, '取消'));
     await t.pumpAndSettle();
@@ -719,34 +719,34 @@ void main() {
           StructureActionView.emptyRecycle,
         ]) {
           final expected = action == StructureActionView.emptyRecycle
-              ? '将永久清空回收站中的全部内容，不可撤销'
-              : '将永久删除此项，不可撤销';
+              ? '回收站中的全部内容将被清空，无法恢复'
+              : '删除后无法恢复';
           expect(structureConfirmationDetail(preview(action)), expected);
           expect(
             structureConfirmationDetail(preview(action, groups: 0, entries: 0)),
             expected,
           );
 
-          final verb = action == StructureActionView.emptyRecycle
-              ? '将永久清空回收站中的'
-              : '将永久删除';
+          final suffix = action == StructureActionView.emptyRecycle
+              ? '清空后无法恢复'
+              : '删除后无法恢复';
           final both = structureConfirmationDetail(
             preview(action, groups: 1, entries: 2),
           );
-          expect(both, '$verb 1 个分组和 2 个条目（含历史版本和附件），不可撤销');
+          expect(both, '含 1 个分组和 2 个条目（包括历史版本和附件），$suffix');
 
           final entriesOnly = structureConfirmationDetail(
             preview(action, groups: 0, entries: 4),
           );
-          expect(entriesOnly, '$verb 4 个条目（含历史版本和附件），不可撤销');
+          expect(entriesOnly, '含 4 个条目（包括历史版本和附件），$suffix');
           expect(entriesOnly, isNot(contains('0 个')));
 
           final groupsOnly = structureConfirmationDetail(
             preview(action, groups: 3, entries: 0),
           );
           final expectedGroupsOnly = action == StructureActionView.emptyRecycle
-              ? '$verb 3 个分组（含历史版本和附件），不可撤销'
-              : '$verb 3 个分组，不可撤销';
+              ? '含 3 个分组（包括历史版本和附件），$suffix'
+              : '内含 3 个分组，$suffix';
           expect(groupsOnly, expectedGroupsOnly);
           expect(groupsOnly, isNot(contains('0 个')));
         }

@@ -137,7 +137,13 @@ void main() {
               : null,
         );
         if (surface == 'phone') await tapWorkspace(t, 'workspace-drawer');
-        expect(find.text('5'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: workspaceKey('group-all'),
+            matching: find.text('5'),
+          ),
+          findsOneWidget,
+        );
         expect(workspaceKey('workspace-favorites'), findsOneWidget);
         await capture(t, boundary, 'sidebar-counts-$surface-$name');
         await tapWorkspace(t, 'workspace-library-info');

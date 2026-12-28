@@ -142,6 +142,8 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         _loadTargets();
       } else if (!preview.needsConfirmation) {
         unawaited(_submit());
+      } else {
+        KStatusToast.dismiss(context);
       }
     } on StructureIssueView catch (error) {
       setState(() => _issue = _structureIssueText(error, context.l10n));
@@ -443,6 +445,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
           ? l.structureActionDelete
           : l.structureActionTrash,
       danger: permanent,
+      glyph: Glyph.trash,
       onCancel: cancel,
       onAction: () => _submit(),
     );

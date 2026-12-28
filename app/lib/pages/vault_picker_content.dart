@@ -34,13 +34,6 @@ String vaultPickerTriggerLabel(
 }
 
 double vaultMenuChromeHeight(KUi ui, {bool inSheet = false}) {
-  final header =
-      KSpace.xs +
-      max(
-        ui.line(ui.type.fieldLabel),
-        ui.line(ui.type.caption),
-      ).ceilToDouble() +
-      KSpace.sm;
   final divider = 2 * KSpace.sm + KStroke.border;
   final action = max(
     inSheet
@@ -48,7 +41,7 @@ double vaultMenuChromeHeight(KUi ui, {bool inSheet = false}) {
         : ui.metrics.menuRow,
     ui.line(ui.type.control).ceilToDouble(),
   );
-  return 2 * KControlShared.menuInset + header + divider + 2 * action;
+  return 2 * KControlShared.menuInset + divider + 2 * action;
 }
 
 class VaultPickerTrigger extends StatelessWidget {
@@ -178,15 +171,10 @@ class VaultPickerMenuContent extends StatelessWidget {
     final l = context.l10n;
     final ui = KUi.of(context);
     return Column(
+      key: menuHeadingKey,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KMenuHeader(
-          key: menuHeadingKey,
-          title: l.vaultPickerRecentTitle,
-          trailing: l.vaultPickerRecentCount(recent.length),
-          trailingKey: const Key('recent-count'),
-        ),
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxListHeight),
           child: SingleChildScrollView(

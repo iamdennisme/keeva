@@ -35,7 +35,6 @@ class _MenuState extends State<_Menu> {
   Widget build(BuildContext context) => KMenuAnchor(
     controller: controller,
     menuChildren: [
-      const KMenuHeader(title: '最近打开', trailing: '2 个'),
       KMenuRow(
         key: const Key('row-a'),
         label: '个人',

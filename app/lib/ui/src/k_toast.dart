@@ -158,11 +158,7 @@ class _KStatusToastState extends State<KStatusToast> {
         c.primaryContainer,
         contrast ? c.onPrimaryContainer : c.primary,
       ),
-      KToastTone.success => (
-        Glyph.check,
-        c.tealC,
-        contrast ? c.onTealC : c.teal,
-      ),
+      KToastTone.success => (null, c.tealC, contrast ? c.onTealC : c.teal),
       KToastTone.error => (
         Glyph.error,
         c.errorContainer,
@@ -210,11 +206,13 @@ class _KStatusToastState extends State<KStatusToast> {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: GlyphIcon(
-                      glyph,
-                      size: KControlShared.toastGlyph,
-                      color: ink,
-                    ),
+                    child: glyph == null
+                        ? KCheckGlyph(size: KIconSize.sm, color: ink)
+                        : GlyphIcon(
+                            glyph,
+                            size: KControlShared.toastGlyph,
+                            color: ink,
+                          ),
                   ),
                 ),
               ),

@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
+import '../glyphs.dart';
 import 'k_action.dart';
 import 'k_chrome.dart';
 import 'k_context.dart';
-import 'k_surface.dart';
 import 'k_modal_route.dart';
+import 'k_surface.dart';
+import 'k_toast.dart';
 
 /// Calls that must revoke a pending confirmation keep this route handle.
 KModalRoute<T> confirmationRoute<T>(
@@ -57,8 +59,10 @@ class KConfirmationController {
     required String action,
     String? cancel,
     bool danger = false,
+    Glyph? glyph,
   }) async {
     if (_route != null) return false;
+    KStatusToast.dismiss(context);
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
@@ -74,6 +78,7 @@ class KConfirmationController {
         cancel: cancel ?? l10n.commonCancel,
         action: action,
         danger: danger,
+        glyph: glyph,
         onCancel: () => close(false),
         onAction: () => close(true),
       ),
@@ -197,6 +202,7 @@ class KConfirmation extends StatelessWidget {
     this.subject,
     this.detail,
     this.danger = false,
+    this.glyph,
     this.alternative,
     this.error,
     this.cancelKey,
@@ -208,6 +214,7 @@ class KConfirmation extends StatelessWidget {
   final String? error;
   final Key? cancelKey, actionKey;
   final bool danger;
+  final Glyph? glyph;
   final VoidCallback? onCancel, onAction;
   final ({String label, VoidCallback onPressed})? alternative;
 
@@ -249,10 +256,20 @@ class KConfirmation extends StatelessWidget {
       action,
       key: actionKey,
       autofocus: effectiveCancel == null,
-      kind: danger ? KButtonKind.danger : KButtonKind.primary,
+      kind: danger ? KButtonKind.destructive : KButtonKind.primary,
       layout: KButtonLayout.confirmation,
       onPressed: onAction,
     );
+    final dialogMaxWidth = compact
+        ? KConfirm.compactMax
+        : triple
+        ? KLayout.dialogMax
+        : KConfirm.desktopMax;
+    final badgeFill = danger
+        ? ui.colors.errorContainer
+        : ui.colors.primaryContainer;
+    final badgeInk = danger ? ui.colors.error : ui.colors.primary;
+    final badgeGlyph = glyph ?? (danger ? Glyph.error : Glyph.info);
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -261,108 +278,150 @@ class KConfirmation extends StatelessWidget {
       insetPadding:
           KWindowChrome.paddingOf(context) +
           EdgeInsets.all(compact ? KSpace.xl : KSpace.lg),
-      constraints: BoxConstraints(
-        maxWidth: compact ? KConfirm.compactMax : KLayout.dialogMax,
-      ),
+      constraints: BoxConstraints(maxWidth: dialogMaxWidth),
       child: KGlassSurface(
         kind: KGlassKind.dialog,
         child: SingleChildScrollView(
           padding: EdgeInsets.all(inset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: ui.style(KTypeTokens.dialogTitle)),
-              if (subject case final subject?) ...[
-                const SizedBox(height: KSpace.sm),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: DecoratedBox(
-                    decoration: kCornerDecoration(
-                      color: ui.colors.container,
-                      borderRadius: BorderRadius.circular(KRadius.chip),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KControlShared.chipPadH,
-                        vertical: KControlShared.chipPadV,
-                      ),
-                      child: Text(
+          child: triple
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(title, style: ui.style(KTypeTokens.dialogTitle)),
+                    if (subject case final subject?) ...[
+                      const SizedBox(height: KSpace.sm),
+                      Text(
                         subject,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                        style: ui.style(KTypeTokens.confirmSubject),
+                      ),
+                    ],
+                    if (detail case final message?) ...[
+                      const SizedBox(height: KSpace.md),
+                      Text(
+                        message,
+                        style: ui.style(
+                          KTypeTokens.entrySubtitle,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (error case final message?) ...[
+                      const SizedBox(height: KSpace.md),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          style: ui.style(
+                            KTypeTokens.entrySubtitle,
+                            color: ui.colors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    SizedBox(height: compact ? KSpace.lg : KSpace.xl),
+                    if (compact)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: KConfirm.stackGap,
+                        children: [actionButton, ?discardButton, ?cancelButton],
+                      )
+                    else
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        spacing: KSpace.sm,
+                        overflowAlignment: OverflowBarAlignment.end,
+                        overflowSpacing: KConfirm.stackGap,
+                        children: [
+                          ?cancelButton,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: KSpace.sm,
+                            runSpacing: KConfirm.stackGap,
+                            children: [?discardButton, actionButton],
+                          ),
+                        ],
+                      ),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: SizedBox.square(
+                        dimension: KConfirm.badge,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: badgeFill,
+                          ),
+                          child: Center(
+                            child: GlyphIcon(
+                              badgeGlyph,
+                              size: KIconSize.md,
+                              color: badgeInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: KSpace.md),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: ui.style(KTypeTokens.workspaceHeading),
+                    ),
+                    if (subject case final subject?) ...[
+                      const SizedBox(height: KSpace.xs),
+                      Text(
+                        subject,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.style(KTypeTokens.confirmSubject),
+                      ),
+                    ],
+                    if (detail case final message?) ...[
+                      const SizedBox(height: KSpace.sm),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
                         style: ui.style(
                           ui.type.caption,
                           color: ui.colors.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ],
-              if (detail case final message?) ...[
-                const SizedBox(height: KSpace.md),
-                Text(
-                  message,
-                  style: ui.style(
-                    KTypeTokens.entrySubtitle,
-                    color: ui.colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (error case final message?) ...[
-                const SizedBox(height: KSpace.md),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    message,
-                    style: ui.style(
-                      KTypeTokens.entrySubtitle,
-                      color: ui.colors.error,
-                    ),
-                  ),
-                ),
-              ],
-              SizedBox(height: compact ? KSpace.lg : KSpace.xl),
-              if (triple && compact)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: KConfirm.stackGap,
-                  children: [actionButton, ?discardButton, ?cancelButton],
-                )
-              else if (triple)
-                OverflowBar(
-                  alignment: MainAxisAlignment.spaceBetween,
-                  spacing: KSpace.sm,
-                  overflowAlignment: OverflowBarAlignment.end,
-                  overflowSpacing: KConfirm.stackGap,
-                  children: [
-                    ?cancelButton,
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: KSpace.sm,
-                      runSpacing: KConfirm.stackGap,
-                      children: [?discardButton, actionButton],
-                    ),
+                    ],
+                    if (error case final message?) ...[
+                      const SizedBox(height: KSpace.sm),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: ui.style(
+                            ui.type.caption,
+                            color: ui.colors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: KSpace.lg),
+                    if (cancelButton != null)
+                      buildCompactConfirmationActions(
+                        ui: ui,
+                        cancelLabel: effectiveCancel!,
+                        cancelButton: cancelButton,
+                        actionLabel: action,
+                        actionButton: actionButton,
+                      )
+                    else
+                      actionButton,
                   ],
-                )
-              else if (compact && cancelButton != null)
-                buildCompactConfirmationActions(
-                  ui: ui,
-                  cancelLabel: effectiveCancel!,
-                  cancelButton: cancelButton,
-                  actionLabel: action,
-                  actionButton: actionButton,
-                )
-              else
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: KSpace.sm,
-                  runSpacing: KConfirm.stackGap,
-                  children: [?cancelButton, actionButton],
                 ),
-            ],
-          ),
         ),
       ),
     );

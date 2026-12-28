@@ -115,7 +115,7 @@ void main() {
       expect(heading.left, search.left);
       expect(search.left, row.left);
       if (label == '窄屏') {
-        expect(find.textContaining('个条目'), findsNothing);
+        expect(workspaceKey('workspace-list-footer'), findsNothing);
         expect(heading.left, KSpace.lg);
         expect(heading.right, size.width - KSpace.lg);
       } else {
@@ -222,7 +222,13 @@ void main() {
       KSpace.sm + KStroke.border + KSpace.md,
     );
     expect(nextSection.top - firstEntry.bottom, KSpace.sm + KSpace.md);
-    final count = t.getRect(find.text('2 个条目'));
+    final count = t.getRect(
+      find.descendant(
+        of: workspaceKey('workspace-list-footer'),
+        matching: find.text('2'),
+      ),
+    );
+    expect(find.bySemanticsLabel('2 个条目'), findsOneWidget);
     expect(count.left, firstSection.left);
     expect(
       count.bottom,
@@ -598,7 +604,7 @@ void main() {
     expect(used.length, greaterThan(1), reason: '默认登录条目应跨多组配色分布');
 
     final listRect = t.getRect(find.byType(ListView).last);
-    final footerRect = t.getRect(find.textContaining('个条目'));
+    final footerRect = t.getRect(workspaceKey('workspace-list-footer'));
     expect(footerRect.top, greaterThanOrEqualTo(listRect.bottom));
 
     await tapWorkspace(t, 'entry-synthetic');

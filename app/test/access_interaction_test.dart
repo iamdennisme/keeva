@@ -1008,7 +1008,7 @@ void main() {
     await tester.tap(find.byKey(const Key('vault-trigger')));
     await tester.pumpAndSettle();
     final view = tester.view.physicalSize / tester.view.devicePixelRatio;
-    for (final k in ['open', 'create-menu', 'recent-count']) {
+    for (final k in ['open', 'create-menu']) {
       final r = tester.getRect(find.byKey(Key(k)));
       expect(r.bottom <= view.height && r.top >= 0, isTrue, reason: k);
       expect(find.byKey(Key(k)).hitTestable(), findsOneWidget, reason: k);
@@ -1349,13 +1349,6 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('recent-a')), findsNothing);
-  });
-
-  testWidgets('最近列表头部显示个数', (tester) async {
-    await pump(tester, [_v('a'), _v('b')]);
-    await tester.tap(find.byKey(const Key('vault-trigger')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('recent-count')), findsOneWidget);
   });
 
   testWidgets('快速解锁：未配置不显示按钮', (tester) async {

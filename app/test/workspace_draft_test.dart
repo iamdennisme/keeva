@@ -373,22 +373,24 @@ void main() {
     await tapWorkspace(t, 'workspace-edit-entry');
     await t.enterText(field('workspace-draft-title'), '合成修改');
     await t.pump();
-    for (final (trigger, panelAction) in [
-      ('workspace-draft-group', '选择分组'),
-      ('workspace-draft-tags', '完成'),
+    for (final (trigger, panelLabel, isIconClose) in [
+      ('workspace-draft-group', '选择分组', false),
+      ('workspace-draft-tags', '关闭', true),
     ]) {
       await tapWorkspace(t, trigger);
-      final label = find.widgetWithText(KButton, panelAction);
-      expect(label, findsOneWidget);
+      final target = isIconClose
+          ? inside(find.byType(KDialogShell), find.bySemanticsLabel(panelLabel))
+          : find.widgetWithText(KButton, panelLabel);
+      expect(target, findsOneWidget);
       final focused = FocusManager.instance.primaryFocus?.context;
       expect(
         focused?.findAncestorWidgetOfExactType<KIconAction>()?.label ??
             focused?.findAncestorWidgetOfExactType<KButton>()?.label,
-        panelAction == '完成' ? '完成' : '关闭',
+        '关闭',
       );
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
-      expect(label, findsNothing);
+      expect(target, findsNothing);
       expect(find.text('放弃修改？'), findsNothing);
       expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
       final returned = FocusManager.instance.primaryFocus?.context;
@@ -1341,7 +1343,7 @@ void main() {
     await t.tap(inside(find.byType(KDialogShell), find.text('添加')));
     await t.pumpAndSettle();
     expect(api.updates.last.change.tags, ['团队', '工作', '合成标签']);
-    await t.tap(find.text('完成'));
+    await t.tap(inside(find.byType(KDialogShell), find.bySemanticsLabel('关闭')));
     await t.pumpAndSettle();
     expect(workspaceKey('workspace-draft-editor'), findsOneWidget);
   });

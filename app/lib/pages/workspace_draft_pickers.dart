@@ -84,37 +84,55 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
     _inputFocus.requestFocus();
   }
 
-  Widget _buildCreateRow(AppLocalizations l) => KField(
-    label: l.draftNewTag,
-    controller: _tag,
-    focusNode: _inputFocus,
-    error: _error,
-    reserveValidationSpace: false,
-    onSubmitted: (_) => _add(),
-    onChanged: (_) {
-      if (_error != null) setState(() => _error = null);
-    },
-    besideInput: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: KSpace.xs,
-      children: [
-        KButton(
-          l.commonCancel,
-          capsule: true,
-          kind: KButtonKind.quiet,
-          onPressed: _cancelCreate,
-        ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _tag,
-          builder: (context, value, _) => KButton(
-            l.commonAdd,
-            capsule: true,
-            kind: KButtonKind.tonal,
-            onPressed: value.text.trim().isEmpty ? null : _add,
+  Widget _buildCreateRow(AppLocalizations l, KUi ui) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        spacing: KSpace.sm,
+        children: [
+          Expanded(
+            child: KInputSurface(
+              controller: _tag,
+              focusNode: _inputFocus,
+              error: _error != null,
+              hint: l.draftNewTag,
+              semanticLabel: l.draftNewTag,
+              onSubmitted: (_) => _add(),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              trailing: KIconAction(
+                key: const Key('draft-tag-create-cancel'),
+                label: l.commonCancel,
+                glyph: Glyph.close,
+                onPressed: _cancelCreate,
+              ),
+            ),
+          ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _tag,
+            builder: (context, value, _) => KButton(
+              l.commonAdd,
+              capsule: true,
+              kind: KButtonKind.primary,
+              onPressed: value.text.trim().isEmpty ? null : _add,
+            ),
+          ),
+        ],
+      ),
+      if (_error case final message?)
+        Padding(
+          padding: const EdgeInsets.only(top: KSpace.xs),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: ui.style(ui.type.caption, color: ui.colors.error),
+            ),
           ),
         ),
-      ],
-    ),
+    ],
   );
 
   Widget _buildOptionSliver(List<String> options) => SliverList.builder(
@@ -142,30 +160,16 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
     final l = context.l10n;
     final ui = KUi.of(context);
     final options = {...widget.available, ..._selected}.toList(growable: false);
-    final doneButton = KButton(
-      l.commonDone,
-      capsule: true,
-      autofocus: true,
-      kind: KButtonKind.tonal,
-      onPressed: _done,
-    );
-    final Widget trailing = options.isNotEmpty && !_creating
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: KSpace.sm,
-            children: [
-              KIconAction(
-                key: const Key('draft-tag-create'),
-                label: l.draftNewTag,
-                glyph: Glyph.plus,
-                style: KIconActionStyle.frostedClose,
-                focusNode: _createFocus,
-                onPressed: _startCreate,
-              ),
-              doneButton,
-            ],
+    final Widget? trailing = options.isNotEmpty && !_creating
+        ? KIconAction(
+            key: const Key('draft-tag-create'),
+            label: l.draftNewTag,
+            glyph: Glyph.plus,
+            style: KIconActionStyle.frostedClose,
+            focusNode: _createFocus,
+            onPressed: _startCreate,
           )
-        : doneButton;
+        : null;
     final Widget body = options.isEmpty && !_creating
         ? Padding(
             padding: const EdgeInsets.symmetric(vertical: KSpace.xl),
@@ -193,7 +197,7 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
             shrinkWrap: options.length <= 12,
             slivers: [
               if (_creating) ...[
-                SliverToBoxAdapter(child: _buildCreateRow(l)),
+                SliverToBoxAdapter(child: _buildCreateRow(l, ui)),
                 if (options.isNotEmpty)
                   const SliverToBoxAdapter(child: SizedBox(height: KSpace.sm)),
               ],
@@ -202,11 +206,12 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
           );
     return KDialogShell(
       title: l.commonTags,
-      showClose: false,
+      showClose: true,
+      focusClose: true,
       compact: widget.compact,
       scrollable: false,
       maxHeight: KReadMedia.historyHeight,
-      onClose: widget.onClose,
+      onClose: _done,
       trailing: trailing,
       child: body,
     );
@@ -332,8 +337,7 @@ class _DraftGroupPickerState extends State<DraftGroupPicker> {
                       color: c.primary,
                     ),
                     child: Center(
-                      child: GlyphIcon(
-                        Glyph.check,
+                      child: KCheckGlyph(
                         size: KIconSize.sm,
                         color: c.onPrimary,
                       ),

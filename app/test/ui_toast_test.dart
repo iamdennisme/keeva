@@ -200,12 +200,7 @@ void main() {
             c.primaryContainer,
             contrast ? c.onPrimaryContainer : c.primary,
           ),
-          (
-            KToastTone.success,
-            Glyph.check,
-            c.tealC,
-            contrast ? c.onTealC : c.teal,
-          ),
+          (KToastTone.success, null, c.tealC, contrast ? c.onTealC : c.teal),
           (
             KToastTone.error,
             Glyph.error,
@@ -220,10 +215,17 @@ void main() {
               t.widget<Container>(badge).decoration! as BoxDecoration;
           expect(badgeDecoration.shape, BoxShape.circle);
           expect(badgeDecoration.color, fill);
-          final icon = t.widget<GlyphIcon>(
-            find.descendant(of: badge, matching: find.byType(GlyphIcon)),
-          );
-          expect((icon.glyph, icon.color), (glyph, ink));
+          if (glyph == null) {
+            final check = t.widget<KCheckGlyph>(
+              find.descendant(of: badge, matching: find.byType(KCheckGlyph)),
+            );
+            expect(check.color, ink);
+          } else {
+            final icon = t.widget<GlyphIcon>(
+              find.descendant(of: badge, matching: find.byType(GlyphIcon)),
+            );
+            expect((icon.glyph, icon.color), (glyph, ink));
+          }
           expect(
             t.widget<Text>(find.byKey(const Key('k-toast-text'))).style!.color,
             c.onSurface,

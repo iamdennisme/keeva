@@ -256,7 +256,7 @@ class KButton extends StatelessWidget {
       );
     }
     if (_tonal) return _tonalLiquidFace(ui, fill, inverted);
-    if (kind == KButtonKind.secondary || kind == KButtonKind.neutral) {
+    if (kind == KButtonKind.secondary) {
       return BoxDecoration(
         gradient: _actionGradient(
           c.surface.withValues(alpha: KStateOpacity.neutralTop),
@@ -269,6 +269,15 @@ class KButton extends StatelessWidget {
             KStateOpacity.neutralRim,
           )!,
         ),
+      );
+    }
+    if (kind == KButtonKind.neutral) {
+      return BoxDecoration(
+        gradient: _actionGradient(
+          Color.lerp(c.containerHigh, c.surface, KStateOpacity.subtleTop)!,
+          c.containerHigh,
+        ),
+        border: Border.all(color: c.outline),
       );
     }
     if (_softDanger) {
