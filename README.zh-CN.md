@@ -6,13 +6,14 @@
     <a href="https://github.com/iamdennisme/keeva/releases"><img src="https://img.shields.io/github/v/release/iamdennisme/keeva?style=flat-square&color=18181B" alt="最新版本" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-52525B?style=flat-square" alt="Apache-2.0" /></a>
     <a href="https://github.com/iamdennisme/keeva/actions/workflows/ci.yml"><img src="https://github.com/iamdennisme/keeva/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx"><img src="https://img.shields.io/badge/Telegram-%E5%8A%A0%E5%85%A5%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="加入 Telegram 交流群" /></a>
   </p>
   <p>
     <a href="https://keeva.taicheng.tech/">官网</a> ·
     <a href="#下载">下载</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
     <a href="docs/ARCHITECTURE.zh-CN.md">架构与构建</a> ·
-    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx">Telegram 交流群</a>
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx"><strong>Telegram 交流群</strong></a>
   </p>
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
 </div>
@@ -24,6 +25,9 @@
 </picture>
 
 <p align="center"><sub>macOS 沉浸式工作区与 Android 移动端 · 液态玻璃</sub></p>
+
+> [!TIP]
+> **欢迎加入 [Keeva Telegram 交流群](https://t.me/+Z3Kn1Tr4pSQwYjcx)**：遇到自动填充、同步或设备兼容问题可以直接在群里反馈，响应比 Issue 更快；也欢迎一起聊新功能想法、提前体验测试版。
 
 ## 概览
 

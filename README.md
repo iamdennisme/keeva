@@ -6,13 +6,14 @@
     <a href="https://github.com/iamdennisme/keeva/releases"><img src="https://img.shields.io/github/v/release/iamdennisme/keeva?style=flat-square&color=18181B" alt="Latest release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-52525B?style=flat-square" alt="Apache-2.0" /></a>
     <a href="https://github.com/iamdennisme/keeva/actions/workflows/ci.yml"><img src="https://github.com/iamdennisme/keeva/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx"><img src="https://img.shields.io/badge/Telegram-Join%20Group-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Group" /></a>
   </p>
   <p>
     <a href="https://keeva.taicheng.tech/">Website</a> ·
     <a href="#download">Download</a> ·
     <a href="CHANGELOG.md">Changelog</a> ·
     <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx">Telegram</a>
+    <a href="https://t.me/+Z3Kn1Tr4pSQwYjcx"><strong>Telegram</strong></a>
   </p>
   <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
@@ -24,6 +25,9 @@
 </picture>
 
 <p align="center"><sub>macOS immersive workspace &amp; Android · Liquid Glass</sub></p>
+
+> [!TIP]
+> **Join the [Keeva Telegram group](https://t.me/+Z3Kn1Tr4pSQwYjcx)** for direct, fast help with autofill, sync, or device issues, plus feature discussions and early feedback on upcoming builds.
 
 ## Overview
 
