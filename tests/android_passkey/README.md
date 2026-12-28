@@ -42,3 +42,7 @@ Open `http://localhost:8787/passkey/` in a browser listed in `PRIVILEGED_ANDROID
 - **Core (6)**: `create_standard`, `get_discoverable`, `get_allow_list`, `create_excluded`, `create_multi_account`, `cold_restart_assert`.
 - **Compat (8)**: `compat_whatsapp_probe_prf`, `compat_whatsapp_prf_eval`, `compat_unknown_extensions`, `compat_null_optional_fields_create`, `compat_null_optional_fields_get`, `compat_b64_variants`, `compat_missing_optional_text`, `compat_cancel_flow`.
 - **Negative (5)**: `neg_rs256_only`, `neg_cross_platform`, `neg_public_suffix_rpid`, `neg_short_challenge`, `neg_readonly_vault`.
+
+## Read-Only Fixture Provider (`neg_readonly_vault`)
+
+The app registers a read-only SAF `DocumentsProvider` (`Passkey Lab (Read-Only)`, authority `tech.taicheng.keeva.passkeylab.readonly`) serving `readonly-fixture.kdbx` (synthetic password `123456`) with `FLAGS = 0` (no `FLAG_SUPPORTS_WRITE`) and rejecting any non-`"r"` open mode. Open it from Keeva's local SAF picker before running `--es case neg_readonly_vault`.
