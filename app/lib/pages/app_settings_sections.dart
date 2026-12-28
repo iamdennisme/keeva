@@ -394,6 +394,7 @@ Widget buildApplicationSettingsSection({
   required VoidCallback onPreferenceFailure,
   required VoidCallback onRefresh,
   required ValueChanged<bool> onApplicationBusyChanged,
+  ValueChanged<AndroidFillStatus?>? onAndroidFillStatusChanged,
 }) => switch (category) {
   SettingsCategory.appearance ||
   SettingsCategory.security => buildPreferenceSettingsSection(
@@ -408,6 +409,7 @@ Widget buildApplicationSettingsSection({
     host: host,
     onBusyChanged: onApplicationBusyChanged,
     androidBridge: androidBridge,
+    onAndroidStatusChanged: onAndroidFillStatusChanged,
   ),
   SettingsCategory.vaults => SettingsVaultsSection(
     host: host,

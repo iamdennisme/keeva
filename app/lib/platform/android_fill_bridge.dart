@@ -8,18 +8,36 @@ import 'package:flutter/widgets.dart'
 
 import '../src/rust/api/autofill.dart';
 
-enum ChromeThirdPartyAutofillStatus { enabled, disabled, unknown }
+enum BrowserThirdPartyAutofillState { enabled, disabled }
+
+class AndroidBrowserFillStatus {
+  const AndroidBrowserFillStatus({
+    required this.packageName,
+    required this.displayName,
+    required this.state,
+  });
+
+  final String packageName;
+  final String displayName;
+  final BrowserThirdPartyAutofillState state;
+
+  bool get isEnabled => state == BrowserThirdPartyAutofillState.enabled;
+  bool get isDisabled => state == BrowserThirdPartyAutofillState.disabled;
+}
 
 class AndroidFillStatus {
   const AndroidFillStatus({
     required this.autofillEnabled,
-    this.chromeThirdPartyAutofill = ChromeThirdPartyAutofillStatus.unknown,
-    this.chromePackage,
+    this.browsers = const [],
   });
 
   final bool autofillEnabled;
-  final ChromeThirdPartyAutofillStatus chromeThirdPartyAutofill;
-  final String? chromePackage;
+  final List<AndroidBrowserFillStatus> browsers;
+
+  List<AndroidBrowserFillStatus> get disabledBrowsers =>
+      browsers.where((b) => b.isDisabled).toList(growable: false);
+
+  bool get needsAttention => !autofillEnabled || disabledBrowsers.isNotEmpty;
 }
 
 class PendingSystemFillRequest {
@@ -178,18 +196,36 @@ class AndroidFillBridge {
         'getSystemFillStatus',
       );
       if (raw == null) return null;
-      final chromeStatus = switch (raw['chromeThirdPartyAutofill']) {
-        'enabled' => ChromeThirdPartyAutofillStatus.enabled,
-        'disabled' => ChromeThirdPartyAutofillStatus.disabled,
-        _ => ChromeThirdPartyAutofillStatus.unknown,
-      };
-      final chromePkg = raw['chromePackage'];
+      final rawBrowsers = raw['browsers'];
+      final browsers = <AndroidBrowserFillStatus>[];
+      if (rawBrowsers is List<Object?>) {
+        for (final entry in rawBrowsers) {
+          if (entry is! Map<Object?, Object?>) continue;
+          final pkg = entry['packageName'];
+          final name = entry['displayName'];
+          final state = switch (entry['state']) {
+            'enabled' => BrowserThirdPartyAutofillState.enabled,
+            'disabled' => BrowserThirdPartyAutofillState.disabled,
+            _ => null,
+          };
+          if (pkg is String &&
+              pkg.isNotEmpty &&
+              name is String &&
+              name.isNotEmpty &&
+              state != null) {
+            browsers.add(
+              AndroidBrowserFillStatus(
+                packageName: pkg,
+                displayName: name,
+                state: state,
+              ),
+            );
+          }
+        }
+      }
       return AndroidFillStatus(
         autofillEnabled: raw['autofillEnabled'] == true,
-        chromeThirdPartyAutofill: chromeStatus,
-        chromePackage: chromePkg is String && chromePkg.isNotEmpty
-            ? chromePkg
-            : null,
+        browsers: List<AndroidBrowserFillStatus>.unmodifiable(browsers),
       );
     } on MissingPluginException {
       return null;

@@ -57,11 +57,13 @@ class AutofillSettings extends StatefulWidget {
     required this.host,
     required this.onBusyChanged,
     this.androidBridge = const AndroidFillBridge(),
+    this.onAndroidStatusChanged,
   });
 
   final EffectHost host;
   final ValueChanged<bool> onBusyChanged;
   final AndroidFillBridge androidBridge;
+  final ValueChanged<AndroidFillStatus?>? onAndroidStatusChanged;
 
   @override
   State<AutofillSettings> createState() => _AutofillSettingsState();
@@ -178,7 +180,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   @override
   Widget build(BuildContext context) {
     if (Theme.of(context).platform == TargetPlatform.android) {
-      return _AndroidAutofillSettings(bridge: widget.androidBridge);
+      return _AndroidAutofillSettings(
+        bridge: widget.androidBridge,
+        onStatusChanged: widget.onAndroidStatusChanged,
+      );
     }
     final ui = KUi.of(context);
     final view = _view!;
@@ -289,10 +294,115 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   };
 }
 
-class _AndroidAutofillSettings extends StatefulWidget {
-  const _AndroidAutofillSettings({required this.bridge});
+class AndroidAutofillBanner extends StatefulWidget {
+  const AndroidAutofillBanner({
+    super.key,
+    this.bridge = const AndroidFillBridge(),
+    required this.onOpenSettings,
+    this.refreshVersion = 0,
+  });
 
   final AndroidFillBridge bridge;
+  final VoidCallback onOpenSettings;
+  final int refreshVersion;
+
+  @override
+  State<AndroidAutofillBanner> createState() => _AndroidAutofillBannerState();
+}
+
+class _AndroidAutofillBannerState extends State<AndroidAutofillBanner> {
+  late final AppLifecycleListener _lifecycle;
+  AndroidFillStatus? _status;
+  bool _dismissed = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh, onShow: _refresh);
+    unawaited(_refresh());
+  }
+
+  @override
+  void didUpdateWidget(AndroidAutofillBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bridge != widget.bridge ||
+        oldWidget.refreshVersion != widget.refreshVersion) {
+      unawaited(_refresh());
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final gen = ++_generation;
+    final status = await widget.bridge.getSystemFillStatus();
+    if (!mounted || gen != _generation) return;
+    setState(() {
+      _status = status;
+    });
+  }
+
+  String _message(AppLocalizations l10n, AndroidFillStatus status) {
+    if (!status.autofillEnabled) {
+      return l10n.autofillAndroidBannerServiceDisabled;
+    }
+    final disabled = status.disabledBrowsers;
+    if (disabled.length == 1) {
+      return l10n.autofillAndroidBannerBrowserDisabled(
+        disabled.first.displayName,
+      );
+    }
+    return l10n.autofillAndroidBannerBrowsersDisabled(
+      disabled.first.displayName,
+      disabled.length,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    if (_dismissed || status == null || !status.needsAttention) {
+      return const SizedBox.shrink();
+    }
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    return KNotice(
+      key: const Key('android-autofill-banner'),
+      tone: KNoticeTone.warning,
+      body: _message(l10n, status),
+      actions: [
+        KButton(
+          l10n.autofillAndroidBannerDismiss,
+          key: const Key('android-autofill-banner-dismiss'),
+          kind: KButtonKind.neutral,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          onPressed: () => setState(() => _dismissed = true),
+        ),
+        KButton(
+          l10n.autofillAndroidBannerActionSetup,
+          key: const Key('android-autofill-banner-setup'),
+          kind: KButtonKind.secondary,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          onPressed: widget.onOpenSettings,
+        ),
+      ],
+    );
+  }
+}
+
+class _AndroidAutofillSettings extends StatefulWidget {
+  const _AndroidAutofillSettings({required this.bridge, this.onStatusChanged});
+
+  final AndroidFillBridge bridge;
+  final ValueChanged<AndroidFillStatus?>? onStatusChanged;
 
   @override
   State<_AndroidAutofillSettings> createState() =>
@@ -335,6 +445,7 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
       _status = status;
       _loaded = true;
     });
+    widget.onStatusChanged?.call(status);
   }
 
   Future<void> _openSystemSettings() async {
@@ -362,14 +473,14 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
     }
   }
 
-  Future<void> _openChromeSettings() async {
+  Future<void> _openBrowserSettings(AndroidBrowserFillStatus browser) async {
     if (_opening) return;
     setState(() => _opening = true);
     var opened = false;
     try {
       opened = await widget.bridge.openSystemFillSettings(
-        target: 'chrome',
-        packageName: _status?.chromePackage,
+        target: 'browser',
+        packageName: browser.packageName,
       );
     } on Object {
       opened = false;
@@ -382,12 +493,23 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
               lookupAppLocalizations(const Locale('en'));
           KStatusToast.show(
             context,
-            l10n.autofillAndroidChromeOpenFailed,
+            l10n.autofillAndroidBrowserOpenFailed(browser.displayName),
             tone: KToastTone.error,
           );
         }
       }
     }
+  }
+
+  String _noticeText(AppLocalizations l10n, AndroidFillStatus status) {
+    final hasDisabledBrowser = status.disabledBrowsers.isNotEmpty;
+    if (!status.autofillEnabled && hasDisabledBrowser) {
+      return l10n.autofillAndroidNoticeBoth;
+    }
+    if (!status.autofillEnabled) {
+      return l10n.autofillAndroidNoticeServiceDisabled;
+    }
+    return l10n.autofillAndroidNoticeBrowserRestart;
   }
 
   @override
@@ -404,12 +526,19 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
         : status.autofillEnabled
         ? l10n.autofillAndroidEnabled
         : l10n.autofillAndroidDisabled;
-    final chromeStatus =
-        status?.chromeThirdPartyAutofill ??
-        ChromeThirdPartyAutofillStatus.unknown;
+    final browsers = status?.browsers ?? const <AndroidBrowserFillStatus>[];
+    final gap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (status != null && status.needsAttention) ...[
+          KNotice(
+            key: const Key('android-autofill-notice'),
+            tone: KNoticeTone.warning,
+            body: _noticeText(l10n, status),
+          ),
+          gap,
+        ],
         SettingsSection(
           title: l10n.autofillAndroidSectionTitle,
           child: SettingsRows(
@@ -430,26 +559,48 @@ class _AndroidAutofillSettingsState extends State<_AndroidAutofillSettings> {
                   title: l10n.autofillAndroidRecheck,
                   onPressed: () => unawaited(_refresh()),
                 ),
-              if (chromeStatus == ChromeThirdPartyAutofillStatus.enabled)
-                SettingsDisclosureRow(
-                  key: const Key('android-chrome-autofill-status'),
-                  title: l10n.autofillAndroidChromeTitle,
-                  value: l10n.autofillAndroidEnabled,
-                  valueColor: ui.colors.teal,
-                  showChevron: false,
-                )
-              else if (chromeStatus == ChromeThirdPartyAutofillStatus.disabled)
-                SettingsDisclosureRow(
-                  key: const Key('android-chrome-autofill-status'),
-                  title: l10n.autofillAndroidChromeTitle,
-                  subtitle: l10n.autofillAndroidChromeDisabledShort,
-                  value: l10n.autofillAndroidDisabled,
-                  busy: _opening,
-                  onPressed: _opening ? null : _openChromeSettings,
-                ),
             ],
           ),
         ),
+        if (browsers.isNotEmpty) ...[
+          gap,
+          SettingsSection(
+            title: l10n.autofillAndroidBrowsersSectionTitle,
+            child: SettingsRows(
+              children: [
+                for (final browser in browsers)
+                  SettingsDisclosureRow(
+                    key: Key('android-browser-autofill-${browser.packageName}'),
+                    title: browser.displayName,
+                    subtitle: browser.isDisabled
+                        ? l10n.autofillAndroidBrowserDisabledShort
+                        : null,
+                    value: browser.isEnabled
+                        ? l10n.autofillAndroidEnabled
+                        : l10n.autofillAndroidDisabled,
+                    valueColor: browser.isEnabled ? ui.colors.teal : null,
+                    busy: _opening,
+                    onPressed: _opening
+                        ? null
+                        : () => _openBrowserSettings(browser),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (_loaded && status != null) ...[
+          gap,
+          SettingsRows(
+            children: [
+              SettingsDisclosureRow(
+                key: const Key('android-autofill-recheck'),
+                title: l10n.autofillAndroidRecheck,
+                showChevron: false,
+                onPressed: _opening ? null : () => unawaited(_refresh()),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

@@ -114,12 +114,14 @@ class KeevaAutofillService : AutofillService() {
             }
         }
         cancellationSignal.setOnCancelListener { completeOnMain(null) }
-        val structure = request.fillContexts.lastOrNull()?.structure
+        val fillContext = request.fillContexts.lastOrNull()
+        val structure = fillContext?.structure
         if (cancellationSignal.isCanceled || structure == null) {
             completeOnMain(null)
             return
         }
 
+        val focusedId = fillContext.focusedId
         executeFillRequestAsync(
             queryExecutor = SystemAutofillNative.queryExecutor,
             mainPoster = mainPoster,
@@ -127,7 +129,7 @@ class KeevaAutofillService : AutofillService() {
                 SystemAutofillNative.ensureLoaded(applicationContext)
                 AndroidPlatformHost.wakeNow()
             },
-            parseForm = { AssistStructureParser.parse(structure) },
+            parseForm = { AssistStructureParser.parse(structure, focusedId = focusedId) },
             backend = SystemAutofillNative,
             nowMsProvider = { System.currentTimeMillis() },
             isCancelled = { cancellationSignal.isCanceled || completed.get() },

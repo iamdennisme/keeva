@@ -252,4 +252,35 @@ class AssistStructureParserTest {
             },
         )
     }
+
+    @Test
+    fun collectNodesExcludesFormContainersAndAppliesFillContextFocusedId() {
+        val tree = FakeAssistNode(
+            autofillId = "form-root",
+            autofillType = View.AUTOFILL_TYPE_NONE,
+            htmlTag = "form",
+            htmlAttributes = listOf("name" to "login-form"),
+            webDomain = "pypi.org",
+            webScheme = "https",
+            children = listOf(
+                FakeAssistNode(
+                    autofillId = "user-virtual",
+                    autofillType = View.AUTOFILL_TYPE_TEXT,
+                    htmlTag = "input",
+                    htmlAttributes = listOf("type" to "text", "name" to "username"),
+                    autofillHints = listOf("username"),
+                    isFocused = false,
+                ),
+            ),
+        )
+        val collected = mutableListOf<AutofillNodeSnapshot<String>>()
+        AssistStructureParser.collectNodes(tree, collected, focusedId = "user-virtual")
+
+        assertEquals(2, collected.size)
+        assertFalse(collected[0].fieldHint.focusableInput)
+        assertTrue(collected[1].fieldHint.focusableInput)
+        assertTrue(collected[1].isFocused)
+        assertEquals("pypi.org", collected[1].webDomain)
+        assertEquals("https", collected[1].webScheme)
+    }
 }

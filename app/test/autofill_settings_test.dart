@@ -340,14 +340,20 @@ void main() {
       );
     });
 
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await mount(tester);
     expect(settingsKey('settings-category-autofill'), findsOneWidget);
+    expect(find.text('需设置'), findsOneWidget);
     await tapSettings(tester, 'settings-category-autofill');
     expect(find.text('系统自动填充'), findsOneWidget);
     expect(find.text('说明'), findsNothing);
-    expect(find.byType(SettingsSection), findsOneWidget);
-    expect(find.byType(SettingsDisclosureRow), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsOneWidget);
     expect(settingsKey('android-autofill-status'), findsOneWidget);
+    expect(settingsKey('android-autofill-recheck'), findsOneWidget);
     expect(find.text('未开启'), findsOneWidget);
     expect(find.text('仅响应系统自动填充请求'), findsNothing);
     expect(find.text('打开系统设置'), findsNothing);
@@ -358,12 +364,16 @@ void main() {
       hasLength(1),
     );
 
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text('已开启'), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsNothing);
+    await tapSettings(tester, 'settings-back');
+    expect(find.text('需设置'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('Android 检测到 Chrome 第三方填充未开启时展示引导并可跳转 Chrome 设置', (tester) async {
+  testWidgets('Android 检测到浏览器第三方填充未开启时展示引导、徽标与重启提示，并可直跳对应浏览器', (tester) async {
     var chromeState = 'disabled';
     final channelCalls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -373,12 +383,25 @@ void main() {
         if (call.method == 'getSystemFillStatus') {
           return {
             'autofillEnabled': true,
-            'chromeThirdPartyAutofill': chromeState,
-            'chromePackage': 'com.android.chrome',
+            'browsers': [
+              {
+                'packageName': 'com.android.chrome',
+                'displayName': 'Chrome',
+                'state': chromeState,
+              },
+              {
+                'packageName': 'com.brave.browser',
+                'displayName': 'Brave',
+                'state': 'enabled',
+              },
+            ],
           };
         }
         if (call.method == 'openSystemFillSettings') {
-          if (call.arguments case {'target': 'chrome'}) {
+          if (call.arguments case {
+            'target': 'browser',
+            'packageName': 'com.android.chrome',
+          }) {
             chromeState = 'enabled';
           }
           return true;
@@ -393,38 +416,198 @@ void main() {
       );
     });
 
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await mount(tester);
+    expect(find.text('需设置'), findsOneWidget);
     await tapSettings(tester, 'settings-category-autofill');
-    expect(settingsKey('android-chrome-autofill-status'), findsOneWidget);
-    expect(find.text('Chrome 第三方自动填充'), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsOneWidget);
+    expect(find.textContaining('重启浏览器'), findsWidgets);
+    expect(find.text('浏览器自动填充'), findsOneWidget);
+    expect(
+      settingsKey('android-browser-autofill-com.android.chrome'),
+      findsOneWidget,
+    );
+    expect(
+      settingsKey('android-browser-autofill-com.brave.browser'),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<SettingsDisclosureRow>(
-            settingsKey('android-chrome-autofill-status'),
+            settingsKey('android-browser-autofill-com.android.chrome'),
           )
-          .onPressed,
-      isNotNull,
+          .value,
+      '未开启',
+    );
+    expect(
+      tester
+          .widget<SettingsDisclosureRow>(
+            settingsKey('android-browser-autofill-com.brave.browser'),
+          )
+          .value,
+      '已开启',
     );
 
-    await tapSettings(tester, 'android-chrome-autofill-status');
-    final chromeCall = channelCalls.lastWhere(
+    await tapSettings(tester, 'android-browser-autofill-com.android.chrome');
+    final browserCall = channelCalls.lastWhere(
       (c) => c.method == 'openSystemFillSettings',
     );
-    expect(chromeCall.arguments, {
-      'target': 'chrome',
+    expect(browserCall.arguments, {
+      'target': 'browser',
       'packageName': 'com.android.chrome',
     });
 
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Chrome 第三方自动填充'), findsOneWidget);
-    final chromeRow = tester.widget<SettingsDisclosureRow>(
-      settingsKey('android-chrome-autofill-status'),
+    expect(
+      tester
+          .widget<SettingsDisclosureRow>(
+            settingsKey('android-browser-autofill-com.android.chrome'),
+          )
+          .value,
+      '已开启',
     );
-    expect(chromeRow.value, '已开启');
-    expect(chromeRow.showChevron, isFalse);
-    expect(chromeRow.onPressed, isNull);
+    expect(settingsKey('android-autofill-notice'), findsNothing);
+    await tapSettings(tester, 'settings-back');
+    expect(find.text('需设置'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Android AppSettingsPage 支持 initialArgument=autofill 直接打开且无需解锁', (
+    tester,
+  ) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('keeva/system_fill'),
+      (call) async {
+        if (call.method == 'getSystemFillStatus') {
+          return {'autofillEnabled': false, 'browsers': []};
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('keeva/system_fill'),
+        null,
+      );
+    });
+
+    final host = EffectHost(
+      _Platform(),
+      observeSystemEvents: false,
+      attachUiFn: api.uiHub.attach,
+      detachUiFn: api.uiHub.detach,
+    );
+    addTearDown(host.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: AppSettingsPage(host: host, initialArgument: 'autofill'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(settingsKey('android-autofill-status'), findsOneWidget);
+    expect(settingsKey('android-autofill-notice'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('AndroidAutofillBanner 按状态展示提醒、支持去设置与稍后隐藏，并在恢复后自动消失', (
+    tester,
+  ) async {
+    var status = const AndroidFillStatus(autofillEnabled: false);
+    var setupCalls = 0;
+    final bridge = _MutableAndroidBridgeStub(() => status);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: Scaffold(
+          body: AndroidAutofillBanner(
+            bridge: bridge,
+            onOpenSettings: () => setupCalls++,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('尚未开启 Android 自动填充服务'), findsOneWidget);
+
+    await tapSettings(tester, 'android-autofill-banner-setup');
+    expect(setupCalls, 1);
+
+    status = const AndroidFillStatus(
+      autofillEnabled: true,
+      browsers: [
+        AndroidBrowserFillStatus(
+          packageName: 'com.android.chrome',
+          displayName: 'Chrome',
+          state: BrowserThirdPartyAutofillState.disabled,
+        ),
+      ],
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Chrome 尚未开启第三方自动填充'), findsOneWidget);
+
+    status = const AndroidFillStatus(
+      autofillEnabled: true,
+      browsers: [
+        AndroidBrowserFillStatus(
+          packageName: 'com.android.chrome',
+          displayName: 'Chrome',
+          state: BrowserThirdPartyAutofillState.disabled,
+        ),
+        AndroidBrowserFillStatus(
+          packageName: 'com.brave.browser',
+          displayName: 'Brave',
+          state: BrowserThirdPartyAutofillState.disabled,
+        ),
+      ],
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Chrome 等 2 个浏览器尚未开启第三方自动填充'), findsOneWidget);
+
+    status = const AndroidFillStatus(
+      autofillEnabled: true,
+      browsers: [
+        AndroidBrowserFillStatus(
+          packageName: 'com.android.chrome',
+          displayName: 'Chrome',
+          state: BrowserThirdPartyAutofillState.enabled,
+        ),
+      ],
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(settingsKey('android-autofill-banner'), findsNothing);
+
+    status = const AndroidFillStatus(autofillEnabled: false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(settingsKey('android-autofill-banner'), findsOneWidget);
+    await tapSettings(tester, 'android-autofill-banner-dismiss');
+    expect(settingsKey('android-autofill-banner'), findsNothing);
+  });
 
   testWidgets('不支持自动填充的平台隐藏自动填充分类', (tester) async {
     await mount(tester);
@@ -529,4 +712,11 @@ class _AndroidBridgeStub extends AndroidFillBridge {
   @override
   Future<AndroidFillStatus?> getSystemFillStatus() async =>
       const AndroidFillStatus(autofillEnabled: true);
+}
+
+class _MutableAndroidBridgeStub extends AndroidFillBridge {
+  const _MutableAndroidBridgeStub(this.read);
+  final AndroidFillStatus Function() read;
+  @override
+  Future<AndroidFillStatus?> getSystemFillStatus() async => read();
 }

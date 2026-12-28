@@ -23,6 +23,7 @@ import 'app_settings.dart';
 import 'app_shell_coordinator.dart';
 import 'app_shell_feedback.dart';
 import 'autofill_pairing.dart';
+import 'autofill_settings.dart' show AndroidAutofillBanner;
 import 'create_vault.dart';
 import 'native_menu.dart';
 import 'remote_sources.dart';
@@ -76,6 +77,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _introPlayed = false;
   bool _reportedLifecycleVisibility = false;
   int _pendingMenuSwitchLocks = 0;
+  int _androidFillRefreshVersion = 0;
   VoidCallback? _unregisterUpdateInstallPreparer;
 
   @visibleForTesting
@@ -538,7 +540,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _settingsPageKey = null;
       }
       _coordinator.setSettingsOpen(false);
-      if (mounted) _queueMenuItems();
+      if (mounted) {
+        setState(() => _androidFillRefreshVersion++);
+        _queueMenuItems();
+      }
     }
   }
 
@@ -752,7 +757,22 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         constraints: const BoxConstraints(
                           maxWidth: KLayout.toastMax,
                         ),
-                        child: UpdateBanner(host: widget.host),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: KSpace.sm,
+                          children: [
+                            if (Theme.of(context).platform ==
+                                    TargetPlatform.android &&
+                                unlocked)
+                              AndroidAutofillBanner(
+                                refreshVersion: _androidFillRefreshVersion,
+                                onOpenSettings: () =>
+                                    unawaited(_settings('autofill')),
+                              ),
+                            UpdateBanner(host: widget.host),
+                          ],
+                        ),
                       ),
                     ),
                   ),

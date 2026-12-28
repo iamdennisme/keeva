@@ -851,35 +851,49 @@ class SystemFillBridgeTest {
     }
 
     @Test
-    fun detectChromeThirdPartyStateAndDispatchChromeSettingsTarget() {
+    fun detectThirdPartyBrowsersOrdersDisabledFirstAndDispatchesBrowserSettingsTarget() {
+        val detected = AndroidSystemFillSettingsPort.detectThirdPartyBrowsers { pkg ->
+            when (pkg) {
+                "com.android.chrome" -> 1
+                "com.brave.browser" -> 0
+                "com.vivaldi.browser" -> 0
+                "com.microsoft.emmx" -> 1
+                else -> null
+            }
+        }
         assertEquals(
-            ChromeThirdPartyAutofillState.DISABLED to "com.android.chrome",
-            AndroidSystemFillSettingsPort.detectChromeThirdPartyState { pkg ->
-                when (pkg) {
-                    "com.android.chrome" -> 0
-                    "com.chrome.beta" -> 1
-                    else -> null
-                }
-            },
+            listOf(
+                BrowserThirdPartyAutofillStatus(
+                    packageName = "com.brave.browser",
+                    displayName = "Brave",
+                    state = BrowserThirdPartyAutofillState.DISABLED,
+                ),
+                BrowserThirdPartyAutofillStatus(
+                    packageName = "com.vivaldi.browser",
+                    displayName = "Vivaldi",
+                    state = BrowserThirdPartyAutofillState.DISABLED,
+                ),
+                BrowserThirdPartyAutofillStatus(
+                    packageName = "com.android.chrome",
+                    displayName = "Chrome",
+                    state = BrowserThirdPartyAutofillState.ENABLED,
+                ),
+                BrowserThirdPartyAutofillStatus(
+                    packageName = "com.microsoft.emmx",
+                    displayName = "Edge",
+                    state = BrowserThirdPartyAutofillState.ENABLED,
+                ),
+            ),
+            detected,
         )
-        assertEquals(
-            ChromeThirdPartyAutofillState.ENABLED to "com.chrome.beta",
-            AndroidSystemFillSettingsPort.detectChromeThirdPartyState { pkg ->
-                if (pkg == "com.chrome.beta") 1 else null
-            },
-        )
-        assertEquals(
-            ChromeThirdPartyAutofillState.UNKNOWN to null,
-            AndroidSystemFillSettingsPort.detectChromeThirdPartyState { null },
-        )
+        assertTrue(AndroidSystemFillSettingsPort.detectThirdPartyBrowsers { null }.isEmpty())
 
         var lastTarget: String? = null
         var lastPkg: String? = null
         val settingsPort = object : SystemFillSettingsPort {
             override fun status() = SystemFillStatusSnapshot(
                 autofillEnabled = true,
-                chromeThirdPartyAutofill = ChromeThirdPartyAutofillState.DISABLED,
-                chromePackage = "com.android.chrome",
+                browsers = detected,
             )
 
             override fun openSystemSettings(): Boolean = true
@@ -895,16 +909,20 @@ class SystemFillBridgeTest {
             statusExecutor = Executor { it.run() },
         )
         val statusMap = (handler.dispatch("getSystemFillStatus", null) as DispatchResult.Success).value as Map<*, *>
-        assertEquals("disabled", statusMap["chromeThirdPartyAutofill"])
-        assertEquals("com.android.chrome", statusMap["chromePackage"])
+        val browsersWire = statusMap["browsers"] as List<*>
+        assertEquals(4, browsersWire.size)
+        val first = browsersWire[0] as Map<*, *>
+        assertEquals("com.brave.browser", first["packageName"])
+        assertEquals("Brave", first["displayName"])
+        assertEquals("disabled", first["state"])
 
-        val openChrome = handler.dispatch(
+        val openBrowser = handler.dispatch(
             "openSystemFillSettings",
-            mapOf("target" to "chrome", "packageName" to "com.android.chrome"),
+            mapOf("target" to "browser", "packageName" to "com.brave.browser"),
         )
-        assertEquals(DispatchResult.Success(true), openChrome)
-        assertEquals("chrome", lastTarget)
-        assertEquals("com.android.chrome", lastPkg)
+        assertEquals(DispatchResult.Success(true), openBrowser)
+        assertEquals("browser", lastTarget)
+        assertEquals("com.brave.browser", lastPkg)
     }
 
     @Test
@@ -920,14 +938,13 @@ class SystemFillBridgeTest {
 
         val settingsPort = object : SystemFillSettingsPort {
             override fun status(): SystemFillStatusSnapshot {
-                val (chromeState, chromePkg) = AndroidSystemFillSettingsPort.detectChromeThirdPartyState { pkg ->
+                val browsers = AndroidSystemFillSettingsPort.detectThirdPartyBrowsers { pkg ->
                     queryThread.set(Thread.currentThread().name)
                     if (pkg == "com.android.chrome") 0 else null
                 }
                 return SystemFillStatusSnapshot(
                     autofillEnabled = true,
-                    chromeThirdPartyAutofill = chromeState,
-                    chromePackage = chromePkg,
+                    browsers = browsers,
                 )
             }
 
@@ -966,8 +983,12 @@ class SystemFillBridgeTest {
             assertEquals("test-fill-status-main", resultThread.get())
             val map = receivedValue.get() as Map<*, *>
             assertEquals(true, map["autofillEnabled"])
-            assertEquals("disabled", map["chromeThirdPartyAutofill"])
-            assertEquals("com.android.chrome", map["chromePackage"])
+            val browsers = map["browsers"] as List<*>
+            assertEquals(1, browsers.size)
+            val chrome = browsers[0] as Map<*, *>
+            assertEquals("com.android.chrome", chrome["packageName"])
+            assertEquals("Chrome", chrome["displayName"])
+            assertEquals("disabled", chrome["state"])
         } finally {
             mainPosterExecutor.shutdownNow()
         }

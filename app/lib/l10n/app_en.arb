@@ -666,12 +666,46 @@
   "autofillIssueStartFailed": "Autofill service failed to start",
   "autofillIssueConnectFailed": "Unable to connect to autofill service",
   "autofillAndroidOpenFailed": "Unable to open. Enable it in system settings.",
-  "autofillAndroidChromeOpenFailed": "Unable to open Chrome settings. Enable “Autofill using another service” in Chrome.",
+  "autofillAndroidBrowserOpenFailed": "Unable to open {browser} settings. Enable “Autofill using another service” in {browser}.",
+  "@autofillAndroidBrowserOpenFailed": {
+    "placeholders": {
+      "browser": {
+        "type": "String"
+      }
+    }
+  },
   "autofillAndroidChecking": "Checking…",
   "autofillAndroidUnavailable": "Unable to read status",
   "autofillAndroidEnabled": "Enabled",
   "autofillAndroidDisabled": "Not enabled",
   "autofillAndroidSectionTitle": "System autofill",
+  "autofillAndroidBrowsersSectionTitle": "Browser autofill",
+  "autofillAndroidBadgeSetup": "Setup",
+  "autofillAndroidBannerServiceDisabled": "Android autofill service is not enabled",
+  "autofillAndroidBannerBrowserDisabled": "{browser} third-party autofill is not enabled",
+  "@autofillAndroidBannerBrowserDisabled": {
+    "placeholders": {
+      "browser": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillAndroidBannerBrowsersDisabled": "{count} browsers including {browser} need third-party autofill enabled",
+  "@autofillAndroidBannerBrowsersDisabled": {
+    "placeholders": {
+      "browser": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "autofillAndroidBannerActionSetup": "Set up",
+  "autofillAndroidBannerDismiss": "Later",
+  "autofillAndroidNoticeServiceDisabled": "Enable Keeva as your Android autofill service to fill passwords in apps and browsers.",
+  "autofillAndroidNoticeBrowserRestart": "After switching a browser to “Autofill using another service”, restart that browser for it to take effect.",
+  "autofillAndroidNoticeBoth": "Enable Keeva as your Android autofill service, then switch listed browsers to “Autofill using another service” and restart them.",
   "passkeyBlockReadOnly": "Vault is read-only",
   "passkeyBlockSaveBlocked": "Unfinished changes exist",
   "passkeyBlockExcluded": "A passkey already exists for this site",
@@ -1809,8 +1843,7 @@
   "settingsAppearanceDisplayTitle": "Display",
   "settingsBadgeUpdateAvailable": "Update",
   "autofillAndroidServiceTitle": "Autofill service",
-  "autofillAndroidChromeTitle": "Chrome third-party autofill",
-  "autofillAndroidChromeDisabledShort": "Enable “Autofill using another service” in Chrome",
+  "autofillAndroidBrowserDisabledShort": "Enable “Autofill using another service”, then restart",
   "createKeyLocalOnlyNote": "Newly created key files are stored on this device only.",
   "remoteDropboxStatusCustomShort": "Custom",
   "remoteDropboxStatusBuiltinShort": "Built-in",

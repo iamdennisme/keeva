@@ -74,11 +74,10 @@ fn classify_assist_node(node: &SystemAssistNode) -> Option<AssistNodeKind> {
     if !hint.focusable_input || hint.is_multiline || (hint.is_hidden && !node.is_focused) {
         return None;
     }
-    if node
-        .html_tag
-        .as_deref()
-        .is_some_and(|tag| tag.trim().eq_ignore_ascii_case("textarea"))
-    {
+    if node.html_tag.as_deref().is_some_and(|tag| {
+        let trimmed = tag.trim();
+        trimmed.eq_ignore_ascii_case("textarea") || trimmed.eq_ignore_ascii_case("form")
+    }) {
         return None;
     }
 
@@ -171,11 +170,10 @@ fn is_preceding_username_candidate(node: &SystemAssistNode) -> bool {
     {
         return false;
     }
-    if node
-        .html_tag
-        .as_deref()
-        .is_some_and(|tag| tag.trim().eq_ignore_ascii_case("textarea"))
-    {
+    if node.html_tag.as_deref().is_some_and(|tag| {
+        let trimmed = tag.trim();
+        trimmed.eq_ignore_ascii_case("textarea") || trimmed.eq_ignore_ascii_case("form")
+    }) {
         return false;
     }
     let html_input_type = hint
@@ -217,6 +215,7 @@ fn trimmed_non_empty(value: Option<&str>) -> Option<String> {
 fn resolve_origin_for_selection(
     nodes: &[SystemAssistNode],
     focused_indices: &[usize],
+    selected_indices: &[usize],
 ) -> (Option<String>, Option<String>) {
     let mut fallback_domain: Option<String> = None;
     let mut fallback_scheme: Option<String> = None;
@@ -228,12 +227,14 @@ fn resolve_origin_for_selection(
             fallback_scheme = trimmed_non_empty(node.web_scheme.as_deref());
         }
     }
-    for &idx in focused_indices {
-        if let Some(node) = nodes.get(idx) {
-            let domain = trimmed_non_empty(node.web_domain.as_deref());
-            if domain.is_some() {
-                let scheme = trimmed_non_empty(node.web_scheme.as_deref()).or(fallback_scheme);
-                return (domain, scheme);
+    for indices in [focused_indices, selected_indices] {
+        for &idx in indices {
+            if let Some(node) = nodes.get(idx) {
+                let domain = trimmed_non_empty(node.web_domain.as_deref());
+                if domain.is_some() {
+                    let scheme = trimmed_non_empty(node.web_scheme.as_deref()).or(fallback_scheme);
+                    return (domain, scheme);
+                }
             }
         }
     }
@@ -289,12 +290,17 @@ pub fn classify_assist_form(
     };
 
     let mut focused_origin_nodes = Vec::with_capacity(3);
+    let mut selected_origin_nodes = Vec::with_capacity(3);
     for (idx, focused) in [password, username, otp].into_iter().flatten() {
+        if !selected_origin_nodes.contains(&idx) {
+            selected_origin_nodes.push(idx);
+        }
         if focused && !focused_origin_nodes.contains(&idx) {
             focused_origin_nodes.push(idx);
         }
     }
-    let (web_domain, web_scheme) = resolve_origin_for_selection(nodes, &focused_origin_nodes);
+    let (web_domain, web_scheme) =
+        resolve_origin_for_selection(nodes, &focused_origin_nodes, &selected_origin_nodes);
 
     Some(SystemParsedAssistForm {
         app_id,

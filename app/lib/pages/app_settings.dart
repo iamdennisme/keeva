@@ -60,6 +60,9 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   GlobalKey<LibrarySettingsDetailState> _libraryKey = GlobalKey();
   SettingsCategory _selected = SettingsCategory.appearance;
   bool? _wasCompact, _scheduledCompact;
+  bool? _isAndroid;
+  AndroidFillStatus? _androidFillStatus;
+  int _androidStatusGeneration = 0;
   ModalRoute<dynamic>? _route;
   final _focus = SettingsFocusNodes();
 
@@ -67,6 +70,29 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
+    if (_isAndroid != isAndroid) {
+      _isAndroid = isAndroid;
+      if (isAndroid) {
+        unawaited(_refreshAndroidFillStatus());
+      } else {
+        _androidFillStatus = null;
+      }
+    }
+  }
+
+  Future<void> _refreshAndroidFillStatus() async {
+    if (_isAndroid != true) return;
+    final gen = ++_androidStatusGeneration;
+    final status = await widget.androidFillBridge.getSystemFillStatus();
+    if (!mounted || gen != _androidStatusGeneration) return;
+    setState(() => _androidFillStatus = status);
+  }
+
+  void _onAndroidFillStatusChanged(AndroidFillStatus? status) {
+    if (!mounted) return;
+    _androidStatusGeneration++;
+    setState(() => _androidFillStatus = status);
   }
 
   @override
@@ -79,19 +105,31 @@ class AppSettingsPageState extends State<AppSettingsPage> {
       l10nProvider: () => _l10n,
     )..addListener(_onCoordinatorChanged);
     _lifecycle = AppLifecycleListener(
-      onResume: _coordinator.refresh,
-      onShow: _coordinator.refresh,
+      onResume: () {
+        _coordinator.refresh();
+        if (_isAndroid == true) unawaited(_refreshAndroidFillStatus());
+      },
+      onShow: () {
+        _coordinator.refresh();
+        if (_isAndroid == true) unawaited(_refreshAndroidFillStatus());
+      },
     );
     final initialCategory = _categoryForArgument(widget.initialArgument);
     if (initialCategory != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openVaultCategory(initialCategory);
+        if (!mounted) return;
+        if (initialCategory.section != null) {
+          _openVaultCategory(initialCategory);
+        } else {
+          _openCategory(initialCategory);
+        }
       });
     }
   }
 
   SettingsCategory? _categoryForArgument(String? argument) =>
       switch (argument) {
+        'autofill' => SettingsCategory.autofill,
         'vault-general' => SettingsCategory.general,
         'vault-transfer' => SettingsCategory.transfer,
         _ => null,
@@ -100,8 +138,11 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   void openArgument(String? argument) {
     if (!mounted) return;
     final category = _categoryForArgument(argument);
-    if (category != null) {
+    if (category == null) return;
+    if (category.section != null) {
       _openVaultCategory(category);
+    } else {
+      _openCategory(category);
     }
   }
 
@@ -531,6 +572,9 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               accessTarget: snapshot.access.target,
               vaultCount: snapshot.access.recent.length,
               storageCount: snapshot.connections.length,
+              androidAutofillNeedsAttention:
+                  _isAndroid == true &&
+                  _androidFillStatus?.needsAttention == true,
               library: snapshot.library,
               writable: snapshot.writable,
               navFocus: _focus.navFocus,
@@ -571,6 +615,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
                     onPreferenceFailure: _preferenceFailed,
                     onRefresh: _coordinator.refresh,
                     onApplicationBusyChanged: _applicationBusyChanged,
+                    onAndroidFillStatusChanged: _onAndroidFillStatusChanged,
                   )
                 : null,
             libraryChild: buildLibrarySettingsPane(

@@ -734,7 +734,7 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             },
             html_tag: Some("input".into()),
             html_autocomplete: Some("section-main username".into()),
-            web_domain: Some("ignored.example.com".into()),
+            web_domain: Some("selected.example.com".into()),
             ..Default::default()
         },
         SystemAssistNode {
@@ -752,7 +752,7 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
         classify_assist_form("com.android.chrome", &html_nodes),
         Some(SystemParsedAssistForm {
             app_id: "com.android.chrome".into(),
-            web_domain: Some("login.example.com".into()),
+            web_domain: Some("selected.example.com".into()),
             web_scheme: Some("https".into()),
             username_node: Some(1),
             password_node: Some(2),
@@ -1665,4 +1665,104 @@ fn query_populates_ready_to_render_display_fields_show_app_search_and_redacts_de
     let conf_debug = format!("{confirmed:?}");
     assert!(!conf_debug.contains("com.secret.target"));
     assert!(!conf_debug.contains("Secret Title"));
+}
+
+#[test]
+fn via_browser_packages_are_trusted_for_web_domain_matching() {
+    let db = build_db();
+    let vault = open_vault(&db, 1, 1, "v1");
+    let mut state = SystemFillState::default();
+
+    for pkg in ["mark.via", "mark.via.gp"] {
+        let SystemFillQueryResult::Candidates {
+            target_label,
+            show_app_search,
+            items,
+        } = state.query(
+            &SystemFillQuery {
+                target: SystemFillTarget {
+                    app_id: Some(pkg.into()),
+                    web_domain: Some("login.example.com".into()),
+                    web_scheme: Some("https".into()),
+                    web_origin_verified_by_os: false,
+                },
+                field_set: SystemFillFieldSet::UsernamePassword,
+                search: None,
+                require_username_and_password: false,
+            },
+            vault,
+            1000,
+        )
+        else {
+            panic!("expected candidates for {pkg}");
+        };
+        assert_eq!(target_label, "https://login.example.com");
+        assert!(show_app_search);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].title, "Web Exact");
+        assert_eq!(items[0].match_level, SystemFillMatchLevel::Host);
+    }
+}
+
+#[test]
+fn classify_assist_form_ignores_form_container_and_prefers_selected_node_origin() {
+    let nodes = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: false,
+                ..Default::default()
+            },
+            web_domain: Some("tracker.other.invalid".into()),
+            web_scheme: Some("https".into()),
+            is_focused: false,
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_name: Some("login-form".into()),
+                ..Default::default()
+            },
+            html_tag: Some("form".into()),
+            web_domain: Some("pypi.org".into()),
+            web_scheme: Some("https".into()),
+            is_focused: false,
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_name: Some("username".into()),
+                autofill_hints: vec!["username".into()],
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            web_domain: Some("pypi.org".into()),
+            web_scheme: Some("https".into()),
+            is_focused: false,
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                html_name: Some("password".into()),
+                autofill_hints: vec!["current-password".into()],
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            web_domain: Some("pypi.org".into()),
+            web_scheme: Some("https".into()),
+            is_focused: false,
+            ..Default::default()
+        },
+    ];
+    let parsed = classify_assist_form("mark.via", &nodes).expect("classified");
+    assert_eq!(parsed.username_node, Some(2));
+    assert_eq!(parsed.password_node, Some(3));
+    assert_eq!(parsed.field_set, SystemFillFieldSet::UsernamePassword);
+    assert_eq!(parsed.web_domain.as_deref(), Some("pypi.org"));
+    assert_eq!(parsed.web_scheme.as_deref(), Some("https"));
 }

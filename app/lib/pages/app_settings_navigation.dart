@@ -148,6 +148,7 @@ class SettingsNavigationPane extends StatelessWidget {
     required this.accessTarget,
     this.vaultCount = 0,
     this.storageCount = 0,
+    this.androidAutofillNeedsAttention = false,
     required this.library,
     required this.writable,
     required this.navFocus,
@@ -167,6 +168,7 @@ class SettingsNavigationPane extends StatelessWidget {
   final VaultSummary? accessTarget;
   final int vaultCount;
   final int storageCount;
+  final bool androidAutofillNeedsAttention;
   final LibrarySettingsView? library;
   final bool writable;
   final Map<SettingsCategory, FocusNode> navFocus;
@@ -179,6 +181,8 @@ class SettingsNavigationPane extends StatelessWidget {
     AppLocalizations l10n,
     SettingsCategory category,
   ) => switch (category) {
+    SettingsCategory.autofill =>
+      androidAutofillNeedsAttention ? l10n.autofillAndroidBadgeSetup : null,
     SettingsCategory.vaults => vaultCount > 0 ? '$vaultCount' : null,
     SettingsCategory.storage => storageCount > 0 ? '$storageCount' : null,
     SettingsCategory.advanced =>

@@ -23,26 +23,36 @@ internal sealed interface DispatchResult {
     data object NotImplemented : DispatchResult
 }
 
-internal enum class ChromeThirdPartyAutofillState(val wire: String) {
+internal enum class BrowserThirdPartyAutofillState(val wire: String) {
     ENABLED("enabled"),
     DISABLED("disabled"),
-    UNKNOWN("unknown"),
+}
+
+internal data class ThirdPartyBrowserSpec(
+    val packageName: String,
+    val displayName: String,
+)
+
+internal data class BrowserThirdPartyAutofillStatus(
+    val packageName: String,
+    val displayName: String,
+    val state: BrowserThirdPartyAutofillState,
+) {
+    fun toWireMap(): Map<String, String> = mapOf(
+        "packageName" to packageName,
+        "displayName" to displayName,
+        "state" to state.wire,
+    )
 }
 
 internal data class SystemFillStatusSnapshot(
     val autofillEnabled: Boolean,
-    val chromeThirdPartyAutofill: ChromeThirdPartyAutofillState = ChromeThirdPartyAutofillState.UNKNOWN,
-    val chromePackage: String? = null,
+    val browsers: List<BrowserThirdPartyAutofillStatus> = emptyList(),
 ) {
-    fun toWireMap(): Map<String, Any?> = buildMap {
-        put("autofillEnabled", autofillEnabled)
-        if (chromeThirdPartyAutofill != ChromeThirdPartyAutofillState.UNKNOWN) {
-            put("chromeThirdPartyAutofill", chromeThirdPartyAutofill.wire)
-        }
-        if (!chromePackage.isNullOrEmpty()) {
-            put("chromePackage", chromePackage)
-        }
-    }
+    fun toWireMap(): Map<String, Any?> = mapOf(
+        "autofillEnabled" to autofillEnabled,
+        "browsers" to browsers.map(BrowserThirdPartyAutofillStatus::toWireMap),
+    )
 }
 
 /** Structured result of `completeFill` sent to Flutter. Never carries credentials. */
@@ -163,19 +173,18 @@ internal class AndroidSystemFillSettingsPort(
     override fun status(): SystemFillStatusSnapshot {
         val appContext = context.applicationContext ?: context
         val manager = appContext.getSystemService(AutofillManager::class.java)
-        val (chromeState, chromePkg) = detectChromeThirdPartyState(chromeThirdPartyReader)
+        val browsers = detectThirdPartyBrowsers(chromeThirdPartyReader)
         return SystemFillStatusSnapshot(
             autofillEnabled = manager?.hasEnabledAutofillServices() == true,
-            chromeThirdPartyAutofill = chromeState,
-            chromePackage = chromePkg,
+            browsers = browsers,
         )
     }
 
     override fun openSystemSettings(): Boolean = openSystemSettings(target = null, packageName = null)
 
     override fun openSystemSettings(target: String?, packageName: String?): Boolean {
-        if (target == TARGET_CHROME) {
-            return openChromeAutofillSettings(packageName)
+        if (target == TARGET_BROWSER) {
+            return openBrowserAutofillSettings(packageName)
         }
         val specific = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
             data = Uri.parse("package:${context.packageName}")
@@ -190,14 +199,12 @@ internal class AndroidSystemFillSettingsPort(
         return launcher(fallback)
     }
 
-    private fun openChromeAutofillSettings(requestedPackage: String?): Boolean {
-        val candidates = buildList {
-            if (!requestedPackage.isNullOrBlank() && requestedPackage in CHROME_PACKAGES) {
-                add(requestedPackage)
-            }
-            for (pkg in CHROME_PACKAGES) {
-                if (pkg !in this) add(pkg)
-            }
+    private fun openBrowserAutofillSettings(requestedPackage: String?): Boolean {
+        val knownPackages = THIRD_PARTY_AUTOFILL_BROWSERS.map(ThirdPartyBrowserSpec::packageName)
+        val candidates = if (!requestedPackage.isNullOrBlank()) {
+            if (requestedPackage in knownPackages) listOf(requestedPackage) else emptyList()
+        } else {
+            knownPackages
         }
         for (pkg in candidates) {
             val intent = Intent(Intent.ACTION_APPLICATION_PREFERENCES).apply {
@@ -215,32 +222,46 @@ internal class AndroidSystemFillSettingsPort(
     }
 
     companion object {
-        const val TARGET_CHROME = "chrome"
+        const val TARGET_BROWSER = "browser"
         private const val CHROME_PROVIDER_SUFFIX = ".AutofillThirdPartyModeContentProvider"
         private const val CHROME_PROVIDER_PATH = "autofill_third_party_mode"
         private const val CHROME_STATE_COLUMN = "autofill_third_party_state"
-        val CHROME_PACKAGES = listOf(
-            "com.android.chrome",
-            "com.chrome.beta",
-            "com.chrome.dev",
-            "com.chrome.canary",
+        val THIRD_PARTY_AUTOFILL_BROWSERS = listOf(
+            ThirdPartyBrowserSpec("com.android.chrome", "Chrome"),
+            ThirdPartyBrowserSpec("com.chrome.beta", "Chrome Beta"),
+            ThirdPartyBrowserSpec("com.chrome.dev", "Chrome Dev"),
+            ThirdPartyBrowserSpec("com.chrome.canary", "Chrome Canary"),
+            ThirdPartyBrowserSpec("com.brave.browser", "Brave"),
+            ThirdPartyBrowserSpec("com.brave.browser_beta", "Brave Beta"),
+            ThirdPartyBrowserSpec("com.brave.browser_nightly", "Brave Nightly"),
+            ThirdPartyBrowserSpec("com.vivaldi.browser", "Vivaldi"),
+            ThirdPartyBrowserSpec("com.vivaldi.browser.snapshot", "Vivaldi Snapshot"),
+            ThirdPartyBrowserSpec("com.microsoft.emmx", "Edge"),
+            ThirdPartyBrowserSpec("com.microsoft.emmx.beta", "Edge Beta"),
+            ThirdPartyBrowserSpec("com.microsoft.emmx.dev", "Edge Dev"),
+            ThirdPartyBrowserSpec("com.microsoft.emmx.canary", "Edge Canary"),
         )
 
-        internal fun detectChromeThirdPartyState(
+        internal fun detectThirdPartyBrowsers(
             reader: (String) -> Int?,
-        ): Pair<ChromeThirdPartyAutofillState, String?> {
-            var enabledPackage: String? = null
-            for (pkg in CHROME_PACKAGES) {
-                when (reader(pkg)) {
-                    0 -> return ChromeThirdPartyAutofillState.DISABLED to pkg
-                    1 -> if (enabledPackage == null) enabledPackage = pkg
+        ): List<BrowserThirdPartyAutofillStatus> {
+            val disabled = mutableListOf<BrowserThirdPartyAutofillStatus>()
+            val enabled = mutableListOf<BrowserThirdPartyAutofillStatus>()
+            for (spec in THIRD_PARTY_AUTOFILL_BROWSERS) {
+                when (reader(spec.packageName)) {
+                    0 -> disabled += BrowserThirdPartyAutofillStatus(
+                        packageName = spec.packageName,
+                        displayName = spec.displayName,
+                        state = BrowserThirdPartyAutofillState.DISABLED,
+                    )
+                    1 -> enabled += BrowserThirdPartyAutofillStatus(
+                        packageName = spec.packageName,
+                        displayName = spec.displayName,
+                        state = BrowserThirdPartyAutofillState.ENABLED,
+                    )
                 }
             }
-            return if (enabledPackage != null) {
-                ChromeThirdPartyAutofillState.ENABLED to enabledPackage
-            } else {
-                ChromeThirdPartyAutofillState.UNKNOWN to null
-            }
+            return disabled + enabled
         }
 
         internal fun queryChromeThirdPartyState(
