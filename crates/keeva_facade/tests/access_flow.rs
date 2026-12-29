@@ -301,6 +301,7 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         set_global_hotkey: None,
         input_injection_capability: None,
         perform_input_sequence: None,
+        open_input_injection_settings: None,
     };
     let support_dir = CString::new(temp.path().join("settings").to_str().unwrap()).unwrap();
     let locale = CString::new("en-US").unwrap();

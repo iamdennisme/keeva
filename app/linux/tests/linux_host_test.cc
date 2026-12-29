@@ -888,6 +888,9 @@ void TestAutoTypeHelpers() {
                 decltype(KeevaPlatformVTable::perform_input_sequence),
                 void (*)(void*, uint64_t, const char*, const char*)>);
   static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::open_input_injection_settings),
+                void (*)(void*, uint64_t)>);
+  static_assert(std::is_same_v<
                 decltype(&keeva_host_trigger_global_hotkey),
                 void (*)(const char*)>);
 

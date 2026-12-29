@@ -1409,6 +1409,7 @@ KeevaPlatformVTable AppHost::BuildVTable() {
   vt.set_global_hotkey = &AppHost::CbSetGlobalHotkey;
   vt.input_injection_capability = &AppHost::CbInputInjectionCapability;
   vt.perform_input_sequence = &AppHost::CbPerformInputSequence;
+  vt.open_input_injection_settings = nullptr;
 
   vt.release_reference = &AppHost::CbReleaseReference;
   vt.discard_handle = &AppHost::CbDiscardHandle;

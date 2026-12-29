@@ -83,6 +83,7 @@ pub struct KeevaPlatformVTable {
     pub input_injection_capability: Option<unsafe extern "C" fn(*mut c_void, u64)>,
     pub perform_input_sequence:
         Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
+    pub open_input_injection_settings: Option<unsafe extern "C" fn(*mut c_void, u64)>,
 
     pub release_reference: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
     pub discard_handle: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
@@ -984,6 +985,16 @@ impl Platform for CPlatformAdapter {
         }
     }
 
+    fn open_input_injection_settings(&self) -> bool {
+        let Some(f) = self.vtable.open_input_injection_settings else {
+            return false;
+        };
+        let (op_id, rx) = self.ops.allocate();
+        unsafe { f(self.vtable.user_data, op_id) };
+        let comp = self.wait_op(rx);
+        comp.status == OP_OK && comp.payload.first().copied() == Some(1)
+    }
+
     fn reveal_in_file_manager(&self, reference: &str) {
         if let (Some(f), Some(r)) = (self.vtable.reveal_in_file_manager, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
@@ -1342,6 +1353,7 @@ mod tests {
             set_global_hotkey: None,
             input_injection_capability: None,
             perform_input_sequence: None,
+            open_input_injection_settings: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,
@@ -1471,6 +1483,7 @@ mod tests {
             set_global_hotkey: None,
             input_injection_capability: None,
             perform_input_sequence: None,
+            open_input_injection_settings: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,

@@ -355,6 +355,8 @@ final class AutoTypeHost {
   typealias TriggerHandler = (Data) -> Void
   typealias CompletionHandler = (KeevaHostOpStatus, Data?, PlatformSystemErrorDetail?) -> Void
 
+  static let accessibilitySettingsURLString =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
   fileprivate static let hotKeySignature: OSType = 0x4B45_5641 // "KEVA"
   fileprivate static let hotKeyIDValue: UInt32 = 1
 
@@ -406,6 +408,23 @@ final class AutoTypeHost {
     AXIsProcessTrusted()
       ? AutoTypeCodec.capabilityReady
       : AutoTypeCodec.capabilityPermissionRequired
+  }
+
+  func openAccessibilitySettings(completion: @escaping (Bool) -> Void) {
+    let open = {
+      let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+      _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+      guard let url = URL(string: Self.accessibilitySettingsURLString) else {
+        completion(false)
+        return
+      }
+      completion(NSWorkspace.shared.open(url))
+    }
+    if Thread.isMainThread {
+      open()
+    } else {
+      DispatchQueue.main.async(execute: open)
+    }
   }
 
   func setGlobalHotkey(

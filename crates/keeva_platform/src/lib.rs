@@ -56,6 +56,7 @@ pub const CAPABILITIES: &[&str] = &[
     "setGlobalHotkey",
     "inputInjectionCapability",
     "performInputSequence",
+    "openInputInjectionSettings",
 ];
 
 pub const BANNED_WORDS: &[&str] = &[

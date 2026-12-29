@@ -114,6 +114,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   final autoTypeCancels = <String>[];
   final autoTypeDismisses = <String>[];
   final autoTypeConfirms = <({String sessionId, String entryId})>[];
+  int autoTypeAccessibilityOpenCalls = 0;
+  bool autoTypeAccessibilityOpenResult = true;
 
   @override
   AutoTypeSettingsView crateApiAutofillAutotypeSettingsView() =>
@@ -140,6 +142,12 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   crateApiAutofillAutotypeRefreshCapability() async {
     uiHub.bump(autofill: true);
     return autoTypeSettings.capability;
+  }
+
+  @override
+  Future<bool> crateApiAutofillAutotypeOpenAccessibilitySettings() async {
+    autoTypeAccessibilityOpenCalls++;
+    return autoTypeAccessibilityOpenResult;
   }
 
   @override

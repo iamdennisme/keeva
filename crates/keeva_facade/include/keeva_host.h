@@ -69,6 +69,7 @@ extern "C" {
  * - set_global_hotkey: hotkey_json is {"modifiers":u32,"key":"..."} or NULL/empty to unregister; replies empty
  * - input_injection_capability: replies UTF-8 ("ready"|"permissionRequired"|"unsupported")
  * - perform_input_sequence: steps_json is [{"text":"..."},{"key":"tab"},{"delayMs":50}]; replies empty
+ * - open_input_injection_settings: replies 1 byte (0 or 1)
  *
  * sys_domain: nullable UTF-8 whitelisted domain string (e.g. "cocoa", "posix", "win32", "h_result").
  *
@@ -108,6 +109,7 @@ typedef struct KeevaPlatformVTable {
   void (*set_global_hotkey)(void *user_data, uint64_t op_id, const char *hotkey_json);
   void (*input_injection_capability)(void *user_data, uint64_t op_id);
   void (*perform_input_sequence)(void *user_data, uint64_t op_id, const char *window_handle, const char *steps_json);
+  void (*open_input_injection_settings)(void *user_data, uint64_t op_id);
 
   /* Immediate fire-and-forget OS operations. */
   void (*release_reference)(void *user_data, const char *reference);

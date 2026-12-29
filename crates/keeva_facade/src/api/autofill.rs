@@ -1326,3 +1326,9 @@ pub fn autotype_cancel(session_id: String) {
 pub fn autotype_dismiss(session_id: String) {
     dispatch_reply_events(core().dismiss_autotype(&session_id));
 }
+
+pub async fn autotype_open_accessibility_settings() -> bool {
+    crate::runtime::HostRuntime::global()
+        .map(|rt| rt.platform().open_input_injection_settings())
+        .unwrap_or(false)
+}

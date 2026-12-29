@@ -112,6 +112,9 @@ pub trait Platform: Send + Sync {
     ) -> PlatformResult<(), InputInjectionError> {
         Err(PlatformFailure::new(InputInjectionError::Unsupported))
     }
+    fn open_input_injection_settings(&self) -> bool {
+        false
+    }
     fn reveal_in_file_manager(&self, reference: &str);
 }
 
@@ -356,6 +359,10 @@ fn execute_external_and_window_effect(platform: &dyn Platform, effect: Effect) -
             platform.perform_input_sequence(&window_handle, &steps),
             |result| Outcome::InputSequencePerformed { token, result },
         ),
+        Effect::OpenInputInjectionSettings => {
+            let _ = platform.open_input_injection_settings();
+            DispatchResult::Immediate(None)
+        }
         Effect::RevealInFileManager { reference } => {
             platform.reveal_in_file_manager(&reference);
             DispatchResult::Immediate(None)
@@ -415,6 +422,7 @@ pub fn execute_effect(platform: &dyn Platform, effect: Effect) -> (Option<Outcom
         | Effect::SetGlobalHotkey { .. }
         | Effect::InputInjectionCapability { .. }
         | Effect::PerformInputSequence { .. }
+        | Effect::OpenInputInjectionSettings
         | Effect::RevealInFileManager { .. }
         | Effect::SetStatusItem { .. }
         | Effect::ActivateWindow

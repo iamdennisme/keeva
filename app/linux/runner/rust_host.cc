@@ -693,6 +693,7 @@ KeevaPlatformVTable RustHost::BuildVTable() {
   t.set_global_hotkey = &RustHost::CbSetGlobalHotkey;
   t.input_injection_capability = &RustHost::CbInputInjectionCapability;
   t.perform_input_sequence = &RustHost::CbPerformInputSequence;
+  t.open_input_injection_settings = nullptr;
 
   t.release_reference = &RustHost::CbReleaseReference;
   t.discard_handle = &RustHost::CbDiscardHandle;

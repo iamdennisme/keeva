@@ -119,6 +119,9 @@ void autotypeCancel({required String sessionId}) =>
 void autotypeDismiss({required String sessionId}) =>
     RustLib.instance.api.crateApiAutofillAutotypeDismiss(sessionId: sessionId);
 
+Future<bool> autotypeOpenAccessibilitySettings() =>
+    RustLib.instance.api.crateApiAutofillAutotypeOpenAccessibilitySettings();
+
 class AutoTypeCandidateView {
   final String entryId;
   final String groupId;

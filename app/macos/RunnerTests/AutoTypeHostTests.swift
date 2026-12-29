@@ -168,4 +168,10 @@ final class AutoTypeHostTests: XCTestCase {
     XCTAssertEqual(dict["appId"] as? String, "com.example.browser")
     XCTAssertTrue(dict["appName"] is NSNull)
   }
+
+  func testAccessibilitySettingsURLTargetsPrivacyPane() throws {
+    let url = try XCTUnwrap(URL(string: AutoTypeHost.accessibilitySettingsURLString))
+    XCTAssertEqual(url.scheme, "x-apple.systempreferences")
+    XCTAssertEqual(url.query, "Privacy_Accessibility")
+  }
 }

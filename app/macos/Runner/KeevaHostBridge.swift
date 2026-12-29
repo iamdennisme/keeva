@@ -248,6 +248,7 @@ final class KeevaHostBridge {
       set_global_hotkey: keevaSetGlobalHotkey,
       input_injection_capability: keevaInputInjectionCapability,
       perform_input_sequence: keevaPerformInputSequence,
+      open_input_injection_settings: keevaOpenInputInjectionSettings,
       release_reference: keevaReleaseReference,
       discard_handle: keevaDiscardHandle,
       discard_save_grant: keevaDiscardSaveGrant,
@@ -785,6 +786,12 @@ final class KeevaHostBridge {
     }
   }
 
+  fileprivate func handleOpenInputInjectionSettings(opId: UInt64) {
+    autoTypeHost.openAccessibilitySettings { [weak self] opened in
+      self?.completeOp(opId, status: .ok, payload: Data([opened ? 1 : 0]))
+    }
+  }
+
   // MARK: - Immediate fire-and-forget operations
 
   fileprivate func handleDiscardHandle(_ handle: String) {
@@ -1163,6 +1170,14 @@ private func keevaPerformInputSequence(
     windowHandle: cString(windowHandle),
     stepsJSONBytes: copyCStringBytes(stepsJSON)
   )
+}
+
+private func keevaOpenInputInjectionSettings(
+  _ userData: UnsafeMutableRawPointer?,
+  _ opId: UInt64
+) {
+  guard let bridge = bridgeFromUserData(userData) else { return }
+  bridge.handleOpenInputInjectionSettings(opId: opId)
 }
 
 private func keevaReleaseReference(

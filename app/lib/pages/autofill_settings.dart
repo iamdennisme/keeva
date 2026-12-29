@@ -24,8 +24,6 @@ const int autoTypeModCtrl = 1;
 const int autoTypeModAlt = 2;
 const int autoTypeModShift = 4;
 const int autoTypeModMeta = 8;
-const String macOsAccessibilitySettingsUrl =
-    'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
 
 final _physicalKeyWireNames = <PhysicalKeyboardKey, String>{
   PhysicalKeyboardKey.keyA: 'a',
@@ -234,7 +232,7 @@ class AutofillSettings extends StatefulWidget {
     this.readAutoTypeSettings,
     this.saveAutoTypeSettings,
     this.refreshAutoTypeCapability,
-    this.onOpenExternalUrl,
+    this.openAutoTypeAccessibilitySettings,
   });
 
   final EffectHost host;
@@ -249,7 +247,7 @@ class AutofillSettings extends StatefulWidget {
   })?
   saveAutoTypeSettings;
   final Future<AutoTypeCapabilityView> Function()? refreshAutoTypeCapability;
-  final Future<bool> Function(String url)? onOpenExternalUrl;
+  final Future<bool> Function()? openAutoTypeAccessibilitySettings;
 
   @override
   State<AutofillSettings> createState() => _AutofillSettingsState();
@@ -513,16 +511,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
 
   Future<void> _openAccessibilitySettings() async {
     final l10n = context.l10n;
-    final opener = widget.onOpenExternalUrl;
-    if (opener == null) {
-      KStatusToast.show(
-        context,
-        l10n.autotypeOpenAccessibilityHint,
-        tone: KToastTone.error,
-      );
-      return;
-    }
-    final opened = await opener(macOsAccessibilitySettingsUrl);
+    final opener =
+        widget.openAutoTypeAccessibilitySettings ??
+        autotypeOpenAccessibilitySettings;
+    final opened = await opener();
     if (!opened && mounted) {
       KStatusToast.show(
         context,

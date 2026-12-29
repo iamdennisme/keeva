@@ -388,7 +388,8 @@ void main() {
       (tester) async {
         final host = await createHost(tester);
         var refreshed = false;
-        final openedUrls = <String>[];
+        api.autoTypeAccessibilityOpenCalls = 0;
+        api.autoTypeAccessibilityOpenResult = true;
 
         await tester.pumpWidget(
           _wrap(
@@ -408,10 +409,6 @@ void main() {
               refreshAutoTypeCapability: () async {
                 refreshed = true;
                 return AutoTypeCapabilityView.permissionRequired;
-              },
-              onOpenExternalUrl: (url) async {
-                openedUrls.add(url);
-                return true;
               },
             ),
             platform: TargetPlatform.macOS,
@@ -434,7 +431,13 @@ void main() {
 
         await tester.tap(find.byKey(const Key('autotype-open-accessibility')));
         await tester.pumpAndSettle();
-        expect(openedUrls, [macOsAccessibilitySettingsUrl]);
+        expect(api.autoTypeAccessibilityOpenCalls, 1);
+
+        api.autoTypeAccessibilityOpenResult = false;
+        await tester.tap(find.byKey(const Key('autotype-open-accessibility')));
+        await tester.pumpAndSettle();
+        expect(api.autoTypeAccessibilityOpenCalls, 2);
+        expect(find.byType(KStatusToast), findsOneWidget);
 
         await tester.pumpWidget(
           _wrap(

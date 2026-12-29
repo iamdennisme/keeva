@@ -345,6 +345,7 @@ fn capability_inventory_matches_effects() {
             window_handle: String::new(),
             steps: vec![],
         },
+        OpenInputInjectionSettings,
         RevealInFileManager { reference },
         SetStatusItem { item: None },
         ActivateWindow,

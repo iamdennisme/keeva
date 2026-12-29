@@ -143,6 +143,7 @@ pub enum Effect {
         window_handle: String,
         steps: Vec<InputStep>,
     },
+    OpenInputInjectionSettings,
     RevealInFileManager {
         reference: String,
     },
@@ -195,7 +196,8 @@ impl Effect {
             | Self::CaptureCameraImage { .. }
             | Self::OpenWebAuth { .. }
             | Self::InstallPackage { .. }
-            | Self::PerformInputSequence { .. } => EffectClass::InteractiveUi,
+            | Self::PerformInputSequence { .. }
+            | Self::OpenInputInjectionSettings => EffectClass::InteractiveUi,
             Self::CreateReference { .. }
             | Self::ReleaseReference { .. }
             | Self::DiscardHandle { .. }
@@ -279,6 +281,7 @@ impl Effect {
             Self::SetGlobalHotkey { .. } => "setGlobalHotkey",
             Self::InputInjectionCapability { .. } => "inputInjectionCapability",
             Self::PerformInputSequence { .. } => "performInputSequence",
+            Self::OpenInputInjectionSettings => "openInputInjectionSettings",
             Self::RevealInFileManager { .. } => "revealInFileManager",
             Self::SetStatusItem { .. } => "setStatusItem",
             Self::ActivateWindow => "activateWindow",
