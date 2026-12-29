@@ -126,6 +126,7 @@ pub struct Start {
     pub passkey_entries: u32,
     pub scope: Scope,
     pub write_restriction: Option<WriteRestriction>,
+    pub weak_remote_version: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,17 +299,28 @@ impl Core {
     pub fn workspace_start(&self, navigation_depth: u8) -> Result<Start, OpenError> {
         self.with(|s| {
             let data = self.local_data.get().ok_or(OpenError::StaleSession)?;
-            let (saved, restriction, active_scope) = {
+            let (saved, restriction, weak_remote_version, active_scope) = {
                 let u = s.unlocked.as_ref().ok_or(OpenError::StaleSession)?;
                 let target = s.access.target.as_ref().ok_or(OpenError::StaleSession)?;
+                let restriction = write_restriction(s, u);
+                let weak_remote_version = restriction.is_none()
+                    && target.source.kind() == crate::remote::VaultSourceKind::WebDav
+                    && target.remote_version.is_none();
                 (
                     data.workspace.read(&target.id),
-                    write_restriction(s, u),
+                    restriction,
+                    weak_remote_version,
                     u.active_scope.clone(),
                 )
             };
             let u = s.unlocked.as_mut().ok_or(OpenError::StaleSession)?;
-            index::ensure(u).start(&saved, &active_scope, navigation_depth, restriction)
+            index::ensure(u).start(
+                &saved,
+                &active_scope,
+                navigation_depth,
+                restriction,
+                weak_remote_version,
+            )
         })
     }
 

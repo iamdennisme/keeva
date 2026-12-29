@@ -146,6 +146,7 @@ class _EnglishSmokeFixture extends WorkspaceDraftFixture {
         tags: ['Team', 'Work'],
         scope: BrowseScopeView(kind: ScopeKindView.all),
         writeRestriction: null,
+        weakRemoteVersion: false,
         totalEntries: 3,
         favoriteEntries: 1,
         passkeyEntries: 0,

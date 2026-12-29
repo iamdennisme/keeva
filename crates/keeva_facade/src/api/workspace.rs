@@ -59,6 +59,7 @@ pub struct WorkspaceStartView {
     pub tags: Vec<String>,
     pub scope: BrowseScopeView,
     pub write_restriction: Option<WriteRestrictionView>,
+    pub weak_remote_version: bool,
     pub total_entries: u32,
     pub favorite_entries: u32,
     pub totp_entries: u32,
@@ -184,6 +185,7 @@ pub fn workspace_start(navigation_depth: Option<u8>) -> Result<WorkspaceStartVie
         totp_entries: p.totp_entries,
         passkey_entries: p.passkey_entries,
         write_restriction: p.write_restriction.map(Into::into),
+        weak_remote_version: p.weak_remote_version,
     })
 }
 #[flutter_rust_bridge::frb(sync)]

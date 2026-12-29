@@ -11,6 +11,7 @@ pub(in crate::session::save) struct SaveRead {
     pub(in crate::session::save) session: String,
     pub(in crate::session::save) operation: Operation,
     pub(in crate::session::save) original: FileVersion,
+    pub(in crate::session::save) is_remote: bool,
     pub(in crate::session::save) expected_digest: Option<[u8; 32]>,
     pub(in crate::session::save) expected_identity: Option<FileIdentity>,
     pub(in crate::session::save) uncertain: bool,
@@ -31,6 +32,7 @@ pub(in crate::session::save) enum VerifiedRead {
         candidate: Box<PreparedCandidate>,
         expected_digest: [u8; 32],
         factors: Box<SaveFactors>,
+        put_version: Option<crate::remote::RemoteVersion>,
     },
     Published {
         model: Option<Box<VerifiedModel>>,
@@ -48,6 +50,7 @@ pub(super) enum PrewriteRead {
         candidate: Box<PreparedCandidate>,
         expected_digest: [u8; 32],
         factors: Box<SaveFactors>,
+        put_version: Option<crate::remote::RemoteVersion>,
     },
 }
 
@@ -170,15 +173,28 @@ impl Core {
         }
         let mut observed = FileVersion::observed(identity.ok_or(Error::Unavailable)?, &file.bytes);
         observed.remote_version = task.read.remote_version.clone();
-        if observed != task.original {
+        let version_compatible = if task.original.remote_version.is_some() {
+            observed.remote_version == task.original.remote_version
+        } else {
+            true
+        };
+        if observed.identity != task.original.identity
+            || observed.digest != task.original.digest
+            || !version_compatible
+        {
             return Err(Error::ExternalModification);
         }
+        let put_version = observed
+            .remote_version
+            .clone()
+            .or_else(|| task.original.remote_version.clone());
         let candidate =
-            self.prepare_operation(&task.operation, &task.session, &observed, &file.bytes)?;
+            self.prepare_operation(&task.operation, &task.session, &task.original, &file.bytes)?;
         if candidate.source_sha256() != &task.original.digest {
             return Err(Error::ExternalModification);
         }
-        let mut factors = self.save_verify_factors(&task.operation, &task.session, &observed)?;
+        let mut factors =
+            self.save_verify_factors(&task.operation, &task.session, &task.original)?;
         // The readback must verify the candidate's own KDF output, never the source's.
         factors.kdf_key = Some(candidate.kdf_key().clone());
         let expected_digest = Sha256::digest(candidate.encrypted_bytes()).into();
@@ -186,6 +202,7 @@ impl Core {
             candidate: Box::new(candidate),
             expected_digest,
             factors: Box::new(factors),
+            put_version,
         })
     }
 
@@ -196,7 +213,7 @@ impl Core {
     ) -> Result<VerifiedRead, Error> {
         let token = task.token;
         let uncertain = task.uncertain;
-        let original_remote = task.original.remote_version.is_some();
+        let original_remote = task.is_remote;
         let now_ms = task.now_ms;
         let checked = Self::verify_published_read_bytes(task, identity)?;
         let PublishedCheck::Verified {
@@ -256,7 +273,7 @@ impl Core {
         {
             return Err(Error::OutcomeUncertain);
         }
-        if task.original.remote_version.is_some() && observed_identity != task.original.identity {
+        if task.is_remote && observed_identity != task.original.identity {
             return Err(Error::ExternalModification);
         }
         Ok(PublishedCheck::Verified {

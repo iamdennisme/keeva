@@ -62,6 +62,7 @@ class _OrderedFieldsFixture extends WorkspaceDraftFixture {
       tags: start.tags,
       scope: start.scope,
       writeRestriction: start.writeRestriction,
+      weakRemoteVersion: start.weakRemoteVersion,
       totalEntries: start.totalEntries,
       favoriteEntries: start.favoriteEntries,
       passkeyEntries: 0,
@@ -1996,5 +1997,17 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(api.lockCalls, 1);
+  });
+
+  testWidgets('WebDAV 无强版本校验时保持可写并提示避免多端同时保存', (t) async {
+    api.workspaceWriteRestriction = null;
+    api.workspaceWeakRemoteVersion = true;
+    addTearDown(() => api.workspaceWeakRemoteVersion = false);
+    await mountWorkspace(t, api, size: const Size(1120, 760));
+
+    expect(workspaceKey('workspace-vault-read-only'), findsNothing);
+    expect(find.text('只读'), findsNothing);
+    await tapWorkspace(t, 'workspace-library-info');
+    expect(find.text('此 WebDAV 未提供强版本校验，请避免多端同时保存'), findsOneWidget);
   });
 }

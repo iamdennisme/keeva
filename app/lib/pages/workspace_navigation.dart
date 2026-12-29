@@ -697,6 +697,7 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
                         vault: model.target,
                         rail: rail,
                         writeRestriction: model.writeRestriction,
+                        weakRemoteVersion: model.weakRemoteVersion,
                         recent: model.recent,
                         accessActions: model.accessActions,
                         onSelectVault: widget.actions.onSelectVault,

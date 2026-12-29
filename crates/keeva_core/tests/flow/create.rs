@@ -1289,7 +1289,7 @@ fn dropbox_create_readback_requires_the_uploaded_file_identity_and_revision() {
         assert!(
             events.contains(&Event::CreateFailed {
                 error: if wrong_identity {
-                    OpenError::Io
+                    OpenError::InvalidResponse
                 } else {
                     OpenError::OutcomeUncertain
                 },
@@ -1690,4 +1690,139 @@ fn webdav_create_unquoted_etag_readback_records_writable_vault() {
     assert_eq!(http.count(HttpMethod::Propfind), 1);
     assert_eq!(http.count(HttpMethod::Put), 1);
     assert_eq!(http.count(HttpMethod::Get), 1);
+}
+
+#[test]
+fn webdav_create_gzip_propfind_and_readback_without_strong_etag_unlocks_writable_with_notice() {
+    use flate2::{Compression, write::GzEncoder};
+    use keeva_core::HttpMethod;
+    use std::io::Write;
+
+    let gzip = |input: &[u8]| {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(input).expect("gzip encode");
+        encoder.finish().expect("gzip finish")
+    };
+
+    for etag in [None, Some("W/\"weak-synthetic\"")] {
+        let (mut fixture, http, connection) = webdav_create_fixture();
+        let begin = fixture.core.create_vault_at(
+            "New",
+            PASSWORD,
+            false,
+            CreateDestination::Remote {
+                connection_id: connection,
+                folder_path: "/".into(),
+            },
+        );
+        let first = advance(&mut fixture, begin);
+        let [check_task] = first.http_tasks.as_slice() else {
+            panic!("WebDAV creation must queue PROPFIND existence check first");
+        };
+        let gz_404 = gzip(b"<html>404 Not Found</html>");
+        http.push(Ok(keeva_core::HttpResponse {
+            status: 404,
+            headers: vec![keeva_core::HttpHeader {
+                name: "Content-Encoding".into(),
+                value: Zeroizing::new("gzip".into()),
+            }],
+            body: gz_404.into(),
+        }));
+        let next_credential = http
+            .run_task(&fixture.core, *check_task, 199)
+            .expect("gzipped PROPFIND 404 must be accepted");
+        let upload = advance(&mut fixture, next_credential);
+        let read = wrote_remote(&mut fixture, &http, upload, false);
+        let bytes = http
+            .last_request()
+            .expect("upload request must be recorded")
+            .body;
+        let gz_body = gzip(&bytes);
+        let mut headers = vec![keeva_core::HttpHeader {
+            name: "Content-Encoding".into(),
+            value: Zeroizing::new("gzip".into()),
+        }];
+        if let Some(etag) = etag {
+            headers.push(keeva_core::HttpHeader {
+                name: "ETag".into(),
+                value: Zeroizing::new(etag.into()),
+            });
+        }
+        http.push(Ok(keeva_core::HttpResponse {
+            status: 200,
+            headers,
+            body: gz_body.into(),
+        }));
+        let events = http.drive(&fixture.core, &mut fixture.platform, read, 201);
+        assert!(events.contains(&Event::Created));
+        let target = fixture.core.access_view().target.unwrap();
+        assert!(!target.read_only);
+        assert_eq!(http.count(HttpMethod::Propfind), 1);
+        assert_eq!(http.count(HttpMethod::Put), 1);
+        assert_eq!(http.count(HttpMethod::Get), 1);
+
+        let mut unlock_headers = Vec::new();
+        if let Some(etag) = etag {
+            unlock_headers.push(keeva_core::HttpHeader {
+                name: "ETag".into(),
+                value: Zeroizing::new(etag.into()),
+            });
+        }
+        http.push(Ok(keeva_core::HttpResponse {
+            status: 200,
+            headers: unlock_headers,
+            body: bytes,
+        }));
+        let unlock = fixture.core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: target.id,
+                secret: Zeroizing::new(PASSWORD.into()),
+            },
+            202,
+        );
+        let unlock_events = http.drive(&fixture.core, &mut fixture.platform, unlock, 202);
+        assert!(unlock_events.contains(&Event::Unlocked));
+        let start = fixture.core.workspace_start(1).unwrap();
+        assert_eq!(start.write_restriction, None);
+        assert!(start.weak_remote_version);
+    }
+}
+
+#[test]
+fn webdav_create_put_428_fails_unsupported_and_logs_http_status() {
+    use keeva_core::{
+        DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME, DiagnosticOp, DiagnosticReason,
+        DiagnosticRecord, DiagnosticStage,
+    };
+
+    let (mut fixture, http, connection) = webdav_create_fixture();
+    assert!(fixture.core.set_diagnostic_logging_enabled(true));
+    let upload = prepared_remote_upload(&mut fixture, &http, &connection, false);
+    http.push(Ok(remote_response(428, b"")));
+    let events = http.drive(&fixture.core, &mut fixture.platform, upload, 200);
+    assert!(events.contains(&Event::CreateFailed {
+        error: OpenError::Unsupported,
+        key_file: None,
+    }));
+    let raw = std::fs::read_to_string(
+        fixture
+            .dir
+            .path()
+            .join(DIAGNOSTICS_DIR_NAME)
+            .join(DIAGNOSTICS_FILE_NAME),
+    )
+    .expect("diagnostic log file must exist");
+    let records: Vec<DiagnosticRecord> = raw
+        .lines()
+        .map(|line| serde_json::from_str::<DiagnosticRecord>(line).expect("valid JSONL"))
+        .collect();
+    assert!(
+        records.iter().any(|r| {
+            r.op == DiagnosticOp::CreateVault
+                && r.stage == DiagnosticStage::ExclusiveCreate
+                && r.reason == Some(DiagnosticReason::Unsupported)
+                && r.meta.as_ref().and_then(|m| m.http_status) == Some(428)
+        }),
+        "expected CreateVault ExclusiveCreate Unsupported diagnostic with http_status 428, got {records:?}"
+    );
 }

@@ -541,6 +541,7 @@ class _ShowcaseWorkspaceApi extends CredentialsFixture {
             ? const BrowseScopeView(kind: ScopeKindView.totp)
             : const BrowseScopeView(kind: ScopeKindView.all),
         writeRestriction: null,
+        weakRemoteVersion: false,
         totalEntries: _showcaseEntries.length,
         favoriteEntries: 3,
         passkeyEntries: 2,

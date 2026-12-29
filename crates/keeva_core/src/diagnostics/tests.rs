@@ -446,3 +446,44 @@ fn parse_complete_line_rejects_embedded_newlines_and_blank_lines() {
         sanitize::parse_complete_line(format!("{valid_json}\r{valid_json}\n").as_bytes()).is_none()
     );
 }
+
+#[test]
+fn http_status_meta_is_retained_for_allowed_ops_in_range_and_stripped_otherwise() {
+    let storage = Arc::new(MemoryAppStorage::new());
+    let logger = DiagnosticLogger::new();
+    logger.configure(storage.clone(), true);
+
+    for (op, op_id, status) in [
+        (DiagnosticOp::CreateVault, 1, Some(428)),
+        (DiagnosticOp::SafeSave, 2, Some(405)),
+        (DiagnosticOp::CreateVault, 3, Some(0)),
+        (DiagnosticOp::CreateVault, 4, Some(999)),
+        (DiagnosticOp::SettingsSave, 5, Some(500)),
+    ] {
+        logger.record(
+            DiagnosticEvent::new(
+                DiagnosticLevel::ERROR,
+                op,
+                DiagnosticStage::ExclusiveCreate,
+                DiagnosticOutcome::Failed,
+                op_id,
+            )
+            .meta(DiagnosticMeta {
+                http_status: status,
+                ..DiagnosticMeta::default()
+            }),
+        );
+    }
+
+    let exported = String::from_utf8(logger.export_snapshot().unwrap()).unwrap();
+    let records: Vec<DiagnosticRecord> = exported
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(records.len(), 5);
+    assert_eq!(records[0].meta.and_then(|m| m.http_status), Some(428));
+    assert_eq!(records[1].meta.and_then(|m| m.http_status), Some(405));
+    assert_eq!(records[2].meta, None);
+    assert_eq!(records[3].meta, None);
+    assert_eq!(records[4].meta, None);
+}

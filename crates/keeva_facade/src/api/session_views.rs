@@ -37,6 +37,9 @@ pub enum OpenErrorView {
     AlreadyExists,
     Unsupported,
     OutcomeUncertain,
+    NetworkUnavailable,
+    TlsFailed,
+    InvalidResponse,
 }
 
 /// Vault creation input validation errors returned before encoding or pickers run.

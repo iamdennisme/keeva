@@ -113,6 +113,9 @@ enum OpenErrorView {
   alreadyExists,
   unsupported,
   outcomeUncertain,
+  networkUnavailable,
+  tlsFailed,
+  invalidResponse,
 }
 
 enum QuickUnlockErrorView {

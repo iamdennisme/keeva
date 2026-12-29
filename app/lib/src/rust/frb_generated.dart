@@ -11090,8 +11090,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WorkspaceStartView dco_decode_workspace_start_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return WorkspaceStartView(
       session: dco_decode_String(arr[0]),
       groups: dco_decode_group_node_view(arr[1]),
@@ -11101,10 +11101,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writeRestriction: dco_decode_opt_box_autoadd_write_restriction_view(
         arr[5],
       ),
-      totalEntries: dco_decode_u_32(arr[6]),
-      favoriteEntries: dco_decode_u_32(arr[7]),
-      totpEntries: dco_decode_u_32(arr[8]),
-      passkeyEntries: dco_decode_u_32(arr[9]),
+      weakRemoteVersion: dco_decode_bool(arr[6]),
+      totalEntries: dco_decode_u_32(arr[7]),
+      favoriteEntries: dco_decode_u_32(arr[8]),
+      totpEntries: dco_decode_u_32(arr[9]),
+      passkeyEntries: dco_decode_u_32(arr[10]),
     );
   }
 
@@ -16705,6 +16706,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_scope = sse_decode_browse_scope_view(deserializer);
     var var_writeRestriction =
         sse_decode_opt_box_autoadd_write_restriction_view(deserializer);
+    var var_weakRemoteVersion = sse_decode_bool(deserializer);
     var var_totalEntries = sse_decode_u_32(deserializer);
     var var_favoriteEntries = sse_decode_u_32(deserializer);
     var var_totpEntries = sse_decode_u_32(deserializer);
@@ -16716,6 +16718,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tags: var_tags,
       scope: var_scope,
       writeRestriction: var_writeRestriction,
+      weakRemoteVersion: var_weakRemoteVersion,
       totalEntries: var_totalEntries,
       favoriteEntries: var_favoriteEntries,
       totpEntries: var_totpEntries,
@@ -21638,6 +21641,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.writeRestriction,
       serializer,
     );
+    sse_encode_bool(self.weakRemoteVersion, serializer);
     sse_encode_u_32(self.totalEntries, serializer);
     sse_encode_u_32(self.favoriteEntries, serializer);
     sse_encode_u_32(self.totpEntries, serializer);

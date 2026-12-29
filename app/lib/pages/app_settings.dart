@@ -362,7 +362,11 @@ class AppSettingsPageState extends State<AppSettingsPage> {
                         :final keyFile,
                       ):
                         setModalState(
-                          () => createError = createFailureText(error, keyFile),
+                          () => createError = createFailureText(
+                            error,
+                            keyFile,
+                            l10n: AppLocalizations.of(ctx),
+                          ),
                         );
                       case CreateVaultOutcomeView_Cancelled():
                         break;

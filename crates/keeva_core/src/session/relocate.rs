@@ -533,7 +533,10 @@ impl Core {
         record.remote_version = tx.target_remote_version.clone();
         record.kdbx_minor = Some(minor);
         record.unavailable_reason = None;
-        record.read_only = false;
+        record.read_only = matches!(
+            record.source,
+            VaultSource::Dropbox { .. } | VaultSource::OneDrive { .. }
+        ) && record.remote_version.is_none();
 
         let _persist_guard = self.disk_persist_guard();
         let released = recent
@@ -557,7 +560,9 @@ impl Core {
                 state.access.issue = None;
                 if let Some(unlocked) = state.unlocked.as_mut() {
                     unlocked.source_mode = crate::remote::SourceMode::Online;
-                    if let Some(auth) = unlocked.draft_auth.as_mut() {
+                    if record.read_only {
+                        unlocked.draft_auth = None;
+                    } else if let Some(auth) = unlocked.draft_auth.as_mut() {
                         auth.relocate_to(record.identity.clone(), record.remote_version.clone());
                     }
                 }
@@ -808,5 +813,62 @@ mod tests {
                 ..
             }] if suggested_name == "Main.kdbx" && dir == "/Users/test/Documents/Keeva"
         ));
+    }
+
+    #[test]
+    fn commit_relocated_vault_keeps_webdav_writable_without_etag_and_marks_oauth_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = fixture();
+        let core = Core::new();
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+        crate::session::tests::unlock_fixture(
+            &core,
+            dir.path(),
+            &bytes,
+            crate::session::tests::PASSWORD,
+            0,
+        );
+        let orig = core.access_view().target.unwrap();
+        let recent_orig = core.recent().unwrap().all_entries().remove(0);
+
+        let webdav_tx = RelocateTransaction::prepare(
+            &recent_orig,
+            VaultSource::WebDav {
+                connection_id: "conn-dav".into(),
+                remote_path: "/dav/Moved.kdbx".into(),
+            },
+            "/dav/".into(),
+            Some("Moved.kdbx".into()),
+            Some(true),
+            core.forbidden_vault_dirs(),
+            &bytes,
+        )
+        .unwrap();
+        let _ = core.commit_relocated_vault(webdav_tx, &bytes).unwrap();
+        let after_dav = core.recent().unwrap().all_entries().remove(0);
+        assert!(!after_dav.read_only);
+        assert!(core.with(|s| s.unlocked.as_ref().unwrap().draft_auth.is_some()));
+        assert!(core.workspace_start(1).unwrap().weak_remote_version);
+
+        let dropbox_tx = RelocateTransaction::prepare(
+            &after_dav,
+            VaultSource::Dropbox {
+                connection_id: "conn-dbx".into(),
+                file_id: "id:moved".into(),
+                path_display: "/Moved.kdbx".into(),
+            },
+            "/".into(),
+            Some("Moved.kdbx".into()),
+            Some(true),
+            core.forbidden_vault_dirs(),
+            &bytes,
+        )
+        .unwrap();
+        let _ = core.commit_relocated_vault(dropbox_tx, &bytes).unwrap();
+        let after_dbx = core.recent().unwrap().all_entries().remove(0);
+        assert!(after_dbx.read_only);
+        assert!(core.with(|s| s.unlocked.as_ref().unwrap().draft_auth.is_none()));
+        assert_ne!(after_dbx.id, "");
+        assert_eq!(orig.id, after_dbx.id);
     }
 }

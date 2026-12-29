@@ -473,7 +473,6 @@ fn bounded_download_preserves_identity_and_strong_versions_without_weak_upgrade(
         Some("*"),
         Some("\"synthetic-unclosed"),
         Some("synthetic-unopened\""),
-        Some(" \"synthetic-whitespace\" "),
         Some("synthetic whitespace"),
         Some("a,b"),
         Some("\"synthetic\"comma\""),
@@ -489,10 +488,32 @@ fn bounded_download_preserves_identity_and_strong_versions_without_weak_upgrade(
         )
         .unwrap();
         assert!(
-            read.file.writable == Some(false)
+            read.file.writable == Some(true)
                 && read.remote_version.is_none()
                 && read.file.identity == Some(identity.clone()),
-            "weak, absent or invalid ETag must never be upgraded to writable"
+            "weak, absent or invalid ETag must stay writable via SHA-256 fallback without storing an invalid validator"
+        );
+    }
+    let trimmed_read = parse_get_response(
+        &connection,
+        "synthetic.kdbx",
+        response_with_headers(200, &[1], &[("ETag", "  \"synthetic-whitespace\"  ")]),
+    )
+    .unwrap();
+    assert_eq!(
+        trimmed_read.remote_version,
+        Some(RemoteVersion("\"synthetic-whitespace\"".into()))
+    );
+    assert_eq!(trimmed_read.file.writable, Some(true));
+    for encoding in ["", "  ", "IDENTITY", " identity "] {
+        assert!(
+            parse_get_response(
+                &connection,
+                "synthetic.kdbx",
+                response_with_headers(200, &[1], &[("Content-Encoding", encoding)])
+            )
+            .is_ok(),
+            "empty/whitespace/identity Content-Encoding must be accepted"
         );
     }
     for encoding in ["gzip", "br", "identity, gzip"] {
@@ -950,7 +971,9 @@ fn propfind_rejects_conflicting_etags_duplicate_href_and_oversized_depth() {
         parse_propfind_response(&connection, "/", response(207, duplicate_href)),
         Err(WebDavError::InvalidResponse)
     );
-    let unquoted = br#"<multistatus xmlns="DAV:"><response><href>/dav/v.kdbx</href><propstat><prop><resourcetype/><getetag>vFB2XpS-Rb6gyRaG-w9Fjw</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"#;
+    let unquoted = br#"<multistatus xmlns="DAV:"><response><href>/dav/v.kdbx</href><propstat><prop><resourcetype/><getetag>
+  vFB2XpS-Rb6gyRaG-w9Fjw
+</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"#;
     let browse = parse_propfind_response(&connection, "/", response(207, unquoted)).unwrap();
     assert_eq!(browse.entries.len(), 1);
     assert_eq!(

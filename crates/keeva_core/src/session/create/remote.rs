@@ -2,6 +2,11 @@
 use super::super::{Core, Event, OpenError, Reply, State, TokenOwner};
 use super::{BoundKey, EncodedVault, Factors, Phase, failure};
 use crate::connections::ConnectionKind;
+use crate::diagnostics::{
+    DiagnosticEvent, DiagnosticLevel, DiagnosticMeta, DiagnosticOp, DiagnosticOutcome,
+    DiagnosticReason, DiagnosticStage, identity_fingerprint, reason_from_open_error,
+    reason_from_remote_error,
+};
 use crate::kdbx;
 use crate::remote::{RemoteError, RemoteVersion, RemoteWriteError, SourceRead, VaultSource};
 use keeva_platform::Token;
@@ -147,6 +152,7 @@ impl Core {
         &self,
         token: Token,
         result: Result<bool, RemoteError>,
+        http_status: Option<u16>,
         _now_ms: u64,
     ) -> Reply {
         self.with(|state| {
@@ -159,6 +165,7 @@ impl Core {
                 return reply;
             };
             state.tokens.remove(token);
+            let op_id = create.op_id;
             let Phase::CheckRemoteVault { vault, key } = create.phase else {
                 unreachable!()
             };
@@ -168,10 +175,30 @@ impl Core {
                 .filter(|remote| remote.kind == ConnectionKind::WebDav);
             match (target, result) {
                 (Some(target), Ok(false)) => {
+                    self.diagnostics.record(
+                        DiagnosticEvent::new(
+                            DiagnosticLevel::INFO,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::PrewriteCheck,
+                            DiagnosticOutcome::Succeeded,
+                            op_id,
+                        )
+                        .meta(DiagnosticMeta {
+                            http_status,
+                            ..DiagnosticMeta::default()
+                        }),
+                    );
                     let ciphertext_hash = Sha256::digest(&vault.bytes).into();
                     let next_token = state.tokens.issue(TokenOwner::Create);
                     match self.queue_remote_create_write(state, next_token, target, vault.bytes) {
                         Ok(remote_reply) => {
+                            self.diagnostics.record(DiagnosticEvent::new(
+                                DiagnosticLevel::INFO,
+                                DiagnosticOp::CreateVault,
+                                DiagnosticStage::ExclusiveCreate,
+                                DiagnosticOutcome::Started,
+                                op_id,
+                            ));
                             reply.append(remote_reply);
                             create.token = next_token;
                             create.phase = Phase::WriteRemoteVault {
@@ -184,6 +211,16 @@ impl Core {
                             return reply;
                         }
                         Err(error) => {
+                            self.diagnostics.record(
+                                DiagnosticEvent::new(
+                                    DiagnosticLevel::ERROR,
+                                    DiagnosticOp::CreateVault,
+                                    DiagnosticStage::ExclusiveCreate,
+                                    DiagnosticOutcome::Failed,
+                                    op_id,
+                                )
+                                .reason(Some(reason_from_remote_error(error))),
+                            );
                             state.tokens.remove(next_token);
                             reply.events.push(failure(
                                 super::super::remote::open_error(error),
@@ -193,18 +230,60 @@ impl Core {
                     }
                 }
                 (Some(_), Ok(true)) => {
+                    self.diagnostics.record(
+                        DiagnosticEvent::new(
+                            DiagnosticLevel::WARN,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::PrewriteCheck,
+                            DiagnosticOutcome::Failed,
+                            op_id,
+                        )
+                        .reason(Some(DiagnosticReason::AlreadyExists))
+                        .meta(DiagnosticMeta {
+                            http_status,
+                            ..DiagnosticMeta::default()
+                        }),
+                    );
                     reply.events.push(failure(
                         OpenError::AlreadyExists,
                         key.as_ref().and_then(BoundKey::saved),
                     ));
                 }
                 (Some(_), Err(error)) => {
+                    self.diagnostics.record(
+                        DiagnosticEvent::new(
+                            DiagnosticLevel::ERROR,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::PrewriteCheck,
+                            DiagnosticOutcome::Failed,
+                            op_id,
+                        )
+                        .reason(Some(reason_from_remote_error(error)))
+                        .meta(DiagnosticMeta {
+                            http_status,
+                            ..DiagnosticMeta::default()
+                        }),
+                    );
                     reply.events.push(failure(
                         super::super::remote::open_error(error),
                         key.as_ref().and_then(BoundKey::saved),
                     ));
                 }
                 (None, _) => {
+                    self.diagnostics.record(
+                        DiagnosticEvent::new(
+                            DiagnosticLevel::ERROR,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::PrewriteCheck,
+                            DiagnosticOutcome::Failed,
+                            op_id,
+                        )
+                        .reason(Some(DiagnosticReason::Unsupported))
+                        .meta(DiagnosticMeta {
+                            http_status,
+                            ..DiagnosticMeta::default()
+                        }),
+                    );
                     reply.events.push(failure(
                         OpenError::Unsupported,
                         key.as_ref().and_then(BoundKey::saved),
@@ -225,6 +304,7 @@ impl Core {
         &self,
         token: Token,
         result: Result<(VaultSource, Option<RemoteVersion>), RemoteWriteError>,
+        http_status: Option<u16>,
         _now_ms: u64,
     ) -> Reply {
         self.with(|state| {
@@ -237,6 +317,7 @@ impl Core {
                 return reply;
             };
             state.tokens.remove(token);
+            let op_id = create.op_id;
             let Phase::WriteRemoteVault {
                 digest,
                 ciphertext_hash,
@@ -291,9 +372,29 @@ impl Core {
                 }
             });
             if valid && let Ok((source, version)) = result {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::INFO,
+                        DiagnosticOp::CreateVault,
+                        DiagnosticStage::ExclusiveCreate,
+                        DiagnosticOutcome::Succeeded,
+                        op_id,
+                    )
+                    .meta(DiagnosticMeta {
+                        http_status,
+                        ..DiagnosticMeta::default()
+                    }),
+                );
                 let next_token = state.tokens.issue(TokenOwner::Create);
                 match self.queue_remote_create_read(state, next_token, source.clone()) {
                     Ok(remote_reply) => {
+                        self.diagnostics.record(DiagnosticEvent::new(
+                            DiagnosticLevel::INFO,
+                            DiagnosticOp::CreateVault,
+                            DiagnosticStage::Readback,
+                            DiagnosticOutcome::Started,
+                            op_id,
+                        ));
                         reply.append(remote_reply);
                         create.token = next_token;
                         create.phase = Phase::ReadRemoteVault {
@@ -307,6 +408,16 @@ impl Core {
                         return reply;
                     }
                     Err(error) => {
+                        self.diagnostics.record(
+                            DiagnosticEvent::new(
+                                DiagnosticLevel::ERROR,
+                                DiagnosticOp::CreateVault,
+                                DiagnosticStage::Readback,
+                                DiagnosticOutcome::Failed,
+                                op_id,
+                            )
+                            .reason(Some(reason_from_remote_error(error))),
+                        );
                         state.tokens.remove(next_token);
                         reply.events.push(failure(
                             super::super::remote::open_error(error),
@@ -315,11 +426,41 @@ impl Core {
                     }
                 }
             } else if valid {
-                let error = match result.expect_err("failed remote create") {
-                    RemoteWriteError::Conflict => OpenError::AlreadyExists,
-                    RemoteWriteError::OutcomeUncertain => OpenError::OutcomeUncertain,
-                    RemoteWriteError::Failed(error) => super::super::remote::open_error(error),
-                };
+                let (level, outcome, reason, error) =
+                    match result.expect_err("failed remote create") {
+                        RemoteWriteError::Conflict => (
+                            DiagnosticLevel::WARN,
+                            DiagnosticOutcome::Failed,
+                            DiagnosticReason::AlreadyExists,
+                            OpenError::AlreadyExists,
+                        ),
+                        RemoteWriteError::OutcomeUncertain => (
+                            DiagnosticLevel::WARN,
+                            DiagnosticOutcome::Uncertain,
+                            DiagnosticReason::OutcomeUncertain,
+                            OpenError::OutcomeUncertain,
+                        ),
+                        RemoteWriteError::Failed(error) => (
+                            DiagnosticLevel::ERROR,
+                            DiagnosticOutcome::Failed,
+                            reason_from_remote_error(error),
+                            super::super::remote::open_error(error),
+                        ),
+                    };
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        level,
+                        DiagnosticOp::CreateVault,
+                        DiagnosticStage::ExclusiveCreate,
+                        outcome,
+                        op_id,
+                    )
+                    .reason(Some(reason))
+                    .meta(DiagnosticMeta {
+                        http_status,
+                        ..DiagnosticMeta::default()
+                    }),
+                );
                 reply
                     .events
                     .push(failure(error, key.as_ref().and_then(BoundKey::saved)));
@@ -339,6 +480,7 @@ impl Core {
         token: Token,
         source: VaultSource,
         result: Result<SourceRead, RemoteError>,
+        http_status: Option<u16>,
         now_ms: u64,
     ) -> Reply {
         let mut reply = Reply::default();
@@ -348,6 +490,7 @@ impl Core {
                     && create.epoch == state.epoch
                     && matches!(create.phase, Phase::ReadRemoteVault { .. })
             })?;
+            let op_id = create.op_id;
             let Phase::ReadRemoteVault {
                 source: expected_source,
                 version,
@@ -372,22 +515,45 @@ impl Core {
                             .collect(),
                     };
                     state.creation = Some(create);
-                    Some(VerifyRemoteVault {
-                        source,
-                        read,
-                        digest,
-                        ciphertext_hash,
-                        version,
-                        key,
-                    })
+                    Some((
+                        op_id,
+                        VerifyRemoteVault {
+                            source,
+                            read,
+                            digest,
+                            ciphertext_hash,
+                            version,
+                            key,
+                        },
+                    ))
                 }
                 result => {
                     state.tokens.remove(token);
                     if enabled {
-                        let error = result
-                            .err()
-                            .map(super::super::remote::open_error)
-                            .unwrap_or(OpenError::OutcomeUncertain);
+                        let (reason, error) = match result.err() {
+                            Some(remote_error) => (
+                                reason_from_remote_error(remote_error),
+                                super::super::remote::open_error(remote_error),
+                            ),
+                            None => (
+                                DiagnosticReason::OutcomeUncertain,
+                                OpenError::OutcomeUncertain,
+                            ),
+                        };
+                        self.diagnostics.record(
+                            DiagnosticEvent::new(
+                                DiagnosticLevel::ERROR,
+                                DiagnosticOp::CreateVault,
+                                DiagnosticStage::Readback,
+                                DiagnosticOutcome::Failed,
+                                op_id,
+                            )
+                            .reason(Some(reason))
+                            .meta(DiagnosticMeta {
+                                http_status,
+                                ..DiagnosticMeta::default()
+                            }),
+                        );
                         reply
                             .events
                             .push(failure(error, key.as_ref().and_then(BoundKey::saved)));
@@ -402,7 +568,7 @@ impl Core {
                 }
             }
         });
-        let Some(work) = work else {
+        let Some((op_id, work)) = work else {
             return reply;
         };
         let verified = work.verify();
@@ -428,6 +594,7 @@ impl Core {
                 None
             }
         });
+        let verify_failed_reason = verified.as_ref().err().copied().map(reason_from_open_error);
         let persisted = taken.map(|(observed_epoch, name, target)| {
             let unlocked_active = self.with(|state| state.unlocked.is_some());
             let _persist_guard = self.disk_persist_guard();
@@ -441,23 +608,55 @@ impl Core {
                     now_ms,
                     !unlocked_active,
                 )
+                .map(|persisted| (persisted, minor, kdf))
             });
             (observed_epoch, outcome)
         });
         self.with(|state| {
             if let Some((observed_epoch, outcome)) = persisted {
                 match outcome {
-                    Ok((record, released)) => {
+                    Ok(((record, released), minor, kdf)) => {
                         if !state.access.stopped && state.epoch == observed_epoch {
+                            let vault_id = record.id.clone();
+                            let fp = record.identity.as_ref().and_then(identity_fingerprint);
                             if state.unlocked.is_none() {
                                 self.select(state, record, &mut reply);
                             }
+                            self.diagnostics.record(
+                                DiagnosticEvent::new(
+                                    DiagnosticLevel::INFO,
+                                    DiagnosticOp::CreateVault,
+                                    DiagnosticStage::RustVerify,
+                                    DiagnosticOutcome::Succeeded,
+                                    op_id,
+                                )
+                                .vault(Some(vault_id))
+                                .fingerprint(fp)
+                                .meta(DiagnosticMeta {
+                                    kdbx_minor: Some(minor),
+                                    kdf: Some(kdf),
+                                    has_key_file: Some(work.key.is_some()),
+                                    ..DiagnosticMeta::default()
+                                }),
+                            );
                             reply.events.push(Event::Created);
                         }
                         self.release_access_refs(state, released, &mut reply);
                     }
                     Err(error) => {
                         if !state.access.stopped && state.epoch == observed_epoch {
+                            let reason =
+                                verify_failed_reason.unwrap_or(DiagnosticReason::RecentSaveFailed);
+                            self.diagnostics.record(
+                                DiagnosticEvent::new(
+                                    DiagnosticLevel::ERROR,
+                                    DiagnosticOp::CreateVault,
+                                    DiagnosticStage::RustVerify,
+                                    DiagnosticOutcome::Failed,
+                                    op_id,
+                                )
+                                .reason(Some(reason)),
+                            );
                             reply
                                 .events
                                 .push(failure(error, work.key.as_ref().and_then(BoundKey::saved)));

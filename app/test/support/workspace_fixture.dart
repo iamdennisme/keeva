@@ -388,6 +388,7 @@ mixin WorkspaceFixtureResponses {
   );
   WriteRestrictionView? workspaceWriteRestriction =
       WriteRestrictionView.safePublicationUnavailable;
+  bool workspaceWeakRemoteVersion = false;
   final workspaceQueries = <WorkspaceBrowseCall>[];
   final workspaceScopes = <BrowseScopeView>[];
   final fieldRequests = <(String, String)>[];
@@ -417,6 +418,7 @@ mixin WorkspaceFixtureResponses {
         tags: workspaceTags,
         scope: initialWorkspaceScope,
         writeRestriction: workspaceWriteRestriction,
+        weakRemoteVersion: workspaceWeakRemoteVersion,
         totalEntries: 5,
         favoriteEntries: 2,
         totpEntries: 0,

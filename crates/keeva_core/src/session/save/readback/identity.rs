@@ -35,7 +35,8 @@ impl Core {
         vault.identity = Some(published.identity.clone());
         vault.remote_version = published.remote_version.clone();
         if vault.source.connection_id().is_some() {
-            vault.read_only = published.remote_version.is_none();
+            vault.read_only = vault.source.kind() != crate::remote::VaultSourceKind::WebDav
+                && published.remote_version.is_none();
             vault.unavailable_reason = None;
         }
         if vault.quick_unlock.is_none() {

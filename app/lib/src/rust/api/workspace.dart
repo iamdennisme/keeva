@@ -325,6 +325,7 @@ class WorkspaceStartView {
   final List<String> tags;
   final BrowseScopeView scope;
   final WriteRestrictionView? writeRestriction;
+  final bool weakRemoteVersion;
   final int totalEntries;
   final int favoriteEntries;
   final int totpEntries;
@@ -337,6 +338,7 @@ class WorkspaceStartView {
     required this.tags,
     required this.scope,
     this.writeRestriction,
+    required this.weakRemoteVersion,
     required this.totalEntries,
     required this.favoriteEntries,
     required this.totpEntries,
@@ -351,6 +353,7 @@ class WorkspaceStartView {
       tags.hashCode ^
       scope.hashCode ^
       writeRestriction.hashCode ^
+      weakRemoteVersion.hashCode ^
       totalEntries.hashCode ^
       favoriteEntries.hashCode ^
       totpEntries.hashCode ^
@@ -367,6 +370,7 @@ class WorkspaceStartView {
           tags == other.tags &&
           scope == other.scope &&
           writeRestriction == other.writeRestriction &&
+          weakRemoteVersion == other.weakRemoteVersion &&
           totalEntries == other.totalEntries &&
           favoriteEntries == other.favoriteEntries &&
           totpEntries == other.totpEntries &&

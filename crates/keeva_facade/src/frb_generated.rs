@@ -9580,6 +9580,9 @@ impl SseDecode for crate::api::session_views::OpenErrorView {
             16 => crate::api::session_views::OpenErrorView::AlreadyExists,
             17 => crate::api::session_views::OpenErrorView::Unsupported,
             18 => crate::api::session_views::OpenErrorView::OutcomeUncertain,
+            19 => crate::api::session_views::OpenErrorView::NetworkUnavailable,
+            20 => crate::api::session_views::OpenErrorView::TlsFailed,
+            21 => crate::api::session_views::OpenErrorView::InvalidResponse,
             _ => unreachable!("Invalid variant for OpenErrorView: {}", inner),
         };
     }
@@ -12420,6 +12423,7 @@ impl SseDecode for crate::api::workspace::WorkspaceStartView {
         let mut var_scope = <crate::api::workspace::BrowseScopeView>::sse_decode(deserializer);
         let mut var_writeRestriction =
             <Option<crate::api::workspace::WriteRestrictionView>>::sse_decode(deserializer);
+        let mut var_weakRemoteVersion = <bool>::sse_decode(deserializer);
         let mut var_totalEntries = <u32>::sse_decode(deserializer);
         let mut var_favoriteEntries = <u32>::sse_decode(deserializer);
         let mut var_totpEntries = <u32>::sse_decode(deserializer);
@@ -12431,6 +12435,7 @@ impl SseDecode for crate::api::workspace::WorkspaceStartView {
             tags: var_tags,
             scope: var_scope,
             write_restriction: var_writeRestriction,
+            weak_remote_version: var_weakRemoteVersion,
             total_entries: var_totalEntries,
             favorite_entries: var_favoriteEntries,
             totp_entries: var_totpEntries,
@@ -16490,6 +16495,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::session_views::OpenErrorView 
             Self::AlreadyExists => 16.into_dart(),
             Self::Unsupported => 17.into_dart(),
             Self::OutcomeUncertain => 18.into_dart(),
+            Self::NetworkUnavailable => 19.into_dart(),
+            Self::TlsFailed => 20.into_dart(),
+            Self::InvalidResponse => 21.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19141,6 +19149,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::WorkspaceStartView
             self.tags.into_into_dart().into_dart(),
             self.scope.into_into_dart().into_dart(),
             self.write_restriction.into_into_dart().into_dart(),
+            self.weak_remote_version.into_into_dart().into_dart(),
             self.total_entries.into_into_dart().into_dart(),
             self.favorite_entries.into_into_dart().into_dart(),
             self.totp_entries.into_into_dart().into_dart(),
@@ -21926,6 +21935,9 @@ impl SseEncode for crate::api::session_views::OpenErrorView {
                 crate::api::session_views::OpenErrorView::AlreadyExists => 16,
                 crate::api::session_views::OpenErrorView::Unsupported => 17,
                 crate::api::session_views::OpenErrorView::OutcomeUncertain => 18,
+                crate::api::session_views::OpenErrorView::NetworkUnavailable => 19,
+                crate::api::session_views::OpenErrorView::TlsFailed => 20,
+                crate::api::session_views::OpenErrorView::InvalidResponse => 21,
                 _ => {
                     unimplemented!("");
                 }
@@ -24353,6 +24365,7 @@ impl SseEncode for crate::api::workspace::WorkspaceStartView {
             self.write_restriction,
             serializer,
         );
+        <bool>::sse_encode(self.weak_remote_version, serializer);
         <u32>::sse_encode(self.total_entries, serializer);
         <u32>::sse_encode(self.favorite_entries, serializer);
         <u32>::sse_encode(self.totp_entries, serializer);

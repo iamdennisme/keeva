@@ -392,7 +392,7 @@ fn append_entry(
         path: path.clone(),
         display_name,
         kind,
-        remote_version: item.etag.as_deref().and_then(strong_version),
+        remote_version: item.etag.as_deref().map(str::trim).and_then(strong_version),
         file_id: None,
     };
     if let Some(previous) = entries.insert(path, entry.clone())

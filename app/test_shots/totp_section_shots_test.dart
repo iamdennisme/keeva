@@ -152,6 +152,7 @@ class _TotpShotFixture extends CredentialsFixture {
         tags: workspaceTags,
         scope: initialWorkspaceScope,
         writeRestriction: workspaceWriteRestriction,
+        weakRemoteVersion: false,
         totalEntries: 12,
         favoriteEntries: 2,
         totpEntries: emptyMode ? 0 : rows.length,

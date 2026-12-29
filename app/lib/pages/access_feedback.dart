@@ -70,6 +70,9 @@ String errorText(OpenErrorView? e, {AppLocalizations? l10n}) {
     OpenErrorView.alreadyExists => l.accessErrorAlreadyExists,
     OpenErrorView.unsupported => l.accessErrorUnsupported,
     OpenErrorView.outcomeUncertain => l.accessErrorOutcomeUncertain,
+    OpenErrorView.networkUnavailable => l.accessErrorNetworkUnavailable,
+    OpenErrorView.tlsFailed => l.accessErrorTlsFailed,
+    OpenErrorView.invalidResponse => l.accessErrorInvalidResponse,
     OpenErrorView.io || null => l.accessErrorIo,
   };
 }
@@ -100,7 +103,12 @@ String createFailureText(
       l.accessCreateKeyFileUncertain(fallbackFileName(displayName, l10n: l)),
     null => null,
   };
-  final base = errorText(error, l10n: l);
+  final base = switch (error) {
+    OpenErrorView.permissionDenied => l.accessCreateErrorPermissionDenied,
+    OpenErrorView.io => l.accessCreateErrorIo,
+    OpenErrorView.unsupported => l.accessCreateErrorUnsupported,
+    _ => errorText(error, l10n: l),
+  };
   return detail == null ? base : '$base\n$detail';
 }
 

@@ -145,6 +145,7 @@ class _TotpSectionFixture extends WorkspaceDraftFixture {
         tags: workspaceTags,
         scope: initialWorkspaceScope,
         writeRestriction: workspaceWriteRestriction,
+        weakRemoteVersion: false,
         totalEntries: 10,
         favoriteEntries: 1,
         totpEntries: emptyMode ? 0 : totpRows.length,

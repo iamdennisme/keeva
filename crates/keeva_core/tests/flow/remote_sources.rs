@@ -2029,12 +2029,14 @@ fn webdav_core_online_password_unlock_caches_only_authenticated_ciphertext() {
 }
 
 #[test]
-fn webdav_core_missing_or_weak_etag_unlocks_read_only() {
-    use keeva_core::AccessIntent;
+fn webdav_core_missing_or_weak_etag_unlocks_writable_with_prewrite_sha256_fallback() {
+    use keeva_core::http::{HttpError, HttpWireFailure};
+    use keeva_core::{AccessIntent, HttpMethod, save};
+
     for etag in [None, Some("W/\"v1\""), Some("w/v1")] {
         let (mut fixture, http, connection) = online_fixture();
-        let bytes = super::support::synthetic_vault();
-        http.push(Ok(http_response(200, etag, &bytes)));
+        let original = super::support::synthetic_vault();
+        http.push(Ok(http_response(200, etag, &original)));
         let reply = fixture
             .core
             .open_remote_vault(remote_selection(&connection), 100)
@@ -2050,13 +2052,191 @@ fn webdav_core_missing_or_weak_etag_unlocks_read_only() {
         );
         let events = http.drive(&fixture.core, &mut fixture.platform, reply, 101);
         assert!(events.contains(&Event::Unlocked));
-        assert_eq!(http.count(keeva_core::HttpMethod::Get), 1);
+        assert_eq!(http.count(HttpMethod::Get), 1);
+        let start = fixture.core.workspace_start(101).unwrap();
         assert_eq!(
-            fixture.core.workspace_start(101).unwrap().write_restriction,
-            Some(keeva_core::workspace::WriteRestriction::SafePublicationUnavailable),
-            "missing or weak ETag must report SafePublicationUnavailable"
+            start.write_restriction, None,
+            "missing or weak ETag must unlock writable with SHA-256 fallback"
         );
+        assert!(
+            start.weak_remote_version,
+            "missing or weak ETag must surface weak_remote_version"
+        );
+
+        // 1. When prewrite GET matches SHA-256, emit unconditional PUT (no If-Match) and verify readback.
+        let revision = remote_edit(&fixture.core, &start.session);
+        http.push(Ok(http_response(200, etag, &original)));
+        let save_reply = fixture
+            .core
+            .request_draft_save(&start.session, &revision)
+            .unwrap();
+        let get = next_http(&mut fixture, save_reply);
+        let after_get = http.run_task(&fixture.core, get, 103).unwrap();
+        let put = next_http(&mut fixture, after_get);
+        assert!(put.mutating);
+        http.push(Ok(http_response(204, None, b"")));
+        let after_put = http.run_task(&fixture.core, put, 104).unwrap();
+        let put_req = http.last_request().unwrap();
+        assert_eq!(put_req.method, HttpMethod::Put);
+        assert_eq!(put_req.header("If-Match"), None);
+        assert_eq!(put_req.header("If-None-Match"), None);
+        let candidate = put_req.body;
+        http.push(Ok(http_response(200, etag, &candidate)));
+        let save_events = http.drive(&fixture.core, &mut fixture.platform, after_put, 105);
+        assert!(
+            save_events
+                .iter()
+                .any(|event| matches!(event, Event::Save(save::Event::Saved { .. }))),
+            "save events: {save_events:?}"
+        );
+        assert!(!fixture.core.access_view().target.unwrap().read_only);
+        assert_eq!(
+            fixture.core.workspace_start(105).unwrap().write_restriction,
+            None
+        );
+
+        // 2. When prewrite GET observes identical ciphertext plus a newly available strong ETag,
+        // upgrade PUT to If-Match: <etag>.
+        let revision2 = {
+            use keeva_core::{draft, workspace::Scope};
+            let row = super::support::entries(&fixture.core, &start.session, &Scope::All)
+                .unwrap()
+                .remove(0);
+            let draft_view = fixture
+                .core
+                .begin_draft(&start.session, draft::Target::Existing(row.id))
+                .unwrap();
+            fixture
+                .core
+                .update_draft(
+                    &start.session,
+                    &draft_view.revision,
+                    1,
+                    draft::Change::SetValue {
+                        field: keepass::db::fields::TITLE.into(),
+                        value: Zeroizing::new("Synthetic upgraded title".into()),
+                        edit_group: None,
+                    },
+                )
+                .unwrap()
+                .revision
+        };
+        http.push(Ok(http_response(200, Some("\"upgraded-v2\""), &candidate)));
+        let save2 = fixture
+            .core
+            .request_draft_save(&start.session, &revision2)
+            .unwrap();
+        let get2 = next_http(&mut fixture, save2);
+        let after_get2 = http.run_task(&fixture.core, get2, 106).unwrap();
+        let put2 = next_http(&mut fixture, after_get2);
+        http.push(Ok(http_response(204, None, b"")));
+        let after_put2 = http.run_task(&fixture.core, put2, 107).unwrap();
+        let put2_req = http.last_request().unwrap();
+        assert_eq!(put2_req.header("If-Match"), Some("\"upgraded-v2\""));
+        let candidate2 = put2_req.body;
+        http.push(Ok(http_response(200, Some("\"upgraded-v2\""), &candidate2)));
+        let events2 = http.drive(&fixture.core, &mut fixture.platform, after_put2, 108);
+        assert!(
+            events2
+                .iter()
+                .any(|event| matches!(event, Event::Save(save::Event::Saved { .. }))),
+            "upgraded save events: {events2:?}"
+        );
+        assert!(
+            !fixture
+                .core
+                .workspace_start(108)
+                .unwrap()
+                .weak_remote_version
+        );
+
+        // 3. Prewrite GET detects external ciphertext modification and aborts before PUT
+        // (isolated fixture because ExternalModification intentionally blocks further saves).
+        let (mut ext_fixture, ext_http, ext_conn) = online_fixture();
+        ext_http.push(Ok(http_response(200, etag, &original)));
+        let ext_open = ext_fixture
+            .core
+            .open_remote_vault(remote_selection(&ext_conn), 120)
+            .unwrap();
+        ext_http.drive(&ext_fixture.core, &mut ext_fixture.platform, ext_open, 120);
+        let ext_id = ext_fixture.core.access_view().target.unwrap().id;
+        let ext_unlock = ext_fixture.core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: ext_id,
+                secret: Zeroizing::new(super::support::PASSWORD.into()),
+            },
+            121,
+        );
+        ext_http.drive(
+            &ext_fixture.core,
+            &mut ext_fixture.platform,
+            ext_unlock,
+            121,
+        );
+        let ext_start = ext_fixture.core.workspace_start(121).unwrap();
+        assert!(ext_start.weak_remote_version);
+        let ext_rev = remote_edit(&ext_fixture.core, &ext_start.session);
+        let mut altered = original.clone();
+        altered[0] ^= 0x01;
+        ext_http.push(Ok(http_response(200, etag, &altered)));
+        let blocked_save = ext_fixture
+            .core
+            .request_draft_save(&ext_start.session, &ext_rev)
+            .unwrap();
+        let blocked_events = ext_http.drive(
+            &ext_fixture.core,
+            &mut ext_fixture.platform,
+            blocked_save,
+            122,
+        );
+        assert!(blocked_events.contains(&Event::Save(save::Event::Failed(
+            save::Error::ExternalModification
+        ))));
+        assert_eq!(ext_http.count(HttpMethod::Put), 0);
     }
+
+    // 4. Uncertain PUT without strong ETag commits on matching PostUncertainCheck GET readback.
+    let (mut fixture, http, connection) = online_fixture();
+    let original = super::support::synthetic_vault();
+    http.push(Ok(http_response(200, None, &original)));
+    let open = fixture
+        .core
+        .open_remote_vault(remote_selection(&connection), 200)
+        .unwrap();
+    http.drive(&fixture.core, &mut fixture.platform, open, 200);
+    let id = fixture.core.access_view().target.unwrap().id;
+    let unlock = fixture.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id,
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        201,
+    );
+    http.drive(&fixture.core, &mut fixture.platform, unlock, 201);
+    let start = fixture.core.workspace_start(201).unwrap();
+    let revision = remote_edit(&fixture.core, &start.session);
+    http.push(Ok(http_response(200, None, &original)));
+    let save_reply = fixture
+        .core
+        .request_draft_save(&start.session, &revision)
+        .unwrap();
+    let get = next_http(&mut fixture, save_reply);
+    let after_get = http.run_task(&fixture.core, get, 202).unwrap();
+    let put = next_http(&mut fixture, after_get);
+    http.push(Err(HttpWireFailure::AfterSend {
+        kind: HttpError::OutcomeUncertain,
+        detail: None,
+    }));
+    let after_put = http.run_task(&fixture.core, put, 203).unwrap();
+    let candidate = http.last_request().unwrap().body;
+    http.push(Ok(http_response(200, None, &candidate)));
+    let events = http.drive(&fixture.core, &mut fixture.platform, after_put, 204);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::Save(save::Event::Saved { .. }))),
+        "PostUncertainCheck with matching candidate must commit even without ETag: {events:?}"
+    );
 }
 
 #[test]

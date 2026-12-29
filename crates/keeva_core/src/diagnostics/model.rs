@@ -239,6 +239,8 @@ pub struct DiagnosticMeta {
     pub writable: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_save: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
 }
 
 impl DiagnosticMeta {
@@ -249,6 +251,7 @@ impl DiagnosticMeta {
             && self.has_key_file.is_none()
             && self.writable.is_none()
             && self.can_save.is_none()
+            && self.http_status.is_none()
     }
 }
 
@@ -442,6 +445,9 @@ pub(crate) const fn reason_from_open_error(error: OpenError) -> DiagnosticReason
         OpenError::Unsupported => DiagnosticReason::Unsupported,
         OpenError::TooLarge => DiagnosticReason::TooLarge,
         OpenError::OutcomeUncertain => DiagnosticReason::OutcomeUncertain,
+        OpenError::NetworkUnavailable => DiagnosticReason::NetworkUnavailable,
+        OpenError::TlsFailed => DiagnosticReason::TlsFailed,
+        OpenError::InvalidResponse => DiagnosticReason::InvalidResponse,
     }
 }
 

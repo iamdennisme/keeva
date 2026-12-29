@@ -544,10 +544,11 @@ pub fn parse_get_response(
     if response.status != 200 {
         return response_status(response.status).and(Err(WebDavError::InvalidResponse));
     }
-    if let Some(encoding) = response_header(&response, "Content-Encoding")?
-        && !encoding.eq_ignore_ascii_case("identity")
-    {
-        return Err(WebDavError::Unsupported);
+    if let Some(encoding) = response_header(&response, "Content-Encoding")? {
+        let trimmed = encoding.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("identity") {
+            return Err(WebDavError::Unsupported);
+        }
     }
     if let Some(length) = response_header(&response, "Content-Length")? {
         let length: u64 = length.parse().map_err(|_| WebDavError::InvalidResponse)?;
@@ -558,7 +559,9 @@ pub fn parse_get_response(
             return Err(WebDavError::InvalidResponse);
         }
     }
-    let remote_version = response_header(&response, "ETag")?.and_then(strong_version);
+    let remote_version = response_header(&response, "ETag")?
+        .map(str::trim)
+        .and_then(strong_version);
     source_read(connection, remote_path, response.body, remote_version)
 }
 
@@ -577,7 +580,7 @@ fn source_read(
                 scope: format!("webdav:{}:{origin}", connection.connection_id),
                 value: path,
             }),
-            writable: Some(remote_version.is_some()),
+            writable: Some(true),
         },
         remote_version,
         mode: super::SourceMode::Online,

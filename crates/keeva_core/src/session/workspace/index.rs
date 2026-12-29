@@ -589,6 +589,7 @@ impl BrowseIndex {
         active_scope: &Scope,
         navigation_depth: u8,
         write_restriction: Option<WriteRestriction>,
+        weak_remote_version: bool,
     ) -> Result<super::Start, OpenError> {
         let groups = self
             .group_index
@@ -628,6 +629,7 @@ impl BrowseIndex {
             passkey_entries: self.passkey_entries,
             scope,
             write_restriction,
+            weak_remote_version,
         })
     }
 

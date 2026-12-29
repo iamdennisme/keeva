@@ -45,6 +45,7 @@ Widget buildWorkspaceNavigationPane({
       recycleGroups: start?.recycleGroups ?? const [],
       tags: start?.tags ?? const [],
       writeRestriction: start?.writeRestriction,
+      weakRemoteVersion: start?.weakRemoteVersion ?? false,
       totalEntries: results?.totalEntries ?? start?.totalEntries,
       favoriteEntries: results?.favoriteEntries ?? start?.favoriteEntries,
       totpEntries: results?.totpEntries ?? start?.totpEntries,

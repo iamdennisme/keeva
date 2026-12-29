@@ -375,6 +375,7 @@ class _FakeApi implements RustLibApi {
       recycleGroups: const [],
       tags: const [],
       scope: const BrowseScopeView(kind: ScopeKindView.all),
+      weakRemoteVersion: false,
       totalEntries: 0,
       favoriteEntries: 0,
       passkeyEntries: 0,

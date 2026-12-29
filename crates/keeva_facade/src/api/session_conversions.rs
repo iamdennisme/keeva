@@ -97,6 +97,9 @@ impl From<OpenError> for OpenErrorView {
             OpenError::Unsupported => Self::Unsupported,
             OpenError::TooLarge => Self::TooLarge,
             OpenError::OutcomeUncertain => Self::OutcomeUncertain,
+            OpenError::NetworkUnavailable => Self::NetworkUnavailable,
+            OpenError::TlsFailed => Self::TlsFailed,
+            OpenError::InvalidResponse => Self::InvalidResponse,
         }
     }
 }

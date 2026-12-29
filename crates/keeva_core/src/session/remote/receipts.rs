@@ -274,10 +274,12 @@ impl Core {
                     source,
                     owner,
                     Err(transport_error(error)),
+                    None,
                     now_ms,
                 );
             }
         };
+        let http_status = Some(response.status);
         let remote_provider = provider::provider_for(pending.connection.kind);
         let read = match condition {
             ReadCondition::MetadataFirst { cached } => {
@@ -356,7 +358,7 @@ impl Core {
                 response,
             ),
         };
-        self.report_remote_read_result(owner_token, source, owner, read, now_ms)
+        self.report_remote_read_result(owner_token, source, owner, read, http_status, now_ms)
     }
 
     fn continue_remote_read_download(
@@ -398,7 +400,7 @@ impl Core {
         match reply {
             Ok(reply) => reply,
             Err(error) => {
-                self.report_remote_read_result(owner_token, source, owner, Err(error), now_ms)
+                self.report_remote_read_result(owner_token, source, owner, Err(error), None, now_ms)
             }
         }
     }
@@ -409,13 +411,14 @@ impl Core {
         source: VaultSource,
         owner: ReadOwner,
         result: Result<crate::remote::SourceRead, RemoteError>,
+        http_status: Option<u16>,
         now_ms: u64,
     ) -> Reply {
         match owner {
             ReadOwner::Access => self.report_remote_access_read(owner_token, result, now_ms),
             ReadOwner::Save => self.report_remote_save_read(owner_token, result, now_ms),
             ReadOwner::Create => {
-                self.report_remote_create_read(owner_token, source, result, now_ms)
+                self.report_remote_create_read(owner_token, source, result, http_status, now_ms)
             }
             ReadOwner::Backup => self.report_remote_backup_read(owner_token, result, now_ms),
         }
@@ -427,10 +430,11 @@ impl Core {
         result: Result<HttpResponse, HttpError>,
         now_ms: u64,
     ) -> Reply {
+        let http_status = result.as_ref().ok().map(|response| response.status);
         let mapped = result.map_err(transport_error).and_then(|response| {
             webdav::classify_exists_response(&response).map_err(protocol_error)
         });
-        self.report_remote_create_check(owner_token, mapped, now_ms)
+        self.report_remote_create_check(owner_token, mapped, http_status, now_ms)
     }
 
     fn complete_create_write_http(
@@ -452,6 +456,7 @@ impl Core {
             ),
             _ => unreachable!("called only for RemoteKind::CreateWrite"),
         };
+        let http_status = result.as_ref().ok().map(|response| response.status);
         let remote_provider = provider::provider_for(pending.connection.kind);
         if awaiting_session {
             let session_url = match result {
@@ -461,7 +466,12 @@ impl Core {
             let upload_url = match session_url {
                 Ok(url) => url,
                 Err(error) => {
-                    return self.report_remote_create_write(owner_token, Err(error), now_ms);
+                    return self.report_remote_create_write(
+                        owner_token,
+                        Err(error),
+                        http_status,
+                        now_ms,
+                    );
                 }
             };
             let request = match &mut pending.kind {
@@ -478,6 +488,7 @@ impl Core {
                 Err(error) => self.report_remote_create_write(
                     owner_token,
                     Err(RemoteWriteError::Failed(error)),
+                    None,
                     now_ms,
                 ),
             };
@@ -491,7 +502,7 @@ impl Core {
             }
             Err(error) => Err(RemoteWriteError::Failed(transport_error(error))),
         };
-        self.report_remote_create_write(owner_token, result, now_ms)
+        self.report_remote_create_write(owner_token, result, http_status, now_ms)
     }
 
     fn complete_write_http(
@@ -509,6 +520,7 @@ impl Core {
             ),
             _ => unreachable!("called only for RemoteKind::Write"),
         };
+        let http_status = result.as_ref().ok().map(|response| response.status);
         let remote_provider = provider::provider_for(pending.connection.kind);
         if awaiting_session {
             let response = match result {
@@ -523,7 +535,12 @@ impl Core {
                     return self.report_remote_save_failure(owner_token, error);
                 }
                 Err(error) => {
-                    return self.report_remote_save_write(owner_token, Err(error), now_ms);
+                    return self.report_remote_save_write(
+                        owner_token,
+                        Err(error),
+                        http_status,
+                        now_ms,
+                    );
                 }
             };
             let request = match &mut pending.kind {
@@ -549,7 +566,7 @@ impl Core {
                 return self.report_remote_save_failure(owner_token, transport_error(error));
             }
         };
-        self.report_remote_save_write(owner_token, result, now_ms)
+        self.report_remote_save_write(owner_token, result, http_status, now_ms)
     }
 
     fn complete_backup_write_http(
@@ -723,18 +740,19 @@ impl Core {
                 }
                 ReadOwner::Save => self.report_remote_save_read(owner_token, Err(error), now_ms),
                 ReadOwner::Create => {
-                    self.report_remote_create_read(owner_token, source, Err(error), now_ms)
+                    self.report_remote_create_read(owner_token, source, Err(error), None, now_ms)
                 }
                 ReadOwner::Backup => {
                     self.report_remote_backup_read(owner_token, Err(error), now_ms)
                 }
             },
             RemoteKind::CreateCheck { owner_token, .. } => {
-                self.report_remote_create_check(owner_token, Err(error), now_ms)
+                self.report_remote_create_check(owner_token, Err(error), None, now_ms)
             }
             RemoteKind::CreateWrite { owner_token, .. } => self.report_remote_create_write(
                 owner_token,
                 Err(RemoteWriteError::Failed(error)),
+                None,
                 now_ms,
             ),
             RemoteKind::Write { owner_token, .. } => {

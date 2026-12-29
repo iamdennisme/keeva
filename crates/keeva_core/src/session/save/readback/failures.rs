@@ -116,6 +116,7 @@ impl Core {
                 candidate,
                 expected_digest,
                 factors,
+                put_version,
             }) => {
                 self.complete_prewrite_read(
                     state,
@@ -124,6 +125,7 @@ impl Core {
                         candidate,
                         expected_digest,
                         factors,
+                        put_version,
                     },
                     reply,
                 );
@@ -198,6 +200,7 @@ impl Core {
                 candidate,
                 expected_digest,
                 factors,
+                put_version,
             } => {
                 self.queue_atomic_replace(
                     state,
@@ -205,12 +208,14 @@ impl Core {
                     *candidate,
                     expected_digest,
                     *factors,
+                    put_version,
                     reply,
                 );
             }
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn queue_atomic_replace(
         &self,
         state: &mut State,
@@ -218,6 +223,7 @@ impl Core {
         candidate: PreparedCandidate,
         expected_digest: [u8; 32],
         factors: SaveFactors,
+        put_version: Option<crate::remote::RemoteVersion>,
         reply: &mut Reply,
     ) {
         self.diagnostics.record(
@@ -254,13 +260,7 @@ impl Core {
                 ..Reply::default()
             })
         } else {
-            self.queue_remote_save_write(
-                state,
-                token,
-                save.source.clone(),
-                save.original.remote_version.clone(),
-                bytes,
-            )
+            self.queue_remote_save_write(state, token, save.source.clone(), put_version, bytes)
         };
         match effect {
             Ok(next_reply) => {

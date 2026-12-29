@@ -19,6 +19,7 @@ class WorkspaceNavigationVaultIdentity extends StatefulWidget {
     required this.vault,
     required this.rail,
     required this.writeRestriction,
+    this.weakRemoteVersion = false,
     required this.onVisibilityChanged,
     this.recent = const [],
     this.accessActions = const [],
@@ -30,6 +31,7 @@ class WorkspaceNavigationVaultIdentity extends StatefulWidget {
   final VaultSummary? vault;
   final bool rail;
   final WriteRestrictionView? writeRestriction;
+  final bool weakRemoteVersion;
   final void Function(VoidCallback dismiss, bool visible) onVisibilityChanged;
   final List<VaultSummary> recent;
   final List<AccessAction> accessActions;
@@ -215,7 +217,10 @@ class _WorkspaceNavigationVaultIdentityState
               WriteRestrictionView.safePublicationUnavailable =>
                 l.commonSaveUnsupportedLocation,
               WriteRestrictionView.filePermission => null,
-              null => null,
+              null =>
+                widget.weakRemoteVersion
+                    ? l.vaultInfoWebdavWeakVersionNotice
+                    : null,
             },
           );
     if (widget.rail) return Column(spacing: KSpace.xs, children: [mark, ?info]);

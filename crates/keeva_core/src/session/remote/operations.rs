@@ -364,10 +364,12 @@ impl Core {
         version: Option<crate::remote::RemoteVersion>,
         bytes: Zeroizing<Vec<u8>>,
     ) -> Result<Reply, save::Error> {
-        let version = version.ok_or(save::Error::Unsupported)?;
         let connection = self
             .validate_remote_source(&mut source)
             .map_err(|error| save::Error::Read(file_error(error)))?;
+        if connection.kind != ConnectionKind::WebDav && version.is_none() {
+            return Err(save::Error::Unsupported);
+        }
         self.queue_remote(
             state,
             connection,

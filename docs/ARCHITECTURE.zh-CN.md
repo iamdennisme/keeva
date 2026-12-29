@@ -57,7 +57,7 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 
 ### 远端传输与离线缓存
 
-- WebDAV 对公网地址强制使用 HTTPS，仅对字面量私有局域网、回环及 Tailscale CGNAT 地址允许直连（绕过代理、限制同源重定向）的 HTTP 连接，阻断 HTTPS 降级重定向，校验强或无引号 `ETag` 与 `If-Match`，并在新建远端库前检查目标是否存在。
+- WebDAV 对公网地址强制使用 HTTPS，仅对字面量私有局域网、回环及 Tailscale CGNAT 地址允许直连（绕过代理、限制同源重定向）的 HTTP 连接，阻断 HTTPS 降级重定向；对反代忽略 `Accept-Encoding: identity` 返回的 `gzip`/`deflate` 响应执行有界流式解压并移除已失效的线缆长度头；优先校验强或无引号 `ETag` 与 `If-Match`，在服务端缺失或弱化 `ETag` 时回退为写前全量密文 SHA-256 校验、无条件 `PUT` 与写后全量回读校验，并在新建远端库前检查目标是否存在。
 - Dropbox 使用 PKCE OAuth（macOS/Android 回调 `keeva://auth/dropbox`，Windows/Linux 本地回环回调 `http://127.0.0.1:28741/auth/dropbox`），校验 `update(rev)` 与 `strict_conflict`，支持自定义 App Key。
 - OneDrive 使用 Microsoft identity platform v2.0 的 OAuth 2.0 PKCE（macOS 与 Android 回调 `keeva://auth/onedrive`，Windows 与 Linux 双栈回环回调 `http://localhost:28741/auth/onedrive`），绑定 `/v1.0/me/drive` 的账号与驱动器标识，在直传和分会话上传中通过 `If-Match` 校验 `DriveItem.eTag`，并支持自定义客户端 ID。
 - 联网验证通过的远端库在本机保留加密只读缓存，断网时照常解锁、搜索、复制密码和查看验证码，同时禁止修改远端文件。

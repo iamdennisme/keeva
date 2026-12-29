@@ -1,17 +1,16 @@
 //! End-to-end resilience flows for v1.1.0 upgrades, offline/read-only TOTP,
 //! Passkey restrictions, mid-request autofill disconnects, and remote races.
 
-use super::support::{FakeHttp, FakePlatform, Fixture, PASSWORD, drive, entries};
+use super::support::{FakePlatform, Fixture, PASSWORD, drive, entries};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use keepass::{Database, DatabaseKey, config::KdfConfig, db::fields};
 use keeva_core::draft::Template;
-use keeva_core::http::{HttpHeader, HttpResponse};
 use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
 use keeva_core::workspace::{Scope, WriteRestriction};
 use keeva_core::{
-    AccessActionKind, AccessPhase, AppearanceMode, ClipboardTimeout, ColorStyle, Effect, Event,
-    IdleTimeout, LocalIpcEvent, Outcome, PasskeyCreateConfirm, PasskeyCreateTarget, RemoteError,
-    Reply, VaultSource, WebPasskeyCreatePhase, Zeroizing, autofill::EXTENSION_ORIGIN,
+    AccessActionKind, AccessIntent, AccessPhase, AppearanceMode, ClipboardTimeout, ColorStyle,
+    Effect, Event, IdleTimeout, LocalIpcEvent, Outcome, PasskeyCreateConfirm, PasskeyCreateTarget,
+    RemoteError, Reply, VaultSource, WebPasskeyCreatePhase, Zeroizing, autofill::EXTENSION_ORIGIN,
 };
 use serde_json::{Value, json};
 use snow::{Builder, TransportState};
@@ -416,67 +415,63 @@ fn passkey_against_read_only_remote_and_readback_uncertain_vaults() {
     let cancelled = ro.core.cancel_web_passkey_create(&view.session_id);
     drive(&ro.core, &mut ro.platform, cancelled, NOW);
 
-    // 2. Remote vault without strong ETag is read-only and blocks Passkey creation
-    let mut remote = Fixture::new();
-    let add_reply = remote
-        .core
-        .add_webdav_connection(
-            "Synthetic DAV".into(),
-            "https://dav.invalid/".into(),
-            Zeroizing::new("user".into()),
-            Zeroizing::new("pass".into()),
-        )
-        .unwrap();
-    let events = pump_effects_only(&mut remote, add_reply);
-    assert!(events.contains(&Event::ConnectionsChanged));
-    let conn_id = remote.core.list_connections()[0].id.clone();
-    let open_reply = remote
-        .core
-        .open_remote_vault(
-            keeva_core::remote::SourceSelection {
-                source: VaultSource::WebDav {
-                    connection_id: conn_id,
-                    remote_path: "/remote.kdbx".into(),
-                },
-                display_name: Some("remote.kdbx".into()),
-                directory: Some("/".into()),
-                writable: None,
-            },
-            NOW,
-        )
-        .unwrap();
-    let dav = FakeHttp::default();
-    dav.push(Ok(HttpResponse {
-        status: 200,
-        headers: vec![HttpHeader {
-            name: "ETag".into(),
-            value: Zeroizing::new("W/\"weak-etag\"".into()),
-        }],
-        body: Zeroizing::new(vault_bytes.clone()),
-    }));
+    // 2. Local vault without file identity lacks SafePublicationUnavailable and blocks Passkey creation
+    let mut no_id = Fixture::new();
+    no_id
+        .platform
+        .add_file("/syn/no-id-passkey.kdbx", &vault_bytes, true);
+    let open_reply = no_id.core.submit_access_at(AccessIntent::OpenFile, NOW);
+    no_id
+        .platform
+        .set_next_open(Some("/syn/no-id-passkey.kdbx"));
     let mut queue = vec![open_reply];
     while let Some(mut r) = queue.pop() {
-        for task in r.http_tasks.drain(..) {
-            queue.push(remote.core.run_http_task(task.token, &dav, NOW));
-        }
         for eff in r.effects.drain(..) {
-            if let Some(outcome) =
-                super::support::run_effect(&remote.core, &mut remote.platform, eff).0
+            if let Some(mut outcome) =
+                super::support::run_effect(&no_id.core, &mut no_id.platform, eff).0
             {
-                queue.push(remote.core.report(outcome, NOW));
+                if let Outcome::FileRead {
+                    result: Ok(read), ..
+                } = &mut outcome
+                {
+                    read.identity = None;
+                }
+                queue.push(no_id.core.report(outcome, NOW));
             }
         }
     }
-    let remote_id = remote.core.access_view().target.unwrap().id;
-    let (_, _) = remote.unlock(&remote_id, PASSWORD);
-    assert_eq!(remote.core.access_view().phase, AccessPhase::Unlocked);
+    let no_id_vault = no_id.core.access_view().target.unwrap().id;
+    let unlock_reply = no_id.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: no_id_vault,
+            secret: Zeroizing::new(PASSWORD.into()),
+        },
+        NOW,
+    );
+    let mut queue = vec![unlock_reply];
+    while let Some(mut r) = queue.pop() {
+        for eff in r.effects.drain(..) {
+            if let Some(mut outcome) =
+                super::support::run_effect(&no_id.core, &mut no_id.platform, eff).0
+            {
+                if let Outcome::FileRead {
+                    result: Ok(read), ..
+                } = &mut outcome
+                {
+                    read.identity = None;
+                }
+                queue.push(no_id.core.report(outcome, NOW));
+            }
+        }
+    }
+    assert_eq!(no_id.core.access_view().phase, AccessPhase::Unlocked);
     assert_eq!(
-        remote.core.workspace_start(1).unwrap().write_restriction,
+        no_id.core.workspace_start(1).unwrap().write_restriction,
         Some(WriteRestriction::SafePublicationUnavailable)
     );
-    let mut remote_client = AutofillClient::pair(&mut remote, 63);
-    let reply = remote_client.exchange(
-        &mut remote,
+    let mut no_id_client = AutofillClient::pair(&mut no_id, 63);
+    let reply = no_id_client.exchange(
+        &mut no_id,
         json!({
             "type": "passkeyCreateBegin",
             "requestId": req_id(2),
@@ -485,7 +480,7 @@ fn passkey_against_read_only_remote_and_readback_uncertain_vaults() {
         }),
     );
     assert_eq!(reply["type"], "passkeyCreatePending");
-    assert!(!remote.core.web_passkey_create_view().unwrap().can_save);
+    assert!(!no_id.core.web_passkey_create_view().unwrap().can_save);
 
     // 3. Readback-uncertain save blocks Passkey completion without emitting a receipt
     let mut f = Fixture::new();

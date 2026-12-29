@@ -64,15 +64,28 @@ impl Core {
                 WritePhase::UploadingSession { upload_url } => {
                     remote_provider.build_upload_session_put(upload_url, bytes.clone())
                 }
-                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
-                    .build_upload_if_match(
-                        &pending.connection,
-                        secret_ref,
-                        source,
-                        version,
-                        bytes.clone(),
-                    )
-                    .map(|plan| resolve_write_plan(plan, phase)),
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => {
+                    let plan = if let Some(expected) = version.as_ref() {
+                        remote_provider.build_upload_if_match(
+                            &pending.connection,
+                            secret_ref,
+                            source,
+                            expected,
+                            bytes.clone(),
+                        )
+                    } else {
+                        let crate::remote::VaultSource::WebDav { remote_path, .. } = source else {
+                            return Err(RemoteError::InvalidPath);
+                        };
+                        remote_provider.build_overwrite_file(
+                            &pending.connection,
+                            secret_ref,
+                            remote_path,
+                            bytes.clone(),
+                        )
+                    };
+                    plan.map(|plan| resolve_write_plan(plan, phase))
+                }
             },
             RemoteKind::BackupWrite {
                 path, bytes, phase, ..
@@ -134,15 +147,20 @@ impl Core {
                 WritePhase::UploadingSession { upload_url } => {
                     remote_provider.build_upload_session_put(upload_url, bytes.clone())
                 }
-                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
-                    .build_upload_if_match(
-                        &pending.connection,
-                        secret_ref,
-                        source,
-                        version,
-                        bytes.clone(),
-                    )
-                    .map(|plan| resolve_write_plan(plan, phase)),
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => {
+                    let Some(expected) = version.as_ref() else {
+                        return Err(RemoteError::Unsupported);
+                    };
+                    remote_provider
+                        .build_upload_if_match(
+                            &pending.connection,
+                            secret_ref,
+                            source,
+                            expected,
+                            bytes.clone(),
+                        )
+                        .map(|plan| resolve_write_plan(plan, phase))
+                }
             },
             RemoteKind::BackupWrite {
                 path, bytes, phase, ..

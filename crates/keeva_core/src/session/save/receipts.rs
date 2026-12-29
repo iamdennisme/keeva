@@ -3,8 +3,8 @@ use super::super::{
 };
 use super::{Error, Pending, Phase, SaveFactors, readback};
 use crate::diagnostics::{
-    DiagnosticEvent, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticStage,
-    identity_fingerprint, reason_from_file_error,
+    DiagnosticEvent, DiagnosticLevel, DiagnosticMeta, DiagnosticOp, DiagnosticOutcome,
+    DiagnosticStage, identity_fingerprint, reason_from_file_error,
 };
 use crate::remote::SourceRead;
 
@@ -91,6 +91,7 @@ impl Core {
         &self,
         token: Token,
         result: Result<(), crate::remote::RemoteWriteError>,
+        http_status: Option<u16>,
         _now_ms: u64,
     ) -> Reply {
         use crate::remote::RemoteWriteError;
@@ -102,6 +103,21 @@ impl Core {
                         && save.epoch == state.epoch
                         && matches!(save.phase, Phase::Replacing { claimed: true, .. })
                 }) {
+                    self.diagnostics.record(
+                        DiagnosticEvent::new(
+                            DiagnosticLevel::WARN,
+                            DiagnosticOp::SafeSave,
+                            DiagnosticStage::AtomicReplace,
+                            DiagnosticOutcome::Blocked,
+                            save.op_id,
+                        )
+                        .vault(Some(save.library.clone()))
+                        .reason(Some(crate::diagnostics::DiagnosticReason::Conflict))
+                        .meta(DiagnosticMeta {
+                            http_status,
+                            ..DiagnosticMeta::default()
+                        }),
+                    );
                     let reference = save.operation.new_key_file_reference().map(str::to_owned);
                     save.finish(state, &mut reply, Some(Error::ExternalModification));
                     self.release_access_refs(state, reference.into_iter().collect(), &mut reply);
@@ -128,7 +144,7 @@ impl Core {
             }
             Err(RemoteWriteError::Conflict) => unreachable!("conflict handled before replacement"),
         };
-        reply.append(self.accept_save_replaced_receipt(token, result, None));
+        reply.append(self.accept_save_replaced_receipt(token, result, None, http_status));
         reply
     }
 
@@ -142,7 +158,7 @@ impl Core {
                 self.accept_save_read_receipt(token, result.map(SourceRead::from), system_error, 0)
             }
             Outcome::FileReplaced { token, result } => {
-                self.accept_save_replaced_receipt(token, result, system_error)
+                self.accept_save_replaced_receipt(token, result, system_error, None)
             }
             _ => Reply::default(),
         }
@@ -233,6 +249,7 @@ impl Core {
                         session: save.session.clone(),
                         operation: save.operation.clone(),
                         original: save.original.clone(),
+                        is_remote: save.source.connection_id().is_some(),
                         expected_digest,
                         expected_identity,
                         uncertain,
@@ -256,6 +273,7 @@ impl Core {
         token: Token,
         result: Result<Option<FileIdentity>, FileError>,
         system_error: Option<SystemErrorDetail>,
+        http_status: Option<u16>,
     ) -> Reply {
         let mut reply = Reply::default();
         self.with(|state| {
@@ -303,11 +321,17 @@ impl Core {
                         verified,
                         error,
                         system_error,
+                        http_status,
                         &mut reply,
                     ),
-                Err(error) => {
-                    self.handle_replaced_failed(state, save, error, system_error, &mut reply)
-                }
+                Err(error) => self.handle_replaced_failed(
+                    state,
+                    save,
+                    error,
+                    system_error,
+                    http_status,
+                    &mut reply,
+                ),
             }
         });
         reply
@@ -393,6 +417,7 @@ impl Core {
         verified: Option<Box<keepass::Database>>,
         error: FileError,
         system_error: Option<SystemErrorDetail>,
+        http_status: Option<u16>,
         reply: &mut Reply,
     ) {
         self.diagnostics.record(
@@ -405,7 +430,11 @@ impl Core {
             )
             .vault(Some(save.library.clone()))
             .reason(Some(reason_from_file_error(error)))
-            .system_error(system_error),
+            .system_error(system_error)
+            .meta(DiagnosticMeta {
+                http_status,
+                ..DiagnosticMeta::default()
+            }),
         );
         self.diagnostics.record(
             DiagnosticEvent::new(
@@ -437,6 +466,7 @@ impl Core {
         save: Pending,
         error: FileError,
         system_error: Option<SystemErrorDetail>,
+        http_status: Option<u16>,
         reply: &mut Reply,
     ) {
         self.diagnostics.record(
@@ -449,7 +479,11 @@ impl Core {
             )
             .vault(Some(save.library.clone()))
             .reason(Some(reason_from_file_error(error)))
-            .system_error(system_error),
+            .system_error(system_error)
+            .meta(DiagnosticMeta {
+                http_status,
+                ..DiagnosticMeta::default()
+            }),
         );
         let mut release = Vec::new();
         save.collect_release_refs(&mut release);

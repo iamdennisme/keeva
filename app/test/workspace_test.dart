@@ -701,6 +701,24 @@ void main() {
     }
   });
 
+  test('新建与远端错误映射返回准确提示', () {
+    expect(errorText(OpenErrorView.networkUnavailable), '无法连接远端，请检查网络后重试');
+    expect(errorText(OpenErrorView.tlsFailed), '无法建立安全连接，请检查服务器证书');
+    expect(
+      errorText(OpenErrorView.invalidResponse),
+      '远端服务器返回了无法处理的响应，请检查服务端配置',
+    );
+    expect(
+      createFailureText(OpenErrorView.permissionDenied, null),
+      '没有写入权限或连接授权已失效，请检查权限或重新授权',
+    );
+    expect(createFailureText(OpenErrorView.io, null), '创建密码库失败，请检查目标位置后重试');
+    expect(
+      createFailureText(OpenErrorView.unsupported, null),
+      '当前位置或服务器不支持此保存操作',
+    );
+  });
+
   testWidgets('手机图形居中且小于热区，两个字段操作各有独立入口', (t) async {
     await mountWorkspace(t, api, size: const Size(390, 844));
     await tapWorkspace(t, 'entry-synthetic');

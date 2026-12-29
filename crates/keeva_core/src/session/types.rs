@@ -60,6 +60,9 @@ pub enum OpenError {
     Unsupported,
     TooLarge,
     OutcomeUncertain,
+    NetworkUnavailable,
+    TlsFailed,
+    InvalidResponse,
 }
 
 /// 锁定的原因（解锁页据此显示提示，如「闲置后已自动锁定」）。

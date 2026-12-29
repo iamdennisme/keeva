@@ -4,8 +4,10 @@
 //! URL/header/redirect/budget/timeout/post-send-uncertainty policy and delegates
 //! single-hop network I/O to [`HttpTransport`].
 
+use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
 use std::{
     fmt,
+    io::Read,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -409,8 +411,12 @@ fn perform_streaming_get(
             url = next;
             continue;
         }
-        validate_response_encoding(&headers)
-            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
+        if parse_response_encoding(&headers)
+            .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?
+            != ResponseEncoding::Identity
+        {
+            return Err((StreamError::Http(HttpError::Unsupported), None));
+        }
         let declared = parse_declared_content_length(&headers, cap)
             .map_err(|Failure(err, detail)| (StreamError::Http(err), detail))?;
         let body_declared = if response.status == 304 {
@@ -556,7 +562,7 @@ fn perform_request(
             url = next;
             continue;
         }
-        validate_response_encoding(&headers)
+        let encoding = parse_response_encoding(&headers)
             .map_err(|failure| response_failure(failure, request.mutating))?;
         let declared = parse_declared_content_length(&headers, cap)
             .map_err(|failure| response_failure(failure, request.mutating))?;
@@ -566,7 +572,8 @@ fn perform_request(
         } else {
             declared
         };
-        let body = read_response_body(
+        let mut headers = headers;
+        let mut body = read_response_body(
             response.body.as_mut(),
             body_declared,
             cap,
@@ -575,6 +582,14 @@ fn perform_request(
             request.mutating,
             clock,
         )?;
+        if encoding != ResponseEncoding::Identity {
+            if !(matches!(response.status, 204 | 304) && body.is_empty()) {
+                body = decode_response_body(body, encoding, cap, request.mutating)?;
+            }
+            headers.retain(|header| {
+                header.name != "content-encoding" && header.name != "content-length"
+            });
+        }
         if clock.monotonic_ms().saturating_sub(started_ms) >= total_budget_ms {
             return Err(timeout_failure(request.mutating));
         }
@@ -747,13 +762,113 @@ fn canonical_allowed_header_name(name: &str) -> Option<&'static str> {
         .find(|allowed| name.eq_ignore_ascii_case(allowed))
 }
 
-fn validate_response_encoding(headers: &[HttpHeader]) -> Result<(), Failure> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ResponseEncoding {
+    Identity,
+    Gzip,
+    Deflate,
+}
+
+fn parse_response_encoding(headers: &[HttpHeader]) -> Result<ResponseEncoding, Failure> {
+    let mut selected = ResponseEncoding::Identity;
     for header in headers {
-        if header.name == "content-encoding" && !header.value.eq_ignore_ascii_case("identity") {
-            return Err(HttpError::Unsupported.into());
+        if header.name != "content-encoding" {
+            continue;
+        }
+        for raw_token in header.value.split(',') {
+            let token = raw_token.trim();
+            if token.is_empty() || token.eq_ignore_ascii_case("identity") {
+                continue;
+            }
+            if selected != ResponseEncoding::Identity {
+                return Err(HttpError::Unsupported.into());
+            }
+            if token.eq_ignore_ascii_case("gzip") || token.eq_ignore_ascii_case("x-gzip") {
+                selected = ResponseEncoding::Gzip;
+            } else if token.eq_ignore_ascii_case("deflate") {
+                selected = ResponseEncoding::Deflate;
+            } else {
+                return Err(HttpError::Unsupported.into());
+            }
         }
     }
-    Ok(())
+    Ok(selected)
+}
+
+fn read_decoded_bounded(
+    reader: &mut dyn Read,
+    cap: u64,
+    mutating: bool,
+) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    let mut chunk = Zeroizing::new([0u8; READ_CHUNK_BYTES]);
+    let mut out = Zeroizing::new(Vec::new());
+    loop {
+        match reader.read(&mut *chunk) {
+            Ok(0) => return Ok(out),
+            Ok(count) => {
+                let next_len = (out.len() as u64).saturating_add(count as u64);
+                if next_len > cap {
+                    return Err(response_failure(HttpError::TooLarge.into(), mutating));
+                }
+                out.extend_from_slice(&chunk[..count]);
+            }
+            Err(_) => return Err(response_failure(HttpError::Network.into(), mutating)),
+        }
+    }
+}
+
+fn decode_response_body(
+    raw: Zeroizing<Vec<u8>>,
+    encoding: ResponseEncoding,
+    cap: u64,
+    mutating: bool,
+) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    if raw.is_empty() {
+        return Err(response_failure(HttpError::Network.into(), mutating));
+    }
+    match encoding {
+        ResponseEncoding::Identity => Ok(raw),
+        ResponseEncoding::Gzip => {
+            let mut decoder = GzDecoder::new(raw.as_slice());
+            read_decoded_bounded(&mut decoder, cap, mutating)
+        }
+        ResponseEncoding::Deflate => {
+            let mut zlib = ZlibDecoder::new(raw.as_slice());
+            let mut chunk = Zeroizing::new([0u8; READ_CHUNK_BYTES]);
+            let mut out = Zeroizing::new(Vec::new());
+            match zlib.read(&mut *chunk) {
+                Ok(0) => Ok(out),
+                Ok(count) => {
+                    if (count as u64) > cap {
+                        return Err(response_failure(HttpError::TooLarge.into(), mutating));
+                    }
+                    out.extend_from_slice(&chunk[..count]);
+                    loop {
+                        match zlib.read(&mut *chunk) {
+                            Ok(0) => return Ok(out),
+                            Ok(n) => {
+                                let next_len = (out.len() as u64).saturating_add(n as u64);
+                                if next_len > cap {
+                                    return Err(response_failure(
+                                        HttpError::TooLarge.into(),
+                                        mutating,
+                                    ));
+                                }
+                                out.extend_from_slice(&chunk[..n]);
+                            }
+                            Err(_) => {
+                                return Err(response_failure(HttpError::Network.into(), mutating));
+                            }
+                        }
+                    }
+                }
+                Err(_) => {
+                    let mut raw_deflate = DeflateDecoder::new(raw.as_slice());
+                    read_decoded_bounded(&mut raw_deflate, cap, mutating)
+                }
+            }
+        }
+    }
 }
 
 fn parse_declared_content_length(headers: &[HttpHeader], cap: u64) -> Result<Option<u64>, Failure> {
@@ -1952,7 +2067,7 @@ mod tests {
             status: 200,
             headers: vec![(
                 "Content-Encoding".to_owned(),
-                Zeroizing::new(b"gzip".to_vec()),
+                Zeroizing::new(b"br".to_vec()),
             )],
             body: Box::new(PanicIfReadBody),
         }));
@@ -1995,9 +2110,20 @@ mod tests {
             (
                 vec![
                     ("Content-Length", b"0".as_slice()),
+                    ("Content-Encoding", b"br".as_slice()),
+                ],
+                b"".as_slice(),
+            ),
+            (
+                vec![
+                    ("Content-Length", b"0".as_slice()),
                     ("Content-Encoding", b"gzip".as_slice()),
                 ],
                 b"".as_slice(),
+            ),
+            (
+                vec![("Content-Encoding", b"gzip".as_slice())],
+                b"not-valid-gzip".as_slice(),
             ),
             (vec![], b"123456789".as_slice()),
             (
@@ -2390,5 +2516,167 @@ mod tests {
             .expect("same-origin HTTP redirect followed by same-host HTTPS upgrade must succeed");
         assert_eq!(upgraded.body.as_slice(), b"upgraded");
         assert_eq!(t_same.recorded().len(), 3);
+    }
+
+    #[test]
+    fn content_encoding_decompresses_gzip_and_deflate_with_bounds_and_strips_wire_headers() {
+        use flate2::{
+            Compression,
+            write::{DeflateEncoder, GzEncoder, ZlibEncoder},
+        };
+        use std::io::Write;
+
+        let clock = FakeClock::new(0);
+        let payload = b"synthetic-webdav-response-payload-for-encoding-test";
+
+        let mut gz_buf = Vec::new();
+        {
+            let mut enc = GzEncoder::new(&mut gz_buf, Compression::default());
+            enc.write_all(payload).unwrap();
+            enc.finish().unwrap();
+        }
+        let mut zlib_buf = Vec::new();
+        {
+            let mut enc = ZlibEncoder::new(&mut zlib_buf, Compression::default());
+            enc.write_all(payload).unwrap();
+            enc.finish().unwrap();
+        }
+        let mut raw_deflate_buf = Vec::new();
+        {
+            let mut enc = DeflateEncoder::new(&mut raw_deflate_buf, Compression::default());
+            enc.write_all(payload).unwrap();
+            enc.finish().unwrap();
+        }
+
+        for (encoding, encoded) in [
+            ("gzip", gz_buf.as_slice()),
+            ("x-gzip", gz_buf.as_slice()),
+            ("identity, GZIP", gz_buf.as_slice()),
+            ("deflate", zlib_buf.as_slice()),
+            ("deflate", raw_deflate_buf.as_slice()),
+        ] {
+            let t = FakeTransport::new();
+            let cl = encoded.len().to_string();
+            t.push(Ok(wire_response(
+                200,
+                &[
+                    ("ETag", b"\"etag-enc-1\""),
+                    ("Content-Encoding", encoding.as_bytes()),
+                    ("Content-Length", cl.as_bytes()),
+                ],
+                encoded,
+            )));
+            let mut req = base_request("https://example.test/enc");
+            req.max_response_bytes = 1024;
+            let res = execute(req, &t, &clock)
+                .0
+                .expect("supported gzip/deflate encoding must decompress");
+            assert_eq!(res.body.as_slice(), payload);
+            assert!(
+                res.headers
+                    .iter()
+                    .any(|h| h.name == "etag" && h.value.as_str() == "\"etag-enc-1\"")
+            );
+            assert!(
+                !res.headers
+                    .iter()
+                    .any(|h| h.name == "content-encoding" || h.name == "content-length")
+            );
+        }
+
+        for passthrough in ["", "   ", " identity ", "identity, "] {
+            let t = FakeTransport::new();
+            t.push(Ok(wire_response(
+                200,
+                &[("Content-Encoding", passthrough.as_bytes())],
+                b"plain",
+            )));
+            let res = execute(base_request("https://example.test/plain"), &t, &clock)
+                .0
+                .expect("empty/whitespace/identity encoding must pass through");
+            assert_eq!(res.body.as_slice(), b"plain");
+        }
+
+        for unsupported in ["br", "zstd", "gzip, deflate"] {
+            let t = FakeTransport::new();
+            t.push(Ok(HttpWireResponse {
+                status: 200,
+                headers: vec![(
+                    "Content-Encoding".to_owned(),
+                    Zeroizing::new(unsupported.as_bytes().to_vec()),
+                )],
+                body: Box::new(PanicIfReadBody),
+            }));
+            assert_eq!(
+                execute(base_request("https://example.test/bad-enc"), &t, &clock).0,
+                Err(HttpError::Unsupported),
+                "unsupported encoding must fail closed before reading body: {unsupported}"
+            );
+        }
+
+        let mut bomb = Vec::new();
+        {
+            let mut enc = GzEncoder::new(&mut bomb, Compression::best());
+            enc.write_all(&vec![b'A'; 4096]).unwrap();
+            enc.finish().unwrap();
+        }
+        assert!(bomb.len() < 128);
+        let t_bomb = FakeTransport::new();
+        t_bomb.push(Ok(wire_response(
+            200,
+            &[("Content-Encoding", b"gzip")],
+            &bomb,
+        )));
+        let mut bomb_req = base_request("https://example.test/bomb");
+        bomb_req.max_response_bytes = 256;
+        assert_eq!(
+            execute(bomb_req, &t_bomb, &clock).0,
+            Err(HttpError::TooLarge)
+        );
+
+        let t_corrupt = FakeTransport::new();
+        t_corrupt.push(Ok(wire_response(
+            200,
+            &[("Content-Encoding", b"gzip")],
+            b"not-gzip",
+        )));
+        assert_eq!(
+            execute(
+                base_request("https://example.test/corrupt"),
+                &t_corrupt,
+                &clock
+            )
+            .0,
+            Err(HttpError::Network)
+        );
+
+        let t_corrupt_mut = FakeTransport::new();
+        t_corrupt_mut.push(Ok(wire_response(
+            200,
+            &[("Content-Encoding", b"gzip")],
+            b"not-gzip",
+        )));
+        let mut mut_req = base_request("https://example.test/corrupt-mut");
+        mut_req.method = HttpMethod::Put;
+        mut_req.mutating = true;
+        assert_eq!(
+            execute(mut_req, &t_corrupt_mut, &clock).0,
+            Err(HttpError::OutcomeUncertain)
+        );
+
+        for status in [204, 304] {
+            let t_empty = FakeTransport::new();
+            t_empty.push(Ok(wire_response(
+                status,
+                &[("Content-Encoding", b"gzip"), ("ETag", b"\"etag-304\"")],
+                b"",
+            )));
+            let res = execute(base_request("https://example.test/empty"), &t_empty, &clock)
+                .0
+                .expect("204/304 with empty body and gzip header must succeed");
+            assert_eq!(res.status, status);
+            assert!(res.body.is_empty());
+            assert!(!res.headers.iter().any(|h| h.name == "content-encoding"));
+        }
     }
 }

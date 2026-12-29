@@ -99,6 +99,7 @@ class _CredentialsRetryFixture extends CredentialsFixture {
       tags: view.tags,
       scope: view.scope,
       writeRestriction: view.writeRestriction,
+      weakRemoteVersion: view.weakRemoteVersion,
       totalEntries: view.totalEntries,
       favoriteEntries: view.favoriteEntries,
       passkeyEntries: 0,

@@ -129,6 +129,7 @@ class WorkspaceNavigationModel {
     this.recycleGroups = const [],
     this.tags = const [],
     this.writeRestriction,
+    this.weakRemoteVersion = false,
     this.totalEntries,
     this.favoriteEntries,
     this.totpEntries,
@@ -147,6 +148,7 @@ class WorkspaceNavigationModel {
   final List<GroupNodeView> recycleGroups;
   final List<String> tags;
   final WriteRestrictionView? writeRestriction;
+  final bool weakRemoteVersion;
   final int? totalEntries;
   final int? favoriteEntries;
   final int? totpEntries;

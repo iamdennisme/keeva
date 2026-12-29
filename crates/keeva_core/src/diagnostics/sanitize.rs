@@ -144,22 +144,31 @@ fn allows_system_error(op: DiagnosticOp, outcome: DiagnosticOutcome) -> bool {
 }
 
 fn filter_meta_for_op(op: DiagnosticOp, mut meta: DiagnosticMeta) -> Option<DiagnosticMeta> {
-    let (allow_kdbx_kdf, allow_quick, allow_key_file, allow_writable, allow_can_save) = match op {
+    let (
+        allow_kdbx_kdf,
+        allow_quick,
+        allow_key_file,
+        allow_writable,
+        allow_can_save,
+        allow_http_status,
+    ) = match op {
         DiagnosticOp::StartupRestore
         | DiagnosticOp::OpenVault
         | DiagnosticOp::RetryVault
         | DiagnosticOp::ReauthorizeVault
-        | DiagnosticOp::ReloadVault => (true, false, false, true, false),
-        DiagnosticOp::CreateVault => (true, false, true, false, false),
+        | DiagnosticOp::ReloadVault => (true, false, false, true, false, true),
+        DiagnosticOp::CreateVault => (true, false, true, false, false, true),
         DiagnosticOp::UnlockPassword | DiagnosticOp::UnlockQuick => {
-            (false, true, true, true, false)
+            (false, true, true, true, false, false)
         }
-        DiagnosticOp::CloseWindow | DiagnosticOp::Quit => (false, false, false, false, true),
+        DiagnosticOp::CloseWindow | DiagnosticOp::Quit => (false, false, false, false, true, false),
+        DiagnosticOp::SafeSave | DiagnosticOp::RemoteRefresh => {
+            (false, false, false, false, false, true)
+        }
         DiagnosticOp::ChooseKeyFile
         | DiagnosticOp::QuickUnlockEnroll
         | DiagnosticOp::QuickUnlockDisable
         | DiagnosticOp::Lock
-        | DiagnosticOp::SafeSave
         | DiagnosticOp::ClipboardWrite
         | DiagnosticOp::ClipboardClear
         | DiagnosticOp::AttachmentExport
@@ -167,8 +176,7 @@ fn filter_meta_for_op(op: DiagnosticOp, mut meta: DiagnosticMeta) -> Option<Diag
         | DiagnosticOp::VaultExport
         | DiagnosticOp::SettingsSave
         | DiagnosticOp::DiagnosticExport
-        | DiagnosticOp::DiagnosticClear
-        | DiagnosticOp::RemoteRefresh => (false, false, false, false, false),
+        | DiagnosticOp::DiagnosticClear => (false, false, false, false, false, false),
     };
     if !allow_kdbx_kdf {
         meta.kdbx_minor = None;
@@ -186,6 +194,9 @@ fn filter_meta_for_op(op: DiagnosticOp, mut meta: DiagnosticMeta) -> Option<Diag
     if !allow_can_save {
         meta.can_save = None;
     }
+    meta.http_status = meta
+        .http_status
+        .filter(|code| allow_http_status && (100..=599).contains(code));
     (!meta.is_empty()).then_some(meta)
 }
 

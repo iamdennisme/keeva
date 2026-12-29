@@ -58,7 +58,7 @@ pub(super) enum RemoteKind {
     Write {
         owner_token: Token,
         source: VaultSource,
-        version: crate::remote::RemoteVersion,
+        version: Option<crate::remote::RemoteVersion>,
         bytes: Zeroizing<Vec<u8>>,
         phase: WritePhase,
     },
@@ -514,6 +514,13 @@ pub(in crate::session) fn open_error(error: RemoteError) -> OpenError {
         RemoteError::AuthExpired => OpenError::PermissionDenied,
         RemoteError::TooLarge => OpenError::Read(ReadError::TooLarge),
         RemoteError::Unsupported => OpenError::Unsupported,
+        RemoteError::NetworkUnavailable => OpenError::NetworkUnavailable,
+        RemoteError::TlsFailed => OpenError::TlsFailed,
+        RemoteError::InvalidResponse
+        | RemoteError::InvalidPath
+        | RemoteError::InvalidUrl
+        | RemoteError::InsecureTransport
+        | RemoteError::InvalidConnection => OpenError::InvalidResponse,
         _ => OpenError::Io,
     }
 }
