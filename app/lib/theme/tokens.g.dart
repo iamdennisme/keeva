@@ -817,7 +817,7 @@ class KShadow {
     spreadRadius: spread,
     blurStyle: outer ? BlurStyle.outer : BlurStyle.normal,
   );
-  static const fieldCard = KShadow._(4.0, 16.0, -6.0, outer: true);
+  static const fieldCard = KShadow._(12.0, 30.0, -22.0, outer: true);
   static const dialog = KShadow._(8.0, 24.0, -8.0);
   static const toast = KShadow._(4.0, 12.0, 0.0);
   static const liquidCard = KShadow._(22.0, 52.0, -26.0, outer: true);
@@ -826,9 +826,9 @@ class KShadow {
   static const liquidDialog = KShadow._(12.0, 32.0, -12.0, outer: true);
   static const liquidToast = KShadow._(8.0, 22.0, -9.0, outer: true);
   static const button = KShadow._(4.0, 12.0, -4.0);
-  static const tonalButton = KShadow._(1.0, 4.0, -2.0);
-  static const iconButton = KShadow._(1.0, 4.0, -1.0);
-  static const selectedRow = KShadow._(2.0, 6.0, -3.0);
+  static const tonalButton = KShadow._(3.0, 10.0, -6.0);
+  static const iconButton = KShadow._(2.0, 6.0, -4.0);
+  static const selectedRow = KShadow._(6.0, 14.0, -10.0);
   static const switchThumb = KShadow._(1.5, 4.0, 0.0);
   static const sliderThumb = KShadow._(2.0, 8.0, 0.0);
   static const tooltip = KShadow._(4.0, 14.0, 0.0);
@@ -1027,24 +1027,24 @@ class KLiquidTone {
     menuShadowAlpha: 0.18,
     buttonShadowAlpha: 0.34,
     toastShadowAlpha: 0.24,
-    workspaceNav: 0.44,
-    workspaceList: 0.74,
-    workspaceStage: 0.34,
-    workspaceCard: 0.88,
+    workspaceNav: 0.37,
+    workspaceList: 0.65,
+    workspaceStage: 0.25,
+    workspaceCard: 0.92,
     dialog: 0.9,
     searchFill: 0.55,
-    orbPrimary: 0.18,
-    orbTeal: 0.13,
-    orbRose: 0.1,
+    orbPrimary: 0.33,
+    orbTeal: 0.28,
+    orbRose: 0.23,
     workspaceRimAlpha: 0.75,
-    workspaceSheenAlpha: 0.3,
-    tonalShadowAlpha: 0.2,
+    workspaceSheenAlpha: 0.46,
+    tonalShadowAlpha: 0.45,
     tonalBottomAlpha: 0.2,
     rimBottomAlpha: 0.65,
     cardBottomSheenAlpha: 0.38,
     dialogShadowAlpha: 0.18,
-    fieldCardShadowAlpha: 0.14,
-    selectedRowShadowAlpha: 0.18,
+    fieldCardShadowAlpha: 0.45,
+    selectedRowShadowAlpha: 0.65,
     tonalTopAlpha: 0.12,
     inputFocus: 1.0,
     settingsSidebar: 0.52,
@@ -1065,24 +1065,24 @@ class KLiquidTone {
     menuShadowAlpha: 0.56,
     buttonShadowAlpha: 0.48,
     toastShadowAlpha: 0.54,
-    workspaceNav: 0.42,
-    workspaceList: 0.6,
-    workspaceStage: 0.28,
-    workspaceCard: 0.7,
+    workspaceNav: 0.36,
+    workspaceList: 0.54,
+    workspaceStage: 0.22,
+    workspaceCard: 0.66,
     dialog: 0.86,
     searchFill: 0.62,
-    orbPrimary: 0.3,
-    orbTeal: 0.2,
-    orbRose: 0.18,
+    orbPrimary: 0.52,
+    orbTeal: 0.34,
+    orbRose: 0.34,
     workspaceRimAlpha: 0.28,
-    workspaceSheenAlpha: 0.08,
-    tonalShadowAlpha: 0.22,
+    workspaceSheenAlpha: 0.14,
+    tonalShadowAlpha: 0.36,
     tonalBottomAlpha: 0.16,
     rimBottomAlpha: 0.12,
     cardBottomSheenAlpha: 0.0,
     dialogShadowAlpha: 0.62,
-    fieldCardShadowAlpha: 0.26,
-    selectedRowShadowAlpha: 0.16,
+    fieldCardShadowAlpha: 0.46,
+    selectedRowShadowAlpha: 0.36,
     tonalTopAlpha: 0.1,
     inputFocus: 0.88,
     settingsSidebar: 0.38,
@@ -1125,9 +1125,9 @@ abstract final class KStateOpacity {
   static const double hover = 0.055;
   static const double hoverDark = 0.075;
   static const double drawerFill = 0.84;
-  static const double navTileFillLight = 0.68;
+  static const double navTileFillLight = 0.62;
   static const double navTileFillDark = 0.06;
-  static const double navTrayFillLight = 0.72;
+  static const double navTrayFillLight = 0.68;
   static const double navTrayFillDark = 0.08;
   static const double menuContactLight = 0.05;
   static const double menuContactDark = 0.2;
@@ -1136,11 +1136,11 @@ abstract final class KStateOpacity {
   static const double pressed = 0.12;
   static const double settingsRim = 0.6;
   static const double disabled = 0.38;
-  static const double selectedRowStart = 0.025;
-  static const double selectedRowEnd = 0.05;
+  static const double selectedRowStart = 0.08;
+  static const double selectedRowEnd = 0.16;
   static const double dialogShadow = 0.12;
   static const double toastShadow = 0.07;
-  static const double iconButtonShadow = 0.14;
+  static const double iconButtonShadow = 0.32;
   static const double switchThumbShadow = 0.26;
   static const double sliderThumbShadow = 0.32;
   static const double fieldFocusShadow = 0.16;
@@ -1177,8 +1177,6 @@ abstract final class KStateOpacity {
   static const double emptyMarkOutline = 0.48;
   static const double scrollbar = 0.2;
   static const double scrollbarHover = 0.4;
-  static const double entryBadgeTint = 0.42;
-  static const double entryBadgeInkTint = 0.6;
 }
 
 /// 布局宽度档下限（Material 3 窗口尺寸分级）。
