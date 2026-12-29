@@ -1659,7 +1659,11 @@ function mountScenario(scenario) {
       const fillVals = (map, label) => {
         for (const [sel, val] of Object.entries(map)) {
           const el = owner.querySelector(sel);
-          if (el) el.value = val;
+          if (el) {
+            el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
         }
         addLog('preset', label);
       };
