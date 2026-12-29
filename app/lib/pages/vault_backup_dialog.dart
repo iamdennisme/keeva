@@ -226,7 +226,7 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
         cancelled: false,
         builder: (choose) => KConfirmation(
           key: const Key('vault-backup-stop-confirm'),
-          glyph: Glyph.trash,
+          glyph: Glyph.removeCircle,
           title: l.vaultBackupStopConfirmTitle,
           detail: l.vaultBackupStopConfirmDetail,
           cancel: l.commonCancel,
@@ -332,6 +332,28 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
     ),
   );
 
+  String _breakablePath(String path) => path.replaceAll('/', '/\u200B');
+
+  Widget _buildKeyFileNote(BuildContext context, KUi ui) {
+    final muted = ui.colors.onSurfaceVariant;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: KSpace.sm,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: KStroke.border),
+          child: GlyphIcon(Glyph.info, size: KIconSize.sm, color: muted),
+        ),
+        Expanded(
+          child: Text(
+            context.l10n.vaultBackupKeyFileNote,
+            style: ui.style(ui.type.caption, color: muted),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPickerBody(BuildContext context, KUi ui) {
     final l = context.l10n;
     return Column(
@@ -363,38 +385,48 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
               ),
           ],
         ),
-        Row(
-          spacing: KSpace.sm,
-          children: [
-            KButton(
-              l.vaultRelocateAddStorage,
-              key: const Key('backup-add-storage'),
-              glyph: Glyph.plus,
-              kind: KButtonKind.neutral,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              onPressed: _busy ? null : () => unawaited(_addStorage()),
-            ),
-            if (_backup != null)
-              KButton(
-                l.commonCancel,
-                key: const Key('backup-change-cancel'),
-                kind: KButtonKind.neutral,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _picking = false;
-                        _error = null;
-                      }),
-              ),
-          ],
-        ),
-        KNotice(tone: KNoticeTone.info, body: l.vaultBackupKeyFileNote),
+        _buildKeyFileNote(context, ui),
         if (_error case final message?)
           KNotice(tone: KNoticeTone.error, body: message, liveRegion: true),
       ],
+    );
+  }
+
+  Widget _buildPickerFooter(BuildContext context) {
+    final l = context.l10n;
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: KSpace.sm,
+        runSpacing: KSpace.sm,
+        children: [
+          KButton(
+            l.vaultRelocateAddStorage,
+            key: const Key('backup-add-storage'),
+            glyph: Glyph.plus,
+            kind: KButtonKind.neutral,
+            layout: KButtonLayout.compact,
+            capsule: true,
+            onPressed: _busy ? null : () => unawaited(_addStorage()),
+          ),
+          if (_backup != null)
+            KButton(
+              l.commonCancel,
+              key: const Key('backup-change-cancel'),
+              kind: KButtonKind.neutral,
+              layout: KButtonLayout.compact,
+              capsule: true,
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _picking = false;
+                      _error = null;
+                    }),
+            ),
+        ],
+      ),
     );
   }
 
@@ -413,110 +445,235 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
     final showReveal =
         usesDesktopWindows(Theme.of(context).platform) &&
         backup.canRevealInFileManager;
-    final statusColor = isFailed ? colors.error : colors.onSurfaceVariant;
-    final statusLabel = isRunning
-        ? l.vaultBackupStatusRunning
-        : backupStatusText(backup, l10n: l);
+    final cardFailureText =
+        (isFailed && !isRunning && backup.failureReason != null)
+        ? backupFailureText(backup.failureReason!, l10n: l)
+        : null;
+    final showInlineError = _error != null && _error != cardFailureText;
+    final statusZone = isRunning
+        ? Row(
+            spacing: KSpace.sm,
+            children: [
+              const KSpinner(),
+              Expanded(
+                child: Text(
+                  l.vaultBackupStatusRunning,
+                  style: ui.style(
+                    ui.type.caption,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : isFailed
+        ? Semantics(
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: KSpace.sm,
+              children: [
+                KStatusChip(
+                  label: l.vaultBackupStatusFailed,
+                  tone: KStatusTone.error,
+                  pill: true,
+                ),
+                if (cardFailureText != null)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        top: KControlShared.chipPadV,
+                      ),
+                      child: Text(
+                        cardFailureText,
+                        style: ui.style(ui.type.caption, color: colors.error),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : Row(
+            spacing: KSpace.sm,
+            children: [
+              KStatusChip(
+                key: const Key('vault-backup-auto-badge'),
+                label: l.vaultBackupAutoBadge,
+                tone: backup.status == BackupStatusKindView.synced
+                    ? KStatusTone.success
+                    : KStatusTone.neutral,
+                pill: true,
+              ),
+              Expanded(
+                child: Text(
+                  backupStatusText(backup, l10n: l),
+                  textAlign: TextAlign.end,
+                  style: ui
+                      .style(ui.type.caption, color: colors.onSurfaceVariant)
+                      .copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+              ),
+            ],
+          );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.md,
       children: [
-        KRemoteGroup(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(KSpace.md),
-              child: Row(
-                spacing: KSpace.md,
-                children: [
-                  buildBackupTargetMark(backup.targetKind),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: KSpace.xs,
-                      children: [
-                        Text(
-                          targetTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui.style(
-                            ui.type.control,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                        Text(
-                          backupFullPath(backup),
-                          style: ui.style(
-                            KTypeTokens.infoValue,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        Text(
-                          statusLabel,
-                          style: ui.style(ui.type.caption, color: statusColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+        DecoratedBox(
+          decoration: kCornerDecoration(
+            color: colors.container,
+            borderRadius: BorderRadius.circular(
+              ui.liquid ? KRadius.liquidCard : KRadius.row,
             ),
-          ],
+            side: BorderSide(color: colors.outline, width: KStroke.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(KSpace.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: KSpace.md,
+                  children: [
+                    buildBackupTargetMark(backup.targetKind),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: KSpace.xs,
+                        children: [
+                          Text(
+                            targetTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.style(
+                              ui.type.rowTitle,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                          Text(
+                            _breakablePath(backupFullPath(backup)),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.style(
+                              ui.type.caption,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showReveal)
+                      KIconAction(
+                        key: const Key('vault-backup-reveal'),
+                        glyph: Glyph.folder,
+                        label: fileManagerRevealLabel(
+                          Theme.of(context).platform,
+                          l10n: l,
+                        ),
+                        style: KIconActionStyle.compact,
+                        onPressed: isRunning
+                            ? null
+                            : () => unawaited(_reveal()),
+                      ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: KStroke.border,
+                thickness: KStroke.border,
+                color: colors.outline,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KSpace.md,
+                  vertical: KSpace.sm,
+                ),
+                child: statusZone,
+              ),
+            ],
+          ),
         ),
-        KNotice(tone: KNoticeTone.info, body: l.vaultBackupKeyFileNote),
-        if (_error case final message?)
-          KNotice(tone: KNoticeTone.error, body: message, liveRegion: true),
-        Wrap(
+        _buildKeyFileNote(context, ui),
+        if (showInlineError)
+          KNotice(tone: KNoticeTone.error, body: _error!, liveRegion: true),
+      ],
+    );
+  }
+
+  Widget _buildConfiguredFooter(
+    BuildContext context,
+    VaultBackupSummaryView backup, {
+    required bool compact,
+  }) {
+    final l = context.l10n;
+    final isFailed = backup.status == BackupStatusKindView.failed;
+    final isRunning = _busy || backup.status == BackupStatusKindView.running;
+    final stopButton = KButton(
+      l.vaultBackupStop,
+      key: const Key('vault-backup-stop'),
+      kind: KButtonKind.danger,
+      layout: KButtonLayout.compact,
+      onPressed: isRunning ? null : () => unawaited(_confirmStop()),
+    );
+    final changeButton = KButton(
+      l.vaultBackupChangeLocation,
+      key: const Key('vault-backup-change-location'),
+      kind: KButtonKind.neutral,
+      layout: KButtonLayout.compact,
+      capsule: true,
+      onPressed: isRunning
+          ? null
+          : () => setState(() {
+              _picking = true;
+              _error = null;
+            }),
+    );
+    final runButton = KButton(
+      isFailed ? l.commonRetry : l.vaultBackupNow,
+      key: const Key('vault-backup-run-now'),
+      glyph: Glyph.refresh,
+      kind: KButtonKind.primary,
+      layout: KButtonLayout.compact,
+      capsule: true,
+      busy: isRunning,
+      onPressed: isRunning ? null : () => unawaited(_runNow()),
+    );
+    if (compact) {
+      return SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: KSpace.sm,
           runSpacing: KSpace.sm,
-          children: [
-            KButton(
-              isFailed ? l.commonRetry : l.vaultBackupNow,
-              key: const Key('vault-backup-run-now'),
-              glyph: Glyph.refresh,
-              kind: KButtonKind.primary,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              busy: isRunning,
-              onPressed: isRunning ? null : () => unawaited(_runNow()),
-            ),
-            KButton(
-              l.vaultBackupChangeLocation,
-              key: const Key('vault-backup-change-location'),
-              glyph: Glyph.move,
-              kind: KButtonKind.neutral,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              onPressed: isRunning
-                  ? null
-                  : () => setState(() {
-                      _picking = true;
-                      _error = null;
-                    }),
-            ),
-            if (showReveal)
-              KButton(
-                l.commonRevealFile,
-                key: const Key('vault-backup-reveal'),
-                glyph: Glyph.folder,
-                kind: KButtonKind.neutral,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: isRunning ? null : () => unawaited(_reveal()),
-              ),
-            KButton(
-              l.vaultBackupStop,
-              key: const Key('vault-backup-stop'),
-              glyph: Glyph.trash,
-              kind: KButtonKind.danger,
-              layout: KButtonLayout.compact,
-              capsule: true,
-              onPressed: isRunning ? null : () => unawaited(_confirmStop()),
-            ),
-          ],
+          children: [stopButton, changeButton, runButton],
         ),
-      ],
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: KSpace.sm,
+        runSpacing: KSpace.sm,
+        children: [
+          stopButton,
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: KSpace.sm,
+            runSpacing: KSpace.sm,
+            children: [changeButton, runButton],
+          ),
+        ],
+      ),
     );
   }
 
@@ -537,10 +694,19 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
         ),
         compact: compact,
         maxWidth: KLayout.dialogMax,
-        headerDivider: true,
+        headerDivider: false,
+        bodyPadding: const EdgeInsets.fromLTRB(
+          KSpace.lg,
+          KSpace.md,
+          KSpace.lg,
+          KSpace.xs,
+        ),
         closeKey: const Key('vault-backup-close'),
         closeLabel: l.vaultBackupCloseLabel,
         onClose: _busy ? null : () => widget.onClose(_didChange),
+        footer: _picking || backup == null
+            ? _buildPickerFooter(context)
+            : _buildConfiguredFooter(context, backup, compact: compact),
         child: _picking || backup == null
             ? _buildPickerBody(context, ui)
             : _buildConfiguredBody(context, ui, backup),

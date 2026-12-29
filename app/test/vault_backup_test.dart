@@ -15,6 +15,7 @@ import 'package:keeva/src/rust/api/vault.dart' show UnavailableReasonView;
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
+import 'package:keeva/ui/glyphs.dart' show Glyph;
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,19 +62,22 @@ VaultBackupSummaryView _backup({
   canRevealInFileManager: canReveal,
 );
 
-Widget _host(Widget child, {TargetPlatform platform = TargetPlatform.macOS}) =>
-    MaterialApp(
-      locale: kTestLocaleZh,
-      localizationsDelegates: kTestLocalizationsDelegates,
-      supportedLocales: kTestSupportedLocales,
-      theme: keevaTheme(
-        brightness: Brightness.light,
-        highContrast: false,
-      ).copyWith(platform: platform),
-      home: Scaffold(
-        body: KFocusVisibility(child: SingleChildScrollView(child: child)),
-      ),
-    );
+Widget _host(
+  Widget child, {
+  TargetPlatform platform = TargetPlatform.macOS,
+  Locale locale = kTestLocaleZh,
+}) => MaterialApp(
+  locale: locale,
+  localizationsDelegates: kTestLocalizationsDelegates,
+  supportedLocales: kTestSupportedLocales,
+  theme: keevaTheme(
+    brightness: Brightness.light,
+    highContrast: false,
+  ).copyWith(platform: platform),
+  home: Scaffold(
+    body: KFocusVisibility(child: SingleChildScrollView(child: child)),
+  ),
+);
 
 void main() {
   late AccessFixture api;
@@ -317,6 +321,14 @@ void main() {
         find.byKey(const Key('vault-backup-stop-confirm')),
         findsOneWidget,
       );
+      expect(
+        tester
+            .widget<KConfirmation>(
+              find.byKey(const Key('vault-backup-stop-confirm')),
+            )
+            .glyph,
+        Glyph.removeCircle,
+      );
       await tester.tap(find.text('停止备份').last);
       await tester.pumpAndSettle();
       expect(removed, isTrue);
@@ -351,6 +363,118 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('MainLocal'), findsOneWidget);
+    },
+  );
+
+  for (final (label, size, locale, platform) in const [
+    ('zh desktop', Size(800, 600), kTestLocaleZh, TargetPlatform.macOS),
+    ('en desktop', Size(800, 600), kTestLocaleEn, TargetPlatform.macOS),
+    ('zh phone', Size(390, 844), kTestLocaleZh, TargetPlatform.android),
+    ('en phone', Size(390, 844), kTestLocaleEn, TargetPlatform.android),
+  ]) {
+    testWidgets(
+      'VaultBackupDialog configured synced state renders badge, plain note, and footer without overflow ($label)',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        addTearDown(tester.view.reset);
+
+        final vault = _vault(
+          id: 'v-sync',
+          name: 'test-fixture',
+          sourceKind: VaultSourceKindView.local,
+        );
+        final backup = _backup(
+          vaultId: 'v-sync',
+          kind: BackupTargetKindView.webDav,
+          connectionId: 'c-webdav',
+          connectionLabel: 'https://dav.example.test:5005',
+          canReveal: false,
+        );
+
+        await tester.pumpWidget(
+          _host(
+            VaultBackupDialog(
+              host: host,
+              vault: vault,
+              initialConnections: const [],
+              initialBackup: backup,
+              onClose: (_) {},
+            ),
+            platform: platform,
+            locale: locale,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const Key('vault-backup-auto-badge')),
+          findsOneWidget,
+        );
+        expect(find.byType(KNotice), findsNothing);
+        expect(
+          find.text(
+            locale == kTestLocaleZh
+                ? '仅备份加密后的 .kdbx 文件，不复制 .keyx 密钥文件，请另行妥善保管。'
+                : 'Only the encrypted .kdbx file is backed up. Keep your .keyx key file backed up separately.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('vault-backup-stop')), findsOneWidget);
+        expect(
+          find.byKey(const Key('vault-backup-change-location')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('vault-backup-run-now')), findsOneWidget);
+        expect(find.byKey(const Key('vault-backup-reveal')), findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'VaultBackupDialog configured failed state shows failed badge, retry button, and no duplicate error KNotice',
+    (tester) async {
+      final vault = _vault(id: 'v-fail');
+      final failedBackup = _backup(
+        vaultId: 'v-fail',
+        kind: BackupTargetKindView.webDav,
+        connectionId: 'c-webdav',
+        connectionLabel: 'https://dav.example.test:5005',
+        status: BackupStatusKindView.failed,
+        failureReason: BackupFailureReasonView.networkUnavailable,
+        canReveal: false,
+      );
+      api.vaultBackups = [failedBackup];
+      api.onRunBackupNow = (_) async => const BackupRunOutcomeView.failed(
+        reason: BackupFailureReasonView.networkUnavailable,
+      );
+
+      await tester.pumpWidget(
+        _host(
+          VaultBackupDialog(
+            host: host,
+            vault: vault,
+            initialConnections: const [],
+            initialBackup: failedBackup,
+            onClose: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('vault-backup-auto-badge')), findsNothing);
+      expect(find.text('备份失败'), findsOneWidget);
+      expect(find.text('网络不可用，请联网后重试。'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+      expect(find.byType(KNotice), findsNothing);
+
+      await tester.tap(find.byKey(const Key('vault-backup-run-now')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('网络不可用，请联网后重试。'), findsOneWidget);
+      expect(find.byType(KNotice), findsNothing);
     },
   );
 }

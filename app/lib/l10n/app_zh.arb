@@ -1298,6 +1298,7 @@
   "vaultBackupDialogTitle": "密码库备份",
   "vaultBackupCloseLabel": "关闭密码库备份",
   "vaultBackupUnconfigured": "自动备份 · 未设置",
+  "vaultBackupAutoBadge": "自动备份",
   "vaultBackupKeyFileNote": "仅备份加密后的 .kdbx 文件，不复制 .keyx 密钥文件，请另行妥善保管。",
   "vaultBackupChooseDestination": "选择此密码库的自动加密镜像备份位置。",
   "vaultBackupNow": "立即备份",

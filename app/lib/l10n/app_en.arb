@@ -2230,6 +2230,7 @@
   "vaultBackupDialogTitle": "Vault backup",
   "vaultBackupCloseLabel": "Close vault backup",
   "vaultBackupUnconfigured": "Automatic backup · Not set",
+  "vaultBackupAutoBadge": "Auto backup",
   "vaultBackupKeyFileNote": "Only the encrypted .kdbx file is backed up. Keep your .keyx key file backed up separately.",
   "vaultBackupChooseDestination": "Choose where to keep an automatic encrypted mirror of this vault.",
   "vaultBackupNow": "Back up now",
