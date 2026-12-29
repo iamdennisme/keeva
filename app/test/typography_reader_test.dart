@@ -70,7 +70,7 @@ void main() {
     );
     expect(
       style(_inside('entry-synthetic', find.text('A'))).fontWeight,
-      KTypeTokens.workspaceHeading.weight,
+      KTypeTokens.medium,
     );
     await tapWorkspace(t, 'workspace-drawer');
     expect(

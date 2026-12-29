@@ -11,6 +11,7 @@ import 'package:keeva/l10n/l10n.dart';
 import 'package:keeva/pages/access_feedback.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/shared/core_labels.dart';
+import 'package:keeva/pages/shared/entry_visuals.dart';
 import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/pages/workspace_controller.dart';
 import 'package:keeva/pages/workspace_controller_operations.dart';
@@ -126,7 +127,7 @@ void main() {
     expect(t.widget<Text>(urlText).style?.color, isNot(ui.colors.primary));
   });
 
-  testWidgets('受保护自定义字段使用密钥图标，普通自定义字段使用便签图标', (t) async {
+  testWidgets('阅读字段按凭据、自定义字段、备注分组且不显示行首徽标，编辑徽标区分受保护字段', (t) async {
     await t.pumpWidget(
       MaterialApp(
         localizationsDelegates: kTestLocalizationsDelegates,
@@ -137,6 +138,11 @@ void main() {
           body: ReaderFieldList(
             fields: [
               fieldView(
+                key: 'UserName',
+                role: FieldRoleView.username,
+                value: 'ops-admin',
+              ),
+              fieldView(
                 key: 'API Token',
                 role: FieldRoleView.custom,
                 protected: true,
@@ -145,6 +151,11 @@ void main() {
                 key: 'Region',
                 role: FieldRoleView.custom,
                 value: 'cn-east',
+              ),
+              fieldView(
+                key: 'Notes',
+                role: FieldRoleView.notes,
+                value: 'internal note',
               ),
             ],
             onReveal: (_) => RevealedFieldView(
@@ -157,20 +168,119 @@ void main() {
         ),
       ),
     );
+    expect(workspaceKey('workspace-field-card'), findsOneWidget);
+    expect(workspaceKey('workspace-field-card-custom'), findsOneWidget);
+    expect(workspaceKey('workspace-field-card-notes'), findsOneWidget);
+    expect(find.text('自定义字段'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ReaderFieldList),
+        matching: find.byType(IdentityGlyphIcon),
+      ),
+      findsNothing,
+    );
+
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              final ui = KUi.of(context);
+              return Column(
+                children: [
+                  KeyedSubtree(
+                    key: const Key('badge-protected'),
+                    child: entryFieldBadge(
+                      ui,
+                      FieldRoleView.custom,
+                      protected: true,
+                    ),
+                  ),
+                  KeyedSubtree(
+                    key: const Key('badge-plain'),
+                    child: entryFieldBadge(
+                      ui,
+                      FieldRoleView.custom,
+                      protected: false,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
     final tokenIcon = t.widget<IdentityGlyphIcon>(
       find.descendant(
-        of: workspaceKey('field-API Token'),
+        of: workspaceKey('badge-protected'),
         matching: find.byType(IdentityGlyphIcon),
       ),
     );
     final regionIcon = t.widget<IdentityGlyphIcon>(
       find.descendant(
-        of: workspaceKey('field-Region'),
+        of: workspaceKey('badge-plain'),
         matching: find.byType(IdentityGlyphIcon),
       ),
     );
     expect(tokenIcon.glyph, IdentityGlyph.key);
     expect(regionIcon.glyph, IdentityGlyph.note);
+  });
+
+  testWidgets('长备注不显示展开收起按钮，改为限高可滚动区域', (t) async {
+    final longNote = List.generate(40, (i) => '第 ${i + 1} 行备注内容').join('\n');
+    Widget buildReader({required bool safeNote, bool withCred = false}) =>
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          theme: keevaTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: ReaderFieldList(
+              safeNote: safeNote,
+              fields: [
+                if (withCred)
+                  fieldView(
+                    key: 'UserName',
+                    role: FieldRoleView.username,
+                    value: 'ops-admin',
+                  ),
+                fieldView(
+                  key: 'Notes',
+                  role: FieldRoleView.notes,
+                  value: longNote,
+                ),
+              ],
+              onReveal: (_) => RevealedFieldView(
+                value: 'secret',
+                deadlineMs: DateTime.now().millisecondsSinceEpoch + 30000,
+              ),
+              onCopy: (_) async =>
+                  ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero),
+            ),
+          ),
+        );
+
+    await t.pumpWidget(buildReader(safeNote: true));
+    expect(workspaceKey('workspace-notes-toggle'), findsNothing);
+    expect(find.text('展开备注'), findsNothing);
+    final safeScroll = workspaceKey('workspace-notes-scroll');
+    expect(safeScroll, findsOneWidget);
+    expect(
+      t.getSize(safeScroll).height,
+      lessThanOrEqualTo(KLayout.readerSafeNoteMaxHeight),
+    );
+
+    await t.pumpWidget(buildReader(safeNote: false, withCred: true));
+    expect(workspaceKey('workspace-notes-toggle'), findsNothing);
+    expect(
+      t.getSize(workspaceKey('workspace-notes-scroll')).height,
+      lessThanOrEqualTo(KLayout.readerNotesMaxHeight),
+    );
   });
 
   testWidgets('切换分组和标签保留查询，标签替换分组范围', (t) async {

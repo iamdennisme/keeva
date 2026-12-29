@@ -575,7 +575,10 @@ void main() {
     await mountWorkspace(t, api, readOnly: true, size: const Size(1120, 760));
     final ctx = t.element(workspaceKey('entry-e-0'));
     final c = KeevaTokens.of(ctx).colors;
-    final palette = {c.roseC, c.tealC, c.orangeC};
+    final palette = {
+      for (final fill in [c.roseC, c.tealC, c.orangeC])
+        Color.lerp(c.neutralC, fill, KStateOpacity.entryBadgeTint)!,
+    };
     final used = <Color>{};
     for (final entry in entries) {
       final box = t.widget<Container>(

@@ -1451,8 +1451,6 @@
   "readerNoSelection": "No entry selected",
   "readerRevealUrlFirst": "Reveal URL first",
   "readerOpenUrl": "Open URL",
-  "readerCollapseNotes": "Collapse notes",
-  "readerExpandNotes": "Expand notes",
   "readerHiddenValueA11y": "Hidden",
   "readerHistoryCountA11y": "History, {count}",
   "@readerHistoryCountA11y": {

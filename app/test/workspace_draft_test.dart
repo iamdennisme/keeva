@@ -160,7 +160,14 @@ void main() {
       );
       final username = workspaceKey('field-UserName');
       expect(
-        t.getCenter(inside(username, glyph(IdentityGlyph.identity))).dy,
+        inside(username, glyph(IdentityGlyph.identity)),
+        findsNothing,
+        reason: '阅读态字段不再显示行首图标徽标',
+      );
+      expect(
+        layout == '窄屏'
+            ? t.getCenter(inside(username, find.text('用户名'))).dy
+            : t.getCenter(username).dy,
         closeTo(t.getCenter(workspaceKey('copy-UserName')).dy, 1),
       );
       final readingBadge = t.getTopLeft(mark(reader));
@@ -172,16 +179,8 @@ void main() {
       final readingGlyph = paragraph.localToGlobal(
         paragraph.getBoxesForSelection(firstGlyph).single.toRect().topLeft,
       );
-      const icons = {
-        'UserName': IdentityGlyph.identity,
-        'Password': IdentityGlyph.lock,
-      };
       double fieldAxis(String row, IdentityGlyph icon) =>
           t.getTopLeft(inside(workspaceKey(row), glyph(icon))).dx;
-      final readingAxes = {
-        for (final entry in icons.entries)
-          entry.key: fieldAxis('field-${entry.key}', entry.value),
-      };
 
       await t.tap(workspaceKey('workspace-edit-entry'));
       await t.pumpAndSettle();
@@ -266,13 +265,11 @@ void main() {
       expect(editingStyle.fontSize, readingStyle?.fontSize);
       expect(editingStyle.fontWeight, readingStyle?.fontWeight);
       expect(editingStyle.height, readingStyle?.height);
-      for (final entry in icons.entries) {
-        expect(
-          fieldAxis('draft-field-${entry.key}', entry.value),
-          readingAxes[entry.key],
-          reason: '${entry.key} 徽标左边缘',
-        );
-      }
+      expect(
+        fieldAxis('draft-field-Password', IdentityGlyph.lock),
+        fieldAxis('draft-field-UserName', IdentityGlyph.identity),
+        reason: '编辑态字段徽标左边缘对齐',
+      );
       expect(t.takeException(), isNull);
     });
   }
@@ -1849,19 +1846,12 @@ void main() {
     expect(inside(card, find.byType(Divider)), findsWidgets);
 
     final row = workspaceKey('field-UserName');
-    final badge = find
-        .ancestor(
-          of: inside(row, glyph(IdentityGlyph.identity)),
-          matching: find.byType(Container),
-        )
-        .first;
     final label = inside(row, find.text('用户名'));
     final value = inside(row, find.text('lin@atlas.example'));
     final copy = workspaceKey('copy-UserName');
-    expect(t.getCenter(label).dy, closeTo(t.getCenter(badge).dy, 1));
-    expect(t.getCenter(copy).dy, closeTo(t.getCenter(badge).dy, 1));
-    expect(t.getTopLeft(value).dy, greaterThan(t.getBottomLeft(badge).dy));
-    expect(t.getTopLeft(value).dx, closeTo(t.getTopLeft(badge).dx, 1));
+    expect(t.getCenter(label).dy, closeTo(t.getCenter(copy).dy, 1));
+    expect(t.getTopLeft(value).dy, greaterThan(t.getBottomLeft(label).dy));
+    expect(t.getTopLeft(value).dx, closeTo(t.getTopLeft(label).dx, 1));
   });
 
   testWidgets('移动端单栏紧凑编辑页顶栏不显示草稿撤销与重做按钮且布局无重叠', (t) async {

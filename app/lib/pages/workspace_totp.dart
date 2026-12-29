@@ -244,35 +244,23 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
       return const SizedBox.shrink();
     }
     final ui = KUi.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KSpace.sm,
-      children: [
-        WorkspaceFieldsHeading(
-          title: context.l10n.commonDetails,
-          reserveTrailingHeight: false,
-        ),
-        Padding(
-          key: const Key('workspace-related-card'),
-          padding: const EdgeInsets.only(bottom: KSpace.md),
-          child: workspaceGlassRows(ui, [
-            if (value != null)
-              TotpRow(
-                code: value,
-                clock: widget.clock,
-                onRefresh: () {
-                  if (mounted) setState(_read);
-                },
-                onCopy: () => workspaceCopyTotp(
-                  session: widget.session,
-                  id: widget.entryId,
-                ),
-              ),
-            ...widget.attachments,
-            ?widget.historyRow,
-          ]),
-        ),
-      ],
+    return Padding(
+      key: const Key('workspace-related-card'),
+      padding: const EdgeInsets.only(bottom: KSpace.md),
+      child: workspaceGlassRows(ui, [
+        if (value != null)
+          TotpRow(
+            code: value,
+            clock: widget.clock,
+            onRefresh: () {
+              if (mounted) setState(_read);
+            },
+            onCopy: () =>
+                workspaceCopyTotp(session: widget.session, id: widget.entryId),
+          ),
+        ...widget.attachments,
+        ?widget.historyRow,
+      ]),
     );
   }
 }

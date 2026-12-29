@@ -15,7 +15,6 @@ import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_reader_reveals.dart';
-import 'workspace_text_layout.dart';
 
 /// Shows field values supplied by Rust in Core's canonical order. Both current
 /// and historical details share the same expiration and presentation paths.
@@ -50,8 +49,6 @@ class ReaderFieldList extends StatefulWidget {
 class _ReaderFieldListState extends State<ReaderFieldList>
     with WidgetsBindingObserver {
   late final ReaderRevealTracker _tracker;
-  WorkspaceTextLayoutCache? _localTextCache;
-  bool _expandedNotes = false;
 
   @override
   void initState() {
@@ -77,7 +74,6 @@ class _ReaderFieldListState extends State<ReaderFieldList>
         widget.identity == null && !listEquals(old.fields, widget.fields);
     if (identityChanged || fieldsChanged) {
       _tracker.clear();
-      _expandedNotes = false;
     } else if (widget.hideRevealed &&
         (!old.hideRevealed || _tracker.isNotEmpty)) {
       if (_tracker.clear() && !SchedulerBinding.instance.framesEnabled) {
@@ -110,16 +106,12 @@ class _ReaderFieldListState extends State<ReaderFieldList>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tracker.dispose();
-    _localTextCache?.clear();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     _tracker.purgeExpired();
-    final textCache =
-        WorkspaceTextLayoutScope.maybeOf(context) ??
-        (_localTextCache ??= WorkspaceTextLayoutCache());
     final visibleFields = widget.fields
         .where(
           (f) =>
@@ -130,25 +122,83 @@ class _ReaderFieldListState extends State<ReaderFieldList>
         )
         .toList();
     if (visibleFields.isEmpty) return const SizedBox.shrink();
-    final card = WorkspaceFieldCard(
-      rows: [
-        for (final f in visibleFields) _field(context, f, textCache: textCache),
-      ],
-    );
+    final primaryFields = visibleFields
+        .where(
+          (f) =>
+              f.role != FieldRoleView.custom && f.role != FieldRoleView.notes,
+        )
+        .toList();
+    final customFields = visibleFields
+        .where((f) => f.role == FieldRoleView.custom)
+        .toList();
+    final noteFields = visibleFields
+        .where((f) => f.role == FieldRoleView.notes)
+        .toList();
+    final noteOnly =
+        widget.safeNote || (primaryFields.isEmpty && customFields.isEmpty);
+    final sections = <Widget>[];
+    var assignedPrimaryKey = false;
+    Key nextCardKey(Key fallback) {
+      if (!assignedPrimaryKey) {
+        assignedPrimaryKey = true;
+        return const Key('workspace-field-card');
+      }
+      return fallback;
+    }
+
+    if (primaryFields.isNotEmpty) {
+      sections.add(
+        WorkspaceFieldCard(
+          cardKey: nextCardKey(const Key('workspace-field-card')),
+          rows: [
+            for (final f in primaryFields)
+              _field(context, f, noteOnly: noteOnly),
+          ],
+        ),
+      );
+    }
+    if (customFields.isNotEmpty) {
+      sections.add(
+        WorkspaceFieldCard(
+          cardKey: nextCardKey(const Key('workspace-field-card-custom')),
+          rows: [
+            for (final f in customFields)
+              _field(context, f, noteOnly: noteOnly),
+          ],
+        ),
+      );
+    }
+    if (noteFields.isNotEmpty) {
+      sections.add(
+        WorkspaceFieldCard(
+          cardKey: nextCardKey(const Key('workspace-field-card-notes')),
+          rows: [
+            for (final f in noteFields) _field(context, f, noteOnly: noteOnly),
+          ],
+        ),
+      );
+    }
+    final body = sections.length == 1
+        ? sections.single
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.md,
+            children: sections,
+          );
     if (widget.heading case final heading?) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KSpace.sm,
-        children: [heading, card],
+        children: [heading, body],
       );
     }
-    return card;
+    return body;
   }
 
   Widget _field(
     BuildContext context,
     FieldViewDto f, {
-    required WorkspaceTextLayoutCache textCache,
+    required bool noteOnly,
   }) {
     final ui = KUi.of(context);
     final label = entryFieldLabel(f.role, f.key, l10n: context.l10n);
@@ -171,7 +221,6 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                 Row(
                   spacing: KSpace.sm,
                   children: [
-                    entryFieldBadge(ui, f.role, protected: f.protected),
                     Expanded(child: labelText),
                     if (actions.isNotEmpty)
                       Row(mainAxisSize: MainAxisSize.min, children: actions),
@@ -182,7 +231,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                   ui,
                   f,
                   revealed: revealed,
-                  textCache: textCache,
+                  noteOnly: noteOnly,
                 ),
               ],
             )
@@ -191,13 +240,6 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                   ? CrossAxisAlignment.start
                   : CrossAxisAlignment.center,
               children: [
-                Padding(
-                  padding: multiLine
-                      ? const EdgeInsets.only(top: KSpace.xs)
-                      : EdgeInsets.zero,
-                  child: entryFieldBadge(ui, f.role, protected: f.protected),
-                ),
-                const SizedBox(width: KSpace.lg),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +251,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                         ui,
                         f,
                         revealed: revealed,
-                        textCache: textCache,
+                        noteOnly: noteOnly,
                       ),
                     ],
                   ),
@@ -265,7 +307,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
     KUi ui,
     FieldViewDto f, {
     required String? revealed,
-    required WorkspaceTextLayoutCache textCache,
+    required bool noteOnly,
   }) {
     final c = ui.colors;
     final canOpenUrl = f.role == FieldRoleView.url && widget.onWebsite != null;
@@ -288,12 +330,12 @@ class _ReaderFieldListState extends State<ReaderFieldList>
             );
     }
     final value = f.value ?? '';
-    if (f.role == FieldRoleView.notes && !widget.safeNote) {
+    if (f.role == FieldRoleView.notes) {
       return _ReaderNotes(
         text: value,
-        expanded: _expandedNotes,
-        textCache: textCache,
-        onToggle: () => setState(() => _expandedNotes = !_expandedNotes),
+        maxHeight: noteOnly
+            ? KLayout.readerSafeNoteMaxHeight
+            : KLayout.readerNotesMaxHeight,
       );
     }
     if (canOpenUrl) {
@@ -371,69 +413,51 @@ class _ReaderCopyActionState extends State<ReaderCopyAction> {
   );
 }
 
-class _ReaderNotes extends StatelessWidget {
-  const _ReaderNotes({
-    required this.text,
-    required this.expanded,
-    required this.textCache,
-    required this.onToggle,
-  });
-
-  static const _previewLines = 3;
+class _ReaderNotes extends StatefulWidget {
+  const _ReaderNotes({required this.text, required this.maxHeight});
 
   final String text;
-  final bool expanded;
-  final WorkspaceTextLayoutCache textCache;
-  final VoidCallback onToggle;
+  final double maxHeight;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final ui = KUi.of(context);
-      final style = ui.style(ui.type.body);
-      final long = textExceedsMaxLines(
-        text: text,
-        maxLines: _previewLines,
-        maxWidth: box.maxWidth,
-        style: style,
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-        cache: textCache,
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (long && !expanded)
-            Text(
-              text,
-              maxLines: _previewLines,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            )
-          else
-            SelectionArea(child: Text(text, style: style)),
-          if (long)
-            Padding(
-              padding: const EdgeInsets.only(top: KSpace.sm),
-              child: KButton(
-                expanded
-                    ? context.l10n.readerCollapseNotes
-                    : context.l10n.readerExpandNotes,
-                key: const Key('workspace-notes-toggle'),
-                kind: KButtonKind.tonal,
-                capsule: true,
-                layout: KButtonLayout.compact,
-                textRole: ui.type.caption,
-                trailingGlyph: Glyph.chevron,
-                trailingTurns: expanded ? 2 : 0,
-                onPressed: onToggle,
-              ),
-            ),
-        ],
-      );
-    },
-  );
+  State<_ReaderNotes> createState() => _ReaderNotesState();
+}
+
+class _ReaderNotesState extends State<_ReaderNotes> {
+  final _scrollController = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant _ReaderNotes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text && _scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      child: Scrollbar(
+        controller: _scrollController,
+        child: SingleChildScrollView(
+          key: const Key('workspace-notes-scroll'),
+          controller: _scrollController,
+          primary: false,
+          child: SelectionArea(
+            child: Text(widget.text, style: ui.style(ui.type.body)),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 垂直居中的密码掩码圆点，避免中文字体下 `•` 基线偏低。

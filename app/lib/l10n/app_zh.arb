@@ -834,8 +834,6 @@
   "readerNoSelection": "尚未选择条目",
   "readerRevealUrlFirst": "请先显示网址",
   "readerOpenUrl": "打开网址",
-  "readerCollapseNotes": "收起备注",
-  "readerExpandNotes": "展开备注",
   "readerHiddenValueA11y": "已隐藏",
   "readerHistoryCountA11y": "历史版本，{count}",
   "readerHistoryVersionCount": "{count} 个版本",

@@ -363,6 +363,25 @@ ThemeData keevaTheme({
         shadows: [KShadow.tooltip.resolve(c.tooltipShadow)],
       ),
     ),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.hovered) || s.contains(WidgetState.dragged)
+            ? KControlShared.scrollbarThumbHover
+            : KControlShared.scrollbarThumb,
+      ),
+      radius: const Radius.circular(KRadius.pill),
+      crossAxisMargin: KSpace.xs,
+      trackVisibility: const WidgetStatePropertyAll(false),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => c.onSurface.withValues(
+          alpha:
+              s.contains(WidgetState.hovered) || s.contains(WidgetState.dragged)
+              ? KStateOpacity.scrollbarHover
+              : KStateOpacity.scrollbar,
+        ),
+      ),
+    ),
     extensions: [
       KeevaTokens(
         c,

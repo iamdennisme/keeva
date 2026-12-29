@@ -74,14 +74,19 @@ Widget workspaceFieldBadge(
 
 /// Reading and editing use the same frame. The painted border takes no space.
 class WorkspaceFieldCard extends StatelessWidget {
-  const WorkspaceFieldCard({super.key, required this.rows});
+  const WorkspaceFieldCard({
+    super.key,
+    required this.rows,
+    this.cardKey = const Key('workspace-field-card'),
+  });
 
   final List<Widget> rows;
+  final Key cardKey;
 
   @override
   Widget build(BuildContext context) {
     return KeyedSubtree(
-      key: const Key('workspace-field-card'),
+      key: cardKey,
       child: workspaceGlassRows(KUi.of(context), rows),
     );
   }

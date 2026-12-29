@@ -218,9 +218,9 @@ class _EntryBadgeState extends State<EntryBadge> {
                   widget.large
                       ? KTypeTokens.workspaceEntryHeading
                       : KTypeTokens.workspaceHeading,
-                  color: inverted ? ink : ink,
+                  color: ink,
                 )
-                .copyWith(height: 1),
+                .copyWith(height: 1, fontWeight: KTypeTokens.medium),
           ),
         ),
       ),
@@ -240,10 +240,20 @@ class _EntryBadgeState extends State<EntryBadge> {
     };
     final mark = widget.large ? KIconSize.entryArtDetail : KIconSize.md;
     final inverted = widget.selected && _image == null;
+    final softFill = Color.lerp(
+      c.neutralC,
+      fill,
+      KStateOpacity.entryBadgeTint,
+    )!;
+    final softInk = Color.lerp(
+      c.onNeutralC,
+      ink,
+      KStateOpacity.entryBadgeInkTint,
+    )!;
     Widget fallback() => _buildFallback(
       ui: ui,
       glyph: glyph,
-      ink: ink,
+      ink: inverted ? ink : softInk,
       solid: solid,
       mark: mark,
       inverted: inverted,
@@ -259,13 +269,15 @@ class _EntryBadgeState extends State<EntryBadge> {
         color: inverted
             ? c.surface
             : _image == null
-            ? fill
+            ? softFill
             : c.neutralC,
         side: inverted
             ? BorderSide(
                 color: solid.withValues(alpha: KStateOpacity.selectionRim),
                 width: KStroke.border,
               )
+            : _image == null
+            ? BorderSide(color: c.outline, width: KStroke.border)
             : BorderSide.none,
         borderRadius: BorderRadius.circular(radius),
       ),

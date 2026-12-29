@@ -817,7 +817,7 @@ class KShadow {
     spreadRadius: spread,
     blurStyle: outer ? BlurStyle.outer : BlurStyle.normal,
   );
-  static const fieldCard = KShadow._(12.0, 30.0, -22.0, outer: true);
+  static const fieldCard = KShadow._(4.0, 16.0, -6.0, outer: true);
   static const dialog = KShadow._(8.0, 24.0, -8.0);
   static const toast = KShadow._(4.0, 12.0, 0.0);
   static const liquidCard = KShadow._(22.0, 52.0, -26.0, outer: true);
@@ -826,9 +826,9 @@ class KShadow {
   static const liquidDialog = KShadow._(12.0, 32.0, -12.0, outer: true);
   static const liquidToast = KShadow._(8.0, 22.0, -9.0, outer: true);
   static const button = KShadow._(4.0, 12.0, -4.0);
-  static const tonalButton = KShadow._(3.0, 10.0, -6.0);
-  static const iconButton = KShadow._(2.0, 6.0, -4.0);
-  static const selectedRow = KShadow._(6.0, 14.0, -10.0);
+  static const tonalButton = KShadow._(1.0, 4.0, -2.0);
+  static const iconButton = KShadow._(1.0, 4.0, -1.0);
+  static const selectedRow = KShadow._(2.0, 6.0, -3.0);
   static const switchThumb = KShadow._(1.5, 4.0, 0.0);
   static const sliderThumb = KShadow._(2.0, 8.0, 0.0);
   static const tooltip = KShadow._(4.0, 14.0, 0.0);
@@ -877,23 +877,23 @@ abstract final class KSpace {
 
 /// 圆角。
 abstract final class KRadius {
-  static const double control = 10.0;
+  static const double control = 8.0;
   static const double navigationMark = 9.0;
-  static const double row = 12.0;
+  static const double row = 10.0;
   static const double notice = 12.0;
   static const double dialog = 16.0;
   static const double tooltip = 6.0;
-  static const double tag = 8.0;
+  static const double tag = 6.0;
   static const double check = 4.0;
   static const double chip = 6.0;
-  static const double entryDetail = 14.0;
+  static const double entryDetail = 11.0;
   static const double authCard = 32.0;
   static const double liquidMenu = 14.0;
   static const double liquidField = 12.0;
   static const double pill = 999.0;
-  static const double liquidRow = 14.0;
+  static const double liquidRow = 10.0;
   static const double liquidDialog = 20.0;
-  static const double liquidCard = 16.0;
+  static const double liquidCard = 12.0;
   static const double liquidCardCompact = 18.0;
   static const double emptyMark = 18.0;
   static const double liquidCheck = 7.0;
@@ -1027,24 +1027,24 @@ class KLiquidTone {
     menuShadowAlpha: 0.18,
     buttonShadowAlpha: 0.34,
     toastShadowAlpha: 0.24,
-    workspaceNav: 0.37,
-    workspaceList: 0.65,
-    workspaceStage: 0.25,
-    workspaceCard: 0.92,
+    workspaceNav: 0.44,
+    workspaceList: 0.74,
+    workspaceStage: 0.34,
+    workspaceCard: 0.88,
     dialog: 0.9,
     searchFill: 0.55,
-    orbPrimary: 0.33,
-    orbTeal: 0.28,
-    orbRose: 0.23,
+    orbPrimary: 0.18,
+    orbTeal: 0.13,
+    orbRose: 0.1,
     workspaceRimAlpha: 0.75,
-    workspaceSheenAlpha: 0.46,
-    tonalShadowAlpha: 0.45,
+    workspaceSheenAlpha: 0.3,
+    tonalShadowAlpha: 0.2,
     tonalBottomAlpha: 0.2,
     rimBottomAlpha: 0.65,
     cardBottomSheenAlpha: 0.38,
     dialogShadowAlpha: 0.18,
-    fieldCardShadowAlpha: 0.45,
-    selectedRowShadowAlpha: 0.65,
+    fieldCardShadowAlpha: 0.14,
+    selectedRowShadowAlpha: 0.18,
     tonalTopAlpha: 0.12,
     inputFocus: 1.0,
     settingsSidebar: 0.52,
@@ -1065,24 +1065,24 @@ class KLiquidTone {
     menuShadowAlpha: 0.56,
     buttonShadowAlpha: 0.48,
     toastShadowAlpha: 0.54,
-    workspaceNav: 0.36,
-    workspaceList: 0.54,
-    workspaceStage: 0.22,
-    workspaceCard: 0.66,
+    workspaceNav: 0.42,
+    workspaceList: 0.6,
+    workspaceStage: 0.28,
+    workspaceCard: 0.7,
     dialog: 0.86,
     searchFill: 0.62,
-    orbPrimary: 0.52,
-    orbTeal: 0.34,
-    orbRose: 0.34,
+    orbPrimary: 0.3,
+    orbTeal: 0.2,
+    orbRose: 0.18,
     workspaceRimAlpha: 0.28,
-    workspaceSheenAlpha: 0.14,
-    tonalShadowAlpha: 0.36,
+    workspaceSheenAlpha: 0.08,
+    tonalShadowAlpha: 0.22,
     tonalBottomAlpha: 0.16,
     rimBottomAlpha: 0.12,
     cardBottomSheenAlpha: 0.0,
     dialogShadowAlpha: 0.62,
-    fieldCardShadowAlpha: 0.46,
-    selectedRowShadowAlpha: 0.36,
+    fieldCardShadowAlpha: 0.26,
+    selectedRowShadowAlpha: 0.16,
     tonalTopAlpha: 0.1,
     inputFocus: 0.88,
     settingsSidebar: 0.38,
@@ -1105,18 +1105,18 @@ abstract final class KIconSize {
   static const double lg = 28.0;
   static const double stroke = 1.75;
   static const double entrySlot = 32.0;
-  static const double entrySlotDetail = 56.0;
-  static const double entryArtDetail = 34.0;
+  static const double entrySlotDetail = 44.0;
+  static const double entryArtDetail = 24.0;
   static const double passwordDot = 6.0;
-  static const double navSlot = 26.0;
-  static const double fieldMark = 28.0;
+  static const double navSlot = 24.0;
+  static const double fieldMark = 26.0;
   static const double fieldMarkCompact = 26.0;
   static const double entrySlotDetailCompact = 48.0;
   static const double emptyMarkArt = 26.0;
-  static const double dialogClose = 32.0;
+  static const double dialogClose = 28.0;
   static const double fallback = 20.0;
   static const double fallbackStroke = 1.2;
-  static const double listBadge = 34.0;
+  static const double listBadge = 30.0;
 }
 
 /// 控件底色与交互状态的叠加比例。
@@ -1125,9 +1125,9 @@ abstract final class KStateOpacity {
   static const double hover = 0.055;
   static const double hoverDark = 0.075;
   static const double drawerFill = 0.84;
-  static const double navTileFillLight = 0.62;
+  static const double navTileFillLight = 0.68;
   static const double navTileFillDark = 0.06;
-  static const double navTrayFillLight = 0.68;
+  static const double navTrayFillLight = 0.72;
   static const double navTrayFillDark = 0.08;
   static const double menuContactLight = 0.05;
   static const double menuContactDark = 0.2;
@@ -1136,11 +1136,11 @@ abstract final class KStateOpacity {
   static const double pressed = 0.12;
   static const double settingsRim = 0.6;
   static const double disabled = 0.38;
-  static const double selectedRowStart = 0.08;
-  static const double selectedRowEnd = 0.16;
+  static const double selectedRowStart = 0.025;
+  static const double selectedRowEnd = 0.05;
   static const double dialogShadow = 0.12;
   static const double toastShadow = 0.07;
-  static const double iconButtonShadow = 0.32;
+  static const double iconButtonShadow = 0.14;
   static const double switchThumbShadow = 0.26;
   static const double sliderThumbShadow = 0.32;
   static const double fieldFocusShadow = 0.16;
@@ -1175,6 +1175,10 @@ abstract final class KStateOpacity {
   static const double historyListFill = 0.62;
   static const double emptyMarkFill = 0.62;
   static const double emptyMarkOutline = 0.48;
+  static const double scrollbar = 0.2;
+  static const double scrollbarHover = 0.4;
+  static const double entryBadgeTint = 0.42;
+  static const double entryBadgeInkTint = 0.6;
 }
 
 /// 布局宽度档下限（Material 3 窗口尺寸分级）。
@@ -1211,6 +1215,8 @@ abstract final class KLayout {
   static const double settingsPalettePreviewCompactHeight = 60.0;
   static const double settingsPaletteHeaderTitleFraction = 0.42;
   static const double updateNotesMaxHeight = 180.0;
+  static const double readerNotesMaxHeight = 200.0;
+  static const double readerSafeNoteMaxHeight = 360.0;
 }
 
 /// 原生窗口内容区尺寸。
@@ -1332,9 +1338,9 @@ abstract final class KControlShared {
   static const double segmentThumb = 30.0;
   static const double protectionFace = 28.0;
   static const double protectionCompactFace = 34.0;
-  static const double tonalFace = 32.0;
-  static const double selectFace = 32.0;
-  static const double circleFace = 30.0;
+  static const double tonalFace = 28.0;
+  static const double selectFace = 28.0;
+  static const double circleFace = 26.0;
   static const double quietField = 34.0;
   static const double totpRing = 28.0;
   static const double totpRingLarge = 32.0;
@@ -1353,9 +1359,11 @@ abstract final class KControlShared {
   static const double paletteHeaderDot = 14.0;
   static const double paletteHeaderEnd = 10.0;
   static const double sheetOptionHeight = 48.0;
-  static const double navTilePad = 10.0;
-  static const double navTrayHeight = 38.0;
+  static const double navTilePad = 9.0;
+  static const double navTrayHeight = 32.0;
   static const double navTrayRailWidth = 44.0;
+  static const double scrollbarThumb = 5.0;
+  static const double scrollbarThumbHover = 7.0;
 }
 
 /// 随输入方式变化的控件几何（指针 / 触屏）。
@@ -1393,21 +1401,21 @@ class KControlMetrics {
   final double fieldPadV;
   final double editorFooterHeight;
   static const pointer = KControlMetrics._(
-    target: 36.0,
-    field: 40.0,
-    row: 60.0,
-    settingsRow: 48.0,
-    icon: 18.0,
-    buttonIcon: 16.0,
-    menuRow: 34.0,
+    target: 32.0,
+    field: 34.0,
+    row: 52.0,
+    settingsRow: 44.0,
+    icon: 16.0,
+    buttonIcon: 15.0,
+    menuRow: 30.0,
     menuWidth: 208.0,
-    pageInset: 24.0,
-    stageInset: 24.0,
-    buttonPadH: 12.0,
-    buttonPadV: 8.0,
-    fieldPadH: 12.0,
-    fieldPadV: 8.0,
-    editorFooterHeight: 34.0,
+    pageInset: 20.0,
+    stageInset: 20.0,
+    buttonPadH: 11.0,
+    buttonPadV: 6.0,
+    fieldPadH: 10.0,
+    fieldPadV: 6.0,
+    editorFooterHeight: 32.0,
   );
   static const touch = KControlMetrics._(
     target: 44.0,
@@ -1440,9 +1448,9 @@ abstract final class KTypeTokens {
   static const pageTitle = KTypeRole(28.0, 34.0, FontWeight.w600);
   static const dialogTitle = KTypeRole(20.0, 26.0, FontWeight.w600);
   static const unlockTitle = KTypeRole(21.0, 28.0, FontWeight.w600);
-  static const workspaceVaultTitle = KTypeRole(15.0, 20.0, FontWeight.w500);
+  static const workspaceVaultTitle = KTypeRole(14.0, 19.0, FontWeight.w600);
   static const workspaceHeading = KTypeRole(17.0, 24.0, FontWeight.w600);
-  static const workspaceEntryHeading = KTypeRole(25.0, 32.0, FontWeight.w600);
+  static const workspaceEntryHeading = KTypeRole(20.0, 26.0, FontWeight.w600);
   static const workspaceListSection = KTypeRole(12.0, 17.0, FontWeight.w500);
   static const entrySubtitle = KTypeRole(14.0, 20.0, FontWeight.w400);
   static const confirmSubject = KTypeRole(15.0, 22.0, FontWeight.w500);
@@ -1488,14 +1496,14 @@ class KTypeScale {
   final KTypeRole confirmAction;
   static const pointer = KTypeScale._(
     barTitle: KTypeRole(21.0, 28.0, FontWeight.w600),
-    title: KTypeRole(24.0, 30.0, FontWeight.w500),
-    body: KTypeRole(15.0, 22.0, FontWeight.w400),
-    control: KTypeRole(14.0, 20.0, FontWeight.w400),
-    caption: KTypeRole(13.0, 18.0, FontWeight.w400),
-    rowTitle: KTypeRole(15.0, 22.0, FontWeight.w500),
-    rowSubtitle: KTypeRole(13.0, 18.0, FontWeight.w400),
-    navigation: KTypeRole(15.0, 22.0, FontWeight.w400),
-    fieldLabel: KTypeRole(13.0, 18.0, FontWeight.w400),
+    title: KTypeRole(20.0, 26.0, FontWeight.w600),
+    body: KTypeRole(13.5, 20.0, FontWeight.w400),
+    control: KTypeRole(13.0, 18.0, FontWeight.w400),
+    caption: KTypeRole(12.0, 16.0, FontWeight.w400),
+    rowTitle: KTypeRole(13.5, 19.0, FontWeight.w500),
+    rowSubtitle: KTypeRole(12.0, 16.0, FontWeight.w400),
+    navigation: KTypeRole(13.5, 19.0, FontWeight.w400),
+    fieldLabel: KTypeRole(12.0, 16.0, FontWeight.w400),
     confirmAction: KTypeRole(14.0, 20.0, FontWeight.w500),
   );
   static const touch = KTypeScale._(

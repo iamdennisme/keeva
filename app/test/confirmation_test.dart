@@ -257,7 +257,9 @@ void main() {
       expect(surface.width, expectedWidth);
       expect(
         title.left - surface.left,
-        compact ? KControlMetrics.touch.pageInset : KSpace.xl,
+        compact
+            ? KControlMetrics.touch.pageInset
+            : KControlMetrics.pointer.pageInset,
       );
       expect(subject.top - title.bottom, KSpace.sm);
       expect(detail.top - subject.bottom, KSpace.md);

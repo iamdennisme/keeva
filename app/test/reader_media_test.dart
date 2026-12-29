@@ -135,10 +135,12 @@ void main() {
     await t.scrollUntilVisible(
       history,
       250,
-      scrollable: find.descendant(
-        of: find.byKey(const PageStorageKey('reader-synthetic')),
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('reader-synthetic')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(t.getSize(history).height, wideHeight);
     await tapWorkspace(t, 'workspace-history');
@@ -362,10 +364,12 @@ void main() {
     await t.scrollUntilVisible(
       workspaceKey('workspace-history'),
       250,
-      scrollable: find.descendant(
-        of: find.byKey(const PageStorageKey('reader-synthetic')),
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('reader-synthetic')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(
       t.getSize(workspaceKey('workspace-history')).height,

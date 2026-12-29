@@ -196,7 +196,7 @@ class KGlassSurface extends StatelessWidget {
             painter: _OuterShadowPainter(
               radius,
               KShadow.fieldCard.resolve(
-                ui.colors.shadowTint.withValues(
+                ui.colors.shadowNeutral.withValues(
                   alpha: ui.liquidTone.fieldCardShadowAlpha,
                 ),
               ),
