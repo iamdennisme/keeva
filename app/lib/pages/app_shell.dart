@@ -377,8 +377,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           await widget.platform.closeWindow();
         }
       case MenuItemActionView.newVault:
-        if (_syncLockedTransition()) _pendingMenuSwitchLocks++;
-        _coordinator.openCreate();
+        _openCreateFromShell();
       case MenuItemActionView.openVault:
         if (_syncLockedTransition()) _pendingMenuSwitchLocks++;
         _coordinator.prepareOpenVault();
@@ -410,6 +409,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           MenuItemActionView.delete ||
           MenuItemActionView.selectAll:
         break;
+    }
+  }
+
+  void _openCreateFromShell({RemoteFolderPick? initialDestination}) {
+    if (_coordinator.isUnlocked) lockForSwitch();
+    if (_syncLockedTransition()) _pendingMenuSwitchLocks++;
+    if (!_coordinator.isUnlocked) {
+      _coordinator.openCreate(initialDestination: initialDestination);
     }
   }
 
@@ -447,7 +454,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
     } finally {
       if (mounted) {
-        _coordinator.finishRemoteTask(createAt: pick);
+        _coordinator.finishRemoteTask();
+        if (pick != null) _openCreateFromShell(initialDestination: pick);
         _nativeMenu.currentState?.queueRefresh();
       }
     }
@@ -640,7 +648,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ),
         ),
         onOpenVaultSource: () => unawaited(_remoteSources()),
-        onCreateVault: () => _coordinator.openCreate(),
+        onCreateVault: _openCreateFromShell,
         onSettings: _settings,
         onEditMenuChanged: _queueMenuItems,
         host: widget.host,
@@ -682,7 +690,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       onIntent: widget.host.submitAccessIntent,
       onRemoteSources: _remoteSources,
       onReauthorizeWebdav: (id) => _remoteSources(reauthorizeConnectionId: id),
-      onCreate: () => _coordinator.openCreate(),
+      onCreate: _openCreateFromShell,
       topActions: _buildUnlockTopActions(),
       skipSplashHold: widget.host.isReattach || _introPlayed,
     );

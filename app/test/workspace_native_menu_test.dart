@@ -736,4 +736,76 @@ void main() {
     expect(workspaceKey('create-name'), findsNothing);
     expect(workspaceKey('create'), findsOneWidget);
   });
+
+  testWidgets('工作区侧栏切换器点击新建密码库会锁定当前会话并保持新建表单', (t) async {
+    await setupMenu(t);
+    const secondRow = VaultSummary(
+      sourceKind: VaultSourceKindView.local,
+      id: 'workspace-b',
+      displayName: '团队密码库',
+      fileName: 'team.kdbx',
+      directory: '/synthetic',
+      kdbxMinor: 1,
+      readOnly: false,
+      canRevealInFileManager: true,
+    );
+    api.recent = [...api.recent, secondRow];
+    api.uiHub.bump(access: true);
+    await t.pumpAndSettle();
+
+    await tapWorkspace(t, 'workspace-vault-switcher');
+    await tapWorkspace(t, 'create-menu');
+
+    expect(workspaceKey('entry-synthetic'), findsNothing);
+    expect(workspaceKey('create-dest-local'), findsOneWidget);
+  });
+
+  testWidgets('工作区打开密码库远端浏览器点击在此新建密码库会锁定并携带远端目录打开新建表单', (t) async {
+    api.stubConnections = const [
+      ConnectionSummaryView(
+        id: 'dav-synthetic',
+        kind: ConnectionKindView.webDav,
+        displayName: '合成 WebDAV',
+        authExpired: false,
+      ),
+    ];
+    await setupMenu(t);
+    const secondRow = VaultSummary(
+      sourceKind: VaultSourceKindView.local,
+      id: 'workspace-b',
+      displayName: '团队密码库',
+      fileName: 'team.kdbx',
+      directory: '/synthetic',
+      kdbxMinor: 1,
+      readOnly: false,
+      canRevealInFileManager: true,
+    );
+    api.recent = [...api.recent, secondRow];
+    api.uiHub.bump(access: true);
+    await t.pumpAndSettle();
+
+    await tapWorkspace(t, 'workspace-vault-switcher');
+    await tapWorkspace(t, 'open');
+    await tapWorkspace(t, 'connection-dav-synthetic');
+    await tapWorkspace(t, 'remote-browser-menu');
+    await tapWorkspace(t, 'browser-create-here');
+
+    expect(workspaceKey('entry-synthetic'), findsNothing);
+    expect(workspaceKey('create-name'), findsOneWidget);
+    await t.enterText(workspaceKey('create-name'), 'RemoteNew');
+    await t.enterText(workspaceKey('create-password'), 'synthetic');
+    await t.enterText(workspaceKey('create-confirm'), 'synthetic');
+    await t.pump();
+    await t.tap(workspaceKey('create-step2-next'));
+    await t.pumpAndSettle();
+    await t.tap(workspaceKey('create-submit'));
+    await t.pumpAndSettle();
+    expect(
+      api.createDestinations.single,
+      const CreateDestinationView.remote(
+        connectionId: 'dav-synthetic',
+        folderPath: '/',
+      ),
+    );
+  });
 }
