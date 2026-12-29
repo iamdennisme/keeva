@@ -73,6 +73,19 @@ pub struct DraftAttachmentView {
 }
 
 #[derive(Clone)]
+pub struct DraftAutoTypeAssociationView {
+    pub window: String,
+    pub sequence: String,
+}
+
+#[derive(Clone)]
+pub struct DraftAutoTypeView {
+    pub enabled: bool,
+    pub default_sequence: String,
+    pub associations: Vec<DraftAutoTypeAssociationView>,
+}
+
+#[derive(Clone)]
 pub struct DraftView {
     pub draft_id: String,
     pub revision: String,
@@ -87,6 +100,7 @@ pub struct DraftView {
     pub supports_totp: bool,
     pub passkey: Option<PasskeySummaryView>,
     pub attachments: Vec<DraftAttachmentView>,
+    pub autotype: DraftAutoTypeView,
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -103,6 +117,7 @@ pub enum DraftChangeKindView {
     RemoveField,
     SetGroup,
     SetTags,
+    SetAutoType,
     SetTemplate,
     SetTotp,
     RemoveTotp,
@@ -123,6 +138,7 @@ pub struct DraftChangeView {
     pub template: Option<DraftTemplateView>,
     pub edit_group: Option<u64>,
     pub standard_field: Option<DraftStandardFieldView>,
+    pub autotype: Option<DraftAutoTypeView>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

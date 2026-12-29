@@ -87,6 +87,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppearanceModeView dco_decode_appearance_mode_view(dynamic raw);
 
   @protected
+  AutoTypeCandidateView dco_decode_auto_type_candidate_view(dynamic raw);
+
+  @protected
+  AutoTypeCapabilityView dco_decode_auto_type_capability_view(dynamic raw);
+
+  @protected
+  AutoTypeErrorView dco_decode_auto_type_error_view(dynamic raw);
+
+  @protected
+  AutoTypeHotkeyView dco_decode_auto_type_hotkey_view(dynamic raw);
+
+  @protected
+  AutoTypeMatchLevelView dco_decode_auto_type_match_level_view(dynamic raw);
+
+  @protected
+  AutoTypePhaseView dco_decode_auto_type_phase_view(dynamic raw);
+
+  @protected
+  AutoTypeSettingsView dco_decode_auto_type_settings_view(dynamic raw);
+
+  @protected
+  AutoTypeView dco_decode_auto_type_view(dynamic raw);
+
+  @protected
   AutofillIssueView dco_decode_autofill_issue_view(dynamic raw);
 
   @protected
@@ -112,6 +136,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AccessRecoveryView dco_decode_box_autoadd_access_recovery_view(dynamic raw);
+
+  @protected
+  AutoTypeErrorView dco_decode_box_autoadd_auto_type_error_view(dynamic raw);
+
+  @protected
+  AutoTypeHotkeyView dco_decode_box_autoadd_auto_type_hotkey_view(dynamic raw);
+
+  @protected
+  AutoTypeView dco_decode_box_autoadd_auto_type_view(dynamic raw);
 
   @protected
   AutofillIssueView dco_decode_box_autoadd_autofill_issue_view(dynamic raw);
@@ -178,6 +211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DraftAttachmentStatusView dco_decode_box_autoadd_draft_attachment_status_view(
     dynamic raw,
   );
+
+  @protected
+  DraftAutoTypeView dco_decode_box_autoadd_draft_auto_type_view(dynamic raw);
 
   @protected
   DraftChangeView dco_decode_box_autoadd_draft_change_view(dynamic raw);
@@ -541,6 +577,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DraftAttachmentView dco_decode_draft_attachment_view(dynamic raw);
 
   @protected
+  DraftAutoTypeAssociationView dco_decode_draft_auto_type_association_view(
+    dynamic raw,
+  );
+
+  @protected
+  DraftAutoTypeView dco_decode_draft_auto_type_view(dynamic raw);
+
+  @protected
   DraftChangeKindView dco_decode_draft_change_kind_view(dynamic raw);
 
   @protected
@@ -678,6 +722,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AccessAction> dco_decode_list_access_action(dynamic raw);
 
   @protected
+  List<AutoTypeCandidateView> dco_decode_list_auto_type_candidate_view(
+    dynamic raw,
+  );
+
+  @protected
   List<BoundMenuItemView> dco_decode_list_bound_menu_item_view(dynamic raw);
 
   @protected
@@ -695,6 +744,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DraftAttachmentView> dco_decode_list_draft_attachment_view(dynamic raw);
+
+  @protected
+  List<DraftAutoTypeAssociationView>
+  dco_decode_list_draft_auto_type_association_view(dynamic raw);
 
   @protected
   List<DraftGroupView> dco_decode_list_draft_group_view(dynamic raw);
@@ -829,6 +882,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AutoTypeErrorView? dco_decode_opt_box_autoadd_auto_type_error_view(
+    dynamic raw,
+  );
+
+  @protected
+  AutoTypeHotkeyView? dco_decode_opt_box_autoadd_auto_type_hotkey_view(
+    dynamic raw,
+  );
+
+  @protected
+  AutoTypeView? dco_decode_opt_box_autoadd_auto_type_view(dynamic raw);
+
+  @protected
   AutofillIssueView? dco_decode_opt_box_autoadd_autofill_issue_view(
     dynamic raw,
   );
@@ -867,6 +933,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DraftAttachmentStatusView?
   dco_decode_opt_box_autoadd_draft_attachment_status_view(dynamic raw);
+
+  @protected
+  DraftAutoTypeView? dco_decode_opt_box_autoadd_draft_auto_type_view(
+    dynamic raw,
+  );
 
   @protected
   DraftSaveIssueView? dco_decode_opt_box_autoadd_draft_save_issue_view(
@@ -1403,6 +1474,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AutoTypeCandidateView sse_decode_auto_type_candidate_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeCapabilityView sse_decode_auto_type_capability_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeErrorView sse_decode_auto_type_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeHotkeyView sse_decode_auto_type_hotkey_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeMatchLevelView sse_decode_auto_type_match_level_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypePhaseView sse_decode_auto_type_phase_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeSettingsView sse_decode_auto_type_settings_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeView sse_decode_auto_type_view(SseDeserializer deserializer);
+
+  @protected
   AutofillIssueView sse_decode_autofill_issue_view(
     SseDeserializer deserializer,
   );
@@ -1436,6 +1545,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AccessRecoveryView sse_decode_box_autoadd_access_recovery_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeErrorView sse_decode_box_autoadd_auto_type_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeHotkeyView sse_decode_box_autoadd_auto_type_hotkey_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeView sse_decode_box_autoadd_auto_type_view(
     SseDeserializer deserializer,
   );
 
@@ -1522,6 +1646,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DraftAttachmentStatusView sse_decode_box_autoadd_draft_attachment_status_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DraftAutoTypeView sse_decode_box_autoadd_draft_auto_type_view(
     SseDeserializer deserializer,
   );
 
@@ -1991,6 +2120,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DraftAutoTypeAssociationView sse_decode_draft_auto_type_association_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DraftAutoTypeView sse_decode_draft_auto_type_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DraftChangeKindView sse_decode_draft_change_kind_view(
     SseDeserializer deserializer,
   );
@@ -2170,6 +2309,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<AutoTypeCandidateView> sse_decode_list_auto_type_candidate_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BoundMenuItemView> sse_decode_list_bound_menu_item_view(
     SseDeserializer deserializer,
   );
@@ -2191,6 +2335,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DraftAttachmentView> sse_decode_list_draft_attachment_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DraftAutoTypeAssociationView>
+  sse_decode_list_draft_auto_type_association_view(
     SseDeserializer deserializer,
   );
 
@@ -2363,6 +2513,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AutoTypeErrorView? sse_decode_opt_box_autoadd_auto_type_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeHotkeyView? sse_decode_opt_box_autoadd_auto_type_hotkey_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTypeView? sse_decode_opt_box_autoadd_auto_type_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AutofillIssueView? sse_decode_opt_box_autoadd_autofill_issue_view(
     SseDeserializer deserializer,
   );
@@ -2411,6 +2576,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DraftAttachmentStatusView?
   sse_decode_opt_box_autoadd_draft_attachment_status_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DraftAutoTypeView? sse_decode_opt_box_autoadd_draft_auto_type_view(
     SseDeserializer deserializer,
   );
 
@@ -3112,6 +3282,51 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_auto_type_candidate_view(
+    AutoTypeCandidateView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_capability_view(
+    AutoTypeCapabilityView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_error_view(
+    AutoTypeErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_hotkey_view(
+    AutoTypeHotkeyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_match_level_view(
+    AutoTypeMatchLevelView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_phase_view(
+    AutoTypePhaseView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_settings_view(
+    AutoTypeSettingsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_type_view(AutoTypeView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_autofill_issue_view(
     AutofillIssueView self,
     SseSerializer serializer,
@@ -3156,6 +3371,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_access_recovery_view(
     AccessRecoveryView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_auto_type_error_view(
+    AutoTypeErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_auto_type_hotkey_view(
+    AutoTypeHotkeyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_auto_type_view(
+    AutoTypeView self,
     SseSerializer serializer,
   );
 
@@ -3255,6 +3488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_draft_attachment_status_view(
     DraftAttachmentStatusView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_draft_auto_type_view(
+    DraftAutoTypeView self,
     SseSerializer serializer,
   );
 
@@ -3832,6 +4071,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_draft_auto_type_association_view(
+    DraftAutoTypeAssociationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_draft_auto_type_view(
+    DraftAutoTypeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_draft_change_kind_view(
     DraftChangeKindView self,
     SseSerializer serializer,
@@ -4072,6 +4323,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_auto_type_candidate_view(
+    List<AutoTypeCandidateView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bound_menu_item_view(
     List<BoundMenuItemView> self,
     SseSerializer serializer,
@@ -4098,6 +4355,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_draft_attachment_view(
     List<DraftAttachmentView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_draft_auto_type_association_view(
+    List<DraftAutoTypeAssociationView> self,
     SseSerializer serializer,
   );
 
@@ -4318,6 +4581,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_auto_type_error_view(
+    AutoTypeErrorView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_auto_type_hotkey_view(
+    AutoTypeHotkeyView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_auto_type_view(
+    AutoTypeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_autofill_issue_view(
     AutofillIssueView? self,
     SseSerializer serializer,
@@ -4371,6 +4652,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_draft_attachment_status_view(
     DraftAttachmentStatusView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_draft_auto_type_view(
+    DraftAutoTypeView? self,
     SseSerializer serializer,
   );
 

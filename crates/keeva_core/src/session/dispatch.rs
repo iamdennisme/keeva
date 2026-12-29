@@ -99,7 +99,10 @@ impl Core {
             | Outcome::CameraImageCaptured { token, .. }
             | Outcome::UrlOpened { token, .. }
             | Outcome::WebAuthOpened { token, .. }
-            | Outcome::PackageInstalled { token, .. } => Some(*token),
+            | Outcome::PackageInstalled { token, .. }
+            | Outcome::GlobalHotkeySet { token, .. }
+            | Outcome::InputInjectionCapability { token, .. }
+            | Outcome::InputSequencePerformed { token, .. } => Some(*token),
             Outcome::Woke => None,
             Outcome::WithSystemError { outcome, .. } => Self::outcome_token(outcome),
         }
@@ -253,6 +256,9 @@ impl Core {
             }
             Some(TokenOwner::WebsiteOpen) => {
                 OwnedOutcome::Handled(self.report_website_open(outcome))
+            }
+            Some(TokenOwner::AutoType) => {
+                OwnedOutcome::Handled(self.report_autotype_outcome(token, outcome))
             }
             Some(TokenOwner::RetiredFile) => OwnedOutcome::Handled(self.with(|state| {
                 state.tokens.remove(token);
@@ -423,6 +429,9 @@ impl Core {
                 TokenOwner::AttachmentExport => state.claim_export_effect(token),
                 TokenOwner::VaultExport => state.claim_vault_export_effect(token),
                 TokenOwner::CredentialKeyPicker => state.claim_credential_key_write(token),
+                TokenOwner::AutoType => {
+                    state.unlocked.is_some() && state.autotype.claim_sequence(token, state.epoch)
+                }
                 TokenOwner::Access
                 | TokenOwner::BiometricCapability
                 | TokenOwner::KeychainSweep

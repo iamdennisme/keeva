@@ -260,6 +260,34 @@ fn set_form(entry: &mut Entry, payload: &Payload) {
     if matches!(payload.passkey, PasskeyEdit::Remove) {
         crate::passkey::remove_passkey_fields(entry);
     }
+    let at = &form.autotype;
+    let default_seq = {
+        let trimmed = at.default_sequence.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    };
+    let associations: Vec<keepass::db::AutoTypeAssociation> = at
+        .associations
+        .iter()
+        .filter(|a| !a.window.trim().is_empty())
+        .map(|a| keepass::db::AutoTypeAssociation {
+            window: a.window.trim().to_owned(),
+            sequence: a.sequence.trim().to_owned(),
+        })
+        .collect();
+    let is_default_at = at.enabled && default_seq.is_none() && associations.is_empty();
+    if entry.autotype.is_some() || !is_default_at {
+        let obfuscation = entry
+            .autotype
+            .as_ref()
+            .map(|a| a.data_transfer_obfuscation.clone())
+            .unwrap_or_default();
+        entry.autotype = Some(keepass::db::AutoType {
+            enabled: at.enabled,
+            default_sequence: default_seq,
+            data_transfer_obfuscation: obfuscation,
+            associations,
+        });
+    }
 }
 
 #[cfg(test)]

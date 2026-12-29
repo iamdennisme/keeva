@@ -13,6 +13,12 @@ pub fn app_build_number() -> u64 {
 }
 
 pub mod autofill;
+pub use autofill::autotype::{
+    AUTOTYPE_SESSION_TTL_MS, AutoTypeCandidateView, AutoTypeMatchLevel, AutoTypePhase,
+    AutoTypeSettings, AutoTypeTriggerResult, AutoTypeView, DEFAULT_AUTOTYPE_SEQUENCE,
+    DesktopWindowTarget, MAX_AUTOTYPE_STEPS, MAX_AUTOTYPE_TOTAL_DELAY_MS, SequenceError,
+    expand_sequence, is_own_desktop_window, wildcard_match,
+};
 pub use autofill::credential_save::{
     CapturedCredential, CredentialCaptureKind, CredentialMatchLevel, CredentialSaveConfirm,
     CredentialSaveEntryView, CredentialSaveError, CredentialSaveMode, CredentialSavePhase,
@@ -74,7 +80,9 @@ pub use kdbx::{KdfKind, inspect_kdf};
 pub use kdbx::{MAX_DATABASE_BYTES, MAX_PASSWORD_BYTES, ReadError, inspect_header, read};
 pub use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, Effect, FileError,
-    FileIdentity, FileRead, FileSelection, ImageReadError, InstallPackageError,
+    FileIdentity, FileRead, FileSelection, GlobalHotkey, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL,
+    HOTKEY_MOD_MASK, HOTKEY_MOD_META, HOTKEY_MOD_SHIFT, HotkeyKey, ImageReadError,
+    InputInjectionCapability, InputInjectionError, InputKey, InputStep, InstallPackageError,
     InstallPackageOutcome, KeychainError, KeychainPolicy, LocalIpcEvent, Outcome, PackageKind,
     SaveGrant, SystemErrorDetail, SystemErrorDomain, SystemEvent, Token, WebAuthError,
 };
@@ -95,7 +103,9 @@ pub use session::access::{
 pub use session::close::{
     CloseCoordinationKind, CloseCoordinationStep, TERMINATION_STEP_TIMEOUT_MS,
 };
-pub use session::draft::{DropContext, DropTotpTarget, TemplateFieldKind};
+pub use session::draft::{
+    DraftAutoType, DraftAutoTypeAssociation, DropContext, DropTotpTarget, TemplateFieldKind,
+};
 pub use session::generator::{CharacterClass, CharacterClasses};
 pub use session::menu::{MenuItemAction, StatusAction, StatusProjection, StatusTitleKind};
 pub use session::transfer::{

@@ -19,6 +19,15 @@ impl State {
         self.connections.oauth_auth.revoke(&mut self.tokens);
         self.autofill_unlock = Default::default();
         self.system_fill.clear();
+        self.autotype.clear_on_lock();
+        if let Some((token, hotkey)) = self
+            .autotype
+            .desired_hotkey_change(false, || self.tokens.issue(TokenOwner::AutoType))
+        {
+            reply
+                .effects
+                .push(Effect::SetGlobalHotkey { token, hotkey });
+        }
         if reason == LockReason::Switched && self.unlocked.is_none() {
             self.system_credential_save.retain_unbound();
         } else {

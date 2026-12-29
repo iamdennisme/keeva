@@ -12,9 +12,10 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use keeva_core::{CloseCoordinationKind, CloseScope, SystemEvent};
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
-    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
-    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
+    KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult, SaveGrant,
+    StatusItem, SystemErrorDetail, WebAuthError,
 };
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -77,6 +78,10 @@ pub struct KeevaPlatformVTable {
     pub open_url: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
     pub open_web_auth: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
     pub install_package:
+        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
+    pub set_global_hotkey: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
+    pub input_injection_capability: Option<unsafe extern "C" fn(*mut c_void, u64)>,
+    pub perform_input_sequence:
         Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const c_char)>,
 
     pub release_reference: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
@@ -236,6 +241,21 @@ impl CPlatformAdapter {
             _ => InstallPackageError::Failed,
         };
         PlatformFailure::with_system_error(error, sys)
+    }
+
+    fn map_input_injection_err(
+        status: u32,
+        system_error: Option<SystemErrorDetail>,
+    ) -> PlatformFailure<InputInjectionError> {
+        let error = match status {
+            OP_ERR_PERMISSION_DENIED => InputInjectionError::PermissionDenied,
+            OP_ERR_NOT_FOREGROUND => InputInjectionError::FocusChanged,
+            OP_ERR_ALREADY_EXISTS => InputInjectionError::HotkeyConflict,
+            OP_ERR_CANCELLED => InputInjectionError::Cancelled,
+            OP_ERR_UNSUPPORTED => InputInjectionError::Unsupported,
+            _ => InputInjectionError::Failed,
+        };
+        PlatformFailure::with_system_error(error, system_error)
     }
 
     fn current_locale() -> String {
@@ -867,6 +887,103 @@ impl Platform for CPlatformAdapter {
             .map_err(|err| PlatformFailure::with_system_error(err, comp.system_error))
     }
 
+    fn set_global_hotkey(
+        &self,
+        hotkey: Option<&GlobalHotkey>,
+    ) -> PlatformResult<(), InputInjectionError> {
+        let Some(f) = self.vtable.set_global_hotkey else {
+            return Err(PlatformFailure::new(InputInjectionError::Unsupported));
+        };
+        let encoded = match hotkey {
+            Some(hk) => {
+                let json = serde_json::json!({
+                    "modifiers": hk.modifiers,
+                    "key": hk.key.wire_name(),
+                });
+                Some(
+                    try_cstr(&json.to_string())
+                        .ok_or_else(|| PlatformFailure::new(InputInjectionError::Failed))?,
+                )
+            }
+            None => None,
+        };
+        let ptr = encoded.as_ref().map_or(ptr::null(), |s| s.as_ptr());
+        let (op_id, rx) = self.ops.allocate();
+        unsafe { f(self.vtable.user_data, op_id, ptr) };
+        let comp = self.wait_op(rx);
+        if comp.status == OP_OK {
+            Ok(())
+        } else {
+            Err(Self::map_input_injection_err(
+                comp.status,
+                comp.system_error,
+            ))
+        }
+    }
+
+    fn input_injection_capability(&self) -> InputInjectionCapability {
+        let Some(f) = self.vtable.input_injection_capability else {
+            return InputInjectionCapability::Unsupported;
+        };
+        let (op_id, rx) = self.ops.allocate();
+        unsafe { f(self.vtable.user_data, op_id) };
+        let comp = self.wait_op(rx);
+        if comp.status != OP_OK {
+            return InputInjectionCapability::Unsupported;
+        }
+        std::str::from_utf8(&comp.payload)
+            .ok()
+            .and_then(|s| InputInjectionCapability::from_wire_name(s.trim()))
+            .unwrap_or(InputInjectionCapability::Unsupported)
+    }
+
+    fn perform_input_sequence(
+        &self,
+        window_handle: &str,
+        steps: &[InputStep],
+    ) -> PlatformResult<(), InputInjectionError> {
+        let Some(f) = self.vtable.perform_input_sequence else {
+            return Err(PlatformFailure::new(InputInjectionError::Unsupported));
+        };
+        let Some(handle_c) = try_cstr(window_handle) else {
+            return Err(PlatformFailure::new(InputInjectionError::Failed));
+        };
+        let wire_steps: Vec<serde_json::Value> = steps
+            .iter()
+            .map(|step| match step {
+                InputStep::Text(t) => serde_json::json!({ "text": t.as_str() }),
+                InputStep::Key(k) => serde_json::json!({ "key": k.wire_name() }),
+                InputStep::DelayMs(ms) => serde_json::json!({ "delayMs": *ms }),
+            })
+            .collect();
+        let json_buf = Zeroizing::new(
+            serde_json::to_string(&wire_steps)
+                .map_err(|_| PlatformFailure::new(InputInjectionError::Failed))?,
+        );
+        let steps_c = ZeroizingCString::new(json_buf.as_str())
+            .ok_or_else(|| PlatformFailure::new(InputInjectionError::Failed))?;
+        drop(json_buf);
+        let (op_id, rx) = self.ops.allocate();
+        unsafe {
+            f(
+                self.vtable.user_data,
+                op_id,
+                handle_c.as_ptr(),
+                steps_c.as_ptr(),
+            )
+        };
+        drop(steps_c);
+        let comp = self.wait_op(rx);
+        if comp.status == OP_OK {
+            Ok(())
+        } else {
+            Err(Self::map_input_injection_err(
+                comp.status,
+                comp.system_error,
+            ))
+        }
+    }
+
     fn reveal_in_file_manager(&self, reference: &str) {
         if let (Some(f), Some(r)) = (self.vtable.reveal_in_file_manager, try_cstr(reference)) {
             unsafe { f(self.vtable.user_data, r.as_ptr()) };
@@ -1052,6 +1169,17 @@ pub extern "C" fn keeva_host_wake_now() {
 
 /// # Safety
 ///
+/// `target_json` must be either null or a valid NUL-terminated UTF-8 string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keeva_host_trigger_global_hotkey(target_json: *const c_char) {
+    let raw = unsafe { read_cstr(target_json) };
+    if let Some(rt) = HostRuntime::global() {
+        rt.trigger_autotype_from_host(&raw);
+    }
+}
+
+/// # Safety
+///
 /// All non-null output pointers must be valid for writes of one value.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn keeva_host_load_window_bounds(
@@ -1211,6 +1339,9 @@ mod tests {
             open_url: None,
             open_web_auth: None,
             install_package: None,
+            set_global_hotkey: None,
+            input_injection_capability: None,
+            perform_input_sequence: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,
@@ -1337,6 +1468,9 @@ mod tests {
             open_url: None,
             open_web_auth: Some(mock_web_auth),
             install_package: None,
+            set_global_hotkey: None,
+            input_injection_capability: None,
+            perform_input_sequence: None,
             release_reference: None,
             discard_handle: None,
             discard_save_grant: None,

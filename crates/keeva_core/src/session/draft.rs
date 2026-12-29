@@ -10,8 +10,8 @@ pub use attachment_picker::AttachmentPickerStatus;
 pub(in crate::session::draft) use attachments::CHUNK_BYTES;
 pub use attachments::{Attachment, AttachmentState, slow_save_warning_for_bytes};
 pub use model::{
-    Change, Field, Form, RemovedField, StandardField, Template, TemplateFieldKind,
-    TemplateFieldSpec,
+    Change, DraftAutoType, DraftAutoTypeAssociation, Field, Form, RemovedField, StandardField,
+    Template, TemplateFieldKind, TemplateFieldSpec,
 };
 pub use totp_setup::{
     DropContext, DropTotpTarget, TotpPreview, TotpSetupError, TotpSetupSource, TotpSetupStatus,

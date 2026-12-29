@@ -50,6 +50,9 @@ pub(crate) struct CachedEntry {
     pub(crate) standard_url: CachedUrl,
     pub(crate) standard_url_protected: bool,
     pub(crate) extra_system_urls: Box<[CachedUrl]>,
+    pub(crate) autotype_enabled: bool,
+    pub(crate) autotype_default_sequence: String,
+    pub(crate) autotype_associations: Box<[(String, Option<String>)]>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -81,12 +84,16 @@ impl SnapshotLookup {
                 None => (CachedUrl::Empty, false),
             };
             let extra_system_urls = collect_extra_system_urls(&entry);
+            let autotype = resolve_autotype_entry(db, &entry);
             let idx = entries.len();
             entries.push(CachedEntry {
                 entry_id,
                 standard_url,
                 standard_url_protected,
                 extra_system_urls,
+                autotype_enabled: autotype.enabled,
+                autotype_default_sequence: autotype.default_sequence,
+                autotype_associations: autotype.associations,
             });
             by_id.insert(entry_id, idx);
         }
@@ -227,6 +234,77 @@ fn collect_keepassxc_additional_urls(entry: &EntryRef<'_>, urls: &mut Vec<Cached
                 urls.push(CachedUrl::parse(trimmed));
             }
         }
+    }
+}
+
+struct ResolvedAutoType {
+    enabled: bool,
+    default_sequence: String,
+    associations: Box<[(String, Option<String>)]>,
+}
+
+fn resolve_autotype_entry(db: &Database, entry: &EntryRef<'_>) -> ResolvedAutoType {
+    let mut group_enabled: Option<bool> = None;
+    let mut group_sequence: Option<String> = None;
+    let mut current = Some(entry.parent().id());
+    while let Some(group_id) = current {
+        let Some(group) = db.group(group_id) else {
+            break;
+        };
+        if group_enabled.is_none() {
+            group_enabled = group.enable_autotype;
+        }
+        if group_sequence.is_none() {
+            group_sequence = group
+                .default_autotype_sequence
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+        }
+        if group_enabled.is_some() && group_sequence.is_some() {
+            break;
+        }
+        current = group.parent().map(|p| p.id());
+    }
+
+    let entry_enabled = entry.autotype.as_ref().map(|a| a.enabled);
+    let enabled = if group_enabled == Some(false) {
+        false
+    } else {
+        entry_enabled.unwrap_or(group_enabled.unwrap_or(true))
+    };
+    let default_sequence = entry
+        .autotype
+        .as_ref()
+        .and_then(|a| a.default_sequence.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or(group_sequence)
+        .unwrap_or_else(|| super::autotype::DEFAULT_AUTOTYPE_SEQUENCE.to_owned());
+    let associations = entry
+        .autotype
+        .as_ref()
+        .map(|a| {
+            a.associations
+                .iter()
+                .filter(|assoc| !assoc.window.trim().is_empty())
+                .map(|assoc| {
+                    let seq = assoc.sequence.trim();
+                    (
+                        assoc.window.trim().to_owned(),
+                        (!seq.is_empty()).then(|| seq.to_owned()),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice()
+        })
+        .unwrap_or_else(|| Box::from([]));
+    ResolvedAutoType {
+        enabled,
+        default_sequence,
+        associations,
     }
 }
 

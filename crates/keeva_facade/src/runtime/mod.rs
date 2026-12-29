@@ -71,7 +71,10 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
         | Event::RemoteBrowseFailed(_)
         | Event::OAuthAuthCancelled
         | Event::ConnectionFailed(_) => push_domain(out, UiDomain::Access),
-        Event::AutofillChanged | Event::WebTotpBindChanged | Event::CredentialSaveChanged => {
+        Event::AutofillChanged
+        | Event::AutoTypeChanged
+        | Event::WebTotpBindChanged
+        | Event::CredentialSaveChanged => {
             push_domain(out, UiDomain::Autofill);
         }
         Event::AccessChanged
@@ -711,8 +714,16 @@ impl HostRuntime {
             let storage: Arc<dyn AppStorage> =
                 Arc::new(crate::app_storage::FsAppStorage::new(app_data_dir));
             *rt.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&storage));
-            let reply = rt.core.start(storage);
+            let reply = rt.core.start(Arc::clone(&storage));
             rt.submit_sync_events(reply);
+            if let Ok(Some(bytes)) = storage.read_bytes("autotype_settings.json")
+                && let Ok(settings) = serde_json::from_slice::<keeva_core::AutoTypeSettings>(&bytes)
+            {
+                let reply = rt.core.set_autotype_settings(settings);
+                rt.submit_sync_events(reply);
+            }
+            let cap_reply = rt.core.request_autotype_capability();
+            rt.submit_sync_events(cap_reply);
             rt.refresh_background_status();
         }
         rt
@@ -888,6 +899,32 @@ impl HostRuntime {
     pub(crate) fn wake_now(&self) {
         if !self.stopped.load(Ordering::Acquire) {
             self.wake.wake_now();
+        }
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub(crate) fn trigger_autotype_from_host(&self, target_json: &str) {
+        if self.stopped.load(Ordering::Acquire) {
+            return;
+        }
+        let Ok(target) = serde_json::from_str::<keeva_core::DesktopWindowTarget>(target_json)
+        else {
+            return;
+        };
+        let reply = self.core.trigger_autotype(target, wake::now_wall_ms());
+        self.submit_sync_events(reply);
+    }
+
+    pub(crate) fn persist_autotype_settings(&self, settings: &keeva_core::AutoTypeSettings) {
+        let storage = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(storage) = storage
+            && let Ok(bytes) = serde_json::to_vec(settings)
+        {
+            let _ = storage.write_atomic("autotype_settings.json", &bytes);
         }
     }
 
@@ -1584,7 +1621,8 @@ fn effect_token(effect: &Effect) -> Option<u64> {
         | Effect::KeychainPut { token, .. }
         | Effect::ClipboardWrite { token, .. }
         | Effect::LocalIpcSend { token, .. }
-        | Effect::OpenUrl { token, .. } => Some(*token),
+        | Effect::OpenUrl { token, .. }
+        | Effect::PerformInputSequence { token, .. } => Some(*token),
         _ => None,
     }
 }

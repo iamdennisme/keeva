@@ -1,8 +1,9 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, Effect, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
-    KeychainPolicy, KeychainPromptKind, Outcome, PackageKind, PlatformFailure, PlatformResult,
-    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
+    KeychainPromptKind, Outcome, PackageKind, PlatformFailure, PlatformResult, SaveGrant,
+    StatusItem, SystemErrorDetail, WebAuthError,
 };
 use std::collections::VecDeque;
 use zeroize::Zeroizing;
@@ -94,6 +95,22 @@ pub trait Platform: Send + Sync {
         _kind: PackageKind,
     ) -> PlatformResult<InstallPackageOutcome, InstallPackageError> {
         Err(PlatformFailure::new(InstallPackageError::Unsupported))
+    }
+    fn set_global_hotkey(
+        &self,
+        _hotkey: Option<&GlobalHotkey>,
+    ) -> PlatformResult<(), InputInjectionError> {
+        Err(PlatformFailure::new(InputInjectionError::Unsupported))
+    }
+    fn input_injection_capability(&self) -> InputInjectionCapability {
+        InputInjectionCapability::Unsupported
+    }
+    fn perform_input_sequence(
+        &self,
+        _window_handle: &str,
+        _steps: &[InputStep],
+    ) -> PlatformResult<(), InputInjectionError> {
+        Err(PlatformFailure::new(InputInjectionError::Unsupported))
     }
     fn reveal_in_file_manager(&self, reference: &str);
 }
@@ -320,6 +337,25 @@ fn execute_external_and_window_effect(platform: &dyn Platform, effect: Effect) -
         } => result_dispatch(platform.install_package(&package_path, kind), |result| {
             Outcome::PackageInstalled { token, result }
         }),
+        Effect::SetGlobalHotkey { token, hotkey } => {
+            result_dispatch(platform.set_global_hotkey(hotkey.as_ref()), |result| {
+                Outcome::GlobalHotkeySet { token, result }
+            })
+        }
+        Effect::InputInjectionCapability { token } => {
+            DispatchResult::Receipt(Outcome::InputInjectionCapability {
+                token,
+                capability: platform.input_injection_capability(),
+            })
+        }
+        Effect::PerformInputSequence {
+            token,
+            window_handle,
+            steps,
+        } => result_dispatch(
+            platform.perform_input_sequence(&window_handle, &steps),
+            |result| Outcome::InputSequencePerformed { token, result },
+        ),
         Effect::RevealInFileManager { reference } => {
             platform.reveal_in_file_manager(&reference);
             DispatchResult::Immediate(None)
@@ -376,6 +412,9 @@ pub fn execute_effect(platform: &dyn Platform, effect: Effect) -> (Option<Outcom
         Effect::OpenUrl { .. }
         | Effect::OpenWebAuth { .. }
         | Effect::InstallPackage { .. }
+        | Effect::SetGlobalHotkey { .. }
+        | Effect::InputInjectionCapability { .. }
+        | Effect::PerformInputSequence { .. }
         | Effect::RevealInFileManager { .. }
         | Effect::SetStatusItem { .. }
         | Effect::ActivateWindow

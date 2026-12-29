@@ -1134,3 +1134,195 @@ mod tests {
         );
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoTypeCapabilityView {
+    Ready,
+    PermissionRequired,
+    Unsupported,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoTypeErrorView {
+    PermissionDenied,
+    FocusChanged,
+    HotkeyConflict,
+    Cancelled,
+    Unsupported,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoTypeMatchLevelView {
+    Association,
+    Title,
+    Manual,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoTypePhaseView {
+    PendingConfirm,
+    Performing,
+    Completed,
+    Failed { error: AutoTypeErrorView },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoTypeHotkeyView {
+    pub modifiers: u32,
+    pub key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoTypeSettingsView {
+    pub enabled: bool,
+    pub hotkey: Option<AutoTypeHotkeyView>,
+    pub always_confirm: bool,
+    pub capability: AutoTypeCapabilityView,
+    pub hotkey_error: Option<AutoTypeErrorView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoTypeCandidateView {
+    pub entry_id: String,
+    pub group_id: String,
+    pub title: String,
+    pub username: String,
+    pub match_level: AutoTypeMatchLevelView,
+    pub matched_pattern: Option<String>,
+    pub sequence_preview: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoTypeView {
+    pub session_id: String,
+    pub target_title: String,
+    pub target_app: String,
+    pub phase: AutoTypePhaseView,
+    pub candidates: Vec<AutoTypeCandidateView>,
+    pub can_perform: bool,
+}
+
+fn map_autotype_capability(cap: keeva_core::InputInjectionCapability) -> AutoTypeCapabilityView {
+    match cap {
+        keeva_core::InputInjectionCapability::Ready => AutoTypeCapabilityView::Ready,
+        keeva_core::InputInjectionCapability::PermissionRequired => {
+            AutoTypeCapabilityView::PermissionRequired
+        }
+        keeva_core::InputInjectionCapability::Unsupported => AutoTypeCapabilityView::Unsupported,
+    }
+}
+
+fn map_autotype_error(err: keeva_core::InputInjectionError) -> AutoTypeErrorView {
+    match err {
+        keeva_core::InputInjectionError::PermissionDenied => AutoTypeErrorView::PermissionDenied,
+        keeva_core::InputInjectionError::FocusChanged => AutoTypeErrorView::FocusChanged,
+        keeva_core::InputInjectionError::HotkeyConflict => AutoTypeErrorView::HotkeyConflict,
+        keeva_core::InputInjectionError::Cancelled => AutoTypeErrorView::Cancelled,
+        keeva_core::InputInjectionError::Unsupported => AutoTypeErrorView::Unsupported,
+        keeva_core::InputInjectionError::Failed => AutoTypeErrorView::Failed,
+    }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn autotype_settings_view() -> AutoTypeSettingsView {
+    let settings = core().autotype_settings();
+    AutoTypeSettingsView {
+        enabled: settings.enabled,
+        hotkey: settings.hotkey.map(|hk| AutoTypeHotkeyView {
+            modifiers: hk.modifiers,
+            key: hk.key.wire_name().to_owned(),
+        }),
+        always_confirm: settings.always_confirm,
+        capability: map_autotype_capability(core().autotype_capability()),
+        hotkey_error: core().autotype_hotkey_error().map(map_autotype_error),
+    }
+}
+
+pub fn autotype_save_settings(
+    enabled: bool,
+    hotkey: Option<AutoTypeHotkeyView>,
+    always_confirm: bool,
+) -> AutoTypeSettingsView {
+    let parsed_hotkey = hotkey.and_then(|hk| {
+        let key = keeva_core::HotkeyKey::from_wire_name(&hk.key)?;
+        let candidate = keeva_core::GlobalHotkey {
+            modifiers: hk.modifiers,
+            key,
+        };
+        candidate.is_valid().then_some(candidate)
+    });
+    let settings = keeva_core::AutoTypeSettings {
+        enabled: enabled && parsed_hotkey.is_some(),
+        hotkey: parsed_hotkey,
+        always_confirm,
+    };
+    dispatch_reply_wait_events(core().set_autotype_settings(settings.clone()));
+    if let Some(rt) = crate::runtime::HostRuntime::global() {
+        rt.persist_autotype_settings(&settings);
+    }
+    autotype_settings_view()
+}
+
+pub fn autotype_refresh_capability() -> AutoTypeCapabilityView {
+    dispatch_reply_wait_events(core().request_autotype_capability());
+    map_autotype_capability(core().autotype_capability())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn autotype_view(search: Option<String>) -> Option<AutoTypeView> {
+    let now_ms = crate::runtime::wake::now_wall_ms();
+    let view = core().autotype_view(search.as_deref(), now_ms)?;
+    Some(AutoTypeView {
+        session_id: view.session_id,
+        target_title: view.target_title,
+        target_app: view.target_app,
+        phase: match view.phase {
+            keeva_core::AutoTypePhase::PendingConfirm => AutoTypePhaseView::PendingConfirm,
+            keeva_core::AutoTypePhase::Performing => AutoTypePhaseView::Performing,
+            keeva_core::AutoTypePhase::Completed => AutoTypePhaseView::Completed,
+            keeva_core::AutoTypePhase::Failed(err) => AutoTypePhaseView::Failed {
+                error: map_autotype_error(err),
+            },
+        },
+        candidates: view
+            .candidates
+            .into_iter()
+            .map(|c| AutoTypeCandidateView {
+                entry_id: c.entry,
+                group_id: c.group,
+                title: c.title,
+                username: c.username,
+                match_level: match c.match_level {
+                    keeva_core::AutoTypeMatchLevel::Association => {
+                        AutoTypeMatchLevelView::Association
+                    }
+                    keeva_core::AutoTypeMatchLevel::Title => AutoTypeMatchLevelView::Title,
+                    keeva_core::AutoTypeMatchLevel::Manual => AutoTypeMatchLevelView::Manual,
+                },
+                matched_pattern: c.matched_pattern,
+                sequence_preview: c.sequence_preview,
+            })
+            .collect(),
+        can_perform: view.can_perform,
+    })
+}
+
+pub fn autotype_confirm(session_id: String, entry_id: String) -> Result<(), AutoTypeErrorView> {
+    let now_ms = crate::runtime::wake::now_wall_ms();
+    let reply = core()
+        .confirm_autotype(&session_id, &entry_id, now_ms)
+        .map_err(map_autotype_error)?;
+    dispatch_reply_wait_events(reply);
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn autotype_cancel(session_id: String) {
+    dispatch_reply_events(core().cancel_autotype(&session_id));
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn autotype_dismiss(session_id: String) {
+    dispatch_reply_events(core().dismiss_autotype(&session_id));
+}

@@ -338,6 +338,7 @@ impl Core {
         s.quick.auto_unlock.on_unlocked();
         s.access.issue = None;
         reply.events.push(Event::Unlocked);
+        self.sync_autotype_hotkey(s, reply);
         reply.effects.extend(s.wake());
         self.apply_unlock_recent_and_enrollment(s, quick, mode, recent_outcome, reply);
     }

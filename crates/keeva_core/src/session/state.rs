@@ -29,6 +29,7 @@ pub(super) enum TokenOwner {
     Clipboard,
     WebsiteOpen,
     RetiredFile,
+    AutoType,
 }
 
 #[derive(Default)]
@@ -204,6 +205,7 @@ pub(super) struct HttpTaskLease {
 #[derive(Default)]
 pub(crate) struct State {
     pub(super) autofill_unlock: crate::autofill::requests::UnlockSlot,
+    pub(super) autotype: crate::autofill::autotype::AutoTypeState,
     pub(super) system_fill: crate::autofill::system::SystemFillState,
     pub(super) system_credential_save: crate::autofill::credential_save::SystemCredentialSaveState,
     pub(super) passkey_session: crate::autofill::passkey_session::PasskeySessionState,

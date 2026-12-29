@@ -15,7 +15,9 @@ pub use storage::{
 };
 pub use types::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, FileError, FileIdentity,
-    FileRead, FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome,
+    FileRead, FileSelection, GlobalHotkey, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL, HOTKEY_MOD_MASK,
+    HOTKEY_MOD_META, HOTKEY_MOD_SHIFT, HotkeyKey, ImageReadError, InputInjectionCapability,
+    InputInjectionError, InputKey, InputStep, InstallPackageError, InstallPackageOutcome,
     KeychainError, KeychainPolicy, KeychainPromptKind, LocalIpcEvent, PackageKind, PlatformFailure,
     PlatformResult, SaveGrant, StatusItem, StatusItemAction, SystemErrorDetail, SystemErrorDomain,
     SystemEvent, Token, WebAuthError,
@@ -51,6 +53,9 @@ pub const CAPABILITIES: &[&str] = &[
     "openWebAuth",
     "installPackage",
     "revealInFileManager",
+    "setGlobalHotkey",
+    "inputInjectionCapability",
+    "performInputSequence",
 ];
 
 pub const BANNED_WORDS: &[&str] = &[

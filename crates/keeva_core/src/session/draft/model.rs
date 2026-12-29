@@ -18,6 +18,32 @@ const MAX_FIELDS: usize = 128;
 const MAX_ENTRY_TAGS: usize = 64;
 const MAX_TAG_BYTES: usize = 128;
 const MAX_TAG_PAYLOAD: usize = 2048;
+const MAX_AUTOTYPE_ASSOCIATIONS: usize = 64;
+const MAX_AUTOTYPE_WINDOW_BYTES: usize = 512;
+const MAX_AUTOTYPE_SEQUENCE_BYTES: usize = 2048;
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DraftAutoTypeAssociation {
+    pub window: String,
+    pub sequence: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DraftAutoType {
+    pub enabled: bool,
+    pub default_sequence: String,
+    pub associations: Vec<DraftAutoTypeAssociation>,
+}
+
+impl Default for DraftAutoType {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            default_sequence: String::new(),
+            associations: Vec::new(),
+        }
+    }
+}
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Field {
@@ -89,6 +115,8 @@ pub struct Form {
     saved_passkey: Option<crate::passkey::PasskeySummary>,
     passkey: Option<crate::passkey::PasskeySummary>,
     pub attachments: Vec<Attachment>,
+    #[serde(default)]
+    pub autotype: DraftAutoType,
 }
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -151,6 +179,7 @@ pub enum Change {
     },
     SetGroup(Uuid),
     SetTags(Vec<Zeroizing<String>>),
+    SetAutoType(DraftAutoType),
     SetTemplate {
         template: Template,
         confirmed: bool,
@@ -174,6 +203,7 @@ impl Form {
             saved_passkey: None,
             passkey: None,
             attachments: Vec::new(),
+            autotype: DraftAutoType::default(),
         }
     }
 
@@ -225,6 +255,22 @@ impl Form {
         let has_totp = matches!(saved_totp, SavedTotp::Configured);
         let saved_passkey = crate::passkey::read_summary(entry);
         let passkey = saved_passkey.clone();
+        let autotype = entry
+            .autotype
+            .as_ref()
+            .map(|a| DraftAutoType {
+                enabled: a.enabled,
+                default_sequence: a.default_sequence.clone().unwrap_or_default(),
+                associations: a
+                    .associations
+                    .iter()
+                    .map(|assoc| DraftAutoTypeAssociation {
+                        window: assoc.window.clone(),
+                        sequence: assoc.sequence.clone(),
+                    })
+                    .collect(),
+            })
+            .unwrap_or_default();
         Ok(Self {
             template,
             group: entry.parent().id().uuid(),
@@ -236,6 +282,7 @@ impl Form {
             saved_passkey,
             passkey,
             attachments: Attachment::originals(entry, &mut bytes, max_bytes)?,
+            autotype,
         })
     }
 
@@ -388,6 +435,30 @@ impl Form {
                 self.group = group;
             }
             Change::SetTags(tags) => self.tags = normalize_tags(tags, &known_tags())?,
+            Change::SetAutoType(autotype) => {
+                if autotype.associations.len() > MAX_AUTOTYPE_ASSOCIATIONS
+                    || autotype.default_sequence.len() > MAX_AUTOTYPE_SEQUENCE_BYTES
+                {
+                    return Err(Error::Limit);
+                }
+                for assoc in &autotype.associations {
+                    if assoc.window.len() > MAX_AUTOTYPE_WINDOW_BYTES
+                        || assoc.sequence.len() > MAX_AUTOTYPE_SEQUENCE_BYTES
+                        || assoc.window.chars().any(char::is_control)
+                        || assoc.sequence.chars().any(char::is_control)
+                    {
+                        return Err(Error::Limit);
+                    }
+                }
+                if autotype.default_sequence.chars().any(char::is_control) {
+                    return Err(Error::Limit);
+                }
+                self.autotype = DraftAutoType {
+                    enabled: autotype.enabled,
+                    default_sequence: autotype.default_sequence,
+                    associations: autotype.associations,
+                };
+            }
             Change::SetTemplate {
                 template,
                 confirmed,

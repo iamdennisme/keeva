@@ -1,7 +1,8 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
-    KeychainPolicy, PackageKind, SaveGrant, StatusItem, SystemErrorDetail, Token, WebAuthError,
+    FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
+    PackageKind, SaveGrant, StatusItem, SystemErrorDetail, Token, WebAuthError,
 };
 use std::fmt;
 use zeroize::Zeroizing;
@@ -130,6 +131,18 @@ pub enum Effect {
         package_path: String,
         kind: PackageKind,
     },
+    SetGlobalHotkey {
+        token: Token,
+        hotkey: Option<GlobalHotkey>,
+    },
+    InputInjectionCapability {
+        token: Token,
+    },
+    PerformInputSequence {
+        token: Token,
+        window_handle: String,
+        steps: Vec<InputStep>,
+    },
     RevealInFileManager {
         reference: String,
     },
@@ -165,7 +178,8 @@ impl Effect {
                 interactive: false, ..
             }
             | Self::KeychainList { .. }
-            | Self::BiometricCapability { .. } => EffectClass::HeadlessReadOnly,
+            | Self::BiometricCapability { .. }
+            | Self::InputInjectionCapability { .. } => EffectClass::HeadlessReadOnly,
             Self::PickOpenFile { .. }
             | Self::PickSaveFile { .. }
             | Self::KeychainPut {
@@ -180,7 +194,8 @@ impl Effect {
             | Self::PickPhotoImage { .. }
             | Self::CaptureCameraImage { .. }
             | Self::OpenWebAuth { .. }
-            | Self::InstallPackage { .. } => EffectClass::InteractiveUi,
+            | Self::InstallPackage { .. }
+            | Self::PerformInputSequence { .. } => EffectClass::InteractiveUi,
             Self::CreateReference { .. }
             | Self::ReleaseReference { .. }
             | Self::DiscardHandle { .. }
@@ -199,7 +214,8 @@ impl Effect {
             | Self::HideWindow
             | Self::RequestApplicationTermination
             | Self::OpenUrl { .. }
-            | Self::RevealInFileManager { .. } => EffectClass::HeadlessMutating,
+            | Self::RevealInFileManager { .. }
+            | Self::SetGlobalHotkey { .. } => EffectClass::HeadlessMutating,
         }
     }
 
@@ -212,6 +228,7 @@ impl Effect {
                 | Self::ClipboardWrite { .. }
                 | Self::LocalIpcSend { .. }
                 | Self::OpenUrl { .. }
+                | Self::PerformInputSequence { .. }
         )
     }
 
@@ -225,6 +242,7 @@ impl Effect {
             | Self::LocalIpcStop { .. }
             | Self::LocalIpcClose { .. } => true,
             Self::SetStatusItem { item } => item.is_none(),
+            Self::SetGlobalHotkey { hotkey, .. } => hotkey.is_none(),
             _ => false,
         }
     }
@@ -258,6 +276,9 @@ impl Effect {
             Self::OpenUrl { .. } => "openURL",
             Self::OpenWebAuth { .. } => "openWebAuth",
             Self::InstallPackage { .. } => "installPackage",
+            Self::SetGlobalHotkey { .. } => "setGlobalHotkey",
+            Self::InputInjectionCapability { .. } => "inputInjectionCapability",
+            Self::PerformInputSequence { .. } => "performInputSequence",
             Self::RevealInFileManager { .. } => "revealInFileManager",
             Self::SetStatusItem { .. } => "setStatusItem",
             Self::ActivateWindow => "activateWindow",
@@ -387,6 +408,18 @@ pub enum Outcome {
         token: Token,
         result: Result<InstallPackageOutcome, InstallPackageError>,
     },
+    GlobalHotkeySet {
+        token: Token,
+        result: Result<(), InputInjectionError>,
+    },
+    InputInjectionCapability {
+        token: Token,
+        capability: InputInjectionCapability,
+    },
+    InputSequencePerformed {
+        token: Token,
+        result: Result<(), InputInjectionError>,
+    },
     Woke,
     WithSystemError {
         outcome: Box<Outcome>,
@@ -461,6 +494,9 @@ impl fmt::Debug for Outcome {
             Self::UrlOpened { .. } => "UrlOpened",
             Self::WebAuthOpened { .. } => "WebAuthOpened",
             Self::PackageInstalled { .. } => "PackageInstalled",
+            Self::GlobalHotkeySet { .. } => "GlobalHotkeySet",
+            Self::InputInjectionCapability { .. } => "InputInjectionCapability",
+            Self::InputSequencePerformed { .. } => "InputSequencePerformed",
             Self::Woke => "Woke",
             Self::WithSystemError { outcome, .. } => return outcome.fmt(f),
         })

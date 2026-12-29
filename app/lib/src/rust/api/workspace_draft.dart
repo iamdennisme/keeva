@@ -13,7 +13,7 @@ import 'vault.dart';
 part 'workspace_draft.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `attachment_status_from_events`, `totp_revision`, `totp_setup_status_from_events`, `workspace_begin_draft_with`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 DraftView workspaceBeginDraft({
   required String session,
@@ -224,6 +224,52 @@ class DraftAttachmentView {
           slowSaveWarning == other.slowSaveWarning;
 }
 
+class DraftAutoTypeAssociationView {
+  final String window;
+  final String sequence;
+
+  const DraftAutoTypeAssociationView({
+    required this.window,
+    required this.sequence,
+  });
+
+  @override
+  int get hashCode => window.hashCode ^ sequence.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DraftAutoTypeAssociationView &&
+          runtimeType == other.runtimeType &&
+          window == other.window &&
+          sequence == other.sequence;
+}
+
+class DraftAutoTypeView {
+  final bool enabled;
+  final String defaultSequence;
+  final List<DraftAutoTypeAssociationView> associations;
+
+  const DraftAutoTypeView({
+    required this.enabled,
+    required this.defaultSequence,
+    required this.associations,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^ defaultSequence.hashCode ^ associations.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DraftAutoTypeView &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          defaultSequence == other.defaultSequence &&
+          associations == other.associations;
+}
+
 enum DraftChangeKindView {
   setValue,
   setProtection,
@@ -232,6 +278,7 @@ enum DraftChangeKindView {
   removeField,
   setGroup,
   setTags,
+  setAutoType,
   setTemplate,
   setTotp,
   removeTotp,
@@ -252,6 +299,7 @@ class DraftChangeView {
   final DraftTemplateView? template;
   final BigInt? editGroup;
   final DraftStandardFieldView? standardField;
+  final DraftAutoTypeView? autotype;
 
   const DraftChangeView({
     required this.kind,
@@ -262,6 +310,7 @@ class DraftChangeView {
     this.template,
     this.editGroup,
     this.standardField,
+    this.autotype,
   });
 
   @override
@@ -273,7 +322,8 @@ class DraftChangeView {
       tags.hashCode ^
       template.hashCode ^
       editGroup.hashCode ^
-      standardField.hashCode;
+      standardField.hashCode ^
+      autotype.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -287,7 +337,8 @@ class DraftChangeView {
           tags == other.tags &&
           template == other.template &&
           editGroup == other.editGroup &&
-          standardField == other.standardField;
+          standardField == other.standardField &&
+          autotype == other.autotype;
 }
 
 enum DraftIssueKindView {
@@ -395,6 +446,7 @@ class DraftView {
   final bool supportsTotp;
   final PasskeySummaryView? passkey;
   final List<DraftAttachmentView> attachments;
+  final DraftAutoTypeView autotype;
   final bool dirty;
   final bool canUndo;
   final bool canRedo;
@@ -415,6 +467,7 @@ class DraftView {
     required this.supportsTotp,
     this.passkey,
     required this.attachments,
+    required this.autotype,
     required this.dirty,
     required this.canUndo,
     required this.canRedo,
@@ -437,6 +490,7 @@ class DraftView {
       supportsTotp.hashCode ^
       passkey.hashCode ^
       attachments.hashCode ^
+      autotype.hashCode ^
       dirty.hashCode ^
       canUndo.hashCode ^
       canRedo.hashCode ^
@@ -461,6 +515,7 @@ class DraftView {
           supportsTotp == other.supportsTotp &&
           passkey == other.passkey &&
           attachments == other.attachments &&
+          autotype == other.autotype &&
           dirty == other.dirty &&
           canUndo == other.canUndo &&
           canRedo == other.canRedo &&

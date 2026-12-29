@@ -1,11 +1,12 @@
 use super::workspace_draft::{
-    DraftAttachmentStateView, DraftAttachmentView, DraftChangeKindView, DraftChangeView,
-    DraftIssueKindView, DraftIssueView, DraftOrderedFieldView, DraftStandardFieldView,
-    DraftTemplateView, DraftView, TemplateFieldKindView, TotpPreviewView, TotpSetupErrorView,
-    TotpSetupSourceView, TotpSetupStatusView,
+    DraftAttachmentStateView, DraftAttachmentView, DraftAutoTypeAssociationView, DraftAutoTypeView,
+    DraftChangeKindView, DraftChangeView, DraftIssueKindView, DraftIssueView,
+    DraftOrderedFieldView, DraftStandardFieldView, DraftTemplateView, DraftView,
+    TemplateFieldKindView, TotpPreviewView, TotpSetupErrorView, TotpSetupSourceView,
+    TotpSetupStatusView,
 };
 use keeva_core::{
-    Zeroizing,
+    DraftAutoType, DraftAutoTypeAssociation, Zeroizing,
     draft::{
         self, AttachmentPickerStatus, Change, Error, StandardField, Template, TemplateFieldKind,
     },
@@ -159,6 +160,19 @@ impl From<draft::View> for DraftView {
             supports_totp: value.supports_totp,
             passkey,
             attachments: project_attachments(form.attachments),
+            autotype: DraftAutoTypeView {
+                enabled: form.autotype.enabled,
+                default_sequence: form.autotype.default_sequence,
+                associations: form
+                    .autotype
+                    .associations
+                    .into_iter()
+                    .map(|a| DraftAutoTypeAssociationView {
+                        window: a.window,
+                        sequence: a.sequence,
+                    })
+                    .collect(),
+            },
             dirty: value.dirty,
             can_undo: value.can_undo,
             can_redo: value.can_redo,
@@ -217,6 +231,21 @@ impl TryFrom<DraftChangeView> for Change {
                     .map(Zeroizing::new)
                     .collect(),
             ),
+            Kind::SetAutoType => {
+                let at = input.autotype.ok_or(Error::InvalidFieldValue)?;
+                Self::SetAutoType(DraftAutoType {
+                    enabled: at.enabled,
+                    default_sequence: at.default_sequence,
+                    associations: at
+                        .associations
+                        .into_iter()
+                        .map(|a| DraftAutoTypeAssociation {
+                            window: a.window,
+                            sequence: a.sequence,
+                        })
+                        .collect(),
+                })
+            }
             Kind::SetTemplate => Self::SetTemplate {
                 template: input.template.ok_or(Error::TemplateForExisting)?.into(),
                 confirmed: input.flag.unwrap_or(false),

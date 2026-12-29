@@ -12,6 +12,340 @@ part of 'autofill.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
+mixin _$AutoTypePhaseView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoTypePhaseView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'AutoTypePhaseView()';
+}
+
+
+}
+
+/// @nodoc
+class $AutoTypePhaseViewCopyWith<$Res>  {
+$AutoTypePhaseViewCopyWith(AutoTypePhaseView _, $Res Function(AutoTypePhaseView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [AutoTypePhaseView].
+extension AutoTypePhaseViewPatterns on AutoTypePhaseView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AutoTypePhaseView_PendingConfirm value)?  pendingConfirm,TResult Function( AutoTypePhaseView_Performing value)?  performing,TResult Function( AutoTypePhaseView_Completed value)?  completed,TResult Function( AutoTypePhaseView_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm() when pendingConfirm != null:
+return pendingConfirm(_that);case AutoTypePhaseView_Performing() when performing != null:
+return performing(_that);case AutoTypePhaseView_Completed() when completed != null:
+return completed(_that);case AutoTypePhaseView_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AutoTypePhaseView_PendingConfirm value)  pendingConfirm,required TResult Function( AutoTypePhaseView_Performing value)  performing,required TResult Function( AutoTypePhaseView_Completed value)  completed,required TResult Function( AutoTypePhaseView_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm():
+return pendingConfirm(_that);case AutoTypePhaseView_Performing():
+return performing(_that);case AutoTypePhaseView_Completed():
+return completed(_that);case AutoTypePhaseView_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AutoTypePhaseView_PendingConfirm value)?  pendingConfirm,TResult? Function( AutoTypePhaseView_Performing value)?  performing,TResult? Function( AutoTypePhaseView_Completed value)?  completed,TResult? Function( AutoTypePhaseView_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm() when pendingConfirm != null:
+return pendingConfirm(_that);case AutoTypePhaseView_Performing() when performing != null:
+return performing(_that);case AutoTypePhaseView_Completed() when completed != null:
+return completed(_that);case AutoTypePhaseView_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  pendingConfirm,TResult Function()?  performing,TResult Function()?  completed,TResult Function( AutoTypeErrorView error)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm() when pendingConfirm != null:
+return pendingConfirm();case AutoTypePhaseView_Performing() when performing != null:
+return performing();case AutoTypePhaseView_Completed() when completed != null:
+return completed();case AutoTypePhaseView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  pendingConfirm,required TResult Function()  performing,required TResult Function()  completed,required TResult Function( AutoTypeErrorView error)  failed,}) {final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm():
+return pendingConfirm();case AutoTypePhaseView_Performing():
+return performing();case AutoTypePhaseView_Completed():
+return completed();case AutoTypePhaseView_Failed():
+return failed(_that.error);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  pendingConfirm,TResult? Function()?  performing,TResult? Function()?  completed,TResult? Function( AutoTypeErrorView error)?  failed,}) {final _that = this;
+switch (_that) {
+case AutoTypePhaseView_PendingConfirm() when pendingConfirm != null:
+return pendingConfirm();case AutoTypePhaseView_Performing() when performing != null:
+return performing();case AutoTypePhaseView_Completed() when completed != null:
+return completed();case AutoTypePhaseView_Failed() when failed != null:
+return failed(_that.error);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class AutoTypePhaseView_PendingConfirm extends AutoTypePhaseView {
+  const AutoTypePhaseView_PendingConfirm(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoTypePhaseView_PendingConfirm);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'AutoTypePhaseView.pendingConfirm()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class AutoTypePhaseView_Performing extends AutoTypePhaseView {
+  const AutoTypePhaseView_Performing(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoTypePhaseView_Performing);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'AutoTypePhaseView.performing()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class AutoTypePhaseView_Completed extends AutoTypePhaseView {
+  const AutoTypePhaseView_Completed(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoTypePhaseView_Completed);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'AutoTypePhaseView.completed()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class AutoTypePhaseView_Failed extends AutoTypePhaseView {
+  const AutoTypePhaseView_Failed({required this.error}): super._();
+  
+
+ final  AutoTypeErrorView error;
+
+/// Create a copy of AutoTypePhaseView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AutoTypePhaseView_FailedCopyWith<AutoTypePhaseView_Failed> get copyWith => _$AutoTypePhaseView_FailedCopyWithImpl<AutoTypePhaseView_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoTypePhaseView_Failed&&(identical(other.error, error) || other.error == error));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,error);
+
+@override
+String toString() {
+  return 'AutoTypePhaseView.failed(error: $error)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AutoTypePhaseView_FailedCopyWith<$Res> implements $AutoTypePhaseViewCopyWith<$Res> {
+  factory $AutoTypePhaseView_FailedCopyWith(AutoTypePhaseView_Failed value, $Res Function(AutoTypePhaseView_Failed) _then) = _$AutoTypePhaseView_FailedCopyWithImpl;
+@useResult
+$Res call({
+ AutoTypeErrorView error
+});
+
+
+
+
+}
+/// @nodoc
+class _$AutoTypePhaseView_FailedCopyWithImpl<$Res>
+    implements $AutoTypePhaseView_FailedCopyWith<$Res> {
+  _$AutoTypePhaseView_FailedCopyWithImpl(this._self, this._then);
+
+  final AutoTypePhaseView_Failed _self;
+  final $Res Function(AutoTypePhaseView_Failed) _then;
+
+/// Create a copy of AutoTypePhaseView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+  return _then(AutoTypePhaseView_Failed(
+error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as AutoTypeErrorView,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$CredentialSaveOutcomeView {
 
 

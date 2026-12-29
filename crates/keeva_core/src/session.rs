@@ -11,6 +11,7 @@ pub use auto_quick_unlock::{
 pub(crate) mod autofill_connection;
 #[path = "autofill/controller.rs"]
 mod autofill_controller;
+pub(crate) mod autotype;
 mod clipboard;
 pub mod close;
 mod connections;

@@ -1,5 +1,6 @@
 //! Chrome native messaging. Only encrypted packets leave the core.
 
+pub mod autotype;
 pub(crate) mod channel;
 pub(crate) use channel::Identity;
 pub use channel::PairingPrompt;

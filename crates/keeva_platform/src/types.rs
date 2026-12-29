@@ -343,6 +343,287 @@ pub enum SystemEvent {
     BiometricEnvironmentChanged,
 }
 
+pub const HOTKEY_MOD_CTRL: u32 = 1 << 0;
+pub const HOTKEY_MOD_ALT: u32 = 1 << 1;
+pub const HOTKEY_MOD_SHIFT: u32 = 1 << 2;
+pub const HOTKEY_MOD_META: u32 = 1 << 3;
+pub const HOTKEY_MOD_MASK: u32 =
+    HOTKEY_MOD_CTRL | HOTKEY_MOD_ALT | HOTKEY_MOD_SHIFT | HOTKEY_MOD_META;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HotkeyKey {
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
+    N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
+    V,
+    W,
+    X,
+    Y,
+    Z,
+    Digit0,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
+    Backquote,
+    Space,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+}
+
+impl HotkeyKey {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::A => "a",
+            Self::B => "b",
+            Self::C => "c",
+            Self::D => "d",
+            Self::E => "e",
+            Self::F => "f",
+            Self::G => "g",
+            Self::H => "h",
+            Self::I => "i",
+            Self::J => "j",
+            Self::K => "k",
+            Self::L => "l",
+            Self::M => "m",
+            Self::N => "n",
+            Self::O => "o",
+            Self::P => "p",
+            Self::Q => "q",
+            Self::R => "r",
+            Self::S => "s",
+            Self::T => "t",
+            Self::U => "u",
+            Self::V => "v",
+            Self::W => "w",
+            Self::X => "x",
+            Self::Y => "y",
+            Self::Z => "z",
+            Self::Digit0 => "digit0",
+            Self::Digit1 => "digit1",
+            Self::Digit2 => "digit2",
+            Self::Digit3 => "digit3",
+            Self::Digit4 => "digit4",
+            Self::Digit5 => "digit5",
+            Self::Digit6 => "digit6",
+            Self::Digit7 => "digit7",
+            Self::Digit8 => "digit8",
+            Self::Digit9 => "digit9",
+            Self::Backquote => "backquote",
+            Self::Space => "space",
+            Self::F1 => "f1",
+            Self::F2 => "f2",
+            Self::F3 => "f3",
+            Self::F4 => "f4",
+            Self::F5 => "f5",
+            Self::F6 => "f6",
+            Self::F7 => "f7",
+            Self::F8 => "f8",
+            Self::F9 => "f9",
+            Self::F10 => "f10",
+            Self::F11 => "f11",
+            Self::F12 => "f12",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        Some(match value {
+            "a" => Self::A,
+            "b" => Self::B,
+            "c" => Self::C,
+            "d" => Self::D,
+            "e" => Self::E,
+            "f" => Self::F,
+            "g" => Self::G,
+            "h" => Self::H,
+            "i" => Self::I,
+            "j" => Self::J,
+            "k" => Self::K,
+            "l" => Self::L,
+            "m" => Self::M,
+            "n" => Self::N,
+            "o" => Self::O,
+            "p" => Self::P,
+            "q" => Self::Q,
+            "r" => Self::R,
+            "s" => Self::S,
+            "t" => Self::T,
+            "u" => Self::U,
+            "v" => Self::V,
+            "w" => Self::W,
+            "x" => Self::X,
+            "y" => Self::Y,
+            "z" => Self::Z,
+            "digit0" => Self::Digit0,
+            "digit1" => Self::Digit1,
+            "digit2" => Self::Digit2,
+            "digit3" => Self::Digit3,
+            "digit4" => Self::Digit4,
+            "digit5" => Self::Digit5,
+            "digit6" => Self::Digit6,
+            "digit7" => Self::Digit7,
+            "digit8" => Self::Digit8,
+            "digit9" => Self::Digit9,
+            "backquote" => Self::Backquote,
+            "space" => Self::Space,
+            "f1" => Self::F1,
+            "f2" => Self::F2,
+            "f3" => Self::F3,
+            "f4" => Self::F4,
+            "f5" => Self::F5,
+            "f6" => Self::F6,
+            "f7" => Self::F7,
+            "f8" => Self::F8,
+            "f9" => Self::F9,
+            "f10" => Self::F10,
+            "f11" => Self::F11,
+            "f12" => Self::F12,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct GlobalHotkey {
+    pub modifiers: u32,
+    pub key: HotkeyKey,
+}
+
+impl GlobalHotkey {
+    pub fn is_valid(self) -> bool {
+        let mods = self.modifiers;
+        mods != 0 && (mods & !HOTKEY_MOD_MASK) == 0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InputInjectionCapability {
+    Ready,
+    PermissionRequired,
+    Unsupported,
+}
+
+impl InputInjectionCapability {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::PermissionRequired => "permissionRequired",
+            Self::Unsupported => "unsupported",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value {
+            "ready" => Some(Self::Ready),
+            "permissionRequired" => Some(Self::PermissionRequired),
+            "unsupported" => Some(Self::Unsupported),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InputInjectionError {
+    PermissionDenied,
+    FocusChanged,
+    HotkeyConflict,
+    Cancelled,
+    Unsupported,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InputKey {
+    Tab,
+    Enter,
+    Space,
+    Backspace,
+    Delete,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    ClearField,
+}
+
+impl InputKey {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Tab => "tab",
+            Self::Enter => "enter",
+            Self::Space => "space",
+            Self::Backspace => "backspace",
+            Self::Delete => "delete",
+            Self::Escape => "escape",
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Home => "home",
+            Self::End => "end",
+            Self::ClearField => "clearField",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum InputStep {
+    Text(Zeroizing<String>),
+    Key(InputKey),
+    DelayMs(u32),
+}
+
+impl fmt::Debug for InputStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) => f.debug_tuple("Text").field(&text.len()).finish(),
+            Self::Key(key) => f.debug_tuple("Key").field(key).finish(),
+            Self::DelayMs(ms) => f.debug_tuple("DelayMs").field(ms).finish(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseScope {
     Window,

@@ -132,6 +132,7 @@ pub enum Event {
     OAuthAuthCancelled,
     ConnectionFailed(RemoteError),
     AutofillChanged,
+    AutoTypeChanged,
     WebTotpBindChanged,
     CredentialSaveChanged,
     AccessChanged,

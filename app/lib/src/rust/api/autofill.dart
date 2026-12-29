@@ -12,8 +12,8 @@ import 'session_views.dart';
 import 'workspace_save.dart';
 part 'autofill.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `credential_save_outcome_from_events`, `web_totp_bind_outcome_from_events`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `credential_save_outcome_from_events`, `map_autotype_capability`, `map_autotype_error`, `web_totp_bind_outcome_from_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AutofillView autofillView() =>
     RustLib.instance.api.crateApiAutofillAutofillView();
@@ -85,6 +85,199 @@ Future<SystemAutofillQueryResultView> systemAutofillQuery({
   query: query,
   nowMs: nowMs,
 );
+
+AutoTypeSettingsView autotypeSettingsView() =>
+    RustLib.instance.api.crateApiAutofillAutotypeSettingsView();
+
+Future<AutoTypeSettingsView> autotypeSaveSettings({
+  required bool enabled,
+  AutoTypeHotkeyView? hotkey,
+  required bool alwaysConfirm,
+}) => RustLib.instance.api.crateApiAutofillAutotypeSaveSettings(
+  enabled: enabled,
+  hotkey: hotkey,
+  alwaysConfirm: alwaysConfirm,
+);
+
+Future<AutoTypeCapabilityView> autotypeRefreshCapability() =>
+    RustLib.instance.api.crateApiAutofillAutotypeRefreshCapability();
+
+AutoTypeView? autotypeView({String? search}) =>
+    RustLib.instance.api.crateApiAutofillAutotypeView(search: search);
+
+Future<void> autotypeConfirm({
+  required String sessionId,
+  required String entryId,
+}) => RustLib.instance.api.crateApiAutofillAutotypeConfirm(
+  sessionId: sessionId,
+  entryId: entryId,
+);
+
+void autotypeCancel({required String sessionId}) =>
+    RustLib.instance.api.crateApiAutofillAutotypeCancel(sessionId: sessionId);
+
+void autotypeDismiss({required String sessionId}) =>
+    RustLib.instance.api.crateApiAutofillAutotypeDismiss(sessionId: sessionId);
+
+class AutoTypeCandidateView {
+  final String entryId;
+  final String groupId;
+  final String title;
+  final String username;
+  final AutoTypeMatchLevelView matchLevel;
+  final String? matchedPattern;
+  final String sequencePreview;
+
+  const AutoTypeCandidateView({
+    required this.entryId,
+    required this.groupId,
+    required this.title,
+    required this.username,
+    required this.matchLevel,
+    this.matchedPattern,
+    required this.sequencePreview,
+  });
+
+  @override
+  int get hashCode =>
+      entryId.hashCode ^
+      groupId.hashCode ^
+      title.hashCode ^
+      username.hashCode ^
+      matchLevel.hashCode ^
+      matchedPattern.hashCode ^
+      sequencePreview.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoTypeCandidateView &&
+          runtimeType == other.runtimeType &&
+          entryId == other.entryId &&
+          groupId == other.groupId &&
+          title == other.title &&
+          username == other.username &&
+          matchLevel == other.matchLevel &&
+          matchedPattern == other.matchedPattern &&
+          sequencePreview == other.sequencePreview;
+}
+
+enum AutoTypeCapabilityView { ready, permissionRequired, unsupported }
+
+enum AutoTypeErrorView {
+  permissionDenied,
+  focusChanged,
+  hotkeyConflict,
+  cancelled,
+  unsupported,
+  failed,
+}
+
+class AutoTypeHotkeyView {
+  final int modifiers;
+  final String key;
+
+  const AutoTypeHotkeyView({required this.modifiers, required this.key});
+
+  @override
+  int get hashCode => modifiers.hashCode ^ key.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoTypeHotkeyView &&
+          runtimeType == other.runtimeType &&
+          modifiers == other.modifiers &&
+          key == other.key;
+}
+
+enum AutoTypeMatchLevelView { association, title, manual }
+
+@freezed
+sealed class AutoTypePhaseView with _$AutoTypePhaseView {
+  const AutoTypePhaseView._();
+
+  const factory AutoTypePhaseView.pendingConfirm() =
+      AutoTypePhaseView_PendingConfirm;
+  const factory AutoTypePhaseView.performing() = AutoTypePhaseView_Performing;
+  const factory AutoTypePhaseView.completed() = AutoTypePhaseView_Completed;
+  const factory AutoTypePhaseView.failed({required AutoTypeErrorView error}) =
+      AutoTypePhaseView_Failed;
+}
+
+class AutoTypeSettingsView {
+  final bool enabled;
+  final AutoTypeHotkeyView? hotkey;
+  final bool alwaysConfirm;
+  final AutoTypeCapabilityView capability;
+  final AutoTypeErrorView? hotkeyError;
+
+  const AutoTypeSettingsView({
+    required this.enabled,
+    this.hotkey,
+    required this.alwaysConfirm,
+    required this.capability,
+    this.hotkeyError,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      hotkey.hashCode ^
+      alwaysConfirm.hashCode ^
+      capability.hashCode ^
+      hotkeyError.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoTypeSettingsView &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          hotkey == other.hotkey &&
+          alwaysConfirm == other.alwaysConfirm &&
+          capability == other.capability &&
+          hotkeyError == other.hotkeyError;
+}
+
+class AutoTypeView {
+  final String sessionId;
+  final String targetTitle;
+  final String targetApp;
+  final AutoTypePhaseView phase;
+  final List<AutoTypeCandidateView> candidates;
+  final bool canPerform;
+
+  const AutoTypeView({
+    required this.sessionId,
+    required this.targetTitle,
+    required this.targetApp,
+    required this.phase,
+    required this.candidates,
+    required this.canPerform,
+  });
+
+  @override
+  int get hashCode =>
+      sessionId.hashCode ^
+      targetTitle.hashCode ^
+      targetApp.hashCode ^
+      phase.hashCode ^
+      candidates.hashCode ^
+      canPerform.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoTypeView &&
+          runtimeType == other.runtimeType &&
+          sessionId == other.sessionId &&
+          targetTitle == other.targetTitle &&
+          targetApp == other.targetApp &&
+          phase == other.phase &&
+          candidates == other.candidates &&
+          canPerform == other.canPerform;
+}
 
 enum AutofillIssueView { secureStore, connection }
 

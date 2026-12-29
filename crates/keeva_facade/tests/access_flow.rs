@@ -298,6 +298,9 @@ fn reauthorize_preserves_file_identity_and_removal_requires_reopening_the_vault(
         request_application_termination: None,
         prompt_window_close: Some(cb_prompt_window_close),
         complete_termination: None,
+        set_global_hotkey: None,
+        input_injection_capability: None,
+        perform_input_sequence: None,
     };
     let support_dir = CString::new(temp.path().join("settings").to_str().unwrap()).unwrap();
     let locale = CString::new("en-US").unwrap();

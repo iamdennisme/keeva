@@ -66,6 +66,9 @@ extern "C" {
  * - open_url: 1 byte (0 or 1)
  * - open_web_auth: UTF-8 callback URL bytes
  * - install_package: JSON {"status":"launched","needs_termination":bool} | {"status":"fallback_opened","hint"?:string} | {"status":"permission_required"}
+ * - set_global_hotkey: hotkey_json is {"modifiers":u32,"key":"..."} or NULL/empty to unregister; replies empty
+ * - input_injection_capability: replies UTF-8 ("ready"|"permissionRequired"|"unsupported")
+ * - perform_input_sequence: steps_json is [{"text":"..."},{"key":"tab"},{"delayMs":50}]; replies empty
  *
  * sys_domain: nullable UTF-8 whitelisted domain string (e.g. "cocoa", "posix", "win32", "h_result").
  *
@@ -102,6 +105,9 @@ typedef struct KeevaPlatformVTable {
   void (*open_url)(void *user_data, uint64_t op_id, const char *url);
   void (*open_web_auth)(void *user_data, uint64_t op_id, const char *auth_url, const char *callback_scheme);
   void (*install_package)(void *user_data, uint64_t op_id, const char *package_path, const char *kind);
+  void (*set_global_hotkey)(void *user_data, uint64_t op_id, const char *hotkey_json);
+  void (*input_injection_capability)(void *user_data, uint64_t op_id);
+  void (*perform_input_sequence)(void *user_data, uint64_t op_id, const char *window_handle, const char *steps_json);
 
   /* Immediate fire-and-forget OS operations. */
   void (*release_reference)(void *user_data, const char *reference);
@@ -129,6 +135,7 @@ void keeva_host_detach_ui(const char *window_id);
 void keeva_host_begin_close_coordination(uint32_t kind);
 void keeva_host_report_window_close_result(const char *request_id, bool approved);
 void keeva_host_wake_now(void);
+void keeva_host_trigger_global_hotkey(const char *target_json);
 bool keeva_host_load_window_bounds(
     int32_t *x,
     int32_t *y,

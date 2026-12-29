@@ -335,6 +335,16 @@ fn capability_inventory_matches_effects() {
             package_path: String::new(),
             kind: PackageKind::MacosDmg,
         },
+        SetGlobalHotkey {
+            token,
+            hotkey: None,
+        },
+        InputInjectionCapability { token },
+        PerformInputSequence {
+            token,
+            window_handle: String::new(),
+            steps: vec![],
+        },
         RevealInFileManager { reference },
         SetStatusItem { item: None },
         ActivateWindow,
@@ -1541,4 +1551,15 @@ fn close_scope_distinguishes_window_and_process() {
     ];
     let distinct: BTreeSet<_> = scopes.iter().map(|(_, name)| *name).collect();
     assert_eq!(distinct.len(), scopes.len());
+}
+
+#[test]
+fn input_step_debug_redacts_text_payload() {
+    use keeva_platform::{InputKey, InputStep};
+    let secret = "synthetic-autotype-secret-sentinel";
+    let step = InputStep::Text(Zeroizing::new(secret.to_owned()));
+    let rendered = format!("{step:?} {step:#?}");
+    assert!(!rendered.contains(secret));
+    let key_step = InputStep::Key(InputKey::Tab);
+    assert!(format!("{key_step:?}").contains("Tab"));
 }
