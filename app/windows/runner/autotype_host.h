@@ -995,7 +995,13 @@ class AutoTypeHost {
   void Unregister(HWND hwnd) noexcept;
 
   // Signals any in-flight input injection sequence to stop promptly.
-  void CancelPending() noexcept { cancelled_.store(true); }
+  void CancelPending() noexcept { cancel_epoch_.fetch_add(1, std::memory_order_acq_rel); }
+
+  // Marks the host as shutting down so no new sequences start.
+  void BeginShutdown() noexcept {
+    shutting_down_.store(true, std::memory_order_release);
+    CancelPending();
+  }
 
   // Captures the current foreground window target JSON, or nullopt if none or own process.
   std::optional<std::string> CaptureForegroundTargetJson() const;
@@ -1008,7 +1014,8 @@ class AutoTypeHost {
   bool hotkey_registered_ = false;
   uint32_t registered_win_mods_ = 0;
   uint32_t registered_vk_ = 0;
-  std::atomic<bool> cancelled_{false};
+  std::atomic<uint64_t> cancel_epoch_{0};
+  std::atomic<bool> shutting_down_{false};
 };
 
 #endif  // _WIN32

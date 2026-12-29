@@ -262,6 +262,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   bool _reportedBusy = false;
   Timer? _runningBusyTimer;
   bool _recordingHotkey = false;
+  bool _enableAfterHotkeyRecord = false;
   String? _hotkeyNotice;
   bool? _isAndroid;
   AutofillView? _view;
@@ -527,6 +528,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   void _startRecordingHotkey() {
     setState(() {
       _recordingHotkey = true;
+      _enableAfterHotkeyRecord = false;
       _hotkeyNotice = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -535,9 +537,14 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   }
 
   void _stopRecordingHotkey() {
-    if (!_recordingHotkey && _hotkeyNotice == null) return;
+    if (!_recordingHotkey &&
+        _hotkeyNotice == null &&
+        !_enableAfterHotkeyRecord) {
+      return;
+    }
     setState(() {
       _recordingHotkey = false;
+      _enableAfterHotkeyRecord = false;
       _hotkeyNotice = null;
     });
   }
@@ -566,13 +573,15 @@ class _AutofillSettingsState extends State<AutofillSettings> {
       return KeyEventResult.handled;
     }
     final hotkey = AutoTypeHotkeyView(modifiers: mods, key: wire);
+    final enable = settings.enabled || _enableAfterHotkeyRecord;
     setState(() {
       _recordingHotkey = false;
+      _enableAfterHotkeyRecord = false;
       _hotkeyNotice = null;
     });
     unawaited(
       _saveAutoType(
-        enabled: settings.enabled,
+        enabled: enable,
         hotkey: hotkey,
         alwaysConfirm: settings.alwaysConfirm,
       ),
@@ -656,6 +665,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
                       setState(() {
                         _hotkeyNotice = l10n.autotypeRecordHotkeyRequired;
                         _recordingHotkey = true;
+                        _enableAfterHotkeyRecord = true;
                       });
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (mounted && _recordingHotkey) {

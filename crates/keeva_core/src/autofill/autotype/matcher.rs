@@ -140,22 +140,43 @@ pub(crate) fn match_desktop_entries(
         let url = public_summary(&entry, fields::URL);
         let group = entry.parent().id().uuid().to_string();
 
-        if let Some(q) = search_trimmed {
-            if contains_ci(&title, q) || contains_ci(&username, q) || contains_ci(&url, q) {
-                matches.push(MatchedAutoType {
-                    entry_id: cached.entry_id,
-                    group,
-                    title,
-                    username,
-                    match_level: AutoTypeMatchLevel::Manual,
-                    matched_pattern: None,
-                    sequence: cached.autotype_default_sequence.clone(),
-                });
-            }
+        if !cached.autotype_enabled {
             continue;
         }
 
-        if !cached.autotype_enabled {
+        if let Some(q) = search_trimmed {
+            if contains_ci(&title, q) || contains_ci(&username, q) || contains_ci(&url, q) {
+                if let Some((pattern, custom_seq)) = cached
+                    .autotype_associations
+                    .iter()
+                    .find(|(pat, _)| matches_pattern(pat, target))
+                {
+                    let sequence = custom_seq
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or(&cached.autotype_default_sequence)
+                        .to_owned();
+                    matches.push(MatchedAutoType {
+                        entry_id: cached.entry_id,
+                        group,
+                        title,
+                        username,
+                        match_level: AutoTypeMatchLevel::Association,
+                        matched_pattern: Some(pattern.clone()),
+                        sequence,
+                    });
+                } else {
+                    matches.push(MatchedAutoType {
+                        entry_id: cached.entry_id,
+                        group,
+                        title,
+                        username,
+                        match_level: AutoTypeMatchLevel::Manual,
+                        matched_pattern: None,
+                        sequence: cached.autotype_default_sequence.clone(),
+                    });
+                }
+            }
             continue;
         }
 

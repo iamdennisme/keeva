@@ -1053,6 +1053,24 @@ impl HostRuntime {
             return;
         };
         let reply = self.core.trigger_autotype(target, wake::now_wall_ms());
+        if reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::PerformInputSequence { .. }))
+            && let Some(weak) = self.runtime_self.get().cloned()
+        {
+            let spawned = thread::Builder::new()
+                .name("keeva-autotype".into())
+                .spawn(move || {
+                    if let Some(rt) = weak.upgrade() {
+                        rt.drive_reply_events(reply);
+                    }
+                });
+            if spawned.is_ok() {
+                return;
+            }
+            return;
+        }
         self.submit_sync_events(reply);
     }
 

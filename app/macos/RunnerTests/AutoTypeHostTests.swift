@@ -174,4 +174,9 @@ final class AutoTypeHostTests: XCTestCase {
     XCTAssertEqual(url.scheme, "x-apple.systempreferences")
     XCTAssertEqual(url.query, "Privacy_Accessibility")
   }
+
+  func testResolveKeyCodeForAFindsValidKeyCode() {
+    let code = AutoTypeHost.resolveKeyCode(forCharacter: "a", fallback: CGKeyCode(kVK_ANSI_A))
+    XCTAssertLessThan(code, 128)
+  }
 }

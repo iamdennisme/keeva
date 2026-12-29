@@ -245,3 +245,64 @@ fn sequence_claim_is_one_shot_and_revoked_by_epoch_or_lock() {
     state.clear_on_lock();
     assert!(!state.claim_sequence(43, 7));
 }
+
+#[test]
+fn concurrent_trigger_is_ignored_while_sequence_is_in_flight() {
+    let db = synthetic_db();
+    let vault = Vault::Open {
+        epoch: 1,
+        generation: 1,
+        library: "lib",
+        database: &db,
+    };
+    let hk = GlobalHotkey {
+        modifiers: HOTKEY_MOD_CTRL,
+        key: HotkeyKey::Backquote,
+    };
+    let mut state = AutoTypeState::default();
+    state.apply_settings(AutoTypeSettings {
+        enabled: true,
+        hotkey: Some(hk),
+        always_confirm: false,
+    });
+    state.set_sequence_token(99, 1);
+    assert!(state.has_in_flight_sequence());
+    let target = DesktopWindowTarget {
+        window_handle: "0x42".into(),
+        window_title: "CorpVPN - Login".into(),
+        app_id: Some("com.example.vpn".into()),
+        app_name: None,
+    };
+    assert!(matches!(
+        state.trigger(target, vault, 2_000),
+        AutoTypeTriggerResult::Ignored
+    ));
+    assert!(state.has_in_flight_sequence());
+}
+
+#[test]
+fn search_honors_autotype_disabled_and_preserves_association_sequence() {
+    let db = synthetic_db();
+    let mut cache = AutofillLookupCache::default();
+    let vault = Vault::Open {
+        epoch: 1,
+        generation: 1,
+        library: "lib",
+        database: &db,
+    };
+    let lookup = cache.sync_vault(vault).unwrap();
+    let target = DesktopWindowTarget {
+        window_handle: "0x100".into(),
+        window_title: "CorpVPN Sign In".into(),
+        app_id: Some("com.example.vpn".into()),
+        app_name: Some("CorpVPN".into()),
+    };
+    let matches = match_desktop_entries(lookup, &db, &target, Some("VPN"));
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].username, "alice");
+    assert_eq!(matches[0].match_level, AutoTypeMatchLevel::Association);
+    assert_eq!(
+        matches[0].sequence,
+        "{USERNAME}{TAB}{PASSWORD}{TAB}{TOTP}{ENTER}"
+    );
+}

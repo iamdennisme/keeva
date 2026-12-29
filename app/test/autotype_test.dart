@@ -368,6 +368,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(saves.length, 1);
+        expect(saves.first.$1, isTrue);
         expect(
           saves.first.$2,
           const AutoTypeHotkeyView(

@@ -26,10 +26,20 @@ bool AnyPhysicalModifierDown() noexcept {
   return false;
 }
 
-bool WaitForModifiersReleased(const std::atomic<bool>& cancelled, bool* out_cancelled) noexcept {
+bool IsCancelled(const std::atomic<uint64_t>& cancel_epoch,
+                 const std::atomic<bool>& shutting_down,
+                 uint64_t expected_epoch) noexcept {
+  return shutting_down.load(std::memory_order_acquire) ||
+         cancel_epoch.load(std::memory_order_acquire) != expected_epoch;
+}
+
+bool WaitForModifiersReleased(const std::atomic<uint64_t>& cancel_epoch,
+                              const std::atomic<bool>& shutting_down,
+                              uint64_t expected_epoch,
+                              bool* out_cancelled) noexcept {
   const auto deadline = std::chrono::steady_clock::now() + kModifierWaitTimeout;
   while (AnyPhysicalModifierDown()) {
-    if (cancelled.load()) {
+    if (IsCancelled(cancel_epoch, shutting_down, expected_epoch)) {
       *out_cancelled = true;
       return false;
     }
@@ -43,7 +53,10 @@ bool WaitForModifiersReleased(const std::atomic<bool>& cancelled, bool* out_canc
   return true;
 }
 
-bool EnsureForeground(HWND target_hwnd, const std::atomic<bool>& cancelled,
+bool EnsureForeground(HWND target_hwnd,
+                      const std::atomic<uint64_t>& cancel_epoch,
+                      const std::atomic<bool>& shutting_down,
+                      uint64_t expected_epoch,
                       bool* out_cancelled) noexcept {
   if (!::IsWindow(target_hwnd)) {
     *out_cancelled = false;
@@ -56,7 +69,7 @@ bool EnsureForeground(HWND target_hwnd, const std::atomic<bool>& cancelled,
   ::SetForegroundWindow(target_hwnd);
   const auto deadline = std::chrono::steady_clock::now() + kForegroundWaitTimeout;
   while (std::chrono::steady_clock::now() < deadline) {
-    if (cancelled.load()) {
+    if (IsCancelled(cancel_epoch, shutting_down, expected_epoch)) {
       *out_cancelled = true;
       return false;
     }
@@ -147,7 +160,9 @@ AutoTypeOpResult SendInputsChecked(HWND target_hwnd, INPUT* inputs, UINT count) 
 }
 
 AutoTypeOpResult SendTextStep(HWND target_hwnd, std::string_view utf8_text,
-                              const std::atomic<bool>& cancelled) {
+                              const std::atomic<uint64_t>& cancel_epoch,
+                              const std::atomic<bool>& shutting_down,
+                              uint64_t expected_epoch) {
   std::vector<uint16_t> units;
   AutoTypeWipeUtf16Guard guard{units};
   if (!Utf8ToUtf16Units(utf8_text, &units)) {
@@ -156,7 +171,7 @@ AutoTypeOpResult SendTextStep(HWND target_hwnd, std::string_view utf8_text,
 
   size_t i = 0;
   while (i < units.size()) {
-    if (cancelled.load()) {
+    if (IsCancelled(cancel_epoch, shutting_down, expected_epoch)) {
       return AutoTypeOpResult::Err(KEEVA_OP_ERR_CANCELLED);
     }
     if (!::IsWindow(target_hwnd) || ::GetForegroundWindow() != target_hwnd) {
@@ -217,11 +232,18 @@ AutoTypeOpResult SendKeyStep(HWND target_hwnd, AutoTypeInputKey key) noexcept {
   return SendInputsChecked(target_hwnd, inputs, 2);
 }
 
-AutoTypeOpResult SleepInterruptible(uint32_t delay_ms, const std::atomic<bool>& cancelled) noexcept {
+AutoTypeOpResult SleepInterruptible(HWND target_hwnd,
+                                    uint32_t delay_ms,
+                                    const std::atomic<uint64_t>& cancel_epoch,
+                                    const std::atomic<bool>& shutting_down,
+                                    uint64_t expected_epoch) noexcept {
   uint32_t remaining = delay_ms;
   while (remaining > 0) {
-    if (cancelled.load()) {
+    if (IsCancelled(cancel_epoch, shutting_down, expected_epoch)) {
       return AutoTypeOpResult::Err(KEEVA_OP_ERR_CANCELLED);
+    }
+    if (!::IsWindow(target_hwnd) || ::GetForegroundWindow() != target_hwnd) {
+      return AutoTypeOpResult::Err(KEEVA_OP_ERR_NOT_FOREGROUND);
     }
     const uint32_t slice = remaining < kDelaySliceMs ? remaining : kDelaySliceMs;
     std::this_thread::sleep_for(std::chrono::milliseconds(slice));
@@ -237,6 +259,7 @@ AutoTypeOpResult AutoTypeHost::ApplyGlobalHotkey(HWND hwnd, std::string_view hot
     return AutoTypeOpResult::Err(KEEVA_OP_ERR_FAILED);
   }
   if (hotkey_json.empty()) {
+    CancelPending();
     Unregister(hwnd);
     return AutoTypeOpResult::Ok();
   }
@@ -333,21 +356,23 @@ AutoTypeOpResult AutoTypeHost::PerformInputSequence(std::string_view window_hand
   if (!ParseInputStepsJson(steps_json, &sequence, &parse_status)) {
     return AutoTypeOpResult::Err(parse_status);
   }
-  if (cancelled_.load()) {
+  const uint64_t expected_epoch = cancel_epoch_.load(std::memory_order_acquire);
+  if (IsCancelled(cancel_epoch_, shutting_down_, expected_epoch)) {
     return AutoTypeOpResult::Err(KEEVA_OP_ERR_CANCELLED);
   }
 
   bool was_cancelled = false;
-  if (!WaitForModifiersReleased(cancelled_, &was_cancelled)) {
+  if (!WaitForModifiersReleased(cancel_epoch_, shutting_down_, expected_epoch, &was_cancelled)) {
     return AutoTypeOpResult::Err(was_cancelled ? KEEVA_OP_ERR_CANCELLED : KEEVA_OP_ERR_FAILED);
   }
-  if (!EnsureForeground(target_hwnd, cancelled_, &was_cancelled)) {
+  if (!EnsureForeground(target_hwnd, cancel_epoch_, shutting_down_, expected_epoch,
+                        &was_cancelled)) {
     return AutoTypeOpResult::Err(was_cancelled ? KEEVA_OP_ERR_CANCELLED
                                                : KEEVA_OP_ERR_NOT_FOREGROUND);
   }
 
   for (const auto& step : sequence.steps) {
-    if (cancelled_.load()) {
+    if (IsCancelled(cancel_epoch_, shutting_down_, expected_epoch)) {
       return AutoTypeOpResult::Err(KEEVA_OP_ERR_CANCELLED);
     }
     if (!::IsWindow(target_hwnd) || ::GetForegroundWindow() != target_hwnd) {
@@ -356,13 +381,14 @@ AutoTypeOpResult AutoTypeHost::PerformInputSequence(std::string_view window_hand
     AutoTypeOpResult res = AutoTypeOpResult::Ok();
     switch (step.kind) {
       case AutoTypeStepKind::kText:
-        res = SendTextStep(target_hwnd, step.text, cancelled_);
+        res = SendTextStep(target_hwnd, step.text, cancel_epoch_, shutting_down_, expected_epoch);
         break;
       case AutoTypeStepKind::kKey:
         res = SendKeyStep(target_hwnd, step.key);
         break;
       case AutoTypeStepKind::kDelayMs:
-        res = SleepInterruptible(step.delay_ms, cancelled_);
+        res = SleepInterruptible(target_hwnd, step.delay_ms, cancel_epoch_, shutting_down_,
+                                 expected_epoch);
         break;
     }
     if (res.status != KEEVA_OP_OK) {

@@ -218,6 +218,9 @@ class AppHost {
   }
 
   bool PostToHostThread(std::function<void()> task);
+  bool IsHostThread() const noexcept {
+    return host_thread_id_ != 0 && ::GetCurrentThreadId() == host_thread_id_;
+  }
   void RunWorker(std::function<void()> task);
   void CompleteOpResult(uint64_t op_id, uint32_t status, const std::vector<uint8_t>& payload,
                         const std::optional<SystemError>& system_error);
@@ -299,6 +302,7 @@ class AppHost {
   static void CbCompleteTermination(void* user_data);
 
   std::wstring data_dir_;
+  DWORD host_thread_id_ = 0;
   HWND host_hwnd_ = nullptr;
   bool class_registered_ = false;
   bool wts_registered_ = false;

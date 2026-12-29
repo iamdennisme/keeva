@@ -1349,6 +1349,7 @@ std::string LinuxAutoTypeHost::QueryCapability() {
 AutoTypeStatus LinuxAutoTypeHost::SetGlobalHotkey(const std::optional<std::string>& hotkey_json) {
   CacheSessionKind();
   if (!hotkey_json.has_value() || hotkey_json->empty()) {
+    CancelActive();
     impl_->UngrabLocked();
     impl_->RemoveFilter();
     return AutoTypeStatus::kOk;
@@ -1434,7 +1435,12 @@ AutoTypeStatus LinuxAutoTypeHost::SetGlobalHotkey(const std::optional<std::strin
 AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
     const std::string& window_handle,
     const std::string& steps_json) {
-  if (cancelled_.load()) {
+  const uint64_t expected_epoch = cancel_epoch_.load(std::memory_order_acquire);
+  auto is_cancelled = [&]() -> bool {
+    return shutting_down_.load(std::memory_order_acquire) ||
+           cancel_epoch_.load(std::memory_order_acquire) != expected_epoch;
+  };
+  if (is_cancelled()) {
     return AutoTypeStatus::kCancelled;
   }
   if (is_x11_.load() != 1) {
@@ -1487,7 +1493,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
   // Wait up to 1500ms for physical modifier keys to be released after hotkey press.
   const auto release_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
   while (AnyPhysicalModifierHeld(api, dpy)) {
-    if (cancelled_.load()) {
+    if (is_cancelled()) {
       return AutoTypeStatus::kCancelled;
     }
     if (std::chrono::steady_clock::now() >= release_deadline) {
@@ -1502,7 +1508,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
     RequestActivateWindow(api, dpy, root, target_win);
     const auto focus_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
     while (std::chrono::steady_clock::now() < focus_deadline) {
-      if (cancelled_.load()) {
+      if (is_cancelled()) {
         return AutoTypeStatus::kCancelled;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -1518,7 +1524,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
 
   XKeymapGuard keymap(api, dpy);
   auto check_focus_and_cancel = [&]() -> std::optional<AutoTypeStatus> {
-    if (cancelled_.load()) {
+    if (is_cancelled()) {
       return AutoTypeStatus::kCancelled;
     }
     auto current = QueryActiveWindow(api, dpy, root);
@@ -1535,7 +1541,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
     if (step.kind == AutoTypeStepKind::kDelayMs) {
       uint32_t remaining = step.delay_ms;
       while (remaining > 0) {
-        if (cancelled_.load()) {
+        if (is_cancelled()) {
           return AutoTypeStatus::kCancelled;
         }
         const uint32_t slice = std::min<uint32_t>(remaining, 20u);
@@ -1621,11 +1627,12 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
 }
 
 void LinuxAutoTypeHost::CancelActive() {
-  cancelled_.store(true);
+  cancel_epoch_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void LinuxAutoTypeHost::Shutdown() {
-  cancelled_.store(true);
+  shutting_down_.store(true, std::memory_order_release);
+  CancelActive();
   {
     std::lock_guard<std::mutex> lock(callback_mutex_);
     on_hotkey_triggered_ = nullptr;
@@ -1674,11 +1681,12 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
 }
 
 void LinuxAutoTypeHost::CancelActive() {
-  cancelled_.store(true);
+  cancel_epoch_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void LinuxAutoTypeHost::Shutdown() {
-  cancelled_.store(true);
+  shutting_down_.store(true, std::memory_order_release);
+  CancelActive();
   std::lock_guard<std::mutex> lock(callback_mutex_);
   on_hotkey_triggered_ = nullptr;
 }

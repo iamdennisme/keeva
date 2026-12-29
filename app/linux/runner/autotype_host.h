@@ -134,7 +134,8 @@ class LinuxAutoTypeHost {
  private:
   struct Impl;
   Impl* impl_ = nullptr;
-  std::atomic<bool> cancelled_{false};
+  std::atomic<uint64_t> cancel_epoch_{0};
+  std::atomic<bool> shutting_down_{false};
   std::atomic<int> is_x11_{-1};
   std::mutex callback_mutex_;
   HotkeyCallback on_hotkey_triggered_;

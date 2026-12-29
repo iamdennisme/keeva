@@ -21,6 +21,7 @@ impl State {
         self.connections.oauth_auth.revoke(&mut self.tokens);
         self.autofill_unlock = Default::default();
         self.system_fill.clear();
+        let had_in_flight_autotype = self.autotype.has_in_flight_sequence();
         self.autotype.clear_on_lock();
         if let Some((token, hotkey)) = self
             .autotype
@@ -29,6 +30,12 @@ impl State {
             reply
                 .effects
                 .push(Effect::SetGlobalHotkey { token, hotkey });
+        } else if had_in_flight_autotype {
+            let token = self.tokens.issue(TokenOwner::AutoType);
+            reply.effects.push(Effect::SetGlobalHotkey {
+                token,
+                hotkey: None,
+            });
         }
         if reason == LockReason::Switched && self.unlocked.is_none() {
             self.system_credential_save.retain_unbound();

@@ -885,6 +885,7 @@ void AppHost::DestroyHostWindow() {
 }
 
 bool AppHost::Start() {
+  host_thread_id_ = ::GetCurrentThreadId();
   if (!rust_.Load()) {
     return false;
   }
@@ -924,7 +925,7 @@ void AppHost::Shutdown() {
   }
   shutdown_done_ = true;
   pending_main_activate_ = false;
-  autotype_.CancelPending();
+  autotype_.BeginShutdown();
   autotype_.Unregister(host_hwnd_);
   web_auth_.CancelActive();
   if (secure_store_) {
@@ -1663,7 +1664,7 @@ void AppHost::CbClipboardClearIfToken(void* user_data, uint64_t op_id,
                                       const char* clipboard_token) {
   auto* self = static_cast<AppHost*>(user_data);
   const std::string token_copy = SafeCString(clipboard_token);
-  self->PostToHostThread([self, op_id, token_copy]() {
+  auto run_clear = [self, op_id, token_copy]() {
     const auto cleared = ClearClipboardIfToken(self->host_hwnd_, token_copy);
     const char* wire = "failed";
     switch (cleared.status) {
@@ -1678,7 +1679,14 @@ void AppHost::CbClipboardClearIfToken(void* user_data, uint64_t op_id,
         break;
     }
     self->CompleteOpOkString(op_id, wire);
-  });
+  };
+  if (self->IsHostThread()) {
+    run_clear();
+    return;
+  }
+  if (!self->PostToHostThread(std::move(run_clear))) {
+    self->CompleteOpOkString(op_id, "failed");
+  }
 }
 
 void AppHost::CbClipboardReadImage(void* user_data, uint64_t op_id, uint32_t max_edge_px,
@@ -1861,10 +1869,25 @@ void AppHost::CbInstallPackage(void* user_data, uint64_t op_id, const char* pack
 void AppHost::CbSetGlobalHotkey(void* user_data, uint64_t op_id, const char* hotkey_json) {
   auto* self = static_cast<AppHost*>(user_data);
   const std::string json_copy = SafeCString(hotkey_json);
-  const bool posted = self->PostToHostThread([self, op_id, json_copy]() {
+  auto run_hotkey = [self, op_id, json_copy]() {
+    if (self->shutdown_done_) {
+      if (json_copy.empty()) {
+        self->autotype_.CancelPending();
+        self->autotype_.Unregister(self->host_hwnd_);
+        self->rust_.CompleteOp(op_id, KEEVA_OP_OK, nullptr, 0, nullptr, 0);
+      } else {
+        self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_CANCELLED, nullptr, 0, nullptr, 0);
+      }
+      return;
+    }
     const AutoTypeOpResult res = self->autotype_.ApplyGlobalHotkey(self->host_hwnd_, json_copy);
     self->rust_.CompleteOp(op_id, res.status, nullptr, 0, res.sys_domain, res.sys_code);
-  });
+  };
+  if (self->IsHostThread()) {
+    run_hotkey();
+    return;
+  }
+  const bool posted = self->PostToHostThread(std::move(run_hotkey));
   if (!posted) {
     self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_CANCELLED, nullptr, 0, nullptr, 0);
   }

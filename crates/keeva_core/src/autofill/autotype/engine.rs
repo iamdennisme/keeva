@@ -246,6 +246,10 @@ impl AutoTypeState {
         }
     }
 
+    pub(crate) fn has_in_flight_sequence(&self) -> bool {
+        self.in_flight_sequence.is_some()
+    }
+
     pub(crate) fn clear_on_lock(&mut self) {
         self.pending_session = None;
         self.in_flight_sequence = None;
@@ -259,6 +263,7 @@ impl AutoTypeState {
         now_ms: u64,
     ) -> AutoTypeTriggerResult {
         if !self.settings.enabled
+            || self.in_flight_sequence.is_some()
             || target.window_handle.is_empty()
             || is_own_desktop_window(&target)
         {

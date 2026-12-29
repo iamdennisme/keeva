@@ -432,6 +432,9 @@ final class AutoTypeHost {
     completion: @escaping CompletionHandler
   ) {
     if AutoTypeCodec.isUnregisterRequest(hotkeyJSON) {
+      cancelLock.withLock {
+        cancelEpoch &+= 1
+      }
       onMain { [weak self] in
         guard let self else {
           completion(.cancelled, nil, nil)
@@ -743,6 +746,7 @@ final class AutoTypeHost {
     }
     // Activating the target app causes Keeva to resign active so SecureKeyboardGuard releases Secure Event Input.
     DispatchQueue.main.sync {
+      NSApp.yieldActivation(to: app)
       _ = app.activate()
     }
     let deadline = Date().addingTimeInterval(Self.activationWaitTimeout)
@@ -798,6 +802,47 @@ final class AutoTypeHost {
     return true
   }
 
+  static func resolveKeyCode(forCharacter target: Character, fallback: CGKeyCode) -> CGKeyCode {
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+          let rawPtr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+      return fallback
+    }
+    let layoutData = Unmanaged<CFData>.fromOpaque(rawPtr).takeUnretainedValue() as Data
+    guard !layoutData.isEmpty else {
+      return fallback
+    }
+    let lowered = String(target).lowercased()
+    let keyboardType = UInt32(LMGetKbdType())
+    return layoutData.withUnsafeBytes { rawBuffer -> CGKeyCode in
+      guard let layoutPtr = rawBuffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else {
+        return fallback
+      }
+      var chars = [UniChar](repeating: 0, count: 4)
+      for keyCode in UInt16(0)..<UInt16(128) {
+        var deadKeyState: UInt32 = 0
+        var length = 0
+        let status = UCKeyTranslate(
+          layoutPtr,
+          keyCode,
+          UInt16(kUCKeyActionDisplay),
+          0,
+          keyboardType,
+          OptionBits(kUCKeyTranslateNoDeadKeysBit),
+          &deadKeyState,
+          chars.count,
+          &length,
+          &chars
+        )
+        guard status == noErr, length > 0 else { continue }
+        let produced = String(utf16CodeUnits: chars, count: length).lowercased()
+        if produced == lowered {
+          return CGKeyCode(keyCode)
+        }
+      }
+      return fallback
+    }
+  }
+
   private func injectKey(
     _ key: AutoTypeInputKey,
     targetPID: pid_t,
@@ -805,7 +850,10 @@ final class AutoTypeHost {
     source: CGEventSource?
   ) -> KeevaHostOpStatus {
     if key == .clearField {
-      guard postVirtualKey(CGKeyCode(kVK_ANSI_A), flags: .maskCommand, source: source) else {
+      let selectAllKey = DispatchQueue.main.sync {
+        Self.resolveKeyCode(forCharacter: "a", fallback: CGKeyCode(kVK_ANSI_A))
+      }
+      guard postVirtualKey(selectAllKey, flags: .maskCommand, source: source) else {
         return .failed
       }
       Thread.sleep(forTimeInterval: Self.clearFieldInterDelay)
