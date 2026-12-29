@@ -335,18 +335,21 @@ impl Core {
             .map(|r| r.list())
             .filter(|list| !list.is_empty())
             .unwrap_or_else(|| vec![vault.clone()]);
-        let collides_with_any = vaults_to_check.iter().chain(std::iter::once(&vault)).any(|v| {
-            target_matches_vault_source(
-                &target,
-                &display_directory,
-                &file_name,
-                None,
-                &v.source,
-                &v.directory,
-                v.file_name.as_deref(),
-                v.identity.as_ref(),
-            )
-        });
+        let collides_with_any = vaults_to_check
+            .iter()
+            .chain(std::iter::once(&vault))
+            .any(|v| {
+                target_matches_vault_source(
+                    &target,
+                    &display_directory,
+                    &file_name,
+                    None,
+                    &v.source,
+                    &v.directory,
+                    v.file_name.as_deref(),
+                    v.identity.as_ref(),
+                )
+            });
         if collides_with_any {
             return Err(BackupError::SameLocation);
         }

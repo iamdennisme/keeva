@@ -2190,21 +2190,23 @@ mod tests {
             entry_ids = vec![id1, id2, id3, id4];
         }
 
-        let app_resolved =
-            crate::autofill::credential_save::resolve_source_target(&CredentialSource::AndroidAutofill {
+        let app_resolved = crate::autofill::credential_save::resolve_source_target(
+            &CredentialSource::AndroidAutofill {
                 app_id: "com.example.bank".into(),
                 web_domain: None,
                 web_scheme: None,
-            })
-            .unwrap();
-        let web_resolved =
-            crate::autofill::credential_save::resolve_source_target(&CredentialSource::WebExtension {
+            },
+        )
+        .unwrap();
+        let web_resolved = crate::autofill::credential_save::resolve_source_target(
+            &CredentialSource::WebExtension {
                 page_url: "https://login.example.invalid/signin".into(),
                 top_origin: "https://login.example.invalid".into(),
                 frame_origin: "https://login.example.invalid".into(),
                 cross_site_iframe: false,
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
 
         for (id, resolved) in [
             (entry_ids[0], &app_resolved),
