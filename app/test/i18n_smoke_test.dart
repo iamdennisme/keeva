@@ -7,9 +7,9 @@ import 'package:keeva/l10n/l10n.dart';
 import 'package:keeva/main.dart';
 import 'package:keeva/pages/app_settings.dart';
 import 'package:keeva/pages/app_settings_navigation.dart';
+import 'package:keeva/pages/credential_save.dart';
 import 'package:keeva/pages/unlock_page.dart';
 import 'package:keeva/pages/update_banner.dart';
-import 'package:keeva/pages/web_credential_save.dart';
 import 'package:keeva/pages/workspace_library_transfer.dart';
 import 'package:keeva/pages/workspace_view.dart';
 import 'package:keeva/platform/platform_channel.dart';
@@ -554,39 +554,40 @@ void main() {
         _assertNoFlutterError(tester, 'WorkspaceLibraryTransfer ($label)');
         _assertNoStrayCjk(tester, 'WorkspaceLibraryTransfer ($label)');
 
-        // 7. WebCredentialSaveDialog (English)
+        // 7. CredentialSaveDialog (English)
         await tester.pumpWidget(
           wrap(
             Scaffold(
-              body: WebCredentialSaveDialog(
-                initial: const WebCredentialSaveView(
+              body: CredentialSaveDialog(
+                initial: const CredentialSaveView(
                   saveId: 'save-en',
                   requestId: 'req-en',
                   session: 'i18n-session',
-                  pageUrl: 'https://accounts.example/login',
+                  originLabel: 'https://accounts.example',
                   topOrigin: 'https://accounts.example',
-                  frameOrigin: 'https://accounts.example',
                   crossSiteIframe: false,
-                  mode: WebCredentialSaveModeView.updatePassword,
-                  capturedKind: WebCredentialCapturedKindView.changePassword,
+                  isAndroid: false,
+                  mode: CredentialSaveModeView.updatePassword,
+                  capturedKind: CredentialCaptureKindView.changePassword,
                   prefillTitle: 'Example',
                   prefillUsername: 'alex@example.com',
                   prefillUrl: 'https://accounts.example',
                   passwordLength: 16,
                   entries: [
-                    WebCredentialEntryView(
+                    CredentialSaveEntryView(
                       entryId: 'e1',
                       groupId: 'work',
                       title: 'Example',
                       username: 'alex@example.com',
-                      matchLevel: WebTotpMatchLevelView.host,
+                      matchLevel: CredentialMatchLevelView.host,
                       sameUsername: true,
+                      matchedCurrentPassword: true,
                       requiresCrossSiteConfirm: false,
                     ),
                   ],
                   suggestedEntryId: 'e1',
                   canSave: true,
-                  phase: WebCredentialSavePhaseView.pendingConfirm(),
+                  phase: CredentialSavePhaseView.pendingConfirm(),
                 ),
                 host: host,
                 onClose: () {},
@@ -595,8 +596,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        _assertNoFlutterError(tester, 'WebCredentialSaveDialog ($label)');
-        _assertNoStrayCjk(tester, 'WebCredentialSaveDialog ($label)');
+        _assertNoFlutterError(tester, 'CredentialSaveDialog ($label)');
+        _assertNoStrayCjk(tester, 'CredentialSaveDialog ($label)');
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

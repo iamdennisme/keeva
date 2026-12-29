@@ -5,59 +5,61 @@ import '../src/rust/api/autofill.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 
-enum WebCredentialTargetMode { updateExisting, createNew }
+enum CredentialTargetMode { updateExisting, createNew }
 
-String webCredentialErrorText(
-  WebCredentialSaveErrorView error, {
+String credentialSaveErrorText(
+  CredentialSaveErrorView error, {
   AppLocalizations? l10n,
 }) {
   final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   return switch (error) {
-    WebCredentialSaveErrorView.unsupported => l.webCredentialErrUnsupported,
-    WebCredentialSaveErrorView.unavailable => l.webCredentialErrUnavailable,
-    WebCredentialSaveErrorView.busy => l.webCredentialErrBusy,
-    WebCredentialSaveErrorView.denied => l.webCredentialErrDenied,
-    WebCredentialSaveErrorView.cancelled => l.webCredentialErrCancelled,
-    WebCredentialSaveErrorView.timeout => l.webCredentialErrTimeout,
-    WebCredentialSaveErrorView.readOnly => l.webCredentialErrReadOnly,
-    WebCredentialSaveErrorView.draftActive => l.webCredentialErrDraftActive,
-    WebCredentialSaveErrorView.saveBlocked => l.webCredentialErrSaveBlocked,
-    WebCredentialSaveErrorView.invalidCredential => l.webCredentialErrInvalid,
-    WebCredentialSaveErrorView.saveFailed => l.webCredentialErrSaveFailed,
-    WebCredentialSaveErrorView.readbackUncertain =>
+    CredentialSaveErrorView.unsupported => l.webCredentialErrUnsupported,
+    CredentialSaveErrorView.unavailable => l.webCredentialErrUnavailable,
+    CredentialSaveErrorView.busy => l.webCredentialErrBusy,
+    CredentialSaveErrorView.denied => l.webCredentialErrDenied,
+    CredentialSaveErrorView.cancelled => l.webCredentialErrCancelled,
+    CredentialSaveErrorView.timeout => l.webCredentialErrTimeout,
+    CredentialSaveErrorView.readOnly ||
+    CredentialSaveErrorView.offlineCache => l.webCredentialErrReadOnly,
+    CredentialSaveErrorView.draftActive => l.webCredentialErrDraftActive,
+    CredentialSaveErrorView.saveBlocked => l.webCredentialErrSaveBlocked,
+    CredentialSaveErrorView.invalidCredential => l.webCredentialErrInvalid,
+    CredentialSaveErrorView.saveFailed => l.webCredentialErrSaveFailed,
+    CredentialSaveErrorView.readbackUncertain =>
       l.webCredentialErrReadbackUncertain,
   };
 }
 
-String webCredentialMatchText(
-  WebTotpMatchLevelView level, {
+String credentialMatchText(
+  CredentialMatchLevelView level, {
   AppLocalizations? l10n,
 }) {
   final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   return switch (level) {
-    WebTotpMatchLevelView.host => l.autofillMatchHost,
-    WebTotpMatchLevelView.site => l.autofillMatchSite,
-    WebTotpMatchLevelView.manual => l.autofillMatchManual,
+    CredentialMatchLevelView.app => l.autofillMatchApp,
+    CredentialMatchLevelView.host => l.autofillMatchHost,
+    CredentialMatchLevelView.site => l.autofillMatchSite,
+    CredentialMatchLevelView.manual => l.autofillMatchManual,
   };
 }
 
-String webCredentialCapturedKindText(
-  WebCredentialCapturedKindView kind, {
+String credentialCapturedKindText(
+  CredentialCaptureKindView kind, {
   AppLocalizations? l10n,
 }) {
   final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   return switch (kind) {
-    WebCredentialCapturedKindView.login => l.webCredentialKindLogin,
-    WebCredentialCapturedKindView.signup => l.webCredentialKindSignup,
-    WebCredentialCapturedKindView.changePassword =>
+    CredentialCaptureKindView.login => l.webCredentialKindLogin,
+    CredentialCaptureKindView.signup => l.webCredentialKindSignup,
+    CredentialCaptureKindView.changePassword =>
       l.webCredentialKindChangePassword,
   };
 }
 
-class WebCredentialSourceCard extends StatelessWidget {
-  const WebCredentialSourceCard({super.key, required this.view});
+class CredentialSourceCard extends StatelessWidget {
+  const CredentialSourceCard({super.key, required this.view});
 
-  final WebCredentialSaveView view;
+  final CredentialSaveView view;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +77,7 @@ class WebCredentialSourceCard extends StatelessWidget {
       ],
     );
     return Container(
-      key: const Key('workspace-web-credential-source'),
+      key: const Key('credential-save-source'),
       padding: const EdgeInsets.all(KSpace.md),
       decoration: kCornerDecoration(
         color: ui.colors.container,
@@ -91,13 +93,13 @@ class WebCredentialSourceCard extends StatelessWidget {
               Expanded(
                 child: line(
                   l10n.webCredentialSourceLabel,
-                  view.frameOrigin,
-                  valueKey: const Key('workspace-web-credential-origin'),
+                  view.originLabel,
+                  valueKey: const Key('credential-save-origin'),
                 ),
               ),
               KStatusChip(
-                key: const Key('workspace-web-credential-kind'),
-                label: webCredentialCapturedKindText(
+                key: const Key('credential-save-kind'),
+                label: credentialCapturedKindText(
                   view.capturedKind,
                   l10n: l10n,
                 ),
@@ -108,18 +110,18 @@ class WebCredentialSourceCard extends StatelessWidget {
           ),
           if (view.crossSiteIframe &&
               view.topOrigin.isNotEmpty &&
-              view.topOrigin != view.frameOrigin)
+              view.topOrigin != view.originLabel)
             line(l10n.webCredentialTopOriginLabel, view.topOrigin),
           if (username.isNotEmpty)
             line(
               l10n.webCredentialUsernameLabel,
               username,
-              valueKey: const Key('workspace-web-credential-captured-username'),
+              valueKey: const Key('credential-save-captured-username'),
             ),
           line(
             l10n.webCredentialPasswordLabel,
             l10n.webCredentialPasswordMask(view.passwordLength),
-            valueKey: const Key('workspace-web-credential-password-mask'),
+            valueKey: const Key('credential-save-password-mask'),
           ),
         ],
       ),
@@ -127,8 +129,8 @@ class WebCredentialSourceCard extends StatelessWidget {
   }
 }
 
-class WebCredentialModeToggle extends StatelessWidget {
-  const WebCredentialModeToggle({
+class CredentialModeToggle extends StatelessWidget {
+  const CredentialModeToggle({
     super.key,
     required this.createNew,
     required this.busy,
@@ -137,35 +139,33 @@ class WebCredentialModeToggle extends StatelessWidget {
 
   final bool createNew;
   final bool busy;
-  final ValueChanged<WebCredentialTargetMode> onChanged;
+  final ValueChanged<CredentialTargetMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return KSegmentedChoice<WebCredentialTargetMode>(
-      key: const Key('workspace-web-credential-mode-toggle'),
+    return KSegmentedChoice<CredentialTargetMode>(
+      key: const Key('credential-save-mode-toggle'),
       options: {
-        WebCredentialTargetMode.updateExisting: l10n.webCredentialModeExisting,
-        WebCredentialTargetMode.createNew: l10n.webCredentialModeNew,
+        CredentialTargetMode.updateExisting: l10n.webCredentialModeExisting,
+        CredentialTargetMode.createNew: l10n.webCredentialModeNew,
       },
       optionKeys: const {
-        WebCredentialTargetMode.updateExisting: Key(
-          'workspace-web-credential-mode-existing',
+        CredentialTargetMode.updateExisting: Key(
+          'credential-save-mode-existing',
         ),
-        WebCredentialTargetMode.createNew: Key(
-          'workspace-web-credential-mode-new',
-        ),
+        CredentialTargetMode.createNew: Key('credential-save-mode-new'),
       },
       selected: createNew
-          ? WebCredentialTargetMode.createNew
-          : WebCredentialTargetMode.updateExisting,
+          ? CredentialTargetMode.createNew
+          : CredentialTargetMode.updateExisting,
       onSelected: busy ? null : onChanged,
     );
   }
 }
 
-class WebCredentialEntrySelector extends StatelessWidget {
-  const WebCredentialEntrySelector({
+class CredentialEntrySelector extends StatelessWidget {
+  const CredentialEntrySelector({
     super.key,
     required this.entries,
     required this.targetId,
@@ -173,7 +173,7 @@ class WebCredentialEntrySelector extends StatelessWidget {
     required this.onSelectExisting,
   });
 
-  final List<WebCredentialEntryView> entries;
+  final List<CredentialSaveEntryView> entries;
   final String? targetId;
   final bool busy;
   final ValueChanged<String> onSelectExisting;
@@ -192,7 +192,7 @@ class WebCredentialEntrySelector extends StatelessWidget {
         ),
         for (final entry in entries)
           KChoice(
-            key: ValueKey('workspace-web-credential-target-${entry.entryId}'),
+            key: ValueKey('credential-save-target-${entry.entryId}'),
             label: _entryLabel(l10n, entry),
             selected: targetId == entry.entryId,
             onPressed: busy ? null : () => onSelectExisting(entry.entryId),
@@ -201,18 +201,19 @@ class WebCredentialEntrySelector extends StatelessWidget {
     );
   }
 
-  String _entryLabel(AppLocalizations l10n, WebCredentialEntryView entry) {
+  String _entryLabel(AppLocalizations l10n, CredentialSaveEntryView entry) {
     final details = [
       if (entry.username.trim().isNotEmpty) entry.username.trim(),
-      webCredentialMatchText(entry.matchLevel, l10n: l10n),
+      credentialMatchText(entry.matchLevel, l10n: l10n),
+      if (entry.matchedCurrentPassword) l10n.credentialMatchedCurrentPassword,
       if (entry.sameUsername) l10n.webCredentialSameAccount,
     ].join(' · ');
     return '${entry.title}\n$details';
   }
 }
 
-class WebCredentialNewLoginFields extends StatelessWidget {
-  const WebCredentialNewLoginFields({
+class CredentialNewLoginFields extends StatelessWidget {
+  const CredentialNewLoginFields({
     super.key,
     required this.busy,
     required this.titleController,
@@ -236,7 +237,7 @@ class WebCredentialNewLoginFields extends StatelessWidget {
       children: [
         KField(
           label: l10n.webCredentialTitleLabel,
-          fieldKey: const Key('workspace-web-credential-title'),
+          fieldKey: const Key('credential-save-title'),
           controller: titleController,
           reserveValidationSpace: false,
           enabled: !busy,
@@ -244,7 +245,7 @@ class WebCredentialNewLoginFields extends StatelessWidget {
         ),
         KField(
           label: l10n.webCredentialUsernameLabel,
-          fieldKey: const Key('workspace-web-credential-username'),
+          fieldKey: const Key('credential-save-username'),
           controller: usernameController,
           reserveValidationSpace: false,
           enabled: !busy,
@@ -252,7 +253,7 @@ class WebCredentialNewLoginFields extends StatelessWidget {
         ),
         KField(
           label: l10n.webCredentialUrlLabel,
-          fieldKey: const Key('workspace-web-credential-url'),
+          fieldKey: const Key('credential-save-url'),
           controller: urlController,
           reserveValidationSpace: false,
           enabled: !busy,
@@ -263,8 +264,8 @@ class WebCredentialNewLoginFields extends StatelessWidget {
   }
 }
 
-class WebCredentialCrossSiteConfirm extends StatelessWidget {
-  const WebCredentialCrossSiteConfirm({
+class CredentialCrossSiteConfirm extends StatelessWidget {
+  const CredentialCrossSiteConfirm({
     super.key,
     required this.crossSiteIframe,
     required this.value,
@@ -286,12 +287,12 @@ class WebCredentialCrossSiteConfirm extends StatelessWidget {
       children: [
         if (!crossSiteIframe)
           KNotice(
-            key: const Key('workspace-web-credential-target-cross-site-notice'),
+            key: const Key('credential-save-target-cross-site-notice'),
             tone: KNoticeTone.warning,
             body: l10n.webCredentialTargetMismatchNotice,
           ),
         KCheckChoice(
-          key: const Key('workspace-web-credential-cross-site-confirm'),
+          key: const Key('credential-save-cross-site-confirm'),
           label: l10n.webCredentialCrossSiteConfirm,
           value: value,
           onChanged: busy ? null : onChanged,
@@ -301,8 +302,8 @@ class WebCredentialCrossSiteConfirm extends StatelessWidget {
   }
 }
 
-class WebCredentialStatusText extends StatelessWidget {
-  const WebCredentialStatusText(this.text, {super.key});
+class CredentialStatusText extends StatelessWidget {
+  const CredentialStatusText(this.text, {super.key});
 
   final String text;
 
@@ -316,8 +317,8 @@ class WebCredentialStatusText extends StatelessWidget {
   }
 }
 
-class WebCredentialSavingStatus extends StatelessWidget {
-  const WebCredentialSavingStatus({super.key});
+class CredentialSavingStatus extends StatelessWidget {
+  const CredentialSavingStatus({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -327,7 +328,7 @@ class WebCredentialSavingStatus extends StatelessWidget {
       child: Row(
         spacing: KSpace.sm,
         children: [
-          const KSpinner(key: Key('workspace-web-credential-saving-spinner')),
+          const KSpinner(key: Key('credential-save-saving-spinner')),
           Expanded(
             child: Text(
               context.l10n.webCredentialSaving,

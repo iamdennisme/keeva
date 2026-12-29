@@ -603,6 +603,7 @@ fn android_system_fill_channel_methods_match_bidirectionally() {
         "cancelFill",
         "completePasskeyAssert",
         "completePasskeyCreate",
+        "completeCredentialSave",
         "failPasskeyRequest",
     ]
     .into_iter()

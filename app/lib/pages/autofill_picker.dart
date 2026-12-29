@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'autofill_picker_views.dart';
+import 'credential_save.dart';
 import 'draft_save_feedback.dart';
 import 'passkey_flow_views.dart';
 
@@ -27,6 +28,12 @@ class AutofillFlowPage extends StatefulWidget {
     this.passkeyPrepareCreateFn,
     this.passkeyConfirmCreateFn,
     this.passkeyCancelCreateFn,
+    this.credentialSaveViewFn,
+    this.canSaveCredentialFn,
+    this.confirmCredentialSaveFn,
+    this.cancelCredentialSaveFn,
+    this.dismissCredentialSaveFn,
+    this.retryCredentialSaveReadbackFn,
   });
 
   final EffectHost host;
@@ -49,6 +56,19 @@ class AutofillFlowPage extends StatefulWidget {
   )?
   passkeyConfirmCreateFn;
   final void Function(String sessionId)? passkeyCancelCreateFn;
+  final CredentialSaveView? Function(String? saveId)? credentialSaveViewFn;
+  final bool Function(CredentialSaveConfirmInput input)? canSaveCredentialFn;
+  final Future<CredentialSaveOutcomeView> Function(
+    CredentialSaveConfirmInput input,
+  )?
+  confirmCredentialSaveFn;
+  final void Function(String saveId)? cancelCredentialSaveFn;
+  final void Function(String saveId)? dismissCredentialSaveFn;
+  final Future<CredentialSaveOutcomeView> Function(
+    String session,
+    String saveId,
+  )?
+  retryCredentialSaveReadbackFn;
 
   @override
   State<AutofillFlowPage> createState() => _AutofillFlowPageState();
@@ -76,11 +96,16 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   PasskeyAssertQueryResultView_Candidates? _passkeyAssert;
   PasskeyCreatePreviewView? _passkeyCreate;
   String? _passkeyError;
+  CredentialSaveView? _credentialSave;
+  bool _credentialSaveLoaded = false;
 
   bool get _isPasskeyAssertMode =>
       widget.request.mode == 'passkey_assert' ||
       widget.request.mode == 'passkey_auth';
   bool get _isPasskeyCreateMode => widget.request.mode == 'passkey_create';
+  bool get _isCredentialSaveMode =>
+      widget.request.mode == 'credential_save' ||
+      widget.request.mode == 'credential_save_credman';
 
   PasskeyRequestContextView _passkeyContext() => PasskeyRequestContextView(
     requestJson: widget.request.requestJson ?? '',
@@ -133,6 +158,8 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       _passkeyAssert = null;
       _passkeyCreate = null;
       _passkeyError = null;
+      _credentialSave = null;
+      _credentialSaveLoaded = false;
       _targetLabel =
           widget.request.targetLabel ??
           widget.request.webDomain ??
@@ -210,6 +237,8 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         _passkeyAssert = null;
         _passkeyCreate = null;
         _passkeyError = null;
+        _credentialSave = null;
+        _credentialSaveLoaded = false;
       }
     });
     if (becameUnlocked) {
@@ -217,8 +246,46 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     }
   }
 
+  CredentialSaveView? _readCredentialSave() {
+    final reader =
+        widget.credentialSaveViewFn ??
+        (saveId) => CredentialSavePresenter.defaultRead(saveId: saveId);
+    return reader(widget.request.saveId);
+  }
+
+  Future<void> _loadCredentialSave(int generation) async {
+    if (!_isActiveGeneration(generation)) return;
+    final view = _readCredentialSave();
+    if (!_isActiveGeneration(generation)) return;
+    if (view == null) {
+      setState(() => _credentialSaveLoaded = true);
+      await widget.bridge.cancelFill();
+      return;
+    }
+    setState(() {
+      _credentialSave = view;
+      _credentialSaveLoaded = true;
+    });
+  }
+
+  Future<void> _completeCredentialSave(String saveId) async {
+    final generation = _requestGeneration;
+    if (!_isActiveGeneration(generation)) return;
+    final completion = await widget.bridge.completeCredentialSave(
+      saveId: saveId,
+    );
+    if (!_isActiveGeneration(generation)) return;
+    if (!completion.isDone) {
+      await widget.bridge.cancelFill();
+    }
+  }
+
   Future<void> _onUnlocked(int generation) async {
     if (!_isActiveGeneration(generation)) return;
+    if (_isCredentialSaveMode) {
+      await _loadCredentialSave(generation);
+      return;
+    }
     if (_isPasskeyCreateMode) {
       await _preparePasskeyCreate(generation);
       return;
@@ -654,6 +721,15 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   Future<void> _cancel() {
     if (_saving) return Future.value();
     reportAutoQuickUnlockInput();
+    if (_isCredentialSaveMode) {
+      final saveId = _credentialSave?.saveId ?? widget.request.saveId;
+      if (saveId != null && saveId.isNotEmpty) {
+        final cancelFn =
+            widget.cancelCredentialSaveFn ??
+            (id) => cancelCredentialSave(saveId: id);
+        cancelFn(saveId);
+      }
+    }
     final sessionId = _passkeyCreate?.sessionId;
     if (sessionId != null) {
       final cancelFn =
@@ -673,6 +749,30 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
   }
 
   Widget _buildUnlockedBody() {
+    if (_isCredentialSaveMode) {
+      final view = _credentialSave;
+      if (view == null) {
+        if (!_credentialSaveLoaded) {
+          return const Center(child: KSpinner());
+        }
+        return const SizedBox.shrink();
+      }
+      return CredentialSaveContent(
+        key: ValueKey('credential-save-${view.saveId}'),
+        initial: view,
+        host: widget.host,
+        asPage: true,
+        dismissOnComplete: false,
+        readSave: _readCredentialSave,
+        canSave: widget.canSaveCredentialFn,
+        confirmSave: widget.confirmCredentialSaveFn,
+        cancelSave: widget.cancelCredentialSaveFn,
+        dismissSave: widget.dismissCredentialSaveFn,
+        retryReadback: widget.retryCredentialSaveReadbackFn,
+        onCompleted: (_) => unawaited(_completeCredentialSave(view.saveId)),
+        onClose: () => unawaited(widget.bridge.cancelFill()),
+      );
+    }
     if (_isPasskeyCreateMode) {
       final preview = _passkeyCreate;
       if (preview == null) {

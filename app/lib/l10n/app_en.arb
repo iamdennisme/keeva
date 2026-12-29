@@ -2088,6 +2088,7 @@
   "webCredentialModeNew": "Save as new",
   "webCredentialSelectTarget": "Choose entry to update",
   "webCredentialSameAccount": "Same account",
+  "credentialMatchedCurrentPassword": "Old password matched",
   "webCredentialTitleLabel": "Title",
   "webCredentialUrlLabel": "URL",
   "webCredentialTargetMismatchNotice": "The selected entry does not exactly match this site. Confirm the target entry before saving",

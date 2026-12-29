@@ -1205,6 +1205,7 @@
   "webCredentialModeNew": "新建登录条目",
   "webCredentialSelectTarget": "选择要更新的条目",
   "webCredentialSameAccount": "相同账号",
+  "credentialMatchedCurrentPassword": "旧密码匹配",
   "webCredentialTitleLabel": "标题",
   "webCredentialUrlLabel": "网址",
   "webCredentialTargetMismatchNotice": "所选条目与当前站点不完全匹配，请确认目标条目无误",

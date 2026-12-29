@@ -58,6 +58,7 @@ class PendingSystemFillRequest {
     this.apkCertSha256B64,
     this.rpId,
     this.username,
+    this.saveId,
   });
 
   final String mode;
@@ -76,6 +77,7 @@ class PendingSystemFillRequest {
   final String? apkCertSha256B64;
   final String? rpId;
   final String? username;
+  final String? saveId;
 
   SystemAutofillQueryView toQuery({String? search}) {
     final trimmedSearch = search?.trim();
@@ -301,6 +303,7 @@ class AndroidFillBridge {
           apkCertSha256B64: _optionalString(raw['apkCertSha256B64']),
           rpId: _optionalString(raw['rpId']),
           username: _optionalString(raw['username']),
+          saveId: _optionalString(raw['saveId']),
         ),
       );
     } on MissingPluginException {
@@ -397,6 +400,23 @@ class AndroidFillBridge {
       final raw = await _channel.invokeMapMethod<Object?, Object?>(
         'completePasskeyCreate',
         <String, Object?>{'sessionId': sessionId},
+      );
+      return SystemFillCompletion._parse(raw);
+    } on MissingPluginException {
+      return const SystemFillCompletion.failed();
+    } on PlatformException {
+      return const SystemFillCompletion.failed();
+    }
+  }
+
+  /// Completes a credential save or password update on Android (`credential_save` / `credential_save_credman`).
+  Future<SystemFillCompletion> completeCredentialSave({
+    required String saveId,
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<Object?, Object?>(
+        'completeCredentialSave',
+        <String, Object?>{'saveId': saveId},
       );
       return SystemFillCompletion._parse(raw);
     } on MissingPluginException {

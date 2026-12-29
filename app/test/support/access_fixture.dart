@@ -209,48 +209,43 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     return res;
   }
 
-  WebCredentialSaveView? webCredentialSave;
+  CredentialSaveView? credentialSave;
 
   @override
-  WebCredentialSaveView? crateApiAutofillAutofillWebCredentialSaveView() =>
-      webCredentialSave;
+  CredentialSaveView? crateApiAutofillCredentialSaveView({String? saveId}) =>
+      credentialSave;
 
   @override
-  bool crateApiAutofillAutofillCanSaveWebCredential({
-    required WebCredentialSaveConfirmInput input,
-  }) => webCredentialSave?.canSave ?? false;
+  bool crateApiAutofillCanSaveCredential({
+    required CredentialSaveConfirmInput input,
+  }) => credentialSave?.canSave ?? false;
 
   @override
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillConfirmWebCredentialSave({
-    required WebCredentialSaveConfirmInput input,
+  Future<CredentialSaveOutcomeView> crateApiAutofillConfirmCredentialSave({
+    required CredentialSaveConfirmInput input,
   }) async {
     uiHub.bump(autofill: true);
-    return const WebCredentialSaveOutcomeView.unchanged();
+    return const CredentialSaveOutcomeView.unchanged();
   }
 
   @override
-  void crateApiAutofillAutofillCancelWebCredentialSave({
-    required String saveId,
-  }) {
+  void crateApiAutofillCancelCredentialSave({required String saveId}) {
     uiHub.bump(autofill: true);
   }
 
   @override
-  void crateApiAutofillAutofillDismissWebCredentialSave({
-    required String saveId,
-  }) {
+  void crateApiAutofillDismissCredentialSave({required String saveId}) {
     uiHub.bump(autofill: true);
   }
 
   @override
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillRetryWebCredentialReadback({
+  Future<CredentialSaveOutcomeView>
+  crateApiAutofillRetryCredentialSaveReadback({
     required String session,
     required String saveId,
   }) async {
     uiHub.bump(workspace: true, autofill: true);
-    return const WebCredentialSaveOutcomeView.unchanged();
+    return const CredentialSaveOutcomeView.unchanged();
   }
 
   // Tests supply the Rust projection and resolution independently. Keep all

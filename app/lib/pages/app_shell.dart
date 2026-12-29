@@ -31,7 +31,7 @@ import 'shared/entry_visuals.dart';
 import 'shared/workspace_menu_port.dart';
 import 'unlock_page.dart';
 import 'update_banner.dart';
-import 'web_credential_save.dart';
+import 'credential_save.dart';
 import 'web_passkey_create.dart';
 import 'web_totp_bind.dart';
 import 'workspace_view.dart';
@@ -69,7 +69,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   PairingConfirmationPresenter? _pairing;
   WebTotpBindPresenter? _bind;
   WebPasskeyCreatePresenter? _passkey;
-  WebCredentialSavePresenter? _credentialSave;
+  CredentialSavePresenter? _credentialSave;
   TargetPlatform? _browserAutofillPlatform;
   MaterialPageRoute<void>? _settingsRoute;
   GlobalKey<AppSettingsPageState>? _settingsPageKey;
@@ -194,7 +194,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         contextGetter: () => mounted ? context : null,
         canPresent: () => canRequestClose,
       );
-      final credentialSave = WebCredentialSavePresenter(
+      final credentialSave = CredentialSavePresenter(
         host: widget.host,
         contextGetter: () => mounted ? context : null,
         canPresent: () => canRequestClose,
@@ -208,7 +208,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _pairing?.refresh(autofillView().pairing);
         _bind?.refresh(WebTotpBindPresenter.defaultRead());
         _passkey?.refresh(autofillWebPasskeyCreateView());
-        _credentialSave?.refresh(WebCredentialSavePresenter.defaultRead());
+        _credentialSave?.refresh(CredentialSavePresenter.defaultRead());
       });
       FocusManager.instance.addListener(pairing.schedule);
       FocusManager.instance.addListener(bind.schedule);
@@ -217,7 +217,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       pairing.refresh(autofillView().pairing);
       bind.refresh(WebTotpBindPresenter.defaultRead());
       passkey.refresh(autofillWebPasskeyCreateView());
-      credentialSave.refresh(WebCredentialSavePresenter.defaultRead());
+      credentialSave.refresh(CredentialSavePresenter.defaultRead());
     } else if (!supported && _pairing != null) {
       _disposeBrowserAutofill();
     }

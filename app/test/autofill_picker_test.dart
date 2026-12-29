@@ -2062,4 +2062,248 @@ void main() {
       expect(find.text('Stale Entry'), findsNothing);
     });
   });
+
+  group('Android credential_save flows', () {
+    CredentialSaveView makeSaveView({
+      String saveId = 'android-save-1',
+      String? suggestedEntryId = 'entry-1',
+      List<CredentialSaveEntryView>? entries,
+    }) => CredentialSaveView(
+      saveId: saveId,
+      requestId: saveId,
+      session: 'session-1',
+      originLabel: 'com.example.bank',
+      topOrigin: 'com.example.bank',
+      crossSiteIframe: false,
+      isAndroid: true,
+      mode: CredentialSaveModeView.updatePassword,
+      capturedKind: CredentialCaptureKindView.changePassword,
+      prefillTitle: 'Bank',
+      prefillUsername: 'alice@bank.example',
+      prefillUrl: 'androidapp://com.example.bank',
+      passwordLength: 14,
+      suggestedEntryId: suggestedEntryId,
+      entries:
+          entries ??
+          const [
+            CredentialSaveEntryView(
+              entryId: 'entry-1',
+              groupId: 'root',
+              title: 'Bank Main',
+              username: 'alice@bank.example',
+              matchLevel: CredentialMatchLevelView.app,
+              sameUsername: true,
+              matchedCurrentPassword: true,
+              requiresCrossSiteConfirm: false,
+            ),
+            CredentialSaveEntryView(
+              entryId: 'entry-2',
+              groupId: 'root',
+              title: 'Bank Work',
+              username: 'work@bank.example',
+              matchLevel: CredentialMatchLevelView.app,
+              sameUsername: false,
+              matchedCurrentPassword: false,
+              requiresCrossSiteConfirm: false,
+            ),
+          ],
+      phase: const CredentialSavePhaseView.pendingConfirm(),
+      canSave: true,
+    );
+
+    Future<List<MethodCall>> mountSave(
+      WidgetTester tester, {
+      required PendingSystemFillRequest request,
+      required CredentialSaveView? Function(String? saveId) readSave,
+      Future<CredentialSaveOutcomeView> Function(
+        CredentialSaveConfirmInput input,
+      )?
+      confirmSave,
+      void Function(String saveId)? cancelSave,
+      Object? Function(MethodCall call)? onBridge,
+    }) async {
+      final bridgeCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+        const EventChannel('keeva/ui/events'),
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('keeva/system_fill'),
+        (call) async {
+          bridgeCalls.add(call);
+          return onBridge?.call(call);
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('keeva/system_fill'),
+          null,
+        );
+      });
+      final host = EffectHost(
+        _Platform(),
+        observeSystemEvents: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
+      addTearDown(host.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
+          theme: keevaTheme(brightness: Brightness.light)
+              .copyWith(platform: TargetPlatform.android),
+          home: AutofillFlowPage(
+            host: host,
+            bridge: const AndroidFillBridge(),
+            request: request,
+            clock: () => BigInt.from(12_345),
+            credentialSaveViewFn: readSave,
+            canSaveCredentialFn: (input) => true,
+            confirmCredentialSaveFn: confirmSave,
+            cancelCredentialSaveFn: cancelSave,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return bridgeCalls;
+    }
+
+    testWidgets(
+      'credential_save unlocks, renders CredentialSaveContent, confirms and calls completeCredentialSave',
+      (tester) async {
+        api.phase = AccessPhase.locked;
+        final confirmed = <CredentialSaveConfirmInput>[];
+        final calls = await mountSave(
+          tester,
+          request: const PendingSystemFillRequest(
+            mode: 'credential_save',
+            saveId: 'android-save-1',
+          ),
+          readSave: (id) => id == 'android-save-1' ? makeSaveView() : null,
+          confirmSave: (input) async {
+            confirmed.add(input);
+            return const CredentialSaveOutcomeView.saved(updated: true);
+          },
+          onBridge: (call) => call.method == 'completeCredentialSave'
+              ? const {'status': 'done'}
+              : null,
+        );
+
+        expect(find.byType(UnlockPage), findsOneWidget);
+
+        api.phase = AccessPhase.unlocked;
+        api.uiHub.bump(access: true);
+        await tester.pumpAndSettle();
+
+        expect(find.text('更新密码'), findsOneWidget);
+        expect(find.textContaining('旧密码匹配'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('credential-save-confirm')));
+        await tester.pump();
+
+        expect(confirmed, const [
+          CredentialSaveConfirmInput(
+            saveId: 'android-save-1',
+            target: CredentialSaveTargetInput.existing(entryId: 'entry-1'),
+            crossSiteConfirmed: false,
+          ),
+        ]);
+        expect(
+          calls.where((c) => c.method == 'completeCredentialSave').length,
+          1,
+        );
+        expect(
+          calls
+              .singleWhere((c) => c.method == 'completeCredentialSave')
+              .arguments,
+          const {'saveId': 'android-save-1'},
+        );
+      },
+    );
+
+    testWidgets(
+      'credential_save_credman ambiguous multi-account requires tap and cancel clears Rust session',
+      (tester) async {
+        api.phase = AccessPhase.unlocked;
+        final cancelled = <String>[];
+        final calls = await mountSave(
+          tester,
+          request: const PendingSystemFillRequest(
+            mode: 'credential_save_credman',
+            saveId: 'credman-save-1',
+          ),
+          readSave: (id) => makeSaveView(
+            saveId: id ?? 'credman-save-1',
+            suggestedEntryId: null,
+          ),
+          cancelSave: cancelled.add,
+        );
+
+        expect(
+          tester
+              .widget<KButton>(find.byKey(const Key('credential-save-confirm')))
+              .onPressed,
+          isNull,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('credential-save-target-entry-2')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<KButton>(find.byKey(const Key('credential-save-confirm')))
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.tap(find.byKey(const Key('credential-save-cancel')));
+        await tester.pumpAndSettle();
+
+        expect(cancelled, ['credman-save-1']);
+        expect(calls.any((c) => c.method == 'cancelFill'), isTrue);
+      },
+    );
+
+    testWidgets(
+      'credential_save with missing view on unlock cancels immediately',
+      (tester) async {
+        api.phase = AccessPhase.unlocked;
+        final calls = await mountSave(
+          tester,
+          request: const PendingSystemFillRequest(
+            mode: 'credential_save',
+            saveId: 'expired-save',
+          ),
+          readSave: (_) => null,
+        );
+
+        expect(calls.any((c) => c.method == 'cancelFill'), isTrue);
+      },
+    );
+
+    testWidgets(
+      'credential_save cancelled while locked wipes Rust session before cancelFill',
+      (tester) async {
+        api.phase = AccessPhase.locked;
+        final cancelled = <String>[];
+        final calls = await mountSave(
+          tester,
+          request: const PendingSystemFillRequest(
+            mode: 'credential_save',
+            saveId: 'locked-save',
+          ),
+          readSave: (_) => makeSaveView(saveId: 'locked-save'),
+          cancelSave: cancelled.add,
+        );
+
+        await tester.tap(find.byKey(const Key('autofill-cancel')));
+        await tester.pumpAndSettle();
+
+        expect(cancelled, ['locked-save']);
+        expect(calls.any((c) => c.method == 'cancelFill'), isTrue);
+      },
+    );
+  });
 }

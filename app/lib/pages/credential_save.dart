@@ -9,16 +9,17 @@ import '../src/rust/api/autofill.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart';
 import '../ui/ui.dart';
+import 'credential_save_views.dart';
 import 'draft_save_feedback.dart';
-import 'web_credential_save_views.dart';
 
-class WebCredentialSavePresenter {
-  WebCredentialSavePresenter({
+class CredentialSavePresenter {
+  CredentialSavePresenter({
     required this._host,
     required this._contextGetter,
     required this._canPresent,
-    WebCredentialSaveView? Function()? readSave,
+    CredentialSaveView? Function()? readSave,
     this._canSave,
     this._confirmSave,
     this._cancelSave,
@@ -29,35 +30,35 @@ class WebCredentialSavePresenter {
   final EffectHost _host;
   final BuildContext? Function() _contextGetter;
   final bool Function() _canPresent;
-  final WebCredentialSaveView? Function() _readSave;
-  final bool Function(WebCredentialSaveConfirmInput input)? _canSave;
-  final Future<WebCredentialSaveOutcomeView> Function(
-    WebCredentialSaveConfirmInput input,
+  final CredentialSaveView? Function() _readSave;
+  final bool Function(CredentialSaveConfirmInput input)? _canSave;
+  final Future<CredentialSaveOutcomeView> Function(
+    CredentialSaveConfirmInput input,
   )?
   _confirmSave;
   final void Function(String saveId)? _cancelSave;
   final void Function(String saveId)? _dismissSave;
-  final Future<WebCredentialSaveOutcomeView> Function(
+  final Future<CredentialSaveOutcomeView> Function(
     String session,
     String saveId,
   )?
   _retryReadback;
 
-  WebCredentialSaveView? _pending;
+  CredentialSaveView? _pending;
   PopupRoute<void>? _route;
   String? _displayedId;
   bool _queued = false;
   bool _disposed = false;
 
-  static WebCredentialSaveView? defaultRead() {
+  static CredentialSaveView? defaultRead({String? saveId}) {
     try {
-      return autofillWebCredentialSaveView();
+      return credentialSaveView(saveId: saveId);
     } on OpenErrorView {
       return null;
     }
   }
 
-  void refresh(WebCredentialSaveView? pending) {
+  void refresh(CredentialSaveView? pending) {
     if (_disposed) return;
     _pending = pending;
     schedule();
@@ -109,12 +110,12 @@ class WebCredentialSavePresenter {
 
   KModalRoute<void> _buildDialogRoute(
     BuildContext context,
-    WebCredentialSaveView view,
+    CredentialSaveView view,
   ) => KModalRoute<void>(
     context: context,
     barrierDismissible: false,
     sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
-    builder: (routeContext) => WebCredentialSaveDialog(
+    builder: (routeContext) => CredentialSaveDialog(
       initial: view,
       host: _host,
       readSave: _readSave,
@@ -152,8 +153,8 @@ class WebCredentialSavePresenter {
   }
 }
 
-class WebCredentialSaveDialog extends StatefulWidget {
-  const WebCredentialSaveDialog({
+class CredentialSaveDialog extends StatelessWidget {
+  const CredentialSaveDialog({
     super.key,
     required this.initial,
     required this.host,
@@ -167,35 +168,88 @@ class WebCredentialSaveDialog extends StatefulWidget {
     this.retryReadback,
   });
 
-  final WebCredentialSaveView initial;
+  final CredentialSaveView initial;
   final EffectHost host;
   final VoidCallback onClose;
   final ValueChanged<bool>? onCompleted;
-  final WebCredentialSaveView? Function()? readSave;
-  final bool Function(WebCredentialSaveConfirmInput input)? canSave;
-  final Future<WebCredentialSaveOutcomeView> Function(
-    WebCredentialSaveConfirmInput input,
+  final CredentialSaveView? Function()? readSave;
+  final bool Function(CredentialSaveConfirmInput input)? canSave;
+  final Future<CredentialSaveOutcomeView> Function(
+    CredentialSaveConfirmInput input,
   )?
   confirmSave;
   final void Function(String saveId)? cancelSave;
   final void Function(String saveId)? dismissSave;
-  final Future<WebCredentialSaveOutcomeView> Function(
+  final Future<CredentialSaveOutcomeView> Function(
     String session,
     String saveId,
   )?
   retryReadback;
 
   @override
-  State<WebCredentialSaveDialog> createState() =>
-      _WebCredentialSaveDialogState();
+  Widget build(BuildContext context) => CredentialSaveContent(
+    initial: initial,
+    host: host,
+    onClose: onClose,
+    onCompleted: onCompleted,
+    readSave: readSave,
+    canSave: canSave,
+    confirmSave: confirmSave,
+    cancelSave: cancelSave,
+    dismissSave: dismissSave,
+    retryReadback: retryReadback,
+    asPage: false,
+    dismissOnComplete: true,
+  );
 }
 
-class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
+class CredentialSaveContent extends StatefulWidget {
+  const CredentialSaveContent({
+    super.key,
+    required this.initial,
+    required this.host,
+    required this.onClose,
+    this.onCompleted,
+    this.readSave,
+    this.canSave,
+    this.confirmSave,
+    this.cancelSave,
+    this.dismissSave,
+    this.retryReadback,
+    this.asPage = false,
+    this.dismissOnComplete = true,
+  });
+
+  final CredentialSaveView initial;
+  final EffectHost host;
+  final VoidCallback onClose;
+  final ValueChanged<bool>? onCompleted;
+  final CredentialSaveView? Function()? readSave;
+  final bool Function(CredentialSaveConfirmInput input)? canSave;
+  final Future<CredentialSaveOutcomeView> Function(
+    CredentialSaveConfirmInput input,
+  )?
+  confirmSave;
+  final void Function(String saveId)? cancelSave;
+  final void Function(String saveId)? dismissSave;
+  final Future<CredentialSaveOutcomeView> Function(
+    String session,
+    String saveId,
+  )?
+  retryReadback;
+  final bool asPage;
+  final bool dismissOnComplete;
+
+  @override
+  State<CredentialSaveContent> createState() => _CredentialSaveContentState();
+}
+
+class _CredentialSaveContentState extends State<CredentialSaveContent>
     with WidgetsBindingObserver {
   final _title = TextEditingController();
   final _username = TextEditingController();
   final _url = TextEditingController();
-  late WebCredentialSaveView _view;
+  late CredentialSaveView _view;
   late final StreamSubscription<void> _updates;
   String? _targetId;
   String? _inlineError;
@@ -206,7 +260,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   bool _closed = false;
   bool _completedNotified = false;
 
-  String? _defaultEntryId(WebCredentialSaveView view) {
+  String? _defaultEntryId(CredentialSaveView view) {
     if (view.entries.isEmpty) return null;
     final suggested = view.suggestedEntryId;
     if (suggested != null) {
@@ -214,17 +268,18 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
         if (entry.entryId == suggested) return entry.entryId;
       }
     }
-    return view.entries.first.entryId;
+    // Require explicit user tap when multiple accounts match ambiguously.
+    return view.entries.length == 1 ? view.entries.first.entryId : null;
   }
 
-  WebCredentialEntryView? get _entry {
+  CredentialSaveEntryView? get _entry {
     for (final entry in _view.entries) {
       if (entry.entryId == _targetId) return entry;
     }
     return null;
   }
 
-  bool get _pending => _view.phase is WebCredentialSavePhaseView_PendingConfirm;
+  bool get _pending => _view.phase is CredentialSavePhaseView_PendingConfirm;
 
   bool get _requiresCrossSiteConfirm {
     if (_view.crossSiteIframe) return true;
@@ -232,11 +287,11 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     return _entry?.requiresCrossSiteConfirm == true;
   }
 
-  WebCredentialSaveConfirmInput? _confirmInput() {
+  CredentialSaveConfirmInput? _confirmInput() {
     if (_createNew) {
-      return WebCredentialSaveConfirmInput(
+      return CredentialSaveConfirmInput(
         saveId: _view.saveId,
-        target: WebCredentialSaveTargetInput.newLogin(
+        target: CredentialSaveTargetInput.newLogin(
           title: _title.text.trim(),
           username: _username.text.trim(),
           url: _url.text.trim(),
@@ -246,17 +301,16 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     }
     final entry = _entry;
     if (entry == null) return null;
-    return WebCredentialSaveConfirmInput(
+    return CredentialSaveConfirmInput(
       saveId: _view.saveId,
-      target: WebCredentialSaveTargetInput.existing(entryId: entry.entryId),
+      target: CredentialSaveTargetInput.existing(entryId: entry.entryId),
       crossSiteConfirmed: _crossSite,
     );
   }
 
-  bool _canSaveFor(WebCredentialSaveConfirmInput? input) {
+  bool _canSaveFor(CredentialSaveConfirmInput? input) {
     if (_busy || !_pending || !_view.canSave || input == null) return false;
-    final check =
-        widget.canSave ?? (value) => autofillCanSaveWebCredential(input: value);
+    final check = widget.canSave ?? (value) => canSaveCredential(input: value);
     return check(input);
   }
 
@@ -276,13 +330,12 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     _url.text = _view.prefillUrl;
     _targetId = _defaultEntryId(_view);
     _createNew =
-        _view.mode == WebCredentialSaveModeView.saveNew ||
-        _view.entries.isEmpty;
+        _view.mode == CredentialSaveModeView.saveNew || _view.entries.isEmpty;
     _updates = widget.host.autofillChanges.listen((_) {
       if (!mounted || _closed || _busy) return;
       _reload();
     });
-    if (_view.phase case WebCredentialSavePhaseView_Completed(:final updated)) {
+    if (_view.phase case CredentialSavePhaseView_Completed(:final updated)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_closed) _notifyCompleted(updated);
       });
@@ -315,7 +368,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
 
   void _reload() {
     if (_closed || !mounted) return;
-    final next = (widget.readSave ?? WebCredentialSavePresenter.defaultRead)();
+    final next = (widget.readSave ?? CredentialSavePresenter.defaultRead)();
     if (next == null || next.saveId != _view.saveId) {
       _leave();
       return;
@@ -329,9 +382,9 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
         _targetId = _defaultEntryId(_view);
       }
     });
-    if (next.phase case WebCredentialSavePhaseView_Completed(:final updated)) {
+    if (next.phase case CredentialSavePhaseView_Completed(:final updated)) {
       _notifyCompleted(updated);
-      _dismiss();
+      if (widget.dismissOnComplete) _dismiss();
     }
   }
 
@@ -340,7 +393,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   }
 
   Future<void> _act(
-    FutureOr<WebCredentialSaveOutcomeView?> Function() action, {
+    FutureOr<CredentialSaveOutcomeView?> Function() action, {
     bool save = false,
     bool leave = false,
   }) async {
@@ -351,16 +404,18 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
       _inlineError = null;
     });
     var failed = false;
+    var completed = false;
     try {
       final outcome = await action();
       if (!mounted) return;
       switch (outcome) {
-        case WebCredentialSaveOutcomeView_Saved(:final updated):
+        case CredentialSaveOutcomeView_Saved(:final updated):
+          completed = true;
           _notifyCompleted(updated);
-        case WebCredentialSaveOutcomeView_Failed(:final issue):
+        case CredentialSaveOutcomeView_Failed(:final issue):
           failed = true;
           _showInlineError(draftSaveIssueText(issue, l10n: context.l10n));
-        case WebCredentialSaveOutcomeView_Unchanged() || null:
+        case CredentialSaveOutcomeView_Unchanged() || null:
           break;
       }
     } on DraftSaveIssueView catch (issue) {
@@ -371,7 +426,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     } on OpenErrorView {
       // Rust revoked this save. The reload below closes the dialog.
     } finally {
-      if (mounted) {
+      if (mounted && !(completed && !widget.dismissOnComplete)) {
         setState(() {
           _busy = false;
           _saving = false;
@@ -379,6 +434,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
       }
     }
     if (!mounted || _closed) return;
+    if (completed && !widget.dismissOnComplete) return;
     if (leave) {
       if (!failed) _leave();
     } else {
@@ -388,16 +444,14 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
 
   void _cancel() => _act(() {
     final cancel =
-        widget.cancelSave ??
-        (saveId) => autofillCancelWebCredentialSave(saveId: saveId);
+        widget.cancelSave ?? (saveId) => cancelCredentialSave(saveId: saveId);
     cancel(_view.saveId);
     return null;
   }, leave: true);
 
   void _dismiss() => _act(() {
     final dismiss =
-        widget.dismissSave ??
-        (saveId) => autofillDismissWebCredentialSave(saveId: saveId);
+        widget.dismissSave ?? (saveId) => dismissCredentialSave(saveId: saveId);
     dismiss(_view.saveId);
     return null;
   }, leave: true);
@@ -405,10 +459,8 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   void _recheck() => _act(() {
     final retry =
         widget.retryReadback ??
-        (session, saveId) => autofillRetryWebCredentialReadback(
-          session: session,
-          saveId: saveId,
-        );
+        (session, saveId) =>
+            retryCredentialSaveReadback(session: session, saveId: saveId);
     return retry(_view.session, _view.saveId);
   });
 
@@ -416,14 +468,13 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     final input = _confirmInput();
     if (!_canSaveFor(input)) return;
     final confirm =
-        widget.confirmSave ??
-        (value) => autofillConfirmWebCredentialSave(input: value);
+        widget.confirmSave ?? (value) => confirmCredentialSave(input: value);
     _act(() => confirm(input!), save: true);
   }
 
-  void _switchMode(WebCredentialTargetMode mode) {
+  void _switchMode(CredentialTargetMode mode) {
     if (_busy) return;
-    final nextCreateNew = mode == WebCredentialTargetMode.createNew;
+    final nextCreateNew = mode == CredentialTargetMode.createNew;
     if (nextCreateNew == _createNew) return;
     if (!nextCreateNew && _view.entries.isEmpty) return;
     setState(() {
@@ -448,13 +499,13 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   void _escape() {
     if (_busy) return;
     switch (_view.phase) {
-      case WebCredentialSavePhaseView_PendingConfirm():
+      case CredentialSavePhaseView_PendingConfirm():
         _cancel();
-      case WebCredentialSavePhaseView_Completed() ||
-          WebCredentialSavePhaseView_Failed():
+      case CredentialSavePhaseView_Completed() ||
+          CredentialSavePhaseView_Failed():
         _dismiss();
-      case WebCredentialSavePhaseView_Saving() ||
-          WebCredentialSavePhaseView_ReadbackUncertain():
+      case CredentialSavePhaseView_Saving() ||
+          CredentialSavePhaseView_ReadbackUncertain():
         break;
     }
   }
@@ -466,31 +517,31 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   (String, List<Widget>, List<Widget>) _layout(AppLocalizations l10n) {
     final pendingTitle = _pendingTitle(l10n);
     if (_busy && _saving) {
-      return (pendingTitle, const [WebCredentialSavingStatus()], const []);
+      return (pendingTitle, const [CredentialSavingStatus()], const []);
     }
     switch (_view.phase) {
-      case WebCredentialSavePhaseView_PendingConfirm():
+      case CredentialSavePhaseView_PendingConfirm():
         return _pendingLayout(l10n);
-      case WebCredentialSavePhaseView_Saving():
-        return (pendingTitle, const [WebCredentialSavingStatus()], const []);
-      case WebCredentialSavePhaseView_ReadbackUncertain():
+      case CredentialSavePhaseView_Saving():
+        return (pendingTitle, const [CredentialSavingStatus()], const []);
+      case CredentialSavePhaseView_ReadbackUncertain():
         return _readbackUncertainLayout(l10n);
-      case WebCredentialSavePhaseView_Completed(:final updated):
+      case CredentialSavePhaseView_Completed(:final updated):
         return _completedLayout(l10n, updated);
-      case WebCredentialSavePhaseView_Failed(:final error):
+      case CredentialSavePhaseView_Failed(:final error):
         return (
           l10n.webCredentialFailedTitle,
           [
             KNotice(
-              key: const Key('workspace-web-credential-failed-notice'),
+              key: const Key('credential-save-failed-notice'),
               tone: KNoticeTone.error,
-              body: webCredentialErrorText(error, l10n: l10n),
+              body: credentialSaveErrorText(error, l10n: l10n),
             ),
           ],
           [
             KButton(
               l10n.commonClose,
-              key: const Key('workspace-web-credential-dismiss'),
+              key: const Key('credential-save-dismiss'),
               kind: KButtonKind.primary,
               capsule: true,
               autofocus: true,
@@ -506,34 +557,34 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     return (
       _pendingTitle(l10n),
       [
-        WebCredentialSourceCard(view: _view),
+        CredentialSourceCard(view: _view),
         if (_view.crossSiteIframe)
           KNotice(
-            key: const Key('workspace-web-credential-cross-site-notice'),
+            key: const Key('credential-save-cross-site-notice'),
             tone: KNoticeTone.warning,
-            body: l10n.webCredentialCrossSiteNotice(_view.frameOrigin),
+            body: l10n.webCredentialCrossSiteNotice(_view.originLabel),
           ),
         if (!_createNew)
           KNotice(
-            key: const Key('workspace-web-credential-history-hint'),
+            key: const Key('credential-save-history-hint'),
             tone: KNoticeTone.info,
             body: l10n.webCredentialHistoryHint,
           ),
         if (_view.entries.isNotEmpty)
-          WebCredentialModeToggle(
+          CredentialModeToggle(
             createNew: _createNew,
             busy: _busy,
             onChanged: _switchMode,
           ),
         if (!_createNew && _view.entries.isNotEmpty)
-          WebCredentialEntrySelector(
+          CredentialEntrySelector(
             entries: _view.entries,
             targetId: _targetId,
             busy: _busy,
             onSelectExisting: _selectExisting,
           )
         else
-          WebCredentialNewLoginFields(
+          CredentialNewLoginFields(
             busy: _busy,
             titleController: _title,
             usernameController: _username,
@@ -541,7 +592,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
             onFieldChanged: () => setState(() {}),
           ),
         if (_requiresCrossSiteConfirm)
-          WebCredentialCrossSiteConfirm(
+          CredentialCrossSiteConfirm(
             crossSiteIframe: _view.crossSiteIframe,
             value: _crossSite,
             busy: _busy,
@@ -551,7 +602,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
       [
         KButton(
           l10n.commonCancel,
-          key: const Key('workspace-web-credential-cancel'),
+          key: const Key('credential-save-cancel'),
           capsule: true,
           autofocus: true,
           onPressed: _busy ? null : _cancel,
@@ -560,7 +611,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
           _createNew
               ? l10n.webCredentialConfirmSave
               : l10n.webCredentialConfirmUpdate,
-          key: const Key('workspace-web-credential-confirm'),
+          key: const Key('credential-save-confirm'),
           kind: KButtonKind.primary,
           capsule: true,
           onPressed: canSave ? _confirm : null,
@@ -575,10 +626,10 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     l10n.webCredentialReadbackTitle,
     [
       KNotice(
-        key: const Key('workspace-web-credential-readback-notice'),
+        key: const Key('credential-save-readback-notice'),
         tone: KNoticeTone.warning,
-        body: webCredentialErrorText(
-          WebCredentialSaveErrorView.readbackUncertain,
+        body: credentialSaveErrorText(
+          CredentialSaveErrorView.readbackUncertain,
           l10n: l10n,
         ),
       ),
@@ -586,13 +637,13 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     [
       KButton(
         l10n.commonClose,
-        key: const Key('workspace-web-credential-dismiss'),
+        key: const Key('credential-save-dismiss'),
         capsule: true,
         onPressed: _busy ? null : _dismiss,
       ),
       KButton(
         l10n.webCredentialRetryReadback,
-        key: const Key('workspace-web-credential-retry-readback'),
+        key: const Key('credential-save-retry-readback'),
         kind: KButtonKind.primary,
         capsule: true,
         autofocus: true,
@@ -610,7 +661,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
         ? l10n.webCredentialCompletedUpdatedTitle
         : l10n.webCredentialCompletedSavedTitle,
     [
-      WebCredentialStatusText(
+      CredentialStatusText(
         updated
             ? l10n.webCredentialCompletedUpdatedBody
             : l10n.webCredentialCompletedSavedBody,
@@ -619,7 +670,7 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
     [
       KButton(
         l10n.commonClose,
-        key: const Key('workspace-web-credential-dismiss'),
+        key: const Key('credential-save-dismiss'),
         kind: KButtonKind.primary,
         capsule: true,
         autofocus: true,
@@ -631,44 +682,103 @@ class _WebCredentialSaveDialogState extends State<WebCredentialSaveDialog>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final (title, body, actions) = _layout(l10n);
     final canDismiss =
         !_busy &&
-        (_view.phase is WebCredentialSavePhaseView_PendingConfirm ||
-            _view.phase is WebCredentialSavePhaseView_Completed ||
-            _view.phase is WebCredentialSavePhaseView_Failed);
-    final panel = Center(
-      child: KDialogShell(
-        key: const Key('workspace-web-credential-save'),
-        title: title,
-        compact: compact,
-        showClose: !compact && canDismiss,
-        maxWidth: KLayout.dialogMax,
-        onClose: canDismiss ? _escape : null,
-        footer: actions.isEmpty
-            ? null
-            : Wrap(
-                alignment: WrapAlignment.end,
-                spacing: KSpace.sm,
-                runSpacing: KSpace.sm,
-                children: actions,
-              ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.md,
-          children: [
-            if (_inlineError case final message?)
-              KNotice(
-                key: const Key('workspace-web-credential-inline-error'),
-                tone: KNoticeTone.error,
-                body: message,
-              ),
-            ...body,
-          ],
-        ),
-      ),
+        (_view.phase is CredentialSavePhaseView_PendingConfirm ||
+            _view.phase is CredentialSavePhaseView_Completed ||
+            _view.phase is CredentialSavePhaseView_Failed);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KSpace.md,
+      children: [
+        if (_inlineError case final message?)
+          KNotice(
+            key: const Key('credential-save-inline-error'),
+            tone: KNoticeTone.error,
+            body: message,
+          ),
+        ...body,
+      ],
     );
+    final footer = actions.isEmpty
+        ? null
+        : Wrap(
+            alignment: WrapAlignment.end,
+            spacing: KSpace.sm,
+            runSpacing: KSpace.sm,
+            children: actions,
+          );
+    final Widget panel;
+    if (widget.asPage) {
+      final chrome = KWindowChrome.directionalPaddingOf(context);
+      panel = Align(
+        alignment: AlignmentDirectional.topCenter,
+        child: ConstrainedBox(
+          key: const Key('credential-save-panel'),
+          constraints: const BoxConstraints(maxWidth: KLayout.editorMax),
+          child: KScrollUnderBar(
+            headerPadding: EdgeInsetsDirectional.fromSTEB(
+              KSpace.compactSettingsInset + chrome.start,
+              KWindowChrome.topBarSpacing(context, fallback: KSpace.sm),
+              KSpace.compactSettingsInset + chrome.end,
+              KSpace.sm,
+            ),
+            header: KPageHeader(
+              compact: true,
+              title: title,
+              leading: KIconAction(
+                key: const Key('autofill-cancel'),
+                label: l10n.commonCancel,
+                glyph: Glyph.close,
+                style: KIconActionStyle.liquidToolbar,
+                onPressed: canDismiss ? _escape : null,
+              ),
+            ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      KSpace.compactSettingsInset + chrome.start,
+                      KSpace.sm,
+                      KSpace.compactSettingsInset + chrome.end,
+                      KSpace.lg,
+                    ),
+                    child: content,
+                  ),
+                ),
+                if (footer != null)
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      KSpace.compactSettingsInset + chrome.start,
+                      KSpace.sm,
+                      KSpace.compactSettingsInset + chrome.end,
+                      KSpace.lg + chrome.bottom,
+                    ),
+                    child: footer,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+      panel = Center(
+        child: KDialogShell(
+          key: const Key('credential-save-panel'),
+          title: title,
+          compact: compact,
+          showClose: !compact && canDismiss,
+          maxWidth: KLayout.dialogMax,
+          onClose: canDismiss ? _escape : null,
+          footer: footer,
+          child: content,
+        ),
+      );
+    }
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {

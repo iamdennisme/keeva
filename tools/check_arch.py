@@ -142,6 +142,7 @@ ANDROID_FILL_METHODS = frozenset({
     'cancelFill',
     'completePasskeyAssert',
     'completePasskeyCreate',
+    'completeCredentialSave',
     'failPasskeyRequest',
 })
 
