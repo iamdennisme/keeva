@@ -2,6 +2,48 @@
 
 All notable changes to Keeva are documented in this file.
 
+## [1.2.2] - 2026-12-29
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.1...v1.2.2
+
+### 中文
+
+#### 新增功能
+
+- **Microsoft OneDrive 同步与局域网 WebDAV**：新增 OneDrive OAuth 2.0 PKCE 云存储（支持 `/v1.0/me/drive` 账户绑定、`If-Match` 冲突校验、分会话上传与自定义客户端 ID），并允许字面量私网、回环及 Tailscale CGNAT 地址使用直连 HTTP WebDAV（附非阻塞提示）。
+- **自动加密备份**：支持为每个密码库绑定一个本机目录或 WebDAV、Dropbox、OneDrive 备份目标。保存后在后台自动镜像加密 `.kdbx` 文件，也支持手动立即备份、状态展示与失败重试，不复制 `.keyx` 密钥文件。
+- **桌面全局 Auto-Type**：覆盖 macOS、Windows 与 Linux，支持全局热键、窗口标题与关联匹配、选择器界面、条目级 Auto-Type 编辑与 macOS 辅助功能设置直达。
+- **Android 系统保存密码**：通过 `AutofillService`（`SaveInfo` / `onSaveRequest`）与 `CredentialProviderService`（`CreatePasswordRequest`）保存新密码或更新已有条目，与桌面端统一凭据保存界面和表单分类器。
+
+#### 功能改进
+
+- **WebDAV 兼容性与错误提示**：支持 `gzip` 与 `deflate` 响应有界流式解压并去除 `ETag` 首尾空白；服务端缺失或弱化 `ETag` 时保持可写并回退至写前 SHA-256 校验与写后全量回读（在密码库信息中提示），同时细分网络、TLS 与无效响应打开错误。
+- **界面与交互打磨**：阅读页网址支持截断与点击打开，统一历史元数据脚注与分组阅读卡，提升矢量图标与 TOTP 倒计时圆环清晰度，恢复液态玻璃通透度、阴影与徽标色彩，统一移除/删除确认列表并延迟远端浏览与自动填充忙碌指示。
+
+#### 问题修复
+
+- **自动填充与凭据保存**：修复英文及中文邮箱地址字段识别失败，避免空用户名登录重复提示保存（#32）；修复通过 `KP2A_URL`、`AndroidApp` 与 KeePassXC `additional_urls` 匹配条目时更新被拒绝的问题，移除失效的 Android Edge 第三方状态探测，并修正 Android CredMan 密码保存阻塞异常类型。
+- **稳定性与安全修复**：修复 macOS 弹窗背景闪烁与模糊泄漏、打开新建库前未锁定当前会话、Windows 退出时 Auto-Type/剪贴板清理死锁、锁库或休眠未中止正在输入的 Auto-Type、macOS AZERTY `{CLEARFIELD}` 误触 `Cmd+Q`、Auto-Type 首次录键仍保存为关闭以及搜索忽略禁用标记的问题；修复非 ASCII 备份文件名 panic、OAuth 刷新锁保活死锁、备份并发移除复活、跨库覆盖冲突与 OneDrive/Dropbox 根目录迁移失败。
+
+### English
+
+#### New features
+
+- **Microsoft OneDrive and LAN WebDAV**: Added OneDrive OAuth 2.0 PKCE storage (`/v1.0/me/drive` binding, `If-Match` conflict checks, upload sessions, and custom Client ID) plus optional direct HTTP WebDAV for literal private LAN, loopback, and Tailscale CGNAT addresses with a non-blocking warning notice.
+- **Automatic encrypted backup**: Bind one local folder or WebDAV, Dropbox, or OneDrive backup destination per vault. Mirrors encrypted `.kdbx` files in the background after saves, supports manual runs and retry UI, and never copies `.keyx` keyfiles.
+- **Desktop global Auto-Type**: Added global hotkey, window and association matching, picker dialog, draft Auto-Type editor, and macOS Accessibility settings deep-link across macOS, Windows, and Linux.
+- **Android password saving**: Added `AutofillService` (`SaveInfo` / `onSaveRequest`) and `CredentialProviderService` (`CreatePasswordRequest`) password saving, unified with the desktop CredentialSave UI and multi-slot form classifier.
+
+#### Improvements
+
+- **WebDAV compatibility and diagnostics**: Added bounded `gzip` and `deflate` response decompression and `ETag` whitespace trimming. Keeps vaults writable via prewrite SHA-256 checks and full readback verification when servers omit or weaken `ETag` (with a Vault Info notice), and splits network, TLS, and invalid-response open errors.
+- **UI and visual polish**: Made reader URLs clickable with truncation, grouped reader cards, unified the history metadata footer, supersampled vector glyphs and slimmer TOTP rings, restored Liquid Glass translucency, shadows, and badge contrast, unified delete confirmation lists, and deferred remote browser and autofill busy indicators.
+
+#### Bug fixes
+
+- **Autofill and credential save**: Fixed English and CJK email-address field detection and empty-username login save deduplication (#32), fixed update confirmation for entries matched through `KP2A_URL`, `AndroidApp`, and KeePassXC `additional_urls`, dropped the broken Android Edge third-party autofill status probe, and returned a password-appropriate exception when Android CredMan password creation is blocked.
+- **Stability and safety**: Fixed macOS modal backdrop flicker and blur leaks, locking the active session before opening Create Vault, Windows Auto-Type and clipboard quit deadlocks, in-flight Auto-Type abort on lock/sleep/shutdown, macOS AZERTY `{CLEARFIELD}` sending `Cmd+Q`, first-time Auto-Type enable staying off after recording a hotkey, and picker search ignoring disabled flags. Fixed non-ASCII backup filename panics, OAuth refresh lock-survival deadlocks, backup removal resurrection races, cross-vault overwrite conflicts, and OneDrive/Dropbox root folder relocation.
+
 ## [1.2.1] - 2026-12-28
 
 Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.0...v1.2.1

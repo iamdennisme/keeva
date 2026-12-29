@@ -90,7 +90,7 @@
         <div id="policy-en">
           <header class="doc-hero">
             <h1 class="doc-title">Privacy Policy</h1>
-            <p class="doc-meta">Effective date: December 27, 2026 · App: Keeva (Android package <code>tech.taicheng.keeva</code>) · Developer: daicheng</p>
+            <p class="doc-meta">Effective date: December 29, 2026 · App: Keeva (Android package <code>tech.taicheng.keeva</code>) · Developer: daicheng</p>
           </header>
 
           <div class="doc-summary">
@@ -118,6 +118,7 @@
               <li><strong>Memory zeroization:</strong> Sensitive in-memory drafts and decoded secrets are cleared via <code>Zeroizing</code> when locking, switching vaults, sleeping, or exiting.</li>
               <li><strong>Platform safeguards:</strong> On Android, release builds set <code>android:allowBackup="false"</code> and <code>FLAG_SECURE</code> to prevent automatic cloud backups and screen capture. On macOS and Windows, Keeva enables native secure input and capture protection. On Linux, single-frame QR screen scanning runs exclusively on-device through XDG Desktop Portal only when explicitly triggered, and frames are never saved or uploaded.</li>
               <li><strong>Clipboard protection:</strong> Sensitive clipboard writes carry ownership tokens so timed clearing removes only content written by Keeva, and Linux clipboard writes set <code>x-kde-passwordManagerHint</code>.</li>
+              <li><strong>Optional encrypted backups &amp; Auto-Type:</strong> Automatic vault backups mirror only encrypted <code>.kdbx</code> files to destinations you choose and never copy <code>.keyx</code> keyfiles. Desktop Auto-Type injects keystrokes locally into the foreground window you confirm and requires macOS Accessibility permission when enabled.</li>
             </ul>
 
             <h2>4. Dropbox Integration (Optional)</h2>
@@ -181,7 +182,7 @@
             <p><strong>Token storage &amp; revocation:</strong> OAuth tokens are stored locally using your operating system's secure storage and are used only to authenticate requests to Microsoft Graph on your behalf. Keeva does not share OneDrive data with any third party. You can disconnect your account inside Keeva Settings or revoke Keeva's access at any time from <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">Microsoft Account Privacy</a> (personal accounts) or <a href="https://myapps.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft My Apps</a> (work or school accounts).</p>
 
             <h2>6. WebDAV Integration (Optional)</h2>
-            <p>If you configure a WebDAV server, Keeva connects directly to the server URL you enter. HTTPS is strictly enforced on every hop (including LAN addresses and redirects) using OS certificate validation, with strong or unquoted <code>ETag</code> / <code>If-Match</code> conflict checks. Credentials are stored locally in OS secure storage. Verified remote vaults keep an encrypted local read-only cache for offline lookup.</p>
+            <p>If you configure a WebDAV server, Keeva connects directly to the server URL you enter. HTTPS is strictly enforced on public hosts using OS certificate validation. Optional direct HTTP (bypassing proxies and blocking HTTPS-to-HTTP downgrades) is permitted only for literal private LAN, loopback, and Tailscale CGNAT addresses. Writes prefer strong or unquoted <code>ETag</code> / <code>If-Match</code> conflict checks and fall back to prewrite SHA-256 verification and full readback verification when a server omits or weakens <code>ETag</code>. Credentials are stored locally in OS secure storage. Verified remote vaults keep an encrypted local read-only cache for offline lookup.</p>
 
             <h2>7. Android Permissions &amp; System Services</h2>
             <div class="doc-table-wrap">
@@ -245,7 +246,7 @@
         <div id="policy-zh" hidden>
           <header class="doc-hero">
             <h1 class="doc-title">隐私政策</h1>
-            <p class="doc-meta">生效日期：2026 年 12 月 27 日 · 应用：Keeva（Android 包名 <code>tech.taicheng.keeva</code>）· 开发者：daicheng</p>
+            <p class="doc-meta">生效日期：2026 年 12 月 29 日 · 应用：Keeva（Android 包名 <code>tech.taicheng.keeva</code>）· 开发者：daicheng</p>
           </header>
 
           <div class="doc-summary">
@@ -273,6 +274,7 @@
               <li><strong>内存清零：</strong>手动锁定、切库、系统锁屏、睡眠或退出时，会通过 <code>Zeroizing</code> 清零内存中的草稿与已解码秘密。</li>
               <li><strong>系统级防护：</strong>Android Release 版本启用 <code>android:allowBackup="false"</code> 与 <code>FLAG_SECURE</code>，阻止自动云备份与截屏；macOS 与 Windows 端开启原生安全输入与防捕获保护；Linux 端仅在用户主动触发时通过 XDG Desktop Portal 执行单帧本地扫码，图像不会保存或上传。</li>
               <li><strong>剪贴板所有权：</strong>敏感剪贴板写入附带所有权令牌，定时清除只删除 Keeva 写入的内容；Linux 端同时标记 <code>x-kde-passwordManagerHint</code>。</li>
+              <li><strong>可选加密备份与桌面 Auto-Type：</strong>自动备份仅镜像加密后的 <code>.kdbx</code> 文件到你指定的位置，不复制 <code>.keyx</code> 密钥文件。桌面 Auto-Type 仅在你确认的前台窗口执行本地按键输入，在 macOS 启用时需要系统辅助功能权限。</li>
             </ul>
 
             <h2>4. Dropbox 集成（可选）</h2>
@@ -336,7 +338,7 @@
             <p><strong>令牌存储与撤销授权：</strong>OAuth 令牌保存在操作系统安全存储中，仅用于代表你向 Microsoft Graph 发起请求。Keeva 不会向任何第三方共享你的 OneDrive 数据。你可以随时在 Keeva 设置中断开连接，或在 <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">Microsoft 账号隐私管理</a>（个人账号）与 <a href="https://myapps.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft 我的应用</a>（工作或学校账号）页面撤销授权。</p>
 
             <h2>6. WebDAV 集成（可选）</h2>
-            <p>当你配置 WebDAV 服务器时，Keeva 直接连接你填写的服务器地址。全程强制 HTTPS（覆盖局域网地址与重定向）并通过操作系统证书校验，写入前校验强/无引号 <code>ETag</code> 与 <code>If-Match</code>。凭据保存在系统安全存储中，已验证的远端库会在本机保留加密只读缓存以供离线查阅。</p>
+            <p>当你配置 WebDAV 服务器时，Keeva 直接连接你填写的服务器地址。公网地址强制使用 HTTPS 并通过操作系统证书校验；仅对字面量私有局域网、回环及 Tailscale CGNAT 地址允许可选直连 HTTP（绕过代理并阻断 HTTPS 降级重定向）。写入优先校验强或无引号 <code>ETag</code> 与 <code>If-Match</code>，在服务端缺失或弱化 <code>ETag</code> 时回退为写前全量密文 SHA-256 校验与写后全量回读校验。凭据保存在系统安全存储中，已验证的远端库会在本机保留加密只读缓存以供离线查阅。</p>
 
             <h2>7. Android 权限与系统服务说明</h2>
             <div class="doc-table-wrap">

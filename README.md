@@ -62,9 +62,10 @@ Native immersive titlebars on macOS and Windows 11, paired with six light and da
 ## Everyday capabilities
 
 - **Lossless KDBX 4.0 / 4.1.** Nested groups, tag filters, Pinyin search, version history, in-memory previews, undo and redo, and dedicated TOTP and Passkeys views.
-- **Local, Dropbox, OneDrive, and WebDAV.** Separate vault and cloud storage management with strict HTTPS, conflict checks, and an encrypted offline cache.
+- **Local, Dropbox, OneDrive, and WebDAV.** Separate vault and cloud storage management with HTTPS on public hosts, optional direct HTTP on private LAN addresses, conflict checks, and an encrypted offline cache.
+- **Automatic encrypted backup.** Mirror encrypted `.kdbx` files after saves to a local folder, WebDAV, Dropbox, or OneDrive without copying `.keyx` keyfiles.
 - **Quick unlock and signed updates.** Biometrics, keyrings, and keyfiles. Closing desktop windows keeps vaults unlocked in low memory. Settings opens separately, and updates verify signatures locally.
-- **Browser and Android autofill.** Chrome, Edge, and Firefox pair locally, save or update passwords from web forms, and handle inline passkeys. Android uses system autofill and Credential Provider.
+- **Autofill and desktop Auto-Type.** Chrome, Edge, and Firefox pair locally, save or update passwords from web forms, and handle inline passkeys. Desktop adds global Auto-Type across macOS, Windows, and Linux with hotkey and window matching. Android supports system autofill and Credential Manager password saving.
 - **Generator and migration.** Built-in password and passphrase generator. Import 1Password `.1pux`, Enpass JSON, Bitwarden JSON, and CSV. Export KDBX 4.1 backups or plaintext CSV.
 
 ## Download

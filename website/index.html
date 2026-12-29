@@ -14,7 +14,7 @@
     <meta property="og:title" content="Keeva · 跨平台、本地缓存、个人掌控的 KeePass 密码管理器" />
     <meta
       property="og:description"
-      content="在 macOS、Windows、Linux、Android 与 Chrome、Edge、Firefox 间管理标准 KDBX 密码库。支持本地加密缓存、液态玻璃多主题、多格式导入与签名自动更新。"
+      content="在 macOS、Windows、Linux、Android 与 Chrome、Edge、Firefox 间管理标准 KDBX 密码库。支持 OneDrive、局域网 WebDAV、自动加密备份、桌面全局 Auto-Type 与签名自动更新。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://keeva.taicheng.tech/assets/og-cover.jpg?v=9" />
@@ -22,7 +22,7 @@
     <meta name="twitter:title" content="Keeva · Cross-Platform KeePass Password Manager" />
     <meta
       name="twitter:description"
-      content="A cross-platform, local-first KeePass password manager for macOS, Windows, Linux, Android, Chrome, Edge, and Firefox with offline cache, passkeys, richer imports, and signed updates."
+      content="A cross-platform, local-first KeePass password manager for macOS, Windows, Linux, Android, Chrome, Edge, and Firefox with OneDrive, automatic encrypted backup, desktop Auto-Type, and signed updates."
     />
     <meta name="twitter:image" content="https://keeva.taicheng.tech/assets/og-cover.jpg?v=9" />
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png?v=6" />
@@ -97,8 +97,8 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span class="hero-pill-tag" id="hero-release-tag">v1.2.0</span>
-            <span class="hero-pill-text" data-i18n="hero.pill.text">三浏览器扩展、多格式导入与签名更新</span>
+            <span class="hero-pill-tag" id="hero-release-tag">v1.2.2</span>
+            <span class="hero-pill-text" data-i18n="hero.pill.text">OneDrive、自动加密备份与桌面 Auto-Type</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 12h14" />
               <path d="m12 5 7 7-7 7" />
@@ -425,7 +425,7 @@
               </div>
               <h3 class="card-title" data-i18n="feat.2.title">本地优先，断网照常可用</h3>
               <p class="card-desc" data-i18n="feat.2.desc">
-                分离管理本机、WebDAV 与 Dropbox，自动防覆盖并保留本地加密只读缓存。
+                分离管理本机、WebDAV、Dropbox 与 OneDrive，自动防覆盖、保留离线加密缓存，并支持保存后自动加密备份。
               </p>
             </article>
 
@@ -484,20 +484,20 @@
               </div>
               <h3 class="card-title" data-i18n="feat.6.title">三浏览器与 Android 填充</h3>
               <p class="card-desc" data-i18n="feat.6.desc">
-                Chrome、Edge、Firefox 支持网页保存与更新密码、内联通行密钥，兼容 Android 系统填充。
+                Chrome、Edge、Firefox 支持网页保存与内联通行密钥；桌面支持全局 Auto-Type，Android 支持系统填充与保存密码。
               </p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- What's New in v1.2.0 -->
+      <!-- What's New in v1.2.2 -->
       <section class="section section--compact" id="whats-new">
         <div class="container">
           <div class="whats-new-head">
             <div>
-              <p class="section-kicker" data-i18n="whatsNew.kicker">v1.2.0</p>
-              <h2 class="section-title section-title--sm" data-i18n="whatsNew.title">v1.2.0 更新重点</h2>
+              <p class="section-kicker" data-i18n="whatsNew.kicker">v1.2.2</p>
+              <h2 class="section-title section-title--sm" data-i18n="whatsNew.title">v1.2.2 更新重点</h2>
             </div>
             <a
               class="text-link"
@@ -511,33 +511,33 @@
           <div class="whats-new-grid">
             <article class="glass-card whats-new-card">
               <span class="whats-new-index">01</span>
-              <h3 class="whats-new-title" data-i18n="whatsNew.1.title">三浏览器与凭据保存</h3>
+              <h3 class="whats-new-title" data-i18n="whatsNew.1.title">OneDrive 与局域网 WebDAV</h3>
               <p class="whats-new-desc" data-i18n="whatsNew.1.desc">
-                新增 Edge 与 Firefox 扩展，支持网页保存更新密码与内联通行密钥。
+                Microsoft OneDrive PKCE 同步、私网直连 HTTP WebDAV、压缩响应解压与弱 ETag 保存回退。
               </p>
             </article>
 
             <article class="glass-card whats-new-card">
               <span class="whats-new-index">02</span>
-              <h3 class="whats-new-title" data-i18n="whatsNew.2.title">多格式导入与独立视图</h3>
+              <h3 class="whats-new-title" data-i18n="whatsNew.2.title">自动加密备份</h3>
               <p class="whats-new-desc" data-i18n="whatsNew.2.desc">
-                新增 1Password、Enpass 导入与 CSV 列映射，独立管理验证码与通行密钥。
+                每次保存后自动将加密 .kdbx 镜像备份到本机目录、WebDAV、Dropbox 或 OneDrive，不复制 .keyx 密钥文件。
               </p>
             </article>
 
             <article class="glass-card whats-new-card">
               <span class="whats-new-index">03</span>
-              <h3 class="whats-new-title" data-i18n="whatsNew.3.title">Linux 端与签名更新</h3>
+              <h3 class="whats-new-title" data-i18n="whatsNew.3.title">桌面全局 Auto-Type</h3>
               <p class="whats-new-desc" data-i18n="whatsNew.3.desc">
-                提供 .deb、.tar.gz 与 AUR，兼容 Android 12+，内置跨平台签名更新。
+                覆盖 macOS、Windows 与 Linux，支持全局热键、窗口标题匹配、选择器与 KeePass 自动输入序列。
               </p>
             </article>
 
             <article class="glass-card whats-new-card">
               <span class="whats-new-index">04</span>
-              <h3 class="whats-new-title" data-i18n="whatsNew.4.title">更快更轻的安装包</h3>
+              <h3 class="whats-new-title" data-i18n="whatsNew.4.title">Android 凭据保存与界面打磨</h3>
               <p class="whats-new-desc" data-i18n="whatsNew.4.desc">
-                多核解锁与后台大库导出不卡顿，macOS 安装包减重 48.5% 至 11.3 MiB。
+                支持 Android 自动填充与 Credential Manager 保存密码、邮箱字段识别、可点击链接与更清晰的矢量图标。
               </p>
             </article>
           </div>
@@ -912,6 +912,6 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=8" defer></script>
+    <script src="./app.js?v=9" defer></script>
   </body>
 </html>

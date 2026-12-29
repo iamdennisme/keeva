@@ -62,9 +62,10 @@
 ## 日常能力
 
 - **无损 KDBX 4.0 / 4.1。** 多级分组、标签筛选、拼音搜索、历史版本、内存预览、撤销重做，以及独立验证码与通行密钥视图。
-- **本机、Dropbox、OneDrive 与 WebDAV。** 密码库与云存储分离管理，全程 HTTPS 与冲突校验，远端库自动保留本地加密只读缓存。
+- **本机、Dropbox、OneDrive 与 WebDAV。** 密码库与云存储分离管理，公网强制 HTTPS，私网支持可选直连 HTTP，提供冲突校验与本地加密只读缓存。
+- **自动加密备份。** 每次保存后自动将加密 `.kdbx` 镜像备份到本机目录、WebDAV、Dropbox 或 OneDrive，不复制 `.keyx` 密钥文件。
 - **快速解锁与签名更新。** 支持生物识别、钥匙串与密钥文件，桌面关窗低内存常驻并秒开，设置使用独立窗口，内置签名自动更新。
-- **三浏览器与 Android 填充。** Chrome、Edge、Firefox 扩展支持加密配对、网页保存与更新密码、内联通行密钥，Android 集成系统填充与通行密钥。
+- **自动填充与桌面 Auto-Type。** Chrome、Edge、Firefox 扩展支持加密配对、网页保存与更新密码、内联通行密钥；桌面端支持 macOS、Windows 与 Linux 全局 Auto-Type（热键与窗口匹配）；Android 支持系统自动填充与 Credential Manager 保存密码。
 - **生成器与多格式迁移。** 随时生成密码与短语。支持导入 1Password `.1pux`、Enpass JSON、Bitwarden JSON 与 CSV，支持导出 KDBX 4.1 或明文 CSV。
 
 ## 下载
