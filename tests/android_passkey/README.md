@@ -23,6 +23,7 @@ Manual intent trigger for a single case:
 
 ```sh
 adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es case create_standard
+adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es tab autofill
 adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es action clear_store
 ```
 
@@ -39,6 +40,7 @@ Open `http://localhost:8787/passkey/` in a browser listed in `PRIVILEGED_ANDROID
 
 ## Categories
 
+- **Password & OTP (`--es tab autofill`)**: Standard Username + Password autofill, Standalone OTP/2FA (`2faAppOTPCode` / `smsOTPCode` / `one-time-code`) with live RFC 6238 TOTP verification (`JBSWY3DPEHPK3PXP`), Combined 3-field Login + OTP form, and Credential Manager `GetPasswordOption` / `Password + Passkey`.
 - **Core (6)**: `create_standard`, `get_discoverable`, `get_allow_list`, `create_excluded`, `create_multi_account`, `cold_restart_assert`.
 - **Compat (8)**: `compat_whatsapp_probe_prf`, `compat_whatsapp_prf_eval`, `compat_unknown_extensions`, `compat_null_optional_fields_create`, `compat_null_optional_fields_get`, `compat_b64_variants`, `compat_missing_optional_text`, `compat_cancel_flow`.
 - **Negative (5)**: `neg_rs256_only`, `neg_cross_platform`, `neg_public_suffix_rpid`, `neg_short_challenge`, `neg_readonly_vault`.

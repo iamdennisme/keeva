@@ -6,7 +6,10 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.util.Log
+import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,9 +35,11 @@ class MainActivity : Activity() {
     private lateinit var headerView: TextView
     private lateinit var detailView: TextView
     private lateinit var listContainer: LinearLayout
+    private lateinit var autofillContainer: LinearLayout
     private val executor = Executors.newSingleThreadExecutor()
     private var activeSignal: CancellationSignal? = null
     private var selectedCategory: CaseCategory? = null
+    private var showingAutofill = false
     private val statuses = mutableMapOf<String, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +50,11 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(36, 56, 36, 36)
+        }
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars())
+            view.setPadding(36 + bars.left, 24 + bars.top, 36 + bars.right, 24 + bars.bottom)
+            insets
         }
         headerView = TextView(this).apply {
             textSize = 18f
@@ -59,8 +69,18 @@ class MainActivity : Activity() {
 
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabs.addView(Button(this).apply {
-            text = "All"
+            text = "Password & OTP"
+            isAllCaps = false
             setOnClickListener {
+                showingAutofill = true
+                renderList()
+            }
+        })
+        tabs.addView(Button(this).apply {
+            text = "All"
+            isAllCaps = false
+            setOnClickListener {
+                showingAutofill = false
                 selectedCategory = null
                 renderList()
             }
@@ -68,15 +88,22 @@ class MainActivity : Activity() {
         for (cat in CaseCategory.values()) {
             tabs.addView(Button(this).apply {
                 text = cat.label
+                isAllCaps = false
                 setOnClickListener {
+                    showingAutofill = false
                     selectedCategory = cat
                     renderList()
                 }
             })
         }
+        val tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabs)
+        }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "Clear Stored Creds"
+            isAllCaps = false
             setOnClickListener {
                 store.clear()
                 updateHeader()
@@ -85,10 +112,17 @@ class MainActivity : Activity() {
         })
 
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        autofillContainer = AutofillLabSection.build(
+            activity = this,
+            store = store,
+            executor = executor,
+            onStatus = ::showDetail,
+        )
         root.addView(headerView)
-        root.addView(tabs)
+        root.addView(tabScroll)
         root.addView(actions)
         root.addView(detailView)
+        root.addView(autofillContainer)
         root.addView(listContainer)
         setContentView(ScrollView(this).apply { addView(root) })
 
@@ -118,6 +152,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderList() {
+        autofillContainer.visibility = if (showingAutofill) View.VISIBLE else View.GONE
+        listContainer.visibility = if (showingAutofill) View.GONE else View.VISIBLE
+        if (showingAutofill) return
         listContainer.removeAllViews()
         val items = PasskeyTestCases.specs.filter { selectedCategory == null || it.category == selectedCategory }
         for (spec in items) {
@@ -151,8 +188,15 @@ class MainActivity : Activity() {
                 return
             }
         }
+        when (intent.getStringExtra("tab")) {
+            "autofill" -> {
+                showingAutofill = true
+                renderList()
+            }
+        }
         val caseId = intent.getStringExtra("case")
         if (!caseId.isNullOrEmpty()) {
+            showingAutofill = false
             runCase(caseId)
         }
     }
