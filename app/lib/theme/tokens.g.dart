@@ -1342,8 +1342,8 @@ abstract final class KControlShared {
   static const double selectFace = 28.0;
   static const double circleFace = 26.0;
   static const double quietField = 34.0;
-  static const double totpRing = 28.0;
-  static const double totpRingLarge = 32.0;
+  static const double totpRing = 24.0;
+  static const double totpRingLarge = 26.0;
   static const double numberFieldWidth = 78.0;
   static const double tooltipPadV = 8.0;
   static const double tooltipPadH = 12.0;
