@@ -1,7 +1,7 @@
-use super::types::ReadCondition;
+use super::types::{ReadCondition, WritePhase};
 use super::*;
 use crate::connections::{ConnectionKind, ConnectionRecord};
-use crate::remote::{RemoteBrowse, SourceSelection, VaultSource, dropbox, webdav};
+use crate::remote::{RemoteBrowse, SourceSelection, VaultSource, dropbox, provider, webdav};
 
 impl Core {
     fn remote_connection(&self, connection_id: &str) -> Result<ConnectionRecord, RemoteError> {
@@ -19,8 +19,10 @@ impl Core {
         &self,
         connection: &ConnectionRecord,
     ) -> Result<(), RemoteError> {
-        if connection.kind == ConnectionKind::Dropbox && !self.is_dropbox_enabled() {
-            return Err(RemoteError::DropboxNotConfigured);
+        if let Some(provider) = connection.kind.oauth_provider()
+            && !self.is_oauth_provider_enabled(provider)
+        {
+            return Err(provider.not_configured_error());
         }
         Ok(())
     }
@@ -31,18 +33,7 @@ impl Core {
     ) -> Result<ConnectionRecord, RemoteError> {
         let connection =
             self.remote_connection(source.connection_id().ok_or(RemoteError::Unsupported)?)?;
-        match source {
-            VaultSource::WebDav { remote_path, .. }
-                if connection.kind == ConnectionKind::WebDav =>
-            {
-                *remote_path =
-                    webdav::normalize_path(&connection, remote_path).map_err(protocol_error)?;
-            }
-            VaultSource::Dropbox { .. } if connection.kind == ConnectionKind::Dropbox => {
-                dropbox::validate_source(&connection, source)?;
-            }
-            _ => return Err(RemoteError::Unsupported),
-        }
+        provider::provider_for(connection.kind).validate_source(&connection, source)?;
         Ok(connection)
     }
 
@@ -52,9 +43,10 @@ impl Core {
         connection: ConnectionRecord,
         kind: RemoteKind,
     ) -> Result<Reply, RemoteError> {
-        if connection.kind == ConnectionKind::Dropbox && state.connections.dropbox_app_key.is_none()
+        if let Some(oauth) = connection.kind.oauth_provider()
+            && state.oauth_client_id(oauth).is_none()
         {
-            return Err(RemoteError::DropboxNotConfigured);
+            return Err(oauth.not_configured_error());
         }
         if state.connection_credentials_busy(&connection.connection_id)
             || state
@@ -78,18 +70,18 @@ impl Core {
         // A live in-memory credential replaces the Keychain read. Lock, epoch change, reauth,
         // and connection removal clear it. A running refresh keeps ownership of the credential,
         // so that case and any request-building error use the Keychain path.
-        let connection_id = &pending.connection.connection_id;
-        if pending.connection.kind == ConnectionKind::Dropbox
+        let connection_id = pending.connection.connection_id.clone();
+        if pending.connection.kind.oauth_provider().is_some()
             && !state
                 .connections
                 .remote
                 .refreshes
-                .contains_key(connection_id)
-            && let Some(credential) = state.connections.remote.credentials.get(connection_id)
+                .contains_key(&connection_id)
+            && let Some(credential) = state.connections.remote.credentials.get(&connection_id)
         {
             pending.secret = Some(credential.secret.clone());
             pending.credential_generation = credential.generation;
-            if let Ok(request) = Self::dropbox_request(&pending) {
+            if let Ok(request) = Self::oauth_request(&mut pending) {
                 let token = state.tokens.issue(TokenOwner::Remote);
                 pending.http = true;
                 let spec = state.register_http_task(token, request);
@@ -123,18 +115,10 @@ impl Core {
     ) -> Result<create::RemoteCreateDestination, RemoteError> {
         let connection = self.remote_connection(connection_id)?;
         self.ensure_remote_connection_enabled(&connection)?;
-        let (path, display_name) = match connection.kind {
-            ConnectionKind::WebDav => {
-                webdav::join_vault_path(&connection, folder_path, name).map_err(protocol_error)?
-            }
-            ConnectionKind::Dropbox => dropbox::join_vault_path(folder_path, name)?,
-        };
-        let folder_path = match connection.kind {
-            ConnectionKind::WebDav => {
-                webdav::normalize_path(&connection, folder_path).map_err(protocol_error)?
-            }
-            ConnectionKind::Dropbox => dropbox::normalize_folder(folder_path)?,
-        };
+        let remote_provider = provider::provider_for(connection.kind);
+        let (path, display_name) =
+            remote_provider.join_vault_path(&connection, folder_path, name)?;
+        let folder_path = remote_provider.normalize_folder(&connection, folder_path)?;
         Ok(create::RemoteCreateDestination {
             connection_id: connection.connection_id,
             kind: connection.kind,
@@ -194,6 +178,7 @@ impl Core {
                 owner_token,
                 path: target.path.clone(),
                 bytes,
+                phase: WritePhase::Initial,
             },
         )
     }
@@ -212,6 +197,13 @@ impl Core {
             .connections
             .get(source.connection_id().ok_or(RemoteError::Unsupported)?)
             .ok_or(RemoteError::NotFound)?;
+        let condition = if connection.kind == ConnectionKind::OneDrive {
+            ReadCondition::MetadataFirst { cached: None }
+        } else {
+            ReadCondition::Download {
+                verified_version: None,
+            }
+        };
         self.queue_remote(
             state,
             connection,
@@ -219,7 +211,7 @@ impl Core {
                 owner_token,
                 source,
                 owner: ReadOwner::Create,
-                condition: ReadCondition::Unconditional,
+                condition,
             },
         )
     }
@@ -267,21 +259,29 @@ impl Core {
         {
             match connection.kind {
                 ConnectionKind::WebDav if webdav::is_strong_version(&meta.remote_version) => {
-                    ReadCondition::WebDavIfNoneMatch {
+                    ReadCondition::IfNoneMatch {
                         vault_id,
                         version: meta.remote_version,
                     }
                 }
                 ConnectionKind::Dropbox if meta.byte_len >= dropbox::METADATA_CHECK_MIN_BYTES => {
-                    ReadCondition::DropboxMetadataCheck {
-                        vault_id,
-                        version: meta.remote_version,
+                    ReadCondition::MetadataFirst {
+                        cached: Some((vault_id, meta.remote_version)),
                     }
                 }
-                _ => ReadCondition::Unconditional,
+                ConnectionKind::OneDrive => ReadCondition::MetadataFirst {
+                    cached: Some((vault_id, meta.remote_version)),
+                },
+                _ => ReadCondition::Download {
+                    verified_version: None,
+                },
             }
+        } else if connection.kind == ConnectionKind::OneDrive {
+            ReadCondition::MetadataFirst { cached: None }
         } else {
-            ReadCondition::Unconditional
+            ReadCondition::Download {
+                verified_version: None,
+            }
         };
         self.queue_remote(
             state,
@@ -315,6 +315,7 @@ impl Core {
                 source,
                 version,
                 bytes,
+                phase: WritePhase::Initial,
             },
         )
         .map_err(|error| {
@@ -331,12 +332,8 @@ impl Core {
         state: &mut State,
         connection: ConnectionRecord,
     ) -> Result<Reply, RemoteError> {
-        let folder_path = match connection.kind {
-            ConnectionKind::WebDav => {
-                webdav::normalize_path(&connection, "/").map_err(protocol_error)?
-            }
-            ConnectionKind::Dropbox => dropbox::normalize_folder("/")?,
-        };
+        let folder_path =
+            provider::provider_for(connection.kind).normalize_folder(&connection, "/")?;
         self.queue_remote(
             state,
             connection,
@@ -357,12 +354,8 @@ impl Core {
     ) -> Result<Reply, RemoteError> {
         let connection = self.remote_connection(connection_id)?;
         self.ensure_remote_connection_enabled(&connection)?;
-        let folder_path = match connection.kind {
-            ConnectionKind::WebDav => {
-                webdav::normalize_path(&connection, folder_path).map_err(protocol_error)?
-            }
-            ConnectionKind::Dropbox => dropbox::normalize_folder(folder_path)?,
-        };
+        let folder_path =
+            provider::provider_for(connection.kind).normalize_folder(&connection, folder_path)?;
         self.with(|state| {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
@@ -427,6 +420,15 @@ impl Core {
                     file_id: entry.file_id.clone().ok_or(RemoteError::NotFound)?,
                     path_display: entry.path.clone(),
                 },
+                ConnectionKind::OneDrive => VaultSource::OneDrive {
+                    connection_id: connection_id.into(),
+                    drive_id: connection
+                        .onedrive_drive_id()
+                        .ok_or(RemoteError::InvalidConnection)?
+                        .to_owned(),
+                    item_id: entry.file_id.clone().ok_or(RemoteError::NotFound)?,
+                    path_display: entry.path.clone(),
+                },
             };
             Ok(SourceSelection {
                 source,
@@ -449,13 +451,13 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
-            if connection.kind == ConnectionKind::Dropbox
-                && state.connections.dropbox_app_key.is_none()
+            if let Some(oauth) = connection.kind.oauth_provider()
+                && state.oauth_client_id(oauth).is_none()
             {
-                return Err(RemoteError::DropboxNotConfigured);
+                return Err(oauth.not_configured_error());
             }
             if state.connection_credentials_busy(&connection.connection_id)
-                || !matches!(state.phase(), AccessPhase::Welcome | AccessPhase::Locked)
+                || !state.can_open_vault()
             {
                 return Err(RemoteError::Busy);
             }

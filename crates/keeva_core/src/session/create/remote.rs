@@ -48,6 +48,15 @@ impl VerifyRemoteVault {
                 file_id,
                 ..
             } => identity.value == *file_id && identity.scope == format!("dropbox:{connection_id}"),
+            VaultSource::OneDrive {
+                connection_id,
+                drive_id,
+                item_id,
+                ..
+            } => {
+                identity.value == *item_id
+                    && identity.scope == format!("onedrive:{connection_id}:{drive_id}")
+            }
             VaultSource::Local { .. } => false,
         };
         if !same_identity
@@ -237,10 +246,10 @@ impl Core {
             else {
                 unreachable!()
             };
-            let valid = create.remote.as_ref().is_some_and(|remote| {
-                remote.kind != ConnectionKind::Dropbox
-                    || state.connections.dropbox_app_key.is_some()
-            });
+            let valid = create
+                .remote
+                .as_ref()
+                .is_some_and(|remote| state.is_connection_kind_enabled(remote.kind));
             let result = result.and_then(|(source, version)| {
                 let target = create
                     .remote
@@ -261,6 +270,15 @@ impl Core {
                         ..
                     } => {
                         target.kind == ConnectionKind::Dropbox
+                            && connection_id == &target.connection_id
+                            && path_display.eq_ignore_ascii_case(&target.path)
+                    }
+                    VaultSource::OneDrive {
+                        connection_id,
+                        path_display,
+                        ..
+                    } => {
+                        target.kind == ConnectionKind::OneDrive
                             && connection_id == &target.connection_id
                             && path_display.eq_ignore_ascii_case(&target.path)
                     }
@@ -340,10 +358,10 @@ impl Core {
             else {
                 unreachable!()
             };
-            let enabled = create.remote.as_ref().is_some_and(|remote| {
-                remote.kind != ConnectionKind::Dropbox
-                    || state.connections.dropbox_app_key.is_some()
-            });
+            let enabled = create
+                .remote
+                .as_ref()
+                .is_some_and(|remote| state.is_connection_kind_enabled(remote.kind));
             match result {
                 Ok(read) if enabled && expected_source == source => {
                     create.phase = Phase::VerifyVault {
@@ -396,10 +414,10 @@ impl Core {
             })?;
             state.tokens.remove(token);
             state.connections.remote.finish_create_connection();
-            let enabled = create.remote.as_ref().is_some_and(|remote| {
-                remote.kind != ConnectionKind::Dropbox
-                    || state.connections.dropbox_app_key.is_some()
-            });
+            let enabled = create
+                .remote
+                .as_ref()
+                .is_some_and(|remote| state.is_connection_kind_enabled(remote.kind));
             if enabled {
                 Some((
                     state.epoch,

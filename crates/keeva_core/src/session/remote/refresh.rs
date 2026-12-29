@@ -1,7 +1,11 @@
 use super::http::Receipt;
 use super::*;
+use crate::diagnostics::{
+    DiagnosticEvent, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticStage,
+    reason_from_keychain_error, reason_from_remote_error,
+};
 use crate::http::{HttpError, HttpResponse};
-use crate::remote::dropbox;
+use crate::remote::provider;
 
 enum RefreshNext {
     Reply(Reply),
@@ -20,7 +24,7 @@ impl Core {
         let next = self.with(|state| {
             if state.epoch != pending.epoch
                 || state.access.stopped
-                || state.connections.dropbox_app_key.is_none()
+                || !state.is_connection_kind_enabled(pending.connection.kind)
             {
                 return RefreshNext::Reply(Reply::default());
             }
@@ -34,12 +38,12 @@ impl Core {
             {
                 return outcome;
             }
-            Self::start_refresh_request(state, connection_id, pending)
+            self.start_refresh_request(state, connection_id, pending)
         });
         match next {
             RefreshNext::Reply(reply) => reply,
             RefreshNext::Failed(pending, error) => self.fail_remote(pending, error, None, now_ms),
-            RefreshNext::Retry(pending) => match Self::dropbox_request(&pending) {
+            RefreshNext::Retry(mut pending) => match Self::oauth_request(&mut pending) {
                 Ok(request) => self.start_remote_http(pending, request),
                 Err(error) => self.fail_remote(pending, error, None, now_ms),
             },
@@ -93,6 +97,7 @@ impl Core {
     }
 
     fn start_refresh_request(
+        &self,
         state: &mut State,
         connection_id: String,
         pending: PendingRemote,
@@ -100,18 +105,32 @@ impl Core {
         let Some(secret) = pending.secret.clone() else {
             return RefreshNext::Failed(pending, RemoteError::AuthExpired);
         };
-        let Some(client_id) = state.connections.dropbox_app_key.as_deref() else {
-            return RefreshNext::Failed(pending, RemoteError::DropboxNotConfigured);
+        let Some(oauth) = pending.connection.kind.oauth_provider() else {
+            return RefreshNext::Failed(pending, RemoteError::Unsupported);
         };
-        let request = match dropbox::refresh_request(client_id, &secret) {
+        let Some(client_id) = state.oauth_client_id(oauth) else {
+            return RefreshNext::Failed(pending, oauth.not_configured_error());
+        };
+        let request = match provider::provider_for(pending.connection.kind)
+            .build_refresh(client_id, &secret)
+        {
             Ok(request) => request,
             Err(error) => return RefreshNext::Failed(pending, error),
         };
         let token = state.tokens.issue(TokenOwner::Remote);
+        let op_id = self.diagnostics.next_op_id();
+        self.diagnostics.record(DiagnosticEvent::new(
+            DiagnosticLevel::INFO,
+            DiagnosticOp::RemoteRefresh,
+            DiagnosticStage::Request,
+            DiagnosticOutcome::Started,
+            op_id,
+        ));
         state.connections.remote.refreshes.insert(
             connection_id,
             PendingRefresh {
                 token,
+                op_id,
                 epoch: state.epoch,
                 previous: secret,
                 waiting: vec![pending],
@@ -140,7 +159,7 @@ impl Core {
         let next = self.with(|state| match Self::take_refresh_for_receipt(state, token) {
             None => RefreshReceiptNext::Reply(Reply::default()),
             Some((connection_id, refresh)) => match receipt {
-                Receipt::HttpResponse { result, detail, .. } => Self::handle_refresh_http_response(
+                Receipt::HttpResponse { result, detail, .. } => self.handle_refresh_http_response(
                     state,
                     connection_id,
                     refresh,
@@ -149,7 +168,7 @@ impl Core {
                     now_ms,
                 ),
                 Receipt::KeychainStored { result, .. } => {
-                    Self::handle_refresh_keychain_stored(state, connection_id, refresh, result)
+                    self.handle_refresh_keychain_stored(state, connection_id, refresh, result)
                 }
                 _ => RefreshReceiptNext::Reply(Reply::default()),
             },
@@ -195,7 +214,10 @@ impl Core {
         if state.epoch != refresh.epoch
             || state.access.stopped
             || refresh.cancelled
-            || state.connections.dropbox_app_key.is_none()
+            || refresh
+                .waiting
+                .first()
+                .is_none_or(|p| !state.is_connection_kind_enabled(p.connection.kind))
         {
             return None;
         }
@@ -203,6 +225,7 @@ impl Core {
     }
 
     fn handle_refresh_http_response(
+        &self,
         state: &mut State,
         connection_id: String,
         mut refresh: PendingRefresh,
@@ -210,22 +233,55 @@ impl Core {
         detail: Option<SystemErrorDetail>,
         now_ms: u64,
     ) -> RefreshReceiptNext {
-        let (secret, account_id) =
-            match result
-                .map_err(|_| RemoteError::AuthExpired)
-                .and_then(|response| {
-                    dropbox::parse_tokens(response, now_ms, Some(&refresh.previous))
-                        .map_err(|_| RemoteError::AuthExpired)
-                }) {
-                Ok(tokens) => tokens,
-                Err(error) => return RefreshReceiptNext::Failed(refresh, error, detail),
-            };
+        let remote_provider = provider::provider_for(refresh.waiting[0].connection.kind);
+        let (secret, account_id) = match result
+            .map_err(transport_error)
+            .and_then(|response| remote_provider.parse_refresh(response, now_ms, &refresh.previous))
+        {
+            Ok(tokens) => tokens,
+            Err(error) => {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::RemoteRefresh,
+                        DiagnosticStage::RustVerify,
+                        DiagnosticOutcome::Failed,
+                        refresh.op_id,
+                    )
+                    .reason(Some(reason_from_remote_error(error)))
+                    .system_error(detail),
+                );
+                return RefreshReceiptNext::Failed(refresh, error, detail);
+            }
+        };
         if account_id.as_deref().is_some_and(|account| {
-            Some(account) != refresh.waiting[0].connection.dropbox_account_id()
+            Some(account) != refresh.waiting[0].connection.oauth_account_id()
         }) {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::WARN,
+                    DiagnosticOp::RemoteRefresh,
+                    DiagnosticStage::RustVerify,
+                    DiagnosticOutcome::Failed,
+                    refresh.op_id,
+                )
+                .reason(Some(reason_from_remote_error(RemoteError::AuthExpired)))
+                .system_error(detail),
+            );
             return RefreshReceiptNext::Failed(refresh, RemoteError::AuthExpired, detail);
         }
         let Ok(bytes) = serde_json::to_vec(&secret).map(Zeroizing::new) else {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::WARN,
+                    DiagnosticOp::RemoteRefresh,
+                    DiagnosticStage::RustVerify,
+                    DiagnosticOutcome::Failed,
+                    refresh.op_id,
+                )
+                .reason(Some(reason_from_remote_error(RemoteError::AuthExpired)))
+                .system_error(detail),
+            );
             return RefreshReceiptNext::Failed(refresh, RemoteError::AuthExpired, detail);
         };
         let token = state.tokens.issue(TokenOwner::Remote);
@@ -252,12 +308,23 @@ impl Core {
     }
 
     fn handle_refresh_keychain_stored(
+        &self,
         state: &mut State,
         connection_id: String,
         refresh: PendingRefresh,
         result: Result<(), KeychainError>,
     ) -> RefreshReceiptNext {
-        if result.is_err() {
+        if let Err(err) = result {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::WARN,
+                    DiagnosticOp::RemoteRefresh,
+                    DiagnosticStage::OsOutcome,
+                    DiagnosticOutcome::Failed,
+                    refresh.op_id,
+                )
+                .reason(Some(reason_from_keychain_error(err))),
+            );
             return RefreshReceiptNext::Failed(refresh, RemoteError::AuthExpired, None);
         }
         let Some(generation) = state
@@ -276,6 +343,13 @@ impl Core {
         else {
             return RefreshReceiptNext::Reply(Reply::default());
         };
+        self.diagnostics.record(DiagnosticEvent::new(
+            DiagnosticLevel::INFO,
+            DiagnosticOp::RemoteRefresh,
+            DiagnosticStage::OsOutcome,
+            DiagnosticOutcome::Succeeded,
+            refresh.op_id,
+        ));
         let credential = Credential { secret, generation };
         state
             .connections
@@ -310,7 +384,7 @@ impl Core {
                     continue;
                 }
             }
-            match Self::dropbox_request(&pending) {
+            match Self::oauth_request(&mut pending) {
                 Ok(request) => reply.append(self.start_remote_http(pending, request)),
                 Err(error) => reply.append(self.fail_remote(pending, error, None, now_ms)),
             }

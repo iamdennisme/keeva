@@ -5276,7 +5276,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         },
         103,
     );
-    assert!(cancelled.events.contains(&Event::DropboxAuthCancelled));
+    assert!(cancelled.events.contains(&Event::OAuthAuthCancelled));
 
     // Next browse must have evicted the cached built-in token, reload Keychain, and refresh with custom client_id.
     http.push(Ok(http_response(401, None, b"")));
@@ -5331,7 +5331,7 @@ fn changing_effective_dropbox_app_key_clears_cached_tokens_and_revokes_inflight_
         },
         104,
     );
-    assert!(cancelled.events.contains(&Event::DropboxAuthCancelled));
+    assert!(cancelled.events.contains(&Event::OAuthAuthCancelled));
     http.push(Ok(dropbox_list(serde_json::json!([]), false)));
     let after_clear = fixture.core.browse_remote_folder(&connection, "").unwrap();
     http.drive(&fixture.core, &mut fixture.platform, after_clear, 105);
@@ -7005,7 +7005,7 @@ fn dropbox_authorization_explicit_cancel_revokes_pending_and_ignores_late_callba
     let callback = dropbox_callback(&url::Url::parse(auth_url).unwrap());
 
     let cancelled = fixture.core.cancel_dropbox_auth();
-    assert_eq!(cancelled.events, vec![Event::DropboxAuthCancelled]);
+    assert_eq!(cancelled.events, vec![Event::OAuthAuthCancelled]);
 
     let second = fixture.core.cancel_dropbox_auth();
     assert!(second.events.is_empty() && second.effects.is_empty());
@@ -7656,4 +7656,1441 @@ fn cancelled_quick_unlock_revokes_remote_prefetch_without_running_http() {
         "cancelled quick unlock must revoke its remote prefetch before HTTP runs"
     );
     assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
+}
+
+fn onedrive_fixture() -> (Fixture, super::support::FakeHttp) {
+    let fixture = Fixture::with_config(keeva_core::CoreConfig {
+        onedrive_client_id: Some("synthetic-onedrive-client".into()),
+        ..keeva_core::CoreConfig::default()
+    });
+    (fixture, super::support::FakeHttp::default())
+}
+
+fn connect_synthetic_onedrive(fixture: &mut Fixture, http: &super::support::FakeHttp) -> String {
+    use keeva_core::OAuthProviderKind;
+
+    let begin = fixture
+        .core
+        .begin_oauth_connect(OAuthProviderKind::OneDrive)
+        .expect("OneDrive must start PKCE connect");
+    let open_auth = begin
+        .effects
+        .into_iter()
+        .find(|e| matches!(e, Effect::OpenWebAuth { .. }))
+        .expect("expected OpenWebAuth");
+    let Effect::OpenWebAuth {
+        token,
+        auth_url,
+        callback_scheme,
+    } = open_auth
+    else {
+        unreachable!()
+    };
+    assert_eq!(callback_scheme, "keeva");
+    let parsed = url::Url::parse(&auth_url).unwrap();
+    let state_param = parsed
+        .query_pairs()
+        .find_map(|(k, v)| (k == "state").then(|| v.into_owned()))
+        .unwrap();
+
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-od-access-1","refresh_token":"synthetic-od-refresh-1"}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"synthetic-od-user-1","displayName":"Synthetic OneDrive","mail":"synthetic@outlook.invalid"}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"b!synthetic-drive-1","driveType":"personal","owner":{"user":{"id":"synthetic-od-user-1","displayName":"Synthetic OneDrive","email":"synthetic@outlook.invalid"}}}"#,
+    )));
+    http.push(Ok(http_response(200, None, br#"{"value":[]}"#)));
+
+    let cb = fixture.core.report(
+        Outcome::WebAuthOpened {
+            token,
+            result: Ok(Zeroizing::new(format!(
+                "keeva://auth/onedrive?code=synthetic-od-code&state={state_param}"
+            ))),
+        },
+        100,
+    );
+    let events = http.drive(&fixture.core, &mut fixture.platform, cb, 100);
+    events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::ConnectionAdded { id } => Some(id),
+            _ => None,
+        })
+        .expect("OneDrive connect must emit ConnectionAdded")
+}
+
+#[test]
+fn onedrive_oauth_connect_reauthorize_mismatch_and_browse_pagination() {
+    use keeva_core::OAuthProviderKind;
+
+    let (mut fixture, http) = onedrive_fixture();
+    let conn_id = connect_synthetic_onedrive(&mut fixture, &http);
+    let listed = fixture.core.list_connections();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].kind,
+        keeva_core::connections::ConnectionKind::OneDrive
+    );
+    assert_eq!(listed[0].display_name, "Synthetic OneDrive");
+    assert_eq!(
+        listed[0].subtitle.as_deref(),
+        Some("synthetic@outlook.invalid")
+    );
+
+    // Reauthorize rejecting mismatched drive_id or account_id preserves existing connection.
+    for (me_body, bad_drive_body) in [
+        (
+            br#"{"id":"synthetic-od-user-1","displayName":"Synthetic OneDrive"}"#.as_slice(),
+            br#"{"id":"b!different-drive","driveType":"personal","owner":{"user":{"id":"synthetic-od-user-1","displayName":"Synthetic OneDrive"}}}"#.as_slice(),
+        ),
+        (
+            br#"{"id":"different-user","displayName":"Synthetic OneDrive"}"#.as_slice(),
+            br#"{"id":"b!synthetic-drive-1","driveType":"personal","owner":{"user":{"id":"different-user","displayName":"Synthetic OneDrive"}}}"#.as_slice(),
+        ),
+    ] {
+        let reauth = fixture
+            .core
+            .reauthorize_oauth_connection(OAuthProviderKind::OneDrive, &conn_id)
+            .unwrap();
+        let Effect::OpenWebAuth {
+            token, auth_url, ..
+        } = reauth
+            .effects
+            .into_iter()
+            .find(|e| matches!(e, Effect::OpenWebAuth { .. }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let state_param = url::Url::parse(&auth_url)
+            .unwrap()
+            .query_pairs()
+            .find_map(|(k, v)| (k == "state").then(|| v.into_owned()))
+            .unwrap();
+        http.push(Ok(http_response(
+            200,
+            None,
+            br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-od-access-2","refresh_token":"synthetic-od-refresh-2"}"#,
+        )));
+        http.push(Ok(http_response(200, None, me_body)));
+        http.push(Ok(http_response(200, None, bad_drive_body)));
+        let cb = fixture.core.report(
+            Outcome::WebAuthOpened {
+                token,
+                result: Ok(Zeroizing::new(format!(
+                    "keeva://auth/onedrive?code=synthetic-reauth-code&state={state_param}"
+                ))),
+            },
+            120,
+        );
+        let events = http.drive(&fixture.core, &mut fixture.platform, cb, 120);
+        assert!(events.contains(&Event::ConnectionFailed(RemoteError::AuthExpired)));
+    }
+
+    // Two-page browse merges folders & vaults; cross-origin nextLink fails closed.
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"value":[{"id":"f-1","name":"Work","folder":{"childCount":1}}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/drives/b!synthetic-drive-1/root/children?$skiptoken=p2"}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"value":[{"id":"v-1","name":"Team.kdbx","eTag":"\"etag-1\"","file":{}},{"id":"pkg-1","name":"Notebook","package":{"type":"oneNote"}}]}"#,
+    )));
+    let browse_reply = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+    let browse_events = http.drive(&fixture.core, &mut fixture.platform, browse_reply, 130);
+    assert!(browse_events.contains(&Event::RemoteBrowseChanged));
+    let browse = fixture.core.remote_browse().unwrap();
+    assert_eq!(browse.entries.len(), 2);
+    assert_eq!(browse.entries[0].display_name, "Team.kdbx");
+    assert_eq!(browse.entries[1].display_name, "Work");
+
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"value":[],"@odata.nextLink":"https://attacker.example.test/v1.0/drives/b!synthetic-drive-1/root/children"}"#,
+    )));
+    let bad_browse = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+    let bad_events = http.drive(&fixture.core, &mut fixture.platform, bad_browse, 140);
+    assert!(bad_events.contains(&Event::RemoteBrowseFailed(RemoteError::InvalidResponse)));
+}
+
+#[test]
+fn onedrive_create_refresh_rotation_save_conflict_and_uncertain_recovery() {
+    use keeva_core::{AccessIntent, CreateDestination, OpenError, save};
+
+    let (mut fixture, http) = onedrive_fixture();
+    let conn_id = connect_synthetic_onedrive(&mut fixture, &http);
+
+    // 409 on createUploadSession maps to AlreadyExists.
+    http.push(Ok(http_response(
+        409,
+        None,
+        br#"{"error":{"code":"nameAlreadyExists"}}"#,
+    )));
+    let dup_reply = fixture.core.create_vault_at(
+        "Duplicate",
+        super::support::PASSWORD,
+        false,
+        CreateDestination::Remote {
+            connection_id: conn_id.clone(),
+            folder_path: "/".into(),
+        },
+    );
+    let dup_events = http.drive(&fixture.core, &mut fixture.platform, dup_reply, 150);
+    assert!(dup_events.contains(&Event::CreateFailed {
+        error: OpenError::AlreadyExists,
+        key_file: None,
+    }));
+
+    // Successful 2-step create + 2-step metadata/content readback decrypt verification.
+    let create_reply = fixture.core.create_vault_at(
+        "Primary",
+        super::support::PASSWORD,
+        false,
+        CreateDestination::Remote {
+            connection_id: conn_id.clone(),
+            folder_path: "/".into(),
+        },
+    );
+    // Step 1: createUploadSession
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"uploadUrl":"https://sn3302.up.1drv.test/up/create-primary"}"#,
+    )));
+    let mut effects = std::collections::VecDeque::from(create_reply.effects);
+    let mut tasks = std::collections::VecDeque::from(create_reply.http_tasks);
+    let mut create_events = create_reply.events;
+    let mut create_mutating_steps = 0usize;
+    let uploaded_bytes = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    while !effects.is_empty() || !tasks.is_empty() {
+        while let Some(effect) = effects.pop_front() {
+            if let (Some(outcome), _) =
+                super::support::run_effect(&fixture.core, &mut fixture.platform, effect)
+            {
+                let next = fixture.core.report(outcome, 160);
+                effects.extend(next.effects);
+                tasks.extend(next.http_tasks);
+                create_events.extend(next.events);
+            }
+        }
+        if let Some(task) = tasks.pop_front() {
+            if task.mutating {
+                create_mutating_steps += 1;
+                assert!(fixture.core.claim_effect(task.token));
+            }
+            let captured = std::sync::Arc::clone(&uploaded_bytes);
+            let next = if task.mutating && create_mutating_steps == 2 {
+                let transport = http.hook(move |req| {
+                    assert_eq!(req.url, "https://sn3302.up.1drv.test/up/create-primary");
+                    assert!(
+                        !req.headers
+                            .iter()
+                            .any(|(k, _)| k.eq_ignore_ascii_case("authorization")),
+                        "uploadUrl PUT must omit Authorization"
+                    );
+                    *captured.lock().unwrap() = req.body.to_vec();
+                    Ok(super::support::FakeHttp::into_wire(http_response(
+                        201,
+                        None,
+                        br#"{"id":"OD!100","name":"Primary.kdbx","eTag":"\"etag-v1\""}"#,
+                    )))
+                });
+                let reply = fixture.core.run_http_task(task.token, &transport, 160);
+                let len = uploaded_bytes.lock().unwrap().len();
+                let meta_body = serde_json::to_vec(&serde_json::json!({
+                    "id": "OD!100",
+                    "eTag": "\"etag-v1\"",
+                    "size": len,
+                    "file": {},
+                }))
+                .unwrap();
+                http.push(Ok(http_response(200, None, &meta_body)));
+                http.push(Ok(http_response(
+                    200,
+                    None,
+                    &uploaded_bytes.lock().unwrap(),
+                )));
+                reply
+            } else {
+                fixture.core.run_http_task(task.token, &http, 160)
+            };
+            effects.extend(next.effects);
+            tasks.extend(next.http_tasks);
+            create_events.extend(next.events);
+        }
+    }
+    assert!(create_events.contains(&Event::Created));
+    let created_bytes = uploaded_bytes.lock().unwrap().clone();
+
+    // Unlock with 401 -> rotated refresh_token persisted before retry -> 2-step read succeeds.
+    let vault_id = fixture.core.access_view().target.unwrap().id;
+    let meta_v1 = serde_json::to_vec(&serde_json::json!({
+        "id": "OD!100",
+        "eTag": "\"etag-v1\"",
+        "size": created_bytes.len(),
+        "file": {},
+    }))
+    .unwrap();
+    http.push(Ok(http_response(401, None, b"")));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-od-access-rot","refresh_token":"synthetic-od-refresh-rot"}"#,
+    )));
+    // Cached ciphertext matches etag-v1, so after metadata 200 zero /content download is needed!
+    http.push(Ok(http_response(200, None, &meta_v1)));
+    let unlock = fixture.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: vault_id,
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        170,
+    );
+    let unlock_events = http.drive(&fixture.core, &mut fixture.platform, unlock, 170);
+    assert!(unlock_events.contains(&Event::Unlocked));
+    let stored_secret = fixture
+        .platform
+        .keychain_get(&format!("remote-connection-v1:{conn_id}"), false, None)
+        .unwrap();
+    let parsed_secret: keeva_core::OAuthSecret = serde_json::from_slice(&stored_secret).unwrap();
+    assert_eq!(
+        parsed_secret.refresh_token.as_str(),
+        "synthetic-od-refresh-rot"
+    );
+
+    // 412 conflict on save preserves user's draft.
+    let session = fixture.core.workspace_start(1).unwrap().session;
+    let draft = fixture
+        .core
+        .begin_draft(
+            &session,
+            keeva_core::draft::Target::New {
+                template: keeva_core::draft::Template::Login,
+                group: None,
+            },
+        )
+        .unwrap();
+    let edited = fixture
+        .core
+        .update_draft(
+            &session,
+            &draft.revision,
+            1,
+            keeva_core::draft::Change::SetValue {
+                field: keepass::db::fields::TITLE.into(),
+                value: Zeroizing::new("Synthetic OneDrive Entry".into()),
+                edit_group: None,
+            },
+        )
+        .unwrap();
+    http.push(Ok(http_response(200, None, &meta_v1)));
+    http.push(Ok(http_response(200, None, &created_bytes)));
+    http.push(Ok(http_response(412, None, b"")));
+    let conflict_save = fixture
+        .core
+        .request_draft_save(&session, &edited.revision)
+        .unwrap();
+    let conflict_events = http.drive(&fixture.core, &mut fixture.platform, conflict_save, 180);
+    assert!(conflict_events.contains(&Event::Save(save::Event::Failed(
+        save::Error::ExternalModification
+    ))));
+    assert!(fixture.core.resume_draft(&session).unwrap().is_some());
+
+    // 503 OutcomeUncertain recovery when server actually persisted the candidate.
+    let mut fixture2_pair = onedrive_fixture();
+    let conn_id2 = connect_synthetic_onedrive(&mut fixture2_pair.0, &fixture2_pair.1);
+    let v1 = synthetic_vault_with_title("Synthetic OD v1", None);
+    let meta2_v1 = serde_json::to_vec(&serde_json::json!({
+        "id": "OD!200",
+        "eTag": "\"etag-200-v1\"",
+        "size": v1.len(),
+        "file": {},
+    }))
+    .unwrap();
+    fixture2_pair
+        .1
+        .push(Ok(http_response(200, None, &meta2_v1)));
+    fixture2_pair.1.push(Ok(http_response(200, None, &v1)));
+    let sel = keeva_core::SourceSelection {
+        source: keeva_core::VaultSource::OneDrive {
+            connection_id: conn_id2,
+            drive_id: "b!synthetic-drive-1".into(),
+            item_id: "OD!200".into(),
+            path_display: "/Vault200.kdbx".into(),
+        },
+        display_name: Some("Vault200.kdbx".into()),
+        directory: Some("/".into()),
+        writable: Some(true),
+    };
+    let open2 = fixture2_pair.0.core.open_remote_vault(sel, 200).unwrap();
+    fixture2_pair.1.drive(
+        &fixture2_pair.0.core,
+        &mut fixture2_pair.0.platform,
+        open2,
+        200,
+    );
+    let vid2 = fixture2_pair.0.core.access_view().target.unwrap().id;
+    let unlock2 = fixture2_pair.0.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: vid2,
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        201,
+    );
+    fixture2_pair.1.drive(
+        &fixture2_pair.0.core,
+        &mut fixture2_pair.0.platform,
+        unlock2,
+        201,
+    );
+    let sess2 = fixture2_pair.0.core.workspace_start(1).unwrap().session;
+    let rev2 = remote_edit(&fixture2_pair.0.core, &sess2);
+
+    // Prewrite readback returns v1, PUT returns 503 (capturing candidate), PostUncertainCheck sees candidate!
+    fixture2_pair
+        .1
+        .push(Ok(http_response(200, None, &meta2_v1)));
+    fixture2_pair.1.push(Ok(http_response(200, None, &v1)));
+    let save2 = fixture2_pair
+        .0
+        .core
+        .request_draft_save(&sess2, &rev2)
+        .unwrap();
+    let candidate_buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let mut effs = std::collections::VecDeque::from(save2.effects);
+    let mut tsks = std::collections::VecDeque::from(save2.http_tasks);
+    let mut evs = save2.events;
+    while !effs.is_empty() || !tsks.is_empty() {
+        while let Some(effect) = effs.pop_front() {
+            if let (Some(outcome), _) = super::support::run_effect(
+                &fixture2_pair.0.core,
+                &mut fixture2_pair.0.platform,
+                effect,
+            ) {
+                let next = fixture2_pair.0.core.report(outcome, 210);
+                effs.extend(next.effects);
+                tsks.extend(next.http_tasks);
+                evs.extend(next.events);
+            }
+        }
+        if let Some(task) = tsks.pop_front() {
+            let next = if task.mutating {
+                assert!(fixture2_pair.0.core.claim_effect(task.token));
+                let cap = std::sync::Arc::clone(&candidate_buf);
+                let transport = fixture2_pair.1.hook(move |req| {
+                    *cap.lock().unwrap() = req.body.to_vec();
+                    Ok(super::support::FakeHttp::into_wire(http_response(
+                        503, None, b"",
+                    )))
+                });
+                let reply = fixture2_pair
+                    .0
+                    .core
+                    .run_http_task(task.token, &transport, 210);
+                let cand = candidate_buf.lock().unwrap().clone();
+                let meta2_v2 = serde_json::to_vec(&serde_json::json!({
+                    "id": "OD!200",
+                    "eTag": "\"etag-200-v2\"",
+                    "size": cand.len(),
+                    "file": {},
+                }))
+                .unwrap();
+                fixture2_pair
+                    .1
+                    .push(Ok(http_response(200, None, &meta2_v2)));
+                fixture2_pair.1.push(Ok(http_response(200, None, &cand)));
+                reply
+            } else {
+                fixture2_pair
+                    .0
+                    .core
+                    .run_http_task(task.token, &fixture2_pair.1, 210)
+            };
+            effs.extend(next.effects);
+            tsks.extend(next.http_tasks);
+            evs.extend(next.events);
+        }
+    }
+    assert!(
+        evs.iter()
+            .any(|e| matches!(e, Event::Save(save::Event::Saved { .. }))),
+        "503 OutcomeUncertain must recover cleanly when readback proves candidate committed"
+    );
+}
+
+#[test]
+fn onedrive_512kib_etag_cache_short_circuit_downloads_under_4kib() {
+    use keepass::{Database, DatabaseKey, config::KdfConfig, db::fields};
+    use keeva_core::AccessIntent;
+
+    // Build an incompressible >= 512 KiB synthetic KDBX4 ciphertext.
+    let mut rng_state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut raw_blob = String::with_capacity(700 * 1024);
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for _ in 0..(700 * 1024) {
+        rng_state ^= rng_state << 13;
+        rng_state ^= rng_state >> 7;
+        rng_state ^= rng_state << 17;
+        raw_blob.push(ALPHABET[(rng_state as usize) & 63] as char);
+    }
+    let mut db = Database::new();
+    db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+    {
+        let mut root = db.root_mut();
+        let mut entry = root.add_entry();
+        entry.set_unprotected(fields::TITLE, "Synthetic 512KiB Entry");
+        entry.set_unprotected(fields::NOTES, &raw_blob);
+        entry.set_protected(fields::PASSWORD, super::support::SENTINEL);
+    }
+    let mut large_vault = Vec::new();
+    db.save(
+        &mut large_vault,
+        DatabaseKey::new().with_password(super::support::PASSWORD),
+    )
+    .unwrap();
+    assert!(
+        large_vault.len() >= 512 * 1024,
+        "synthetic vault ciphertext must be >= 512 KiB (actual: {} bytes)",
+        large_vault.len()
+    );
+
+    let (mut fixture, http) = onedrive_fixture();
+    let conn_id = connect_synthetic_onedrive(&mut fixture, &http);
+    let meta_body = serde_json::to_vec(&serde_json::json!({
+        "id": "OD!512K",
+        "eTag": "\"{SYNTHETIC-512K-ETAG},1\"",
+        "size": large_vault.len(),
+        "file": {"mimeType": "application/octet-stream"},
+    }))
+    .unwrap();
+
+    // Cold open: downloads metadata + full >= 512 KiB content, populating verified local cache.
+    let cold_bytes_in = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let selection = keeva_core::SourceSelection {
+        source: keeva_core::VaultSource::OneDrive {
+            connection_id: conn_id,
+            drive_id: "b!synthetic-drive-1".into(),
+            item_id: "OD!512K".into(),
+            path_display: "/Large512K.kdbx".into(),
+        },
+        display_name: Some("Large512K.kdbx".into()),
+        directory: Some("/".into()),
+        writable: Some(true),
+    };
+    cold_bytes_in.fetch_add(
+        meta_body.len() + large_vault.len(),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    http.push(Ok(http_response(200, None, &meta_body)));
+    http.push(Ok(http_response(200, None, &large_vault)));
+    let open = fixture.core.open_remote_vault(selection, 300).unwrap();
+    http.drive(&fixture.core, &mut fixture.platform, open, 300);
+    let vault_id = fixture.core.access_view().target.unwrap().id;
+    let unlock1 = fixture.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: vault_id.clone(),
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        301,
+    );
+    let ev1 = http.drive(&fixture.core, &mut fixture.platform, unlock1, 301);
+    assert!(ev1.contains(&Event::Unlocked));
+    assert!(cold_bytes_in.load(std::sync::atomic::Ordering::SeqCst) >= 512 * 1024);
+
+    // Restart process so in-memory inspected bytes are gone; unchanged DriveItem.eTag short-circuits!
+    fixture.run(fixture.core.shutdown());
+    fixture.core = Core::with_config(fixture.config.clone());
+    let reqs_before_warm = http.requests().len();
+    let warm_wire_bytes = meta_body.len();
+    http.push(Ok(http_response(200, None, &meta_body)));
+    let started = fixture
+        .core
+        .start(crate::support::dir_storage(fixture.dir.path()));
+    http.drive(&fixture.core, &mut fixture.platform, started, 310);
+    let unlock2 = fixture.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: vault_id,
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        311,
+    );
+    let ev2 = http.drive(&fixture.core, &mut fixture.platform, unlock2, 311);
+    assert!(ev2.contains(&Event::Unlocked));
+
+    let warm_reqs = &http.requests()[reqs_before_warm..];
+    assert_eq!(
+        warm_reqs.len(),
+        1,
+        "unchanged DriveItem.eTag must issue exactly 1 metadata GET and 0 /content downloads"
+    );
+    assert!(
+        !warm_reqs[0].url.ends_with("/content"),
+        "short-circuit must not hit /content"
+    );
+    assert!(
+        warm_wire_bytes < 4 * 1024,
+        "warm metadata response ({warm_wire_bytes} B) must stay under 4 KiB vs {} B cold baseline",
+        large_vault.len()
+    );
+    let session = fixture.core.workspace_start(1).unwrap().session;
+    assert_eq!(
+        remote_entry_title(&fixture.core, &session).as_deref(),
+        Some("Synthetic 512KiB Entry")
+    );
+}
+
+#[test]
+fn onedrive_over_4mib_save_uses_upload_session_and_completes_readback() {
+    use keepass::{Database, DatabaseKey, config::KdfConfig, db::fields};
+    use keeva_core::{AccessIntent, save};
+
+    let mut rng_state: u64 = 0xD1B5_4A32_D192_ED03;
+    let mut raw_blob = Vec::with_capacity(4350 * 1024);
+    for _ in 0..(4350 * 1024 / 8) {
+        rng_state ^= rng_state << 13;
+        rng_state ^= rng_state >> 7;
+        rng_state ^= rng_state << 17;
+        raw_blob.extend_from_slice(&rng_state.to_le_bytes());
+    }
+    let mut db = Database::new();
+    db.config.kdf_config = KdfConfig::Aes { rounds: 10 };
+    {
+        let mut root = db.root_mut();
+        let mut entry = root.add_entry();
+        entry.set_unprotected(fields::TITLE, "Synthetic >4MiB v1");
+        entry.set_protected(fields::PASSWORD, super::support::SENTINEL);
+        entry.add_attachment("synthetic.bin", keepass::db::Value::unprotected(raw_blob));
+    }
+    let mut v1 = Vec::new();
+    db.save(
+        &mut v1,
+        DatabaseKey::new().with_password(super::support::PASSWORD),
+    )
+    .unwrap();
+    assert!(
+        v1.len() > keeva_core::remote::onedrive::SIMPLE_UPLOAD_MAX_BYTES,
+        "synthetic >4 MiB vault must exceed 4 MiB simple upload limit (actual: {} B)",
+        v1.len()
+    );
+
+    let (mut fixture, http) = onedrive_fixture();
+    let conn_id = connect_synthetic_onedrive(&mut fixture, &http);
+    let meta_v1 = serde_json::to_vec(&serde_json::json!({
+        "id": "OD!5M",
+        "eTag": "\"etag-5m-v1\"",
+        "size": v1.len(),
+        "file": {},
+    }))
+    .unwrap();
+    http.push(Ok(http_response(200, None, &meta_v1)));
+    http.push(Ok(http_response(200, None, &v1)));
+    let sel = keeva_core::SourceSelection {
+        source: keeva_core::VaultSource::OneDrive {
+            connection_id: conn_id,
+            drive_id: "b!synthetic-drive-1".into(),
+            item_id: "OD!5M".into(),
+            path_display: "/Large5M.kdbx".into(),
+        },
+        display_name: Some("Large5M.kdbx".into()),
+        directory: Some("/".into()),
+        writable: Some(true),
+    };
+    let open = fixture.core.open_remote_vault(sel, 400).unwrap();
+    http.drive(&fixture.core, &mut fixture.platform, open, 400);
+    let vid = fixture.core.access_view().target.unwrap().id;
+    let unlock = fixture.core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: vid,
+            secret: Zeroizing::new(super::support::PASSWORD.into()),
+        },
+        401,
+    );
+    http.drive(&fixture.core, &mut fixture.platform, unlock, 401);
+
+    let session = fixture.core.workspace_start(1).unwrap().session;
+    let revision = remote_edit(&fixture.core, &session);
+
+    // Prewrite 2-step read -> POST createUploadSession (with If-Match) -> PUT uploadUrl -> 2-step readback!
+    http.push(Ok(http_response(200, None, &meta_v1)));
+    http.push(Ok(http_response(200, None, &v1)));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"uploadUrl":"https://sn3302.up.1drv.test/up/replace-5m"}"#,
+    )));
+
+    let save_reply = fixture
+        .core
+        .request_draft_save(&session, &revision)
+        .unwrap();
+    let mut effects = std::collections::VecDeque::from(save_reply.effects);
+    let mut tasks = std::collections::VecDeque::from(save_reply.http_tasks);
+    let mut events = save_reply.events;
+    let mut mutating_steps = 0usize;
+    let put_bytes = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    while !effects.is_empty() || !tasks.is_empty() {
+        while let Some(effect) = effects.pop_front() {
+            if let (Some(outcome), _) =
+                super::support::run_effect(&fixture.core, &mut fixture.platform, effect)
+            {
+                let next = fixture.core.report(outcome, 410);
+                effects.extend(next.effects);
+                tasks.extend(next.http_tasks);
+                events.extend(next.events);
+            }
+        }
+        if let Some(task) = tasks.pop_front() {
+            let next = if task.mutating {
+                mutating_steps += 1;
+                assert!(fixture.core.claim_effect(task.token));
+                if mutating_steps == 2 {
+                    let cap = std::sync::Arc::clone(&put_bytes);
+                    let transport = http.hook(move |req| {
+                        assert_eq!(req.url, "https://sn3302.up.1drv.test/up/replace-5m");
+                        assert!(
+                            !req.headers
+                                .iter()
+                                .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                        );
+                        *cap.lock().unwrap() = req.body.to_vec();
+                        Ok(super::support::FakeHttp::into_wire(http_response(
+                            200,
+                            None,
+                            br#"{"id":"OD!5M","name":"Large5M.kdbx","eTag":"\"etag-5m-v2\""}"#,
+                        )))
+                    });
+                    let reply = fixture.core.run_http_task(task.token, &transport, 410);
+                    let cand = put_bytes.lock().unwrap().clone();
+                    let meta_v2 = serde_json::to_vec(&serde_json::json!({
+                        "id": "OD!5M",
+                        "eTag": "\"etag-5m-v2\"",
+                        "size": cand.len(),
+                        "file": {},
+                    }))
+                    .unwrap();
+                    http.push(Ok(http_response(200, None, &meta_v2)));
+                    http.push(Ok(http_response(200, None, &cand)));
+                    reply
+                } else {
+                    fixture.core.run_http_task(task.token, &http, 410)
+                }
+            } else {
+                fixture.core.run_http_task(task.token, &http, 410)
+            };
+            effects.extend(next.effects);
+            tasks.extend(next.http_tasks);
+            events.extend(next.events);
+        }
+    }
+    assert_eq!(
+        mutating_steps, 2,
+        ">4 MiB save must execute both SessionStart and UploadingSession PUT"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Save(save::Event::Saved { .. })))
+    );
+}
+
+#[test]
+fn personal_onedrive_msa_connect_trailing_hash_browse_and_drive_id_reauth() {
+    use keeva_core::OAuthProviderKind;
+
+    let (mut fixture, http) = onedrive_fixture();
+    let begin = fixture
+        .core
+        .begin_oauth_connect(OAuthProviderKind::OneDrive)
+        .expect("Personal OneDrive must start PKCE connect");
+    let Effect::OpenWebAuth {
+        token, auth_url, ..
+    } = begin
+        .effects
+        .into_iter()
+        .find(|e| matches!(e, Effect::OpenWebAuth { .. }))
+        .unwrap()
+    else {
+        unreachable!()
+    };
+    let parsed_auth = url::Url::parse(&auth_url).unwrap();
+    let auth_params: std::collections::HashMap<_, _> =
+        parsed_auth.query_pairs().into_owned().collect();
+    assert_eq!(
+        auth_params.get("response_mode").map(String::as_str),
+        Some("query")
+    );
+    let state_param = auth_params.get("state").unwrap().clone();
+
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":"3600","access_token":"synthetic-msa-access-1","refresh_token":"synthetic-msa-refresh-1"}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"msa-cid","displayName":"Synthetic User","userPrincipalName":"synthetic@example.invalid"}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"ABC123DEF456","driveType":"personal","owner":{"user":{"displayName":null}}}"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{
+            "value":[
+                {"id":"folder-docs","name":"Documents","folder":{"childCount":4}},
+                {"id":"onenote-pkg","name":"Personal Notebook","folder":{"childCount":2},"package":{"type":"oneNote"}},
+                {"id":"shortcut-shared","name":"Shared Shortcut","remoteItem":{"id":"remote-9"}},
+                {"id":"unusual-txt","name":"notes.txt","file":{}}
+            ],
+            "@odata.nextLink":"https://graph.microsoft.com/v1.0/drives('abc123def456')/root/children?$skiptoken=page2"
+        }"#,
+    )));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"value":[{"id":"ABC123DEF456!101","name":"Personal.kdbx","eTag":"\"etag-msa-1\"","file":{}}]}"#,
+    )));
+
+    let cb = fixture.core.report(
+        Outcome::WebAuthOpened {
+            token,
+            result: Ok(Zeroizing::new(format!(
+                "KEEVA://auth/onedrive?code=synthetic-msa-code&state={state_param}#"
+            ))),
+        },
+        500,
+    );
+    let events = http.drive(&fixture.core, &mut fixture.platform, cb, 500);
+    let conn_id = events
+        .iter()
+        .find_map(|e| match e {
+            Event::ConnectionAdded { id } => Some(id.clone()),
+            _ => None,
+        })
+        .expect("Personal OneDrive MSA connect must succeed without owner.user.id");
+    assert!(events.contains(&Event::RemoteBrowseChanged));
+
+    let listed = fixture.core.list_connections();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, conn_id);
+    assert_eq!(listed[0].display_name, "Synthetic User");
+    assert_eq!(
+        listed[0].subtitle.as_deref(),
+        Some("synthetic@example.invalid")
+    );
+
+    let browse = fixture.core.remote_browse().unwrap();
+    assert_eq!(browse.entries.len(), 2);
+    assert_eq!(browse.entries[0].display_name, "Personal.kdbx");
+    assert_eq!(browse.entries[1].display_name, "Documents");
+
+    let recorded_urls: Vec<String> = http
+        .requests()
+        .into_iter()
+        .map(|r| r.url.to_string())
+        .collect();
+    assert_eq!(recorded_urls[1], "https://graph.microsoft.com/v1.0/me");
+    assert_eq!(
+        recorded_urls[2],
+        "https://graph.microsoft.com/v1.0/me/drive"
+    );
+    assert_eq!(
+        recorded_urls[3],
+        "https://graph.microsoft.com/v1.0/drives/ABC123DEF456/root/children?$top=200"
+    );
+
+    // Also verify fallback drive.id account binding accepts reauthorization when /me later returns msa-cid.
+    let (mut fallback_fixture, fallback_http) = onedrive_fixture();
+    let begin2 = fallback_fixture
+        .core
+        .begin_oauth_connect(OAuthProviderKind::OneDrive)
+        .unwrap();
+    let Effect::OpenWebAuth {
+        token: tok2,
+        auth_url: url2,
+        ..
+    } = begin2
+        .effects
+        .into_iter()
+        .find(|e| matches!(e, Effect::OpenWebAuth { .. }))
+        .unwrap()
+    else {
+        unreachable!()
+    };
+    let state2 = url::Url::parse(&url2)
+        .unwrap()
+        .query_pairs()
+        .find_map(|(k, v)| (k == "state").then(|| v.into_owned()))
+        .unwrap();
+    fallback_http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-fb-access-1","refresh_token":"synthetic-fb-refresh-1"}"#,
+    )));
+    fallback_http.push(Ok(http_response(200, None, br#"{}"#)));
+    fallback_http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"ABC123DEF456","driveType":"personal","owner":{"user":{"displayName":null}}}"#,
+    )));
+    fallback_http.push(Ok(http_response(200, None, br#"{"value":[]}"#)));
+    let cb2 = fallback_fixture.core.report(
+        Outcome::WebAuthOpened {
+            token: tok2,
+            result: Ok(Zeroizing::new(format!(
+                "keeva://auth/onedrive?code=synthetic-fb-code&state={state2}#"
+            ))),
+        },
+        510,
+    );
+    let ev2 = fallback_http.drive(
+        &fallback_fixture.core,
+        &mut fallback_fixture.platform,
+        cb2,
+        510,
+    );
+    let fb_conn_id = ev2
+        .into_iter()
+        .find_map(|e| match e {
+            Event::ConnectionAdded { id } => Some(id),
+            _ => None,
+        })
+        .expect("ownerless fallback connect must succeed");
+
+    let reauth = fallback_fixture
+        .core
+        .reauthorize_oauth_connection(OAuthProviderKind::OneDrive, &fb_conn_id)
+        .unwrap();
+    let Effect::OpenWebAuth {
+        token: tok3,
+        auth_url: url3,
+        ..
+    } = reauth
+        .effects
+        .into_iter()
+        .find(|e| matches!(e, Effect::OpenWebAuth { .. }))
+        .unwrap()
+    else {
+        unreachable!()
+    };
+    let state3 = url::Url::parse(&url3)
+        .unwrap()
+        .query_pairs()
+        .find_map(|(k, v)| (k == "state").then(|| v.into_owned()))
+        .unwrap();
+    fallback_http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-fb-access-2","refresh_token":"synthetic-fb-refresh-2"}"#,
+    )));
+    fallback_http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"msa-cid","displayName":"Synthetic User","userPrincipalName":"synthetic@example.invalid"}"#,
+    )));
+    fallback_http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"id":"ABC123DEF456","driveType":"personal","owner":{"user":{"displayName":null}}}"#,
+    )));
+    let cb3 = fallback_fixture.core.report(
+        Outcome::WebAuthOpened {
+            token: tok3,
+            result: Ok(Zeroizing::new(format!(
+                "keeva://auth/onedrive?code=synthetic-fb-reauth&state={state3}#"
+            ))),
+        },
+        520,
+    );
+    let ev3 = fallback_http.drive(
+        &fallback_fixture.core,
+        &mut fallback_fixture.platform,
+        cb3,
+        520,
+    );
+    assert!(
+        !ev3.contains(&Event::ConnectionFailed(RemoteError::AuthExpired)),
+        "reauth with matching drive_id must succeed when record bound to drive_id fallback: {ev3:?}"
+    );
+    assert!(ev3.contains(&Event::ConnectionUpdated { id: fb_conn_id }));
+}
+
+#[test]
+fn webdav_lan_http_connect_summary_flag_and_browse() {
+    let mut fixture = Fixture::new();
+    let http = super::support::FakeHttp::default();
+
+    for rejected_url in [
+        "http://synthetic.example/dav",
+        "http://8.8.8.8/dav",
+        "http://169.254.169.254/dav",
+        "http://0.0.0.0/dav",
+    ] {
+        let err = fixture
+            .core
+            .add_webdav_connection(
+                "Bad HTTP".into(),
+                rejected_url.into(),
+                Zeroizing::new("synthetic-user".into()),
+                Zeroizing::new("synthetic-password".into()),
+            )
+            .unwrap_err();
+        assert_eq!(err, RemoteError::InsecureTransport);
+    }
+
+    http.push(Ok(http_response(
+        207,
+        None,
+        br#"<multistatus xmlns="DAV:">
+            <response>
+                <href>http://192.168.1.50:5005/dav/</href>
+                <propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat>
+            </response>
+            <response>
+                <href>http://192.168.1.50:5005/dav/LanVault.kdbx</href>
+                <propstat><prop><resourcetype/><getetag>"lan-etag-1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat>
+            </response>
+        </multistatus>"#,
+    )));
+
+    let add_reply = fixture
+        .core
+        .add_webdav_connection(
+            "LAN NAS".into(),
+            "http://192.168.1.50:5005/dav".into(),
+            Zeroizing::new("synthetic-user".into()),
+            Zeroizing::new("synthetic-password".into()),
+        )
+        .expect("private LAN HTTP WebDAV connection must succeed");
+    let events = http.drive(&fixture.core, &mut fixture.platform, add_reply, 600);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::ConnectionAdded { .. }))
+    );
+    assert!(events.contains(&Event::RemoteBrowseChanged));
+
+    let listed = fixture.core.list_connections();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].lan_http);
+    assert_eq!(listed[0].subtitle.as_deref(), Some("192.168.1.50"));
+
+    let browse = fixture.core.remote_browse().unwrap();
+    assert_eq!(browse.entries.len(), 1);
+    assert_eq!(browse.entries[0].display_name, "LanVault.kdbx");
+}
+
+#[test]
+fn open_remote_vault_while_unlocked_switches_to_new_or_existing_recent_vault_without_busy_error() {
+    use keepass::db::fields;
+    use keeva_core::http::HttpError;
+    use keeva_core::{
+        AccessIntent, AccessPhase, LockReason, UnavailableReason, draft,
+        workspace::{Scope, WriteRestriction},
+    };
+
+    for dropbox in [false, true] {
+        let (mut fixture, http, connection, selection) = online_source_fixture(dropbox);
+
+        let v1 = synthetic_vault_with_title("Synthetic v1", None);
+        http.push(Ok(remote_download_response(
+            dropbox,
+            &remote_version_label(dropbox, "v1"),
+            &v1,
+        )));
+        let initial_open = fixture
+            .core
+            .open_remote_vault(selection.clone(), 100)
+            .unwrap();
+        http.drive(&fixture.core, &mut fixture.platform, initial_open, 100);
+        let remote_id = fixture.core.access_view().target.unwrap().id;
+        let initial_unlock = fixture.core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: remote_id.clone(),
+                secret: Zeroizing::new(super::support::PASSWORD.into()),
+            },
+            101,
+        );
+        let unlock_events = http.drive(&fixture.core, &mut fixture.platform, initial_unlock, 101);
+        assert!(unlock_events.contains(&Event::Unlocked));
+        assert_eq!(fixture.core.access_view().phase, AccessPhase::Unlocked);
+
+        let root = if dropbox { "" } else { "/" };
+        let path = if dropbox {
+            "/synthetic.kdbx"
+        } else {
+            "/dav/synthetic.kdbx"
+        };
+        let file_id = dropbox.then_some("id:synthetic-file");
+        http.push(Ok(if dropbox {
+            dropbox_list(
+                serde_json::json!([
+                    {".tag":"file","name":"synthetic.kdbx","path_display":"/synthetic.kdbx","id":"id:synthetic-file","rev":"synthetic-rev-v2"}
+                ]),
+                false,
+            )
+        } else {
+            http_response(207, None, br#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/dav/synthetic.kdbx</d:href><d:propstat><d:prop><d:resourcetype/><d:getetag>"v2"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#)
+        }));
+        let browse = fixture
+            .core
+            .browse_remote_folder(&connection, root)
+            .unwrap();
+        http.drive(&fixture.core, &mut fixture.platform, browse, 110);
+
+        http.push_before_send(HttpError::Network);
+        let failed_open = fixture
+            .core
+            .open_remote_entry(&connection, path, file_id, 115)
+            .expect("opening an existing recent remote vault while unlocked must not return Busy");
+        http.drive(&fixture.core, &mut fixture.platform, failed_open, 115);
+        let after_failed = fixture.core.access_view();
+        assert_eq!(after_failed.phase, AccessPhase::Unlocked);
+        assert_eq!(
+            after_failed
+                .target
+                .as_ref()
+                .and_then(|t| t.unavailable_reason),
+            None,
+            "failed remote open while unlocked must keep the active session healthy"
+        );
+
+        let before_downloads = remote_download_count(&http, dropbox);
+        let v2 = synthetic_vault_with_title("Synthetic v2", None);
+        http.push(Ok(remote_download_response(
+            dropbox,
+            &remote_version_label(dropbox, "v2"),
+            &v2,
+        )));
+        let inflight_open = fixture
+            .core
+            .open_remote_entry(&connection, path, file_id, 120)
+            .expect("opening remote entry while unlocked must start download");
+        assert_eq!(
+            fixture.core.open_remote_vault(selection.clone(), 121),
+            Err(RemoteError::Busy),
+            "concurrent foreground open while unlocked must still return Busy"
+        );
+
+        let open_events = http.drive(&fixture.core, &mut fixture.platform, inflight_open, 120);
+        assert!(open_events.contains(&Event::Locked(LockReason::Switched)));
+        assert!(open_events.contains(&Event::RemoteVaultOpened {
+            id: remote_id.clone(),
+        }));
+        let after_open = fixture.core.access_view();
+        assert_eq!(after_open.phase, AccessPhase::Locked);
+        assert_eq!(
+            after_open.target.as_ref().map(|t| t.id.as_str()),
+            Some(remote_id.as_str())
+        );
+        assert_eq!(after_open.issue, None);
+        let downloads_after_open = remote_download_count(&http, dropbox);
+        assert_eq!(downloads_after_open, before_downloads + 1);
+
+        let re_unlock = fixture.core.submit_access_at(
+            AccessIntent::UnlockWithPassword {
+                id: remote_id.clone(),
+                secret: Zeroizing::new(super::support::PASSWORD.into()),
+            },
+            125,
+        );
+        let re_unlock_events = http.drive(&fixture.core, &mut fixture.platform, re_unlock, 125);
+        assert!(re_unlock_events.contains(&Event::Unlocked));
+        assert_eq!(
+            remote_download_count(&http, dropbox),
+            downloads_after_open,
+            "UnlockWithPassword must reuse inspected_remote without a second GET"
+        );
+        let start = fixture.core.workspace_start(1).unwrap();
+        assert_eq!(
+            remote_entry_title(&fixture.core, &start.session).as_deref(),
+            Some("Synthetic v2")
+        );
+
+        let entry = super::support::entries(&fixture.core, &start.session, &Scope::All)
+            .unwrap()
+            .remove(0);
+        let draft_view = fixture
+            .core
+            .begin_draft(&start.session, draft::Target::Existing(entry.id))
+            .unwrap();
+        let updated = fixture
+            .core
+            .update_draft(
+                &start.session,
+                &draft_view.revision,
+                1,
+                draft::Change::SetValue {
+                    field: fields::TITLE.into(),
+                    value: Zeroizing::new("Saving edit".into()),
+                    edit_group: None,
+                },
+            )
+            .unwrap();
+        let _pending_save = fixture
+            .core
+            .request_draft_save(&start.session, &updated.revision)
+            .unwrap();
+        assert_eq!(
+            fixture.core.open_remote_vault(selection.clone(), 130),
+            Err(RemoteError::Busy),
+            "open_remote_vault must return Busy while a save is in progress"
+        );
+
+        // Offline-cache unlocked session must preserve OfflineCache mode and not leak transient open issue on lock.
+        if !dropbox {
+            fixture.run(fixture.core.lock());
+            http.push(Ok(http_response(401, None, b"")));
+            let auth_fail = fixture.core.submit_access_at(
+                AccessIntent::UnlockWithPassword {
+                    id: remote_id.clone(),
+                    secret: Zeroizing::new(super::support::PASSWORD.into()),
+                },
+                135,
+            );
+            http.drive(&fixture.core, &mut fixture.platform, auth_fail, 135);
+            assert_eq!(
+                fixture
+                    .core
+                    .access_view()
+                    .target
+                    .unwrap()
+                    .unavailable_reason,
+                Some(UnavailableReason::AuthExpired)
+            );
+            fixture.run(fixture.core.open_offline_cache(&remote_id, 140).unwrap());
+            let cache_unlock = fixture.core.submit_access_at(
+                AccessIntent::UnlockWithPassword {
+                    id: remote_id.clone(),
+                    secret: Zeroizing::new(super::support::PASSWORD.into()),
+                },
+                141,
+            );
+            assert!(cache_unlock.events.contains(&Event::Unlocked));
+            fixture.run(cache_unlock);
+
+            http.push_before_send(HttpError::Network);
+            let failed_while_offline = fixture
+                .core
+                .open_remote_vault(selection, 145)
+                .expect("remote open while offline cache is unlocked must be permitted");
+            http.drive(
+                &fixture.core,
+                &mut fixture.platform,
+                failed_while_offline,
+                145,
+            );
+            assert_eq!(fixture.core.access_view().phase, AccessPhase::Unlocked);
+            assert_eq!(
+                fixture.core.workspace_start(1).unwrap().write_restriction,
+                Some(WriteRestriction::OfflineCache)
+            );
+
+            fixture.run(fixture.core.lock());
+            let locked_after = fixture.core.access_view();
+            assert_eq!(locked_after.phase, AccessPhase::Locked);
+            assert_eq!(locked_after.issue, None);
+            assert_eq!(
+                locked_after.target.unwrap().unavailable_reason,
+                Some(UnavailableReason::AuthExpired)
+            );
+        }
+    }
+}
+
+#[test]
+fn onedrive_refresh_includes_scope_preserves_transient_errors_and_logs_diagnostics() {
+    use keeva_core::http::HttpWireFailure;
+    use keeva_core::{
+        DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME, DiagnosticOp, DiagnosticOutcome,
+        DiagnosticReason, DiagnosticRecord, DiagnosticStage, HttpError, Reply,
+    };
+
+    let (mut fixture, http) = onedrive_fixture();
+    let conn_id = connect_synthetic_onedrive(&mut fixture, &http);
+    assert!(fixture.core.set_diagnostic_logging_enabled(true));
+
+    // 1. 401 -> refresh POST includes scope -> KeychainPut persists before retry -> browse succeeds.
+    http.push(Ok(http_response(401, None, b"")));
+    let browse = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+    let browse_task = next_http(&mut fixture, browse);
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-od-access-rot","refresh_token":"synthetic-od-refresh-rot"}"#,
+    )));
+    let after_401 = http.run_task(&fixture.core, browse_task, 200).unwrap();
+    let refresh_task = next_http(&mut fixture, after_401);
+    let after_refresh = http.run_task(&fixture.core, refresh_task, 201).unwrap();
+    let refresh_req = http.last_request().unwrap();
+    assert_eq!(
+        refresh_req.url.as_str(),
+        "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+    );
+    let form: std::collections::HashMap<_, _> = url::form_urlencoded::parse(&refresh_req.body)
+        .into_owned()
+        .collect();
+    assert_eq!(
+        form.get("grant_type").map(String::as_str),
+        Some("refresh_token")
+    );
+    assert_eq!(
+        form.get("client_id").map(String::as_str),
+        Some("synthetic-onedrive-client")
+    );
+    assert_eq!(
+        form.get("refresh_token").map(String::as_str),
+        Some("synthetic-od-refresh-1")
+    );
+    assert_eq!(
+        form.get("scope").map(String::as_str),
+        Some("offline_access User.Read Files.ReadWrite")
+    );
+    assert!(
+        after_refresh.http_tasks.is_empty(),
+        "refresh must persist rotated tokens before retrying Graph request"
+    );
+    let [put]: [Effect; 1] = after_refresh
+        .effects
+        .try_into()
+        .expect("refresh must emit exactly one KeychainPut");
+    let (Some(put_outcome), _) =
+        super::support::run_effect(&fixture.core, &mut fixture.platform, put)
+    else {
+        panic!("expected KeychainStored outcome");
+    };
+    let after_put = fixture.core.report(put_outcome, 202);
+    let retry_task = next_http(&mut fixture, after_put);
+    http.push(Ok(http_response(200, None, br#"{"value":[]}"#)));
+    let retry_events = http.drive(
+        &fixture.core,
+        &mut fixture.platform,
+        Reply {
+            http_tasks: vec![retry_task],
+            ..Default::default()
+        },
+        203,
+    );
+    assert!(retry_events.contains(&Event::RemoteBrowseChanged));
+    let retry_req = http.last_request().unwrap();
+    assert_eq!(
+        retry_req.header("Authorization"),
+        Some("Bearer synthetic-od-access-rot")
+    );
+
+    // 2. Transient refresh failures map to NetworkUnavailable, not AuthExpired.
+    for (label, refresh_resp) in [
+        (
+            "network",
+            Err(HttpWireFailure::BeforeSend {
+                kind: HttpError::Network,
+                detail: None,
+            }),
+        ),
+        (
+            "timeout",
+            Err(HttpWireFailure::AfterSend {
+                kind: HttpError::Timeout,
+                detail: None,
+            }),
+        ),
+        ("http-503", Ok(http_response(503, None, b"unavailable"))),
+    ] {
+        http.push(Ok(http_response(401, None, b"")));
+        http.push(refresh_resp);
+        let browse = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+        let events = http.drive(&fixture.core, &mut fixture.platform, browse, 210);
+        assert!(
+            events.contains(&Event::RemoteBrowseFailed(RemoteError::NetworkUnavailable)),
+            "{label} refresh failure must map to NetworkUnavailable, got {events:?}"
+        );
+    }
+
+    // 3. invalid_grant maps to AuthExpired.
+    http.push(Ok(http_response(401, None, b"")));
+    http.push(Ok(http_response(
+        400,
+        None,
+        br#"{"error":"invalid_grant","error_description":"Token expired"}"#,
+    )));
+    let browse = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+    let events = http.drive(&fixture.core, &mut fixture.platform, browse, 220);
+    assert!(
+        events.contains(&Event::RemoteBrowseFailed(RemoteError::AuthExpired)),
+        "invalid_grant must map to AuthExpired, got {events:?}"
+    );
+
+    // 4. Post-refresh second 401 maps to AuthExpired and records RemoteRetryUnauthorized.
+    http.push(Ok(http_response(401, None, b"")));
+    http.push(Ok(http_response(
+        200,
+        None,
+        br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-od-access-rot2","refresh_token":"synthetic-od-refresh-rot2"}"#,
+    )));
+    http.push(Ok(http_response(401, None, b"")));
+    let browse = fixture.core.browse_remote_folder(&conn_id, "/").unwrap();
+    let events = http.drive(&fixture.core, &mut fixture.platform, browse, 230);
+    assert!(
+        events.contains(&Event::RemoteBrowseFailed(RemoteError::AuthExpired)),
+        "post-refresh second 401 must map to AuthExpired, got {events:?}"
+    );
+
+    // 5. Sanitized diagnostic records contain RemoteRefresh reasons and zero secrets/URLs.
+    let diag_dir = fixture.dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let raw = std::fs::read_to_string(diag_dir.join(DIAGNOSTICS_FILE_NAME))
+        .expect("diagnostic log file must exist");
+    let records: Vec<DiagnosticRecord> = raw
+        .lines()
+        .map(|line| serde_json::from_str::<DiagnosticRecord>(line).expect("valid JSONL"))
+        .collect();
+    let has_refresh_reason = |reason| {
+        records.iter().any(|r| {
+            r.op == DiagnosticOp::RemoteRefresh
+                && r.outcome == DiagnosticOutcome::Failed
+                && r.reason == Some(reason)
+        })
+    };
+    assert!(
+        records.iter().any(|r| {
+            r.op == DiagnosticOp::RemoteRefresh
+                && r.stage == DiagnosticStage::OsOutcome
+                && r.outcome == DiagnosticOutcome::Succeeded
+        }),
+        "successful refresh Keychain store must be recorded"
+    );
+    assert!(has_refresh_reason(DiagnosticReason::NetworkUnavailable));
+    assert!(has_refresh_reason(DiagnosticReason::AuthExpired));
+    assert!(has_refresh_reason(
+        DiagnosticReason::RemoteRetryUnauthorized
+    ));
+    for forbidden in [
+        "synthetic-od-access",
+        "synthetic-od-refresh",
+        "synthetic-onedrive-client",
+        "login.microsoftonline.com",
+        "graph.microsoft.com",
+        "synthetic@outlook.invalid",
+    ] {
+        assert!(
+            !raw.contains(forbidden),
+            "diagnostic log must not leak {forbidden}"
+        );
+    }
 }

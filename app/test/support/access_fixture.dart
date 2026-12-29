@@ -306,7 +306,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   )?
   remoteCreateReply;
   FutureOr<ClipboardCopyOutcomeView> Function()? copyDropboxRedirectReply;
-  final copiedDropboxRedirects = <DropboxRedirectKindView>[];
+  final copiedDropboxRedirects = <OAuthRedirectKindView>[];
+  final copiedOnedriveRedirects = <OAuthRedirectKindView>[];
   CreateValidationErrorView? nextCreateValidationError;
   SaveBlockKindView? saveBlock;
   final reloaded = <String>[];
@@ -325,6 +326,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   bool hasBuiltinDropboxAppKey = false;
   String customDropboxAppKey = '';
   bool canChangeDropboxAppKey = true;
+  bool onedriveEnabled = false;
+  bool hasBuiltinOnedriveClientId = false;
+  String customOnedriveClientId = '';
+  bool canChangeOnedriveClientId = true;
   List<AccessIntentKind> recovery = [AccessIntentKind.retry];
   int _serial = 0;
 
@@ -357,6 +362,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
           const RecoveryActionKindView.pickOriginalFile(),
         VaultSourceKindView.dropbox =>
           const RecoveryActionKindView.reauthorizeDropbox(),
+        VaultSourceKindView.oneDrive =>
+          const RecoveryActionKindView.reauthorizeOneDrive(),
         VaultSourceKindView.webDav => RecoveryActionKindView.reauthorizeWebDav(
           connectionId: vault.connectionId ?? '',
         ),
@@ -451,7 +458,10 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       biometric: biometric,
       autoQuickUnlockReady: autoQuickUnlockReady,
       actions: [
-        AccessAction(kind: AccessIntentKind.openFile, enabled: interactive),
+        AccessAction(
+          kind: AccessIntentKind.openFile,
+          enabled: interactive || phase == AccessPhase.unlocked,
+        ),
         for (final row in recent)
           for (final kind in [
             AccessIntentKind.selectRecent,
@@ -592,8 +602,22 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
       canChangeDropboxAppKey: canChangeDropboxAppKey,
       dropboxAppKeyBlockReason: canChangeDropboxAppKey
           ? null
-          : DropboxAppKeyBlockReasonView.activeDropboxVault,
+          : OAuthClientIdBlockReasonView.activeVault,
       canResetDropboxAppKey: canChangeDropboxAppKey && custom.isNotEmpty,
+      onedriveEnabled:
+          onedriveEnabled ||
+          hasBuiltinOnedriveClientId ||
+          customOnedriveClientId.trim().isNotEmpty,
+      hasBuiltinOnedriveClientId: hasBuiltinOnedriveClientId,
+      customOnedriveClientId: customOnedriveClientId.trim().isEmpty
+          ? null
+          : customOnedriveClientId.trim(),
+      canChangeOnedriveClientId: canChangeOnedriveClientId,
+      onedriveClientIdBlockReason: canChangeOnedriveClientId
+          ? null
+          : OAuthClientIdBlockReasonView.activeVault,
+      canResetOnedriveClientId:
+          canChangeOnedriveClientId && customOnedriveClientId.trim().isNotEmpty,
       quickUnlockConfigured: quick,
       canToggleQuickUnlock:
           !paused &&
@@ -602,10 +626,20 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  Future<void> crateApiVaultSetCustomDropboxAppKey({String? appKey}) async {
-    final trimmed = appKey?.trim() ?? '';
-    customDropboxAppKey = trimmed;
-    dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
+  Future<void> crateApiVaultSetCustomOauthClientId({
+    required OAuthProviderKindView provider,
+    String? clientId,
+  }) async {
+    final trimmed = clientId?.trim() ?? '';
+    if (provider == OAuthProviderKindView.dropbox) {
+      customDropboxAppKey = trimmed;
+      dropboxEnabled =
+          hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
+    } else {
+      customOnedriveClientId = trimmed;
+      onedriveEnabled =
+          hasBuiltinOnedriveClientId || customOnedriveClientId.isNotEmpty;
+    }
     uiHub.bump(settings: true, access: true);
   }
 
@@ -686,7 +720,58 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
-  List<ConnectionSummaryView> crateApiRemoteListConnections() => const [];
+  bool crateApiRemoteIsLanHttpWebdavUrl({required String url}) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null ||
+        uri.scheme != 'http' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.host.isEmpty) {
+      return false;
+    }
+    final host = uri.host.toLowerCase();
+    return host == 'localhost' ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        host.startsWith('100.64.') ||
+        host == '::1' ||
+        host.startsWith('fd00:');
+  }
+
+  List<ConnectionSummaryView> stubConnections = const [];
+  RemoteBrowseView? stubRemoteBrowse;
+
+  @override
+  List<ConnectionSummaryView> crateApiRemoteListConnections() =>
+      stubConnections;
+
+  @override
+  RemoteBrowseView? crateApiRemoteRemoteBrowse() => stubRemoteBrowse;
+
+  @override
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBrowseRemoteFolder({
+    required String connectionId,
+    required String folderPath,
+  }) async {
+    stubRemoteBrowse = RemoteBrowseView(
+      connectionId: connectionId,
+      folderPath: folderPath,
+      displayPath: folderPath,
+      breadcrumbs: const [RemoteBreadcrumbView(label: 'Synthetic', path: '/')],
+      entries: const [],
+    );
+    uiHub.bump(access: true);
+    return const RemoteSubmitOutcomeView(
+      navigation: RemoteSubmitNavigationView.unchanged(),
+      clearCredentials: false,
+      connectionsChanged: false,
+      needsAccessRefresh: false,
+      cancelled: false,
+      remoteBrowseChanged: true,
+    );
+  }
 
   @override
   Future<void> crateApiSessionLock() async {
@@ -695,6 +780,17 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     uiHub.emitNotice(
       const GlobalNoticeView.locked(reason: LockReasonView.manual),
     );
+  }
+
+  @override
+  void crateApiSessionLockForSwitch() {
+    if (phase == AccessPhase.unlocked) {
+      phase = AccessPhase.locked;
+      uiHub.bump(access: true, workspace: true, autofill: true);
+      uiHub.emitNotice(
+        const GlobalNoticeView.locked(reason: LockReasonView.switched),
+      );
+    }
   }
 
   final activityTimes = <BigInt?>[];
@@ -864,22 +960,41 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   final systemAutofillQueries = <SystemAutofillQueryView>[];
 
   @override
-  List<DropboxRedirectUriView> crateApiVaultDropboxRedirectUris() => const [
-    DropboxRedirectUriView(
-      kind: DropboxRedirectKindView.customScheme,
-      uri: 'keeva://auth/dropbox',
-    ),
-    DropboxRedirectUriView(
-      kind: DropboxRedirectKindView.loopback,
-      uri: 'http://127.0.0.1:28741/auth/dropbox',
-    ),
-  ];
+  List<OAuthRedirectUriView> crateApiVaultOauthRedirectUris({
+    required OAuthProviderKindView provider,
+  }) => switch (provider) {
+    OAuthProviderKindView.dropbox => const [
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.customScheme,
+        uri: 'keeva://auth/dropbox',
+      ),
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.loopback,
+        uri: 'http://127.0.0.1:28741/auth/dropbox',
+      ),
+    ],
+    OAuthProviderKindView.oneDrive => const [
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.customScheme,
+        uri: 'keeva://auth/onedrive',
+      ),
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.loopback,
+        uri: 'http://localhost:28741/auth/onedrive',
+      ),
+    ],
+  };
 
   @override
-  Future<ClipboardCopyOutcomeView> crateApiVaultCopyDropboxRedirectUri({
-    required DropboxRedirectKindView kind,
+  Future<ClipboardCopyOutcomeView> crateApiVaultCopyOauthRedirectUri({
+    required OAuthProviderKindView provider,
+    required OAuthRedirectKindView kind,
   }) async {
-    copiedDropboxRedirects.add(kind);
+    if (provider == OAuthProviderKindView.dropbox) {
+      copiedDropboxRedirects.add(kind);
+    } else {
+      copiedOnedriveRedirects.add(kind);
+    }
     return await (copyDropboxRedirectReply?.call() ??
         ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000)));
   }

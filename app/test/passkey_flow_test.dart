@@ -66,6 +66,9 @@ class _PasskeyTestApi implements RustLibApi {
   }) async => true;
 
   @override
+  bool crateApiRemoteIsLanHttpWebdavUrl({required String url}) => false;
+
+  @override
   AccessView crateApiAccessAccessView() => AccessView(
     phase: phase,
     target: const VaultSummary(

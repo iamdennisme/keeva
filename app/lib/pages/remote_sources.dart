@@ -101,6 +101,12 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
   late final RemoteSourcesController _controller;
   bool _revealPassword = false;
   bool _openingAddStorage = false;
+  bool _controlsBusy = false;
+  Timer? _controlsBusyTimer;
+
+  bool get _shouldDeferVisualBusy =>
+      _controller.busyKind == RemoteBusyKind.browse &&
+      _controller.browseForCurrentConnection != null;
 
   bool get _unifiedOpenMode =>
       widget.onPickLocalFile != null &&
@@ -130,8 +136,35 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     }
   }
 
+  void _syncControlsBusy() {
+    if (!_controller.busy) {
+      _controlsBusyTimer?.cancel();
+      _controlsBusyTimer = null;
+      _controlsBusy = false;
+      return;
+    }
+    if (!_shouldDeferVisualBusy) {
+      _controlsBusyTimer?.cancel();
+      _controlsBusyTimer = null;
+      _controlsBusy = true;
+      return;
+    }
+    if (_controlsBusy || _controlsBusyTimer != null) return;
+    _controlsBusyTimer = Timer(KRemoteBrowser.deferredLoadingDelay, () {
+      _controlsBusyTimer = null;
+      if (mounted &&
+          _controller.busy &&
+          _shouldDeferVisualBusy &&
+          !_controlsBusy) {
+        setState(() => _controlsBusy = true);
+      }
+    });
+  }
+
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _syncControlsBusy();
+    setState(() {});
   }
 
   void _focusForm() {
@@ -288,6 +321,12 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     if (saved) _controller.clearDropboxDisabled();
   }
 
+  Future<void> _configureOnedrive() async {
+    final saved = await showOnedriveClientIdDialog(context, host: widget.host);
+    if (!mounted) return;
+    if (saved) _controller.clearOnedriveDisabled();
+  }
+
   Future<void> _openAddStorage() async {
     if (_controller.busy || _openingAddStorage) return;
     _openingAddStorage = true;
@@ -302,6 +341,18 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
   Future<void> _dropbox() async {
     if (!settingsProjection().dropboxEnabled) return;
     final outcome = await _controller.connectDropbox(
+      pureAddStorage: widget.addStorageOnly,
+    );
+    if (!mounted) return;
+    _showOutcomeToast(outcome);
+    if (outcome.storageAdded) {
+      widget.onClose();
+    }
+  }
+
+  Future<void> _onedrive() async {
+    if (!settingsProjection().onedriveEnabled) return;
+    final outcome = await _controller.connectOnedrive(
       pureAddStorage: widget.addStorageOnly,
     );
     if (!mounted) return;
@@ -353,12 +404,27 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     }
   }
 
+  Future<void> _reauthorizeOnedrive(
+    ConnectionSummaryView connection, {
+    bool browseAfter = false,
+  }) async {
+    final toast = await _controller.reauthorizeOnedrive(
+      connection,
+      browseAfter: browseAfter,
+    );
+    if (mounted && toast != null) {
+      showToast(context, toast, tone: KToastTone.error);
+    }
+  }
+
   Future<void> _reauthorizeConnection(ConnectionSummaryView connection) async {
     switch (connection.kind) {
       case ConnectionKindView.webDav:
         _openWebdavReauth(connection, fromBrowser: false);
       case ConnectionKindView.dropbox:
         await _reauthorizeDropbox(connection);
+      case ConnectionKindView.oneDrive:
+        await _reauthorizeOnedrive(connection);
     }
   }
 
@@ -370,6 +436,8 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         _openWebdavReauth(connection, fromBrowser: true);
       case ConnectionKindView.dropbox:
         await _reauthorizeDropbox(connection, browseAfter: true);
+      case ConnectionKindView.oneDrive:
+        await _reauthorizeOnedrive(connection, browseAfter: true);
     }
   }
 
@@ -408,12 +476,16 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     }
     return RemoteDialogLeading(
       page: page,
-      busy: _controller.busy,
+      busy: _controlsBusy,
       reauthorizingBrowser: _controller.reauthorizingBrowser,
       modalReauthorize: widget.reauthorizeConnectionId != null,
       connection: connection,
-      onCancelWebdav: _cancelWebdav,
-      onBrowserBack: _browserBack,
+      onCancelWebdav: () {
+        if (!_controller.busy) _cancelWebdav();
+      },
+      onBrowserBack: () {
+        if (!_controller.busy) _browserBack();
+      },
     );
   }
 
@@ -436,7 +508,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     if (!showPickFooter || connection == null) return null;
     final current = _controller.browseForCurrentConnection;
     final canPick =
-        !_controller.busy && current != null && _controller.error == null;
+        !_controlsBusy && current != null && _controller.error == null;
     return KButton(
       (AppLocalizations.of(context) ??
               lookupAppLocalizations(const Locale('en')))
@@ -445,62 +517,70 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
       kind: KButtonKind.primary,
       layout: KButtonLayout.form,
       onPressed: canPick
-          ? () => widget.onSelectFolder?.call(
-              RemoteFolderPick(
-                connection: connection,
-                folderPath: current.folderPath,
-                displayPath: current.displayPath,
-              ),
-            )
+          ? () {
+              if (_controller.busy) return;
+              widget.onSelectFolder?.call(
+                RemoteFolderPick(
+                  connection: connection,
+                  folderPath: current.folderPath,
+                  displayPath: current.displayPath,
+                ),
+              );
+            }
           : null,
     );
   }
 
-  Widget _buildBody({required bool compact, required bool canCreateHere}) =>
-      RemotePanelBody(
-        controller: _controller,
-        compact: compact,
-        showCompactCancel: widget.reauthorizeConnectionId != null,
-        pickFolderMode: widget.pickFolderMode,
-        addStorageOnly: widget.addStorageOnly,
-        unifiedOpenMode: _unifiedOpenMode,
-        dropboxEnabled: settingsProjection().dropboxEnabled,
-        canCreateHere: canCreateHere,
-        nameController: _name,
-        urlController: _url,
-        usernameController: _username,
-        passwordController: _password,
-        nameFocus: _nameFocus,
-        urlFocus: _urlFocus,
-        usernameFocus: _usernameFocus,
-        passwordFocus: _passwordFocus,
-        revealPassword: _revealPassword,
-        onToggleRevealPassword: () =>
-            setState(() => _revealPassword = !_revealPassword),
-        moreFocusFor: (id) => _moreFocus.putIfAbsent(id, FocusNode.new),
-        onBrowseFolder: _folder,
-        onReauthorizeConnection: _reauthorizeConnection,
-        onDeleteConnection: _delete,
-        onConnectDropbox: _dropbox,
-        onAddWebdav: _openAddWebdav,
-        onSubmitWebdav: _submitWebdav,
-        onCancelWebdav: _cancelWebdav,
-        onRecoverAccess: _recoverAccess,
-        onClose: widget.onClose,
-        onCreateHere: _createHere,
-        onReauthorizeBrowser: _reauthorizeBrowser,
-        onOpenVault: _open,
-        onConfigureDropbox: _configureDropbox,
-        onOpenAddStorage: _unifiedOpenMode
-            ? () => unawaited(_openAddStorage())
-            : null,
-        onPickLocalFile: widget.onPickLocalFile == null
-            ? null
-            : () {
-                widget.onClose();
-                widget.onPickLocalFile!();
-              },
-      );
+  Widget _buildBody({required bool compact, required bool canCreateHere}) {
+    final projection = settingsProjection();
+    return RemotePanelBody(
+      controller: _controller,
+      compact: compact,
+      showCompactCancel: widget.reauthorizeConnectionId != null,
+      pickFolderMode: widget.pickFolderMode,
+      addStorageOnly: widget.addStorageOnly,
+      unifiedOpenMode: _unifiedOpenMode,
+      dropboxEnabled: projection.dropboxEnabled,
+      onedriveEnabled: projection.onedriveEnabled,
+      canCreateHere: canCreateHere,
+      nameController: _name,
+      urlController: _url,
+      usernameController: _username,
+      passwordController: _password,
+      nameFocus: _nameFocus,
+      urlFocus: _urlFocus,
+      usernameFocus: _usernameFocus,
+      passwordFocus: _passwordFocus,
+      revealPassword: _revealPassword,
+      onToggleRevealPassword: () =>
+          setState(() => _revealPassword = !_revealPassword),
+      moreFocusFor: (id) => _moreFocus.putIfAbsent(id, FocusNode.new),
+      onBrowseFolder: _folder,
+      onReauthorizeConnection: _reauthorizeConnection,
+      onDeleteConnection: _delete,
+      onConnectDropbox: _dropbox,
+      onConnectOnedrive: _onedrive,
+      onAddWebdav: _openAddWebdav,
+      onSubmitWebdav: _submitWebdav,
+      onCancelWebdav: _cancelWebdav,
+      onRecoverAccess: _recoverAccess,
+      onClose: widget.onClose,
+      onCreateHere: _createHere,
+      onReauthorizeBrowser: _reauthorizeBrowser,
+      onOpenVault: _open,
+      onConfigureDropbox: _configureDropbox,
+      onConfigureOnedrive: _configureOnedrive,
+      onOpenAddStorage: _unifiedOpenMode
+          ? () => unawaited(_openAddStorage())
+          : null,
+      onPickLocalFile: widget.onPickLocalFile == null
+          ? null
+          : () {
+              widget.onClose();
+              widget.onPickLocalFile!();
+            },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -561,7 +641,11 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         ),
         compact: compact,
         maxWidth: KLayout.dialogMax,
-        onClose: _controller.busy ? null : widget.onClose,
+        onClose: _controlsBusy
+            ? null
+            : () {
+                if (!_controller.busy) widget.onClose();
+              },
         closeKey: Key(
           widget.addStorageOnly ? 'remote-add-storage-close' : 'remote-close',
         ),
@@ -581,6 +665,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         trailing: page == RemotePage.browser && connection != null
             ? RemoteBrowserActionsMenu(
                 busy: _controller.busy,
+                visualBusy: _controlsBusy,
                 canCreateHere: canCreateHere,
                 onRefresh: () => unawaited(
                   _folder(
@@ -600,6 +685,8 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
 
   @override
   void dispose() {
+    _controlsBusyTimer?.cancel();
+    _controlsBusyTimer = null;
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     _clearCredentials();

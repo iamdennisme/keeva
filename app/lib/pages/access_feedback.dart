@@ -266,6 +266,7 @@ String remoteErrorText(RemoteErrorView error, {AppLocalizations? l10n}) {
     RemoteErrorView.authExpired => l.remoteErrorAuthExpired,
     RemoteErrorView.networkUnavailable => l.remoteErrorNetworkUnavailable,
     RemoteErrorView.dropboxNotConfigured => l.remoteErrorDropboxNotConfigured,
+    RemoteErrorView.oneDriveNotConfigured => l.remoteErrorOnedriveNotConfigured,
     RemoteErrorView.busy => l.remoteErrorBusy,
     RemoteErrorView.tlsFailed => l.remoteErrorTlsFailed,
     RemoteErrorView.invalidPath => l.remoteErrorInvalidPath,

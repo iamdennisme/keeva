@@ -49,6 +49,7 @@ class RemoteSourcesController extends ChangeNotifier {
   RemotePage _page = RemotePage.connections;
   RemoteErrorView? _error;
   bool _dropboxDisabled = false;
+  bool _onedriveDisabled = false;
   RemoteBusyKind? _busyKind;
   String? _busyConnectionId;
   String? _failedBrowsePath;
@@ -69,6 +70,7 @@ class RemoteSourcesController extends ChangeNotifier {
   RemotePage get page => _page;
   RemoteErrorView? get error => _error;
   bool get dropboxDisabled => _dropboxDisabled;
+  bool get onedriveDisabled => _onedriveDisabled;
   RemoteBusyKind? get busyKind => _busyKind;
   String? get busyConnectionId => _busyConnectionId;
   AccessIntentKind? get busyRecoveryAction => _busyRecoveryAction;
@@ -144,6 +146,7 @@ class RemoteSourcesController extends ChangeNotifier {
     _reauthorizeId = null;
     _error = null;
     _dropboxDisabled = false;
+    _onedriveDisabled = false;
     _page = RemotePage.connections;
     _notify();
   }
@@ -151,6 +154,12 @@ class RemoteSourcesController extends ChangeNotifier {
   void clearDropboxDisabled() {
     if (!_dropboxDisabled) return;
     _dropboxDisabled = false;
+    _notify();
+  }
+
+  void clearOnedriveDisabled() {
+    if (!_onedriveDisabled) return;
+    _onedriveDisabled = false;
     _notify();
   }
 
@@ -207,9 +216,11 @@ class RemoteSourcesController extends ChangeNotifier {
     );
     if (mapped.error != null) _error = mapped.error;
     _dropboxDisabled = mapped.dropboxDisabled;
+    _onedriveDisabled = mapped.onedriveDisabled;
     return RemoteActionOutcome(
       clearCredentials: false,
       dropboxDisabled: mapped.dropboxDisabled,
+      onedriveDisabled: mapped.onedriveDisabled,
       toastMessage: mapped.toastMessage,
       toastIsError: mapped.toastIsError,
     );
@@ -330,6 +341,7 @@ class RemoteSourcesController extends ChangeNotifier {
     if (!preserveErrorWhileBusy) {
       _error = null;
       _dropboxDisabled = false;
+      _onedriveDisabled = false;
     }
     _notify();
     ({RemoteActionOutcome outcome, RemoteBrowseRefresh? refreshBrowse})?
@@ -388,7 +400,6 @@ class RemoteSourcesController extends ChangeNotifier {
     }
     _connection = connection;
     _page = RemotePage.browser;
-    _notify();
     final outcome = await _executeSubmit(
       busyKind: RemoteBusyKind.browse,
       connectionId: connection.id,
@@ -458,7 +469,16 @@ class RemoteSourcesController extends ChangeNotifier {
       _executeSubmit(
         busyKind: RemoteBusyKind.connectDropbox,
         pureAddStorage: pureAddStorage,
-        command: beginDropboxConnect,
+        command: () =>
+            beginOauthConnect(provider: OAuthProviderKindView.dropbox),
+      );
+
+  Future<RemoteActionOutcome> connectOnedrive({bool pureAddStorage = false}) =>
+      _executeSubmit(
+        busyKind: RemoteBusyKind.connectOnedrive,
+        pureAddStorage: pureAddStorage,
+        command: () =>
+            beginOauthConnect(provider: OAuthProviderKindView.oneDrive),
       );
 
   Future<RemoteActionOutcome> recoverAccess(AccessAction action) =>
@@ -482,7 +502,29 @@ class RemoteSourcesController extends ChangeNotifier {
       busyKind: RemoteBusyKind.reauthorizeDropbox,
       connectionId: connection.id,
       reauthFromBrowser: browseAfter,
-      command: () => reauthorizeDropboxConnection(
+      command: () => reauthorizeOauthConnection(
+        provider: OAuthProviderKindView.dropbox,
+        connectionId: connection.id,
+        fromBrowser: browseAfter,
+        browseFolder: folderPath,
+      ),
+    );
+    return outcome.toastMessage;
+  }
+
+  Future<String?> reauthorizeOnedrive(
+    ConnectionSummaryView connection, {
+    bool browseAfter = false,
+  }) async {
+    final folderPath = _browse?.connectionId == connection.id
+        ? _browse!.folderPath
+        : '/';
+    final outcome = await _executeSubmit(
+      busyKind: RemoteBusyKind.reauthorizeOnedrive,
+      connectionId: connection.id,
+      reauthFromBrowser: browseAfter,
+      command: () => reauthorizeOauthConnection(
+        provider: OAuthProviderKindView.oneDrive,
         connectionId: connection.id,
         fromBrowser: browseAfter,
         browseFolder: folderPath,

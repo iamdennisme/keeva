@@ -313,13 +313,13 @@ extension RemoteSubmitErrorViewPatterns on RemoteSubmitErrorView {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( RemoteSubmitErrorView_Remote value)?  remote,TResult Function( RemoteSubmitErrorView_AccessIssue value)?  accessIssue,TResult Function( RemoteSubmitErrorView_DropboxDisabled value)?  dropboxDisabled,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( RemoteSubmitErrorView_Remote value)?  remote,TResult Function( RemoteSubmitErrorView_AccessIssue value)?  accessIssue,TResult Function( RemoteSubmitErrorView_OAuthDisabled value)?  oAuthDisabled,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote() when remote != null:
 return remote(_that);case RemoteSubmitErrorView_AccessIssue() when accessIssue != null:
-return accessIssue(_that);case RemoteSubmitErrorView_DropboxDisabled() when dropboxDisabled != null:
-return dropboxDisabled(_that);case _:
+return accessIssue(_that);case RemoteSubmitErrorView_OAuthDisabled() when oAuthDisabled != null:
+return oAuthDisabled(_that);case _:
   return orElse();
 
 }
@@ -337,13 +337,13 @@ return dropboxDisabled(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( RemoteSubmitErrorView_Remote value)  remote,required TResult Function( RemoteSubmitErrorView_AccessIssue value)  accessIssue,required TResult Function( RemoteSubmitErrorView_DropboxDisabled value)  dropboxDisabled,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( RemoteSubmitErrorView_Remote value)  remote,required TResult Function( RemoteSubmitErrorView_AccessIssue value)  accessIssue,required TResult Function( RemoteSubmitErrorView_OAuthDisabled value)  oAuthDisabled,}){
 final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote():
 return remote(_that);case RemoteSubmitErrorView_AccessIssue():
-return accessIssue(_that);case RemoteSubmitErrorView_DropboxDisabled():
-return dropboxDisabled(_that);}
+return accessIssue(_that);case RemoteSubmitErrorView_OAuthDisabled():
+return oAuthDisabled(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -357,13 +357,13 @@ return dropboxDisabled(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( RemoteSubmitErrorView_Remote value)?  remote,TResult? Function( RemoteSubmitErrorView_AccessIssue value)?  accessIssue,TResult? Function( RemoteSubmitErrorView_DropboxDisabled value)?  dropboxDisabled,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( RemoteSubmitErrorView_Remote value)?  remote,TResult? Function( RemoteSubmitErrorView_AccessIssue value)?  accessIssue,TResult? Function( RemoteSubmitErrorView_OAuthDisabled value)?  oAuthDisabled,}){
 final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote() when remote != null:
 return remote(_that);case RemoteSubmitErrorView_AccessIssue() when accessIssue != null:
-return accessIssue(_that);case RemoteSubmitErrorView_DropboxDisabled() when dropboxDisabled != null:
-return dropboxDisabled(_that);case _:
+return accessIssue(_that);case RemoteSubmitErrorView_OAuthDisabled() when oAuthDisabled != null:
+return oAuthDisabled(_that);case _:
   return null;
 
 }
@@ -380,12 +380,12 @@ return dropboxDisabled(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( RemoteErrorView error)?  remote,TResult Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)?  accessIssue,TResult Function()?  dropboxDisabled,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( RemoteErrorView error)?  remote,TResult Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)?  accessIssue,TResult Function( OAuthProviderKindView provider)?  oAuthDisabled,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote() when remote != null:
 return remote(_that.error);case RemoteSubmitErrorView_AccessIssue() when accessIssue != null:
-return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_DropboxDisabled() when dropboxDisabled != null:
-return dropboxDisabled();case _:
+return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_OAuthDisabled() when oAuthDisabled != null:
+return oAuthDisabled(_that.provider);case _:
   return orElse();
 
 }
@@ -403,12 +403,12 @@ return dropboxDisabled();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( RemoteErrorView error)  remote,required TResult Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)  accessIssue,required TResult Function()  dropboxDisabled,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( RemoteErrorView error)  remote,required TResult Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)  accessIssue,required TResult Function( OAuthProviderKindView provider)  oAuthDisabled,}) {final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote():
 return remote(_that.error);case RemoteSubmitErrorView_AccessIssue():
-return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_DropboxDisabled():
-return dropboxDisabled();}
+return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_OAuthDisabled():
+return oAuthDisabled(_that.provider);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -422,12 +422,12 @@ return dropboxDisabled();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( RemoteErrorView error)?  remote,TResult? Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)?  accessIssue,TResult? Function()?  dropboxDisabled,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( RemoteErrorView error)?  remote,TResult? Function( AccessIssue issue,  UnavailableReasonView? unavailableReason)?  accessIssue,TResult? Function( OAuthProviderKindView provider)?  oAuthDisabled,}) {final _that = this;
 switch (_that) {
 case RemoteSubmitErrorView_Remote() when remote != null:
 return remote(_that.error);case RemoteSubmitErrorView_AccessIssue() when accessIssue != null:
-return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_DropboxDisabled() when dropboxDisabled != null:
-return dropboxDisabled();case _:
+return accessIssue(_that.issue,_that.unavailableReason);case RemoteSubmitErrorView_OAuthDisabled() when oAuthDisabled != null:
+return oAuthDisabled(_that.provider);case _:
   return null;
 
 }
@@ -572,34 +572,68 @@ as UnavailableReasonView?,
 /// @nodoc
 
 
-class RemoteSubmitErrorView_DropboxDisabled extends RemoteSubmitErrorView {
-  const RemoteSubmitErrorView_DropboxDisabled(): super._();
+class RemoteSubmitErrorView_OAuthDisabled extends RemoteSubmitErrorView {
+  const RemoteSubmitErrorView_OAuthDisabled({required this.provider}): super._();
   
 
+ final  OAuthProviderKindView provider;
 
-
+/// Create a copy of RemoteSubmitErrorView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$RemoteSubmitErrorView_OAuthDisabledCopyWith<RemoteSubmitErrorView_OAuthDisabled> get copyWith => _$RemoteSubmitErrorView_OAuthDisabledCopyWithImpl<RemoteSubmitErrorView_OAuthDisabled>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitErrorView_DropboxDisabled);
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RemoteSubmitErrorView_OAuthDisabled&&(identical(other.provider, provider) || other.provider == provider));
 }
 
 
 @override
-int get hashCode => runtimeType.hashCode;
+int get hashCode => Object.hash(runtimeType,provider);
 
 @override
 String toString() {
-  return 'RemoteSubmitErrorView.dropboxDisabled()';
+  return 'RemoteSubmitErrorView.oAuthDisabled(provider: $provider)';
 }
 
 
 }
 
+/// @nodoc
+abstract mixin class $RemoteSubmitErrorView_OAuthDisabledCopyWith<$Res> implements $RemoteSubmitErrorViewCopyWith<$Res> {
+  factory $RemoteSubmitErrorView_OAuthDisabledCopyWith(RemoteSubmitErrorView_OAuthDisabled value, $Res Function(RemoteSubmitErrorView_OAuthDisabled) _then) = _$RemoteSubmitErrorView_OAuthDisabledCopyWithImpl;
+@useResult
+$Res call({
+ OAuthProviderKindView provider
+});
 
 
+
+
+}
+/// @nodoc
+class _$RemoteSubmitErrorView_OAuthDisabledCopyWithImpl<$Res>
+    implements $RemoteSubmitErrorView_OAuthDisabledCopyWith<$Res> {
+  _$RemoteSubmitErrorView_OAuthDisabledCopyWithImpl(this._self, this._then);
+
+  final RemoteSubmitErrorView_OAuthDisabled _self;
+  final $Res Function(RemoteSubmitErrorView_OAuthDisabled) _then;
+
+/// Create a copy of RemoteSubmitErrorView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? provider = null,}) {
+  return _then(RemoteSubmitErrorView_OAuthDisabled(
+provider: null == provider ? _self.provider : provider // ignore: cast_nullable_to_non_nullable
+as OAuthProviderKindView,
+  ));
+}
+
+
+}
 
 /// @nodoc
 mixin _$RemoteSubmitNavigationView {

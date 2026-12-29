@@ -3,7 +3,8 @@
 use super::connections::{PendingConnection, PendingConnectionMode, RetiredConnectionWrite};
 use super::quick_unlock::PendingQuick;
 use super::*;
-use std::collections::{HashMap, HashSet, VecDeque};
+use crate::connections::OAuthProviderKind;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TokenOwner {
@@ -13,7 +14,7 @@ pub(super) enum TokenOwner {
     KeychainSweep,
     ConnectionStore,
     ConnectionDelete,
-    DropboxAuth,
+    OAuthAuth,
     Remote,
     Create,
     CreateKeyFile,
@@ -84,8 +85,8 @@ pub(super) struct SaveCoordinator {
 #[derive(Default)]
 pub(super) struct ConnectionOps {
     pub(super) remote: remote::RemoteState,
-    pub(super) dropbox_auth: dropbox_auth::DropboxAuthState,
-    pub(super) dropbox_app_key: Option<String>,
+    pub(super) oauth_auth: oauth_auth::OAuthAuthState,
+    pub(super) oauth_client_ids: BTreeMap<OAuthProviderKind, String>,
     pub(super) pending: Option<PendingConnection>,
     pub(super) retired_writes: HashMap<Token, RetiredConnectionWrite>,
     pub(super) deletes: HashSet<Token>,
@@ -242,11 +243,34 @@ impl State {
             self.files.deferred_releases.push(reference);
         }
     }
-    pub(super) fn has_unlocked_dropbox_vault(&mut self) -> bool {
+    pub(super) fn oauth_client_id(&self, provider: OAuthProviderKind) -> Option<&str> {
+        self.connections
+            .oauth_client_ids
+            .get(&provider)
+            .map(String::as_str)
+    }
+
+    pub(super) fn is_connection_kind_enabled(&self, kind: ConnectionKind) -> bool {
+        kind.oauth_provider()
+            .is_none_or(|provider| self.oauth_client_id(provider).is_some())
+    }
+
+    pub(super) fn is_source_kind_enabled(&self, kind: crate::remote::VaultSourceKind) -> bool {
+        kind.oauth_provider()
+            .is_none_or(|provider| self.oauth_client_id(provider).is_some())
+    }
+
+    pub(super) fn has_unlocked_oauth_vault(&self, provider: OAuthProviderKind) -> bool {
         self.unlocked.is_some()
-            && self.access.target.as_ref().is_some_and(|target| {
-                target.source.kind() == crate::remote::VaultSourceKind::Dropbox
-            })
+            && self
+                .access
+                .target
+                .as_ref()
+                .is_some_and(|target| target.source.kind().oauth_provider() == Some(provider))
+    }
+
+    pub(super) fn has_unlocked_dropbox_vault(&mut self) -> bool {
+        self.has_unlocked_oauth_vault(OAuthProviderKind::Dropbox)
     }
 
     pub(in crate::session) fn close_coordination_active(&self) -> bool {
@@ -286,10 +310,10 @@ impl State {
             .as_ref()
             .filter(|c| c.owner.is_some())
             .map(|c| c.clear_at_ms);
-        let dropbox_auth = self.connections.dropbox_auth.wake_at_ms();
+        let oauth_auth = self.connections.oauth_auth.wake_at_ms();
         lock.into_iter()
             .chain(clear)
-            .chain(dropbox_auth)
+            .chain(oauth_auth)
             .min()
             .map(|at_ms| Effect::WakeAt { at_ms })
     }
@@ -314,7 +338,7 @@ impl State {
         self.connections.pending.as_ref().is_some_and(|pending| {
             pending.mode == PendingConnectionMode::Update
                 && pending.record.connection_id == connection_id
-        }) || self.connections.dropbox_auth.reauthorizing(connection_id)
+        }) || self.connections.oauth_auth.reauthorizing(connection_id)
     }
 
     pub(super) fn revoke_connection(&mut self) {

@@ -158,8 +158,8 @@ pub enum ClipboardTimeoutView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropboxAppKeyBlockReasonView {
-    ActiveDropboxVault,
+pub enum OAuthClientIdBlockReasonView {
+    ActiveVault,
     Unavailable,
 }
 
@@ -180,8 +180,14 @@ pub struct SettingsProjectionView {
     pub has_builtin_dropbox_app_key: bool,
     pub custom_dropbox_app_key: Option<String>,
     pub can_change_dropbox_app_key: bool,
-    pub dropbox_app_key_block_reason: Option<DropboxAppKeyBlockReasonView>,
+    pub dropbox_app_key_block_reason: Option<OAuthClientIdBlockReasonView>,
     pub can_reset_dropbox_app_key: bool,
+    pub onedrive_enabled: bool,
+    pub has_builtin_onedrive_client_id: bool,
+    pub custom_onedrive_client_id: Option<String>,
+    pub can_change_onedrive_client_id: bool,
+    pub onedrive_client_id_block_reason: Option<OAuthClientIdBlockReasonView>,
+    pub can_reset_onedrive_client_id: bool,
     pub quick_unlock_configured: bool,
     pub can_toggle_quick_unlock: bool,
 }
@@ -221,6 +227,27 @@ impl std::fmt::Debug for SettingsProjectionView {
                 &self.dropbox_app_key_block_reason,
             )
             .field("can_reset_dropbox_app_key", &self.can_reset_dropbox_app_key)
+            .field("onedrive_enabled", &self.onedrive_enabled)
+            .field(
+                "has_builtin_onedrive_client_id",
+                &self.has_builtin_onedrive_client_id,
+            )
+            .field(
+                "has_custom_onedrive_client_id",
+                &self.custom_onedrive_client_id.is_some(),
+            )
+            .field(
+                "can_change_onedrive_client_id",
+                &self.can_change_onedrive_client_id,
+            )
+            .field(
+                "onedrive_client_id_block_reason",
+                &self.onedrive_client_id_block_reason,
+            )
+            .field(
+                "can_reset_onedrive_client_id",
+                &self.can_reset_onedrive_client_id,
+            )
             .field("quick_unlock_configured", &self.quick_unlock_configured)
             .field("can_toggle_quick_unlock", &self.can_toggle_quick_unlock)
             .finish_non_exhaustive()
@@ -228,49 +255,55 @@ impl std::fmt::Debug for SettingsProjectionView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropboxRedirectKindView {
+pub enum OAuthRedirectKindView {
     CustomScheme,
     Loopback,
 }
 
-impl From<keeva_core::DropboxRedirectKind> for DropboxRedirectKindView {
-    fn from(kind: keeva_core::DropboxRedirectKind) -> Self {
+impl From<keeva_core::OAuthRedirectKind> for OAuthRedirectKindView {
+    fn from(kind: keeva_core::OAuthRedirectKind) -> Self {
         match kind {
-            keeva_core::DropboxRedirectKind::CustomScheme => Self::CustomScheme,
-            keeva_core::DropboxRedirectKind::Loopback => Self::Loopback,
+            keeva_core::OAuthRedirectKind::CustomScheme => Self::CustomScheme,
+            keeva_core::OAuthRedirectKind::Loopback => Self::Loopback,
         }
     }
 }
 
-impl From<DropboxRedirectKindView> for keeva_core::DropboxRedirectKind {
-    fn from(kind: DropboxRedirectKindView) -> Self {
+impl From<OAuthRedirectKindView> for keeva_core::OAuthRedirectKind {
+    fn from(kind: OAuthRedirectKindView) -> Self {
         match kind {
-            DropboxRedirectKindView::CustomScheme => Self::CustomScheme,
-            DropboxRedirectKindView::Loopback => Self::Loopback,
+            OAuthRedirectKindView::CustomScheme => Self::CustomScheme,
+            OAuthRedirectKindView::Loopback => Self::Loopback,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DropboxRedirectUriView {
-    pub kind: DropboxRedirectKindView,
+pub struct OAuthRedirectUriView {
+    pub kind: OAuthRedirectKindView,
     pub uri: String,
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn dropbox_redirect_uris() -> Vec<DropboxRedirectUriView> {
-    keeva_core::DropboxRedirectKind::ALL
+pub fn oauth_redirect_uris(
+    provider: super::remote::OAuthProviderKindView,
+) -> Vec<OAuthRedirectUriView> {
+    let provider: keeva_core::OAuthProviderKind = provider.into();
+    keeva_core::OAuthRedirectKind::ALL
         .into_iter()
-        .map(|kind| DropboxRedirectUriView {
+        .map(|kind| OAuthRedirectUriView {
             kind: kind.into(),
-            uri: kind.uri().to_owned(),
+            uri: kind.uri_for(provider).to_owned(),
         })
         .collect()
 }
 
-pub fn copy_dropbox_redirect_uri(kind: DropboxRedirectKindView) -> ClipboardCopyOutcomeView {
+pub fn copy_oauth_redirect_uri(
+    provider: super::remote::OAuthProviderKindView,
+    kind: OAuthRedirectKindView,
+) -> ClipboardCopyOutcomeView {
     clipboard_copy_outcome_from_events(dispatch_reply_wait_events(
-        core().copy_dropbox_redirect_uri_for(kind.into()),
+        core().copy_oauth_redirect_uri_for(provider.into(), kind.into()),
     ))
 }
 
@@ -280,16 +313,19 @@ pub fn settings_projection() -> SettingsProjectionView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropboxSupportErrorView {
-    InvalidAppKey,
-    ActiveDropboxVault,
+pub enum OAuthSupportErrorView {
+    InvalidClientId,
+    ActiveVault,
     Storage,
 }
 
-pub fn set_custom_dropbox_app_key(app_key: Option<String>) -> Result<(), DropboxSupportErrorView> {
+pub fn set_custom_oauth_client_id(
+    provider: super::remote::OAuthProviderKindView,
+    client_id: Option<String>,
+) -> Result<(), OAuthSupportErrorView> {
     let reply = core()
-        .set_custom_dropbox_app_key(app_key.as_deref())
-        .map_err(DropboxSupportErrorView::from)?;
+        .set_custom_oauth_client_id(provider.into(), client_id.as_deref())
+        .map_err(OAuthSupportErrorView::from)?;
     let _ = dispatch_reply_wait_events(reply);
     Ok(())
 }
@@ -432,21 +468,23 @@ fn read_source_bytes_for_relocate(
             .map(|read| read.bytes)
             .map_err(|_| RelocateErrorView::NotFound),
         remote @ (keeva_core::VaultSource::WebDav { connection_id, .. }
-        | keeva_core::VaultSource::Dropbox { connection_id, .. }) => {
+        | keeva_core::VaultSource::Dropbox { connection_id, .. }
+        | keeva_core::VaultSource::OneDrive { connection_id, .. }) => {
             let conn = core()
                 .connection_record(connection_id)
                 .ok_or(RelocateErrorView::NotFound)?;
             let secret = platform
                 .keychain_get(&conn.keychain_account, false, None)
                 .map_err(|_| RelocateErrorView::Remote)?;
-            let req = core()
-                .build_relocate_remote_download(&conn, &secret, remote)
-                .map_err(RelocateErrorView::from)?;
             let clock = keeva_core::SystemClock::default();
-            let (resp, _) = keeva_core::http::execute(req, crate::http::transport(), &clock);
-            let resp = resp.map_err(|_| RelocateErrorView::Remote)?;
             core()
-                .parse_relocate_remote_download_response(&conn, remote, resp)
+                .execute_relocate_remote_download(
+                    &conn,
+                    &secret,
+                    remote,
+                    crate::http::transport(),
+                    &clock,
+                )
                 .map(|(bytes, _, _)| bytes)
                 .map_err(RelocateErrorView::from)
         }
@@ -611,6 +649,12 @@ pub fn relocate_vault_remote(
             file_id: "pending".into(),
             path_display: target_path.clone(),
         },
+        keeva_core::connections::ConnectionKind::OneDrive => keeva_core::VaultSource::OneDrive {
+            connection_id: connection_id.clone(),
+            drive_id: conn.onedrive_drive_id().unwrap_or("pending").to_owned(),
+            item_id: "pending".into(),
+            path_display: target_path.clone(),
+        },
     };
     // Step 1: validate destination.
     let mut tx = match keeva_core::RelocateTransaction::prepare(
@@ -627,54 +671,36 @@ pub fn relocate_vault_remote(
             return RelocateOutcomeView::Failed { error: err.into() };
         }
     };
-    // Step 2: upload target file via RemoteProvider.
-    let create_req =
-        match core().build_relocate_remote_create(&conn, &secret, &target_path, source_bytes) {
-            Ok(req) => req,
-            Err(err) => {
-                return RelocateOutcomeView::Failed { error: err.into() };
-            }
-        };
+    // Step 2: upload target file via RemoteProvider (1-step or 2-step upload session).
     let clock = keeva_core::SystemClock::default();
-    let (create_resp, _) = keeva_core::http::execute(create_req, crate::http::transport(), &clock);
-    let create_resp = match create_resp {
-        Ok(resp) => resp,
-        Err(_) => {
-            return RelocateOutcomeView::Failed {
-                error: RelocateErrorView::WriteFailed,
-            };
-        }
-    };
-    let (new_source, created_version, created_identity) =
-        match core().parse_relocate_remote_create_response(&conn, &target_path, create_resp) {
-            Ok(info) => info,
-            Err(err) => {
-                return RelocateOutcomeView::Failed { error: err.into() };
-            }
-        };
-    // Step 3: full remote readback + SHA-256 + KDBX header verify.
-    let dl_req = match core().build_relocate_remote_download(&conn, &secret, &new_source) {
-        Ok(req) => req,
+    let (new_source, created_version, created_identity) = match core()
+        .execute_relocate_remote_create(
+            &conn,
+            &secret,
+            &target_path,
+            source_bytes,
+            crate::http::transport(),
+            &clock,
+        ) {
+        Ok(info) => info,
         Err(err) => {
             return RelocateOutcomeView::Failed { error: err.into() };
         }
     };
-    let (dl_resp, _) = keeva_core::http::execute(dl_req, crate::http::transport(), &clock);
-    let dl_resp = match dl_resp {
-        Ok(resp) => resp,
-        Err(_) => {
-            return RelocateOutcomeView::Failed {
-                error: RelocateErrorView::VerifyFailed,
-            };
+    // Step 3: full remote readback + SHA-256 + KDBX header verify.
+    let (readback_bytes, read_version, read_identity) = match core()
+        .execute_relocate_remote_download(
+            &conn,
+            &secret,
+            &new_source,
+            crate::http::transport(),
+            &clock,
+        ) {
+        Ok(info) => info,
+        Err(err) => {
+            return RelocateOutcomeView::Failed { error: err.into() };
         }
     };
-    let (readback_bytes, read_version, read_identity) =
-        match core().parse_relocate_remote_download_response(&conn, &new_source, dl_resp) {
-            Ok(info) => info,
-            Err(err) => {
-                return RelocateOutcomeView::Failed { error: err.into() };
-            }
-        };
     tx.target_source = new_source;
     tx.target_remote_version = read_version.or(created_version);
     tx.target_identity = read_identity.or(created_identity);
@@ -701,10 +727,11 @@ fn sync_appearance_side_effects() {
 #[cfg(test)]
 mod remote_projection_tests {
     use super::*;
+    use crate::api::remote::OAuthProviderKindView;
     use keeva_core::{
-        AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason,
-        EntryDetail, GroupNode, IconPack, IdleTimeout, SettingsProjection, SurfaceMaterial,
-        UnavailableReason, UnlockLanding,
+        AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, EntryDetail, GroupNode,
+        IconPack, IdleTimeout, OAuthClientIdBlockReason, OAuthSupportError, SettingsProjection,
+        SurfaceMaterial, UnavailableReason, UnlockLanding,
         workspace::{EntryGlyphKind, FieldRole, RemoveMenuKind},
     };
 
@@ -712,7 +739,7 @@ mod remote_projection_tests {
         dropbox_enabled: bool,
         has_builtin_dropbox_app_key: bool,
         custom_dropbox_app_key: Option<String>,
-        dropbox_app_key_block_reason: Option<DropboxAppKeyBlockReason>,
+        dropbox_app_key_block_reason: Option<OAuthClientIdBlockReason>,
     ) -> SettingsProjection {
         let can_change_dropbox_app_key = dropbox_app_key_block_reason.is_none();
         SettingsProjection {
@@ -734,6 +761,12 @@ mod remote_projection_tests {
             custom_dropbox_app_key,
             can_change_dropbox_app_key,
             dropbox_app_key_block_reason,
+            onedrive_enabled: false,
+            has_builtin_onedrive_client_id: false,
+            custom_onedrive_client_id: Some("synthetic-onedrive-secret".into()),
+            can_change_onedrive_client_id: true,
+            onedrive_client_id_block_reason: None,
+            can_reset_onedrive_client_id: true,
             quick_unlock_configured: false,
             can_toggle_quick_unlock: false,
         }
@@ -768,20 +801,23 @@ mod remote_projection_tests {
             true,
             true,
             Some("synthetic-custom-key".into()),
-            Some(DropboxAppKeyBlockReason::ActiveDropboxVault),
+            Some(OAuthClientIdBlockReason::ActiveVault),
         );
         let custom_view = SettingsProjectionView::from(custom_core);
         let custom_debug = format!("{custom_view:?}");
         let custom_alt_debug = format!("{custom_view:#?}");
         assert!(!custom_debug.contains("synthetic-custom-key"));
         assert!(!custom_alt_debug.contains("synthetic-custom-key"));
+        assert!(!custom_debug.contains("synthetic-onedrive-secret"));
+        assert!(!custom_alt_debug.contains("synthetic-onedrive-secret"));
         assert!(custom_debug.contains("has_custom_dropbox_app_key: true"));
+        assert!(custom_debug.contains("has_custom_onedrive_client_id: true"));
         assert!(
             custom_view.dropbox_enabled
                 && custom_view.has_builtin_dropbox_app_key
                 && !custom_view.can_change_dropbox_app_key
                 && custom_view.dropbox_app_key_block_reason
-                    == Some(DropboxAppKeyBlockReasonView::ActiveDropboxVault)
+                    == Some(OAuthClientIdBlockReasonView::ActiveVault)
                 && custom_view.custom_dropbox_app_key.as_deref() == Some("synthetic-custom-key")
                 && !custom_view.can_reset_dropbox_app_key,
             "the facade must project custom override and unlocked-vault lock state"
@@ -791,28 +827,42 @@ mod remote_projection_tests {
             false,
             false,
             None,
-            Some(DropboxAppKeyBlockReason::Unavailable),
+            Some(OAuthClientIdBlockReason::Unavailable),
         ));
         assert!(!unavailable_view.can_change_dropbox_app_key);
         assert_eq!(
             unavailable_view.dropbox_app_key_block_reason,
-            Some(DropboxAppKeyBlockReasonView::Unavailable)
+            Some(OAuthClientIdBlockReasonView::Unavailable)
         );
     }
 
     #[test]
     fn settings_projection_preserves_redirect_copy_and_role_glyph_remove_enums() {
-        let uris = dropbox_redirect_uris();
+        let uris = oauth_redirect_uris(OAuthProviderKindView::Dropbox);
         assert_eq!(uris.len(), 2);
-        assert_eq!(uris[0].kind, DropboxRedirectKindView::CustomScheme);
+        assert_eq!(uris[0].kind, OAuthRedirectKindView::CustomScheme);
         assert_eq!(uris[0].uri, keeva_core::DROPBOX_REDIRECT_URI);
-        assert_eq!(uris[1].kind, DropboxRedirectKindView::Loopback);
+        assert_eq!(uris[1].kind, OAuthRedirectKindView::Loopback);
         assert_eq!(uris[1].uri, keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI);
+
+        let onedrive_uris = oauth_redirect_uris(OAuthProviderKindView::OneDrive);
+        assert_eq!(onedrive_uris.len(), 2);
+        assert_eq!(onedrive_uris[0].kind, OAuthRedirectKindView::CustomScheme);
+        assert_eq!(onedrive_uris[0].uri, keeva_core::ONEDRIVE_REDIRECT_URI);
+        assert_eq!(onedrive_uris[1].kind, OAuthRedirectKindView::Loopback);
+        assert_eq!(
+            onedrive_uris[1].uri,
+            keeva_core::ONEDRIVE_LOOPBACK_REDIRECT_URI
+        );
+
         let core_reply =
             core().copy_dropbox_redirect_uri_for(keeva_core::DropboxRedirectKind::Loopback);
         assert!(!core_reply.changed());
         assert_eq!(
-            copy_dropbox_redirect_uri(DropboxRedirectKindView::CustomScheme),
+            copy_oauth_redirect_uri(
+                OAuthProviderKindView::Dropbox,
+                OAuthRedirectKindView::CustomScheme
+            ),
             ClipboardCopyOutcomeView::Failed
         );
         assert_eq!(
@@ -873,21 +923,21 @@ mod remote_projection_tests {
     }
 
     #[test]
-    fn dropbox_settings_errors_preserve_domain_failure_categories() {
+    fn oauth_settings_errors_preserve_domain_failure_categories() {
         for (domain, matches) in [
-            (keeva_core::DropboxSupportError::InvalidAppKey, 0),
-            (keeva_core::DropboxSupportError::ActiveDropboxVault, 1),
-            (keeva_core::DropboxSupportError::Storage, 2),
+            (OAuthSupportError::InvalidClientId, 0),
+            (OAuthSupportError::ActiveVault, 1),
+            (OAuthSupportError::Storage, 2),
         ] {
-            let view = DropboxSupportErrorView::from(domain);
+            let view = OAuthSupportErrorView::from(domain);
             assert!(
                 matches!(
                     (matches, view),
-                    (0, DropboxSupportErrorView::InvalidAppKey)
-                        | (1, DropboxSupportErrorView::ActiveDropboxVault)
-                        | (2, DropboxSupportErrorView::Storage)
+                    (0, OAuthSupportErrorView::InvalidClientId)
+                        | (1, OAuthSupportErrorView::ActiveVault)
+                        | (2, OAuthSupportErrorView::Storage)
                 ),
-                "the facade must not merge distinct Dropbox settings failures"
+                "the facade must not merge distinct OAuth settings failures"
             );
         }
     }

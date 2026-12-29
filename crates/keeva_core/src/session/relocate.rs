@@ -160,6 +160,18 @@ fn same_source_location(
                 path_display: b_path,
                 ..
             },
+        )
+        | (
+            VaultSource::OneDrive {
+                connection_id: a_conn,
+                path_display: a_path,
+                ..
+            },
+            VaultSource::OneDrive {
+                connection_id: b_conn,
+                path_display: b_path,
+                ..
+            },
         ) => a_conn == b_conn && a_path.eq_ignore_ascii_case(b_path),
         _ => false,
     }
@@ -207,32 +219,101 @@ impl Core {
         remote_path: &str,
         bytes: Zeroizing<Vec<u8>>,
     ) -> Result<HttpRequest, RelocateError> {
-        match connection.kind {
+        let remote_provider = provider::provider_for(connection.kind);
+        let plan = match connection.kind {
             ConnectionKind::WebDav => {
                 let secret: crate::remote::WebDavSecret = serde_json::from_slice(secret_json)
                     .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                provider::provider_for(connection.kind)
+                remote_provider
                     .build_create_file(
                         connection,
                         provider::ProviderSecret::WebDav(&secret),
                         remote_path,
                         bytes,
                     )
-                    .map_err(RelocateError::Remote)
+                    .map_err(RelocateError::Remote)?
             }
-            ConnectionKind::Dropbox => {
-                let secret: crate::remote::DropboxSecret = serde_json::from_slice(secret_json)
+            ConnectionKind::Dropbox | ConnectionKind::OneDrive => {
+                let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
                     .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                provider::provider_for(connection.kind)
+                remote_provider
                     .build_create_file(
                         connection,
-                        provider::ProviderSecret::Dropbox(&secret),
+                        provider::ProviderSecret::OAuth(&secret),
                         remote_path,
                         bytes,
                     )
-                    .map_err(RelocateError::Remote)
+                    .map_err(RelocateError::Remote)?
             }
+        };
+        match plan {
+            provider::ProviderWritePlan::Single(req)
+            | provider::ProviderWritePlan::SessionStart(req) => Ok(req),
         }
+    }
+
+    /// Execute a full remote create (1-step or 2-step upload session) for relocation Step 2.
+    pub fn execute_relocate_remote_create(
+        &self,
+        connection: &ConnectionRecord,
+        secret_json: &[u8],
+        remote_path: &str,
+        bytes: Zeroizing<Vec<u8>>,
+        transport: &dyn crate::http::HttpTransport,
+        clock: &dyn crate::Clock,
+    ) -> Result<(VaultSource, Option<RemoteVersion>, Option<FileIdentity>), RelocateError> {
+        let remote_provider = provider::provider_for(connection.kind);
+        let plan = match connection.kind {
+            ConnectionKind::WebDav => {
+                let secret: crate::remote::WebDavSecret = serde_json::from_slice(secret_json)
+                    .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+                remote_provider
+                    .build_create_file(
+                        connection,
+                        provider::ProviderSecret::WebDav(&secret),
+                        remote_path,
+                        bytes.clone(),
+                    )
+                    .map_err(RelocateError::Remote)?
+            }
+            ConnectionKind::Dropbox | ConnectionKind::OneDrive => {
+                let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
+                    .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+                remote_provider
+                    .build_create_file(
+                        connection,
+                        provider::ProviderSecret::OAuth(&secret),
+                        remote_path,
+                        bytes.clone(),
+                    )
+                    .map_err(RelocateError::Remote)?
+            }
+        };
+        let create_resp = match plan {
+            provider::ProviderWritePlan::Single(req) => {
+                let (resp, _) = crate::http::execute(req, transport, clock);
+                resp.map_err(|_| RelocateError::WriteFailed)?
+            }
+            provider::ProviderWritePlan::SessionStart(start_req) => {
+                let (start_resp, _) = crate::http::execute(start_req, transport, clock);
+                let start_resp = start_resp.map_err(|_| RelocateError::WriteFailed)?;
+                let upload_url =
+                    remote_provider
+                        .parse_upload_session(start_resp)
+                        .map_err(|err| match err {
+                            crate::remote::RemoteWriteError::Failed(remote) => {
+                                RelocateError::Remote(remote)
+                            }
+                            _ => RelocateError::WriteFailed,
+                        })?;
+                let put_req = remote_provider
+                    .build_upload_session_put(&upload_url, bytes)
+                    .map_err(RelocateError::Remote)?;
+                let (put_resp, _) = crate::http::execute(put_req, transport, clock);
+                put_resp.map_err(|_| RelocateError::WriteFailed)?
+            }
+        };
+        self.parse_relocate_remote_create_response(connection, remote_path, create_resp)
     }
 
     /// Build a remote download request via the `RemoteProvider` abstraction for Step 3 readback.
@@ -242,11 +323,12 @@ impl Core {
         secret_json: &[u8],
         source: &VaultSource,
     ) -> Result<HttpRequest, RelocateError> {
+        let remote_provider = provider::provider_for(connection.kind);
         match connection.kind {
             ConnectionKind::WebDav => {
                 let secret: crate::remote::WebDavSecret = serde_json::from_slice(secret_json)
                     .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                provider::provider_for(connection.kind)
+                remote_provider
                     .build_download(
                         connection,
                         provider::ProviderSecret::WebDav(&secret),
@@ -255,19 +337,55 @@ impl Core {
                     )
                     .map_err(RelocateError::Remote)
             }
-            ConnectionKind::Dropbox => {
-                let secret: crate::remote::DropboxSecret = serde_json::from_slice(secret_json)
+            ConnectionKind::Dropbox | ConnectionKind::OneDrive => {
+                let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
                     .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                provider::provider_for(connection.kind)
+                remote_provider
                     .build_download(
                         connection,
-                        provider::ProviderSecret::Dropbox(&secret),
+                        provider::ProviderSecret::OAuth(&secret),
                         source,
                         None,
                     )
                     .map_err(RelocateError::Remote)
             }
         }
+    }
+
+    /// Execute a full remote download (including OneDrive 2-step metadata eTag binding) for relocation.
+    pub fn execute_relocate_remote_download(
+        &self,
+        connection: &ConnectionRecord,
+        secret_json: &[u8],
+        source: &VaultSource,
+        transport: &dyn crate::http::HttpTransport,
+        clock: &dyn crate::Clock,
+    ) -> Result<RelocateDownload, RelocateError> {
+        let remote_provider = provider::provider_for(connection.kind);
+        let verified_version = if connection.kind == ConnectionKind::OneDrive {
+            let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
+                .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+            let meta_req = remote_provider
+                .build_metadata(connection, provider::ProviderSecret::OAuth(&secret), source)
+                .map_err(RelocateError::Remote)?;
+            let (meta_resp, _) = crate::http::execute(meta_req, transport, clock);
+            let meta_resp = meta_resp.map_err(|_| RelocateError::VerifyFailed)?;
+            let version = remote_provider
+                .parse_metadata_version(connection, source, meta_resp)
+                .map_err(RelocateError::Remote)?;
+            Some(version)
+        } else {
+            None
+        };
+        let dl_req = self.build_relocate_remote_download(connection, secret_json, source)?;
+        let (dl_resp, _) = crate::http::execute(dl_req, transport, clock);
+        let dl_resp = dl_resp.map_err(|_| RelocateError::VerifyFailed)?;
+        self.parse_relocate_remote_download_response_with_version(
+            connection,
+            source,
+            verified_version,
+            dl_resp,
+        )
     }
 
     /// Parse a remote create response into `(VaultSource, Option<RemoteVersion>, Option<FileIdentity>)`.
@@ -277,40 +395,17 @@ impl Core {
         target_path: &str,
         response: crate::http::HttpResponse,
     ) -> Result<(VaultSource, Option<RemoteVersion>, Option<FileIdentity>), RelocateError> {
-        match connection.kind {
-            ConnectionKind::WebDav => {
-                crate::remote::webdav::classify_put_response(&response)
-                    .map_err(|_| RelocateError::WriteFailed)?;
-                let source = VaultSource::WebDav {
-                    connection_id: connection.connection_id.clone(),
-                    remote_path: target_path.to_owned(),
-                };
-                Ok((source, None, None))
-            }
-            ConnectionKind::Dropbox => {
-                let created = crate::remote::dropbox::parse_upload_create(response).map_err(
-                    |err| match err {
-                        crate::remote::RemoteWriteError::Failed(remote) => {
-                            RelocateError::Remote(remote)
-                        }
-                        crate::remote::RemoteWriteError::Conflict
-                        | crate::remote::RemoteWriteError::OutcomeUncertain => {
-                            RelocateError::WriteFailed
-                        }
-                    },
-                )?;
-                let source = VaultSource::Dropbox {
-                    connection_id: connection.connection_id.clone(),
-                    file_id: created.file_id.clone(),
-                    path_display: created.path_display,
-                };
-                let identity = FileIdentity {
-                    scope: format!("dropbox:{}", connection.connection_id),
-                    value: created.file_id,
-                };
-                Ok((source, Some(created.rev), Some(identity)))
-            }
-        }
+        let created = provider::provider_for(connection.kind)
+            .parse_create_file(connection, target_path, response)
+            .map_err(|err| match err {
+                crate::remote::RemoteWriteError::Failed(remote)
+                    if connection.kind != ConnectionKind::WebDav =>
+                {
+                    RelocateError::Remote(remote)
+                }
+                _ => RelocateError::WriteFailed,
+            })?;
+        Ok((created.source, created.version, created.identity))
     }
 
     /// Parse a remote download response into `(Zeroizing<Vec<u8>>, Option<RemoteVersion>, Option<FileIdentity>)`.
@@ -320,20 +415,37 @@ impl Core {
         source: &VaultSource,
         response: crate::http::HttpResponse,
     ) -> Result<RelocateDownload, RelocateError> {
-        match (connection.kind, source) {
-            (ConnectionKind::WebDav, VaultSource::WebDav { remote_path, .. }) => {
-                let read =
-                    crate::remote::webdav::parse_get_response(connection, remote_path, response)
-                        .map_err(|_| RelocateError::VerifyFailed)?;
-                Ok((read.file.bytes, read.remote_version, read.file.identity))
-            }
-            (ConnectionKind::Dropbox, VaultSource::Dropbox { .. }) => {
-                let read = crate::remote::dropbox::parse_download(connection, source, response)
-                    .map_err(RelocateError::Remote)?;
-                Ok((read.file.bytes, read.remote_version, read.file.identity))
-            }
-            _ => Err(RelocateError::InvalidPath),
+        self.parse_relocate_remote_download_response_with_version(
+            connection, source, None, response,
+        )
+    }
+
+    fn parse_relocate_remote_download_response_with_version(
+        &self,
+        connection: &ConnectionRecord,
+        source: &VaultSource,
+        verified_version: Option<RemoteVersion>,
+        response: crate::http::HttpResponse,
+    ) -> Result<RelocateDownload, RelocateError> {
+        let matches_kind = matches!(
+            (connection.kind, source),
+            (ConnectionKind::WebDav, VaultSource::WebDav { .. })
+                | (ConnectionKind::Dropbox, VaultSource::Dropbox { .. })
+                | (ConnectionKind::OneDrive, VaultSource::OneDrive { .. })
+        );
+        if !matches_kind {
+            return Err(RelocateError::InvalidPath);
         }
+        let read = provider::provider_for(connection.kind)
+            .parse_download(connection, source, verified_version, response)
+            .map_err(|err| {
+                if connection.kind == ConnectionKind::WebDav {
+                    RelocateError::VerifyFailed
+                } else {
+                    RelocateError::Remote(err)
+                }
+            })?;
+        Ok((read.file.bytes, read.remote_version, read.file.identity))
     }
 
     /// Execute Step 2 -> Step 3 -> Step 4 synchronously for caller-driven local/remote I/O.

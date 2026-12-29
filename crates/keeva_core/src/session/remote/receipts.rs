@@ -1,10 +1,14 @@
 use super::http::Receipt;
-use super::types::ReadCondition;
+use super::types::{ReadCondition, WritePhase};
 use super::*;
-use crate::connections::ConnectionKind;
+use crate::diagnostics::{
+    DiagnosticEvent, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
+    DiagnosticStage,
+};
 use crate::http::{HttpError, HttpResponse};
 use crate::remote::{
-    DropboxSecret, RemoteBrowse, RemoteEntry, RemoteWriteError, VaultSource, dropbox, webdav,
+    OAuthSecret, RemoteBrowse, RemoteEntry, RemoteWriteError, VaultSource, dropbox, provider,
+    webdav,
 };
 
 impl Core {
@@ -81,15 +85,14 @@ impl Core {
         let invalid = self.with(|state| {
             state.epoch != pending.epoch
                 || state.access.stopped
-                || (pending.connection.kind == ConnectionKind::Dropbox
-                    && state.connections.dropbox_app_key.is_none())
+                || !state.is_connection_kind_enabled(pending.connection.kind)
         });
         (!invalid).then_some(pending)
     }
 
     fn handle_keychain_read_fact(
         &self,
-        pending: PendingRemote,
+        mut pending: PendingRemote,
         result: Result<Zeroizing<Vec<u8>>, KeychainError>,
         now_ms: u64,
     ) -> Reply {
@@ -97,16 +100,16 @@ impl Core {
             Ok(bytes) if bytes.len() <= dropbox::MAX_METADATA_BYTES => bytes,
             _ => return self.fail_remote(pending, RemoteError::AuthExpired, None, now_ms),
         };
-        if pending.connection.kind == ConnectionKind::Dropbox {
-            let Ok(secret) = serde_json::from_slice::<DropboxSecret>(&bytes) else {
+        if pending.connection.kind.oauth_provider().is_some() {
+            let Ok(secret) = serde_json::from_slice::<OAuthSecret>(&bytes) else {
                 return self.fail_remote(pending, RemoteError::AuthExpired, None, now_ms);
             };
-            return self.start_dropbox_from_credential(pending, secret, now_ms);
+            return self.start_oauth_from_credential(pending, secret, now_ms);
         }
         let Ok(secret) = serde_json::from_slice::<WebDavSecret>(&bytes) else {
             return self.fail_remote(pending, RemoteError::AuthExpired, None, now_ms);
         };
-        match Self::webdav_request(&pending, &secret) {
+        match Self::webdav_request(&mut pending, &secret) {
             Ok(request) => self.start_remote_http(pending, request),
             Err(error) => self.fail_remote(pending, error, None, now_ms),
         }
@@ -119,10 +122,22 @@ impl Core {
         detail: Option<SystemErrorDetail>,
         now_ms: u64,
     ) -> Reply {
-        if pending.connection.kind == ConnectionKind::Dropbox
+        if pending.connection.kind.oauth_provider().is_some()
+            && !pending.is_uploading_session()
             && result.as_ref().is_ok_and(|response| response.status == 401)
         {
             if pending.retried {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::RemoteRefresh,
+                        DiagnosticStage::RustVerify,
+                        DiagnosticOutcome::Failed,
+                        self.diagnostics.next_op_id(),
+                    )
+                    .reason(Some(DiagnosticReason::RemoteRetryUnauthorized))
+                    .system_error(detail),
+                );
                 return self.fail_remote(pending, RemoteError::AuthExpired, detail, now_ms);
             }
             return self.begin_remote_refresh(pending, now_ms);
@@ -143,16 +158,19 @@ impl Core {
         if matches!(pending.kind, RemoteKind::Read { .. }) {
             return self.complete_read_http(pending, result, detail, now_ms);
         }
+        if matches!(pending.kind, RemoteKind::CreateWrite { .. }) {
+            return self.complete_create_write_http(pending, result, now_ms);
+        }
+        if matches!(pending.kind, RemoteKind::Write { .. }) {
+            return self.complete_write_http(pending, result, now_ms);
+        }
         match &pending.kind {
-            RemoteKind::Browse { .. } | RemoteKind::Read { .. } => unreachable!("handled above"),
+            RemoteKind::Browse { .. }
+            | RemoteKind::Read { .. }
+            | RemoteKind::CreateWrite { .. }
+            | RemoteKind::Write { .. } => unreachable!("handled above"),
             RemoteKind::CreateCheck { owner_token, .. } => {
                 self.complete_create_check_http(*owner_token, result, now_ms)
-            }
-            RemoteKind::CreateWrite {
-                owner_token, path, ..
-            } => self.complete_create_write_http(&pending, *owner_token, path, result, now_ms),
-            RemoteKind::Write { owner_token, .. } => {
-                self.complete_write_http(&pending, *owner_token, result, now_ms)
             }
         }
     }
@@ -164,24 +182,19 @@ impl Core {
         detail: Option<SystemErrorDetail>,
         now_ms: u64,
     ) -> Reply {
-        if pending.connection.kind != ConnectionKind::Dropbox {
-            let folder_path = match &pending.kind {
-                RemoteKind::Browse { folder_path, .. } => folder_path,
-                _ => unreachable!("called only for RemoteKind::Browse"),
-            };
-            return match result.map_err(transport_error).and_then(|response| {
-                webdav::parse_propfind_response(&pending.connection, folder_path, response)
-                    .map_err(protocol_error)
-            }) {
-                Ok(browse) => self.publish_remote_browse(pending.epoch, browse),
-                Err(error) => self.fail_remote(pending, error, detail, now_ms),
-            };
-        }
-        let page = match result
-            .map_err(transport_error)
-            .and_then(dropbox::parse_list)
-        {
-            Ok(page) => page,
+        let folder_path = match &pending.kind {
+            RemoteKind::Browse { folder_path, .. } => folder_path.clone(),
+            _ => unreachable!("called only for RemoteKind::Browse"),
+        };
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        let parsed = result.map_err(transport_error).and_then(|response| {
+            remote_provider.parse_browse(&pending.connection, &folder_path, response)
+        });
+        let page = match parsed {
+            Ok(provider::ProviderBrowsePage::Complete(browse)) => {
+                return self.publish_remote_browse(pending.epoch, browse);
+            }
+            Ok(provider::ProviderBrowsePage::Paginated(page)) => page,
             Err(error) => return self.fail_remote(pending, error, detail, now_ms),
         };
         let next_request = match &mut pending.kind {
@@ -226,7 +239,7 @@ impl Core {
         match next_request {
             Err(error) => self.fail_remote(pending, error, detail, now_ms),
             Ok(Some(browse)) => self.publish_remote_browse(pending.epoch, browse),
-            Ok(None) => match Self::dropbox_request(&pending) {
+            Ok(None) => match Self::oauth_request(&mut pending) {
                 Ok(request) => self.start_remote_http(pending, request),
                 Err(error) => self.fail_remote(pending, error, detail, now_ms),
             },
@@ -261,37 +274,41 @@ impl Core {
                 );
             }
         };
+        let remote_provider = provider::provider_for(pending.connection.kind);
         let read = match condition {
-            ReadCondition::DropboxMetadataCheck { vault_id, version } => {
-                match dropbox::parse_metadata_version(&pending.connection, &source, response) {
+            ReadCondition::MetadataFirst { cached } => {
+                match remote_provider.parse_metadata_version(&pending.connection, &source, response)
+                {
                     Err(error) => Err(error),
                     Ok(remote_version) => {
-                        let cached = (remote_version == version)
-                            .then(|| {
+                        let verified_cached = cached
+                            .filter(|(_, version)| *version == remote_version)
+                            .and_then(|(vault_id, _)| {
                                 self.local_data
                                     .get()
                                     .and_then(|local| local.cache.read_verified(&vault_id, &source))
                             })
-                            .flatten()
-                            .filter(|cached| {
-                                cached.remote_version.as_ref() == Some(&remote_version)
-                            });
-                        match cached {
-                            Some(cached) => dropbox::source_read_from_cached(
+                            .filter(|entry| entry.remote_version.as_ref() == Some(&remote_version));
+                        match verified_cached {
+                            Some(entry) => remote_provider.source_read_from_cached(
                                 &pending.connection,
                                 &source,
-                                cached.bytes,
+                                entry.bytes,
                                 remote_version,
                             ),
                             None => {
-                                return self
-                                    .retry_unconditional_remote_read(pending, detail, now_ms);
+                                return self.continue_remote_read_download(
+                                    pending,
+                                    Some(remote_version),
+                                    detail,
+                                    now_ms,
+                                );
                             }
                         }
                     }
                 }
             }
-            ReadCondition::WebDavIfNoneMatch { vault_id, version } => {
+            ReadCondition::IfNoneMatch { vault_id, version } => {
                 let VaultSource::WebDav { remote_path, .. } = &source else {
                     return self.fail_remote(pending, RemoteError::InvalidPath, detail, now_ms);
                 };
@@ -314,48 +331,42 @@ impl Core {
                                 cached.remote_version.as_ref() == Some(&remote_version)
                             });
                         match cached {
-                            Some(cached) => webdav::source_read_from_cached(
+                            Some(cached) => remote_provider.source_read_from_cached(
                                 &pending.connection,
-                                remote_path,
+                                &source,
                                 cached.bytes,
                                 remote_version,
-                            )
-                            .map_err(protocol_error),
+                            ),
                             None => {
                                 return self
-                                    .retry_unconditional_remote_read(pending, detail, now_ms);
+                                    .continue_remote_read_download(pending, None, detail, now_ms);
                             }
                         }
                     }
                 }
             }
-            ReadCondition::Unconditional => match pending.connection.kind {
-                ConnectionKind::Dropbox => {
-                    dropbox::parse_download(&pending.connection, &source, response)
-                }
-                ConnectionKind::WebDav => {
-                    let VaultSource::WebDav { remote_path, .. } = &source else {
-                        return self.fail_remote(pending, RemoteError::InvalidPath, detail, now_ms);
-                    };
-                    webdav::parse_get_response(&pending.connection, remote_path, response)
-                        .map_err(protocol_error)
-                }
-            },
+            ReadCondition::Download { verified_version } => remote_provider.parse_download(
+                &pending.connection,
+                &source,
+                verified_version,
+                response,
+            ),
         };
         self.report_remote_read_result(owner_token, source, owner, read, now_ms)
     }
 
-    fn retry_unconditional_remote_read(
+    fn continue_remote_read_download(
         &self,
         mut pending: PendingRemote,
+        verified_version: Option<crate::remote::RemoteVersion>,
         detail: Option<SystemErrorDetail>,
         now_ms: u64,
     ) -> Reply {
         if let RemoteKind::Read { condition, .. } = &mut pending.kind {
-            *condition = ReadCondition::Unconditional;
+            *condition = ReadCondition::Download { verified_version };
         }
-        if pending.connection.kind == ConnectionKind::Dropbox {
-            return match Self::dropbox_request(&pending) {
+        if pending.connection.kind.oauth_provider().is_some() {
+            return match Self::oauth_request(&mut pending) {
                 Ok(request) => self.start_remote_http(pending, request),
                 Err(error) => self.fail_remote(pending, error, detail, now_ms),
             };
@@ -414,39 +425,57 @@ impl Core {
 
     fn complete_create_write_http(
         &self,
-        pending: &PendingRemote,
-        owner_token: Token,
-        path: &str,
+        mut pending: PendingRemote,
         result: Result<HttpResponse, HttpError>,
         now_ms: u64,
     ) -> Reply {
+        let (owner_token, path, awaiting_session) = match &pending.kind {
+            RemoteKind::CreateWrite {
+                owner_token,
+                path,
+                phase,
+                ..
+            } => (
+                *owner_token,
+                path.clone(),
+                matches!(phase, WritePhase::AwaitingSessionUrl),
+            ),
+            _ => unreachable!("called only for RemoteKind::CreateWrite"),
+        };
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        if awaiting_session {
+            let session_url = match result {
+                Ok(response) => remote_provider.parse_upload_session(response),
+                Err(error) => Err(RemoteWriteError::Failed(transport_error(error))),
+            };
+            let upload_url = match session_url {
+                Ok(url) => url,
+                Err(error) => {
+                    return self.report_remote_create_write(owner_token, Err(error), now_ms);
+                }
+            };
+            let request = match &mut pending.kind {
+                RemoteKind::CreateWrite { bytes, phase, .. } => {
+                    *phase = WritePhase::UploadingSession {
+                        upload_url: upload_url.clone(),
+                    };
+                    remote_provider.build_upload_session_put(&upload_url, bytes.clone())
+                }
+                _ => unreachable!("called only for RemoteKind::CreateWrite"),
+            };
+            return match request {
+                Ok(request) => self.start_session_upload_http(pending, owner_token, true, request),
+                Err(error) => self.report_remote_create_write(
+                    owner_token,
+                    Err(RemoteWriteError::Failed(error)),
+                    now_ms,
+                ),
+            };
+        }
         let result = match result {
-            Ok(response) if pending.connection.kind == ConnectionKind::Dropbox => {
-                dropbox::parse_upload_create(response).and_then(|created| {
-                    if !created.path_display.eq_ignore_ascii_case(path) {
-                        return Err(RemoteWriteError::OutcomeUncertain);
-                    }
-                    Ok((
-                        VaultSource::Dropbox {
-                            connection_id: pending.connection.connection_id.clone(),
-                            file_id: created.file_id,
-                            path_display: created.path_display,
-                        },
-                        Some(created.rev),
-                    ))
-                })
-            }
-            Ok(response) => webdav::classify_put_response(&response)
-                .map_err(webdav_write_error)
-                .map(|()| {
-                    (
-                        VaultSource::WebDav {
-                            connection_id: pending.connection.connection_id.clone(),
-                            remote_path: path.to_owned(),
-                        },
-                        None,
-                    )
-                }),
+            Ok(response) => remote_provider
+                .parse_create_file(&pending.connection, &path, response)
+                .map(|created| (created.source, created.version)),
             Err(HttpError::Network | HttpError::Timeout | HttpError::OutcomeUncertain) => {
                 Err(RemoteWriteError::OutcomeUncertain)
             }
@@ -457,16 +486,52 @@ impl Core {
 
     fn complete_write_http(
         &self,
-        pending: &PendingRemote,
-        owner_token: Token,
+        mut pending: PendingRemote,
         result: Result<HttpResponse, HttpError>,
         now_ms: u64,
     ) -> Reply {
+        let (owner_token, awaiting_session) = match &pending.kind {
+            RemoteKind::Write {
+                owner_token, phase, ..
+            } => (
+                *owner_token,
+                matches!(phase, WritePhase::AwaitingSessionUrl),
+            ),
+            _ => unreachable!("called only for RemoteKind::Write"),
+        };
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        if awaiting_session {
+            let response = match result {
+                Ok(response) => response,
+                Err(error) => {
+                    return self.report_remote_save_failure(owner_token, transport_error(error));
+                }
+            };
+            let upload_url = match remote_provider.parse_upload_session(response) {
+                Ok(url) => url,
+                Err(RemoteWriteError::Failed(error)) => {
+                    return self.report_remote_save_failure(owner_token, error);
+                }
+                Err(error) => {
+                    return self.report_remote_save_write(owner_token, Err(error), now_ms);
+                }
+            };
+            let request = match &mut pending.kind {
+                RemoteKind::Write { bytes, phase, .. } => {
+                    *phase = WritePhase::UploadingSession {
+                        upload_url: upload_url.clone(),
+                    };
+                    remote_provider.build_upload_session_put(&upload_url, bytes.clone())
+                }
+                _ => unreachable!("called only for RemoteKind::Write"),
+            };
+            return match request {
+                Ok(request) => self.start_session_upload_http(pending, owner_token, false, request),
+                Err(error) => self.report_remote_save_failure(owner_token, error),
+            };
+        }
         let result = match result {
-            Ok(response) if pending.connection.kind == ConnectionKind::Dropbox => {
-                dropbox::classify_upload(&response)
-            }
-            Ok(response) => webdav::classify_put_response(&response).map_err(webdav_write_error),
+            Ok(response) => remote_provider.classify_upload(&response),
             Err(HttpError::Network | HttpError::Timeout | HttpError::OutcomeUncertain) => {
                 Err(RemoteWriteError::OutcomeUncertain)
             }
@@ -477,12 +542,45 @@ impl Core {
         self.report_remote_save_write(owner_token, result, now_ms)
     }
 
+    fn start_session_upload_http(
+        &self,
+        mut pending: PendingRemote,
+        owner_token: Token,
+        is_create: bool,
+        request: crate::http::HttpRequest,
+    ) -> Reply {
+        self.with(|state| {
+            if pending.epoch != state.epoch
+                || state.access.stopped
+                || !state.is_connection_kind_enabled(pending.connection.kind)
+            {
+                return Reply::default();
+            }
+            let ready = if is_create {
+                state.prepare_remote_create_write_retry(owner_token)
+            } else {
+                state.prepare_remote_write_retry(owner_token)
+            };
+            if !ready {
+                return Reply::default();
+            }
+            let token = state.tokens.issue(TokenOwner::Remote);
+            pending.http = true;
+            let spec = state.register_http_task(token, request);
+            state.connections.remote.pending.insert(token, pending);
+            Reply {
+                http_tasks: vec![spec],
+                ..Default::default()
+            }
+        })
+    }
+
     fn publish_remote_browse(&self, epoch: u64, mut browse: RemoteBrowse) -> Reply {
-        let is_dropbox = self
+        let conn_kind = self
             .local_data
             .get()
             .and_then(|local| local.connections.get(&browse.connection_id))
-            .is_some_and(|connection| connection.kind == ConnectionKind::Dropbox);
+            .map(|connection| connection.kind);
         browse.entries.sort_by(|a, b| {
             let priority = |entry: &RemoteEntry| {
                 if entry.kind == crate::remote::RemoteEntryKind::Vault {
@@ -504,7 +602,7 @@ impl Core {
         self.with(|state| {
             if state.epoch != epoch
                 || state.access.stopped
-                || (is_dropbox && state.connections.dropbox_app_key.is_none())
+                || conn_kind.is_some_and(|kind| !state.is_connection_kind_enabled(kind))
             {
                 return Reply::default();
             }
@@ -527,8 +625,7 @@ impl Core {
             RemoteKind::Browse { .. } => self.with(|state| {
                 if state.epoch != pending.epoch
                     || state.access.stopped
-                    || (pending.connection.kind == ConnectionKind::Dropbox
-                        && state.connections.dropbox_app_key.is_none())
+                    || !state.is_connection_kind_enabled(pending.connection.kind)
                 {
                     return Reply::default();
                 }

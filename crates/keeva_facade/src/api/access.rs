@@ -87,6 +87,7 @@ pub enum RecoveryActionKindView {
     PickOriginalFile,
     Relocate,
     ReauthorizeDropbox,
+    ReauthorizeOneDrive,
     ReauthorizeWebDav { connection_id: String },
     Retry,
     OpenOfflineCache,
@@ -235,6 +236,7 @@ impl From<domain::RecoveryActionKind> for RecoveryActionKindView {
             domain::RecoveryActionKind::PickOriginalFile => Self::PickOriginalFile,
             domain::RecoveryActionKind::Relocate => Self::Relocate,
             domain::RecoveryActionKind::ReauthorizeDropbox => Self::ReauthorizeDropbox,
+            domain::RecoveryActionKind::ReauthorizeOneDrive => Self::ReauthorizeOneDrive,
             domain::RecoveryActionKind::ReauthorizeWebDav { connection_id } => {
                 Self::ReauthorizeWebDav { connection_id }
             }

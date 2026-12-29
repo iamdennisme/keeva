@@ -1,7 +1,7 @@
 //! 应用设置（product.md §11）。持久化到 `dir/settings.json`，与最近列表同目录。
 //! 文件缺失或损坏时用默认值；未知字段忽略，便于以后增加设置项。
 
-use crate::connections::ConnectionKind;
+use crate::connections::OAuthProviderKind;
 use crate::write_json;
 use keeva_platform::AppStorage;
 use std::collections::BTreeMap;
@@ -161,8 +161,8 @@ pub struct SettingsSnapshot {
     pub remind_update_after_ms: Option<u64>,
     #[serde(default)]
     pub dropbox_app_key: Option<String>,
-    #[serde(default)]
-    pub provider_client_ids: BTreeMap<ConnectionKind, String>,
+    #[serde(default, deserialize_with = "deserialize_provider_client_ids")]
+    pub provider_client_ids: BTreeMap<OAuthProviderKind, String>,
     #[serde(default)]
     pub last_local_vault_dir: Option<String>,
 }
@@ -189,6 +189,12 @@ impl std::fmt::Debug for SettingsSnapshot {
                 "dropbox_app_key_present",
                 &self.custom_dropbox_app_key().is_some(),
             )
+            .field(
+                "onedrive_client_id_present",
+                &self
+                    .custom_oauth_client_id(OAuthProviderKind::OneDrive)
+                    .is_some(),
+            )
             .field("provider_client_ids_keys", &provider_keys)
             .field(
                 "last_local_vault_dir_present",
@@ -212,15 +218,15 @@ impl SettingsSnapshot {
     pub fn migrate_legacy_fields(&mut self) {
         if !self
             .provider_client_ids
-            .contains_key(&ConnectionKind::Dropbox)
+            .contains_key(&OAuthProviderKind::Dropbox)
             && let Some(key) = self
                 .dropbox_app_key
                 .as_deref()
-                .and_then(crate::remote::sanitize_dropbox_app_key)
+                .and_then(crate::remote::sanitize_oauth_client_id)
                 .map(str::to_owned)
         {
             self.provider_client_ids
-                .insert(ConnectionKind::Dropbox, key);
+                .insert(OAuthProviderKind::Dropbox, key);
         }
         self.last_local_vault_dir = self
             .last_local_vault_dir
@@ -229,31 +235,83 @@ impl SettingsSnapshot {
             .map(str::to_owned);
     }
 
-    pub fn custom_dropbox_app_key(&self) -> Option<&str> {
-        self.provider_client_ids
-            .get(&ConnectionKind::Dropbox)
+    pub fn custom_oauth_client_id(&self, provider: OAuthProviderKind) -> Option<&str> {
+        let candidate = self
+            .provider_client_ids
+            .get(&provider)
             .map(String::as_str)
-            .or(self.dropbox_app_key.as_deref())
-            .and_then(crate::remote::sanitize_dropbox_app_key)
+            .or(match provider {
+                OAuthProviderKind::Dropbox => self.dropbox_app_key.as_deref(),
+                OAuthProviderKind::OneDrive => None,
+            });
+        candidate.and_then(crate::remote::sanitize_oauth_client_id)
+    }
+
+    pub fn effective_oauth_client_id<'a>(
+        &'a self,
+        provider: OAuthProviderKind,
+        builtin: Option<&'a str>,
+    ) -> Option<&'a str> {
+        self.custom_oauth_client_id(provider)
+            .or_else(|| builtin.and_then(crate::remote::sanitize_oauth_client_id))
+    }
+
+    pub fn set_custom_oauth_client_id(
+        &mut self,
+        provider: OAuthProviderKind,
+        custom: Option<&str>,
+    ) {
+        match custom.and_then(crate::remote::sanitize_oauth_client_id) {
+            Some(key) => {
+                self.provider_client_ids.insert(provider, key.to_owned());
+                if provider == OAuthProviderKind::Dropbox {
+                    self.dropbox_app_key = Some(key.to_owned());
+                }
+            }
+            None => {
+                self.provider_client_ids.remove(&provider);
+                if provider == OAuthProviderKind::Dropbox {
+                    self.dropbox_app_key = None;
+                }
+            }
+        }
+    }
+
+    pub fn custom_dropbox_app_key(&self) -> Option<&str> {
+        self.custom_oauth_client_id(OAuthProviderKind::Dropbox)
     }
 
     pub fn effective_dropbox_app_key<'a>(&'a self, builtin: Option<&'a str>) -> Option<&'a str> {
-        self.custom_dropbox_app_key()
-            .or_else(|| builtin.and_then(crate::remote::sanitize_dropbox_app_key))
+        self.effective_oauth_client_id(OAuthProviderKind::Dropbox, builtin)
     }
 
     pub fn set_custom_dropbox_app_key(&mut self, custom: Option<&str>) {
-        match custom.and_then(crate::remote::sanitize_dropbox_app_key) {
-            Some(key) => {
-                self.provider_client_ids
-                    .insert(ConnectionKind::Dropbox, key.to_owned());
-                self.dropbox_app_key = Some(key.to_owned());
-            }
-            None => {
-                self.provider_client_ids.remove(&ConnectionKind::Dropbox);
-                self.dropbox_app_key = None;
-            }
-        }
+        self.set_custom_oauth_client_id(OAuthProviderKind::Dropbox, custom);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OAuthSupportError {
+    InvalidClientId,
+    ActiveVault,
+    Storage,
+}
+
+impl std::fmt::Display for OAuthSupportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidClientId => "OAuth client ID is invalid",
+            Self::ActiveVault => "an unlocked cloud vault prevents changing the provider client ID",
+            Self::Storage => "OAuth application settings could not be saved",
+        })
+    }
+}
+
+impl std::error::Error for OAuthSupportError {}
+
+impl From<io::Error> for OAuthSupportError {
+    fn from(_: io::Error) -> Self {
+        Self::Storage
     }
 }
 
@@ -262,6 +320,16 @@ pub enum DropboxSupportError {
     InvalidAppKey,
     ActiveDropboxVault,
     Storage,
+}
+
+impl From<OAuthSupportError> for DropboxSupportError {
+    fn from(value: OAuthSupportError) -> Self {
+        match value {
+            OAuthSupportError::InvalidClientId => Self::InvalidAppKey,
+            OAuthSupportError::ActiveVault => Self::ActiveDropboxVault,
+            OAuthSupportError::Storage => Self::Storage,
+        }
+    }
 }
 
 impl std::fmt::Display for DropboxSupportError {
@@ -304,6 +372,29 @@ where
 {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(value.as_bool().unwrap_or(true))
+}
+
+fn deserialize_provider_client_ids<'de, D>(
+    deserializer: D,
+) -> Result<BTreeMap<OAuthProviderKind, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let mut out = BTreeMap::new();
+    if let serde_json::Value::Object(map) = value {
+        for (raw_key, raw_val) in map {
+            if let Ok(provider) =
+                serde_json::from_value::<OAuthProviderKind>(serde_json::Value::String(raw_key))
+                && let Some(client_id) = raw_val
+                    .as_str()
+                    .and_then(crate::remote::sanitize_oauth_client_id)
+            {
+                out.insert(provider, client_id.to_owned());
+            }
+        }
+    }
+    Ok(out)
 }
 
 impl Default for SettingsSnapshot {
@@ -390,10 +481,13 @@ impl AppSettings {
     }
 
     /// Persist candidate settings without holding the session lock, returning the previous snapshot for rollback.
-    pub(crate) fn persist_candidate(
+    pub(crate) fn persist_candidate<E>(
         &self,
-        change: impl FnOnce(&mut SettingsSnapshot) -> Result<(), DropboxSupportError>,
-    ) -> Result<(SettingsSnapshot, SettingsSnapshot), DropboxSupportError> {
+        change: impl FnOnce(&mut SettingsSnapshot) -> Result<(), E>,
+    ) -> Result<(SettingsSnapshot, SettingsSnapshot), E>
+    where
+        E: From<io::Error>,
+    {
         let mut current = self.lock();
         let previous = current.clone();
         let mut next = previous.clone();
@@ -942,7 +1036,7 @@ mod tests {
         let snap = settings.snapshot();
         assert_eq!(
             snap.provider_client_ids
-                .get(&ConnectionKind::Dropbox)
+                .get(&OAuthProviderKind::Dropbox)
                 .map(String::as_str),
             Some("synthetic-legacy-key")
         );

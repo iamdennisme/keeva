@@ -405,6 +405,21 @@ impl State {
             .any(|read| read.epoch == self.epoch && !read.background_restore)
     }
 
+    pub(in crate::session) fn open_file_action_enabled(&self) -> bool {
+        !self.access.stopped
+            && match self.phase() {
+                AccessPhase::Welcome | AccessPhase::Locked => true,
+                AccessPhase::Unlocked => !self.has_foreground_access_work(),
+                AccessPhase::Restoring | AccessPhase::Checking | AccessPhase::Unlocking => false,
+            }
+    }
+
+    pub(in crate::session) fn can_open_vault(&self) -> bool {
+        self.open_file_action_enabled()
+            && (self.phase() != AccessPhase::Unlocked
+                || (!self.save_in_progress() && !self.close_coordination_active()))
+    }
+
     pub(in crate::session) fn phase(&self) -> AccessPhase {
         if self
             .creation
@@ -425,7 +440,7 @@ impl State {
             .as_ref()
             .and_then(|target| target.source.connection_id())
             .is_some_and(|connection_id| {
-                self.connections.dropbox_auth.reauthorizing(connection_id)
+                self.connections.oauth_auth.reauthorizing(connection_id)
                     || self.connections.pending.as_ref().is_some_and(|pending| {
                         pending.epoch == self.epoch
                             && pending.mode == PendingConnectionMode::Update

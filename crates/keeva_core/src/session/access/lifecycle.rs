@@ -33,10 +33,7 @@ impl Core {
             if let Some(v) = self
                 .recent()
                 .and_then(RecentVaults::startup_selection)
-                .filter(|vault| {
-                    vault.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                        || s.connections.dropbox_app_key.is_some()
-                })
+                .filter(|vault| s.is_source_kind_enabled(vault.source.kind()))
             {
                 self.begin_startup_restore(s, v, &mut reply);
             }
@@ -186,7 +183,9 @@ impl Core {
     ) -> Reply {
         let mut reply = Reply::default();
         state.access.issue = None;
-        self.leave_offline_selection(state);
+        if state.unlocked.is_none() {
+            self.leave_offline_selection(state);
+        }
         let job = Job::new(
             state.epoch,
             self.diagnostics.next_op_id(),

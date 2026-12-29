@@ -16,7 +16,7 @@ impl State {
         self.epoch += 1;
         self.connections.active_http_tasks.clear();
         self.connections.remote.revoke(&mut self.tokens);
-        self.connections.dropbox_auth.revoke(&mut self.tokens);
+        self.connections.oauth_auth.revoke(&mut self.tokens);
         self.autofill_unlock = Default::default();
         self.system_fill.clear();
         self.passkey_session.clear();
@@ -42,6 +42,7 @@ impl State {
         let unlocked = self.unlocked.take();
         let was_unlocked = unlocked.is_some();
         if let Some(unlocked) = unlocked {
+            self.access.issue = None;
             self.cleanup_unlocked_on_lock(unlocked, reply, &mut refs);
         }
         self.revoke_save(reply);
@@ -326,6 +327,22 @@ impl Core {
     /// 手动锁定：清空秘密，epoch 加 1，在途结果作废。
     pub fn lock(&self) -> Reply {
         self.track_access(|| self.lock_inner())
+    }
+
+    pub fn lock_for_switch(&self) -> Reply {
+        self.track_access(|| {
+            self.with(|s| {
+                let mut reply = Reply::default();
+                if s.unlocked.is_some()
+                    && !s.access.stopped
+                    && !s.save_in_progress()
+                    && !s.close_coordination_active()
+                {
+                    self.lock_state(s, &mut reply, LockReason::Switched);
+                }
+                reply
+            })
+        })
     }
 
     pub(super) fn lock_state(&self, state: &mut State, reply: &mut Reply, reason: LockReason) {

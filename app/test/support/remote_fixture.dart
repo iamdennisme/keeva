@@ -21,6 +21,12 @@ const syntheticDropbox = ConnectionSummaryView(
   displayName: '合成 Dropbox',
   authExpired: false,
 );
+const syntheticOnedrive = ConnectionSummaryView(
+  id: 'onedrive-synthetic',
+  kind: ConnectionKindView.oneDrive,
+  displayName: '合成 OneDrive',
+  authExpired: false,
+);
 const syntheticRemoteVault = VaultSummary(
   id: 'remote-synthetic',
   sourceKind: VaultSourceKindView.dropbox,
@@ -41,12 +47,16 @@ VaultSummary remoteVault({
 }) => VaultSummary(
   id: syntheticRemoteVault.id,
   sourceKind: sourceKind,
-  sourceLabel: sourceKind == VaultSourceKindView.webDav
-      ? syntheticWebdav.displayName
-      : syntheticDropbox.displayName,
-  connectionId: sourceKind == VaultSourceKindView.webDav
-      ? syntheticWebdav.id
-      : syntheticDropbox.id,
+  sourceLabel: switch (sourceKind) {
+    VaultSourceKindView.webDav => syntheticWebdav.displayName,
+    VaultSourceKindView.oneDrive => syntheticOnedrive.displayName,
+    _ => syntheticDropbox.displayName,
+  },
+  connectionId: switch (sourceKind) {
+    VaultSourceKindView.webDav => syntheticWebdav.id,
+    VaultSourceKindView.oneDrive => syntheticOnedrive.id,
+    _ => syntheticDropbox.id,
+  },
   displayName: syntheticRemoteVault.displayName,
   fileName: syntheticRemoteVault.fileName,
   directory: syntheticRemoteVault.directory,
@@ -85,13 +95,16 @@ class RemoteFixture extends AccessFixture {
   final additions = <({String displayName, String baseUrl, String username})>[];
   final updates = <({String connectionId, String username})>[];
   final reauthorizations = <String>[];
+  final reauthorizedProviders = <OAuthProviderKindView>[];
   final deletions = <String>[];
   final offlineOpens = <({String vaultId, BigInt nowMs})>[];
   int dropboxAuthRequests = 0;
+  int onedriveAuthRequests = 0;
   bool submittedSyntheticCredential = false;
   FutureOr<RemoteSubmitOutcomeView> Function()? addReply;
   FutureOr<RemoteSubmitOutcomeView> Function()? updateReply;
   FutureOr<RemoteSubmitOutcomeView> Function()? dropboxReply;
+  FutureOr<RemoteSubmitOutcomeView> Function()? onedriveReply;
   FutureOr<DeleteConnectionOutcomeView> Function()? deleteReply;
   FutureOr<RemoteSubmitOutcomeView> Function(String)? browseReplyRemote;
   FutureOr<RemoteSubmitOutcomeView> Function()? openReply;
@@ -107,15 +120,18 @@ class RemoteFixture extends AccessFixture {
     additions.clear();
     updates.clear();
     reauthorizations.clear();
+    reauthorizedProviders.clear();
     deletions.clear();
     offlineOpens.clear();
     intents.clear();
     accessTimes.clear();
     dropboxAuthRequests = 0;
+    onedriveAuthRequests = 0;
     submittedSyntheticCredential = false;
     addReply = null;
     updateReply = null;
     dropboxReply = null;
+    onedriveReply = null;
     deleteReply = null;
     browseReplyRemote = null;
     openReply = null;
@@ -131,6 +147,10 @@ class RemoteFixture extends AccessFixture {
     hasBuiltinDropboxAppKey = true;
     customDropboxAppKey = '';
     canChangeDropboxAppKey = true;
+    onedriveEnabled = true;
+    hasBuiltinOnedriveClientId = true;
+    customOnedriveClientId = '';
+    canChangeOnedriveClientId = true;
     createDestinations.clear();
     remoteCreateReply = null;
   }
@@ -176,6 +196,8 @@ class RemoteFixture extends AccessFixture {
           const RecoveryActionKindView.pickOriginalFile(),
         VaultSourceKindView.dropbox =>
           const RecoveryActionKindView.reauthorizeDropbox(),
+        VaultSourceKindView.oneDrive =>
+          const RecoveryActionKindView.reauthorizeOneDrive(),
         VaultSourceKindView.webDav => RecoveryActionKindView.reauthorizeWebDav(
           connectionId: vault.connectionId ?? '',
         ),
@@ -224,9 +246,24 @@ class RemoteFixture extends AccessFixture {
   }
 
   @override
-  Future<RemoteSubmitOutcomeView> crateApiRemoteBeginDropboxConnect() async {
+  Future<RemoteSubmitOutcomeView> crateApiRemoteBeginOauthConnect({
+    required OAuthProviderKindView provider,
+  }) async {
+    if (provider == OAuthProviderKindView.oneDrive) {
+      if (!onedriveEnabled) {
+        throw const RemoteSubmitErrorView.oAuthDisabled(
+          provider: OAuthProviderKindView.oneDrive,
+        );
+      }
+      onedriveAuthRequests++;
+      return _publishRemoteOutcome(
+        await (onedriveReply?.call() ?? remoteOutcome(cancelled: true)),
+      );
+    }
     if (!dropboxEnabled) {
-      throw const RemoteSubmitErrorView.dropboxDisabled();
+      throw const RemoteSubmitErrorView.oAuthDisabled(
+        provider: OAuthProviderKindView.dropbox,
+      );
     }
     dropboxAuthRequests++;
     return _publishRemoteOutcome(
@@ -249,13 +286,15 @@ class RemoteFixture extends AccessFixture {
   @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() {
     connectionReads++;
-    return dropboxEnabled
-        ? connections
-        : connections
-              .where(
-                (connection) => connection.kind != ConnectionKindView.dropbox,
-              )
-              .toList();
+    return connections.where((connection) {
+      if (connection.kind == ConnectionKindView.dropbox && !dropboxEnabled) {
+        return false;
+      }
+      if (connection.kind == ConnectionKindView.oneDrive && !onedriveEnabled) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   @override
@@ -337,6 +376,7 @@ class RemoteFixture extends AccessFixture {
         kind: ConnectionKindView.webDav,
         displayName: displayName,
         authExpired: false,
+        lanHttp: crateApiRemoteIsLanHttpWebdavUrl(url: baseUrl) ? true : null,
       ),
     ];
     folder = const RemoteBrowseView(
@@ -395,14 +435,19 @@ class RemoteFixture extends AccessFixture {
   }
 
   @override
-  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeDropboxConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeOauthConnection({
+    required OAuthProviderKindView provider,
     required String connectionId,
     required bool fromBrowser,
     required String browseFolder,
   }) async {
     reauthorizations.add(connectionId);
+    reauthorizedProviders.add(provider);
+    final handler = provider == OAuthProviderKindView.oneDrive
+        ? (onedriveReply ?? dropboxReply)
+        : dropboxReply;
     return _publishRemoteOutcome(
-      await (dropboxReply?.call() ?? remoteOutcome(cancelled: true)),
+      await (handler?.call() ?? remoteOutcome(cancelled: true)),
     );
   }
 
@@ -439,6 +484,8 @@ class RemoteFixture extends AccessFixture {
       remoteVault(
         sourceKind: connectionId == syntheticWebdav.id
             ? VaultSourceKindView.webDav
+            : connectionId == syntheticOnedrive.id
+            ? VaultSourceKindView.oneDrive
             : VaultSourceKindView.dropbox,
       ),
     ];

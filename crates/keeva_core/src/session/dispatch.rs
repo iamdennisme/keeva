@@ -134,7 +134,7 @@ impl Core {
                     s.retire_clip(DiagnosticReason::ClipboardTimeout, &mut reply.effects);
                 }
                 if s.connections
-                    .dropbox_auth
+                    .oauth_auth
                     .expire_if_due(&mut s.tokens, now_ms)
                 {
                     reply
@@ -156,9 +156,9 @@ impl Core {
         now_ms: u64,
     ) -> OwnedOutcome {
         match owner {
-            Some(TokenOwner::DropboxAuth) => {
-                if self.with(|state| state.connections.dropbox_auth.owns(&outcome)) {
-                    OwnedOutcome::Handled(self.report_dropbox_auth(outcome, now_ms))
+            Some(TokenOwner::OAuthAuth) => {
+                if self.with(|state| state.connections.oauth_auth.owns(&outcome)) {
+                    OwnedOutcome::Handled(self.report_oauth_auth(outcome, now_ms))
                 } else {
                     OwnedOutcome::Unhandled(Box::new(outcome))
                 }
@@ -427,7 +427,7 @@ impl Core {
                 | TokenOwner::BiometricCapability
                 | TokenOwner::KeychainSweep
                 | TokenOwner::ConnectionDelete
-                | TokenOwner::DropboxAuth
+                | TokenOwner::OAuthAuth
                 | TokenOwner::DraftAttachmentPicker
                 | TokenOwner::TotpSetup
                 | TokenOwner::VaultImport

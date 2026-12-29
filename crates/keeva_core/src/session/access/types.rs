@@ -109,6 +109,7 @@ pub enum RecoveryActionKind {
     PickOriginalFile,
     Relocate,
     ReauthorizeDropbox,
+    ReauthorizeOneDrive,
     ReauthorizeWebDav { connection_id: String },
     Retry,
     OpenOfflineCache,

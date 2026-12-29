@@ -98,7 +98,7 @@ void main() {
       id: id,
       serial: serial,
     );
-    final feedback = find.text('主密码或密钥文件不正确，请确认后重试；如均无误，请检查文件是否被修改');
+    final feedback = find.text('主密码或密钥文件不正确');
     await showAccess(
       t,
       locked(target, issue: wrong('a', BigInt.one)),

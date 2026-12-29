@@ -43,7 +43,12 @@ class SettingsStorageSection extends StatelessWidget {
         );
         onRefresh();
       case ConnectionKindView.dropbox:
-        final outcome = await reauthorizeDropboxConnection(
+      case ConnectionKindView.oneDrive:
+        final provider = connection.kind == ConnectionKindView.oneDrive
+            ? OAuthProviderKindView.oneDrive
+            : OAuthProviderKindView.dropbox;
+        final outcome = await reauthorizeOauthConnection(
+          provider: provider,
           connectionId: connection.id,
           fromBrowser: false,
           browseFolder: '/',
@@ -58,8 +63,10 @@ class SettingsStorageSection extends StatelessWidget {
               error,
               l10n: l10n,
             ),
-            RemoteSubmitErrorView_DropboxDisabled() =>
-              l10n.remoteDropboxAppKeyRequired,
+            RemoteSubmitErrorView_OAuthDisabled(:final provider) =>
+              provider == OAuthProviderKindView.oneDrive
+                  ? l10n.remoteOnedriveClientIdRequired
+                  : l10n.remoteDropboxAppKeyRequired,
             RemoteSubmitErrorView_AccessIssue() =>
               l10n.settingsStorageReauthFailed,
           };

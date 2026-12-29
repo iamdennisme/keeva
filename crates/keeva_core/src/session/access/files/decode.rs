@@ -22,8 +22,7 @@ pub(super) fn take_matching_inspected_remote(
         || target.id != cached.vault_id
         || target.source != cached.source
         || target.identity != cached.identity
-        || (target.source.kind() == crate::remote::VaultSourceKind::Dropbox
-            && state.connections.dropbox_app_key.is_none())
+        || !state.is_source_kind_enabled(target.source.kind())
         || target.source.connection_id().is_none()
     {
         return None;

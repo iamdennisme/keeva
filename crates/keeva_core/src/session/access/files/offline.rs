@@ -54,11 +54,13 @@ impl Core {
                         _ => crate::UnavailableReason::Unreadable,
                     };
                     let mut unchanged_background = false;
-                    if let Some(target) = state.access.target.as_mut().filter(|target| {
-                        job.file
-                            .as_ref()
-                            .is_some_and(|file| file.source == target.source)
-                    }) {
+                    if state.unlocked.is_none()
+                        && let Some(target) = state.access.target.as_mut().filter(|target| {
+                            job.file
+                                .as_ref()
+                                .is_some_and(|file| file.source == target.source)
+                        })
+                    {
                         if job.is_background_restore() && target.unavailable_reason == Some(reason)
                         {
                             unchanged_background = true;
@@ -95,10 +97,10 @@ impl Core {
                 })
                 .filter(|vault| vault.source.connection_id().is_some())
                 .ok_or(RemoteError::NotFound)?;
-            if target.source.kind() == crate::remote::VaultSourceKind::Dropbox
-                && state.connections.dropbox_app_key.is_none()
+            if let Some(oauth) = target.source.kind().oauth_provider()
+                && state.oauth_client_id(oauth).is_none()
             {
-                return Err(RemoteError::DropboxNotConfigured);
+                return Err(oauth.not_configured_error());
             }
             Ok((state.epoch, target))
         })?;
@@ -122,10 +124,10 @@ impl Core {
             {
                 return Err(RemoteError::Busy);
             }
-            if target.source.kind() == crate::remote::VaultSourceKind::Dropbox
-                && state.connections.dropbox_app_key.is_none()
+            if let Some(oauth) = target.source.kind().oauth_provider()
+                && state.oauth_client_id(oauth).is_none()
             {
-                return Err(RemoteError::DropboxNotConfigured);
+                return Err(oauth.not_configured_error());
             }
             self.select(state, target, reply);
             state.access.source_mode = Some(SourceMode::OfflineCache);

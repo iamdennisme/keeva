@@ -38,6 +38,8 @@ Future<CreateVaultOutcomeView> createVaultValidated({
 
 Future<void> lock() => RustLib.instance.api.crateApiSessionLock();
 
+void lockForSwitch() => RustLib.instance.api.crateApiSessionLockForSwitch();
+
 void reportActivity({BigInt? nowMs}) =>
     RustLib.instance.api.crateApiSessionReportActivity(nowMs: nowMs);
 

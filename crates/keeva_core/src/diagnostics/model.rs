@@ -97,6 +97,7 @@ pub enum DiagnosticOp {
     SettingsSave,
     DiagnosticExport,
     DiagnosticClear,
+    RemoteRefresh,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,8 +214,14 @@ pub enum DiagnosticReason {
     SettingLockOnScreenSleep,
     SettingClipboardTimeout,
     SettingDiagnosticLogging,
+    AuthExpired,
+    NetworkUnavailable,
+    TlsFailed,
+    InvalidResponse,
+    RemoteRetryUnauthorized,
     SettingAutoCheckUpdates,
     SettingDropbox,
+    SettingOneDrive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -435,6 +442,31 @@ pub(crate) const fn reason_from_open_error(error: OpenError) -> DiagnosticReason
         OpenError::Unsupported => DiagnosticReason::Unsupported,
         OpenError::TooLarge => DiagnosticReason::TooLarge,
         OpenError::OutcomeUncertain => DiagnosticReason::OutcomeUncertain,
+    }
+}
+
+pub(crate) const fn reason_from_remote_error(
+    error: crate::remote::RemoteError,
+) -> DiagnosticReason {
+    use crate::remote::RemoteError;
+    match error {
+        RemoteError::AuthExpired => DiagnosticReason::AuthExpired,
+        RemoteError::NetworkUnavailable => DiagnosticReason::NetworkUnavailable,
+        RemoteError::TlsFailed => DiagnosticReason::TlsFailed,
+        RemoteError::TooLarge => DiagnosticReason::TooLarge,
+        RemoteError::NotFound => DiagnosticReason::NotFound,
+        RemoteError::Busy => DiagnosticReason::Busy,
+        RemoteError::Keychain => DiagnosticReason::KeychainFailed,
+        RemoteError::Storage => DiagnosticReason::Io,
+        RemoteError::InvalidResponse
+        | RemoteError::InvalidUrl
+        | RemoteError::InvalidPath
+        | RemoteError::InvalidConnection
+        | RemoteError::InsecureTransport => DiagnosticReason::InvalidResponse,
+        RemoteError::NotStarted => DiagnosticReason::StaleSession,
+        RemoteError::Unsupported
+        | RemoteError::DropboxNotConfigured
+        | RemoteError::OneDriveNotConfigured => DiagnosticReason::Unsupported,
     }
 }
 

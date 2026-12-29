@@ -94,7 +94,8 @@ class AccessRecoveryCard extends StatelessWidget {
           AccessIntent(kind: AccessIntentKind.relocate, id: targetId),
         ),
       ),
-      RecoveryActionKindView_ReauthorizeDropbox() => (
+      RecoveryActionKindView_ReauthorizeDropbox() ||
+      RecoveryActionKindView_ReauthorizeOneDrive() => (
         l10n.commonReauthorize,
         const Key('reauthorize'),
         Glyph.globe,

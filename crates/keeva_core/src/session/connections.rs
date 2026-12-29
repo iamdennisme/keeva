@@ -38,12 +38,10 @@ impl Core {
                     store
                         .list()
                         .into_iter()
-                        .filter(|record| {
-                            record.kind != ConnectionKind::Dropbox
-                                || state.connections.dropbox_app_key.is_some()
-                        })
+                        .filter(|record| state.is_connection_kind_enabled(record.kind))
                         .map(|record| {
                             let subtitle = record.subtitle();
+                            let lan_http = record.is_lan_http();
                             let auth_expired = expired_ids.contains(&record.connection_id);
                             ConnectionSummary {
                                 id: record.connection_id,
@@ -51,6 +49,7 @@ impl Core {
                                 display_name: record.display_name,
                                 subtitle,
                                 auth_expired,
+                                lan_http,
                             }
                         })
                         .collect()
@@ -70,7 +69,7 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
-            if state.connections.pending.is_some() || state.connections.dropbox_auth.active() {
+            if state.connections.pending.is_some() || state.connections.oauth_auth.active() {
                 return Err(RemoteError::Busy);
             }
             let store = self.connections().ok_or(RemoteError::NotStarted)?;
@@ -128,7 +127,7 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
-            if state.connections.pending.is_some() || state.connections.dropbox_auth.active() {
+            if state.connections.pending.is_some() || state.connections.oauth_auth.active() {
                 return Err(RemoteError::Busy);
             }
             let store = self.connections().ok_or(RemoteError::NotStarted)?;

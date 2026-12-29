@@ -18,14 +18,16 @@ mod create;
 mod diagnostics;
 mod dispatch;
 pub mod draft;
-mod dropbox_auth;
-pub use dropbox_auth::DropboxRedirectKind;
 mod export;
 mod export_tx;
 pub mod generator;
 mod host;
 mod http;
 pub mod menu;
+mod oauth_auth;
+pub use oauth_auth::{
+    DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxRedirectKind, OAUTH_WEB_AUTH_TIMEOUT_MS, OAuthRedirectKind,
+};
 mod passkey;
 mod quick_unlock;
 mod quick_unlock_sweep;
@@ -53,7 +55,6 @@ pub use create::{
     CreateDestination, CreateKeyFileMode, CreateValidationError, CreatedKeyFileState,
     validate_create_vault_input,
 };
-pub use dropbox_auth::DROPBOX_WEB_AUTH_TIMEOUT_MS;
 use keeva_platform::*;
 pub(in crate::session) use quick_unlock::PendingQuick;
 pub(in crate::session) use quick_unlock_sweep::password_digest;
@@ -66,7 +67,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use keepass::Database;
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::connections::{ConnectionKind, ConnectionRecord, ConnectionsStore};
+use crate::connections::{ConnectionKind, ConnectionRecord, ConnectionsStore, OAuthProviderKind};
 use crate::diagnostics::{
     DIAGNOSTIC_EXPORT_EXTENSION, DiagnosticClearError, DiagnosticEvent, DiagnosticExportError,
     DiagnosticExportOutcome, DiagnosticLevel, DiagnosticLogger, DiagnosticOp, DiagnosticOutcome,
@@ -99,8 +100,9 @@ pub struct Core {
     pub(in crate::session) state: Mutex<State>,
     pub(in crate::session) local_data: OnceLock<LocalData>,
     pub(super) diagnostics: Arc<DiagnosticLogger>,
-    pub(super) builtin_dropbox_app_key: Option<String>,
+    pub(super) builtin_oauth_client_ids: std::collections::BTreeMap<OAuthProviderKind, String>,
     pub(super) dropbox_redirect_uri: &'static str,
+    pub(super) onedrive_redirect_uri: &'static str,
     pub(super) default_local_vault_dir: Option<String>,
     pub(super) forbidden_vault_dirs: Vec<String>,
     pub(super) clock: Arc<dyn crate::Clock>,
@@ -123,16 +125,31 @@ impl Core {
 
     pub fn with_config_and_clock(config: CoreConfig, clock: Arc<dyn crate::Clock>) -> Self {
         let diagnostics = Arc::new(DiagnosticLogger::with_clock(Arc::clone(&clock)));
-        let builtin_dropbox_app_key = config
+        let mut builtin_oauth_client_ids = std::collections::BTreeMap::new();
+        if let Some(key) = config
             .dropbox_client_id
             .as_deref()
-            .and_then(crate::remote::sanitize_dropbox_app_key)
-            .map(str::to_owned);
+            .and_then(crate::remote::sanitize_oauth_client_id)
+        {
+            builtin_oauth_client_ids.insert(OAuthProviderKind::Dropbox, key.to_owned());
+        }
+        if let Some(key) = config
+            .onedrive_client_id
+            .as_deref()
+            .and_then(crate::remote::sanitize_oauth_client_id)
+        {
+            builtin_oauth_client_ids.insert(OAuthProviderKind::OneDrive, key.to_owned());
+        }
         let dropbox_redirect_uri = config
             .dropbox_redirect_uri
             .as_deref()
             .map(crate::remote::sanitize_dropbox_redirect_uri)
             .unwrap_or(crate::remote::dropbox::REDIRECT_URI);
+        let onedrive_redirect_uri = config
+            .onedrive_redirect_uri
+            .as_deref()
+            .map(crate::remote::sanitize_onedrive_redirect_uri)
+            .unwrap_or(crate::remote::ONEDRIVE_REDIRECT_URI);
         Self {
             autofill: Mutex::default(),
             state: Mutex::new(State {
@@ -140,7 +157,7 @@ impl Core {
                     &clock,
                 )),
                 connections: ConnectionOps {
-                    dropbox_app_key: builtin_dropbox_app_key.clone(),
+                    oauth_client_ids: builtin_oauth_client_ids.clone(),
                     ..ConnectionOps::default()
                 },
                 timers: SecurityTimers {
@@ -154,8 +171,9 @@ impl Core {
             }),
             local_data: OnceLock::new(),
             diagnostics,
-            builtin_dropbox_app_key,
+            builtin_oauth_client_ids,
             dropbox_redirect_uri,
+            onedrive_redirect_uri,
             default_local_vault_dir: config
                 .default_local_vault_dir
                 .as_deref()
@@ -349,9 +367,19 @@ impl Core {
                     s.change_idle_timeout(stored.idle_timeout);
                     s.change_clipboard_timeout(stored.clipboard_timeout);
                     s.timers.lock_on_system = stored.lock_on_screen_sleep;
-                    s.connections.dropbox_app_key = stored
-                        .effective_dropbox_app_key(self.builtin_dropbox_app_key.as_deref())
-                        .map(str::to_owned);
+                    s.connections.oauth_client_ids.clear();
+                    for provider in OAuthProviderKind::ALL {
+                        let builtin = self
+                            .builtin_oauth_client_ids
+                            .get(&provider)
+                            .map(String::as_str);
+                        if let Some(effective) = stored.effective_oauth_client_id(provider, builtin)
+                        {
+                            s.connections
+                                .oauth_client_ids
+                                .insert(provider, effective.to_owned());
+                        }
+                    }
                 });
                 LocalData {
                     storage,

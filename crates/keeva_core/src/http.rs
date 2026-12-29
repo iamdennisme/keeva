@@ -68,6 +68,13 @@ pub enum HttpMethod {
     Propfind,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TransportPolicy {
+    #[default]
+    HttpsOnly,
+    HttpsOrLanHttp,
+}
+
 /// Header names and values remain opaque outside the HTTP transport.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpHeader {
@@ -92,6 +99,7 @@ pub struct HttpRequest {
     pub connect_timeout_ms: u64,
     pub total_timeout_ms: u64,
     pub mutating: bool,
+    pub transport_policy: TransportPolicy,
 }
 
 impl fmt::Debug for HttpRequest {
@@ -147,6 +155,7 @@ pub struct HttpWireRequest<'a> {
     pub connect_timeout: Duration,
     pub io_timeout: Duration,
     pub max_response_bytes: u64,
+    pub transport_policy: TransportPolicy,
 }
 
 impl fmt::Debug for HttpWireRequest<'_> {
@@ -326,7 +335,8 @@ fn perform_streaming_get(
     if cancel.load(Ordering::Acquire) {
         return Err((StreamError::Cancelled, None));
     }
-    let mut url = secure_url(&request.url).map_err(|e| (StreamError::Http(e), None))?;
+    let mut url = validate_url(&request.url, TransportPolicy::HttpsOnly)
+        .map_err(|e| (StreamError::Http(e), None))?;
     if !is_host_allowed(&url, &request.allowed_hosts) {
         return Err((StreamError::HostNotAllowed, None));
     }
@@ -361,6 +371,7 @@ fn perform_streaming_get(
             connect_timeout: Duration::from_millis(connect_budget_ms.min(remaining_ms)),
             io_timeout: Duration::from_millis(remaining_ms),
             max_response_bytes: cap,
+            transport_policy: TransportPolicy::HttpsOnly,
         };
         let mut response = transport.send_once(&wire_req).map_err(|failure| {
             let Failure(err, detail) = map_wire_failure(failure, false);
@@ -383,7 +394,8 @@ fn perform_streaming_get(
             let next = url
                 .join(location)
                 .map_err(|_| (StreamError::Http(HttpError::InvalidUrl), None))?;
-            let next = secure_url(next.as_str()).map_err(|e| (StreamError::Http(e), None))?;
+            let next = validate_url(next.as_str(), TransportPolicy::HttpsOnly)
+                .map_err(|e| (StreamError::Http(e), None))?;
             if !is_host_allowed(&next, &request.allowed_hosts) {
                 return Err((StreamError::HostNotAllowed, None));
             }
@@ -468,7 +480,7 @@ fn perform_request(
     transport: &dyn HttpTransport,
     clock: &dyn crate::Clock,
 ) -> Result<HttpResponse, Failure> {
-    let mut url = secure_url(&request.url)?;
+    let mut url = validate_url(&request.url, request.transport_policy)?;
     let mut outbound_headers = prepare_outbound_headers(&request.headers)?;
     let total_budget_ms = request
         .total_timeout_ms
@@ -500,6 +512,7 @@ fn perform_request(
             connect_timeout: Duration::from_millis(connect_budget_ms.min(remaining_ms)),
             io_timeout: Duration::from_millis(remaining_ms),
             max_response_bytes: cap,
+            transport_policy: request.transport_policy,
         };
         let mut response = transport
             .send_once(&wire_req)
@@ -520,7 +533,23 @@ fn perform_request(
                 return Err(HttpError::InvalidUrl.into());
             }
             let next = url.join(location).map_err(|_| HttpError::InvalidUrl)?;
-            let next = secure_url(next.as_str())?;
+            let next = validate_url(next.as_str(), request.transport_policy)?;
+            match url.scheme() {
+                "https" => {
+                    if next.scheme() != "https" {
+                        return Err(HttpError::PlaintextDisallowed.into());
+                    }
+                }
+                "http" => {
+                    let same_origin = next.origin() == url.origin();
+                    let same_host_https_upgrade =
+                        next.scheme() == "https" && next.host() == url.host();
+                    if !same_origin && !same_host_https_upgrade {
+                        return Err(HttpError::PlaintextDisallowed.into());
+                    }
+                }
+                _ => return Err(HttpError::PlaintextDisallowed.into()),
+            }
             if next.origin() != url.origin() {
                 outbound_headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
             }
@@ -611,13 +640,66 @@ fn is_valid_header_value(value: &str) -> bool {
     value.bytes().all(|b| (b >= 32 && b != 127) || b == b'\t')
 }
 
-fn secure_url(value: &str) -> Result<url::Url, HttpError> {
-    if value.chars().any(char::is_control) {
+fn has_raw_userinfo(raw: &str) -> bool {
+    let Some((_, remainder)) = raw.split_once(':') else {
+        return false;
+    };
+    let authority = remainder
+        .trim_start_matches(['/', '\\'])
+        .split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    authority.contains('@')
+}
+
+fn is_allowed_lan_ipv4(ip: core::net::Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    let is_cgnat = octets[0] == 100 && (octets[1] & 0xc0) == 64;
+    ip.is_loopback() || ip.is_private() || is_cgnat
+}
+
+fn is_allowed_lan_host(host: url::Host<&str>) -> bool {
+    match host {
+        url::Host::Domain(domain) => domain.eq_ignore_ascii_case("localhost"),
+        url::Host::Ipv4(ip) => is_allowed_lan_ipv4(ip),
+        url::Host::Ipv6(ip) => {
+            ip.is_loopback()
+                || ip.is_unique_local()
+                || ip.to_ipv4_mapped().is_some_and(is_allowed_lan_ipv4)
+        }
+    }
+}
+
+pub fn is_allowed_lan_http_url(raw: &str) -> bool {
+    if raw.chars().any(char::is_control) || has_raw_userinfo(raw) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
+    url.scheme() == "http"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+        && url.host().is_some_and(is_allowed_lan_host)
+}
+
+fn validate_url(value: &str, policy: TransportPolicy) -> Result<url::Url, HttpError> {
+    if value.chars().any(char::is_control) || has_raw_userinfo(value) {
         return Err(HttpError::InvalidUrl);
     }
     let url = url::Url::parse(value).map_err(|_| HttpError::InvalidUrl)?;
-    if url.scheme() != "https" {
-        return Err(HttpError::PlaintextDisallowed);
+    match url.scheme() {
+        "https" => {}
+        "http" => match policy {
+            TransportPolicy::HttpsOnly => return Err(HttpError::PlaintextDisallowed),
+            TransportPolicy::HttpsOrLanHttp => {
+                if !url.host().is_some_and(is_allowed_lan_host) {
+                    return Err(HttpError::PlaintextDisallowed);
+                }
+            }
+        },
+        _ => return Err(HttpError::PlaintextDisallowed),
     }
     if url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
         return Err(HttpError::InvalidUrl);
@@ -940,6 +1022,7 @@ mod tests {
             connect_timeout_ms: 1_000,
             total_timeout_ms: 2_000,
             mutating: false,
+            transport_policy: TransportPolicy::HttpsOnly,
         }
     }
 
@@ -971,6 +1054,7 @@ mod tests {
             connect_timeout: Duration::from_millis(500),
             io_timeout: Duration::from_millis(2000),
             max_response_bytes: 4096,
+            transport_policy: TransportPolicy::HttpsOnly,
         };
         let wire_body = SliceWireBody::from_slice(sentinel.as_bytes());
         let wire_res = HttpWireResponse {
@@ -1440,6 +1524,7 @@ mod tests {
             connect_timeout_ms: 1500,
             total_timeout_ms: 4500,
             mutating: false,
+            transport_policy: TransportPolicy::HttpsOnly,
         };
         let response = HttpResponse {
             status: 207,
@@ -2164,5 +2249,146 @@ mod tests {
         assert!(recorded[1].headers.iter().all(|(k, _)| {
             !k.eq_ignore_ascii_case("cookie") && !k.eq_ignore_ascii_case("proxy-authorization")
         }));
+    }
+
+    #[test]
+    fn lan_http_policy_allows_only_private_literals_and_localhost_and_guards_redirects() {
+        let clock = FakeClock::new(0);
+
+        for allowed in [
+            "http://127.0.0.1:8080/dav/vault.kdbx",
+            "http://localhost:8080/dav/vault.kdbx",
+            "http://LOCALHOST/dav/vault.kdbx",
+            "http://10.0.0.12/dav/vault.kdbx",
+            "http://172.16.0.1/dav/vault.kdbx",
+            "http://172.31.255.254/dav/vault.kdbx",
+            "http://192.168.1.100:5005/dav/vault.kdbx",
+            "http://100.64.0.1:8080/dav/vault.kdbx",
+            "http://100.127.255.254/dav/vault.kdbx",
+            "http://[::1]:8080/dav/vault.kdbx",
+            "http://[fc00::1]/dav/vault.kdbx",
+            "http://[fd00::1234]:5005/dav/vault.kdbx",
+            "http://[::ffff:192.168.1.10]/dav/vault.kdbx",
+        ] {
+            assert!(
+                is_allowed_lan_http_url(allowed),
+                "expected allowed LAN HTTP URL: {allowed}"
+            );
+            // Default HttpsOnly still rejects every plaintext URL (non-WebDAV paths).
+            let t_strict = FakeTransport::new();
+            assert_eq!(
+                execute(base_request(allowed), &t_strict, &clock).0,
+                Err(HttpError::PlaintextDisallowed),
+                "HttpsOnly must reject LAN HTTP URL: {allowed}"
+            );
+            assert!(t_strict.recorded().is_empty());
+
+            // HttpsOrLanHttp permits it.
+            let t_lan = FakeTransport::new();
+            t_lan.push(Ok(wire_response(200, &[], b"lan-ok")));
+            let mut req = base_request(allowed);
+            req.transport_policy = TransportPolicy::HttpsOrLanHttp;
+            let res = execute(req, &t_lan, &clock)
+                .0
+                .expect("LAN HTTP must succeed");
+            assert_eq!(res.status, 200);
+            assert_eq!(res.body.as_slice(), b"lan-ok");
+        }
+
+        for rejected in [
+            "http://example.com/dav/vault.kdbx",
+            "http://nas.local/dav/vault.kdbx",
+            "http://sub.localhost/dav/vault.kdbx",
+            "http://8.8.8.8/dav/vault.kdbx",
+            "http://1.1.1.1/dav/vault.kdbx",
+            "http://169.254.169.254/latest/meta-data",
+            "http://0.0.0.0/dav/vault.kdbx",
+            "http://224.0.0.1/dav/vault.kdbx",
+            "http://255.255.255.255/dav/vault.kdbx",
+            "http://172.15.255.255/dav/vault.kdbx",
+            "http://172.32.0.1/dav/vault.kdbx",
+            "http://100.63.255.255/dav/vault.kdbx",
+            "http://100.128.0.1/dav/vault.kdbx",
+            "http://[::]/dav/vault.kdbx",
+            "http://[fe80::1]/dav/vault.kdbx",
+            "http://[2001:4860:4860::8888]/dav/vault.kdbx",
+            "http://[::ffff:169.254.169.254]/dav/vault.kdbx",
+            "http://[::ffff:8.8.8.8]/dav/vault.kdbx",
+        ] {
+            assert!(
+                !is_allowed_lan_http_url(rejected),
+                "must reject non-LAN HTTP URL: {rejected}"
+            );
+            let t = FakeTransport::new();
+            let mut req = base_request(rejected);
+            req.transport_policy = TransportPolicy::HttpsOrLanHttp;
+            assert_eq!(
+                execute(req, &t, &clock).0,
+                Err(HttpError::PlaintextDisallowed),
+                "HttpsOrLanHttp must reject non-LAN HTTP URL: {rejected}"
+            );
+            assert!(t.recorded().is_empty());
+        }
+
+        // HTTPS URLs are not classified as plaintext LAN HTTP URLs, and must never downgrade to http://!
+        assert!(!is_allowed_lan_http_url("https://192.168.1.10/dav"));
+        let t_downgrade = FakeTransport::new();
+        t_downgrade.push(Ok(wire_response(
+            302,
+            &[("Location", b"http://192.168.1.10/dav/vault.kdbx")],
+            b"",
+        )));
+        let mut https_req = base_request("https://192.168.1.10/start");
+        https_req.transport_policy = TransportPolicy::HttpsOrLanHttp;
+        assert_eq!(
+            execute(https_req, &t_downgrade, &clock).0,
+            Err(HttpError::PlaintextDisallowed),
+            "HTTPS hop must never redirect to http:// even on a LAN IP"
+        );
+        assert_eq!(t_downgrade.recorded().len(), 1);
+
+        // Cross-host or cross-port redirects from http:// are rejected.
+        for bad_redirect in [
+            "http://192.168.1.11:5005/dav/vault.kdbx",
+            "http://192.168.1.10:9999/dav/vault.kdbx",
+            "https://192.168.1.11:5005/dav/vault.kdbx",
+            "https://example.com/dav/vault.kdbx",
+        ] {
+            let t_cross = FakeTransport::new();
+            t_cross.push(Ok(wire_response(
+                302,
+                &[("Location", bad_redirect.as_bytes())],
+                b"",
+            )));
+            let mut lan_req = base_request("http://192.168.1.10:5005/dav");
+            lan_req.transport_policy = TransportPolicy::HttpsOrLanHttp;
+            assert_eq!(
+                execute(lan_req, &t_cross, &clock).0,
+                Err(HttpError::PlaintextDisallowed),
+                "cross-host/port redirect from LAN HTTP must fail closed: {bad_redirect}"
+            );
+            assert_eq!(t_cross.recorded().len(), 1);
+        }
+
+        // Same-origin http:// redirect and same-host https:// upgrade succeed (and subsequent downgrade fails).
+        let t_same = FakeTransport::new();
+        t_same.push(Ok(wire_response(
+            301,
+            &[("Location", b"http://192.168.1.10:5005/dav/")],
+            b"",
+        )));
+        t_same.push(Ok(wire_response(
+            302,
+            &[("Location", b"https://192.168.1.10:5443/dav/")],
+            b"",
+        )));
+        t_same.push(Ok(wire_response(200, &[], b"upgraded")));
+        let mut lan_ok = base_request("http://192.168.1.10:5005/dav");
+        lan_ok.transport_policy = TransportPolicy::HttpsOrLanHttp;
+        let upgraded = execute(lan_ok, &t_same, &clock)
+            .0
+            .expect("same-origin HTTP redirect followed by same-host HTTPS upgrade must succeed");
+        assert_eq!(upgraded.body.as_slice(), b"upgraded");
+        assert_eq!(t_same.recorded().len(), 3);
     }
 }

@@ -1476,3 +1476,97 @@ fn unlock_syncs_database_name_to_recent_and_clears_when_blank() {
     );
     assert_eq!(after_clear.recent[0].display_name, None);
 }
+
+#[test]
+fn open_file_while_unlocked_keeps_session_on_cancel_and_switches_on_valid_pick() {
+    use keeva_core::{Event, LockReason};
+
+    let f = Fixture::new();
+    f.vault("a.kdbx", PASSWORD);
+    f.vault("b.kdbx", PASSWORD);
+    let c = f.start();
+    let id_a = f.open(&c, "a.kdbx", "grant-a", "id-a");
+    f.read(&c, f.unlock(&c, &id_a, PASSWORD), "a.kdbx", "id-a");
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+
+    assert_eq!(
+        c.access_view()
+            .actions
+            .iter()
+            .find(|a| a.kind == AccessActionKind::OpenFile)
+            .map(|a| a.enabled),
+        Some(true),
+        "OpenFile must be enabled when a vault is unlocked"
+    );
+
+    let pick_cancel = c.submit_access_at(AccessIntent::OpenFile, 10);
+    assert!(matches!(
+        pick_cancel.effects.as_slice(),
+        [Effect::PickOpenFile { .. }]
+    ));
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+    assert_eq!(
+        c.access_view()
+            .actions
+            .iter()
+            .find(|a| a.kind == AccessActionKind::OpenFile)
+            .map(|a| a.enabled),
+        Some(false),
+        "concurrent OpenFile must be disabled while picker is in flight"
+    );
+
+    c.report(
+        Outcome::OpenFilePicked {
+            token: access_token(&pick_cancel),
+            result: Ok(None),
+        },
+        11,
+    );
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+    assert_eq!(c.access_view().target.unwrap().id, id_a);
+
+    let pick_switch = c.submit_access_at(AccessIntent::OpenFile, 20);
+    let picked = f.selected(&c, pick_switch, "grant-b");
+    let switched = f.read(&c, picked, "b.kdbx", "id-b");
+    assert!(
+        switched
+            .events
+            .contains(&Event::Locked(LockReason::Switched))
+    );
+    let after = c.access_view();
+    assert_eq!(after.phase, AccessPhase::Locked);
+    assert_eq!(after.issue, None);
+    assert_ne!(after.target.unwrap().id, id_a);
+}
+
+#[test]
+fn lock_for_switch_locks_unlocked_session_with_switched_reason_unless_busy_or_already_locked() {
+    use keeva_core::{Event, LockReason, close::CloseCoordinationKind};
+
+    let f = Fixture::new();
+    f.vault("a.kdbx", PASSWORD);
+    let c = f.start();
+    assert!(c.lock_for_switch().events.is_empty());
+
+    let id_a = f.open(&c, "a.kdbx", "grant-a", "id-a");
+    assert!(c.lock_for_switch().events.is_empty());
+
+    f.read(&c, f.unlock(&c, &id_a, PASSWORD), "a.kdbx", "id-a");
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+
+    let switched = c.lock_for_switch();
+    assert!(
+        switched
+            .events
+            .contains(&Event::Locked(LockReason::Switched))
+    );
+    assert_eq!(c.access_view().phase, AccessPhase::Locked);
+    assert_eq!(c.access_view().issue, None);
+
+    f.read(&c, f.unlock(&c, &id_a, PASSWORD), "a.kdbx", "id-a");
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+    let _step = c.begin_close_coordination(CloseCoordinationKind::Termination);
+    let blocked = c.lock_for_switch();
+    assert!(blocked.events.is_empty());
+    assert_eq!(c.access_view().phase, AccessPhase::Unlocked);
+}

@@ -1,6 +1,6 @@
 use super::*;
 use crate::UnavailableReason;
-use crate::connections::ConnectionRecord;
+use crate::connections::{ConnectionRecord, OAuthProviderKind};
 use crate::remote::VaultSource;
 
 #[test]
@@ -27,12 +27,19 @@ fn remote_error_mapping_and_dropbox_disabled_projection() {
     );
 
     let _dir = tempfile::tempdir().unwrap();
-    let core = Core::new();
+    let core = Core::with_config(CoreConfig::default());
     core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
-    core.with(|s| s.connections.dropbox_app_key = None);
     assert_eq!(
         core.begin_dropbox_connect().err(),
-        Some(RemoteSubmitError::DropboxDisabled)
+        Some(RemoteSubmitError::OAuthDisabled {
+            provider: OAuthProviderKind::Dropbox
+        })
+    );
+    assert_eq!(
+        core.begin_oauth_connect(OAuthProviderKind::OneDrive).err(),
+        Some(RemoteSubmitError::OAuthDisabled {
+            provider: OAuthProviderKind::OneDrive
+        })
     );
 }
 
@@ -89,8 +96,10 @@ fn resolve_remote_submit_projects_navigation_and_errors_across_flows() {
     );
 
     let cancelled = core.resolve_remote_submit(
-        &RemoteSubmitKind::ConnectDropbox,
-        &[Event::DropboxAuthCancelled],
+        &RemoteSubmitKind::ConnectOAuth {
+            provider: OAuthProviderKind::Dropbox,
+        },
+        &[Event::OAuthAuthCancelled],
     );
     assert_eq!(
         cancelled,

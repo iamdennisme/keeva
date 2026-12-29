@@ -13,6 +13,35 @@ use serde::{Deserialize, Serialize};
 pub enum ConnectionKind {
     WebDav,
     Dropbox,
+    OneDrive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OAuthProviderKind {
+    Dropbox,
+    OneDrive,
+}
+
+impl OAuthProviderKind {
+    pub const ALL: [Self; 2] = [Self::Dropbox, Self::OneDrive];
+
+    pub const fn connection_kind(self) -> ConnectionKind {
+        match self {
+            Self::Dropbox => ConnectionKind::Dropbox,
+            Self::OneDrive => ConnectionKind::OneDrive,
+        }
+    }
+}
+
+impl ConnectionKind {
+    pub const fn oauth_provider(self) -> Option<OAuthProviderKind> {
+        match self {
+            Self::WebDav => None,
+            Self::Dropbox => Some(OAuthProviderKind::Dropbox),
+            Self::OneDrive => Some(OAuthProviderKind::OneDrive),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +55,12 @@ pub enum ConnectionMeta {
         #[serde(default)]
         email: Option<String>,
     },
+    OneDrive {
+        account_id: String,
+        drive_id: String,
+        #[serde(default)]
+        email: Option<String>,
+    },
 }
 
 impl ConnectionMeta {
@@ -33,6 +68,7 @@ impl ConnectionMeta {
         match self {
             Self::WebDav { .. } => ConnectionKind::WebDav,
             Self::Dropbox { .. } => ConnectionKind::Dropbox,
+            Self::OneDrive { .. } => ConnectionKind::OneDrive,
         }
     }
 }
@@ -87,34 +123,89 @@ impl ConnectionRecord {
         }
     }
 
+    pub fn onedrive(
+        connection_id: String,
+        display_name: String,
+        account_id: String,
+        drive_id: String,
+        email: Option<String>,
+        keychain_account: String,
+    ) -> Self {
+        Self {
+            connection_id,
+            kind: ConnectionKind::OneDrive,
+            display_name,
+            meta: ConnectionMeta::OneDrive {
+                account_id,
+                drive_id,
+                email,
+            },
+            keychain_account,
+        }
+    }
+
     pub fn webdav_base_url(&self) -> Option<&str> {
         match &self.meta {
             ConnectionMeta::WebDav { base_url } => Some(base_url.as_str()),
-            ConnectionMeta::Dropbox { .. } => None,
+            ConnectionMeta::Dropbox { .. } | ConnectionMeta::OneDrive { .. } => None,
+        }
+    }
+
+    pub fn is_lan_http(&self) -> bool {
+        self.webdav_base_url()
+            .is_some_and(crate::http::is_allowed_lan_http_url)
+    }
+
+    pub fn oauth_account_id(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::Dropbox { account_id, .. }
+            | ConnectionMeta::OneDrive { account_id, .. } => Some(account_id.as_str()),
+            ConnectionMeta::WebDav { .. } => None,
         }
     }
 
     pub fn dropbox_account_id(&self) -> Option<&str> {
         match &self.meta {
             ConnectionMeta::Dropbox { account_id, .. } => Some(account_id.as_str()),
-            ConnectionMeta::WebDav { .. } => None,
+            ConnectionMeta::WebDav { .. } | ConnectionMeta::OneDrive { .. } => None,
         }
     }
 
     pub fn dropbox_email(&self) -> Option<&str> {
         match &self.meta {
             ConnectionMeta::Dropbox { email, .. } => email.as_deref(),
-            ConnectionMeta::WebDav { .. } => None,
+            ConnectionMeta::WebDav { .. } | ConnectionMeta::OneDrive { .. } => None,
         }
     }
 
-    /// Safe UI subtitle: WebDAV host or Dropbox email. Never includes URL paths or credentials.
+    pub fn onedrive_account_id(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::OneDrive { account_id, .. } => Some(account_id.as_str()),
+            ConnectionMeta::WebDav { .. } | ConnectionMeta::Dropbox { .. } => None,
+        }
+    }
+
+    pub fn onedrive_drive_id(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::OneDrive { drive_id, .. } => Some(drive_id.as_str()),
+            ConnectionMeta::WebDav { .. } | ConnectionMeta::Dropbox { .. } => None,
+        }
+    }
+
+    pub fn onedrive_email(&self) -> Option<&str> {
+        match &self.meta {
+            ConnectionMeta::OneDrive { email, .. } => email.as_deref(),
+            ConnectionMeta::WebDav { .. } | ConnectionMeta::Dropbox { .. } => None,
+        }
+    }
+
+    /// Safe UI subtitle: WebDAV host or OAuth account email. Never includes URL paths or credentials.
     pub fn subtitle(&self) -> Option<String> {
         match &self.meta {
             ConnectionMeta::WebDav { base_url } => url::Url::parse(base_url)
                 .ok()
                 .and_then(|u| u.host_str().map(str::to_owned)),
-            ConnectionMeta::Dropbox { email, .. } => email
+            ConnectionMeta::Dropbox { email, .. } | ConnectionMeta::OneDrive { email, .. } => email
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty() && !value.chars().any(char::is_control))
@@ -135,6 +226,19 @@ impl ConnectionRecord {
                 }
                 ConnectionMeta::Dropbox { account_id, email } => {
                     !account_id.trim().is_empty()
+                        && !account_id.chars().any(char::is_control)
+                        && email.as_deref().is_none_or(|value| {
+                            !value.trim().is_empty() && !value.chars().any(char::is_control)
+                        })
+                }
+                ConnectionMeta::OneDrive {
+                    account_id,
+                    drive_id,
+                    email,
+                } => {
+                    !account_id.trim().is_empty()
+                        && !account_id.chars().any(char::is_control)
+                        && crate::remote::onedrive::valid_graph_id(drive_id)
                         && email.as_deref().is_none_or(|value| {
                             !value.trim().is_empty() && !value.chars().any(char::is_control)
                         })
@@ -226,6 +330,7 @@ impl StoredV1 {
                         old.keychain_account,
                     ))
                 }
+                ConnectionKind::OneDrive => None,
             })
             .collect::<Option<Vec<_>>>()?;
         let stored = Stored {
@@ -646,6 +751,21 @@ mod tests {
         let mut invalid = valid;
         invalid.kind = ConnectionKind::Dropbox;
         cases.push(invalid);
+        let mut bad_onedrive = ConnectionRecord::onedrive(
+            "synthetic-onedrive".into(),
+            "Synthetic OneDrive".into(),
+            "synthetic-account".into(),
+            "invalid/drive".into(),
+            Some("synthetic@example.invalid".into()),
+            "remote-connection-v1:synthetic-onedrive".into(),
+        );
+        cases.push(bad_onedrive.clone());
+        bad_onedrive.meta = ConnectionMeta::OneDrive {
+            account_id: "   ".into(),
+            drive_id: "b!valid-drive".into(),
+            email: None,
+        };
+        cases.push(bad_onedrive);
         for (index, record) in cases.into_iter().enumerate() {
             let storage = Arc::new(MemoryAppStorage::new());
             let (store, _) = ConnectionsStore::load(storage.clone());

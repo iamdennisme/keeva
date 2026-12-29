@@ -13,6 +13,7 @@ import '../ui/glyphs.dart'
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'remote_sources.dart';
+import 'shared/vault_confirm_list.dart';
 import 'vault_info_panel.dart';
 import 'vault_relocate.dart';
 
@@ -20,21 +21,7 @@ KVaultBadge settingsVaultBadge(
   KColors c,
   VaultSummary vault,
   String? currentId,
-) {
-  if (vault.id == currentId) {
-    return KVaultBadge(fill: c.primary, ink: c.onPrimary, compact: true);
-  }
-  var h = 0;
-  for (final u in vault.id.codeUnits) {
-    h = (h * 31 + u) % 3;
-  }
-  final (fill, ink) = switch (h) {
-    0 => (c.roseC, c.onRoseC),
-    1 => (c.tealC, c.onTealC),
-    _ => (c.orangeC, c.onOrangeC),
-  };
-  return KVaultBadge(fill: fill, ink: ink, compact: true);
-}
+) => vaultSummaryBadge(c, vault, currentId);
 
 class SettingsVaultsSection extends StatelessWidget {
   const SettingsVaultsSection({
@@ -104,11 +91,16 @@ class SettingsVaultsSection extends StatelessWidget {
         cancelled: false,
         builder: (choose) => KConfirmation(
           key: Key('settings-vault-remove-confirm-${vault.id}'),
+          glyph: Glyph.trash,
           title: l10n.settingsVaultRemoveTitle,
-          subject: vault.localizedLabel(l10n),
-          detail: vault.sourceKind == VaultSourceKindView.local
-              ? l10n.settingsVaultRemoveLocalDetail
-              : l10n.settingsVaultRemoveRemoteDetail,
+          content: VaultConfirmList(
+            vaults: [vault],
+            currentVaultId: access.target?.id,
+            rowKeyPrefix: 'remove-vault-item-',
+            footnote: vault.sourceKind == VaultSourceKindView.local
+                ? l10n.settingsVaultRemoveLocalDetail
+                : l10n.settingsVaultRemoveRemoteDetail,
+          ),
           cancel: l10n.commonCancel,
           action: l10n.commonRemove,
           danger: true,

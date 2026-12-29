@@ -41,6 +41,7 @@ fn register_test_http(state: &mut State, mutating: bool) -> Token {
             connect_timeout_ms: 1000,
             total_timeout_ms: 2000,
             mutating,
+            transport_policy: crate::TransportPolicy::HttpsOnly,
         },
     );
     token

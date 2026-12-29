@@ -14,7 +14,7 @@ use keeva_core::{
     SystemErrorDetail, SystemErrorDomain, Zeroizing,
     http::{
         HttpError, HttpMethod, HttpTransport, HttpWireBody, HttpWireFailure, HttpWireRequest,
-        HttpWireResponse,
+        HttpWireResponse, TransportPolicy,
     },
 };
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -37,6 +37,7 @@ pub(crate) struct UreqTransport {
     #[cfg(test)]
     forced_proxy: Option<ureq::Proxy>,
     direct: ureq::Agent,
+    lan_http_direct: ureq::Agent,
     proxied: Mutex<Option<(ureq::Proxy, ureq::Agent)>>,
     #[cfg(target_os = "android")]
     uses_platform_verifier: bool,
@@ -46,13 +47,15 @@ impl UreqTransport {
     fn new(roots: RootCerts, use_system_proxy: bool) -> Self {
         #[cfg(target_os = "android")]
         let uses_platform_verifier = matches!(roots, RootCerts::PlatformVerifier);
-        let direct = build_agent(roots.clone(), None);
+        let direct = build_agent(roots.clone(), None, true);
+        let lan_http_direct = build_agent(roots.clone(), None, false);
         Self {
             roots,
             use_system_proxy,
             #[cfg(test)]
             forced_proxy: None,
             direct,
+            lan_http_direct,
             proxied: Mutex::new(None),
             #[cfg(target_os = "android")]
             uses_platform_verifier,
@@ -96,7 +99,7 @@ impl UreqTransport {
         {
             return agent.clone();
         }
-        let agent = build_agent(self.roots.clone(), Some(proxy.clone()));
+        let agent = build_agent(self.roots.clone(), Some(proxy.clone()), true);
         *guard = Some((proxy, agent.clone()));
         agent
     }
@@ -122,7 +125,13 @@ impl HttpTransport for UreqTransport {
                 detail: None,
             });
         }
-        let agent = self.agent_for(req.url);
+        let agent = if req.transport_policy == TransportPolicy::HttpsOrLanHttp
+            && keeva_core::http::is_allowed_lan_http_url(req.url)
+        {
+            self.lan_http_direct.clone()
+        } else {
+            self.agent_for(req.url)
+        };
         let outbound = build_outbound_request(req)?;
         let connect_timeout = req.connect_timeout.min(req.io_timeout);
         let outbound = agent
@@ -317,7 +326,7 @@ fn after_send_failure(error: ureq::Error) -> HttpWireFailure {
     }
 }
 
-fn build_agent(roots: RootCerts, proxy: Option<ureq::Proxy>) -> ureq::Agent {
+fn build_agent(roots: RootCerts, proxy: Option<ureq::Proxy>, https_only: bool) -> ureq::Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::Rustls)
         .root_certs(roots)
@@ -326,7 +335,7 @@ fn build_agent(roots: RootCerts, proxy: Option<ureq::Proxy>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(tls)
         .proxy(proxy)
-        .https_only(true)
+        .https_only(https_only)
         .max_redirects(0)
         .http_status_as_error(false)
         .allow_non_standard_methods(true)
@@ -384,6 +393,7 @@ mod tests {
             connect_timeout: Duration::from_secs(1),
             io_timeout: Duration::from_secs(2),
             max_response_bytes,
+            transport_policy: TransportPolicy::HttpsOnly,
         };
         configure(&mut req);
         let mut response = transport.send_once(&req)?;
@@ -639,6 +649,7 @@ mod tests {
             connect_timeout_ms: 1000,
             total_timeout_ms: 2000,
             mutating: false,
+            transport_policy: TransportPolicy::HttpsOnly,
         };
         let clock = keeva_core::SystemClock::default();
         let (response, detail) = keeva_core::http::execute(request, &transport, &clock);
@@ -795,6 +806,7 @@ mod tests {
                 connect_timeout: Duration::from_secs(1),
                 io_timeout: Duration::from_secs(2),
                 max_response_bytes: 1024,
+                transport_policy: TransportPolicy::HttpsOnly,
             };
             let started = Instant::now();
             let response = adapter
@@ -1268,6 +1280,645 @@ mod tests {
         assert_eq!(status, 200);
         assert_eq!(body.len(), ELEVEN_MIB);
         assert!(body.iter().all(|byte| *byte == 0x5a));
+    }
+
+    fn routing_connect_proxy(
+        routes: Vec<(&'static str, std::net::SocketAddr)>,
+    ) -> (
+        ureq::Proxy,
+        Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+    ) {
+        use std::io::{Read, Write};
+        use std::net::{Shutdown, TcpListener, TcpStream};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let proxy =
+            ureq::Proxy::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_worker = Arc::clone(&stop);
+        let worker = std::thread::spawn(move || {
+            while !stop_worker.load(Ordering::Acquire) {
+                let mut client = match listener.accept() {
+                    Ok((socket, _)) => socket,
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(_) => break,
+                };
+                let routes_clone = routes.clone();
+                std::thread::spawn(move || {
+                    let _ = client.set_nonblocking(false);
+                    let _ = client.set_read_timeout(Some(Duration::from_secs(3)));
+                    let _ = client.set_write_timeout(Some(Duration::from_secs(3)));
+                    let mut header = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while header.len() < 8192 && !header.ends_with(b"\r\n\r\n") {
+                        if client.read_exact(&mut byte).is_err() {
+                            return;
+                        }
+                        header.push(byte[0]);
+                    }
+                    let first_line = String::from_utf8_lossy(&header);
+                    let authority = first_line
+                        .lines()
+                        .next()
+                        .and_then(|line| line.strip_prefix("CONNECT "))
+                        .and_then(|rest| rest.split_whitespace().next())
+                        .unwrap_or_default();
+                    let Some((_, target)) =
+                        routes_clone.iter().find(|(host, _)| *host == authority)
+                    else {
+                        let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
+                        return;
+                    };
+                    let Ok(mut upstream) =
+                        TcpStream::connect_timeout(target, Duration::from_secs(2))
+                    else {
+                        return;
+                    };
+                    let _ = upstream.set_read_timeout(Some(Duration::from_secs(3)));
+                    let _ = upstream.set_write_timeout(Some(Duration::from_secs(3)));
+                    if client
+                        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        .is_err()
+                    {
+                        return;
+                    }
+                    let Ok(mut client_read) = client.try_clone() else {
+                        return;
+                    };
+                    let Ok(mut upstream_write) = upstream.try_clone() else {
+                        return;
+                    };
+                    let outgoing = std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut client_read, &mut upstream_write);
+                        let _ = upstream_write.shutdown(Shutdown::Write);
+                    });
+                    let _ = std::io::copy(&mut upstream, &mut client);
+                    let _ = client.flush();
+                    let _ = client.shutdown(Shutdown::Write);
+                    let _ = upstream.shutdown(Shutdown::Both);
+                    let _ = outgoing.join();
+                });
+            }
+        });
+        (proxy, stop, worker)
+    }
+
+    #[test]
+    fn onedrive_end_to_end_tls_ureq_transport_create_redirect_download_save_and_412_conflict() {
+        use keeva_core::{
+            AccessIntent, Core, CoreConfig, CreateDestination, Effect, Event, OAuthProviderKind,
+            Outcome, Reply, draft, save, workspace::Scope,
+        };
+        use keeva_platform::MemoryAppStorage;
+        use std::collections::{HashMap, VecDeque};
+        use std::sync::atomic::Ordering;
+
+        #[derive(Default)]
+        struct OneDriveServerState {
+            bytes: Vec<u8>,
+            etag: String,
+            version_num: u32,
+            upload_saw_auth: bool,
+            cdn_download_saw_auth: bool,
+        }
+
+        let server_state = Arc::new(Mutex::new(OneDriveServerState::default()));
+
+        let login_fixture = Fixture::with_san("login.microsoftonline.com", |_, raw| {
+            let text = String::from_utf8_lossy(raw);
+            assert!(text.starts_with("POST /common/oauth2/v2.0/token "));
+            Some(body_response(
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                br#"{"token_type":"Bearer","expires_in":3600,"access_token":"synthetic-onedrive-access","refresh_token":"synthetic-onedrive-refresh"}"#,
+            ))
+        });
+
+        let cdn_state = Arc::clone(&server_state);
+        let cdn_fixture = Fixture::with_san("sn3302.up.1drv.test", move |_, raw| {
+            let header_end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            let head = String::from_utf8_lossy(&raw[..header_end]);
+            let body = &raw[header_end + 4..];
+            let has_auth = head
+                .lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("authorization:"));
+            let mut st = cdn_state.lock().unwrap();
+            if head.starts_with("PUT /up/session-create ") {
+                st.upload_saw_auth |= has_auth;
+                st.bytes = body.to_vec();
+                st.version_num = 1;
+                st.etag = "\"etag-tls-1\"".into();
+                let resp_json = serde_json::to_vec(&serde_json::json!({
+                    "id": "ITEM!900",
+                    "name": "TlsVault.kdbx",
+                    "eTag": st.etag,
+                }))
+                .unwrap();
+                Some(body_response(
+                    "201 Created",
+                    &[("Content-Type", "application/json")],
+                    &resp_json,
+                ))
+            } else if head.starts_with("GET /dl/ITEM!900 ") {
+                st.cdn_download_saw_auth |= has_auth;
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/octet-stream")],
+                    &st.bytes,
+                ))
+            } else {
+                Some(body_response("404 Not Found", &[], b""))
+            }
+        });
+
+        let graph_state = Arc::clone(&server_state);
+        let graph_fixture = Fixture::with_san("graph.microsoft.com", move |_, raw| {
+            let header_end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            let head = String::from_utf8_lossy(&raw[..header_end]);
+            let body = &raw[header_end + 4..];
+            let first = head.lines().next().unwrap_or_default();
+            let mut st = graph_state.lock().unwrap();
+            if first == "GET /v1.0/me HTTP/1.1" {
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    br#"{"id":"synthetic-tls-user","displayName":"Synthetic TLS OneDrive","mail":"synthetic@tls.invalid"}"#,
+                ))
+            } else if first == "GET /v1.0/me/drive HTTP/1.1" {
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    br#"{"id":"b!synthetic-tls-drive","driveType":"personal","owner":{"user":{"displayName":null}}}"#,
+                ))
+            } else if first.starts_with(
+                "POST /v1.0/drives/b!synthetic-tls-drive/root:/TlsVault.kdbx:/createUploadSession ",
+            ) {
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    br#"{"uploadUrl":"https://sn3302.up.1drv.test/up/session-create"}"#,
+                ))
+            } else if first == "GET /v1.0/drives/b!synthetic-tls-drive/items/ITEM!900 HTTP/1.1" {
+                let meta = serde_json::to_vec(&serde_json::json!({
+                    "id": "ITEM!900",
+                    "eTag": st.etag,
+                    "size": st.bytes.len(),
+                    "file": {"mimeType": "application/octet-stream"},
+                }))
+                .unwrap();
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    &meta,
+                ))
+            } else if first
+                == "GET /v1.0/drives/b!synthetic-tls-drive/items/ITEM!900/content HTTP/1.1"
+            {
+                Some(body_response(
+                    "302 Found",
+                    &[("Location", "https://sn3302.up.1drv.test/dl/ITEM!900")],
+                    b"",
+                ))
+            } else if first
+                == "PUT /v1.0/drives/b!synthetic-tls-drive/items/ITEM!900/content HTTP/1.1"
+            {
+                let if_match = head
+                    .lines()
+                    .find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        k.eq_ignore_ascii_case("if-match").then(|| v.trim())
+                    })
+                    .unwrap_or_default();
+                if if_match != st.etag {
+                    return Some(body_response("412 Precondition Failed", &[], b""));
+                }
+                st.bytes = body.to_vec();
+                st.version_num += 1;
+                st.etag = format!("\"etag-tls-{}\"", st.version_num);
+                let updated = serde_json::to_vec(&serde_json::json!({
+                    "id": "ITEM!900",
+                    "name": "TlsVault.kdbx",
+                    "eTag": st.etag,
+                }))
+                .unwrap();
+                Some(body_response(
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    &updated,
+                ))
+            } else {
+                Some(body_response("404 Not Found", &[], b""))
+            }
+        });
+
+        let addr_of = |fixture: &Fixture| -> std::net::SocketAddr {
+            fixture
+                .origin
+                .strip_prefix("https://")
+                .unwrap()
+                .parse()
+                .unwrap()
+        };
+        let (proxy, stop_proxy, proxy_worker) = routing_connect_proxy(vec![
+            ("login.microsoftonline.com:443", addr_of(&login_fixture)),
+            ("graph.microsoft.com:443", addr_of(&graph_fixture)),
+            ("sn3302.up.1drv.test:443", addr_of(&cdn_fixture)),
+        ]);
+        let transport = UreqTransport::with_roots_and_proxy(
+            roots(&[&login_fixture, &graph_fixture, &cdn_fixture]),
+            Some(proxy),
+        );
+
+        let core = Core::with_config(CoreConfig {
+            onedrive_client_id: Some("synthetic-tls-onedrive-client".into()),
+            ..CoreConfig::default()
+        });
+        let storage = Arc::new(MemoryAppStorage::new());
+        let mut keychain: HashMap<String, Zeroizing<Vec<u8>>> = HashMap::new();
+
+        let drive_reply = |core: &Core,
+                           keychain: &mut HashMap<String, Zeroizing<Vec<u8>>>,
+                           initial: Reply| {
+            let mut effects = VecDeque::from(initial.effects);
+            let mut tasks = VecDeque::from(initial.http_tasks);
+            let mut events = initial.events;
+            while !effects.is_empty() || !tasks.is_empty() {
+                while let Some(effect) = effects.pop_front() {
+                    match effect {
+                        Effect::OpenWebAuth {
+                            token, auth_url, ..
+                        } => {
+                            let url = keeva_core::http::HttpRequest {
+                                method: HttpMethod::Get,
+                                url: auth_url.clone(),
+                                headers: Vec::new(),
+                                body: Zeroizing::new(Vec::new()),
+                                max_response_bytes: 0,
+                                connect_timeout_ms: 1000,
+                                total_timeout_ms: 1000,
+                                mutating: false,
+                                transport_policy: TransportPolicy::HttpsOnly,
+                            };
+                            let state_val = url
+                                .url
+                                .split('?')
+                                .nth(1)
+                                .unwrap()
+                                .split('&')
+                                .find_map(|kv| kv.strip_prefix("state="))
+                                .unwrap()
+                                .to_owned();
+                            let next = core.report(
+                                    Outcome::WebAuthOpened {
+                                        token,
+                                        result: Ok(Zeroizing::new(format!(
+                                            "keeva://auth/onedrive?code=synthetic-tls-code&state={state_val}"
+                                        ))),
+                                    },
+                                    100,
+                                );
+                            effects.extend(next.effects);
+                            tasks.extend(next.http_tasks);
+                            events.extend(next.events);
+                        }
+                        Effect::KeychainPut {
+                            token,
+                            account,
+                            bytes,
+                            ..
+                        } => {
+                            assert!(core.claim_effect(token));
+                            keychain.insert(account, bytes);
+                            let next = core.report(
+                                Outcome::KeychainStored {
+                                    token,
+                                    result: Ok(()),
+                                },
+                                100,
+                            );
+                            effects.extend(next.effects);
+                            tasks.extend(next.http_tasks);
+                            events.extend(next.events);
+                        }
+                        Effect::KeychainGet { token, account, .. } => {
+                            let res = keychain
+                                .get(&account)
+                                .cloned()
+                                .ok_or(keeva_core::KeychainError::NotFound);
+                            let next =
+                                core.report(Outcome::KeychainRead { token, result: res }, 100);
+                            effects.extend(next.effects);
+                            tasks.extend(next.http_tasks);
+                            events.extend(next.events);
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(task) = tasks.pop_front() {
+                    if task.mutating {
+                        assert!(core.claim_effect(task.token));
+                    }
+                    let next = core.run_http_task(task.token, &transport, 100);
+                    effects.extend(next.effects);
+                    tasks.extend(next.http_tasks);
+                    events.extend(next.events);
+                }
+            }
+            events
+        };
+
+        let _ = drive_reply(&core, &mut keychain, core.start(storage));
+
+        // 1. Connect OneDrive over real TLS.
+        let connect_events = drive_reply(
+            &core,
+            &mut keychain,
+            core.begin_oauth_connect(OAuthProviderKind::OneDrive)
+                .unwrap(),
+        );
+        let conn_id = connect_events
+            .iter()
+            .find_map(|ev| match ev {
+                Event::ConnectionAdded { id } => Some(id.clone()),
+                _ => None,
+            })
+            .expect("OneDrive TLS connect must emit ConnectionAdded");
+
+        // 2. Create remote synthetic KDBX via 2-step createUploadSession + PUT + 302 readback decrypt.
+        let create_events = drive_reply(
+            &core,
+            &mut keychain,
+            core.create_vault_at(
+                "TlsVault",
+                "synthetic-tls-password",
+                false,
+                CreateDestination::Remote {
+                    connection_id: conn_id,
+                    folder_path: "/".into(),
+                },
+            ),
+        );
+        assert!(create_events.contains(&Event::Created));
+        {
+            let st = server_state.lock().unwrap();
+            assert!(
+                !st.upload_saw_auth,
+                "uploadUrl PUT must not carry Authorization header over wire"
+            );
+            assert!(
+                !st.cdn_download_saw_auth,
+                "cross-origin 302 redirect to CDN must strip Authorization header"
+            );
+        }
+
+        // 3. Unlock and save a new entry over TLS with If-Match.
+        let vault_id = core.access_view().target.unwrap().id;
+        let unlock_events = drive_reply(
+            &core,
+            &mut keychain,
+            core.submit_access_at(
+                AccessIntent::UnlockWithPassword {
+                    id: vault_id,
+                    secret: Zeroizing::new("synthetic-tls-password".into()),
+                },
+                200,
+            ),
+        );
+        assert!(unlock_events.contains(&Event::Unlocked));
+
+        let session = core.workspace_start(1).unwrap().session;
+        let draft_view = core
+            .begin_draft(
+                &session,
+                draft::Target::New {
+                    template: draft::Template::Login,
+                    group: None,
+                },
+            )
+            .unwrap();
+        let updated = core
+            .update_draft(
+                &session,
+                &draft_view.revision,
+                1,
+                draft::Change::SetValue {
+                    field: "Title".into(),
+                    value: Zeroizing::new("Synthetic TLS Entry".into()),
+                    edit_group: None,
+                },
+            )
+            .unwrap();
+        let save_events = drive_reply(
+            &core,
+            &mut keychain,
+            core.request_draft_save(&session, &updated.revision)
+                .unwrap(),
+        );
+        assert!(
+            save_events
+                .iter()
+                .any(|e| matches!(e, Event::Save(save::Event::Saved { .. })))
+        );
+        assert_eq!(server_state.lock().unwrap().etag, "\"etag-tls-2\"");
+
+        // 4. Concurrent external modification returning 412 on PUT preserves the user's draft.
+        let row_id = core
+            .workspace_browse(
+                &session,
+                keeva_core::workspace::Query {
+                    scope: &Scope::All,
+                    text: "",
+                    order: keeva_core::workspace::Order::Title,
+                    descending: false,
+                    selected: None,
+                },
+            )
+            .unwrap()
+            .entries
+            .remove(0)
+            .id;
+        let conflict_draft = core
+            .begin_draft(&session, draft::Target::Existing(row_id))
+            .unwrap();
+        let conflict_updated = core
+            .update_draft(
+                &session,
+                &conflict_draft.revision,
+                1,
+                draft::Change::SetValue {
+                    field: "Title".into(),
+                    value: Zeroizing::new("Synthetic Unsaved Draft".into()),
+                    edit_group: None,
+                },
+            )
+            .unwrap();
+
+        let save_start = core
+            .request_draft_save(&session, &conflict_updated.revision)
+            .unwrap();
+        // Let prewrite readback observe etag-tls-2, then mutate server etag before PUT arrives!
+        let mut effects = VecDeque::from(save_start.effects);
+        let mut tasks = VecDeque::from(save_start.http_tasks);
+        let mut conflict_events = save_start.events;
+        while !effects.is_empty() || !tasks.is_empty() {
+            while let Some(effect) = effects.pop_front() {
+                if let Effect::KeychainGet { token, account, .. } = effect {
+                    let res = keychain
+                        .get(&account)
+                        .cloned()
+                        .ok_or(keeva_core::KeychainError::NotFound);
+                    let next = core.report(Outcome::KeychainRead { token, result: res }, 300);
+                    effects.extend(next.effects);
+                    tasks.extend(next.http_tasks);
+                    conflict_events.extend(next.events);
+                }
+            }
+            if let Some(task) = tasks.pop_front() {
+                if task.mutating {
+                    server_state.lock().unwrap().etag = "\"etag-external-race\"".into();
+                    assert!(core.claim_effect(task.token));
+                }
+                let next = core.run_http_task(task.token, &transport, 300);
+                effects.extend(next.effects);
+                tasks.extend(next.http_tasks);
+                conflict_events.extend(next.events);
+            }
+        }
+        assert!(conflict_events.contains(&Event::Save(save::Event::Failed(
+            save::Error::ExternalModification
+        ))));
+        assert!(
+            core.resume_draft(&session).unwrap().is_some(),
+            "412 conflict must preserve user's unsaved draft"
+        );
+
+        stop_proxy.store(true, Ordering::Release);
+        drop(transport);
+        let _ = proxy_worker.join();
+    }
+
+    #[test]
+    fn lan_http_ureq_transport_bypasses_proxy_and_enforces_https_only_for_other_requests() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let proxy_listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        proxy_listener.set_nonblocking(true).unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+        let proxy_hit = Arc::new(AtomicBool::new(false));
+        let stop_proxy = Arc::new(AtomicBool::new(false));
+        let proxy_hit_worker = Arc::clone(&proxy_hit);
+        let stop_proxy_worker = Arc::clone(&stop_proxy);
+        let proxy_thread = std::thread::spawn(move || {
+            while !stop_proxy_worker.load(Ordering::Acquire) {
+                if let Ok((mut stream, _)) = proxy_listener.accept() {
+                    proxy_hit_worker.store(true, Ordering::Release);
+                    let _ =
+                        stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+                } else {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+
+        let lan_server = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let lan_addr = lan_server.local_addr().unwrap();
+        let server_thread = std::thread::spawn(move || {
+            let (mut sock, _) = lan_server.accept().unwrap();
+            sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut buf = Vec::new();
+            let mut byte = [0u8; 1];
+            while buf.len() < 8192 && !buf.ends_with(b"\r\n\r\n") {
+                if sock.read_exact(&mut byte).is_err() {
+                    break;
+                }
+                buf.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&buf);
+            assert!(
+                head.starts_with("PROPFIND /dav/ HTTP/1.1\r\n"),
+                "expected direct origin-form PROPFIND request, got: {head}"
+            );
+            let xml = b"<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"/>";
+            let resp = body_response(
+                "207 Multi-Status",
+                &[("Content-Type", "application/xml")],
+                xml,
+            );
+            sock.write_all(&resp).unwrap();
+            let _ = sock.flush();
+        });
+
+        let proxy = ureq::Proxy::new(&format!("http://{proxy_addr}")).unwrap();
+        let adapter = UreqTransport::with_roots_and_proxy(roots(&[]), Some(proxy));
+        let lan_url = format!("http://{lan_addr}/dav/");
+
+        // 1. Default HttpsOnly rejects loopback plaintext HTTP at the wire adapter before send.
+        let strict_err = send_with(
+            &adapter,
+            HttpMethod::Propfind,
+            &lan_url,
+            &[],
+            b"",
+            1024,
+            |_| {},
+        )
+        .expect_err("HttpsOnly must reject http:// at wire seam");
+        assert_eq!(
+            strict_err,
+            HttpWireFailure::BeforeSend {
+                kind: HttpError::PlaintextDisallowed,
+                detail: None,
+            }
+        );
+
+        // 2. Public domain plaintext HTTP is still rejected at wire seam even with HttpsOrLanHttp.
+        let public_err = send_with(
+            &adapter,
+            HttpMethod::Get,
+            "http://example.com/dav/",
+            &[],
+            b"",
+            1024,
+            |req| req.transport_policy = TransportPolicy::HttpsOrLanHttp,
+        )
+        .expect_err("public domain http:// must hit https_only(true) agent");
+        assert_eq!(
+            public_err,
+            HttpWireFailure::BeforeSend {
+                kind: HttpError::PlaintextDisallowed,
+                detail: None,
+            }
+        );
+
+        // 3. Private/loopback LAN HTTP with HttpsOrLanHttp connects directly and bypasses proxy.
+        let (status, _, body) = send_with(
+            &adapter,
+            HttpMethod::Propfind,
+            &lan_url,
+            &[],
+            b"",
+            4096,
+            |req| req.transport_policy = TransportPolicy::HttpsOrLanHttp,
+        )
+        .expect("loopback LAN HTTP WebDAV PROPFIND must succeed");
+        assert_eq!(status, 207);
+        assert!(body.starts_with(b"<?xml"));
+        server_thread.join().unwrap();
+        assert!(
+            !proxy_hit.load(Ordering::Acquire),
+            "LAN HTTP requests must never route through HTTP_PROXY or system proxy"
+        );
+
+        stop_proxy.store(true, Ordering::Release);
+        let _ = proxy_thread.join();
     }
 }
 #[cfg(test)]

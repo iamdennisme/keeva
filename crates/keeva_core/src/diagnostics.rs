@@ -22,7 +22,7 @@ pub use model::{
 pub(crate) use model::{
     DiagnosticEvent, diagnostic_export_suggested_name, identity_fingerprint,
     reason_from_file_error, reason_from_keychain_error, reason_from_open_error,
-    reason_from_read_error,
+    reason_from_read_error, reason_from_remote_error,
 };
 
 use sanitize::{parse_complete_line, sanitize_record};

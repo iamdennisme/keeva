@@ -15,6 +15,8 @@ export 'k_remote_inputs.dart';
 export 'k_remote_status.dart';
 
 class KRemoteBrowser extends StatefulWidget {
+  static const deferredLoadingDelay = Duration(milliseconds: 180);
+
   const KRemoteBrowser({
     super.key,
     required this.connection,
@@ -44,8 +46,6 @@ class KRemoteBrowser extends StatefulWidget {
 }
 
 class _KRemoteBrowserState extends State<KRemoteBrowser> {
-  static const _deferredLoadingDelay = Duration(milliseconds: 180);
-
   Timer? _loadingTimer;
   bool _showDeferredLoading = false;
 
@@ -54,7 +54,7 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
   void _syncLoadingTimer() {
     if (widget.loading && _hasActiveView) {
       if (_loadingTimer == null && !_showDeferredLoading) {
-        _loadingTimer = Timer(_deferredLoadingDelay, () {
+        _loadingTimer = Timer(KRemoteBrowser.deferredLoadingDelay, () {
           _loadingTimer = null;
           if (!mounted || !widget.loading || !_hasActiveView) return;
           setState(() => _showDeferredLoading = true);
@@ -109,6 +109,8 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
               ),
           ];
     final breadcrumbs = <Widget>[];
+    final visualDisabled =
+        widget.loading && (!_hasActiveView || _showDeferredLoading);
     for (var i = 0; i < parts.length; i++) {
       if (i > 0) {
         breadcrumbs.add(
@@ -144,7 +146,11 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
             kind: KButtonKind.quiet,
             layout: KButtonLayout.compact,
             textRole: ui.type.caption,
-            onPressed: widget.loading ? null : () => widget.onFolder(part.path),
+            onPressed: visualDisabled
+                ? null
+                : () {
+                    if (!widget.loading) widget.onFolder(part.path);
+                  },
           ),
         );
       }
@@ -452,11 +458,19 @@ class _KRemoteBrowserState extends State<KRemoteBrowser> {
                   IgnorePointer(ignoring: widget.loading, child: content),
                   if (widget.loading && _showDeferredLoading)
                     Positioned.fill(
-                      child: ColoredBox(
-                        color: ui.colors.surface.withValues(
-                          alpha: KStateOpacity.navigationDivider,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : KDurations.press,
+                        builder: (_, value, child) =>
+                            Opacity(opacity: value, child: child),
+                        child: ColoredBox(
+                          color: ui.colors.surface.withValues(
+                            alpha: KStateOpacity.navigationDivider,
+                          ),
+                          child: Center(child: _buildOverlayLoading(ui)),
                         ),
-                        child: Center(child: _buildOverlayLoading(ui)),
                       ),
                     ),
                 ],

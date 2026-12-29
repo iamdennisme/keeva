@@ -52,6 +52,7 @@ class RemoteBrowserView extends StatelessWidget {
       loading: busy,
       loadingMessage: switch (busyKind) {
         RemoteBusyKind.reauthorizeDropbox => l10n.remoteBusyReauthDropbox,
+        RemoteBusyKind.reauthorizeOnedrive => l10n.remoteBusyReauthOnedrive,
         RemoteBusyKind.openVault => l10n.remoteBusyOpenVault,
         _ => null,
       },

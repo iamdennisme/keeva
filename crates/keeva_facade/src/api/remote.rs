@@ -12,6 +12,7 @@ pub enum VaultSourceKindView {
     Local,
     WebDav,
     Dropbox,
+    OneDrive,
 }
 
 impl From<domain::VaultSourceKind> for VaultSourceKindView {
@@ -20,6 +21,7 @@ impl From<domain::VaultSourceKind> for VaultSourceKindView {
             domain::VaultSourceKind::Local => Self::Local,
             domain::VaultSourceKind::WebDav => Self::WebDav,
             domain::VaultSourceKind::Dropbox => Self::Dropbox,
+            domain::VaultSourceKind::OneDrive => Self::OneDrive,
         }
     }
 }
@@ -28,6 +30,7 @@ impl From<domain::VaultSourceKind> for VaultSourceKindView {
 pub enum ConnectionKindView {
     WebDav,
     Dropbox,
+    OneDrive,
 }
 
 impl From<ConnectionKind> for ConnectionKindView {
@@ -35,6 +38,31 @@ impl From<ConnectionKind> for ConnectionKindView {
         match value {
             ConnectionKind::WebDav => Self::WebDav,
             ConnectionKind::Dropbox => Self::Dropbox,
+            ConnectionKind::OneDrive => Self::OneDrive,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OAuthProviderKindView {
+    Dropbox,
+    OneDrive,
+}
+
+impl From<domain::OAuthProviderKind> for OAuthProviderKindView {
+    fn from(value: domain::OAuthProviderKind) -> Self {
+        match value {
+            domain::OAuthProviderKind::Dropbox => Self::Dropbox,
+            domain::OAuthProviderKind::OneDrive => Self::OneDrive,
+        }
+    }
+}
+
+impl From<OAuthProviderKindView> for domain::OAuthProviderKind {
+    fn from(value: OAuthProviderKindView) -> Self {
+        match value {
+            OAuthProviderKindView::Dropbox => Self::Dropbox,
+            OAuthProviderKindView::OneDrive => Self::OneDrive,
         }
     }
 }
@@ -45,6 +73,7 @@ pub struct ConnectionSummaryView {
     pub display_name: String,
     pub subtitle: Option<String>,
     pub auth_expired: bool,
+    pub lan_http: Option<bool>,
 }
 
 impl From<domain::ConnectionSummary> for ConnectionSummaryView {
@@ -55,6 +84,7 @@ impl From<domain::ConnectionSummary> for ConnectionSummaryView {
             display_name: value.display_name,
             subtitle: value.subtitle,
             auth_expired: value.auth_expired,
+            lan_http: value.lan_http.then_some(true),
         }
     }
 }
@@ -142,6 +172,7 @@ pub enum RemoteErrorView {
     NotFound,
     Unsupported,
     DropboxNotConfigured,
+    OneDriveNotConfigured,
     AuthExpired,
     NetworkUnavailable,
 }
@@ -163,6 +194,7 @@ impl From<domain::RemoteError> for RemoteErrorView {
             domain::RemoteError::NotFound => Self::NotFound,
             domain::RemoteError::Unsupported => Self::Unsupported,
             domain::RemoteError::DropboxNotConfigured => Self::DropboxNotConfigured,
+            domain::RemoteError::OneDriveNotConfigured => Self::OneDriveNotConfigured,
             domain::RemoteError::AuthExpired => Self::AuthExpired,
             domain::RemoteError::NetworkUnavailable => Self::NetworkUnavailable,
         }
@@ -186,6 +218,7 @@ impl From<RemoteErrorView> for domain::RemoteError {
             RemoteErrorView::NotFound => Self::NotFound,
             RemoteErrorView::Unsupported => Self::Unsupported,
             RemoteErrorView::DropboxNotConfigured => Self::DropboxNotConfigured,
+            RemoteErrorView::OneDriveNotConfigured => Self::OneDriveNotConfigured,
             RemoteErrorView::AuthExpired => Self::AuthExpired,
             RemoteErrorView::NetworkUnavailable => Self::NetworkUnavailable,
         }
@@ -201,7 +234,9 @@ pub enum RemoteSubmitErrorView {
         issue: AccessIssue,
         unavailable_reason: Option<UnavailableReasonView>,
     },
-    DropboxDisabled,
+    OAuthDisabled {
+        provider: OAuthProviderKindView,
+    },
 }
 
 impl From<domain::RemoteSubmitError> for RemoteSubmitErrorView {
@@ -217,7 +252,9 @@ impl From<domain::RemoteSubmitError> for RemoteSubmitErrorView {
                 issue: issue.into(),
                 unavailable_reason: unavailable_reason.map(Into::into),
             },
-            domain::RemoteSubmitError::DropboxDisabled => Self::DropboxDisabled,
+            domain::RemoteSubmitError::OAuthDisabled { provider } => Self::OAuthDisabled {
+                provider: provider.into(),
+            },
         }
     }
 }
@@ -294,6 +331,11 @@ pub(crate) fn resolve_remote_events(
 }
 
 #[flutter_rust_bridge::frb(sync)]
+pub fn is_lan_http_webdav_url(url: String) -> bool {
+    remote::normalize_webdav_base_url(&url).is_ok_and(|u| u.starts_with("http://"))
+}
+
+#[flutter_rust_bridge::frb(sync)]
 pub fn list_connections() -> Vec<ConnectionSummaryView> {
     core()
         .list_connections()
@@ -355,19 +397,22 @@ pub fn update_webdav_credentials(
     ))
 }
 
-pub fn reauthorize_dropbox_connection(
+pub fn reauthorize_oauth_connection(
+    provider: OAuthProviderKindView,
     connection_id: String,
     from_browser: bool,
     browse_folder: String,
 ) -> Result<RemoteSubmitOutcomeView, RemoteErrorView> {
+    let provider: domain::OAuthProviderKind = provider.into();
     let events = dispatch_reply_wait_events(
         core()
-            .reauthorize_dropbox_connection(&connection_id)
+            .reauthorize_oauth_connection(provider, &connection_id)
             .map_err(RemoteErrorView::from)?,
     );
     Ok(resolve_remote_events(
         core(),
-        &domain::RemoteSubmitKind::ReauthorizeDropbox {
+        &domain::RemoteSubmitKind::ReauthorizeOAuth {
+            provider,
             connection_id,
             from_browser,
             browse_folder,
@@ -376,23 +421,27 @@ pub fn reauthorize_dropbox_connection(
     ))
 }
 
-pub(crate) fn begin_dropbox_connect_with(
+pub(crate) fn begin_oauth_connect_with(
     target: &domain::Core,
+    provider: OAuthProviderKindView,
 ) -> Result<RemoteSubmitOutcomeView, RemoteSubmitErrorView> {
+    let provider: domain::OAuthProviderKind = provider.into();
     let events = dispatch_reply_wait_events(
         target
-            .begin_dropbox_connect()
+            .begin_oauth_connect(provider)
             .map_err(RemoteSubmitErrorView::from)?,
     );
     Ok(resolve_remote_events(
         target,
-        &domain::RemoteSubmitKind::ConnectDropbox,
+        &domain::RemoteSubmitKind::ConnectOAuth { provider },
         &events,
     ))
 }
 
-pub fn begin_dropbox_connect() -> Result<RemoteSubmitOutcomeView, RemoteSubmitErrorView> {
-    begin_dropbox_connect_with(core())
+pub fn begin_oauth_connect(
+    provider: OAuthProviderKindView,
+) -> Result<RemoteSubmitOutcomeView, RemoteSubmitErrorView> {
+    begin_oauth_connect_with(core(), provider)
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -528,6 +577,7 @@ mod tests {
         for (kind, expected) in [
             (ConnectionKind::WebDav, ConnectionKindView::WebDav),
             (ConnectionKind::Dropbox, ConnectionKindView::Dropbox),
+            (ConnectionKind::OneDrive, ConnectionKindView::OneDrive),
         ] {
             let view = ConnectionSummaryView::from(domain::ConnectionSummary {
                 id: "synthetic-connection".into(),
@@ -535,13 +585,23 @@ mod tests {
                 display_name: "Synthetic source".into(),
                 subtitle: Some("synthetic.example".into()),
                 auth_expired: false,
+                lan_http: false,
             });
             assert_eq!(view.id, "synthetic-connection");
             assert_eq!(view.kind, expected);
             assert_eq!(view.display_name, "Synthetic source");
             assert_eq!(view.subtitle.as_deref(), Some("synthetic.example"));
             assert!(!view.auth_expired);
+            assert_eq!(view.lan_http, None);
         }
+        assert!(is_lan_http_webdav_url(
+            "http://192.168.1.20:5005/dav".into()
+        ));
+        assert!(is_lan_http_webdav_url("http://localhost:8080/dav".into()));
+        assert!(!is_lan_http_webdav_url(
+            "https://192.168.1.20:5005/dav".into()
+        ));
+        assert!(!is_lan_http_webdav_url("http://example.com/dav".into()));
     }
 
     #[test]
@@ -570,8 +630,10 @@ mod tests {
             ..domain::CoreConfig::default()
         });
         assert_eq!(
-            begin_dropbox_connect_with(&local).err(),
-            Some(RemoteSubmitErrorView::DropboxDisabled)
+            begin_oauth_connect_with(&local, OAuthProviderKindView::Dropbox).err(),
+            Some(RemoteSubmitErrorView::OAuthDisabled {
+                provider: OAuthProviderKindView::Dropbox,
+            })
         );
 
         let added = resolve_remote_events(
@@ -595,8 +657,10 @@ mod tests {
 
         let cancelled = resolve_remote_events(
             &local,
-            &domain::RemoteSubmitKind::ConnectDropbox,
-            &[domain::Event::DropboxAuthCancelled],
+            &domain::RemoteSubmitKind::ConnectOAuth {
+                provider: domain::OAuthProviderKind::Dropbox,
+            },
+            &[domain::Event::OAuthAuthCancelled],
         );
         assert!(cancelled.cancelled);
         assert!(!cancelled.remote_browse_changed);

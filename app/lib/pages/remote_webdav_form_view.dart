@@ -126,6 +126,28 @@ class WebdavFormView extends StatelessWidget {
     );
   }
 
+  Widget _lanHttpWarning(AppLocalizations l10n) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: urlController,
+        builder: (context, value, _) {
+          final usesLanHttp =
+              (reauthorizing && (connection?.lanHttp ?? false)) ||
+              isLanHttpWebdavUrl(url: value.text.trim());
+          if (!usesLanHttp) return const SizedBox.shrink();
+          return Padding(
+            padding: EdgeInsets.only(
+              top: reauthorizing ? 0 : KSpace.md,
+              bottom: reauthorizing ? KSpace.md : 0,
+            ),
+            child: KNotice(
+              key: const Key('webdav-lan-http-warning'),
+              tone: KNoticeTone.warning,
+              body: l10n.remoteWebdavLanHttpWarning,
+            ),
+          );
+        },
+      );
+
   List<Widget> _connectionFields(KUi ui, AppLocalizations l10n) => [
     KField(
       label: l10n.remoteWebdavName,
@@ -155,6 +177,7 @@ class WebdavFormView extends StatelessWidget {
           : null,
       onSubmitted: (_) => usernameFocus.requestFocus(),
     ),
+    _lanHttpWarning(l10n),
     const SizedBox(height: KSpace.md),
   ];
 
@@ -271,6 +294,7 @@ class WebdavFormView extends StatelessWidget {
         if (reauthorizing) ...[
           _reauthCard(ui),
           const SizedBox(height: KSpace.md),
+          _lanHttpWarning(l10n),
         ],
         fields,
       ],

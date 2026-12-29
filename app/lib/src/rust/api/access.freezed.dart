@@ -916,13 +916,14 @@ extension RecoveryActionKindViewPatterns on RecoveryActionKindView {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( RecoveryActionKindView_PickOriginalFile value)?  pickOriginalFile,TResult Function( RecoveryActionKindView_Relocate value)?  relocate,TResult Function( RecoveryActionKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult Function( RecoveryActionKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult Function( RecoveryActionKindView_Retry value)?  retry,TResult Function( RecoveryActionKindView_OpenOfflineCache value)?  openOfflineCache,TResult Function( RecoveryActionKindView_ChooseAnother value)?  chooseAnother,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( RecoveryActionKindView_PickOriginalFile value)?  pickOriginalFile,TResult Function( RecoveryActionKindView_Relocate value)?  relocate,TResult Function( RecoveryActionKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult Function( RecoveryActionKindView_ReauthorizeOneDrive value)?  reauthorizeOneDrive,TResult Function( RecoveryActionKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult Function( RecoveryActionKindView_Retry value)?  retry,TResult Function( RecoveryActionKindView_OpenOfflineCache value)?  openOfflineCache,TResult Function( RecoveryActionKindView_ChooseAnother value)?  chooseAnother,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile() when pickOriginalFile != null:
 return pickOriginalFile(_that);case RecoveryActionKindView_Relocate() when relocate != null:
 return relocate(_that);case RecoveryActionKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
+return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeOneDrive() when reauthorizeOneDrive != null:
+return reauthorizeOneDrive(_that);case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
 return reauthorizeWebDav(_that);case RecoveryActionKindView_Retry() when retry != null:
 return retry(_that);case RecoveryActionKindView_OpenOfflineCache() when openOfflineCache != null:
 return openOfflineCache(_that);case RecoveryActionKindView_ChooseAnother() when chooseAnother != null:
@@ -944,13 +945,14 @@ return chooseAnother(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( RecoveryActionKindView_PickOriginalFile value)  pickOriginalFile,required TResult Function( RecoveryActionKindView_Relocate value)  relocate,required TResult Function( RecoveryActionKindView_ReauthorizeDropbox value)  reauthorizeDropbox,required TResult Function( RecoveryActionKindView_ReauthorizeWebDav value)  reauthorizeWebDav,required TResult Function( RecoveryActionKindView_Retry value)  retry,required TResult Function( RecoveryActionKindView_OpenOfflineCache value)  openOfflineCache,required TResult Function( RecoveryActionKindView_ChooseAnother value)  chooseAnother,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( RecoveryActionKindView_PickOriginalFile value)  pickOriginalFile,required TResult Function( RecoveryActionKindView_Relocate value)  relocate,required TResult Function( RecoveryActionKindView_ReauthorizeDropbox value)  reauthorizeDropbox,required TResult Function( RecoveryActionKindView_ReauthorizeOneDrive value)  reauthorizeOneDrive,required TResult Function( RecoveryActionKindView_ReauthorizeWebDav value)  reauthorizeWebDav,required TResult Function( RecoveryActionKindView_Retry value)  retry,required TResult Function( RecoveryActionKindView_OpenOfflineCache value)  openOfflineCache,required TResult Function( RecoveryActionKindView_ChooseAnother value)  chooseAnother,}){
 final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile():
 return pickOriginalFile(_that);case RecoveryActionKindView_Relocate():
 return relocate(_that);case RecoveryActionKindView_ReauthorizeDropbox():
-return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeWebDav():
+return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeOneDrive():
+return reauthorizeOneDrive(_that);case RecoveryActionKindView_ReauthorizeWebDav():
 return reauthorizeWebDav(_that);case RecoveryActionKindView_Retry():
 return retry(_that);case RecoveryActionKindView_OpenOfflineCache():
 return openOfflineCache(_that);case RecoveryActionKindView_ChooseAnother():
@@ -968,13 +970,14 @@ return chooseAnother(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( RecoveryActionKindView_PickOriginalFile value)?  pickOriginalFile,TResult? Function( RecoveryActionKindView_Relocate value)?  relocate,TResult? Function( RecoveryActionKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult? Function( RecoveryActionKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult? Function( RecoveryActionKindView_Retry value)?  retry,TResult? Function( RecoveryActionKindView_OpenOfflineCache value)?  openOfflineCache,TResult? Function( RecoveryActionKindView_ChooseAnother value)?  chooseAnother,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( RecoveryActionKindView_PickOriginalFile value)?  pickOriginalFile,TResult? Function( RecoveryActionKindView_Relocate value)?  relocate,TResult? Function( RecoveryActionKindView_ReauthorizeDropbox value)?  reauthorizeDropbox,TResult? Function( RecoveryActionKindView_ReauthorizeOneDrive value)?  reauthorizeOneDrive,TResult? Function( RecoveryActionKindView_ReauthorizeWebDav value)?  reauthorizeWebDav,TResult? Function( RecoveryActionKindView_Retry value)?  retry,TResult? Function( RecoveryActionKindView_OpenOfflineCache value)?  openOfflineCache,TResult? Function( RecoveryActionKindView_ChooseAnother value)?  chooseAnother,}){
 final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile() when pickOriginalFile != null:
 return pickOriginalFile(_that);case RecoveryActionKindView_Relocate() when relocate != null:
 return relocate(_that);case RecoveryActionKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
+return reauthorizeDropbox(_that);case RecoveryActionKindView_ReauthorizeOneDrive() when reauthorizeOneDrive != null:
+return reauthorizeOneDrive(_that);case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
 return reauthorizeWebDav(_that);case RecoveryActionKindView_Retry() when retry != null:
 return retry(_that);case RecoveryActionKindView_OpenOfflineCache() when openOfflineCache != null:
 return openOfflineCache(_that);case RecoveryActionKindView_ChooseAnother() when chooseAnother != null:
@@ -995,12 +998,13 @@ return chooseAnother(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  pickOriginalFile,TResult Function()?  relocate,TResult Function()?  reauthorizeDropbox,TResult Function( String connectionId)?  reauthorizeWebDav,TResult Function()?  retry,TResult Function()?  openOfflineCache,TResult Function()?  chooseAnother,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  pickOriginalFile,TResult Function()?  relocate,TResult Function()?  reauthorizeDropbox,TResult Function()?  reauthorizeOneDrive,TResult Function( String connectionId)?  reauthorizeWebDav,TResult Function()?  retry,TResult Function()?  openOfflineCache,TResult Function()?  chooseAnother,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile() when pickOriginalFile != null:
 return pickOriginalFile();case RecoveryActionKindView_Relocate() when relocate != null:
 return relocate();case RecoveryActionKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
+return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeOneDrive() when reauthorizeOneDrive != null:
+return reauthorizeOneDrive();case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
 return reauthorizeWebDav(_that.connectionId);case RecoveryActionKindView_Retry() when retry != null:
 return retry();case RecoveryActionKindView_OpenOfflineCache() when openOfflineCache != null:
 return openOfflineCache();case RecoveryActionKindView_ChooseAnother() when chooseAnother != null:
@@ -1022,12 +1026,13 @@ return chooseAnother();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  pickOriginalFile,required TResult Function()  relocate,required TResult Function()  reauthorizeDropbox,required TResult Function( String connectionId)  reauthorizeWebDav,required TResult Function()  retry,required TResult Function()  openOfflineCache,required TResult Function()  chooseAnother,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  pickOriginalFile,required TResult Function()  relocate,required TResult Function()  reauthorizeDropbox,required TResult Function()  reauthorizeOneDrive,required TResult Function( String connectionId)  reauthorizeWebDav,required TResult Function()  retry,required TResult Function()  openOfflineCache,required TResult Function()  chooseAnother,}) {final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile():
 return pickOriginalFile();case RecoveryActionKindView_Relocate():
 return relocate();case RecoveryActionKindView_ReauthorizeDropbox():
-return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeWebDav():
+return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeOneDrive():
+return reauthorizeOneDrive();case RecoveryActionKindView_ReauthorizeWebDav():
 return reauthorizeWebDav(_that.connectionId);case RecoveryActionKindView_Retry():
 return retry();case RecoveryActionKindView_OpenOfflineCache():
 return openOfflineCache();case RecoveryActionKindView_ChooseAnother():
@@ -1045,12 +1050,13 @@ return chooseAnother();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  pickOriginalFile,TResult? Function()?  relocate,TResult? Function()?  reauthorizeDropbox,TResult? Function( String connectionId)?  reauthorizeWebDav,TResult? Function()?  retry,TResult? Function()?  openOfflineCache,TResult? Function()?  chooseAnother,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  pickOriginalFile,TResult? Function()?  relocate,TResult? Function()?  reauthorizeDropbox,TResult? Function()?  reauthorizeOneDrive,TResult? Function( String connectionId)?  reauthorizeWebDav,TResult? Function()?  retry,TResult? Function()?  openOfflineCache,TResult? Function()?  chooseAnother,}) {final _that = this;
 switch (_that) {
 case RecoveryActionKindView_PickOriginalFile() when pickOriginalFile != null:
 return pickOriginalFile();case RecoveryActionKindView_Relocate() when relocate != null:
 return relocate();case RecoveryActionKindView_ReauthorizeDropbox() when reauthorizeDropbox != null:
-return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
+return reauthorizeDropbox();case RecoveryActionKindView_ReauthorizeOneDrive() when reauthorizeOneDrive != null:
+return reauthorizeOneDrive();case RecoveryActionKindView_ReauthorizeWebDav() when reauthorizeWebDav != null:
 return reauthorizeWebDav(_that.connectionId);case RecoveryActionKindView_Retry() when retry != null:
 return retry();case RecoveryActionKindView_OpenOfflineCache() when openOfflineCache != null:
 return openOfflineCache();case RecoveryActionKindView_ChooseAnother() when chooseAnother != null:
@@ -1150,6 +1156,38 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
   return 'RecoveryActionKindView.reauthorizeDropbox()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class RecoveryActionKindView_ReauthorizeOneDrive extends RecoveryActionKindView {
+  const RecoveryActionKindView_ReauthorizeOneDrive(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RecoveryActionKindView_ReauthorizeOneDrive);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'RecoveryActionKindView.reauthorizeOneDrive()';
 }
 
 

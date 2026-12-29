@@ -2,6 +2,7 @@
 
 pub mod cache;
 pub mod dropbox;
+pub mod onedrive;
 pub mod provider;
 pub mod webdav;
 
@@ -11,14 +12,24 @@ use keeva_platform::{FileRead, FileSelection};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::connections::ConnectionKind;
+use crate::connections::{ConnectionKind, OAuthProviderKind};
 
 pub const BUILTIN_DROPBOX_CLIENT_ID: Option<&str> = option_env!("KEEVA_DROPBOX_CLIENT_ID");
+pub const BUILTIN_ONEDRIVE_CLIENT_ID: Option<&str> = option_env!("KEEVA_ONEDRIVE_CLIENT_ID");
 
-pub fn sanitize_dropbox_app_key(raw: &str) -> Option<&str> {
+pub const ONEDRIVE_REDIRECT_URI: &str = "keeva://auth/onedrive";
+pub const ONEDRIVE_LOOPBACK_REDIRECT_URI: &str = "http://localhost:28741/auth/onedrive";
+pub const ONEDRIVE_CALLBACK_SCHEME: &str = "keeva";
+pub const ONEDRIVE_LOOPBACK_CALLBACK_SCHEME: &str = "http";
+
+pub fn sanitize_oauth_client_id(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
     (!trimmed.is_empty() && trimmed.len() <= 256 && !trimmed.chars().any(char::is_control))
         .then_some(trimmed)
+}
+
+pub fn sanitize_dropbox_app_key(raw: &str) -> Option<&str> {
+    sanitize_oauth_client_id(raw)
 }
 
 /// Pure validation failure for local vault or key file directories.
@@ -92,11 +103,21 @@ pub fn sanitize_dropbox_redirect_uri(raw: &str) -> &'static str {
         _ => dropbox::REDIRECT_URI,
     }
 }
+
+pub fn sanitize_onedrive_redirect_uri(raw: &str) -> &'static str {
+    match raw.trim() {
+        ONEDRIVE_LOOPBACK_REDIRECT_URI => ONEDRIVE_LOOPBACK_REDIRECT_URI,
+        _ => ONEDRIVE_REDIRECT_URI,
+    }
+}
+
 /// Build-time or host-supplied core configuration.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct CoreConfig {
     pub dropbox_client_id: Option<String>,
     pub dropbox_redirect_uri: Option<String>,
+    pub onedrive_client_id: Option<String>,
+    pub onedrive_redirect_uri: Option<String>,
     pub default_local_vault_dir: Option<String>,
     pub forbidden_vault_dirs: Vec<String>,
 }
@@ -105,9 +126,13 @@ impl CoreConfig {
     pub fn from_env() -> Self {
         Self {
             dropbox_client_id: BUILTIN_DROPBOX_CLIENT_ID
-                .and_then(sanitize_dropbox_app_key)
+                .and_then(sanitize_oauth_client_id)
                 .map(str::to_owned),
             dropbox_redirect_uri: None,
+            onedrive_client_id: BUILTIN_ONEDRIVE_CLIENT_ID
+                .and_then(sanitize_oauth_client_id)
+                .map(str::to_owned),
+            onedrive_redirect_uri: None,
             default_local_vault_dir: None,
             forbidden_vault_dirs: Vec::new(),
         }
@@ -126,6 +151,17 @@ pub enum VaultSourceKind {
     Local,
     WebDav,
     Dropbox,
+    OneDrive,
+}
+
+impl VaultSourceKind {
+    pub const fn oauth_provider(self) -> Option<OAuthProviderKind> {
+        match self {
+            Self::Local | Self::WebDav => None,
+            Self::Dropbox => Some(OAuthProviderKind::Dropbox),
+            Self::OneDrive => Some(OAuthProviderKind::OneDrive),
+        }
+    }
 }
 
 /// Persisted source identity. Remote credentials are never part of this value.
@@ -144,6 +180,12 @@ pub enum VaultSource {
         file_id: String,
         path_display: String,
     },
+    OneDrive {
+        connection_id: String,
+        drive_id: String,
+        item_id: String,
+        path_display: String,
+    },
 }
 
 impl VaultSource {
@@ -152,6 +194,7 @@ impl VaultSource {
             Self::Local { .. } => VaultSourceKind::Local,
             Self::WebDav { .. } => VaultSourceKind::WebDav,
             Self::Dropbox { .. } => VaultSourceKind::Dropbox,
+            Self::OneDrive { .. } => VaultSourceKind::OneDrive,
         }
     }
 
@@ -165,9 +208,9 @@ impl VaultSource {
     pub fn connection_id(&self) -> Option<&str> {
         match self {
             Self::Local { .. } => None,
-            Self::WebDav { connection_id, .. } | Self::Dropbox { connection_id, .. } => {
-                Some(connection_id)
-            }
+            Self::WebDav { connection_id, .. }
+            | Self::Dropbox { connection_id, .. }
+            | Self::OneDrive { connection_id, .. } => Some(connection_id),
         }
     }
 }
@@ -315,8 +358,18 @@ pub enum RemoteError {
     NotFound,
     Unsupported,
     DropboxNotConfigured,
+    OneDriveNotConfigured,
     AuthExpired,
     NetworkUnavailable,
+}
+
+impl OAuthProviderKind {
+    pub const fn not_configured_error(self) -> RemoteError {
+        match self {
+            Self::Dropbox => RemoteError::DropboxNotConfigured,
+            Self::OneDrive => RemoteError::OneDriveNotConfigured,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,6 +396,7 @@ impl fmt::Display for RemoteError {
             Self::NotFound => "remote item was not found",
             Self::Unsupported => "remote operation is unsupported",
             Self::DropboxNotConfigured => "Dropbox is not configured",
+            Self::OneDriveNotConfigured => "OneDrive is not configured",
             Self::AuthExpired => "remote authorization has expired",
             Self::NetworkUnavailable => "remote network is unavailable",
         })
@@ -361,6 +415,8 @@ pub struct ConnectionSummary {
     pub subtitle: Option<String>,
     #[serde(default)]
     pub auth_expired: bool,
+    #[serde(default)]
+    pub lan_http: bool,
 }
 
 impl fmt::Debug for ConnectionSummary {
@@ -384,25 +440,24 @@ impl fmt::Debug for WebDavSecret {
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DropboxSecret {
+pub struct OAuthSecret {
     pub access_token: Zeroizing<String>,
     pub refresh_token: Zeroizing<String>,
     pub expires_at_ms: u64,
 }
 
-impl fmt::Debug for DropboxSecret {
+impl fmt::Debug for OAuthSecret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DropboxSecret").finish_non_exhaustive()
+        f.debug_struct("OAuthSecret").finish_non_exhaustive()
     }
 }
 
-/// Normalize an HTTPS directory base without credentials or query tokens.
+pub type DropboxSecret = OAuthSecret;
+
+/// Normalize an HTTPS directory base (or private LAN HTTP WebDAV base) without credentials or query tokens.
 pub fn normalize_webdav_base_url(input: &str) -> Result<String, RemoteError> {
     webdav::validate_base_path(input).map_err(|_| RemoteError::InvalidUrl)?;
     let mut url = url::Url::parse(input).map_err(|_| RemoteError::InvalidUrl)?;
-    if url.scheme() != "https" {
-        return Err(RemoteError::InsecureTransport);
-    }
     // The URL parser removes an empty userinfo marker. Check the input authority too.
     let (_, remainder) = input.split_once(':').ok_or(RemoteError::InvalidUrl)?;
     let authority = remainder
@@ -420,6 +475,11 @@ pub fn normalize_webdav_base_url(input: &str) -> Result<String, RemoteError> {
         || url.fragment().is_some()
     {
         return Err(RemoteError::InvalidUrl);
+    }
+    match url.scheme() {
+        "https" => {}
+        "http" if crate::http::is_allowed_lan_http_url(input) => {}
+        _ => return Err(RemoteError::InsecureTransport),
     }
     if !url.path().ends_with('/') {
         let path = format!("{}/", url.path());
@@ -534,6 +594,12 @@ mod tests {
                 file_id: "synthetic-file-id".into(),
                 path_display: "/synthetic-vault.kdbx".into(),
             },
+            VaultSource::OneDrive {
+                connection_id: "synthetic-onedrive".into(),
+                drive_id: "b!synthetic-drive".into(),
+                item_id: "synthetic-item!1".into(),
+                path_display: "/synthetic-vault.kdbx".into(),
+            },
         ] {
             assert!(
                 source.local_reference().is_none(),
@@ -565,6 +631,7 @@ mod tests {
             display_name: "Synthetic connection".into(),
             subtitle: Some("synthetic@example.invalid".into()),
             auth_expired: false,
+            lan_http: false,
         };
         assert!(
             format!("{summary:?}") == "ConnectionSummary { .. }",
@@ -600,9 +667,20 @@ mod tests {
             "WebDAV secret Debug must redact username and password"
         );
         assert!(
-            format!("{dropbox:?}") == "DropboxSecret { .. }",
-            "Dropbox secret Debug must redact tokens"
+            format!("{dropbox:?}") == "OAuthSecret { .. }",
+            "OAuth secret Debug must redact tokens"
         );
+        let legacy_dropbox_json = br#"{"access_token":"synthetic-legacy-access","refresh_token":"synthetic-legacy-refresh","expires_at_ms":1700000000000}"#;
+        let legacy_restored: OAuthSecret = serde_json::from_slice(legacy_dropbox_json).unwrap();
+        assert_eq!(
+            legacy_restored.access_token.as_str(),
+            "synthetic-legacy-access"
+        );
+        assert_eq!(
+            legacy_restored.refresh_token.as_str(),
+            "synthetic-legacy-refresh"
+        );
+        assert_eq!(legacy_restored.expires_at_ms, 1_700_000_000_000);
     }
 
     #[test]
@@ -640,23 +718,61 @@ mod tests {
     }
 
     #[test]
-    fn webdav_base_url_requires_https_without_userinfo() {
-        assert!(
-            normalize_webdav_base_url("HTTPS://SYNTHETIC.EXAMPLE:443/dav")
-                == Ok("https://synthetic.example/dav/".into()),
-            "HTTPS base must normalize to a directory"
+    fn webdav_base_url_requires_https_or_private_lan_http_without_userinfo() {
+        assert_eq!(
+            normalize_webdav_base_url("HTTPS://SYNTHETIC.EXAMPLE:443/dav"),
+            Ok("https://synthetic.example/dav/".into()),
         );
-        assert!(
-            normalize_webdav_base_url("http://synthetic.example/dav")
-                == Err(RemoteError::InsecureTransport),
-            "plaintext transport must be rejected"
-        );
+        for (lan_input, expected) in [
+            (
+                "http://192.168.1.25:5005/dav",
+                "http://192.168.1.25:5005/dav/",
+            ),
+            ("http://10.0.0.5/vaults", "http://10.0.0.5/vaults/"),
+            (
+                "http://172.16.10.2:8080/dav",
+                "http://172.16.10.2:8080/dav/",
+            ),
+            ("http://127.0.0.1:8080/dav", "http://127.0.0.1:8080/dav/"),
+            ("HTTP://LOCALHOST:8080/dav", "http://localhost:8080/dav/"),
+            ("http://100.64.0.1:8080/dav", "http://100.64.0.1:8080/dav/"),
+            ("http://[::1]:8080/dav", "http://[::1]:8080/dav/"),
+            ("http://[fd00::1]:8080/dav", "http://[fd00::1]:8080/dav/"),
+        ] {
+            assert_eq!(
+                normalize_webdav_base_url(lan_input),
+                Ok(expected.into()),
+                "private LAN HTTP WebDAV base must normalize: {lan_input}"
+            );
+        }
+        for disallowed_http in [
+            "http://synthetic.example/dav",
+            "http://nas.local/dav",
+            "http://8.8.8.8/dav",
+            "http://169.254.169.254/dav",
+            "http://0.0.0.0/dav",
+            "http://100.63.255.255/dav",
+            "http://100.128.0.1/dav",
+            "http://[::]/dav",
+            "http://[fe80::1]/dav",
+            "http://[2001:4860:4860::8888]/dav",
+        ] {
+            assert_eq!(
+                normalize_webdav_base_url(disallowed_http),
+                Err(RemoteError::InsecureTransport),
+                "public, link-local, or domain plaintext transport must be rejected: {disallowed_http}"
+            );
+        }
         assert!(
             normalize_webdav_base_url(
                 "https://synthetic-user:synthetic-secret@synthetic.example/dav"
             )
             .is_err(),
             "userinfo must never enter metadata"
+        );
+        assert!(
+            normalize_webdav_base_url("http://synthetic-user:secret@192.168.1.25/dav").is_err(),
+            "userinfo must never enter LAN HTTP metadata"
         );
     }
 

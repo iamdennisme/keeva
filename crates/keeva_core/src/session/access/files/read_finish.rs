@@ -244,8 +244,7 @@ impl Core {
         let diag = (job.op, job.op_id, job.related_op_id);
         let planned = self.edit_access(reply, |s, reply| {
             let active = s.access.reading.contains_key(&token);
-            let source_enabled = selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                || s.connections.dropbox_app_key.is_some();
+            let source_enabled = s.is_source_kind_enabled(selected.source.kind());
             let background_ok = !job.is_background_restore()
                 || (s.unlocked.is_none()
                     && s.access.source_mode != Some(SourceMode::OfflineCache)
@@ -317,8 +316,7 @@ impl Core {
         let store_result = recent.store_entry(v.clone(), mode == Inspect::Open);
         self.edit_access(reply, |s, reply| {
             let active = s.access.reading.remove(&token).is_some();
-            let source_enabled = selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                || s.connections.dropbox_app_key.is_some();
+            let source_enabled = s.is_source_kind_enabled(selected.source.kind());
             let background_ok = !job.is_background_restore()
                 || (s.unlocked.is_none()
                     && s.access.source_mode != Some(SourceMode::OfflineCache)
@@ -417,8 +415,7 @@ impl Core {
     ) {
         let active = s.access.reading.remove(&token).is_some();
         let selected = job.file.clone().expect("read jobs have a file reference");
-        let source_enabled = selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
-            || s.connections.dropbox_app_key.is_some();
+        let source_enabled = s.is_source_kind_enabled(selected.source.kind());
         let background_ok = !job.is_background_restore()
             || (s.unlocked.is_none()
                 && s.access.source_mode != Some(SourceMode::OfflineCache)

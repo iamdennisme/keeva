@@ -13,8 +13,11 @@ import 'session_views.dart';
 import 'vault.dart';
 part 'remote.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `begin_dropbox_connect_with`, `delete_connection_outcome_from_events`, `resolve_remote_events`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `begin_oauth_connect_with`, `delete_connection_outcome_from_events`, `resolve_remote_events`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+
+bool isLanHttpWebdavUrl({required String url}) =>
+    RustLib.instance.api.crateApiRemoteIsLanHttpWebdavUrl(url: url);
 
 List<ConnectionSummaryView> listConnections() =>
     RustLib.instance.api.crateApiRemoteListConnections();
@@ -48,18 +51,21 @@ Future<RemoteSubmitOutcomeView> updateWebdavCredentials({
   modalReauthorize: modalReauthorize,
 );
 
-Future<RemoteSubmitOutcomeView> reauthorizeDropboxConnection({
+Future<RemoteSubmitOutcomeView> reauthorizeOauthConnection({
+  required OAuthProviderKindView provider,
   required String connectionId,
   required bool fromBrowser,
   required String browseFolder,
-}) => RustLib.instance.api.crateApiRemoteReauthorizeDropboxConnection(
+}) => RustLib.instance.api.crateApiRemoteReauthorizeOauthConnection(
+  provider: provider,
   connectionId: connectionId,
   fromBrowser: fromBrowser,
   browseFolder: browseFolder,
 );
 
-Future<RemoteSubmitOutcomeView> beginDropboxConnect() =>
-    RustLib.instance.api.crateApiRemoteBeginDropboxConnect();
+Future<RemoteSubmitOutcomeView> beginOauthConnect({
+  required OAuthProviderKindView provider,
+}) => RustLib.instance.api.crateApiRemoteBeginOauthConnect(provider: provider);
 
 RemoteErrorView remoteErrorForUnavailable({
   required UnavailableReasonView reason,
@@ -96,7 +102,7 @@ Future<RemoteSubmitOutcomeView> openRemoteVault({
   nowMs: nowMs,
 );
 
-enum ConnectionKindView { webDav, dropbox }
+enum ConnectionKindView { webDav, dropbox, oneDrive }
 
 class ConnectionSummaryView {
   final String id;
@@ -104,6 +110,7 @@ class ConnectionSummaryView {
   final String displayName;
   final String? subtitle;
   final bool authExpired;
+  final bool? lanHttp;
 
   const ConnectionSummaryView({
     required this.id,
@@ -111,6 +118,7 @@ class ConnectionSummaryView {
     required this.displayName,
     this.subtitle,
     required this.authExpired,
+    this.lanHttp,
   });
 
   @override
@@ -119,7 +127,8 @@ class ConnectionSummaryView {
       kind.hashCode ^
       displayName.hashCode ^
       subtitle.hashCode ^
-      authExpired.hashCode;
+      authExpired.hashCode ^
+      lanHttp.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -130,7 +139,8 @@ class ConnectionSummaryView {
           kind == other.kind &&
           displayName == other.displayName &&
           subtitle == other.subtitle &&
-          authExpired == other.authExpired;
+          authExpired == other.authExpired &&
+          lanHttp == other.lanHttp;
 }
 
 @freezed
@@ -143,6 +153,8 @@ sealed class DeleteConnectionOutcomeView with _$DeleteConnectionOutcomeView {
     required RemoteErrorView error,
   }) = DeleteConnectionOutcomeView_Failed;
 }
+
+enum OAuthProviderKindView { dropbox, oneDrive }
 
 class RemoteBreadcrumbView {
   final String label;
@@ -242,6 +254,7 @@ enum RemoteErrorView {
   notFound,
   unsupported,
   dropboxNotConfigured,
+  oneDriveNotConfigured,
   authExpired,
   networkUnavailable,
 }
@@ -256,8 +269,9 @@ sealed class RemoteSubmitErrorView with _$RemoteSubmitErrorView {
     required AccessIssue issue,
     UnavailableReasonView? unavailableReason,
   }) = RemoteSubmitErrorView_AccessIssue;
-  const factory RemoteSubmitErrorView.dropboxDisabled() =
-      RemoteSubmitErrorView_DropboxDisabled;
+  const factory RemoteSubmitErrorView.oAuthDisabled({
+    required OAuthProviderKindView provider,
+  }) = RemoteSubmitErrorView_OAuthDisabled;
 }
 
 @freezed
@@ -319,4 +333,4 @@ class RemoteSubmitOutcomeView {
           remoteBrowseChanged == other.remoteBrowseChanged;
 }
 
-enum VaultSourceKindView { local, webDav, dropbox }
+enum VaultSourceKindView { local, webDav, dropbox, oneDrive }

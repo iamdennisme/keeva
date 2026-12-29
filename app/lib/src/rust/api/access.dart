@@ -282,6 +282,8 @@ sealed class RecoveryActionKindView with _$RecoveryActionKindView {
       RecoveryActionKindView_Relocate;
   const factory RecoveryActionKindView.reauthorizeDropbox() =
       RecoveryActionKindView_ReauthorizeDropbox;
+  const factory RecoveryActionKindView.reauthorizeOneDrive() =
+      RecoveryActionKindView_ReauthorizeOneDrive;
   const factory RecoveryActionKindView.reauthorizeWebDav({
     required String connectionId,
   }) = RecoveryActionKindView_ReauthorizeWebDav;

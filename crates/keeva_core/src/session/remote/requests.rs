@@ -1,102 +1,152 @@
-use super::types::ReadCondition;
+use super::types::{ReadCondition, WritePhase};
 use super::*;
 use crate::http::HttpRequest;
-use crate::remote::{DropboxSecret, VaultSource, dropbox, webdav};
+use crate::remote::{
+    OAuthSecret,
+    provider::{self, ProviderWritePlan},
+    webdav,
+};
+
+fn resolve_write_plan(plan: ProviderWritePlan, phase: &mut WritePhase) -> HttpRequest {
+    match plan {
+        ProviderWritePlan::Single(request) => {
+            *phase = WritePhase::Initial;
+            request
+        }
+        ProviderWritePlan::SessionStart(request) => {
+            *phase = WritePhase::AwaitingSessionUrl;
+            request
+        }
+    }
+}
 
 impl Core {
     pub(super) fn webdav_request(
-        pending: &PendingRemote,
+        pending: &mut PendingRemote,
         secret: &WebDavSecret,
     ) -> Result<HttpRequest, RemoteError> {
-        match &pending.kind {
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        let secret_ref = provider::ProviderSecret::WebDav(secret);
+        match &mut pending.kind {
             RemoteKind::Browse { folder_path, .. } => {
-                webdav::build_propfind_request(&pending.connection, secret, folder_path)
+                remote_provider.build_browse(&pending.connection, secret_ref, folder_path, None)
             }
-            RemoteKind::Read {
-                source: VaultSource::WebDav { remote_path, .. },
-                condition,
-                ..
-            } => {
-                let expected = match condition {
-                    ReadCondition::WebDavIfNoneMatch { version, .. } => Some(version),
-                    _ => None,
-                };
-                webdav::build_conditional_get_request(
-                    &pending.connection,
-                    secret,
-                    remote_path,
-                    expected,
-                )
-            }
-            RemoteKind::CreateCheck { path, .. } => {
-                webdav::build_exists_request(&pending.connection, secret, path)
-            }
-            RemoteKind::CreateWrite { path, bytes, .. } => webdav::build_put_request(
-                &pending.connection,
-                secret,
-                path,
-                webdav::PutCondition::Create,
-                bytes.clone(),
-            ),
-            RemoteKind::Write {
-                source: VaultSource::WebDav { remote_path, .. },
-                version,
-                bytes,
-                ..
-            } => webdav::build_put_request(
-                &pending.connection,
-                secret,
-                remote_path,
-                webdav::PutCondition::Update(version),
-                bytes.clone(),
-            ),
-            _ => return Err(RemoteError::Unsupported),
-        }
-        .map_err(protocol_error)
-    }
-
-    pub(super) fn dropbox_request(pending: &PendingRemote) -> Result<HttpRequest, RemoteError> {
-        let secret = pending.secret.as_ref().ok_or(RemoteError::AuthExpired)?;
-        match &pending.kind {
-            RemoteKind::Browse {
-                folder_path,
-                cursor,
-                ..
-            } => dropbox::list_request(secret, folder_path, cursor.as_deref().map(String::as_str)),
             RemoteKind::Read {
                 source, condition, ..
             } => {
-                if matches!(condition, ReadCondition::DropboxMetadataCheck { .. }) {
-                    dropbox::metadata_request(&pending.connection, secret, source)
-                } else {
-                    dropbox::download_request(&pending.connection, secret, source)
+                let expected = match condition {
+                    ReadCondition::IfNoneMatch { version, .. } => Some(&*version),
+                    _ => None,
+                };
+                remote_provider.build_download(&pending.connection, secret_ref, source, expected)
+            }
+            RemoteKind::CreateCheck { path, .. } => {
+                webdav::build_exists_request(&pending.connection, secret, path)
+                    .map_err(protocol_error)
+            }
+            RemoteKind::CreateWrite {
+                path, bytes, phase, ..
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
                 }
-            }
-            RemoteKind::CreateCheck { .. } => Err(RemoteError::Unsupported),
-            RemoteKind::CreateWrite { path, bytes, .. } => {
-                dropbox::upload_create_request(&pending.connection, secret, path, bytes.clone())
-            }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_create_file(&pending.connection, secret_ref, path, bytes.clone())
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
             RemoteKind::Write {
                 source,
                 version,
                 bytes,
+                phase,
                 ..
-            } => {
-                dropbox::upload_request(&pending.connection, secret, source, version, bytes.clone())
-            }
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
+                }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_upload_if_match(
+                        &pending.connection,
+                        secret_ref,
+                        source,
+                        version,
+                        bytes.clone(),
+                    )
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
         }
     }
 
-    pub(super) fn start_dropbox_from_credential(
+    pub(super) fn oauth_request(pending: &mut PendingRemote) -> Result<HttpRequest, RemoteError> {
+        let secret = pending.secret.as_ref().ok_or(RemoteError::AuthExpired)?;
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        let secret_ref = provider::ProviderSecret::OAuth(secret);
+        match &mut pending.kind {
+            RemoteKind::Browse {
+                folder_path,
+                cursor,
+                ..
+            } => remote_provider.build_browse(
+                &pending.connection,
+                secret_ref,
+                folder_path,
+                cursor.as_deref().map(String::as_str),
+            ),
+            RemoteKind::Read {
+                source, condition, ..
+            } => match condition {
+                ReadCondition::MetadataFirst { .. } => {
+                    remote_provider.build_metadata(&pending.connection, secret_ref, source)
+                }
+                ReadCondition::Download { .. } => {
+                    remote_provider.build_download(&pending.connection, secret_ref, source, None)
+                }
+                ReadCondition::IfNoneMatch { .. } => Err(RemoteError::Unsupported),
+            },
+            RemoteKind::CreateCheck { .. } => Err(RemoteError::Unsupported),
+            RemoteKind::CreateWrite {
+                path, bytes, phase, ..
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
+                }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_create_file(&pending.connection, secret_ref, path, bytes.clone())
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
+            RemoteKind::Write {
+                source,
+                version,
+                bytes,
+                phase,
+                ..
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
+                }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_upload_if_match(
+                        &pending.connection,
+                        secret_ref,
+                        source,
+                        version,
+                        bytes.clone(),
+                    )
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
+        }
+    }
+
+    pub(super) fn start_oauth_from_credential(
         &self,
         mut pending: PendingRemote,
-        secret: DropboxSecret,
+        secret: OAuthSecret,
         now_ms: u64,
     ) -> Reply {
         let pending = self.with(|state| {
             if state.epoch != pending.epoch
                 || state.access.stopped
-                || state.connections.dropbox_app_key.is_none()
+                || !state.is_connection_kind_enabled(pending.connection.kind)
             {
                 return None;
             }
@@ -119,10 +169,10 @@ impl Core {
             pending.credential_generation = credential.generation;
             Some(pending)
         });
-        let Some(pending) = pending else {
+        let Some(mut pending) = pending else {
             return Reply::default();
         };
-        match Self::dropbox_request(&pending) {
+        match Self::oauth_request(&mut pending) {
             Ok(request) => self.start_remote_http(pending, request),
             Err(error) => self.fail_remote(pending, error, None, now_ms),
         }
@@ -136,8 +186,7 @@ impl Core {
         self.with(|state| {
             if pending.epoch != state.epoch
                 || state.access.stopped
-                || (pending.connection.kind == crate::connections::ConnectionKind::Dropbox
-                    && state.connections.dropbox_app_key.is_none())
+                || !state.is_connection_kind_enabled(pending.connection.kind)
             {
                 return Reply::default();
             }

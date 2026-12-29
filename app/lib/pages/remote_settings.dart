@@ -4,13 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/remote.dart' show OAuthProviderKindView;
 import '../src/rust/api/ui.dart' show ClipboardCopyOutcomeView_Copied;
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 
-/// 设置 → 高级中的 Dropbox App Key 配置入口。
+/// 设置 → 高级中的云同步 OAuth 客户端标识配置入口（Dropbox / OneDrive）。
 class DropboxAppKeySettingsSection extends StatelessWidget {
   const DropboxAppKeySettingsSection({
     super.key,
@@ -21,11 +22,21 @@ class DropboxAppKeySettingsSection extends StatelessWidget {
   final EffectHost host;
   final SettingsProjectionView projection;
 
-  String _statusValue(AppLocalizations l10n) {
+  String _dropboxStatusValue(AppLocalizations l10n) {
     if ((projection.customDropboxAppKey ?? '').isNotEmpty) {
       return l10n.remoteDropboxStatusCustomShort;
     }
     if (projection.hasBuiltinDropboxAppKey) {
+      return l10n.remoteDropboxStatusBuiltinShort;
+    }
+    return l10n.remoteDropboxStatusUnconfiguredShort;
+  }
+
+  String _onedriveStatusValue(AppLocalizations l10n) {
+    if ((projection.customOnedriveClientId ?? '').isNotEmpty) {
+      return l10n.remoteDropboxStatusCustomShort;
+    }
+    if (projection.hasBuiltinOnedriveClientId) {
       return l10n.remoteDropboxStatusBuiltinShort;
     }
     return l10n.remoteDropboxStatusUnconfiguredShort;
@@ -43,9 +54,16 @@ class DropboxAppKeySettingsSection extends StatelessWidget {
           SettingsDisclosureRow(
             key: const Key('settings-dropbox-app-key'),
             title: l10n.remoteDropboxRowTitle,
-            value: _statusValue(l10n),
+            value: _dropboxStatusValue(l10n),
             onPressed: () =>
                 unawaited(showDropboxAppKeyDialog(context, host: host)),
+          ),
+          SettingsDisclosureRow(
+            key: const Key('settings-onedrive-client-id'),
+            title: l10n.remoteOnedriveRowTitle,
+            value: _onedriveStatusValue(l10n),
+            onPressed: () =>
+                unawaited(showOnedriveClientIdDialog(context, host: host)),
           ),
         ],
       ),
@@ -77,7 +95,31 @@ Future<bool> showDropboxAppKeyDialog(
   return saved ?? false;
 }
 
-class DropboxAppKeyDialog extends StatefulWidget {
+/// 自定义 OneDrive Client ID 覆盖对话框（桌面）或底部面板（手机）。
+/// 若保存成功或恢复默认后 OneDrive 可用，返回 `true`。
+Future<bool> showOnedriveClientIdDialog(
+  BuildContext context, {
+  required EffectHost host,
+}) async {
+  final l10n =
+      AppLocalizations.of(context) ??
+      lookupAppLocalizations(const Locale('en'));
+  final previousFocus = FocusManager.instance.primaryFocus;
+  final saved = await Navigator.of(context).push(
+    confirmationRoute<bool>(
+      context,
+      cancelled: false,
+      barrierDismissible: true,
+      barrierLabel: l10n.remoteOnedriveCloseDialog,
+      sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
+      builder: (close) => OnedriveClientIdDialog(host: host, onClose: close),
+    ),
+  );
+  if (previousFocus?.context != null) previousFocus!.requestFocus();
+  return saved ?? false;
+}
+
+class DropboxAppKeyDialog extends StatelessWidget {
   const DropboxAppKeyDialog({
     super.key,
     required this.host,
@@ -88,44 +130,106 @@ class DropboxAppKeyDialog extends StatefulWidget {
   final ValueChanged<bool> onClose;
 
   @override
-  State<DropboxAppKeyDialog> createState() => _DropboxAppKeyDialogState();
+  Widget build(BuildContext context) => _OAuthClientIdDialog(
+    provider: OAuthProviderKindView.dropbox,
+    host: host,
+    onClose: onClose,
+  );
 }
 
-class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
+class OnedriveClientIdDialog extends StatelessWidget {
+  const OnedriveClientIdDialog({
+    super.key,
+    required this.host,
+    required this.onClose,
+  });
+
+  final EffectHost host;
+  final ValueChanged<bool> onClose;
+
+  @override
+  Widget build(BuildContext context) => _OAuthClientIdDialog(
+    provider: OAuthProviderKindView.oneDrive,
+    host: host,
+    onClose: onClose,
+  );
+}
+
+class _OAuthClientIdDialog extends StatefulWidget {
+  const _OAuthClientIdDialog({
+    required this.provider,
+    required this.host,
+    required this.onClose,
+  });
+
+  final OAuthProviderKindView provider;
+  final EffectHost host;
+  final ValueChanged<bool> onClose;
+
+  @override
+  State<_OAuthClientIdDialog> createState() => _OAuthClientIdDialogState();
+}
+
+class _OAuthClientIdDialogState extends State<_OAuthClientIdDialog> {
   late SettingsProjectionView _settings;
   late final StreamSubscription<void> _settingsChanges;
   late final StreamSubscription<void> _accessChanges;
-  final _appKey = TextEditingController();
-  final _appKeyFocus = FocusNode();
+  final _clientId = TextEditingController();
+  final _clientIdFocus = FocusNode();
   bool _saving = false;
   bool _resetting = false;
   bool _copying = false;
-  String? _appKeyError;
+  String? _clientIdError;
   String? _feedback;
   bool _feedbackError = false;
+
+  bool get _isOnedrive => widget.provider == OAuthProviderKindView.oneDrive;
+
+  String get _keyPrefix =>
+      _isOnedrive ? 'onedrive-client-id' : 'dropbox-app-key';
+
+  String get _providerKeyPrefix => _isOnedrive ? 'onedrive' : 'dropbox';
+
+  String? _currentCustomValue(SettingsProjectionView s) =>
+      _isOnedrive ? s.customOnedriveClientId : s.customDropboxAppKey;
+
+  bool _hasBuiltin(SettingsProjectionView s) =>
+      _isOnedrive ? s.hasBuiltinOnedriveClientId : s.hasBuiltinDropboxAppKey;
+
+  bool _canChange(SettingsProjectionView s) =>
+      _isOnedrive ? s.canChangeOnedriveClientId : s.canChangeDropboxAppKey;
+
+  bool _canReset(SettingsProjectionView s) =>
+      _isOnedrive ? s.canResetOnedriveClientId : s.canResetDropboxAppKey;
+
+  OAuthClientIdBlockReasonView? _blockReason(SettingsProjectionView s) =>
+      _isOnedrive ? s.onedriveClientIdBlockReason : s.dropboxAppKeyBlockReason;
+
+  bool _isEnabled(SettingsProjectionView s) =>
+      _isOnedrive ? s.onedriveEnabled : s.dropboxEnabled;
 
   bool get _busy => _saving || _resetting;
 
   bool get _canSave {
-    if (_busy || !_settings.canChangeDropboxAppKey) return false;
-    final trimmed = _appKey.text.trim();
+    if (_busy || !_canChange(_settings)) return false;
+    final trimmed = _clientId.text.trim();
     if (trimmed.isEmpty) return false;
-    return trimmed != (_settings.customDropboxAppKey ?? '').trim();
+    return trimmed != (_currentCustomValue(_settings) ?? '').trim();
   }
 
   @override
   void initState() {
     super.initState();
     _settings = settingsProjection();
-    _appKey.text = _settings.customDropboxAppKey ?? '';
+    _clientId.text = _currentCustomValue(_settings) ?? '';
     _settingsChanges = widget.host.settingsChanges.listen((_) => _refresh());
     _accessChanges = widget.host.accessChanges.listen((_) => _refresh());
   }
 
   @override
   void dispose() {
-    _appKey.dispose();
-    _appKeyFocus.dispose();
+    _clientId.dispose();
+    _clientIdFocus.dispose();
     _settingsChanges.cancel();
     _accessChanges.cancel();
     super.dispose();
@@ -143,11 +247,14 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       AppLocalizations.of(context) ??
       lookupAppLocalizations(const Locale('en'));
 
-  Future<void> _copyRedirect(DropboxRedirectKindView kind) async {
+  Future<void> _copyRedirect(OAuthRedirectKindView kind) async {
     if (_copying) return;
     setState(() => _copying = true);
     try {
-      final outcome = await copyDropboxRedirectUri(kind: kind);
+      final outcome = await copyOauthRedirectUri(
+        provider: widget.provider,
+        kind: kind,
+      );
       if (!mounted) return;
       final copied = outcome is ClipboardCopyOutcomeView_Copied;
       KStatusToast.show(
@@ -171,13 +278,17 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
 
   Future<void> _save({required bool resetToDefault}) async {
     final allowed = resetToDefault
-        ? _settings.canResetDropboxAppKey
-        : _settings.canChangeDropboxAppKey;
+        ? _canReset(_settings)
+        : _canChange(_settings);
     if (_busy || !allowed) return;
-    final trimmed = _appKey.text.trim();
+    final trimmed = _clientId.text.trim();
     if (!resetToDefault && trimmed.isEmpty) {
-      setState(() => _appKeyError = _l10n.remoteDropboxKeyRequired);
-      _appKeyFocus.requestFocus();
+      setState(
+        () => _clientIdError = _isOnedrive
+            ? _l10n.remoteOnedriveKeyRequired
+            : _l10n.remoteDropboxKeyRequired,
+      );
+      _clientIdFocus.requestFocus();
       return;
     }
     setState(() {
@@ -186,25 +297,31 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       } else {
         _saving = true;
       }
-      _appKeyError = null;
+      _clientIdError = null;
       _feedback = null;
       _feedbackError = false;
     });
     try {
-      await setCustomDropboxAppKey(appKey: resetToDefault ? null : trimmed);
+      await setCustomOauthClientId(
+        provider: widget.provider,
+        clientId: resetToDefault ? null : trimmed,
+      );
       if (!mounted) return;
       final next = settingsProjection();
-      KStatusToast.show(
-        context,
-        resetToDefault
-            ? (_settings.hasBuiltinDropboxAppKey
-                  ? _l10n.remoteDropboxResetDone
-                  : _l10n.remoteDropboxClearedDone)
-            : _l10n.remoteDropboxSavedDone,
-        tone: KToastTone.success,
-      );
-      widget.onClose(next.dropboxEnabled);
-    } on DropboxSupportErrorView catch (error) {
+      final toastText = resetToDefault
+          ? (_hasBuiltin(_settings)
+                ? (_isOnedrive
+                      ? _l10n.remoteOnedriveResetDone
+                      : _l10n.remoteDropboxResetDone)
+                : (_isOnedrive
+                      ? _l10n.remoteOnedriveClearedDone
+                      : _l10n.remoteDropboxClearedDone))
+          : (_isOnedrive
+                ? _l10n.remoteOnedriveSavedDone
+                : _l10n.remoteDropboxSavedDone);
+      KStatusToast.show(context, toastText, tone: KToastTone.success);
+      widget.onClose(_isEnabled(next));
+    } on OAuthSupportErrorView catch (error) {
       if (!mounted) return;
       _handleSaveError(error);
     } on Object {
@@ -223,19 +340,25 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     }
   }
 
-  void _handleSaveError(DropboxSupportErrorView error) {
+  void _handleSaveError(OAuthSupportErrorView error) {
     switch (error) {
-      case DropboxSupportErrorView.invalidAppKey:
-        setState(() => _appKeyError = _l10n.remoteDropboxKeyInvalid);
-        _appKeyFocus.requestFocus();
-      case DropboxSupportErrorView.activeDropboxVault:
+      case OAuthSupportErrorView.invalidClientId:
+        setState(
+          () => _clientIdError = _isOnedrive
+              ? _l10n.remoteOnedriveKeyInvalid
+              : _l10n.remoteDropboxKeyInvalid,
+        );
+        _clientIdFocus.requestFocus();
+      case OAuthSupportErrorView.activeVault:
         final next = settingsProjection();
         setState(() {
           _settings = next;
-          _feedback = _l10n.remoteDropboxLockFirst;
+          _feedback = _isOnedrive
+              ? _l10n.remoteOnedriveLockFirst
+              : _l10n.remoteDropboxLockFirst;
           _feedbackError = false;
         });
-      case DropboxSupportErrorView.storage:
+      case OAuthSupportErrorView.storage:
         setState(() {
           _feedback = _l10n.remoteDropboxSaveFailed;
           _feedbackError = true;
@@ -243,23 +366,23 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     }
   }
 
-  static String _redirectPlatformLabel(DropboxRedirectKindView kind) =>
+  static String _redirectPlatformLabel(OAuthRedirectKindView kind) =>
       switch (kind) {
-        DropboxRedirectKindView.customScheme => 'macOS / Android',
-        DropboxRedirectKindView.loopback => 'Windows / Linux',
+        OAuthRedirectKindView.customScheme => 'macOS / Android',
+        OAuthRedirectKindView.loopback => 'Windows / Linux',
       };
 
   Widget _buildFooter({required bool canReset}) {
-    final hasCustom = (_settings.customDropboxAppKey ?? '').isNotEmpty;
+    final hasCustom = (_currentCustomValue(_settings) ?? '').isNotEmpty;
     return Row(
       spacing: KSpace.sm,
       children: [
-        if (hasCustom || _settings.canResetDropboxAppKey)
+        if (hasCustom || _canReset(_settings))
           KButton(
-            _settings.hasBuiltinDropboxAppKey
+            _hasBuiltin(_settings)
                 ? _l10n.remoteDropboxResetDefault
                 : _l10n.remoteDropboxClearCustom,
-            key: const Key('dropbox-app-key-reset'),
+            key: Key('$_keyPrefix-reset'),
             kind: KButtonKind.neutral,
             capsule: true,
             busy: _resetting,
@@ -268,14 +391,14 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
         const Spacer(),
         KButton(
           _l10n.commonCancel,
-          key: const Key('dropbox-app-key-cancel'),
+          key: Key('$_keyPrefix-cancel'),
           kind: KButtonKind.neutral,
           capsule: true,
           onPressed: _busy ? null : () => widget.onClose(false),
         ),
         KButton(
           _l10n.commonSave,
-          key: const Key('dropbox-app-key-save'),
+          key: Key('$_keyPrefix-save'),
           kind: KButtonKind.primary,
           capsule: true,
           busy: _saving,
@@ -285,7 +408,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     );
   }
 
-  Widget _buildRedirectRow(KUi ui, DropboxRedirectUriView item) {
+  Widget _buildRedirectRow(KUi ui, OAuthRedirectUriView item) {
     final platform = _redirectPlatformLabel(item.kind);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -307,7 +430,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
             ),
           ),
           KIconAction(
-            key: Key('dropbox-copy-redirect-${item.kind.name}'),
+            key: Key('$_providerKeyPrefix-copy-redirect-${item.kind.name}'),
             glyph: Glyph.copy,
             label: _l10n.remoteDropboxRedirectCopyFor(platform),
             onPressed: _copying
@@ -320,7 +443,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
   }
 
   Widget _buildRedirectSection(KUi ui) {
-    final uris = dropboxRedirectUris();
+    final uris = oauthRedirectUris(provider: widget.provider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.labelField,
@@ -333,7 +456,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
           ),
         ),
         DecoratedBox(
-          key: const Key('dropbox-redirect'),
+          key: Key('$_providerKeyPrefix-redirect'),
           decoration: kCornerDecoration(
             color: ui.colors.container,
             borderRadius: BorderRadius.circular(KRadius.row),
@@ -363,31 +486,38 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: KSpace.md,
     children: [
-      if (!_settings.canChangeDropboxAppKey)
+      if (!_canChange(_settings))
         KNotice(
-          key: const Key('dropbox-app-key-locked-notice'),
+          key: Key('$_keyPrefix-locked-notice'),
           tone: KNoticeTone.info,
-          body: switch (_settings.dropboxAppKeyBlockReason) {
-            DropboxAppKeyBlockReasonView.activeDropboxVault =>
-              _l10n.remoteDropboxLockFirstDetail,
-            DropboxAppKeyBlockReasonView.unavailable =>
-              _l10n.remoteDropboxChangeUnavailable,
-            null => _l10n.remoteDropboxChangeUnavailableShort,
+          body: switch (_blockReason(_settings)) {
+            OAuthClientIdBlockReasonView.activeVault =>
+              _isOnedrive
+                  ? _l10n.remoteOnedriveLockFirstDetail
+                  : _l10n.remoteDropboxLockFirstDetail,
+            OAuthClientIdBlockReasonView.unavailable =>
+              _isOnedrive
+                  ? _l10n.remoteOnedriveChangeUnavailable
+                  : _l10n.remoteDropboxChangeUnavailable,
+            null =>
+              _isOnedrive
+                  ? _l10n.remoteOnedriveChangeUnavailableShort
+                  : _l10n.remoteDropboxChangeUnavailableShort,
           },
         ),
       KField(
-        label: 'App Key',
-        fieldKey: const Key('dropbox-app-key-input'),
-        controller: _appKey,
-        focusNode: _appKeyFocus,
-        hint: _settings.hasBuiltinDropboxAppKey
+        label: _isOnedrive ? _l10n.remoteOnedriveFieldLabel : 'App Key',
+        fieldKey: Key('$_keyPrefix-input'),
+        controller: _clientId,
+        focusNode: _clientIdFocus,
+        hint: _hasBuiltin(_settings)
             ? _l10n.remoteDropboxStatusBuiltinShort
             : _l10n.remoteDropboxStatusUnconfiguredShort,
-        error: _appKeyError,
+        error: _clientIdError,
         enabled: canEdit,
         reserveValidationSpace: false,
         onChanged: (_) => setState(() {
-          if (_appKeyError != null) _appKeyError = null;
+          if (_clientIdError != null) _clientIdError = null;
         }),
         onSubmitted: (_) {
           if (_canSave) unawaited(_save(resetToDefault: false));
@@ -396,7 +526,7 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
       _buildRedirectSection(ui),
       if (_feedback case final message?)
         KNotice(
-          key: const Key('dropbox-app-key-feedback'),
+          key: Key('$_keyPrefix-feedback'),
           tone: _feedbackError ? KNoticeTone.error : KNoticeTone.info,
           body: message,
         ),
@@ -407,13 +537,18 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
-    final canEdit = !_busy && _settings.canChangeDropboxAppKey;
-    final canReset = !_busy && _settings.canResetDropboxAppKey;
+    final canEdit = !_busy && _canChange(_settings);
+    final canReset = !_busy && _canReset(_settings);
+    final closeLabel = _isOnedrive
+        ? _l10n.remoteOnedriveCloseDialog
+        : _l10n.remoteDropboxCloseDialog;
     return PopScope<bool>(
       canPop: !_busy,
       child: KDialogShell(
-        key: const Key('dropbox-app-key-dialog'),
-        title: _l10n.remoteDropboxRowTitle,
+        key: Key('$_keyPrefix-dialog'),
+        title: _isOnedrive
+            ? _l10n.remoteOnedriveRowTitle
+            : _l10n.remoteDropboxRowTitle,
         compact: compact,
         showClose: !compact,
         showHandle: true,
@@ -424,8 +559,8 @@ class _DropboxAppKeyDialogState extends State<DropboxAppKeyDialog> {
           KSpace.lg,
           KSpace.xs,
         ),
-        closeKey: const Key('dropbox-app-key-close'),
-        closeLabel: _l10n.remoteDropboxCloseDialog,
+        closeKey: Key('$_keyPrefix-close'),
+        closeLabel: closeLabel,
         onClose: _busy ? null : () => widget.onClose(false),
         footer: _buildFooter(canReset: canReset),
         child: _buildBody(ui, canEdit: canEdit),

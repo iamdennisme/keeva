@@ -97,6 +97,11 @@ pub fn lock() {
 }
 
 #[flutter_rust_bridge::frb(sync)]
+pub fn lock_for_switch() {
+    let _ = dispatch_reply_events(core().lock_for_switch());
+}
+
+#[flutter_rust_bridge::frb(sync)]
 pub fn report_activity(now_ms: Option<u64>) {
     let now_ms = now_ms.unwrap_or_else(crate::runtime::wake::now_wall_ms);
     let _ = dispatch_reply_events(core().activity(now_ms));
@@ -201,10 +206,10 @@ mod tests {
                 if request_id == "close-req-1"
         ));
         assert_eq!(map_global_notice(&Event::ConnectionsChanged), None);
-        assert_eq!(map_global_notice(&Event::DropboxAuthCancelled), None);
+        assert_eq!(map_global_notice(&Event::OAuthAuthCancelled), None);
         for (event, expected) in [
             (Event::ConnectionsChanged, vec![UiDomain::Access]),
-            (Event::DropboxAuthCancelled, vec![UiDomain::Access]),
+            (Event::OAuthAuthCancelled, vec![UiDomain::Access]),
             (
                 Event::ConnectionFailed(keeva_core::RemoteError::DropboxNotConfigured),
                 vec![UiDomain::Access],

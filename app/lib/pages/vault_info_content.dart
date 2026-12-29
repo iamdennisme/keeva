@@ -23,6 +23,11 @@ Widget buildVaultSourceMark(VaultSummary vault, AppLocalizations l10n) {
       'Dropbox',
       const KRemoteMark.provider(ConnectionKindView.dropbox, compact: true),
     ),
+    VaultSourceKindView.oneDrive => (
+      const Key('vault-info-source-onedrive'),
+      'OneDrive',
+      const KRemoteMark.provider(ConnectionKindView.oneDrive, compact: true),
+    ),
     VaultSourceKindView.webDav => (
       const Key('vault-info-source-webdav'),
       (vault.sourceLabel?.trim().isNotEmpty == true)

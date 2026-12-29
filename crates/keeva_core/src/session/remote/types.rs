@@ -1,10 +1,8 @@
 use super::http::Receipt;
 use super::*;
-use crate::connections::ConnectionRecord;
+use crate::connections::{ConnectionRecord, OAuthProviderKind};
 use crate::http::HttpError;
-use crate::remote::{
-    DropboxSecret, RemoteBrowse, RemoteEntry, RemoteWriteError, VaultSource, webdav::WebDavError,
-};
+use crate::remote::{OAuthSecret, RemoteBrowse, RemoteEntry, VaultSource, webdav::WebDavError};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -18,7 +16,7 @@ pub(in crate::session) struct RemoteState {
 
 #[derive(Clone)]
 pub(super) struct Credential {
-    pub(super) secret: DropboxSecret,
+    pub(super) secret: OAuthSecret,
     pub(super) generation: u64,
 }
 
@@ -27,7 +25,7 @@ pub(super) struct PendingRemote {
     pub(super) connection: ConnectionRecord,
     pub(super) kind: RemoteKind,
     pub(super) http: bool,
-    pub(super) secret: Option<DropboxSecret>,
+    pub(super) secret: Option<OAuthSecret>,
     pub(super) credential_generation: u64,
     pub(super) retried: bool,
 }
@@ -54,25 +52,53 @@ pub(super) enum RemoteKind {
         owner_token: Token,
         path: String,
         bytes: Zeroizing<Vec<u8>>,
+        phase: WritePhase,
     },
     Write {
         owner_token: Token,
         source: VaultSource,
         version: crate::remote::RemoteVersion,
         bytes: Zeroizing<Vec<u8>>,
+        phase: WritePhase,
     },
+}
+
+#[derive(Clone, Default)]
+pub(super) enum WritePhase {
+    #[default]
+    Initial,
+    AwaitingSessionUrl,
+    UploadingSession {
+        upload_url: Zeroizing<String>,
+    },
+}
+
+impl PendingRemote {
+    pub(super) fn is_uploading_session(&self) -> bool {
+        matches!(
+            self.kind,
+            RemoteKind::CreateWrite {
+                phase: WritePhase::UploadingSession { .. },
+                ..
+            } | RemoteKind::Write {
+                phase: WritePhase::UploadingSession { .. },
+                ..
+            }
+        )
+    }
 }
 
 #[derive(Clone)]
 pub(super) enum ReadCondition {
-    Unconditional,
-    WebDavIfNoneMatch {
+    Download {
+        verified_version: Option<crate::remote::RemoteVersion>,
+    },
+    IfNoneMatch {
         vault_id: String,
         version: crate::remote::RemoteVersion,
     },
-    DropboxMetadataCheck {
-        vault_id: String,
-        version: crate::remote::RemoteVersion,
+    MetadataFirst {
+        cached: Option<(String, crate::remote::RemoteVersion)>,
     },
 }
 
@@ -85,8 +111,9 @@ pub(super) enum ReadOwner {
 
 pub(super) struct PendingRefresh {
     pub(super) token: Token,
+    pub(super) op_id: u64,
     pub(super) epoch: u64,
-    pub(super) previous: DropboxSecret,
+    pub(super) previous: OAuthSecret,
     pub(super) waiting: Vec<PendingRemote>,
     pub(super) phase: RefreshPhase,
     pub(super) cancelled: bool,
@@ -94,10 +121,7 @@ pub(super) struct PendingRefresh {
 
 pub(super) enum RefreshPhase {
     Request,
-    Persist {
-        secret: DropboxSecret,
-        claimed: bool,
-    },
+    Persist { secret: OAuthSecret, claimed: bool },
 }
 
 impl RemoteState {
@@ -116,7 +140,7 @@ impl RemoteState {
         self.creation_connection = None;
     }
 
-    pub(in crate::session) fn disable_dropbox(
+    pub(in crate::session) fn disable_oauth_provider(
         &mut self,
         ids: &[String],
         tokens: &mut TokenRegistry,
@@ -147,7 +171,7 @@ impl RemoteState {
                 false
             }
         });
-        self.credentials.clear();
+        self.credentials.retain(|id, _| !ids.contains(id));
         if self
             .browse
             .as_ref()
@@ -313,14 +337,6 @@ pub(in crate::session) fn protocol_error(error: WebDavError) -> RemoteError {
     }
 }
 
-pub(super) fn webdav_write_error(error: WebDavError) -> RemoteWriteError {
-    match error {
-        WebDavError::Conflict => RemoteWriteError::Conflict,
-        WebDavError::OutcomeUncertain => RemoteWriteError::OutcomeUncertain,
-        error => RemoteWriteError::Failed(protocol_error(error)),
-    }
-}
-
 pub(in crate::session) fn transport_error(error: HttpError) -> RemoteError {
     match error {
         HttpError::InvalidUrl => RemoteError::InvalidUrl,
@@ -362,7 +378,9 @@ pub enum RemoteSubmitError {
         issue: AccessIssue,
         unavailable_reason: Option<crate::UnavailableReason>,
     },
-    DropboxDisabled,
+    OAuthDisabled {
+        provider: OAuthProviderKind,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -374,8 +392,11 @@ pub enum RemoteSubmitKind {
         browse_folder: String,
         modal_reauthorize: bool,
     },
-    ConnectDropbox,
-    ReauthorizeDropbox {
+    ConnectOAuth {
+        provider: OAuthProviderKind,
+    },
+    ReauthorizeOAuth {
+        provider: OAuthProviderKind,
         connection_id: String,
         from_browser: bool,
         browse_folder: String,

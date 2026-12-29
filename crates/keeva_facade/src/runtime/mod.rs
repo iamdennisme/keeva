@@ -69,7 +69,7 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
         | Event::RemoteVaultOpened { .. }
         | Event::RemoteBrowseChanged
         | Event::RemoteBrowseFailed(_)
-        | Event::DropboxAuthCancelled
+        | Event::OAuthAuthCancelled
         | Event::ConnectionFailed(_) => push_domain(out, UiDomain::Access),
         Event::AutofillChanged | Event::WebTotpBindChanged | Event::WebCredentialSaveChanged => {
             push_domain(out, UiDomain::Autofill);
@@ -535,9 +535,20 @@ pub(crate) fn platform_dropbox_redirect_uri() -> &'static str {
     keeva_core::DROPBOX_REDIRECT_URI
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub(crate) fn platform_onedrive_redirect_uri() -> &'static str {
+    keeva_core::ONEDRIVE_LOOPBACK_REDIRECT_URI
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub(crate) fn platform_onedrive_redirect_uri() -> &'static str {
+    keeva_core::ONEDRIVE_REDIRECT_URI
+}
+
 pub(crate) fn build_host_core_config() -> keeva_core::CoreConfig {
     let mut config = keeva_core::CoreConfig::from_env();
     config.dropbox_redirect_uri = Some(platform_dropbox_redirect_uri().to_owned());
+    config.onedrive_redirect_uri = Some(platform_onedrive_redirect_uri().to_owned());
     let mut forbidden = Vec::new();
     if let Ok(exe) = std::env::current_exe()
         && let Some(exe_dir) = exe.parent()
@@ -1446,20 +1457,23 @@ impl HostRuntime {
                 auth_url,
                 callback_scheme,
             } => {
-                let outcome = if let Some(target) = loopback_auth::match_loopback_target(
-                    &auth_url,
-                    keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI,
-                ) {
+                let expected_redirect_uri = self
+                    .core
+                    .oauth_auth_expected_redirect_uri(token)
+                    .unwrap_or(keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI);
+                let outcome = if let Some(target) =
+                    loopback_auth::match_loopback_target(&auth_url, expected_redirect_uri)
+                {
                     let locale = self.locale();
                     let result = loopback_auth::run(
                         &target,
                         &locale,
-                        now_wall_ms().saturating_add(keeva_core::DROPBOX_WEB_AUTH_TIMEOUT_MS),
+                        now_wall_ms().saturating_add(keeva_core::OAUTH_WEB_AUTH_TIMEOUT_MS),
                         || self.platform.open_url(&auth_url),
                         || self.platform.activate_window(),
                         || {
                             self.stopped.load(Ordering::Acquire)
-                                || !self.core.dropbox_auth_token_active(token)
+                                || !self.core.oauth_auth_token_active(token)
                         },
                         now_wall_ms,
                     );

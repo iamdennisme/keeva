@@ -27,8 +27,7 @@ fn normalized_database_name(raw: Option<&str>) -> Option<String> {
 }
 
 fn source_is_enabled(s: &State, selected: &SourceSelection) -> bool {
-    selected.source.kind() != crate::remote::VaultSourceKind::Dropbox
-        || s.connections.dropbox_app_key.is_some()
+    s.is_source_kind_enabled(selected.source.kind())
 }
 
 impl Core {

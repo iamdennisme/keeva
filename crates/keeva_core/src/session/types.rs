@@ -129,7 +129,7 @@ pub enum Event {
     },
     RemoteBrowseChanged,
     RemoteBrowseFailed(RemoteError),
-    DropboxAuthCancelled,
+    OAuthAuthCancelled,
     ConnectionFailed(RemoteError),
     AutofillChanged,
     WebTotpBindChanged,
@@ -210,10 +210,17 @@ impl Reply {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropboxAppKeyBlockReason {
-    ActiveDropboxVault,
+pub enum OAuthClientIdBlockReason {
+    ActiveVault,
     Unavailable,
 }
+
+impl OAuthClientIdBlockReason {
+    #[allow(non_upper_case_globals)]
+    pub const ActiveDropboxVault: Self = Self::ActiveVault;
+}
+
+pub type DropboxAppKeyBlockReason = OAuthClientIdBlockReason;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SettingsProjection {
@@ -232,8 +239,14 @@ pub struct SettingsProjection {
     pub has_builtin_dropbox_app_key: bool,
     pub custom_dropbox_app_key: Option<String>,
     pub can_change_dropbox_app_key: bool,
-    pub dropbox_app_key_block_reason: Option<DropboxAppKeyBlockReason>,
+    pub dropbox_app_key_block_reason: Option<OAuthClientIdBlockReason>,
     pub can_reset_dropbox_app_key: bool,
+    pub onedrive_enabled: bool,
+    pub has_builtin_onedrive_client_id: bool,
+    pub custom_onedrive_client_id: Option<String>,
+    pub can_change_onedrive_client_id: bool,
+    pub onedrive_client_id_block_reason: Option<OAuthClientIdBlockReason>,
+    pub can_reset_onedrive_client_id: bool,
     pub quick_unlock_configured: bool,
     pub can_toggle_quick_unlock: bool,
 }
@@ -273,6 +286,27 @@ impl std::fmt::Debug for SettingsProjection {
                 &self.dropbox_app_key_block_reason,
             )
             .field("can_reset_dropbox_app_key", &self.can_reset_dropbox_app_key)
+            .field("onedrive_enabled", &self.onedrive_enabled)
+            .field(
+                "has_builtin_onedrive_client_id",
+                &self.has_builtin_onedrive_client_id,
+            )
+            .field(
+                "has_custom_onedrive_client_id",
+                &self.custom_onedrive_client_id.is_some(),
+            )
+            .field(
+                "can_change_onedrive_client_id",
+                &self.can_change_onedrive_client_id,
+            )
+            .field(
+                "onedrive_client_id_block_reason",
+                &self.onedrive_client_id_block_reason,
+            )
+            .field(
+                "can_reset_onedrive_client_id",
+                &self.can_reset_onedrive_client_id,
+            )
             .field("quick_unlock_configured", &self.quick_unlock_configured)
             .field("can_toggle_quick_unlock", &self.can_toggle_quick_unlock)
             .finish()

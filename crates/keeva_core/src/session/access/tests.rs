@@ -169,7 +169,10 @@ fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
         Some(UnavailableReason::AuthExpired),
     );
     core.with(|s| {
-        s.connections.dropbox_app_key = Some("syn-app-key".into());
+        s.connections.oauth_client_ids.insert(
+            crate::connections::OAuthProviderKind::Dropbox,
+            "syn-app-key".into(),
+        );
         s.access.target = Some(dropbox);
     });
     assert_eq!(

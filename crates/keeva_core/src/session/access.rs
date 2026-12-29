@@ -122,9 +122,9 @@ impl Core {
                     RemoteError::Busy => OpenError::Busy,
                     RemoteError::AuthExpired => OpenError::PermissionDenied,
                     RemoteError::TooLarge => OpenError::TooLarge,
-                    RemoteError::Unsupported | RemoteError::DropboxNotConfigured => {
-                        OpenError::Unsupported
-                    }
+                    RemoteError::Unsupported
+                    | RemoteError::DropboxNotConfigured
+                    | RemoteError::OneDriveNotConfigured => OpenError::Unsupported,
                     _ => OpenError::Io,
                 });
         }
@@ -309,6 +309,9 @@ impl Core {
     }
 
     fn submit_open_file(&self, s: &mut State, reply: &mut Reply) {
+        if !s.can_open_vault() {
+            return;
+        }
         s.access.issue = None;
         s.clear_inspected_remote();
         let op_id = self.diagnostics.next_op_id();
@@ -365,7 +368,22 @@ impl Core {
         s.clear_inspected_remote();
         match &v.source {
             VaultSource::Dropbox { connection_id, .. } => {
-                match self.begin_dropbox_auth_locked(s, Some(connection_id)) {
+                match self.begin_oauth_auth_locked(
+                    s,
+                    crate::connections::OAuthProviderKind::Dropbox,
+                    Some(connection_id),
+                ) {
+                    Ok(next) => reply.append(next),
+                    Err(error) => reply.events.push(Event::ConnectionFailed(error)),
+                }
+                return;
+            }
+            VaultSource::OneDrive { connection_id, .. } => {
+                match self.begin_oauth_auth_locked(
+                    s,
+                    crate::connections::OAuthProviderKind::OneDrive,
+                    Some(connection_id),
+                ) {
                     Ok(next) => reply.append(next),
                     Err(error) => reply.events.push(Event::ConnectionFailed(error)),
                 }
@@ -470,8 +488,7 @@ impl Core {
         let can_prefetch_remote = v.source.connection_id().is_some()
             && v.unavailable_reason.is_none()
             && s.access.source_mode != Some(SourceMode::OfflineCache)
-            && (v.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                || s.connections.dropbox_app_key.is_some())
+            && s.is_source_kind_enabled(v.source.kind())
             && !s.access.inspected_remote.as_ref().is_some_and(|cached| {
                 cached.epoch == s.epoch
                     && cached.vault_id == v.id

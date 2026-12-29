@@ -201,7 +201,9 @@ class KConfirmation extends StatelessWidget {
     this.onCancel,
     this.subject,
     this.detail,
+    this.content,
     this.danger = false,
+    this.busy = false,
     this.glyph,
     this.alternative,
     this.error,
@@ -211,9 +213,10 @@ class KConfirmation extends StatelessWidget {
 
   final String title, action;
   final String? cancel, subject, detail;
+  final Widget? content;
   final String? error;
   final Key? cancelKey, actionKey;
-  final bool danger;
+  final bool danger, busy;
   final Glyph? glyph;
   final VoidCallback? onCancel, onAction;
   final ({String label, VoidCallback onPressed})? alternative;
@@ -239,7 +242,7 @@ class KConfirmation extends StatelessWidget {
         kind: KButtonKind.neutral,
         layout: KButtonLayout.confirmation,
         autofocus: true,
-        onPressed: onCancel,
+        onPressed: busy ? null : onCancel,
       ),
       null => null,
     };
@@ -248,7 +251,7 @@ class KConfirmation extends StatelessWidget {
         choice.label,
         kind: KButtonKind.danger,
         layout: KButtonLayout.confirmation,
-        onPressed: choice.onPressed,
+        onPressed: busy ? null : choice.onPressed,
       ),
       null => null,
     };
@@ -258,7 +261,8 @@ class KConfirmation extends StatelessWidget {
       autofocus: effectiveCancel == null,
       kind: danger ? KButtonKind.destructive : KButtonKind.primary,
       layout: KButtonLayout.confirmation,
-      onPressed: onAction,
+      busy: busy,
+      onPressed: busy ? null : onAction,
     );
     final dialogMaxWidth = compact
         ? KConfirm.compactMax
@@ -307,6 +311,10 @@ class KConfirmation extends StatelessWidget {
                           color: ui.colors.onSurfaceVariant,
                         ),
                       ),
+                    ],
+                    if (content case final extra?) ...[
+                      const SizedBox(height: KSpace.md),
+                      extra,
                     ],
                     if (error case final message?) ...[
                       const SizedBox(height: KSpace.md),
@@ -399,6 +407,10 @@ class KConfirmation extends StatelessWidget {
                           color: ui.colors.onSurfaceVariant,
                         ),
                       ),
+                    ],
+                    if (content case final extra?) ...[
+                      const SizedBox(height: KSpace.md),
+                      extra,
                     ],
                     if (error case final message?) ...[
                       const SizedBox(height: KSpace.sm),

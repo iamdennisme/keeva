@@ -300,6 +300,7 @@ impl Core {
                 VaultSource::Local { .. }
                     | VaultSource::WebDav { .. }
                     | VaultSource::Dropbox { .. }
+                    | VaultSource::OneDrive { .. }
             ) {
                 return Err(Error::Unsupported);
             }

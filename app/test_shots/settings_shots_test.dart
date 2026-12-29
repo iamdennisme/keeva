@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
+import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -19,6 +20,10 @@ import 'workspace_shots_test.dart'
 class _SettingsShotApi extends CredentialsFixture {
   bool hasLogs = true;
   AutofillPairingView? pending;
+  List<ConnectionSummaryView> connections = const [];
+
+  @override
+  List<ConnectionSummaryView> crateApiRemoteListConnections() => connections;
 
   @override
   AutofillView crateApiAutofillAutofillView() => AutofillView(
@@ -52,6 +57,7 @@ void main() {
     api.resetCredentials();
     api.hasLogs = true;
     api.pending = null;
+    api.connections = const [];
   });
 
   for (final (name, size, textScale, mobile) in const [
@@ -227,5 +233,46 @@ void main() {
         prefix: 'settings-',
       );
     }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('存储删除关联密码库确认弹窗', (tester) async {
+    await tester.runAsync(loadFonts);
+    const cloudVault = VaultSummary(
+      sourceKind: VaultSourceKindView.webDav,
+      id: 'v-cloud',
+      displayName: '团队共享库',
+      fileName: 'team-shared.kdbx',
+      directory: '/vaults',
+      connectionId: 'dav-1',
+      readOnly: false,
+      canRevealInFileManager: false,
+    );
+    api.connections = const [
+      ConnectionSummaryView(
+        id: 'dav-1',
+        kind: ConnectionKindView.webDav,
+        displayName: '坚果云',
+        subtitle: 'dav.jianguoyun.com',
+        authExpired: false,
+      ),
+    ];
+    final boundary = await mountSettingsShot(tester, api);
+    api
+      ..target = cloudVault
+      ..startup = cloudVault.id
+      ..recent = const [cloudVault];
+    api.uiHub.bumpAll();
+    await tester.pumpAndSettle();
+    await selectSettingsCategory(tester, 'storage');
+    await tapWorkspace(tester, 'settings-storage-more-dav-1');
+    await tapWorkspace(tester, 'settings-storage-delete-dav-1');
+    expect(find.text('以下密码库将一并移除'), findsOneWidget);
+    expect(find.text('不影响云端文件'), findsOneWidget);
+    await capture(
+      tester,
+      boundary,
+      'storage-delete-confirm',
+      prefix: 'settings-',
+    );
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

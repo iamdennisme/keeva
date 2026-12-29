@@ -8,6 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
+import 'remote.dart';
 import 'ui.dart';
 part 'vault.freezed.dart';
 
@@ -18,18 +19,28 @@ part 'vault.freezed.dart';
 StrengthView passwordStrength({required String password}) =>
     RustLib.instance.api.crateApiVaultPasswordStrength(password: password);
 
-List<DropboxRedirectUriView> dropboxRedirectUris() =>
-    RustLib.instance.api.crateApiVaultDropboxRedirectUris();
+List<OAuthRedirectUriView> oauthRedirectUris({
+  required OAuthProviderKindView provider,
+}) => RustLib.instance.api.crateApiVaultOauthRedirectUris(provider: provider);
 
-Future<ClipboardCopyOutcomeView> copyDropboxRedirectUri({
-  required DropboxRedirectKindView kind,
-}) => RustLib.instance.api.crateApiVaultCopyDropboxRedirectUri(kind: kind);
+Future<ClipboardCopyOutcomeView> copyOauthRedirectUri({
+  required OAuthProviderKindView provider,
+  required OAuthRedirectKindView kind,
+}) => RustLib.instance.api.crateApiVaultCopyOauthRedirectUri(
+  provider: provider,
+  kind: kind,
+);
 
 SettingsProjectionView settingsProjection() =>
     RustLib.instance.api.crateApiVaultSettingsProjection();
 
-Future<void> setCustomDropboxAppKey({String? appKey}) =>
-    RustLib.instance.api.crateApiVaultSetCustomDropboxAppKey(appKey: appKey);
+Future<void> setCustomOauthClientId({
+  required OAuthProviderKindView provider,
+  String? clientId,
+}) => RustLib.instance.api.crateApiVaultSetCustomOauthClientId(
+  provider: provider,
+  clientId: clientId,
+);
 
 /// 修改配色风格并保存。未初始化或保存失败时返回 false，保留原配色。
 Future<bool> setColorStyle({required ColorStyleView style}) =>
@@ -81,30 +92,6 @@ enum AppearanceModeView { system, light, dark }
 enum ClipboardTimeoutView { fifteenSeconds, thirtySeconds, oneMinute }
 
 enum ColorStyleView { ocean, violet, emerald, terracotta, amber, berry }
-
-enum DropboxAppKeyBlockReasonView { activeDropboxVault, unavailable }
-
-enum DropboxRedirectKindView { customScheme, loopback }
-
-class DropboxRedirectUriView {
-  final DropboxRedirectKindView kind;
-  final String uri;
-
-  const DropboxRedirectUriView({required this.kind, required this.uri});
-
-  @override
-  int get hashCode => kind.hashCode ^ uri.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DropboxRedirectUriView &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          uri == other.uri;
-}
-
-enum DropboxSupportErrorView { invalidAppKey, activeDropboxVault, storage }
 
 class EntryDetailView {
   final String id;
@@ -225,6 +212,30 @@ enum IconPackView { mingcute, solar, phosphor, hugeicons }
 
 enum IdleTimeoutView { oneMinute, fiveMinutes, fifteenMinutes, thirtyMinutes }
 
+enum OAuthClientIdBlockReasonView { activeVault, unavailable }
+
+enum OAuthRedirectKindView { customScheme, loopback }
+
+class OAuthRedirectUriView {
+  final OAuthRedirectKindView kind;
+  final String uri;
+
+  const OAuthRedirectUriView({required this.kind, required this.uri});
+
+  @override
+  int get hashCode => kind.hashCode ^ uri.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OAuthRedirectUriView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          uri == other.uri;
+}
+
+enum OAuthSupportErrorView { invalidClientId, activeVault, storage }
+
 class PasskeySummaryView {
   final String rpId;
   final String username;
@@ -301,8 +312,14 @@ class SettingsProjectionView {
   final bool hasBuiltinDropboxAppKey;
   final String? customDropboxAppKey;
   final bool canChangeDropboxAppKey;
-  final DropboxAppKeyBlockReasonView? dropboxAppKeyBlockReason;
+  final OAuthClientIdBlockReasonView? dropboxAppKeyBlockReason;
   final bool canResetDropboxAppKey;
+  final bool onedriveEnabled;
+  final bool hasBuiltinOnedriveClientId;
+  final String? customOnedriveClientId;
+  final bool canChangeOnedriveClientId;
+  final OAuthClientIdBlockReasonView? onedriveClientIdBlockReason;
+  final bool canResetOnedriveClientId;
   final bool quickUnlockConfigured;
   final bool canToggleQuickUnlock;
 
@@ -324,6 +341,12 @@ class SettingsProjectionView {
     required this.canChangeDropboxAppKey,
     this.dropboxAppKeyBlockReason,
     required this.canResetDropboxAppKey,
+    required this.onedriveEnabled,
+    required this.hasBuiltinOnedriveClientId,
+    this.customOnedriveClientId,
+    required this.canChangeOnedriveClientId,
+    this.onedriveClientIdBlockReason,
+    required this.canResetOnedriveClientId,
     required this.quickUnlockConfigured,
     required this.canToggleQuickUnlock,
   });
@@ -347,6 +370,12 @@ class SettingsProjectionView {
       canChangeDropboxAppKey.hashCode ^
       dropboxAppKeyBlockReason.hashCode ^
       canResetDropboxAppKey.hashCode ^
+      onedriveEnabled.hashCode ^
+      hasBuiltinOnedriveClientId.hashCode ^
+      customOnedriveClientId.hashCode ^
+      canChangeOnedriveClientId.hashCode ^
+      onedriveClientIdBlockReason.hashCode ^
+      canResetOnedriveClientId.hashCode ^
       quickUnlockConfigured.hashCode ^
       canToggleQuickUnlock.hashCode;
 
@@ -372,6 +401,12 @@ class SettingsProjectionView {
           canChangeDropboxAppKey == other.canChangeDropboxAppKey &&
           dropboxAppKeyBlockReason == other.dropboxAppKeyBlockReason &&
           canResetDropboxAppKey == other.canResetDropboxAppKey &&
+          onedriveEnabled == other.onedriveEnabled &&
+          hasBuiltinOnedriveClientId == other.hasBuiltinOnedriveClientId &&
+          customOnedriveClientId == other.customOnedriveClientId &&
+          canChangeOnedriveClientId == other.canChangeOnedriveClientId &&
+          onedriveClientIdBlockReason == other.onedriveClientIdBlockReason &&
+          canResetOnedriveClientId == other.canResetOnedriveClientId &&
           quickUnlockConfigured == other.quickUnlockConfigured &&
           canToggleQuickUnlock == other.canToggleQuickUnlock;
 }

@@ -6,7 +6,7 @@ mod propfind;
 
 use std::fmt;
 
-use crate::http::{HttpHeader, HttpMethod, HttpRequest, HttpResponse};
+use crate::http::{HttpHeader, HttpMethod, HttpRequest, HttpResponse, TransportPolicy};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use keeva_platform::{FileIdentity, FileRead};
 use url::Url;
@@ -265,7 +265,7 @@ pub fn normalize_path(connection: &ConnectionRecord, path: &str) -> Result<Strin
             .split_once("://")
             .map(|(_, rest)| rest.split('/').next().unwrap_or_default())
             .ok_or(WebDavError::InvalidPath)?;
-        if url.scheme() != "https"
+        if url.scheme() != base.scheme()
             || url.origin() != base.origin()
             || !url.username().is_empty()
             || url.password().is_some()
@@ -347,6 +347,7 @@ fn request(
         connect_timeout_ms: 10_000,
         total_timeout_ms: if mutating { 120_000 } else { 30_000 },
         mutating,
+        transport_policy: TransportPolicy::HttpsOrLanHttp,
     })
 }
 

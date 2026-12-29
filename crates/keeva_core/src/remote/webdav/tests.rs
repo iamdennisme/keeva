@@ -1071,3 +1071,49 @@ fn dropbox_folder_breadcrumbs_keep_connection_root_and_segments() {
         ]
     );
 }
+
+#[test]
+fn lan_http_webdav_accepts_same_origin_full_url_propfind_href_and_rejects_scheme_mismatch() {
+    let conn = ConnectionRecord::webdav(
+        "synthetic-lan-webdav".into(),
+        "Synthetic LAN WebDAV".into(),
+        "http://192.168.1.50:5005/dav/".into(),
+        "remote-connection-v1:synthetic-lan-webdav".into(),
+    );
+    let secret = crate::remote::WebDavSecret {
+        username: "synthetic-user".into(),
+        password: zeroize::Zeroizing::new("synthetic-password".into()),
+    };
+    let req = build_propfind_request(&conn, &secret, "/").unwrap();
+    assert_eq!(
+        req.transport_policy,
+        crate::http::TransportPolicy::HttpsOrLanHttp
+    );
+    assert_eq!(req.url.as_str(), "http://192.168.1.50:5005/dav/");
+
+    let ok_xml = br#"<multistatus xmlns="DAV:">
+        <response>
+            <href>http://192.168.1.50:5005/dav/</href>
+            <propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat>
+        </response>
+        <response>
+            <href>http://192.168.1.50:5005/dav/NasVault.kdbx</href>
+            <propstat><prop><resourcetype/><getetag>"lan-v1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat>
+        </response>
+    </multistatus>"#;
+    let browse = parse_propfind_response(&conn, "/", response(207, ok_xml)).unwrap();
+    assert_eq!(browse.entries.len(), 1);
+    assert_eq!(browse.entries[0].display_name, "NasVault.kdbx");
+    assert_eq!(browse.entries[0].kind, RemoteEntryKind::Vault);
+
+    let scheme_mismatch_xml = br#"<multistatus xmlns="DAV:">
+        <response>
+            <href>https://192.168.1.50:5005/dav/NasVault.kdbx</href>
+            <propstat><prop><resourcetype/><getetag>"lan-v1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat>
+        </response>
+    </multistatus>"#;
+    assert_eq!(
+        parse_propfind_response(&conn, "/", response(207, scheme_mismatch_xml)),
+        Err(WebDavError::InvalidPath)
+    );
+}

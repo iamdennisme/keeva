@@ -18,6 +18,8 @@ enum RemotePage { connections, webdav, browser }
 enum RemoteBusyKind {
   connectDropbox,
   reauthorizeDropbox,
+  connectOnedrive,
+  reauthorizeOnedrive,
   submitWebdav,
   reauthorizeWebdav,
   browse,
@@ -30,6 +32,7 @@ class RemoteActionOutcome {
     this.closed = false,
     this.clearCredentials = false,
     this.dropboxDisabled = false,
+    this.onedriveDisabled = false,
     this.storageAdded = false,
     this.toastMessage,
     this.toastIsError = true,
@@ -38,6 +41,7 @@ class RemoteActionOutcome {
   final bool closed;
   final bool clearCredentials;
   final bool dropboxDisabled;
+  final bool onedriveDisabled;
   final bool storageAdded;
   final String? toastMessage;
   final bool toastIsError;
@@ -51,6 +55,7 @@ typedef RemoteBrowseRefresh = ({
 ({
   RemoteErrorView? error,
   bool dropboxDisabled,
+  bool onedriveDisabled,
   String? toastMessage,
   bool toastIsError,
 })
@@ -68,10 +73,11 @@ mapRemoteSubmitError(
   }
 
   switch (submitError) {
-    case RemoteSubmitErrorView_DropboxDisabled():
+    case RemoteSubmitErrorView_OAuthDisabled(:final provider):
       return (
         error: null,
-        dropboxDisabled: true,
+        dropboxDisabled: provider == OAuthProviderKindView.dropbox,
+        onedriveDisabled: provider == OAuthProviderKindView.oneDrive,
         toastMessage: null,
         toastIsError: true,
       );
@@ -80,6 +86,7 @@ mapRemoteSubmitError(
       return (
         error: toast == null ? error : null,
         dropboxDisabled: false,
+        onedriveDisabled: false,
         toastMessage: toast,
         toastIsError: true,
       );
@@ -96,6 +103,7 @@ mapRemoteSubmitError(
         return (
           error: null,
           dropboxDisabled: false,
+          onedriveDisabled: false,
           toastMessage: text,
           toastIsError: true,
         );
@@ -106,6 +114,7 @@ mapRemoteSubmitError(
         return (
           error: toast == null ? mapped : null,
           dropboxDisabled: false,
+          onedriveDisabled: false,
           toastMessage: toast,
           toastIsError: true,
         );
@@ -113,6 +122,7 @@ mapRemoteSubmitError(
       return (
         error: null,
         dropboxDisabled: false,
+        onedriveDisabled: false,
         toastMessage: null,
         toastIsError: true,
       );

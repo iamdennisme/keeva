@@ -31,6 +31,9 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     commitGate = null;
     undoGate = null;
     librarySettingsSaveGate = null;
+    stubConnections = const [];
+    stubRemoteBrowse = null;
+    createDestinations.clear();
     resetDraft();
     previews.clear();
     destinationRequests.clear();

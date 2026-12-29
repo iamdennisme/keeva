@@ -479,6 +479,56 @@ void main() {
     await tester.pumpAndSettle();
     await _unmount(tester);
 
+    // 2. OneDrive 连接展示、添加等待态与未配置提示态
+    api.resetRemote();
+    api.connections = [syntheticWebdav, syntheticDropbox, syntheticOnedrive];
+    final pickerOnedrivePending = Completer<RemoteSubmitOutcomeView>();
+    api.onedriveReply = () => pickerOnedrivePending.future;
+    final pickerOnedrive = await mountRemoteShell(
+      tester,
+      api,
+      size: size,
+      theme: theme,
+    );
+    await tapRemote(tester, 'open');
+    await _capture(
+      tester,
+      pickerOnedrive.boundary,
+      'manager-three-providers-liquid-ocean-light',
+    );
+    await tapRemote(tester, 'open-add-storage');
+    await tester.tap(remoteKey('add-onedrive'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await _capture(
+      tester,
+      pickerOnedrive.boundary,
+      'loading-picker-onedrive-liquid-ocean-light',
+    );
+    pickerOnedrivePending.complete(remoteOutcome(cancelled: true));
+    await tester.pumpAndSettle();
+    await _unmount(tester);
+
+    api.resetRemote();
+    api.onedriveEnabled = false;
+    api.hasBuiltinOnedriveClientId = false;
+    api.connections = [];
+    final onedriveOff = await mountRemoteShell(
+      tester,
+      api,
+      size: size,
+      theme: theme,
+    );
+    await tapRemote(tester, 'open');
+    await tapRemote(tester, 'open-add-storage');
+    await tapRemote(tester, 'add-onedrive-disabled-tip');
+    await _capture(
+      tester,
+      onedriveOff.boundary,
+      'add-storage-onedrive-off-liquid-ocean-light',
+    );
+    await _unmount(tester);
+
     // 3. WebDAV 表单提交等待态
     api.resetRemote();
     final webdavPending = Completer<RemoteSubmitOutcomeView>();

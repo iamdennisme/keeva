@@ -16,9 +16,11 @@ import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
+import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/l10n_test_helper.dart';
 import 'support/remote_fixture.dart';
 
 import 'support/remote_harness.dart';
@@ -1855,4 +1857,262 @@ void main() {
     await tester.pumpAndSettle();
     expect(handle, findsOneWidget);
   });
+
+  testWidgets(
+    'Add storage disables OneDrive with floating ! tip popover without layout jump',
+    (tester) async {
+      api.onedriveEnabled = false;
+      api.hasBuiltinOnedriveClientId = false;
+      api.connections = [];
+      await mountRemoteShell(tester, api, size: const Size(390, 844));
+      await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
+      expect(remoteKey('add-onedrive'), findsOneWidget);
+      expect(remoteKey('add-onedrive-disabled-tip'), findsOneWidget);
+      final beforeHeight = tester
+          .getSize(remoteKey('remote-add-storage'))
+          .height;
+      await tapRemote(tester, 'add-onedrive-disabled-tip');
+      expect(find.text('未配置 OneDrive 客户端 ID，请前往「设置 → 高级」配置。'), findsOneWidget);
+      expect(
+        tester.getSize(remoteKey('remote-add-storage')).height,
+        beforeHeight,
+      );
+      expect(api.onedriveAuthRequests, 0);
+    },
+  );
+
+  testWidgets('OneDrive 连接支持添加加载态、重新授权加载态与三源面板零额外帧', (tester) async {
+    api.connections = [syntheticWebdav, syntheticDropbox, syntheticOnedrive];
+    final connectPending = Completer<RemoteSubmitOutcomeView>();
+    api.onedriveReply = () => connectPending.future;
+    addTearDown(() {
+      if (!connectPending.isCompleted) {
+        connectPending.complete(remoteOutcome(cancelled: true));
+      }
+    });
+
+    await mountRemoteShell(tester, api);
+    await tapRemote(tester, 'open');
+    expect(remoteKey('connection-onedrive-synthetic'), findsOneWidget);
+
+    await tapRemote(tester, 'open-add-storage');
+    expect(remoteKey('add-dropbox'), findsOneWidget);
+    expect(remoteKey('add-onedrive'), findsOneWidget);
+    expect(remoteKey('add-webdav'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.tap(remoteKey('add-onedrive'));
+    await tester.pump();
+    expect(remoteKey('add-onedrive-loading'), findsOneWidget);
+    expect(api.onedriveAuthRequests, 1);
+    connectPending.complete(remoteOutcome(cancelled: true));
+    await tester.pumpAndSettle();
+    expect(remoteKey('add-onedrive-loading'), findsNothing);
+    await tapRemote(tester, 'remote-add-storage-close');
+    await tapRemote(tester, 'remote-close');
+
+    // Mount standalone RemoteSourcesPanel (without onPickLocalFile) to test
+    // connection row menu reauthorization loading spinner on OneDrive.
+    final reauthPending = Completer<RemoteSubmitOutcomeView>();
+    api.onedriveReply = () => reauthPending.future;
+    addTearDown(() {
+      if (!reauthPending.isCompleted) {
+        reauthPending.complete(remoteOutcome(cancelled: true));
+      }
+    });
+    await mountRemoteShell(tester, api);
+    await tapRemote(tester, 'create');
+    await tapRemote(tester, 'create-dest-onedrive-synthetic');
+    await tapRemote(tester, 'remote-back');
+    await tapRemote(tester, 'more-onedrive-synthetic');
+    await tester.tap(remoteKey('reauth-onedrive-synthetic'));
+    await tester.pump();
+    expect(remoteKey('reauth-loading-onedrive-synthetic'), findsOneWidget);
+    expect(api.reauthorizations, ['onedrive-synthetic']);
+    expect(api.reauthorizedProviders, [OAuthProviderKindView.oneDrive]);
+    reauthPending.complete(remoteOutcome(cancelled: true));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'WebDAV form renders non-blocking LAN HTTP warning only for private LAN HTTP URLs and LAN HTTP reauthorize',
+    (tester) async {
+      await mountRemoteShell(tester, api);
+      await tapRemote(tester, 'open');
+      await tapRemote(tester, 'open-add-storage');
+      await tapRemote(tester, 'add-webdav');
+
+      expect(remoteKey('webdav-lan-http-warning'), findsNothing);
+
+      await tester.enterText(
+        remoteKey('webdav-url'),
+        'https://192.168.1.20:5443/dav/',
+      );
+      await tester.pump();
+      expect(remoteKey('webdav-lan-http-warning'), findsNothing);
+
+      await tester.enterText(
+        remoteKey('webdav-url'),
+        'http://example.com/dav/',
+      );
+      await tester.pump();
+      expect(remoteKey('webdav-lan-http-warning'), findsNothing);
+
+      await tester.enterText(
+        remoteKey('webdav-url'),
+        'http://192.168.1.20:5005/dav/',
+      );
+      await tester.pump();
+      expect(remoteKey('webdav-lan-http-warning'), findsOneWidget);
+      expect(
+        tester.widget<KButton>(remoteKey('webdav-submit')).onPressed,
+        isNotNull,
+        reason: 'LAN HTTP warning must not add a blocking gate',
+      );
+
+      await tester.enterText(remoteKey('webdav-name'), '内网 NAS');
+      await tester.enterText(remoteKey('webdav-username'), 'lan-vault-user');
+      await tester.enterText(
+        remoteKey('webdav-password'),
+        'synthetic-credential',
+      );
+      await tapRemote(tester, 'webdav-submit');
+      expect(api.additions.single.baseUrl, 'http://192.168.1.20:5005/dav/');
+
+      // Reauthorizing the LAN HTTP WebDAV connection also shows the warning notice,
+      // while HTTPS WebDAV reauthorize does not.
+      await tapRemote(tester, 'remote-close');
+      await tapRemote(tester, 'app-settings');
+      await tapRemote(tester, 'settings-category-storage');
+      await tapRemote(tester, 'settings-storage-more-dav-synthetic');
+      await tapRemote(tester, 'settings-storage-reauth-dav-synthetic');
+      expect(remoteKey('webdav-lan-http-warning'), findsNothing);
+      await tapRemote(tester, 'webdav-cancel');
+
+      await tapRemote(tester, 'settings-storage-more-dav-added-synthetic');
+      await tapRemote(tester, 'settings-storage-reauth-dav-added-synthetic');
+      expect(remoteKey('webdav-lan-http-warning'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'in-browser refresh defers visual busy while keeping logical busy guards',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(1036, 690);
+      addTearDown(tester.view.reset);
+      final host = EffectHost(
+        const RemoteTestPlatform(),
+        observeSystemEvents: false,
+        observeFileDrops: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
+      addTearDown(host.dispose);
+      final conn = api.connections.firstWhere((c) => c.id == 'dav-synthetic');
+      var closedCount = 0;
+      final selectedFolders = <RemoteFolderPick>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
+          theme: keevaTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: RemoteSourcesPanel(
+              host: host,
+              pickFolderMode: true,
+              initialConnection: conn,
+              onClose: () => closedCount++,
+              onSelectFolder: selectedFolders.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(remoteKey('remote-browser'), findsOneWidget);
+      expect(remoteKey('remote-use-folder'), findsOneWidget);
+      expect(remoteKey('remote-loading'), findsNothing);
+
+      final refreshPending = Completer<RemoteSubmitOutcomeView>();
+      addTearDown(() {
+        if (!refreshPending.isCompleted) {
+          refreshPending.complete(remoteOutcome(remoteBrowseChanged: true));
+        }
+      });
+      api.browseReplyRemote = (_) => refreshPending.future;
+
+      await tapRemote(tester, 'remote-browser-menu');
+      await tester.tap(remoteKey('browser-refresh'));
+      await tester.pump();
+      await tester.pump();
+
+      // Immediately after starting refresh (<180ms): controls stay visually enabled
+      // and no overlay spinner flashes, while logical busy blocks actions.
+      expect(remoteKey('remote-loading'), findsNothing);
+      expect(
+        tester.widget<KButton>(remoteKey('remote-use-folder')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-close')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-back')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-browser-menu')).onPressed,
+        isNotNull,
+      );
+      await tester.tap(remoteKey('remote-use-folder'));
+      await tester.tap(remoteKey('remote-close'));
+      await tester.pump();
+      expect(selectedFolders, isEmpty);
+      expect(closedCount, 0);
+
+      // Past deferred delay (>=180ms): loading overlay appears and controls disable.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(remoteKey('remote-loading'), findsOneWidget);
+      expect(
+        tester.widget<KButton>(remoteKey('remote-use-folder')).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-close')).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-back')).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-browser-menu')).onPressed,
+        isNull,
+      );
+
+      refreshPending.complete(remoteOutcome(remoteBrowseChanged: true));
+      await tester.pumpAndSettle();
+      expect(remoteKey('remote-loading'), findsNothing);
+      expect(
+        tester.widget<KButton>(remoteKey('remote-use-folder')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-close')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-back')).onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<KIconAction>(remoteKey('remote-browser-menu')).onPressed,
+        isNotNull,
+      );
+    },
+  );
 }

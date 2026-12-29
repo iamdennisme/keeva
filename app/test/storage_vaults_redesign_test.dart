@@ -16,6 +16,7 @@ import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
+import 'package:keeva/ui/glyphs.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -280,16 +281,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings-storage-delete-dav-1')));
     await tester.pumpAndSettle();
-    expect(find.text('将同时从列表移除以下密码库，云端文件不受影响。'), findsOneWidget);
+    final heading = find.text('以下密码库将一并移除');
+    final footnote = find.text('不影响云端文件');
+    expect(heading, findsOneWidget);
+    expect(footnote, findsOneWidget);
+    expect(find.byType(KConfirmation), findsOneWidget);
+    expect(find.byType(KDialogShell), findsNothing);
     expect(
-      find.byKey(const Key('delete-affected-vault-v-cloud')),
-      findsOneWidget,
+      tester
+          .widget<KButton>(find.byKey(const Key('delete-connection-confirm')))
+          .kind,
+      KButtonKind.destructive,
+    );
+    final affectedRow = find.byKey(const Key('delete-affected-vault-v-cloud'));
+    expect(affectedRow, findsOneWidget);
+    expect(
+      tester.getBottomLeft(heading).dy,
+      lessThanOrEqualTo(tester.getTopLeft(affectedRow).dy),
     );
     expect(
-      find.descendant(
-        of: find.byKey(const Key('delete-affected-vault-v-cloud')),
-        matching: find.text('当前'),
-      ),
+      tester.getTopLeft(footnote).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(affectedRow).dy),
+    );
+    expect(
+      find.descendant(of: affectedRow, matching: find.text('当前')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('delete-connection-cancel')));
@@ -872,5 +887,125 @@ void main() {
     await tester.pumpWidget(buildBrowser(loading: false));
     await tester.pump();
     expect(find.byKey(const Key('remote-loading')), findsNothing);
+  });
+
+  testWidgets('密码库与存储页展示 OneDrive 来源图标并支持过期重新授权与级联删除', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    final vOnedrive = cloudVault(
+      'v-onedrive',
+      '企业云库',
+      kind: VaultSourceKindView.oneDrive,
+      connectionId: 'od-1',
+      sourceLabel: 'OneDrive',
+    );
+    api
+      ..recent = [vOnedrive]
+      ..startup = 'v-onedrive'
+      ..connections = const [
+        ConnectionSummaryView(
+          id: 'od-1',
+          kind: ConnectionKindView.oneDrive,
+          displayName: 'OneDrive',
+          subtitle: 'synthetic@contoso.test',
+          authExpired: true,
+        ),
+      ];
+    final host = makeHost(tester);
+    await tester.pumpWidget(
+      wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-category-vaults')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('settings-vault-source-v-onedrive')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('settings-category-storage')));
+    await tester.pumpAndSettle();
+    expect(find.text('synthetic@contoso.test'), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings-storage-expired-od-1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('settings-storage-more-od-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-reauth-od-1')));
+    await tester.pumpAndSettle();
+    expect(api.reauthorizations, ['od-1']);
+    expect(api.reauthorizedProviders, [OAuthProviderKindView.oneDrive]);
+
+    await tester.tap(find.byKey(const Key('settings-storage-more-od-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-delete-od-1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('delete-affected-vault-v-onedrive')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('delete-connection-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.deletions, ['od-1']);
+  });
+
+  testWidgets('移除密码库确认：与删除存储统一垃圾桶圆标和内嵌摘要卡，文案保持精简', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    final current = localVault('v-current', '个人主库');
+    api
+      ..recent = [current]
+      ..startup = 'v-current';
+    final host = makeHost(tester);
+    await tester.pumpWidget(
+      wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-category-vaults')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-vault-more-v-current')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-vault-remove-v-current')));
+    await tester.pumpAndSettle();
+
+    final confirmFinder = find.byKey(
+      const Key('settings-vault-remove-confirm-v-current'),
+    );
+    expect(confirmFinder, findsOneWidget);
+    final confirm = tester.widget<KConfirmation>(confirmFinder);
+    expect(confirm.glyph, Glyph.trash);
+    expect(confirm.subject, isNull);
+    expect(confirm.detail, isNull);
+    final footnote = find.text('不删除本机文件');
+    expect(footnote, findsOneWidget);
+    final itemRow = find.byKey(const Key('remove-vault-item-v-current'));
+    expect(itemRow, findsOneWidget);
+    expect(
+      tester.getTopLeft(footnote).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(itemRow).dy),
+    );
+    expect(
+      find.descendant(of: itemRow, matching: find.text('当前')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(KButton, '移除'));
+    await tester.pumpAndSettle();
+    expect(
+      api.intents.any(
+        (intent) =>
+            intent.kind == AccessIntentKind.forgetRecent &&
+            intent.id == 'v-current',
+      ),
+      isTrue,
+    );
   });
 }

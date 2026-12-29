@@ -1,4 +1,5 @@
 use super::*;
+use crate::connections::OAuthProviderKind;
 
 struct ScannedRemoteEvents<'a> {
     connections_changed: bool,
@@ -39,7 +40,7 @@ fn scan_remote_events(events: &[Event]) -> ScannedRemoteEvents<'_> {
             Event::ConnectionFailed(error) | Event::RemoteBrowseFailed(error) => {
                 scanned.remote_error = Some(*error);
             }
-            Event::DropboxAuthCancelled => scanned.cancelled = true,
+            Event::OAuthAuthCancelled => scanned.cancelled = true,
             _ => {}
         }
     }
@@ -47,12 +48,20 @@ fn scan_remote_events(events: &[Event]) -> ScannedRemoteEvents<'_> {
 }
 
 impl Core {
-    /// Starts Dropbox OAuth authorization, distinguishing disabled app-key configuration from generic failures.
-    pub fn begin_dropbox_connect(&self) -> Result<Reply, RemoteSubmitError> {
-        if !self.is_dropbox_enabled() {
-            return Err(RemoteSubmitError::DropboxDisabled);
+    /// Starts public-client OAuth authorization, distinguishing disabled client-id configuration from generic failures.
+    pub fn begin_oauth_connect(
+        &self,
+        provider: OAuthProviderKind,
+    ) -> Result<Reply, RemoteSubmitError> {
+        if !self.is_oauth_provider_enabled(provider) {
+            return Err(RemoteSubmitError::OAuthDisabled { provider });
         }
-        self.begin_dropbox_auth().map_err(RemoteSubmitError::Remote)
+        self.begin_oauth_auth(provider)
+            .map_err(RemoteSubmitError::Remote)
+    }
+
+    pub fn begin_dropbox_connect(&self) -> Result<Reply, RemoteSubmitError> {
+        self.begin_oauth_connect(OAuthProviderKind::Dropbox)
     }
 
     /// Resolves controller navigation, transient/persistent error state, and credential cleanup from Core events.
@@ -76,12 +85,13 @@ impl Core {
                 *modal_reauthorize,
                 &scanned,
             ),
-            RemoteSubmitKind::ConnectDropbox => self.resolve_connect_dropbox(&scanned),
-            RemoteSubmitKind::ReauthorizeDropbox {
+            RemoteSubmitKind::ConnectOAuth { .. } => self.resolve_connect_oauth(&scanned),
+            RemoteSubmitKind::ReauthorizeOAuth {
                 connection_id,
                 from_browser,
                 browse_folder,
-            } => Self::resolve_reauthorize_dropbox(
+                ..
+            } => Self::resolve_reauthorize_oauth(
                 connection_id,
                 *from_browser,
                 browse_folder,
@@ -236,7 +246,7 @@ impl Core {
         }
     }
 
-    fn resolve_connect_dropbox(&self, scanned: &ScannedRemoteEvents<'_>) -> RemoteSubmitOutcome {
+    fn resolve_connect_oauth(&self, scanned: &ScannedRemoteEvents<'_>) -> RemoteSubmitOutcome {
         if scanned.cancelled {
             return RemoteSubmitOutcome {
                 navigation: RemoteSubmitNavigation::Unchanged,
@@ -282,7 +292,7 @@ impl Core {
         }
     }
 
-    fn resolve_reauthorize_dropbox(
+    fn resolve_reauthorize_oauth(
         connection_id: &str,
         from_browser: bool,
         browse_folder: &str,

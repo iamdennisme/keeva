@@ -77,7 +77,7 @@ impl Core {
     ) -> Reply {
         self.track_access(|| {
             enum HttpOwner {
-                DropboxAuth,
+                OAuthAuth,
                 Remote,
                 None,
             }
@@ -86,10 +86,10 @@ impl Core {
                     return HttpOwner::None;
                 }
                 match state.tokens.owner(token) {
-                    Some(TokenOwner::DropboxAuth)
-                        if state.connections.dropbox_auth.owns_http(token) =>
+                    Some(TokenOwner::OAuthAuth)
+                        if state.connections.oauth_auth.owns_http(token) =>
                     {
-                        HttpOwner::DropboxAuth
+                        HttpOwner::OAuthAuth
                     }
                     Some(TokenOwner::Remote) if state.connections.remote.owns_http(token) => {
                         HttpOwner::Remote
@@ -98,7 +98,7 @@ impl Core {
                 }
             });
             let mut reply = match owner {
-                HttpOwner::DropboxAuth => self.report_dropbox_http(token, result, detail, now_ms),
+                HttpOwner::OAuthAuth => self.report_oauth_http(token, result, detail, now_ms),
                 HttpOwner::Remote => self.report_remote_http(token, result, detail, now_ms),
                 HttpOwner::None => Reply::default(),
             };

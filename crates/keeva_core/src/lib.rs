@@ -32,7 +32,7 @@ pub use autofill::web_totp::{
 mod clock;
 pub use clock::{Clock, SystemClock};
 pub mod http;
-pub use http::{HttpError, HttpHeader, HttpMethod, HttpRequest, HttpResponse};
+pub use http::{HttpError, HttpHeader, HttpMethod, HttpRequest, HttpResponse, TransportPolicy};
 pub mod passkey;
 pub use autofill::passkey_session::{
     PasskeyAssertCandidate, PasskeyAssertQueryResult, PasskeyAssertSignOutcome,
@@ -59,6 +59,7 @@ pub mod update;
 mod url;
 mod view;
 
+pub use connections::OAuthProviderKind;
 pub use diagnostics::{
     DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME, DiagnosticClearError, DiagnosticExportError,
     DiagnosticExportOutcome, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
@@ -81,10 +82,10 @@ pub use remote::dropbox::{
     LOOPBACK_REDIRECT_URI as DROPBOX_LOOPBACK_REDIRECT_URI, REDIRECT_URI as DROPBOX_REDIRECT_URI,
 };
 pub use remote::{
-    ConnectionSummary, CoreConfig, RemoteError, RemoteVersion, SourceSelection, VaultSource,
-    VaultSourceKind,
+    ConnectionSummary, CoreConfig, OAuthSecret, ONEDRIVE_CALLBACK_SCHEME,
+    ONEDRIVE_LOOPBACK_CALLBACK_SCHEME, ONEDRIVE_LOOPBACK_REDIRECT_URI, ONEDRIVE_REDIRECT_URI,
+    RemoteError, RemoteVersion, SourceSelection, VaultSource, VaultSourceKind,
 };
-pub use session::DropboxRedirectKind;
 pub use session::access::{
     AccessAction, AccessActionKind, AccessIntent, AccessIssue, AccessIssueKind, AccessPhase,
     AccessRecovery, AccessView, RecoveryAction, RecoveryActionKind, VaultSummary,
@@ -103,15 +104,18 @@ pub use session::{
     AUTO_QUICK_POST_BUSY_COOLDOWN_MS, ClipboardCopyInfo, ClipboardField, ClipboardSource, Core,
     CreateDestination, CreateKeyFileMode, CreateValidationError, CreatedKeyFileState,
     DEFAULT_CLIPBOARD_MS, DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxAppKeyBlockReason, Event,
-    HttpTaskSpec, LockReason, OpenError, QuickUnlockError, RelocateError, RelocateOutcome,
-    RelocateTransaction, RemoteSubmitError, RemoteSubmitKind, RemoteSubmitNavigation,
-    RemoteSubmitOutcome, Reply, SettingsProjection, UnlockPresentation, WindowVisibility,
-    app_data_dir_from_support, remote_error_for_unavailable, validate_create_vault_input,
+    HttpTaskSpec, LockReason, OAUTH_WEB_AUTH_TIMEOUT_MS, OAuthClientIdBlockReason, OpenError,
+    QuickUnlockError, RelocateError, RelocateOutcome, RelocateTransaction, RemoteSubmitError,
+    RemoteSubmitKind, RemoteSubmitNavigation, RemoteSubmitOutcome, Reply, SettingsProjection,
+    UnlockPresentation, WindowVisibility, app_data_dir_from_support, remote_error_for_unavailable,
+    validate_create_vault_input,
 };
+pub use session::{DropboxRedirectKind, OAuthRedirectKind};
 pub use session::{close, draft, generator, menu, save, structure, workspace, workspace_media};
 pub use settings::{
     AppLanguage, AppSettings, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxSupportError,
-    IconPack, IdleTimeout, SettingsSnapshot, StableSection, SurfaceMaterial, UnlockLanding,
+    IconPack, IdleTimeout, OAuthSupportError, SettingsSnapshot, StableSection, SurfaceMaterial,
+    UnlockLanding,
 };
 pub use strength::{Strength, password_strength};
 pub use totp::qr::probe_luma_qr_presence;

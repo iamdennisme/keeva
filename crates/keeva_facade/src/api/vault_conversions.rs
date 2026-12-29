@@ -1,14 +1,13 @@
 use super::vault::{
-    AppLanguageView, AppearanceModeView, ClipboardTimeoutView, ColorStyleView,
-    DropboxAppKeyBlockReasonView, DropboxSupportErrorView, EntryDetailView, EntryGlyphKindView,
-    FieldRoleView, FieldViewDto, GroupNodeView, IconPackView, IdleTimeoutView, PasskeySummaryView,
-    RemoveMenuKindView, SettingsProjectionView, SurfaceMaterialView, UnavailableReasonView,
-    UnlockLandingView,
+    AppLanguageView, AppearanceModeView, ClipboardTimeoutView, ColorStyleView, EntryDetailView,
+    EntryGlyphKindView, FieldRoleView, FieldViewDto, GroupNodeView, IconPackView, IdleTimeoutView,
+    OAuthClientIdBlockReasonView, OAuthSupportErrorView, PasskeySummaryView, RemoveMenuKindView,
+    SettingsProjectionView, SurfaceMaterialView, UnavailableReasonView, UnlockLandingView,
 };
 use keeva_core::{
-    AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, DropboxAppKeyBlockReason,
-    DropboxSupportError, EntryDetail, GroupNode, IconPack, IdleTimeout, PasskeySummary,
-    SettingsProjection, SurfaceMaterial, UnavailableReason, UnlockLanding,
+    AppLanguage, AppearanceMode, ClipboardTimeout, ColorStyle, EntryDetail, GroupNode, IconPack,
+    IdleTimeout, OAuthClientIdBlockReason, OAuthSupportError, PasskeySummary, SettingsProjection,
+    SurfaceMaterial, UnavailableReason, UnlockLanding,
     workspace::{EntryGlyphKind, FieldRole, RemoveMenuKind},
 };
 
@@ -269,11 +268,11 @@ impl From<ClipboardTimeoutView> for ClipboardTimeout {
     }
 }
 
-impl From<DropboxAppKeyBlockReason> for DropboxAppKeyBlockReasonView {
-    fn from(reason: DropboxAppKeyBlockReason) -> Self {
+impl From<OAuthClientIdBlockReason> for OAuthClientIdBlockReasonView {
+    fn from(reason: OAuthClientIdBlockReason) -> Self {
         match reason {
-            DropboxAppKeyBlockReason::ActiveDropboxVault => Self::ActiveDropboxVault,
-            DropboxAppKeyBlockReason::Unavailable => Self::Unavailable,
+            OAuthClientIdBlockReason::ActiveVault => Self::ActiveVault,
+            OAuthClientIdBlockReason::Unavailable => Self::Unavailable,
         }
     }
 }
@@ -318,18 +317,26 @@ impl From<SettingsProjection> for SettingsProjectionView {
             can_change_dropbox_app_key: projection.can_change_dropbox_app_key,
             dropbox_app_key_block_reason: projection.dropbox_app_key_block_reason.map(Into::into),
             can_reset_dropbox_app_key: projection.can_reset_dropbox_app_key,
+            onedrive_enabled: projection.onedrive_enabled,
+            has_builtin_onedrive_client_id: projection.has_builtin_onedrive_client_id,
+            custom_onedrive_client_id: projection.custom_onedrive_client_id,
+            can_change_onedrive_client_id: projection.can_change_onedrive_client_id,
+            onedrive_client_id_block_reason: projection
+                .onedrive_client_id_block_reason
+                .map(Into::into),
+            can_reset_onedrive_client_id: projection.can_reset_onedrive_client_id,
             quick_unlock_configured: projection.quick_unlock_configured,
             can_toggle_quick_unlock: projection.can_toggle_quick_unlock,
         }
     }
 }
 
-impl From<DropboxSupportError> for DropboxSupportErrorView {
-    fn from(error: DropboxSupportError) -> Self {
+impl From<OAuthSupportError> for OAuthSupportErrorView {
+    fn from(error: OAuthSupportError) -> Self {
         match error {
-            DropboxSupportError::InvalidAppKey => Self::InvalidAppKey,
-            DropboxSupportError::ActiveDropboxVault => Self::ActiveDropboxVault,
-            DropboxSupportError::Storage => Self::Storage,
+            OAuthSupportError::InvalidClientId => Self::InvalidClientId,
+            OAuthSupportError::ActiveVault => Self::ActiveVault,
+            OAuthSupportError::Storage => Self::Storage,
         }
     }
 }

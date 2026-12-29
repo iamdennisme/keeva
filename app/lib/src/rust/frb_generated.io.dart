@@ -194,10 +194,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DropContextView dco_decode_box_autoadd_drop_context_view(dynamic raw);
 
   @protected
-  DropboxAppKeyBlockReasonView
-  dco_decode_box_autoadd_dropbox_app_key_block_reason_view(dynamic raw);
-
-  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -223,6 +219,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuItemActionView dco_decode_box_autoadd_menu_item_action_view(dynamic raw);
+
+  @protected
+  OAuthClientIdBlockReasonView
+  dco_decode_box_autoadd_o_auth_client_id_block_reason_view(dynamic raw);
 
   @protected
   OpenErrorView dco_decode_box_autoadd_open_error_view(dynamic raw);
@@ -536,20 +536,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DropContextView dco_decode_drop_context_view(dynamic raw);
 
   @protected
-  DropboxAppKeyBlockReasonView dco_decode_dropbox_app_key_block_reason_view(
-    dynamic raw,
-  );
-
-  @protected
-  DropboxRedirectKindView dco_decode_dropbox_redirect_kind_view(dynamic raw);
-
-  @protected
-  DropboxRedirectUriView dco_decode_dropbox_redirect_uri_view(dynamic raw);
-
-  @protected
-  DropboxSupportErrorView dco_decode_dropbox_support_error_view(dynamic raw);
-
-  @protected
   EntryDetailView dco_decode_entry_detail_view(dynamic raw);
 
   @protected
@@ -681,11 +667,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<DropboxRedirectUriView> dco_decode_list_dropbox_redirect_uri_view(
-    dynamic raw,
-  );
-
-  @protected
   List<EntryTotpCodeView> dco_decode_list_entry_totp_code_view(dynamic raw);
 
   @protected
@@ -702,6 +683,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ImportSlotView> dco_decode_list_import_slot_view(dynamic raw);
+
+  @protected
+  List<OAuthRedirectUriView> dco_decode_list_o_auth_redirect_uri_view(
+    dynamic raw,
+  );
 
   @protected
   List<PasskeyAssertCandidateView>
@@ -774,6 +760,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MenuSnapshotView dco_decode_menu_snapshot_view(dynamic raw);
 
   @protected
+  OAuthClientIdBlockReasonView dco_decode_o_auth_client_id_block_reason_view(
+    dynamic raw,
+  );
+
+  @protected
+  OAuthProviderKindView dco_decode_o_auth_provider_kind_view(dynamic raw);
+
+  @protected
+  OAuthRedirectKindView dco_decode_o_auth_redirect_kind_view(dynamic raw);
+
+  @protected
+  OAuthRedirectUriView dco_decode_o_auth_redirect_uri_view(dynamic raw);
+
+  @protected
+  OAuthSupportErrorView dco_decode_o_auth_support_error_view(dynamic raw);
+
+  @protected
   OpenErrorView dco_decode_open_error_view(dynamic raw);
 
   @protected
@@ -844,10 +847,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DropContextView? dco_decode_opt_box_autoadd_drop_context_view(dynamic raw);
 
   @protected
-  DropboxAppKeyBlockReasonView?
-  dco_decode_opt_box_autoadd_dropbox_app_key_block_reason_view(dynamic raw);
-
-  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -859,6 +858,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MenuItemActionView? dco_decode_opt_box_autoadd_menu_item_action_view(
     dynamic raw,
   );
+
+  @protected
+  OAuthClientIdBlockReasonView?
+  dco_decode_opt_box_autoadd_o_auth_client_id_block_reason_view(dynamic raw);
 
   @protected
   OpenErrorView? dco_decode_opt_box_autoadd_open_error_view(dynamic raw);
@@ -1548,12 +1551,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  DropboxAppKeyBlockReasonView
-  sse_decode_box_autoadd_dropbox_app_key_block_reason_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1583,6 +1580,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuItemActionView sse_decode_box_autoadd_menu_item_action_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthClientIdBlockReasonView
+  sse_decode_box_autoadd_o_auth_client_id_block_reason_view(
     SseDeserializer deserializer,
   );
 
@@ -1986,26 +1989,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DropContextView sse_decode_drop_context_view(SseDeserializer deserializer);
 
   @protected
-  DropboxAppKeyBlockReasonView sse_decode_dropbox_app_key_block_reason_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DropboxRedirectKindView sse_decode_dropbox_redirect_kind_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DropboxRedirectUriView sse_decode_dropbox_redirect_uri_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DropboxSupportErrorView sse_decode_dropbox_support_error_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   EntryDetailView sse_decode_entry_detail_view(SseDeserializer deserializer);
 
   @protected
@@ -2175,11 +2158,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<DropboxRedirectUriView> sse_decode_list_dropbox_redirect_uri_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<EntryTotpCodeView> sse_decode_list_entry_totp_code_view(
     SseDeserializer deserializer,
   );
@@ -2206,6 +2184,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ImportSlotView> sse_decode_list_import_slot_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<OAuthRedirectUriView> sse_decode_list_o_auth_redirect_uri_view(
     SseDeserializer deserializer,
   );
 
@@ -2290,6 +2273,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuSnapshotView sse_decode_menu_snapshot_view(SseDeserializer deserializer);
+
+  @protected
+  OAuthClientIdBlockReasonView sse_decode_o_auth_client_id_block_reason_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthProviderKindView sse_decode_o_auth_provider_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthRedirectKindView sse_decode_o_auth_redirect_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthRedirectUriView sse_decode_o_auth_redirect_uri_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthSupportErrorView sse_decode_o_auth_support_error_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   OpenErrorView sse_decode_open_error_view(SseDeserializer deserializer);
@@ -2380,12 +2388,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  DropboxAppKeyBlockReasonView?
-  sse_decode_opt_box_autoadd_dropbox_app_key_block_reason_view(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -2395,6 +2397,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuItemActionView? sse_decode_opt_box_autoadd_menu_item_action_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OAuthClientIdBlockReasonView?
+  sse_decode_opt_box_autoadd_o_auth_client_id_block_reason_view(
     SseDeserializer deserializer,
   );
 
@@ -3279,12 +3287,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_dropbox_app_key_block_reason_view(
-    DropboxAppKeyBlockReasonView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -3323,6 +3325,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_menu_item_action_view(
     MenuItemActionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_o_auth_client_id_block_reason_view(
+    OAuthClientIdBlockReasonView self,
     SseSerializer serializer,
   );
 
@@ -3825,30 +3833,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_dropbox_app_key_block_reason_view(
-    DropboxAppKeyBlockReasonView self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_dropbox_redirect_kind_view(
-    DropboxRedirectKindView self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_dropbox_redirect_uri_view(
-    DropboxRedirectUriView self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_dropbox_support_error_view(
-    DropboxSupportErrorView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_entry_detail_view(
     EntryDetailView self,
     SseSerializer serializer,
@@ -4068,12 +4052,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_dropbox_redirect_uri_view(
-    List<DropboxRedirectUriView> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_entry_totp_code_view(
     List<EntryTotpCodeView> self,
     SseSerializer serializer,
@@ -4106,6 +4084,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_import_slot_view(
     List<ImportSlotView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_o_auth_redirect_uri_view(
+    List<OAuthRedirectUriView> self,
     SseSerializer serializer,
   );
 
@@ -4224,6 +4208,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_o_auth_client_id_block_reason_view(
+    OAuthClientIdBlockReasonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_o_auth_provider_kind_view(
+    OAuthProviderKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_o_auth_redirect_kind_view(
+    OAuthRedirectKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_o_auth_redirect_uri_view(
+    OAuthRedirectUriView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_o_auth_support_error_view(
+    OAuthSupportErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_open_error_view(OpenErrorView self, SseSerializer serializer);
 
   @protected
@@ -4323,12 +4337,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_dropbox_app_key_block_reason_view(
-    DropboxAppKeyBlockReasonView? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -4343,6 +4351,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_menu_item_action_view(
     MenuItemActionView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_o_auth_client_id_block_reason_view(
+    OAuthClientIdBlockReasonView? self,
     SseSerializer serializer,
   );
 

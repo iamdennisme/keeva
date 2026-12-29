@@ -136,6 +136,17 @@ impl<'de> Deserialize<'de> for RecentVault {
                 file_id,
                 path_display,
             } => !connection_id.is_empty() && !file_id.is_empty() && !path_display.is_empty(),
+            VaultSource::OneDrive {
+                connection_id,
+                drive_id,
+                item_id,
+                path_display,
+            } => {
+                !connection_id.is_empty()
+                    && !drive_id.is_empty()
+                    && !item_id.is_empty()
+                    && !path_display.is_empty()
+            }
         };
         if !valid_source
             || dto.remote_version.as_ref().is_some_and(|v| v.0.is_empty())

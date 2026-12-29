@@ -1,9 +1,10 @@
 use super::*;
 
 impl Core {
-    /// Remove only disabled Dropbox access. Persistent records still own remembered references.
-    pub(in crate::session) fn clear_disabled_dropbox_access(
+    /// Remove only disabled OAuth provider access. Persistent records still own remembered references.
+    pub(in crate::session) fn clear_disabled_oauth_access(
         &self,
+        provider: crate::connections::OAuthProviderKind,
         state: &mut State,
     ) -> Vec<String> {
         let mut vault_ids: std::collections::HashSet<_> = self
@@ -11,25 +12,27 @@ impl Core {
             .map(RecentVaults::all_entries)
             .unwrap_or_default()
             .into_iter()
-            .filter(|vault| vault.source.kind() == crate::remote::VaultSourceKind::Dropbox)
+            .filter(|vault| vault.source.kind().oauth_provider() == Some(provider))
             .map(|vault| vault.id)
             .collect();
-        let dropbox_target =
-            state.access.target.as_ref().is_some_and(|target| {
-                target.source.kind() == crate::remote::VaultSourceKind::Dropbox
-            });
-        if dropbox_target && let Some(target) = &state.access.target {
+        let matching_target = state
+            .access
+            .target
+            .as_ref()
+            .is_some_and(|target| target.source.kind().oauth_provider() == Some(provider));
+        if matching_target && let Some(target) = &state.access.target {
             vault_ids.insert(target.id.clone());
         }
         state.access.inflight.retain(|token, job| {
-            let dropbox_job =
-                job.file.as_ref().is_some_and(|file| {
-                    file.source.kind() == crate::remote::VaultSourceKind::Dropbox
-                }) || job
+            let matching_job = job
+                .file
+                .as_ref()
+                .is_some_and(|file| file.source.kind().oauth_provider() == Some(provider))
+                || job
                     .vault_id
                     .as_ref()
                     .is_some_and(|id| vault_ids.contains(id));
-            if !dropbox_job {
+            if !matching_job {
                 return true;
             }
             // Keep local receipt ownership so a late picked/read key is returned to the host.
@@ -46,7 +49,7 @@ impl Core {
             }
         });
         state.access.reading.retain(|_, read| {
-            read.source.kind() != crate::remote::VaultSourceKind::Dropbox
+            read.source.kind().oauth_provider() != Some(provider)
                 && read
                     .vault_id
                     .as_ref()
@@ -61,11 +64,11 @@ impl Core {
             .access
             .inspected_remote
             .as_ref()
-            .is_some_and(|cached| cached.source.kind() == crate::remote::VaultSourceKind::Dropbox)
+            .is_some_and(|cached| cached.source.kind().oauth_provider() == Some(provider))
         {
             state.clear_inspected_remote();
         }
-        if dropbox_target {
+        if matching_target {
             state.access.issue = None;
             self.take_selection(state)
         } else {

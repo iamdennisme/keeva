@@ -3,7 +3,6 @@ use super::{
     AccessPhase, CheckedHeader, Core, CreatedMetadata, Event, OpenError, Reply, State, TokenOwner,
     password_digest,
 };
-use crate::connections::ConnectionKind;
 use crate::diagnostics::{
     DiagnosticEvent, DiagnosticLevel, DiagnosticMeta, DiagnosticOp, DiagnosticOutcome,
     DiagnosticReason, DiagnosticStage, identity_fingerprint, reason_from_open_error,
@@ -404,6 +403,15 @@ impl State {
     }
 
     pub(super) fn claim_creation_effect(&mut self, token: Token) -> bool {
+        if let Some(kind) = self
+            .creation
+            .as_ref()
+            .filter(|create| create.token == token && create.epoch == self.epoch)
+            .and_then(|create| create.remote.as_ref().map(|remote| remote.kind))
+            && !self.is_connection_kind_enabled(kind)
+        {
+            return false;
+        }
         let Some(create) = self
             .creation
             .as_mut()
@@ -411,14 +419,6 @@ impl State {
         else {
             return false;
         };
-        if create
-            .remote
-            .as_ref()
-            .is_some_and(|remote| remote.kind == ConnectionKind::Dropbox)
-            && self.connections.dropbox_app_key.is_none()
-        {
-            return false;
-        }
         match &mut create.phase {
             Phase::WriteKey { write, .. } | Phase::WriteVault { write, .. } => {
                 !std::mem::replace(&mut write.claimed, true)
@@ -429,6 +429,15 @@ impl State {
     }
 
     pub(super) fn prepare_remote_create_write_retry(&mut self, token: Token) -> bool {
+        if let Some(kind) = self
+            .creation
+            .as_ref()
+            .filter(|create| create.token == token && create.epoch == self.epoch)
+            .and_then(|create| create.remote.as_ref().map(|remote| remote.kind))
+            && !self.is_connection_kind_enabled(kind)
+        {
+            return false;
+        }
         let Some(create) = self
             .creation
             .as_mut()
@@ -436,14 +445,6 @@ impl State {
         else {
             return false;
         };
-        if create
-            .remote
-            .as_ref()
-            .is_some_and(|remote| remote.kind == ConnectionKind::Dropbox)
-            && self.connections.dropbox_app_key.is_none()
-        {
-            return false;
-        }
         if let Phase::WriteRemoteVault { claimed, .. } = &mut create.phase
             && *claimed
         {
@@ -453,8 +454,9 @@ impl State {
         false
     }
 
-    pub(super) fn revoke_disabled_dropbox_creation(
+    pub(super) fn revoke_disabled_oauth_creation(
         &mut self,
+        provider: crate::connections::OAuthProviderKind,
         ids: &[String],
         reply: &mut Reply,
     ) -> Vec<String> {
@@ -463,7 +465,8 @@ impl State {
             .as_ref()
             .and_then(|create| create.remote.as_ref())
             .is_some_and(|remote| {
-                remote.kind == ConnectionKind::Dropbox && ids.contains(&remote.connection_id)
+                remote.kind.oauth_provider() == Some(provider)
+                    && ids.contains(&remote.connection_id)
             })
         {
             return self.revoke_creation(reply);
@@ -762,8 +765,7 @@ impl Core {
                 }
                 if remote
                     .as_ref()
-                    .is_some_and(|target| target.kind == ConnectionKind::Dropbox)
-                    && state.connections.dropbox_app_key.is_none()
+                    .is_some_and(|target| !state.is_connection_kind_enabled(target.kind))
                 {
                     if let Some(key) = existing_key {
                         self.release_access_refs(state, vec![key.file.reference], &mut reply);

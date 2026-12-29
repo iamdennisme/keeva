@@ -11,6 +11,7 @@ import 'remote_browser_view.dart';
 import 'remote_connections_view.dart';
 import 'remote_sources_controller.dart';
 import 'remote_webdav_form_view.dart';
+import 'shared/vault_confirm_list.dart';
 
 String remoteDialogTitle({
   required AppLocalizations l10n,
@@ -93,6 +94,7 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
   const RemoteBrowserActionsMenu({
     super.key,
     required this.busy,
+    this.visualBusy,
     required this.canCreateHere,
     required this.onRefresh,
     required this.onCreateHere,
@@ -101,6 +103,7 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
   });
 
   final bool busy;
+  final bool? visualBusy;
   final bool canCreateHere;
   final VoidCallback onRefresh;
   final VoidCallback onCreateHere;
@@ -112,6 +115,7 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
+    final showBusy = visualBusy ?? busy;
     return KMenuAnchor(
       alignEnd: true,
       adaptiveSheet: true,
@@ -122,35 +126,54 @@ class RemoteBrowserActionsMenu extends StatelessWidget {
           key: const Key('browser-refresh'),
           leading: const GlyphIcon(Glyph.refresh),
           label: l10n.commonRefresh,
-          onPressed: busy ? null : onRefresh,
+          onPressed: showBusy
+              ? null
+              : () {
+                  if (!busy) onRefresh();
+                },
         ),
         if (canCreateHere)
           KMenuRow(
             key: const Key('browser-create-here'),
             leading: const GlyphIcon(Glyph.plus),
             label: l10n.uiRemoteCreateHere,
-            onPressed: busy ? null : onCreateHere,
+            onPressed: showBusy
+                ? null
+                : () {
+                    if (!busy) onCreateHere();
+                  },
           ),
         KMenuRow(
           key: const Key('browser-reauth'),
           leading: const GlyphIcon(Glyph.globe),
           label: l10n.commonReauthorize,
-          onPressed: busy ? null : onReauthorize,
+          onPressed: showBusy
+              ? null
+              : () {
+                  if (!busy) onReauthorize();
+                },
         ),
         KMenuRow(
           key: const Key('browser-manage'),
           leading: const GlyphIcon(Glyph.settings),
           label: l10n.remoteSwitchStorage,
-          onPressed: busy ? null : onManageConnections,
+          onPressed: showBusy
+              ? null
+              : () {
+                  if (!busy) onManageConnections();
+                },
         ),
       ],
       builder: (context, controller) => KIconAction(
         key: const Key('remote-browser-menu'),
         label: l10n.remoteStorageActions,
         glyph: Glyph.more,
-        onPressed: busy
+        onPressed: showBusy
             ? null
-            : () => controller.isOpen ? controller.close() : controller.open(),
+            : () {
+                if (busy) return;
+                controller.isOpen ? controller.close() : controller.open();
+              },
       ),
     );
   }
@@ -179,6 +202,7 @@ class RemotePanelBody extends StatelessWidget {
     required this.onReauthorizeConnection,
     required this.onDeleteConnection,
     required this.onConnectDropbox,
+    required this.onConnectOnedrive,
     required this.onAddWebdav,
     required this.onSubmitWebdav,
     required this.onCancelWebdav,
@@ -190,7 +214,9 @@ class RemotePanelBody extends StatelessWidget {
     this.addStorageOnly = false,
     this.unifiedOpenMode = false,
     this.dropboxEnabled = true,
+    this.onedriveEnabled = true,
     this.onConfigureDropbox,
+    this.onConfigureOnedrive,
     this.onPickLocalFile,
     this.onOpenAddStorage,
   });
@@ -202,6 +228,7 @@ class RemotePanelBody extends StatelessWidget {
   final bool addStorageOnly;
   final bool unifiedOpenMode;
   final bool dropboxEnabled;
+  final bool onedriveEnabled;
   final bool canCreateHere;
   final TextEditingController nameController;
   final TextEditingController urlController;
@@ -219,6 +246,7 @@ class RemotePanelBody extends StatelessWidget {
   final ValueChanged<ConnectionSummaryView> onReauthorizeConnection;
   final ValueChanged<ConnectionSummaryView> onDeleteConnection;
   final VoidCallback onConnectDropbox;
+  final VoidCallback onConnectOnedrive;
   final VoidCallback onAddWebdav;
   final VoidCallback onSubmitWebdav;
   final VoidCallback onCancelWebdav;
@@ -228,6 +256,7 @@ class RemotePanelBody extends StatelessWidget {
   final VoidCallback onReauthorizeBrowser;
   final ValueChanged<RemoteEntryView> onOpenVault;
   final VoidCallback? onConfigureDropbox;
+  final VoidCallback? onConfigureOnedrive;
   final VoidCallback? onPickLocalFile;
   final VoidCallback? onOpenAddStorage;
 
@@ -244,16 +273,20 @@ class RemotePanelBody extends StatelessWidget {
         error: controller.error,
         dropboxDisabled: controller.dropboxDisabled,
         dropboxEnabled: dropboxEnabled,
+        onedriveDisabled: controller.onedriveDisabled,
+        onedriveEnabled: onedriveEnabled,
         pickFolderMode: pickFolderMode,
         addStorageOnly: addStorageOnly,
         unifiedOpenMode: unifiedOpenMode,
         onConfigureDropbox: onConfigureDropbox,
+        onConfigureOnedrive: onConfigureOnedrive,
         onPickLocalFile: onPickLocalFile,
         onOpenAddStorage: onOpenAddStorage,
         onBrowseConnection: (conn) => onBrowseFolder(conn, '/'),
         onReauthorizeConnection: onReauthorizeConnection,
         onDeleteConnection: onDeleteConnection,
         onConnectDropbox: onConnectDropbox,
+        onConnectOnedrive: onConnectOnedrive,
         onAddWebdav: onAddWebdav,
         moreFocusFor: moreFocusFor,
       ),
@@ -352,138 +385,41 @@ class _RemoteDeleteConfirmationDialogState
     }
   }
 
-  KVaultBadge _vaultBadge(KColors c, VaultSummary vault) {
-    if (vault.id == widget.currentVaultId) {
-      return KVaultBadge(fill: c.primary, ink: c.onPrimary, compact: true);
-    }
-    var h = 0;
-    for (final u in vault.id.codeUnits) {
-      h = (h * 31 + u) % 3;
-    }
-    final (fill, ink) = switch (h) {
-      0 => (c.roseC, c.onRoseC),
-      1 => (c.tealC, c.onTealC),
-      _ => (c.orangeC, c.onOrangeC),
-    };
-    return KVaultBadge(fill: fill, ink: ink, compact: true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n =
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
     final affected = widget.affectedVaults;
-    if (affected.isEmpty) {
-      return PopScope<bool>(
-        canPop: !_busy,
-        child: KConfirmation(
-          key: const Key('remote-delete'),
-          title: l10n.remoteDeleteConfirmTitleNamed(
-            widget.connection.displayName,
-          ),
-          detail: l10n.remoteDeleteConfirmDetail,
-          error: _error == null ? null : remoteErrorText(_error!, l10n: l10n),
-          cancel: l10n.commonCancel,
-          action: _busy ? l10n.commonDeleting : l10n.commonDelete,
-          danger: true,
-          cancelKey: const Key('delete-connection-cancel'),
-          actionKey: const Key('delete-connection-confirm'),
-          onCancel: () {
-            if (!_busy) widget.onClose(false);
-          },
-          onAction: _busy ? null : _confirm,
-        ),
-      );
-    }
-    final ui = KUi.of(context);
-    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     return PopScope<bool>(
       canPop: !_busy,
-      child: KDialogShell(
+      child: KConfirmation(
         key: const Key('remote-delete'),
+        glyph: Glyph.trash,
         title: l10n.remoteDeleteConfirmTitleNamed(
           widget.connection.displayName,
         ),
-        compact: compact,
-        maxWidth: KLayout.dialogMax,
-        closeKey: const Key('delete-connection-cancel'),
-        closeLabel: l10n.commonCancel,
-        showClose: false,
-        showHandle: true,
-        onClose: _busy ? null : () => widget.onClose(false),
-        footer: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          spacing: KSpace.sm,
-          children: [
-            KButton(
-              l10n.commonCancel,
-              key: const Key('delete-connection-cancel'),
-              kind: KButtonKind.neutral,
-              capsule: true,
-              onPressed: _busy ? null : () => widget.onClose(false),
-            ),
-            KButton(
-              _busy ? l10n.commonDeleting : l10n.commonDelete,
-              key: const Key('delete-connection-confirm'),
-              kind: KButtonKind.danger,
-              capsule: true,
-              busy: _busy,
-              onPressed: _busy ? null : _confirm,
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.md,
-          children: [
-            Text(
-              l10n.remoteDeleteConfirmAffected,
-              style: ui.style(ui.type.body, color: ui.colors.onSurfaceVariant),
-            ),
-            SettingsRows(
-              children: [
-                for (final vault in affected)
-                  ConstrainedBox(
-                    key: Key('delete-affected-vault-${vault.id}'),
-                    constraints: BoxConstraints(
-                      minHeight: ui.metrics.settingsRow,
-                    ),
-                    child: Padding(
-                      padding: ui.settingsRowPadding,
-                      child: Row(
-                        spacing: KSpace.md,
-                        children: [
-                          _vaultBadge(ui.colors, vault),
-                          Expanded(
-                            child: Text(
-                              vault.localizedLabel(l10n),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.style(ui.settingsRowTitle),
-                            ),
-                          ),
-                          if (vault.id == widget.currentVaultId)
-                            KStatusChip(
-                              label: l10n.commonCurrent,
-                              tone: KStatusTone.accent,
-                              pill: true,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (_error != null)
-              KNotice(
-                tone: KNoticeTone.error,
-                body: remoteErrorText(_error!, l10n: l10n),
-                liveRegion: true,
+        detail: affected.isEmpty ? l10n.remoteDeleteConfirmDetail : null,
+        content: affected.isEmpty
+            ? null
+            : VaultConfirmList(
+                vaults: affected,
+                currentVaultId: widget.currentVaultId,
+                rowKeyPrefix: 'delete-affected-vault-',
+                heading: l10n.remoteDeleteConfirmAffected,
+                footnote: l10n.settingsVaultRemoveRemoteDetail,
               ),
-          ],
-        ),
+        error: _error == null ? null : remoteErrorText(_error!, l10n: l10n),
+        cancel: l10n.commonCancel,
+        action: _busy ? l10n.commonDeleting : l10n.commonDelete,
+        danger: true,
+        busy: _busy,
+        cancelKey: const Key('delete-connection-cancel'),
+        actionKey: const Key('delete-connection-confirm'),
+        onCancel: () {
+          if (!_busy) widget.onClose(false);
+        },
+        onAction: _busy ? null : _confirm,
       ),
     );
   }

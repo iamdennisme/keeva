@@ -15,12 +15,14 @@ String sourceKindLabel(VaultSourceKindView kind, {AppLocalizations? l10n}) =>
         (l10n ?? lookupAppLocalizations(const Locale('zh'))).commonLocal,
       VaultSourceKindView.webDav => 'WebDAV',
       VaultSourceKindView.dropbox => 'Dropbox',
+      VaultSourceKindView.oneDrive => 'OneDrive',
     };
 
 VaultSourceKindView connectionSourceKind(ConnectionKindView kind) =>
     switch (kind) {
       ConnectionKindView.webDav => VaultSourceKindView.webDav,
       ConnectionKindView.dropbox => VaultSourceKindView.dropbox,
+      ConnectionKindView.oneDrive => VaultSourceKindView.oneDrive,
     };
 
 String formatRemoteSourceLabel(ConnectionKindView kind, String displayName) {
@@ -37,9 +39,9 @@ bool hasDistinctRemoteDisplayName(ConnectionKindView kind, String displayName) {
       trimmed != sourceKindLabel(connectionSourceKind(kind));
 }
 
-enum _KRemoteMarkKind { dropbox, webdav, folder, vault }
+enum _KRemoteMarkKind { dropbox, onedrive, webdav, folder, vault }
 
-/// 密码库来源的轻量图标（本机、Dropbox、WebDAV 均显示）。
+/// 密码库来源的轻量图标（本机、Dropbox、OneDrive、WebDAV 均显示）。
 class KRemoteInlineMark extends StatelessWidget {
   const KRemoteInlineMark({super.key, required this.kind, this.tooltip});
   final VaultSourceKindView kind;
@@ -57,6 +59,7 @@ class KRemoteInlineMark extends StatelessWidget {
     final (glyph, ink) = switch (kind) {
       VaultSourceKindView.local => (Glyph.folder, ui.colors.onSurfaceVariant),
       VaultSourceKindView.dropbox => (Glyph.providerDropbox, ui.colors.blue),
+      VaultSourceKindView.oneDrive => (Glyph.providerOnedrive, ui.colors.blue),
       VaultSourceKindView.webDav => (Glyph.providerWebdav, ui.colors.teal),
     };
     return Semantics(
@@ -77,6 +80,8 @@ class KRemoteMark extends StatelessWidget {
     this.compact = false,
   }) : _kind = kind == ConnectionKindView.dropbox
            ? _KRemoteMarkKind.dropbox
+           : kind == ConnectionKindView.oneDrive
+           ? _KRemoteMarkKind.onedrive
            : _KRemoteMarkKind.webdav;
 
   const KRemoteMark.folder({super.key, this.compact = false})
@@ -94,6 +99,7 @@ class KRemoteMark extends StatelessWidget {
     final c = KUi.of(context).colors;
     final (bg, fg, glyph) = switch (_kind) {
       _KRemoteMarkKind.dropbox => (c.blueC, c.onBlueC, Glyph.providerDropbox),
+      _KRemoteMarkKind.onedrive => (c.blueC, c.onBlueC, Glyph.providerOnedrive),
       _KRemoteMarkKind.webdav => (c.tealC, c.onTealC, Glyph.providerWebdav),
       _KRemoteMarkKind.folder => (c.orangeC, c.onOrangeC, Glyph.folder),
       _KRemoteMarkKind.vault => (c.blueC, c.onBlueC, Glyph.vault),

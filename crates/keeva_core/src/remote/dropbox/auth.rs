@@ -1,6 +1,6 @@
 //! Dropbox OAuth 2.0 PKCE, token refresh, and shared authenticated HTTP transport framing.
 
-use crate::http::{HttpHeader, HttpMethod, HttpRequest, HttpResponse};
+use crate::http::{HttpHeader, HttpMethod, HttpRequest, HttpResponse, TransportPolicy};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
@@ -153,6 +153,7 @@ pub(crate) fn request(
         connect_timeout_ms: 10_000,
         total_timeout_ms: if mutating { 120_000 } else { 30_000 },
         mutating,
+        transport_policy: TransportPolicy::HttpsOnly,
     }
 }
 
@@ -166,6 +167,12 @@ pub(crate) fn metadata_status(response: &HttpResponse) -> Result<(), RemoteError
         500..=599 | 429 => Err(RemoteError::NetworkUnavailable),
         _ => Err(RemoteError::InvalidResponse),
     }
+}
+
+#[derive(Deserialize)]
+struct OAuthErrorBody {
+    #[serde(default)]
+    error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +191,18 @@ pub(crate) fn parse_tokens(
     now_ms: u64,
     previous: Option<&DropboxSecret>,
 ) -> Result<(DropboxSecret, Option<String>), RemoteError> {
+    if response.body.len() > MAX_METADATA_BYTES {
+        return Err(RemoteError::TooLarge);
+    }
+    if matches!(response.status, 400 | 401)
+        && let Ok(err) = serde_json::from_slice::<OAuthErrorBody>(&response.body)
+        && err
+            .error
+            .as_deref()
+            .is_some_and(|code| !code.trim().is_empty())
+    {
+        return Err(RemoteError::AuthExpired);
+    }
     metadata_status(&response)?;
     let token: TokenResponse =
         serde_json::from_slice(&response.body).map_err(|_| RemoteError::InvalidResponse)?;

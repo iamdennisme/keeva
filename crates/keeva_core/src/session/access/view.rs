@@ -53,18 +53,15 @@ impl Core {
 
     pub(in crate::session) fn visible_recent(&self, s: &State) -> Vec<RecentVault> {
         let mut recent = self.recent_vaults();
-        recent.retain(|vault| {
-            vault.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                || s.connections.dropbox_app_key.is_some()
-        });
+        recent.retain(|vault| s.is_source_kind_enabled(vault.source.kind()));
         recent
     }
 
     pub(in crate::session) fn visible_target<'a>(&self, s: &'a State) -> Option<&'a RecentVault> {
-        s.access.target.as_ref().filter(|vault| {
-            vault.source.kind() != crate::remote::VaultSourceKind::Dropbox
-                || s.connections.dropbox_app_key.is_some()
-        })
+        s.access
+            .target
+            .as_ref()
+            .filter(|vault| s.is_source_kind_enabled(vault.source.kind()))
     }
 
     pub(in crate::session) fn quick_unlock_enabled_for_target(
@@ -124,7 +121,7 @@ impl Core {
         actions.push(AccessAction {
             kind: AccessActionKind::OpenFile,
             id: None,
-            enabled: available,
+            enabled: s.open_file_action_enabled(),
         });
         Self::project_recent_actions(s, phase, &recent, &mut actions);
         if let Some(v) = visible_target {
@@ -270,6 +267,7 @@ impl Core {
         let reauthorize_kind = match &vault.source {
             VaultSource::Local { .. } => RecoveryActionKind::PickOriginalFile,
             VaultSource::Dropbox { .. } => RecoveryActionKind::ReauthorizeDropbox,
+            VaultSource::OneDrive { .. } => RecoveryActionKind::ReauthorizeOneDrive,
             VaultSource::WebDav { connection_id, .. } => RecoveryActionKind::ReauthorizeWebDav {
                 connection_id: connection_id.clone(),
             },
@@ -413,7 +411,7 @@ fn emits_access_domain(events: &[Event]) -> bool {
                 | Event::RemoteVaultOpened { .. }
                 | Event::RemoteBrowseChanged
                 | Event::RemoteBrowseFailed(_)
-                | Event::DropboxAuthCancelled
+                | Event::OAuthAuthCancelled
                 | Event::ConnectionFailed(_)
         )
     })

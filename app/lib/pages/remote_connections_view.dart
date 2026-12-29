@@ -18,14 +18,18 @@ class RemoteConnectionsView extends StatelessWidget {
     required this.error,
     this.dropboxDisabled = false,
     this.dropboxEnabled = true,
+    this.onedriveDisabled = false,
+    this.onedriveEnabled = true,
     this.pickFolderMode = false,
     this.addStorageOnly = false,
     this.unifiedOpenMode = false,
     this.onConfigureDropbox,
+    this.onConfigureOnedrive,
     required this.onBrowseConnection,
     required this.onReauthorizeConnection,
     required this.onDeleteConnection,
     required this.onConnectDropbox,
+    required this.onConnectOnedrive,
     required this.onAddWebdav,
     required this.moreFocusFor,
     this.onPickLocalFile,
@@ -39,14 +43,18 @@ class RemoteConnectionsView extends StatelessWidget {
   final RemoteErrorView? error;
   final bool dropboxDisabled;
   final bool dropboxEnabled;
+  final bool onedriveDisabled;
+  final bool onedriveEnabled;
   final bool pickFolderMode;
   final bool addStorageOnly;
   final bool unifiedOpenMode;
   final VoidCallback? onConfigureDropbox;
+  final VoidCallback? onConfigureOnedrive;
   final ValueChanged<ConnectionSummaryView> onBrowseConnection;
   final ValueChanged<ConnectionSummaryView> onReauthorizeConnection;
   final ValueChanged<ConnectionSummaryView> onDeleteConnection;
   final VoidCallback onConnectDropbox;
+  final VoidCallback onConnectOnedrive;
   final VoidCallback onAddWebdav;
   final FocusNode Function(String connectionId) moreFocusFor;
   final VoidCallback? onPickLocalFile;
@@ -325,7 +333,8 @@ class RemoteConnectionsView extends StatelessWidget {
           bottom: 0,
           child: Center(
             child:
-                (busyKind == RemoteBusyKind.reauthorizeDropbox &&
+                ((busyKind == RemoteBusyKind.reauthorizeDropbox ||
+                        busyKind == RemoteBusyKind.reauthorizeOnedrive) &&
                     busyConnectionId == connection.id)
                 ? Semantics(
                     liveRegion: true,
@@ -343,10 +352,13 @@ class RemoteConnectionsView extends StatelessWidget {
     );
   }
 
-  Widget _dropboxDisabledTip(KUi ui) {
-    final l10n =
-        AppLocalizations.of(ui.context) ??
-        lookupAppLocalizations(const Locale('en'));
+  Widget _oauthDisabledTip(
+    KUi ui, {
+    required Key tipKey,
+    required Key popoverKey,
+    required String tipText,
+    required String tipLabel,
+  }) {
     final c = ui.colors;
     return KMenuAnchor(
       alignEnd: true,
@@ -358,18 +370,18 @@ class RemoteConnectionsView extends StatelessWidget {
             vertical: KSpace.xs,
           ),
           child: Text(
-            l10n.remoteDropboxDisabledTip,
-            key: const Key('add-dropbox-disabled-popover'),
+            tipText,
+            key: popoverKey,
             style: ui.style(ui.type.caption, color: c.onSurface),
           ),
         ),
       ],
       builder: (_, menu) => Semantics(
         button: true,
-        label: l10n.remoteDropboxDisabledTipLabel,
+        label: tipLabel,
         child: ExcludeSemantics(
           child: GestureDetector(
-            key: const Key('add-dropbox-disabled-tip'),
+            key: tipKey,
             behavior: HitTestBehavior.opaque,
             onTap: () => menu.isOpen ? menu.close() : menu.open(),
             child: const Padding(
@@ -386,52 +398,80 @@ class RemoteConnectionsView extends StatelessWidget {
     );
   }
 
+  Widget _disabledOauthRow(
+    KUi ui, {
+    required Key rowKey,
+    required ConnectionKindView kind,
+    required String label,
+    required String semanticsLabel,
+    required Key tipKey,
+    required Key popoverKey,
+    required String tipText,
+    required String tipLabel,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
+    child: Row(
+      spacing: KSpace.md,
+      children: [
+        Expanded(
+          child: Semantics(
+            enabled: false,
+            label: semanticsLabel,
+            child: Padding(
+              key: rowKey,
+              padding: const EdgeInsets.symmetric(vertical: KSpace.sm),
+              child: Row(
+                spacing: KSpace.md,
+                children: [
+                  Opacity(
+                    opacity: KStateOpacity.disabled,
+                    child: KRemoteMark.provider(kind),
+                  ),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: ui
+                          .style(ui.type.control, color: ui.disabled)
+                          .copyWith(fontWeight: KTypeTokens.medium),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _oauthDisabledTip(
+          ui,
+          tipKey: tipKey,
+          popoverKey: popoverKey,
+          tipText: tipText,
+          tipLabel: tipLabel,
+        ),
+      ],
+    ),
+  );
+
   Widget _providerGroup(KUi ui) {
     final l10n =
         AppLocalizations.of(ui.context) ??
         lookupAppLocalizations(const Locale('en'));
     final dropboxAvailable = dropboxEnabled && !dropboxDisabled;
     final dropboxLoading = busyKind == RemoteBusyKind.connectDropbox;
+    final onedriveAvailable = onedriveEnabled && !onedriveDisabled;
+    final onedriveLoading = busyKind == RemoteBusyKind.connectOnedrive;
     return KRemoteGroup(
       children: [
         if (!dropboxAvailable && !dropboxLoading)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
-            child: Row(
-              spacing: KSpace.md,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    enabled: false,
-                    label: l10n.remoteDropboxUnconfigured,
-                    child: Padding(
-                      key: const Key('add-dropbox'),
-                      padding: const EdgeInsets.symmetric(vertical: KSpace.sm),
-                      child: Row(
-                        spacing: KSpace.md,
-                        children: [
-                          Opacity(
-                            opacity: KStateOpacity.disabled,
-                            child: const KRemoteMark.provider(
-                              ConnectionKindView.dropbox,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'Dropbox',
-                              style: ui
-                                  .style(ui.type.control, color: ui.disabled)
-                                  .copyWith(fontWeight: KTypeTokens.medium),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                _dropboxDisabledTip(ui),
-              ],
-            ),
+          _disabledOauthRow(
+            ui,
+            rowKey: const Key('add-dropbox'),
+            kind: ConnectionKindView.dropbox,
+            label: 'Dropbox',
+            semanticsLabel: l10n.remoteDropboxUnconfigured,
+            tipKey: const Key('add-dropbox-disabled-tip'),
+            popoverKey: const Key('add-dropbox-disabled-popover'),
+            tipText: l10n.remoteDropboxDisabledTip,
+            tipLabel: l10n.remoteDropboxDisabledTipLabel,
           )
         else
           _providerRow(
@@ -443,6 +483,29 @@ class RemoteConnectionsView extends StatelessWidget {
             loading: dropboxLoading,
             loadingKey: const Key('add-dropbox-loading'),
             enabled: !busy || dropboxLoading,
+          ),
+        if (!onedriveAvailable && !onedriveLoading)
+          _disabledOauthRow(
+            ui,
+            rowKey: const Key('add-onedrive'),
+            kind: ConnectionKindView.oneDrive,
+            label: 'OneDrive',
+            semanticsLabel: l10n.remoteOnedriveUnconfigured,
+            tipKey: const Key('add-onedrive-disabled-tip'),
+            popoverKey: const Key('add-onedrive-disabled-popover'),
+            tipText: l10n.remoteOnedriveDisabledTip,
+            tipLabel: l10n.remoteOnedriveDisabledTipLabel,
+          )
+        else
+          _providerRow(
+            ui,
+            key: const Key('add-onedrive'),
+            kind: ConnectionKindView.oneDrive,
+            label: 'OneDrive',
+            onPressed: onConnectOnedrive,
+            loading: onedriveLoading,
+            loadingKey: const Key('add-onedrive-loading'),
+            enabled: !busy || onedriveLoading,
           ),
         _providerRow(
           ui,
@@ -608,6 +671,23 @@ class RemoteConnectionsView extends StatelessWidget {
                       .remoteConfigure,
             actionKey: const Key('remote-configure-dropbox'),
             onAction: onConfigureDropbox,
+          ),
+        ],
+        if (onedriveDisabled) ...[
+          const SizedBox(height: KSpace.md),
+          KRemoteStatus(
+            key: const Key('remote-onedrive-disabled'),
+            message:
+                (AppLocalizations.of(ui.context) ??
+                        lookupAppLocalizations(const Locale('en')))
+                    .remoteOnedriveClientIdRequired,
+            actionLabel: onConfigureOnedrive == null
+                ? null
+                : (AppLocalizations.of(ui.context) ??
+                          lookupAppLocalizations(const Locale('en')))
+                      .remoteConfigure,
+            actionKey: const Key('remote-configure-onedrive'),
+            onAction: onConfigureOnedrive,
           ),
         ],
         if (error != null) ...[

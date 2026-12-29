@@ -2,7 +2,7 @@
 //! Owns no authorization state; Core validates `redirect_uri`, `state`, and `code`.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
@@ -13,14 +13,31 @@ const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 const STREAM_IO_TIMEOUT: Duration = Duration::from_millis(300);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LoopbackHost {
+    Ipv4Loopback,
+    Localhost,
+}
+
+impl LoopbackHost {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ipv4Loopback => "127.0.0.1",
+            Self::Localhost => "localhost",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LoopbackTarget {
+    pub(crate) host: LoopbackHost,
     pub(crate) port: u16,
     pub(crate) path: String,
 }
 
 /// Returns a loopback listener target only when `auth_url`'s `redirect_uri`
-/// exactly matches `expected_redirect_uri` and uses `http://127.0.0.1:<port><path>`.
+/// exactly matches `expected_redirect_uri` and uses `http://127.0.0.1:<port><path>`
+/// or `http://localhost:<port><path>`.
 pub(crate) fn match_loopback_target(
     auth_url: &str,
     expected_redirect_uri: &str,
@@ -97,7 +114,12 @@ fn parse_loopback_redirect_uri(uri: &str) -> Option<LoopbackTarget> {
     if uri.chars().any(char::is_control) || uri.contains('#') || uri.contains('?') {
         return None;
     }
-    let rest = uri.strip_prefix("http://127.0.0.1:")?;
+    let (host, rest) = if let Some(rest) = uri.strip_prefix("http://127.0.0.1:") {
+        (LoopbackHost::Ipv4Loopback, rest)
+    } else {
+        let rest = uri.strip_prefix("http://localhost:")?;
+        (LoopbackHost::Localhost, rest)
+    };
     let slash = rest.find('/')?;
     let port_str = &rest[..slash];
     let path = &rest[slash..];
@@ -109,6 +131,7 @@ fn parse_loopback_redirect_uri(uri: &str) -> Option<LoopbackTarget> {
         return None;
     }
     Some(LoopbackTarget {
+        host,
         port,
         path: path.to_owned(),
     })
@@ -123,11 +146,18 @@ pub(crate) fn run(
     is_cancelled: impl Fn() -> bool,
     now_ms: impl Fn() -> u64,
 ) -> Result<Zeroizing<String>, WebAuthError> {
-    let listener =
+    let v4 =
         TcpListener::bind((Ipv4Addr::LOCALHOST, target.port)).map_err(|_| WebAuthError::Failed)?;
-    run_with_listener(
-        listener,
-        target.port,
+    let actual_port = v4.local_addr().map_err(|_| WebAuthError::Failed)?.port();
+    let v6 = match target.host {
+        LoopbackHost::Ipv4Loopback => None,
+        LoopbackHost::Localhost => TcpListener::bind((Ipv6Addr::LOCALHOST, actual_port)).ok(),
+    };
+    run_with_listeners(
+        v4,
+        v6,
+        target.host,
+        actual_port,
         &target.path,
         locale,
         deadline_ms,
@@ -139,8 +169,10 @@ pub(crate) fn run(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_with_listener(
-    listener: TcpListener,
+fn run_with_listeners(
+    v4_listener: TcpListener,
+    mut v6_listener: Option<TcpListener>,
+    host: LoopbackHost,
     port: u16,
     expected_path: &str,
     locale: &str,
@@ -153,9 +185,14 @@ fn run_with_listener(
     if !open_browser() {
         return Err(WebAuthError::Failed);
     }
-    listener
+    v4_listener
         .set_nonblocking(true)
         .map_err(|_| WebAuthError::Failed)?;
+    if let Some(v6) = &v6_listener
+        && v6.set_nonblocking(true).is_err()
+    {
+        v6_listener = None;
+    }
     loop {
         if is_cancelled() {
             return Err(WebAuthError::Cancelled);
@@ -163,9 +200,12 @@ fn run_with_listener(
         if now_ms() >= deadline_ms {
             return Err(WebAuthError::Failed);
         }
-        match listener.accept() {
+        let mut accepted_any = false;
+        match v4_listener.accept() {
             Ok((mut stream, _)) => {
-                if let Some(callback) = handle_connection(&mut stream, port, expected_path, locale)
+                accepted_any = true;
+                if let Some(callback) =
+                    handle_connection(&mut stream, host, port, expected_path, locale)
                 {
                     let _ = stream.shutdown(Shutdown::Write);
                     on_callback_received();
@@ -173,12 +213,28 @@ fn run_with_listener(
                 }
                 let _ = stream.shutdown(Shutdown::Write);
             }
-            Err(err) if err.kind() == ErrorKind::WouldBlock => {
-                thread::sleep(POLL_INTERVAL);
+            Err(err) if err.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => return Err(WebAuthError::Failed),
+        }
+        if let Some(v6) = &v6_listener {
+            match v6.accept() {
+                Ok((mut stream, _)) => {
+                    accepted_any = true;
+                    if let Some(callback) =
+                        handle_connection(&mut stream, host, port, expected_path, locale)
+                    {
+                        let _ = stream.shutdown(Shutdown::Write);
+                        on_callback_received();
+                        return Ok(callback);
+                    }
+                    let _ = stream.shutdown(Shutdown::Write);
+                }
+                Err(err) if err.kind() == ErrorKind::WouldBlock => {}
+                Err(_) => v6_listener = None,
             }
-            Err(_) => {
-                return Err(WebAuthError::Failed);
-            }
+        }
+        if !accepted_any {
+            thread::sleep(POLL_INTERVAL);
         }
     }
 }
@@ -229,6 +285,7 @@ fn header_end(bytes: &[u8]) -> Option<usize> {
 
 fn handle_connection(
     stream: &mut TcpStream,
+    host: LoopbackHost,
     port: u16,
     expected_path: &str,
     locale: &str,
@@ -292,7 +349,10 @@ fn handle_connection(
     }
     let html = result_html(has_code && !has_error, locale);
     write_html_ok(stream, &html);
-    Some(Zeroizing::new(format!("http://127.0.0.1:{port}{target}")))
+    Some(Zeroizing::new(format!(
+        "http://{}:{port}{target}",
+        host.as_str()
+    )))
 }
 
 fn write_empty_status(stream: &mut TcpStream, status: &str) {
@@ -419,9 +479,24 @@ mod tests {
         assert_eq!(
             match_loopback_target(auth_url, expected),
             Some(LoopbackTarget {
+                host: LoopbackHost::Ipv4Loopback,
                 port: 28741,
                 path: "/auth/dropbox".into(),
             })
+        );
+        let expected_onedrive = "http://localhost:28741/auth/onedrive";
+        let onedrive_auth_url = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=synthetic&redirect_uri=http%3A%2F%2Flocalhost%3A28741%2Fauth%2Fonedrive&state=xyz";
+        assert_eq!(
+            match_loopback_target(onedrive_auth_url, expected_onedrive),
+            Some(LoopbackTarget {
+                host: LoopbackHost::Localhost,
+                port: 28741,
+                path: "/auth/onedrive".into(),
+            })
+        );
+        assert!(
+            match_loopback_target(onedrive_auth_url, "http://127.0.0.1:28741/auth/onedrive")
+                .is_none()
         );
         assert!(match_loopback_target(auth_url, "keeva://auth/dropbox").is_none());
         assert!(match_loopback_target(auth_url, "http://127.0.0.1:28742/auth/dropbox").is_none());
@@ -442,8 +517,10 @@ mod tests {
         let opened_ref = opened.clone();
         let activated_ref = activated.clone();
         let worker = thread::spawn(move || {
-            run_with_listener(
+            run_with_listeners(
                 listener,
+                None,
+                LoopbackHost::Ipv4Loopback,
                 port,
                 "/auth/dropbox",
                 "zh-CN",
@@ -520,8 +597,10 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let worker = thread::spawn(move || {
-            run_with_listener(
+            run_with_listeners(
                 listener,
+                None,
+                LoopbackHost::Ipv4Loopback,
                 port,
                 "/auth/dropbox",
                 "en-US",
@@ -544,14 +623,85 @@ mod tests {
     }
 
     #[test]
+    fn localhost_dual_stack_accepts_ipv4_and_ipv6_callbacks() {
+        let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = v4.local_addr().unwrap().port();
+        let v6 = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).ok();
+        let worker = thread::spawn(move || {
+            run_with_listeners(
+                v4,
+                v6,
+                LoopbackHost::Localhost,
+                port,
+                "/auth/onedrive",
+                "en-US",
+                10_000,
+                || true,
+                || {},
+                || false,
+                || 100,
+            )
+        });
+        let response = send_raw(
+            port,
+            "GET /auth/onedrive?code=synthetic-v4&state=s4 HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        let callback = worker.join().unwrap().unwrap();
+        assert_eq!(
+            callback.as_str(),
+            format!("http://localhost:{port}/auth/onedrive?code=synthetic-v4&state=s4")
+        );
+
+        let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = v4.local_addr().unwrap().port();
+        if let Ok(v6) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
+            let worker = thread::spawn(move || {
+                run_with_listeners(
+                    v4,
+                    Some(v6),
+                    LoopbackHost::Localhost,
+                    port,
+                    "/auth/onedrive",
+                    "en-US",
+                    10_000,
+                    || true,
+                    || {},
+                    || false,
+                    || 100,
+                )
+            });
+            let mut stream = TcpStream::connect((Ipv6Addr::LOCALHOST, port)).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            stream
+                .write_all(
+                    b"GET /auth/onedrive?code=synthetic-v6&state=s6 HTTP/1.1\r\nHost: localhost\r\n\r\n",
+                )
+                .unwrap();
+            let mut resp = String::new();
+            let _ = stream.read_to_string(&mut resp);
+            assert!(resp.starts_with("HTTP/1.1 200 OK"));
+            let callback = worker.join().unwrap().unwrap();
+            assert_eq!(
+                callback.as_str(),
+                format!("http://localhost:{port}/auth/onedrive?code=synthetic-v6&state=s6")
+            );
+        }
+    }
+
+    #[test]
     fn loopback_listener_respects_cancel_timeout_and_open_failure() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let cancelled = Arc::new(AtomicBool::new(false));
         let c = cancelled.clone();
         let worker = thread::spawn(move || {
-            run_with_listener(
+            run_with_listeners(
                 listener,
+                None,
+                LoopbackHost::Ipv4Loopback,
                 port,
                 "/auth/dropbox",
                 "en",
@@ -568,8 +718,10 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let now = AtomicU64::new(1_000);
-        let res = run_with_listener(
+        let res = run_with_listeners(
             listener,
+            None,
+            LoopbackHost::Ipv4Loopback,
             port,
             "/auth/dropbox",
             "en",
@@ -583,8 +735,10 @@ mod tests {
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let res = run_with_listener(
+        let res = run_with_listeners(
             listener,
+            None,
+            LoopbackHost::Ipv4Loopback,
             port,
             "/auth/dropbox",
             "en",

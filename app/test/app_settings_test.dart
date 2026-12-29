@@ -52,10 +52,16 @@ class _FakeApi implements RustLibApi {
   bool hasBuiltinDropboxAppKey = false;
   String customDropboxAppKey = '';
   bool canChangeDropboxAppKey = true;
-  DropboxSupportErrorView? dropboxError;
+  bool onedriveEnabled = false;
+  bool hasBuiltinOnedriveClientId = false;
+  String customOnedriveClientId = '';
+  bool canChangeOnedriveClientId = true;
+  OAuthSupportErrorView? dropboxError;
+  OAuthSupportErrorView? onedriveError;
   Completer<void>? dropboxSaveGate;
   Completer<void>? prefSaveGate;
   final dropboxCalls = <String?>[];
+  final onedriveCalls = <String?>[];
   List<ConnectionSummaryView> connections = [];
   int beginAuthCalls = 0;
   Completer<RemoteSubmitOutcomeView>? authReply;
@@ -71,11 +77,15 @@ class _FakeApi implements RustLibApi {
   void crateApiUiDetachUi({required String windowId}) => uiHub.detach(windowId);
 
   @override
+  bool crateApiRemoteIsLanHttpWebdavUrl({required String url}) => false;
+
+  @override
   List<ConnectionSummaryView> crateApiRemoteListConnections() =>
       List.of(connections);
 
   @override
-  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeDropboxConnection({
+  Future<RemoteSubmitOutcomeView> crateApiRemoteReauthorizeOauthConnection({
+    required OAuthProviderKindView provider,
     required String connectionId,
     required bool fromBrowser,
     required String browseFolder,
@@ -107,25 +117,45 @@ class _FakeApi implements RustLibApi {
   }
 
   final saved = <ColorStyleView>[];
-  final copiedDropboxRedirects = <DropboxRedirectKindView>[];
+  final copiedDropboxRedirects = <OAuthRedirectKindView>[];
+  final copiedOnedriveRedirects = <OAuthRedirectKindView>[];
 
   @override
-  List<DropboxRedirectUriView> crateApiVaultDropboxRedirectUris() => const [
-    DropboxRedirectUriView(
-      kind: DropboxRedirectKindView.customScheme,
-      uri: 'keeva://auth/dropbox',
-    ),
-    DropboxRedirectUriView(
-      kind: DropboxRedirectKindView.loopback,
-      uri: 'http://127.0.0.1:28741/auth/dropbox',
-    ),
-  ];
+  List<OAuthRedirectUriView> crateApiVaultOauthRedirectUris({
+    required OAuthProviderKindView provider,
+  }) => switch (provider) {
+    OAuthProviderKindView.dropbox => const [
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.customScheme,
+        uri: 'keeva://auth/dropbox',
+      ),
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.loopback,
+        uri: 'http://127.0.0.1:28741/auth/dropbox',
+      ),
+    ],
+    OAuthProviderKindView.oneDrive => const [
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.customScheme,
+        uri: 'keeva://auth/onedrive',
+      ),
+      OAuthRedirectUriView(
+        kind: OAuthRedirectKindView.loopback,
+        uri: 'http://localhost:28741/auth/onedrive',
+      ),
+    ],
+  };
 
   @override
-  Future<ClipboardCopyOutcomeView> crateApiVaultCopyDropboxRedirectUri({
-    required DropboxRedirectKindView kind,
+  Future<ClipboardCopyOutcomeView> crateApiVaultCopyOauthRedirectUri({
+    required OAuthProviderKindView provider,
+    required OAuthRedirectKindView kind,
   }) async {
-    copiedDropboxRedirects.add(kind);
+    if (provider == OAuthProviderKindView.dropbox) {
+      copiedDropboxRedirects.add(kind);
+    } else {
+      copiedOnedriveRedirects.add(kind);
+    }
     return ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.from(30000));
   }
 
@@ -207,22 +237,51 @@ class _FakeApi implements RustLibApi {
         canChangeDropboxAppKey: canChangeDropboxAppKey,
         dropboxAppKeyBlockReason: canChangeDropboxAppKey
             ? null
-            : DropboxAppKeyBlockReasonView.activeDropboxVault,
+            : OAuthClientIdBlockReasonView.activeVault,
         canResetDropboxAppKey:
             canChangeDropboxAppKey && customDropboxAppKey.trim().isNotEmpty,
+        onedriveEnabled:
+            onedriveEnabled ||
+            hasBuiltinOnedriveClientId ||
+            customOnedriveClientId.trim().isNotEmpty,
+        hasBuiltinOnedriveClientId: hasBuiltinOnedriveClientId,
+        customOnedriveClientId: customOnedriveClientId.isEmpty
+            ? null
+            : customOnedriveClientId,
+        canChangeOnedriveClientId: canChangeOnedriveClientId,
+        onedriveClientIdBlockReason: canChangeOnedriveClientId
+            ? null
+            : OAuthClientIdBlockReasonView.activeVault,
+        canResetOnedriveClientId:
+            canChangeOnedriveClientId &&
+            customOnedriveClientId.trim().isNotEmpty,
         quickUnlockConfigured: configured,
         canToggleQuickUnlock:
             configured || (unlocked == true && biometric != null),
       );
 
   @override
-  Future<void> crateApiVaultSetCustomDropboxAppKey({String? appKey}) async {
-    dropboxCalls.add(appKey);
-    await dropboxSaveGate?.future;
-    if (dropboxError case final error?) throw error;
-    final trimmed = appKey?.trim() ?? '';
-    customDropboxAppKey = trimmed;
-    dropboxEnabled = hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
+  Future<void> crateApiVaultSetCustomOauthClientId({
+    required OAuthProviderKindView provider,
+    String? clientId,
+  }) async {
+    if (provider == OAuthProviderKindView.dropbox) {
+      dropboxCalls.add(clientId);
+      await dropboxSaveGate?.future;
+      if (dropboxError case final error?) throw error;
+      final trimmed = clientId?.trim() ?? '';
+      customDropboxAppKey = trimmed;
+      dropboxEnabled =
+          hasBuiltinDropboxAppKey || customDropboxAppKey.isNotEmpty;
+    } else {
+      onedriveCalls.add(clientId);
+      await dropboxSaveGate?.future;
+      if (onedriveError case final error?) throw error;
+      final trimmed = clientId?.trim() ?? '';
+      customOnedriveClientId = trimmed;
+      onedriveEnabled =
+          hasBuiltinOnedriveClientId || customOnedriveClientId.isNotEmpty;
+    }
     uiHub.bumpAll();
   }
 
@@ -1497,8 +1556,8 @@ void main() {
       await tester.tap(keyed('dropbox-copy-redirect-loopback'));
       await tester.pumpAndSettle();
       expect(api.copiedDropboxRedirects, [
-        DropboxRedirectKindView.customScheme,
-        DropboxRedirectKindView.loopback,
+        OAuthRedirectKindView.customScheme,
+        OAuthRedirectKindView.loopback,
       ]);
       await tester.tap(keyed('dropbox-app-key-cancel'));
       await tester.pumpAndSettle();
@@ -1560,6 +1619,114 @@ void main() {
         await tester.binding.handlePopRoute();
       } else {
         await tester.tap(keyed('dropbox-app-key-close'));
+      }
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('设置高级页可配置自定义 OneDrive 客户端 ID 并支持复制回调、恢复默认与锁定提示', (tester) async {
+    for (final (compact, size, platform) in [
+      (true, const Size(390, 844), TargetPlatform.android),
+      (false, const Size(900, 600), TargetPlatform.macOS),
+    ]) {
+      api
+        ..onedriveEnabled = false
+        ..hasBuiltinOnedriveClientId = false
+        ..customOnedriveClientId = ''
+        ..canChangeOnedriveClientId = true
+        ..onedriveCalls.clear();
+      await pump(tester, size: size, platform: platform);
+      await select(tester, 'advanced');
+      await tester.ensureVisible(keyed('settings-onedrive-client-id'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: keyed('settings-onedrive-client-id'),
+          matching: find.text('OneDrive 客户端 ID'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: keyed('settings-onedrive-client-id'),
+          matching: find.text('未配置'),
+        ),
+        findsOneWidget,
+      );
+
+      api.copiedOnedriveRedirects.clear();
+      await tester.tap(keyed('settings-onedrive-client-id'));
+      await tester.pumpAndSettle();
+      expect(keyed('onedrive-client-id-dialog'), findsOneWidget);
+      expect(find.text('keeva://auth/onedrive'), findsOneWidget);
+      expect(find.text('http://localhost:28741/auth/onedrive'), findsOneWidget);
+      expect(
+        tester.widget<KButton>(keyed('onedrive-client-id-save')).onPressed,
+        isNull,
+      );
+      await tester.tap(keyed('onedrive-copy-redirect-customScheme'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('onedrive-copy-redirect-loopback'));
+      await tester.pumpAndSettle();
+      expect(api.copiedOnedriveRedirects, [
+        OAuthRedirectKindView.customScheme,
+        OAuthRedirectKindView.loopback,
+      ]);
+      await tester.tap(keyed('onedrive-client-id-cancel'));
+      await tester.pumpAndSettle();
+      expect(keyed('onedrive-client-id-dialog'), findsNothing);
+      expect(api.customOnedriveClientId, isEmpty);
+
+      await tester.tap(keyed('settings-onedrive-client-id'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        keyed('onedrive-client-id-input'),
+        'synthetic-onedrive-client-id',
+      );
+      await tester.pump();
+      expect(
+        tester.widget<KButton>(keyed('onedrive-client-id-save')).onPressed,
+        isNotNull,
+      );
+      await tester.tap(keyed('onedrive-client-id-save'));
+      await tester.pumpAndSettle();
+      expect(api.customOnedriveClientId, 'synthetic-onedrive-client-id');
+      expect(keyed('onedrive-client-id-dialog'), findsNothing);
+      expect(
+        find.descendant(
+          of: keyed('settings-onedrive-client-id'),
+          matching: find.text('自定义'),
+        ),
+        findsOneWidget,
+      );
+
+      api.hasBuiltinOnedriveClientId = true;
+      await tester.tap(keyed('settings-onedrive-client-id'));
+      await tester.pumpAndSettle();
+      expect(keyed('onedrive-client-id-reset'), findsOneWidget);
+      await tester.tap(keyed('onedrive-client-id-reset'));
+      await tester.pumpAndSettle();
+      expect(api.customOnedriveClientId, isEmpty);
+      expect(
+        find.descendant(
+          of: keyed('settings-onedrive-client-id'),
+          matching: find.text('内置'),
+        ),
+        findsOneWidget,
+      );
+
+      api.canChangeOnedriveClientId = false;
+      await tester.tap(keyed('settings-onedrive-client-id'));
+      await tester.pumpAndSettle();
+      expect(keyed('onedrive-client-id-locked-notice'), findsOneWidget);
+      expect(
+        tester.widget<KButton>(keyed('onedrive-client-id-save')).onPressed,
+        isNull,
+      );
+      if (compact) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(keyed('onedrive-client-id-close'));
       }
       await tester.pumpAndSettle();
     }
