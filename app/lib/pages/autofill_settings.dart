@@ -74,7 +74,9 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   final _enabledFocus = FocusNode();
   final _confirmation = KConfirmationController();
   bool _running = false;
+  bool _showRunningBusy = false;
   bool _reportedBusy = false;
+  Timer? _runningBusyTimer;
   bool? _isAndroid;
   AutofillView? _view;
   StreamSubscription<void>? _changes;
@@ -114,6 +116,8 @@ class _AutofillSettingsState extends State<AutofillSettings> {
 
   @override
   void dispose() {
+    _runningBusyTimer?.cancel();
+    _runningBusyTimer = null;
     if (_reportedBusy) {
       _reportedBusy = false;
       final onBusyChanged = widget.onBusyChanged;
@@ -130,8 +134,15 @@ class _AutofillSettingsState extends State<AutofillSettings> {
   Future<void> _run(Future<void> Function() action) async {
     final view = _view;
     if (_running || view == null || view.busy) return;
-    setState(() => _running = true);
+    _running = true;
     _syncBusy(true);
+    _runningBusyTimer?.cancel();
+    _runningBusyTimer = Timer(KDurations.feedback, () {
+      _runningBusyTimer = null;
+      if (mounted && _running && !_showRunningBusy) {
+        setState(() => _showRunningBusy = true);
+      }
+    });
     try {
       await action();
     } on Object {
@@ -146,7 +157,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
         );
       }
     } finally {
+      _runningBusyTimer?.cancel();
+      _runningBusyTimer = null;
       _running = false;
+      _showRunningBusy = false;
       if (mounted) {
         setState(() {
           if (_isAndroid != true) _view = autofillView();
@@ -188,17 +202,17 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     }
     final ui = KUi.of(context);
     final view = _view!;
-    final busy = _running || view.busy;
+    final visualBusy = _showRunningBusy || view.busy;
     final showClients =
         view.clientIds.isNotEmpty ||
         (view.enabled && view.listening && view.issue == null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildServiceSection(view, busy),
+        _buildServiceSection(view, visualBusy),
         if (showClients) ...[
           SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg),
-          _buildClientsSection(view, busy),
+          _buildClientsSection(view, visualBusy),
         ],
       ],
     );

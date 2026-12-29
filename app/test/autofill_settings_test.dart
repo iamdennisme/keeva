@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart'
     show LogicalKeyboardKey, MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
@@ -39,11 +41,13 @@ AutofillView _view({
 class _Settings extends AccessFixture {
   var view = _view();
   AutofillView? replyView;
+  Future<void> Function()? onSetEnabled;
   int viewReads = 0;
   final calls = <String>[];
   void reset() {
     view = _view();
     replyView = null;
+    onSetEnabled = null;
     viewReads = 0;
     calls.clear();
   }
@@ -61,8 +65,17 @@ class _Settings extends AccessFixture {
   }
 
   @override
-  Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled}) =>
-      _reply('enable $enabled');
+  Future<void> crateApiAutofillAutofillSetEnabled({
+    required bool enabled,
+  }) async {
+    if (onSetEnabled case final hook?) {
+      calls.add('enable $enabled');
+      await hook();
+      return;
+    }
+    await _reply('enable $enabled');
+  }
+
   @override
   Future<void> crateApiAutofillAutofillRevokeClient({required String id}) =>
       _reply('revoke $id');
@@ -914,6 +927,52 @@ void main() {
     await t.pumpAndSettle();
     expect(api.viewReads, 0);
   });
+
+  testWidgets(
+    '启用切换短耗时不闪烁禁用或更新文案，超过阈值后显示忙碌并正常恢复',
+    (t) async {
+      await open(t);
+      final pending = Completer<void>();
+      addTearDown(() {
+        if (!pending.isCompleted) pending.complete();
+      });
+      api.onSetEnabled = () => pending.future;
+
+      await t.tap(settingsKey('autofill-enabled'));
+      await t.pump();
+      expect(api.calls, ['enable true']);
+      expect(
+        t.widget<KSwitchRow>(settingsKey('autofill-enabled')).onChanged,
+        isNotNull,
+      );
+      expect(find.text('正在更新…'), findsNothing);
+
+      await t.tap(settingsKey('autofill-enabled'));
+      await t.pump();
+      expect(api.calls, ['enable true']);
+
+      await t.pump(const Duration(milliseconds: 150));
+      expect(
+        t.widget<KSwitchRow>(settingsKey('autofill-enabled')).onChanged,
+        isNull,
+      );
+      expect(find.text('正在更新…'), findsOneWidget);
+
+      api.view = _view(enabled: true, listening: true);
+      pending.complete();
+      await t.pumpAndSettle();
+      expect(
+        t.widget<KSwitchRow>(settingsKey('autofill-enabled')).onChanged,
+        isNotNull,
+      );
+      expect(find.text('正在更新…'), findsNothing);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 }
 
 class _AndroidBridgeStub extends AndroidFillBridge {
