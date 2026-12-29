@@ -68,6 +68,13 @@ internal data class AutofillNodeSnapshot<ID : Any>(
     }
 }
 
+internal data class ParsedAutofillSaveSpec<ID : Any>(
+    val passwordId: ID,
+    val confirmPasswordId: ID? = null,
+    val currentPasswordId: ID? = null,
+    val usernameId: ID? = null,
+)
+
 internal data class ParsedAutofillForm<ID : Any>(
     val appId: String,
     val webDomain: String?,
@@ -76,6 +83,11 @@ internal data class ParsedAutofillForm<ID : Any>(
     val passwordId: ID?,
     val otpId: ID?,
     val fieldSet: SystemFillFieldSet,
+    val kind: CredentialCaptureKind = CredentialCaptureKind.LOGIN,
+    val currentPasswordId: ID? = null,
+    val newPasswordId: ID? = null,
+    val confirmPasswordId: ID? = null,
+    val saveSpec: ParsedAutofillSaveSpec<ID>? = null,
 )
 
 internal interface AssistNodeSource<ID : Any> {
@@ -292,6 +304,20 @@ internal object AssistStructureParser {
             null
         }
 
+        val currentPasswordId = resolveId(classified.currentPasswordNode)
+        val newPasswordId = resolveId(classified.newPasswordNode)
+        val confirmPasswordId = resolveId(classified.confirmPasswordNode)
+        val saveSpec = classified.saveSpec?.let { spec ->
+            resolveId(spec.passwordNode)?.let { pwId ->
+                ParsedAutofillSaveSpec(
+                    passwordId = pwId,
+                    confirmPasswordId = resolveId(spec.confirmPasswordNode),
+                    currentPasswordId = resolveId(spec.currentPasswordNode),
+                    usernameId = resolveId(spec.usernameNode),
+                )
+            }
+        }
+
         return ParsedAutofillForm(
             appId = classified.appId,
             webDomain = classified.webDomain,
@@ -300,6 +326,32 @@ internal object AssistStructureParser {
             passwordId = passwordId,
             otpId = otpId,
             fieldSet = classified.fieldSet,
+            kind = classified.kind,
+            currentPasswordId = currentPasswordId,
+            newPasswordId = newPasswordId,
+            confirmPasswordId = confirmPasswordId,
+            saveSpec = saveSpec,
         )
+    }
+
+    /** Extracts submitted text values keyed by `AutofillId` without logging secrets. */
+    fun collectTextValues(structure: AssistStructure): Map<AutofillId, String> {
+        val values = LinkedHashMap<AutofillId, String>()
+        fun visit(node: AssistStructure.ViewNode) {
+            val id = node.autofillId
+            val value = node.autofillValue
+            if (id != null && value != null && value.isText) {
+                value.textValue.toString().let { text ->
+                    values[id] = text
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChildAt(i)?.let(::visit)
+            }
+        }
+        for (i in 0 until structure.windowNodeCount) {
+            structure.getWindowNodeAt(i).rootViewNode?.let(::visit)
+        }
+        return values
     }
 }

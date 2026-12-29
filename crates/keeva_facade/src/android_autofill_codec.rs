@@ -30,6 +30,11 @@ pub(crate) fn classify_assist_json(query_json: &str) -> String {
             password_node: form.password_node,
             otp_node: form.otp_node,
             field_set: form.field_set.into(),
+            kind: form.kind.as_str(),
+            current_password_node: form.current_password_node,
+            new_password_node: form.new_password_node,
+            confirm_password_node: form.confirm_password_node,
+            save_spec: form.save_spec.map(Into::into),
         },
         None => JsonClassifyAssistResponse::None,
     };
@@ -327,6 +332,12 @@ mod tests {
         assert_eq!(classified["usernameNode"], 0);
         assert_eq!(classified["passwordNode"], 1);
         assert_eq!(classified["fieldSet"], "usernamePassword");
+        assert_eq!(classified["kind"], "login");
+        assert_eq!(classified["newPasswordNode"], 1);
+        assert_eq!(classified["saveSpec"]["passwordNode"], 1);
+        assert_eq!(classified["saveSpec"]["usernameNode"], 0);
+        assert!(classified["saveSpec"]["currentPasswordNode"].is_null());
+        assert!(classified["saveSpec"]["confirmPasswordNode"].is_null());
     }
 
     #[test]

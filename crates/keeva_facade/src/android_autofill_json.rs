@@ -127,6 +127,26 @@ pub(crate) struct JsonClassifyAssistRequest {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JsonAssistSaveSpec {
+    pub(crate) password_node: usize,
+    pub(crate) confirm_password_node: Option<usize>,
+    pub(crate) current_password_node: Option<usize>,
+    pub(crate) username_node: Option<usize>,
+}
+
+impl From<keeva_core::SystemAssistSaveSpec> for JsonAssistSaveSpec {
+    fn from(spec: keeva_core::SystemAssistSaveSpec) -> Self {
+        Self {
+            password_node: spec.password_node,
+            confirm_password_node: spec.confirm_password_node,
+            current_password_node: spec.current_password_node,
+            username_node: spec.username_node,
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub(crate) enum JsonClassifyAssistResponse {
     #[serde(rename_all = "camelCase")]
@@ -138,6 +158,11 @@ pub(crate) enum JsonClassifyAssistResponse {
         password_node: Option<usize>,
         otp_node: Option<usize>,
         field_set: JsonFieldSet,
+        kind: &'static str,
+        current_password_node: Option<usize>,
+        new_password_node: Option<usize>,
+        confirm_password_node: Option<usize>,
+        save_spec: Option<JsonAssistSaveSpec>,
     },
     None,
     InvalidRequest,

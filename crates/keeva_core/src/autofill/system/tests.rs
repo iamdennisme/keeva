@@ -690,6 +690,16 @@ fn classify_assist_form_uses_platform_neutral_field_hints_and_rejects_multiline_
             password_node: Some(1),
             otp_node: Some(2),
             field_set: SystemFillFieldSet::Password,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: Some(1),
+            confirm_password_node: None,
+            save_spec: Some(SystemAssistSaveSpec {
+                password_node: 1,
+                confirm_password_node: None,
+                current_password_node: None,
+                username_node: None,
+            }),
         })
     );
 }
@@ -758,6 +768,16 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: Some(2),
             otp_node: None,
             field_set: SystemFillFieldSet::UsernamePassword,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: Some(2),
+            confirm_password_node: None,
+            save_spec: Some(SystemAssistSaveSpec {
+                password_node: 2,
+                confirm_password_node: None,
+                current_password_node: None,
+                username_node: Some(1),
+            }),
         })
     );
 
@@ -819,6 +839,16 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: Some(4),
             otp_node: None,
             field_set: SystemFillFieldSet::UsernamePassword,
+            kind: CredentialCaptureKind::Signup,
+            current_password_node: None,
+            new_password_node: Some(3),
+            confirm_password_node: Some(4),
+            save_spec: Some(SystemAssistSaveSpec {
+                password_node: 3,
+                confirm_password_node: Some(4),
+                current_password_node: None,
+                username_node: Some(1),
+            }),
         })
     );
 
@@ -851,6 +881,11 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: None,
             otp_node: Some(1),
             field_set: SystemFillFieldSet::Totp,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: None,
+            confirm_password_node: None,
+            save_spec: None,
         })
     );
 
@@ -882,6 +917,16 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: Some(1),
             otp_node: Some(0),
             field_set: SystemFillFieldSet::Password,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: Some(1),
+            confirm_password_node: None,
+            save_spec: Some(SystemAssistSaveSpec {
+                password_node: 1,
+                confirm_password_node: None,
+                current_password_node: None,
+                username_node: None,
+            }),
         })
     );
 
@@ -903,6 +948,11 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: None,
             otp_node: None,
             field_set: SystemFillFieldSet::Username,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: None,
+            confirm_password_node: None,
+            save_spec: None,
         })
     );
 
@@ -971,6 +1021,16 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: Some(3),
             otp_node: None,
             field_set: SystemFillFieldSet::UsernamePassword,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: Some(3),
+            confirm_password_node: None,
+            save_spec: Some(SystemAssistSaveSpec {
+                password_node: 3,
+                confirm_password_node: None,
+                current_password_node: None,
+                username_node: Some(2),
+            }),
         })
     );
 
@@ -997,6 +1057,11 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
             password_node: None,
             otp_node: None,
             field_set: SystemFillFieldSet::Username,
+            kind: CredentialCaptureKind::Login,
+            current_password_node: None,
+            new_password_node: None,
+            confirm_password_node: None,
+            save_spec: None,
         })
     );
 
@@ -1765,4 +1830,155 @@ fn classify_assist_form_ignores_form_container_and_prefers_selected_node_origin(
     assert_eq!(parsed.field_set, SystemFillFieldSet::UsernamePassword);
     assert_eq!(parsed.web_domain.as_deref(), Some("pypi.org"));
     assert_eq!(parsed.web_scheme.as_deref(), Some("https"));
+}
+
+#[test]
+fn classify_assist_form_classifies_change_password_and_signup_save_specs_without_otp() {
+    let three_field_change = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("当前密码".into()),
+                ..Default::default()
+            },
+            html_autocomplete: Some("current-password".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("新密码".into()),
+                ..Default::default()
+            },
+            html_autocomplete: Some("new-password".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("确认新密码".into()),
+                ..Default::default()
+            },
+            html_autocomplete: Some("new-password".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_numeric: true,
+                autofill_hints: vec!["one-time-code".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ];
+    let parsed = classify_assist_form("com.example.bank", &three_field_change).unwrap();
+    assert_eq!(parsed.kind, CredentialCaptureKind::ChangePassword);
+    assert_eq!(parsed.current_password_node, Some(0));
+    assert_eq!(parsed.new_password_node, Some(1));
+    assert_eq!(parsed.confirm_password_node, Some(2));
+    // Unfocused change-password form targets current password for fill.
+    assert_eq!(parsed.password_node, Some(0));
+    assert_eq!(parsed.otp_node, Some(3));
+    assert_eq!(
+        parsed.save_spec,
+        Some(SystemAssistSaveSpec {
+            password_node: 1,
+            confirm_password_node: Some(2),
+            current_password_node: Some(0),
+            username_node: None,
+        })
+    );
+
+    // Focused new-password slot becomes fill target while save_spec stays anchored on new password.
+    let mut focused_new = three_field_change;
+    focused_new[1].is_focused = true;
+    let parsed_focused = classify_assist_form("com.example.bank", &focused_new).unwrap();
+    assert_eq!(parsed_focused.password_node, Some(1));
+    assert_eq!(parsed_focused.save_spec.unwrap().password_node, 1);
+
+    // 2-field CJK hint change-password without html autocomplete.
+    let two_field_cjk = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("旧密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("新密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ];
+    let parsed_cjk = classify_assist_form("com.example.app", &two_field_cjk).unwrap();
+    assert_eq!(parsed_cjk.kind, CredentialCaptureKind::ChangePassword);
+    assert_eq!(parsed_cjk.current_password_node, Some(0));
+    assert_eq!(parsed_cjk.new_password_node, Some(1));
+    assert_eq!(parsed_cjk.password_node, Some(0));
+    assert_eq!(
+        parsed_cjk.save_spec,
+        Some(SystemAssistSaveSpec {
+            password_node: 1,
+            confirm_password_node: None,
+            current_password_node: Some(0),
+            username_node: None,
+        })
+    );
+
+    // 2-field signup with username + new + confirm.
+    let signup_nodes = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_email: true,
+                autofill_hints: vec!["emailAddress".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                autofill_hints: vec!["newPassword".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                view_hint: Some("Confirm password".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ];
+    let parsed_signup = classify_assist_form("com.example.shop", &signup_nodes).unwrap();
+    assert_eq!(parsed_signup.kind, CredentialCaptureKind::Signup);
+    assert_eq!(parsed_signup.username_node, Some(0));
+    assert_eq!(parsed_signup.new_password_node, Some(1));
+    assert_eq!(parsed_signup.confirm_password_node, Some(2));
+    assert_eq!(parsed_signup.current_password_node, None);
+    assert_eq!(
+        parsed_signup.save_spec,
+        Some(SystemAssistSaveSpec {
+            password_node: 1,
+            confirm_password_node: Some(2),
+            current_password_node: None,
+            username_node: Some(0),
+        })
+    );
 }

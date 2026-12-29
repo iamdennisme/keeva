@@ -103,6 +103,44 @@ class SystemAutofillProtocolTest {
         assertEquals(1, classified.passwordNode)
         assertNull(classified.otpNode)
         assertEquals(SystemFillFieldSet.USERNAME_PASSWORD, classified.fieldSet)
+        assertEquals(CredentialCaptureKind.LOGIN, classified.kind)
+        assertNull(classified.saveSpec)
+
+        val changeClassified = SystemAutofillProtocol.decodeClassifyAssistResponse(
+            """{
+                "status":"classified",
+                "appId":"com.example.bank",
+                "webDomain":null,
+                "webScheme":null,
+                "usernameNode":null,
+                "passwordNode":0,
+                "otpNode":3,
+                "fieldSet":"password",
+                "kind":"changePassword",
+                "currentPasswordNode":0,
+                "newPasswordNode":1,
+                "confirmPasswordNode":2,
+                "saveSpec":{
+                    "passwordNode":1,
+                    "confirmPasswordNode":2,
+                    "currentPasswordNode":0,
+                    "usernameNode":null
+                }
+            }""",
+        ) as SystemClassifyAssistResponse.Classified
+        assertEquals(CredentialCaptureKind.CHANGE_PASSWORD, changeClassified.kind)
+        assertEquals(0, changeClassified.currentPasswordNode)
+        assertEquals(1, changeClassified.newPasswordNode)
+        assertEquals(2, changeClassified.confirmPasswordNode)
+        assertEquals(
+            SystemAssistSaveSpec(
+                passwordNode = 1,
+                confirmPasswordNode = 2,
+                currentPasswordNode = 0,
+                usernameNode = null,
+            ),
+            changeClassified.saveSpec,
+        )
 
         assertEquals(
             SystemClassifyAssistResponse.None,

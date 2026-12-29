@@ -14,7 +14,25 @@ pub mod system;
 pub mod web_credential;
 pub mod web_passkey;
 pub use web_passkey::{WebPasskeyCreatePhase, WebPasskeyCreateView};
-pub(crate) mod web_totp;
+pub mod web_totp;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialCaptureKind {
+    Login,
+    Signup,
+    ChangePassword,
+}
+
+impl CredentialCaptureKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Login => "login",
+            Self::Signup => "signup",
+            Self::ChangePassword => "changePassword",
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AutofillIssue {

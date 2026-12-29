@@ -14,10 +14,11 @@ pub fn app_build_number() -> u64 {
 
 pub mod autofill;
 pub use autofill::system::{
-    OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, SystemAssistNode, SystemFieldHint,
-    SystemFillCandidate, SystemFillConfirmedRelease, SystemFillFieldSet, SystemFillMatchLevel,
-    SystemFillQuery, SystemFillQueryResult, SystemFillRelease, SystemFillReleaseError,
-    SystemFillTarget, SystemParsedAssistForm, SystemRawOriginQuery, classify_assist_form,
+    CredentialCaptureKind, OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON,
+    SystemAssistNode, SystemAssistSaveSpec, SystemFieldHint, SystemFillCandidate,
+    SystemFillConfirmedRelease, SystemFillFieldSet, SystemFillMatchLevel, SystemFillQuery,
+    SystemFillQueryResult, SystemFillRelease, SystemFillReleaseError, SystemFillTarget,
+    SystemParsedAssistForm, SystemRawOriginQuery, classify_assist_form,
 };
 pub use autofill::web_credential::{
     WebCredentialCapturedKind, WebCredentialEntryView, WebCredentialSaveConfirm,

@@ -15,6 +15,7 @@ use allowlist::resolve_target_label;
 pub use allowlist::{OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, parse_calling_origin};
 pub use assist::classify_assist_form;
 pub(crate) use engine::SystemFillState;
+pub use super::CredentialCaptureKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemFillFieldSet {
@@ -253,6 +254,14 @@ pub struct SystemAssistNode {
     pub is_focused: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemAssistSaveSpec {
+    pub password_node: usize,
+    pub confirm_password_node: Option<usize>,
+    pub current_password_node: Option<usize>,
+    pub username_node: Option<usize>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemParsedAssistForm {
     pub app_id: String,
@@ -262,4 +271,9 @@ pub struct SystemParsedAssistForm {
     pub password_node: Option<usize>,
     pub otp_node: Option<usize>,
     pub field_set: SystemFillFieldSet,
+    pub kind: CredentialCaptureKind,
+    pub current_password_node: Option<usize>,
+    pub new_password_node: Option<usize>,
+    pub confirm_password_node: Option<usize>,
+    pub save_spec: Option<SystemAssistSaveSpec>,
 }

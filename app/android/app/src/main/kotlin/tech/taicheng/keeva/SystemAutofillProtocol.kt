@@ -16,6 +16,25 @@ enum class SystemFillFieldSet(val wire: String) {
     }
 }
 
+enum class CredentialCaptureKind(val wire: String) {
+    LOGIN("login"),
+    SIGNUP("signup"),
+    CHANGE_PASSWORD("changePassword"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): CredentialCaptureKind =
+            entries.firstOrNull { it.wire == value } ?: LOGIN
+    }
+}
+
+data class SystemAssistSaveSpec(
+    val passwordNode: Int,
+    val confirmPasswordNode: Int? = null,
+    val currentPasswordNode: Int? = null,
+    val usernameNode: Int? = null,
+)
+
 enum class SystemFillMatchLevel(val wire: String) {
     APP("app"),
     HOST("host"),
@@ -64,6 +83,11 @@ sealed interface SystemClassifyAssistResponse {
         val passwordNode: Int?,
         val otpNode: Int?,
         val fieldSet: SystemFillFieldSet,
+        val kind: CredentialCaptureKind = CredentialCaptureKind.LOGIN,
+        val currentPasswordNode: Int? = null,
+        val newPasswordNode: Int? = null,
+        val confirmPasswordNode: Int? = null,
+        val saveSpec: SystemAssistSaveSpec? = null,
     ) : SystemClassifyAssistResponse
 
     data object None : SystemClassifyAssistResponse
@@ -194,6 +218,15 @@ internal object SystemAutofillProtocol {
                         ?: return SystemClassifyAssistResponse.InvalidRequest
                     val appId = json.optString("appId", "")
                     if (appId.isEmpty()) return SystemClassifyAssistResponse.InvalidRequest
+                    val saveSpecObj = json.optJSONObject("saveSpec")
+                    val saveSpec = saveSpecObj?.optNullableInt("passwordNode")?.let { pwNode ->
+                        SystemAssistSaveSpec(
+                            passwordNode = pwNode,
+                            confirmPasswordNode = saveSpecObj.optNullableInt("confirmPasswordNode"),
+                            currentPasswordNode = saveSpecObj.optNullableInt("currentPasswordNode"),
+                            usernameNode = saveSpecObj.optNullableInt("usernameNode"),
+                        )
+                    }
                     SystemClassifyAssistResponse.Classified(
                         appId = appId,
                         webDomain = json.optNullableString("webDomain"),
@@ -202,6 +235,11 @@ internal object SystemAutofillProtocol {
                         passwordNode = json.optNullableInt("passwordNode"),
                         otpNode = json.optNullableInt("otpNode"),
                         fieldSet = fieldSet,
+                        kind = CredentialCaptureKind.fromWire(json.optNullableString("kind")),
+                        currentPasswordNode = json.optNullableInt("currentPasswordNode"),
+                        newPasswordNode = json.optNullableInt("newPasswordNode"),
+                        confirmPasswordNode = json.optNullableInt("confirmPasswordNode"),
+                        saveSpec = saveSpec,
                     )
                 }
                 "none" -> SystemClassifyAssistResponse.None

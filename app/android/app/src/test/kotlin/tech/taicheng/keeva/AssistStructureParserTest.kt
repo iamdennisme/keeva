@@ -220,6 +220,50 @@ class AssistStructureParserTest {
     }
 
     @Test
+    fun mapsChangePasswordSaveSpecIndicesToOsIds() {
+        val nodes = listOf(
+            AutofillNodeSnapshot.fromSdkFacts(id = "curr", autofillType = View.AUTOFILL_TYPE_TEXT, htmlTag = "input", htmlInputType = "password"),
+            AutofillNodeSnapshot.fromSdkFacts(id = "new", autofillType = View.AUTOFILL_TYPE_TEXT, htmlTag = "input", htmlInputType = "password"),
+            AutofillNodeSnapshot.fromSdkFacts(id = "confirm", autofillType = View.AUTOFILL_TYPE_TEXT, htmlTag = "input", htmlInputType = "password"),
+        )
+        val parsed = AssistStructureParser.parseNodes("com.example.bank", nodes) { _, _ ->
+            SystemClassifyAssistResponse.Classified(
+                appId = "com.example.bank",
+                webDomain = null,
+                webScheme = null,
+                usernameNode = null,
+                passwordNode = 0,
+                otpNode = null,
+                fieldSet = SystemFillFieldSet.PASSWORD,
+                kind = CredentialCaptureKind.CHANGE_PASSWORD,
+                currentPasswordNode = 0,
+                newPasswordNode = 1,
+                confirmPasswordNode = 2,
+                saveSpec = SystemAssistSaveSpec(
+                    passwordNode = 1,
+                    confirmPasswordNode = 2,
+                    currentPasswordNode = 0,
+                    usernameNode = null,
+                ),
+            )
+        }!!
+        assertEquals(CredentialCaptureKind.CHANGE_PASSWORD, parsed.kind)
+        assertEquals("curr", parsed.passwordId)
+        assertEquals("curr", parsed.currentPasswordId)
+        assertEquals("new", parsed.newPasswordId)
+        assertEquals("confirm", parsed.confirmPasswordId)
+        assertEquals(
+            ParsedAutofillSaveSpec(
+                passwordId = "new",
+                confirmPasswordId = "confirm",
+                currentPasswordId = "curr",
+                usernameId = null,
+            ),
+            parsed.saveSpec,
+        )
+    }
+
+    @Test
     fun returnsNullWhenRustClassifierReturnsNoneOrInvalidOrOutOfRangeIndex() {
         val nodes = listOf(
             AutofillNodeSnapshot.fromSdkFacts(

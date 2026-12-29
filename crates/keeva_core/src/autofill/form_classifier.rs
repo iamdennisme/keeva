@@ -948,7 +948,7 @@ fn is_signup_description(description: &str) -> bool {
     false
 }
 
-fn is_current_password_hint(field: &WebFormFieldInput<'_>) -> bool {
+pub(crate) fn is_current_password_hint(field: &WebFormFieldInput<'_>) -> bool {
     if has_autocomplete_token(field.autocomplete, "current-password") {
         return true;
     }
