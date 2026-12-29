@@ -504,6 +504,7 @@ pub(crate) fn evaluate_credential_offer(
         entry_id: EntryId,
         level: CredentialMatchLevel,
         title: String,
+        empty_username: bool,
         same_username: bool,
         same_current_pw: bool,
         same_new_pw: bool,
@@ -534,6 +535,7 @@ pub(crate) fn evaluate_credential_offer(
             entry_id: cached.entry_id,
             level,
             title: public_summary(&entry, fields::TITLE),
+            empty_username: entry_user.is_empty(),
             same_username,
             same_current_pw,
             same_new_pw,
@@ -542,7 +544,8 @@ pub(crate) fn evaluate_credential_offer(
 
     // Never prompt when a matching account already has the exact submitted password.
     let exact_noop = matches.iter().any(|c| {
-        let matched_account = c.same_username || (!has_user && c.same_current_pw);
+        let matched_account =
+            c.same_username || (!has_user && (c.same_current_pw || c.empty_username));
         matched_account && c.same_new_pw
     });
     if exact_noop {
@@ -558,6 +561,13 @@ pub(crate) fn evaluate_credential_offer(
             )
         })
         .collect();
+    if !has_user
+        && current_pw.is_none()
+        && kind == CredentialCaptureKind::Login
+        && strong_matches.iter().any(|c| c.same_new_pw)
+    {
+        return CredentialOffer::Noop;
+    }
     if !has_user
         && current_pw.is_none()
         && kind == CredentialCaptureKind::ChangePassword

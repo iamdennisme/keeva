@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../forms.js';
-import { inspectFormsWithWasm } from './helpers/wasm.mjs';
+import { inspectCaptureFormWithWasm, inspectFormsWithWasm } from './helpers/wasm.mjs';
 
 const { editable, extractFieldInput, materializeForm, planFor, fallbackPlanFromRole, initialField, samePlan } = globalThis.KeevaForms;
 const field = (autocomplete, type = 'text', props = {}) => ({ autocomplete, type, ...props });
@@ -241,4 +241,66 @@ test('fallbackPlanFromRole via real WASM routes OTP-like inputs to totp instead 
 
   const plainNumber = field('', 'number', { name: 'quantity' });
   assert.equal(await fallbackPlanFor(plainNumber), null);
+});
+
+test('email address labels and Chinese 邮箱地址 remain recognized in autofill and capture via real WASM', async () => {
+  const emailField = field('', 'email', {
+    name: 'username',
+    id: 'inputEmail',
+    placeholder: 'name@example.com',
+    labels: [{ textContent: 'Email Address' }],
+  });
+  const passField = field('off', 'password', {
+    name: 'password',
+    id: 'inputPassword',
+    placeholder: 'Password',
+    labels: [{ textContent: 'Password' }],
+  });
+  const dedirockContext = {
+    path: '/index.php/login',
+    controlLabels: ['Login'],
+    ownerMeta: ['https://billing.dedirock.com/index.php/login'],
+  };
+  const dedirockForm = await inspectForm([emailField, passField], dedirockContext);
+  assert.equal(dedirockForm.username, emailField);
+  assert.equal(dedirockForm.password, passField);
+  assert.equal(planFor(dedirockForm, emailField).fieldSet, 'usernamePassword');
+  assert.deepEqual(
+    await inspectCaptureFormWithWasm({
+      context: dedirockContext,
+      fields: [emailField, passField].map(extractFieldInput),
+    }),
+    { kind: 'login', username: 0, currentPassword: null, newPassword: 1, confirmPassword: null },
+  );
+
+  const zhEmail = field('', 'text', { placeholder: '请输入邮箱地址' });
+  const zhContext = { path: '/login', controlLabels: ['登录'], ownerMeta: [] };
+  const zhForm = await inspectForm([zhEmail, passField], zhContext);
+  assert.equal(zhForm.username, zhEmail);
+  assert.equal(zhForm.password, passField);
+  assert.equal(
+    (
+      await inspectCaptureFormWithWasm({
+        context: zhContext,
+        fields: [zhEmail, passField].map(extractFieldInput),
+      })
+    ).username,
+    0,
+  );
+
+  for (const label of ['Street Address', '收货地址']) {
+    const addr = field('', 'text', { labels: [{ textContent: label }] });
+    const ctx = { path: '/login', controlLabels: ['Login'], ownerMeta: [] };
+    assert.equal((await inspectForm([addr, passField], ctx)).username, undefined, label);
+    assert.equal(
+      (
+        await inspectCaptureFormWithWasm({
+          context: ctx,
+          fields: [addr, passField].map(extractFieldInput),
+        })
+      ).username,
+      null,
+      label,
+    );
+  }
 });

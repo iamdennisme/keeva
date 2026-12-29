@@ -317,24 +317,13 @@ const USERNAME_POSITIVE_WORDS: &[&str] = &[
 const USERNAME_POSITIVE_CJK: &[&str] =
     &["账号", "帐号", "用户名", "邮箱", "手机号", "手机", "登录名"];
 
-const USERNAME_NEGATIVE_WORDS: &[&str] = &[
-    "search",
-    "query",
-    "keyword",
-    "keywords",
-    "filter",
-    "captcha",
-    "verify",
-    "vcode",
-    "smscode",
-    "sms",
-    "otp",
-    "totp",
-    "2fa",
-    "mfa",
-    "coupon",
-    "promo",
-    "voucher",
+const USERNAME_HARD_NEGATIVE_WORDS: &[&str] = &[
+    "search", "query", "keyword", "keywords", "filter", "captcha", "verify", "vcode", "smscode",
+    "sms", "otp", "totp", "2fa", "mfa", "coupon", "promo", "voucher", "card", "cvv", "cvc", "iban",
+    "comment", "message", "subject", "title",
+];
+
+const USERNAME_SOFT_NEGATIVE_WORDS: &[&str] = &[
     "zip",
     "zipcode",
     "postal",
@@ -344,14 +333,6 @@ const USERNAME_NEGATIVE_WORDS: &[&str] = &[
     "city",
     "state",
     "country",
-    "card",
-    "cvv",
-    "cvc",
-    "iban",
-    "comment",
-    "message",
-    "subject",
-    "title",
     "firstname",
     "lastname",
     "givenname",
@@ -362,7 +343,7 @@ const USERNAME_NEGATIVE_WORDS: &[&str] = &[
     "org",
 ];
 
-const USERNAME_NEGATIVE_CJK: &[&str] = &[
+const USERNAME_HARD_NEGATIVE_CJK: &[&str] = &[
     "搜索",
     "查找",
     "筛选",
@@ -371,12 +352,10 @@ const USERNAME_NEGATIVE_CJK: &[&str] = &[
     "图形码",
     "动态码",
     "优惠",
-    "地址",
-    "邮编",
     "银行卡",
-    "姓名",
-    "昵称",
 ];
+
+const USERNAME_SOFT_NEGATIVE_CJK: &[&str] = &["地址", "邮编", "姓名", "昵称"];
 
 const OTP_POSITIVE_WORDS: &[&str] = &[
     "otp",
@@ -577,9 +556,57 @@ fn has_autocomplete_token(autocomplete: &str, expected: &str) -> bool {
         .any(|token| token.eq_ignore_ascii_case(expected))
 }
 
+fn is_email_address_ascii_word(words: &[&str], idx: usize) -> bool {
+    idx > 0
+        && (words[idx - 1].eq_ignore_ascii_case("email")
+            || words[idx - 1].eq_ignore_ascii_case("mail"))
+}
+
+fn has_negative_cjk_address(hint: &str) -> bool {
+    const EMAIL_CJK_PREFIXES: &[&str] = &["邮箱", "郵箱", "邮件", "郵件", "电邮", "電郵", "信箱"];
+    for (idx, _) in hint.match_indices("地址") {
+        let prefix = hint[..idx].trim_end_matches(is_separator);
+        if EMAIL_CJK_PREFIXES.iter().any(|word| prefix.ends_with(word)) {
+            continue;
+        }
+        let ascii_tail_start = prefix
+            .char_indices()
+            .rfind(|(_, ch)| !ch.is_ascii_alphanumeric())
+            .map_or(0, |(pos, ch)| pos + ch.len_utf8());
+        let ascii_tail = &prefix[ascii_tail_start..];
+        if ascii_tail.eq_ignore_ascii_case("email") || ascii_tail.eq_ignore_ascii_case("mail") {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+fn is_hard_negative_username_hint(hint: &str) -> bool {
+    contains_ascii_word(hint, USERNAME_HARD_NEGATIVE_WORDS)
+        || contains_any_substr(hint, USERNAME_HARD_NEGATIVE_CJK)
+}
+
 pub fn is_negative_username_hint(hint: &str) -> bool {
-    contains_ascii_word(hint, USERNAME_NEGATIVE_WORDS)
-        || contains_any_substr(hint, USERNAME_NEGATIVE_CJK)
+    if is_hard_negative_username_hint(hint) {
+        return true;
+    }
+    let words = collect_ascii_words(hint);
+    if words.iter().enumerate().any(|(idx, word)| {
+        USERNAME_SOFT_NEGATIVE_WORDS
+            .iter()
+            .any(|candidate| word.eq_ignore_ascii_case(candidate))
+            && !(word.eq_ignore_ascii_case("address") && is_email_address_ascii_word(&words, idx))
+    }) {
+        return true;
+    }
+    USERNAME_SOFT_NEGATIVE_CJK.iter().any(|needle| {
+        if *needle == "地址" {
+            has_negative_cjk_address(hint)
+        } else {
+            hint.contains(needle)
+        }
+    })
 }
 
 pub fn is_login_field_name(name: &str) -> bool {
@@ -649,6 +676,19 @@ pub fn is_preceding_username_hints_eligible(autocomplete: &str, hints: &str) -> 
         && !is_contextual_otp_hint(hints)
 }
 
+fn is_preceding_username_field(field: &WebFormFieldInput<'_>) -> bool {
+    if !is_text_field_type(field.field_type) {
+        return false;
+    }
+    if field.field_type == "email" || has_autocomplete_token(field.autocomplete, "email") {
+        return !has_disallowed_autocomplete(field.autocomplete)
+            && !has_autocomplete_token(field.autocomplete, "one-time-code")
+            && !is_hard_negative_username_hint(field.hints)
+            && !is_otp_field_hint(field.hints);
+    }
+    is_preceding_username_hints_eligible(field.autocomplete, field.hints)
+}
+
 pub fn classify_field_role(
     field_type: &str,
     autocomplete: &str,
@@ -711,12 +751,13 @@ pub fn classify_field_role(
         {
             return Some(FormFieldRole::Totp);
         }
-        if is_text_type
-            && !is_negative_username_hint(name_or_id)
-            && login
-            && (field_type == "email" || has_email || is_login_field_name(name_or_id))
-        {
-            return Some(FormFieldRole::Username);
+        if is_text_type && login {
+            if (field_type == "email" || has_email) && !is_hard_negative_username_hint(name_or_id) {
+                return Some(FormFieldRole::Username);
+            }
+            if is_login_field_name(name_or_id) {
+                return Some(FormFieldRole::Username);
+            }
         }
     }
     None
@@ -882,11 +923,9 @@ pub fn inspect_web_form(fields: &[WebFormFieldInput<'_>], description: &str) -> 
             };
         }
     } else if let Some(pass_idx) = password {
-        (0..pass_idx).rev().find(|&idx| {
-            let field = &fields[idx];
-            is_text_field_type(field.field_type)
-                && is_preceding_username_hints_eligible(field.autocomplete, field.hints)
-        })
+        (0..pass_idx)
+            .rev()
+            .find(|&idx| is_preceding_username_field(&fields[idx]))
     } else {
         None
     };
@@ -989,20 +1028,19 @@ fn pick_preferred_index(candidates: &[usize], before: usize) -> Option<usize> {
 }
 
 fn find_capture_username(fields: &[WebFormFieldInput<'_>], first_password: usize) -> Option<usize> {
-    let eligible: Vec<usize> = fields
+    let base_eligible: Vec<usize> = fields
         .iter()
         .enumerate()
         .filter(|(_, field)| {
             is_text_field_type(field.field_type)
                 && !has_disallowed_autocomplete(field.autocomplete)
                 && !has_autocomplete_token(field.autocomplete, "one-time-code")
-                && !is_negative_username_hint(field.hints)
                 && !is_otp_field_hint(field.hints)
         })
         .map(|(idx, _)| idx)
         .collect();
 
-    let explicit_username: Vec<usize> = eligible
+    let explicit_username: Vec<usize> = base_eligible
         .iter()
         .copied()
         .filter(|&idx| has_autocomplete_token(fields[idx].autocomplete, "username"))
@@ -1011,19 +1049,20 @@ fn find_capture_username(fields: &[WebFormFieldInput<'_>], first_password: usize
         return Some(idx);
     }
 
-    let email_fields: Vec<usize> = eligible
+    let email_fields: Vec<usize> = base_eligible
         .iter()
         .copied()
         .filter(|&idx| {
-            fields[idx].field_type == "email"
-                || has_autocomplete_token(fields[idx].autocomplete, "email")
+            (fields[idx].field_type == "email"
+                || has_autocomplete_token(fields[idx].autocomplete, "email"))
+                && !is_hard_negative_username_hint(fields[idx].hints)
         })
         .collect();
     if let Some(idx) = pick_preferred_index(&email_fields, first_password) {
         return Some(idx);
     }
 
-    let login_named: Vec<usize> = eligible
+    let login_named: Vec<usize> = base_eligible
         .iter()
         .copied()
         .filter(|&idx| is_login_field_name(fields[idx].hints))
@@ -1032,11 +1071,9 @@ fn find_capture_username(fields: &[WebFormFieldInput<'_>], first_password: usize
         return Some(idx);
     }
 
-    (0..first_password).rev().find(|&idx| {
-        let field = &fields[idx];
-        is_text_field_type(field.field_type)
-            && is_preceding_username_hints_eligible(field.autocomplete, field.hints)
-    })
+    (0..first_password)
+        .rev()
+        .find(|&idx| is_preceding_username_field(&fields[idx]))
 }
 
 pub fn inspect_web_capture_form(
@@ -1796,5 +1833,136 @@ mod tests {
             ),
             WebCaptureInspection::default()
         );
+    }
+
+    #[test]
+    fn email_address_and_structural_signals_avoid_soft_negative_false_rejections() {
+        let dedirock = [
+            field(
+                "email",
+                "",
+                "username inputEmail name@example.com Email Address",
+            ),
+            field(
+                "password",
+                "off",
+                "password inputPassword Password Password",
+            ),
+            field("checkbox", "", "rememberme Remember Me"),
+        ];
+        let dedirock_desc = "/index.php/login Login https://billing.dedirock.com/index.php/login";
+        let form = inspect_web_form(&dedirock, dedirock_desc);
+        assert_eq!(form.username, Some(0));
+        assert_eq!(form.password, Some(1));
+        assert_eq!(
+            inspect_web_capture_form(&dedirock, dedirock_desc),
+            WebCaptureInspection {
+                kind: WebCaptureKind::Login,
+                username: Some(0),
+                current_password: None,
+                new_password: Some(1),
+                confirm_password: None,
+            }
+        );
+
+        for accepted in [
+            "Email Address",
+            "E-mail address",
+            "Enter your email address",
+            "邮箱地址",
+            "电子邮箱地址",
+            "邮件地址",
+            "Email地址",
+        ] {
+            for field_type in ["text", "email"] {
+                let fields = [field(field_type, "", accepted), field("password", "", "pw")];
+                assert_eq!(
+                    inspect_web_form(&fields, "Login").username,
+                    Some(0),
+                    "expected autofill username for ({field_type}, {accepted})"
+                );
+                assert_eq!(
+                    inspect_web_capture_form(&fields, "Login").username,
+                    Some(0),
+                    "expected capture username for ({field_type}, {accepted})"
+                );
+            }
+        }
+
+        for rejected in [
+            "Street Address",
+            "Mailing Address",
+            "Billing Address",
+            "Address",
+            "收货地址",
+            "邮寄地址",
+            "邮箱/收货地址",
+            "邮箱地址 收货地址",
+        ] {
+            let fields = [field("text", "", rejected), field("password", "", "pw")];
+            assert_eq!(
+                inspect_web_form(&fields, "Login").username,
+                None,
+                "expected autofill rejection for {rejected}"
+            );
+            assert_eq!(
+                inspect_web_capture_form(&fields, "Login").username,
+                None,
+                "expected capture rejection for {rejected}"
+            );
+        }
+
+        for weak_profile_email in ["Company Email", "Organization Email"] {
+            let email_fields = [
+                field("email", "", weak_profile_email),
+                field("password", "", "pw"),
+            ];
+            assert_eq!(
+                inspect_web_form(&email_fields, "Login").username,
+                Some(0),
+                "expected autofill email for {weak_profile_email}"
+            );
+            assert_eq!(
+                inspect_web_capture_form(&email_fields, "Login").username,
+                Some(0),
+                "expected capture email for {weak_profile_email}"
+            );
+        }
+
+        let company_text = [field("text", "", "Company"), field("password", "", "pw")];
+        assert_eq!(inspect_web_form(&company_text, "Login").username, None);
+        assert_eq!(
+            inspect_web_capture_form(&company_text, "Login").username,
+            None
+        );
+
+        let search_email = [
+            field("email", "", "Search email"),
+            field("password", "", "pw"),
+        ];
+        assert_eq!(inspect_web_form(&search_email, "Login").username, None);
+        assert_eq!(
+            inspect_web_capture_form(&search_email, "Login").username,
+            None
+        );
+
+        for hints in ["Email Address", "Company"] {
+            let signup = [
+                field("email", "username", hints),
+                field("password", "new-password", "password"),
+                field("password", "new-password", "confirm"),
+            ];
+            assert_eq!(
+                inspect_web_capture_form(&signup, "Create account"),
+                WebCaptureInspection {
+                    kind: WebCaptureKind::Signup,
+                    username: Some(0),
+                    current_password: None,
+                    new_password: Some(1),
+                    confirm_password: Some(2),
+                },
+                "expected signup capture username for {hints}"
+            );
+        }
     }
 }

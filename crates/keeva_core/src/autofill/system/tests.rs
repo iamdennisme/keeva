@@ -1982,3 +1982,69 @@ fn classify_assist_form_classifies_change_password_and_signup_save_specs_without
         })
     );
 }
+
+#[test]
+fn classify_assist_form_accepts_email_address_labels_and_rejects_plain_addresses() {
+    let pw = || SystemAssistNode {
+        field_hint: SystemFieldHint {
+            focusable_input: true,
+            is_password: true,
+            html_input_type: Some("password".into()),
+            ..Default::default()
+        },
+        is_focused: true,
+        ..Default::default()
+    };
+
+    for user_node in [
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_label: Some("Email Address".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                view_hint: Some("邮箱地址".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ] {
+        let parsed = classify_assist_form("com.example.app", &[user_node, pw()]).unwrap();
+        assert_eq!(parsed.username_node, Some(0));
+        assert_eq!(parsed.password_node, Some(1));
+        assert_eq!(parsed.field_set, SystemFillFieldSet::UsernamePassword);
+    }
+
+    for addr_node in [
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                html_label: Some("Street Address".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                view_hint: Some("收货地址".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ] {
+        let parsed = classify_assist_form("com.example.app", &[addr_node, pw()]).unwrap();
+        assert_eq!(parsed.username_node, None);
+        assert_eq!(parsed.password_node, Some(1));
+        assert_eq!(parsed.field_set, SystemFillFieldSet::Password);
+    }
+}

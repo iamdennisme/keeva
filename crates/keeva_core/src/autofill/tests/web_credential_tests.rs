@@ -718,3 +718,177 @@ fn direct_commit_updates_and_creates_in_extension_without_desktop_modal() {
         "My Custom Portal"
     );
 }
+
+fn fixture_with_entries(entries: &[(&str, &str, &str, &str)]) -> Vec<u8> {
+    let mut database = Database::open(
+        &mut crate::session::tests::fixture().as_slice(),
+        DatabaseKey::new().with_password(crate::session::tests::PASSWORD),
+    )
+    .unwrap();
+    {
+        let mut root = database.root_mut();
+        for &(title, username, url, password) in entries {
+            let mut entry = root.add_entry();
+            entry.set_unprotected(fields::TITLE, title);
+            entry.set_unprotected(fields::USERNAME, username);
+            entry.set_unprotected(fields::URL, url);
+            entry.set_protected(fields::PASSWORD, password);
+        }
+    }
+    let mut bytes = Vec::new();
+    database
+        .save(
+            &mut bytes,
+            DatabaseKey::new().with_password(crate::session::tests::PASSWORD),
+        )
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn empty_username_login_deduplicates_against_existing_host_and_empty_user_entries() {
+    let (core, _dir, mut client, _) = setup255();
+
+    // Single exact-host entry already holds EXISTING_PASS -> noop on empty-username login.
+    let single_host_noop = send(
+        &core,
+        &mut client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/login",
+            "kind": "login",
+            "username": "",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(single_host_noop[0]["action"], "noop");
+
+    // Empty-username login with a new password still offers save.
+    let new_pw_save = send(
+        &core,
+        &mut client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/login",
+            "kind": "login",
+            "username": "",
+            "password": NEW_PASS
+        }),
+    );
+    assert_eq!(new_pw_save[0]["action"], "save");
+
+    // Explicit different username with the same password still offers save.
+    let diff_user_save = send(
+        &core,
+        &mut client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/login",
+            "kind": "login",
+            "username": "bob@example.invalid",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(diff_user_save[0]["action"], "save");
+
+    // Empty-username signup with the same password still offers save.
+    let signup_save = send(
+        &core,
+        &mut client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/signup",
+            "kind": "signup",
+            "username": "",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(signup_save[0]["action"], "save");
+
+    // Two saved accounts on the same host where one holds EXISTING_PASS -> noop.
+    let multi_bytes = fixture_with_entries(&[
+        (
+            "Account A",
+            EXISTING_USER,
+            "https://example.invalid/login",
+            EXISTING_PASS,
+        ),
+        (
+            "Account B",
+            "bob@example.invalid",
+            "https://example.invalid/login",
+            NEW_PASS,
+        ),
+    ]);
+    let (multi_core, _multi_dir, mut multi_client) =
+        setup_with_fixture(Arc::new(FakeClock::new(NOW)), 255, &multi_bytes);
+    let multi_noop = send(
+        &multi_core,
+        &mut multi_client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/login",
+            "kind": "login",
+            "username": "",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(multi_noop[0]["action"], "noop");
+
+    // Vault entry with empty username deduplicates at exact host and site level.
+    let empty_user_bytes = fixture_with_entries(&[(
+        "Password Only",
+        "",
+        "https://example.invalid/login",
+        EXISTING_PASS,
+    )]);
+    let (empty_core, _empty_dir, mut empty_client) =
+        setup_with_fixture(Arc::new(FakeClock::new(NOW)), 255, &empty_user_bytes);
+    let empty_host_noop = send(
+        &empty_core,
+        &mut empty_client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": context(),
+            "pageUrl": "https://example.invalid/login",
+            "kind": "login",
+            "username": "",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(empty_host_noop[0]["action"], "noop");
+
+    let sub_context = json!({
+        "tabId": 7,
+        "frameId": 0,
+        "documentId": "doc-sub-1",
+        "topDocumentId": "doc-sub-1",
+        "topOrigin": "https://sub.example.invalid",
+        "frameOrigin": "https://sub.example.invalid"
+    });
+    let empty_site_noop = send(
+        &empty_core,
+        &mut empty_client,
+        json!({
+            "type": "webCredentialCheck",
+            "requestId": request_id(),
+            "context": sub_context,
+            "pageUrl": "https://sub.example.invalid/login",
+            "kind": "login",
+            "username": "",
+            "password": EXISTING_PASS
+        }),
+    );
+    assert_eq!(empty_site_noop[0]["action"], "noop");
+}
