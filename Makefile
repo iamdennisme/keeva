@@ -16,6 +16,20 @@ $(eval _ensure_dropbox_client_id :=)
 endef
 endif
 
+ifeq ($(origin KEEVA_ONEDRIVE_CLIENT_ID),undefined)
+_ONEDRIVE_DOTENV = $(shell python3 -c 'from pathlib import Path; p = Path(".env"); vals = [l.split("=", 1)[1].strip().strip("\x27\"") for l in (p.read_text(encoding="utf-8").splitlines() if p.is_file() else []) if l.strip() and not l.lstrip().startswith(chr(35)) and l.lstrip().startswith("KEEVA_ONEDRIVE_CLIENT_ID=")]; v = vals[-1] if vals else ""; print("" if v in ("", "YOUR_ONEDRIVE_CLIENT_ID_HERE") else v)')
+define _ensure_onedrive_client_id
+$(eval KEEVA_ONEDRIVE_CLIENT_ID := $$(_ONEDRIVE_DOTENV))
+$(if $(KEEVA_ONEDRIVE_CLIENT_ID),$(eval export KEEVA_ONEDRIVE_CLIENT_ID),$(eval unexport KEEVA_ONEDRIVE_CLIENT_ID))
+$(eval _ensure_onedrive_client_id :=)
+endef
+else
+define _ensure_onedrive_client_id
+$(if $(filter-out YOUR_ONEDRIVE_CLIENT_ID_HERE,$(strip $(KEEVA_ONEDRIVE_CLIENT_ID))),$(eval override KEEVA_ONEDRIVE_CLIENT_ID := $$(strip $$(KEEVA_ONEDRIVE_CLIENT_ID)))$(eval export KEEVA_ONEDRIVE_CLIENT_ID),$(eval unexport KEEVA_ONEDRIVE_CLIENT_ID))
+$(eval _ensure_onedrive_client_id :=)
+endef
+endif
+
 ifeq ($(OS),Windows_NT)
 FLUTTER ?= flutter
 DART ?= dart
@@ -67,6 +81,7 @@ check-arch:
 
 check-rust:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo fmt --all -- --check
 	cargo fmt --manifest-path tests/interop/Cargo.toml --check
 	cargo clippy $(CARGO_ARGS) --workspace --all-targets --locked -- -D warnings
@@ -82,6 +97,7 @@ check-rust:
 
 check-rust-android:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	@test -x "$(ANDROID_CLANG)" || { echo "未找到 Android NDK 工具链：$(ANDROID_NDK)"; exit 1; }
 	@test -d "$$(rustc --print target-libdir --target aarch64-linux-android 2>/dev/null)" || { echo "未安装 Rust 目标：aarch64-linux-android"; exit 1; }
 	CC_aarch64_linux_android="$(ANDROID_CLANG)" \
@@ -97,11 +113,13 @@ test: test-rust test-desktop
 
 test-rust:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo test $(CARGO_ARGS) --workspace --locked
 	cargo test $(CARGO_ARGS) --manifest-path vendor/keepass/Cargo.toml --locked --features save_kdbx4 --lib --target-dir target
 
 test-interop:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	@CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" $(PYTHON) -B tools/test_interop.py
 
 test-desktop:
@@ -128,15 +146,18 @@ test-swift:
 
 check-extension:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo clippy $(CARGO_ARGS) --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --locked --target-dir target/chrome-noise --all-targets
 
 # Chrome 加载 extensions/chrome 中的清单和本机构建的 WASM。
 build-extension:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" $(PYTHON) -B extensions/chrome/crypto/build.py
 
 test-extension: build-extension
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/crypto/wasm/Cargo.toml --target-dir target/chrome-noise
 	cd extensions/chrome && CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" node --test test/*.test.mjs
 	cargo test $(CARGO_ARGS) --locked --manifest-path extensions/chrome/test/interop/Cargo.toml --target-dir target --test chrome_core
@@ -164,6 +185,7 @@ frb:
 # 应用链接的 Rust 静态库。strip 关闭见 Cargo.toml（rust-lang/rust#157750）。
 build-rust:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	env -u CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET=$(MACOS_TARGET) cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --release --target-dir target
 
 build-rust-native-host:
@@ -189,6 +211,7 @@ ANDROID_JNILIBS := $(DESKTOP)/build/app/generated/keeva/jniLibs
 # 交叉编译 Android Rust 动态库（仅 arm64-v8a），并校验 16 KB 页对齐。
 build-rust-android:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	@test -x "$(ANDROID_CLANG)" || { echo "未找到 Android NDK 工具链：$(ANDROID_NDK)"; exit 1; }
 	CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$(ANDROID_CLANG)" \
 		CC_aarch64_linux_android="$(ANDROID_CLANG)" \
@@ -242,6 +265,7 @@ SYNTHETIC_VAULT ?= $(CURDIR)/target/test-ui/synthetic.kdbx
 
 test-ui: sync-macos-signing
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	cd $(DESKTOP) && $(FLUTTER) test integration_test/macos_host_test.dart integration_test/real_rust_flow_test.dart -d macos --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -i "$(SYNTHETIC_VAULT)" | tr -d "\n")
@@ -263,14 +287,17 @@ WINDOWS_TEST_BUILD_DIR ?= $(CURDIR)/app/windows/tests/build
 
 build-rust-windows:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --target $(WINDOWS_RUST_TARGET) --release --target-dir target
 
 build-windows:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cd $(DESKTOP) && $(FLUTTER) build windows --debug $(WINDOWS_FLUTTER_TARGET)
 
 build-windows-release:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cd $(DESKTOP) && $(FLUTTER) build windows --release $(WINDOWS_FLUTTER_TARGET)
 
 test-windows:
@@ -280,6 +307,7 @@ test-windows:
 
 test-ui-windows:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	$(PYTHON) -B -c "from pathlib import Path; Path('$(SYNTHETIC_VAULT)').parent.mkdir(parents=True, exist_ok=True)"
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	$(PYTHON) -B -c "import base64, subprocess, sys; from pathlib import Path; s = base64.b64encode(Path('$(SYNTHETIC_VAULT)').read_bytes()).decode(); sys.exit(subprocess.call(['$(FLUTTER)', 'test', 'integration_test', '-d', 'windows', f'--dart-define=SYNTHETIC_VAULT_B64={s}'], cwd='$(DESKTOP)'))"
@@ -300,6 +328,7 @@ CHROME_PACKAGE_DIR ?= $(CURDIR)/target/package/chrome
 
 package-chrome:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	CARGO_ARGS="$(_EXTENSION_CARGO_ARGS)" $(PYTHON) -B tools/chrome/package.py --output-dir "$(CHROME_PACKAGE_DIR)"
 
 register-chrome-dev:
@@ -326,14 +355,17 @@ LINUX_DEV_BUNDLE_DIR ?= $(CURDIR)/app/build/linux/$(LINUX_ARCH)/debug/bundle
 
 build-rust-linux:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cargo build $(CARGO_ARGS) --locked -p keeva_facade -p keeva_native_host --target $(LINUX_RUST_TARGET) --release --target-dir target
 
 build-linux:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cd $(DESKTOP) && $(FLUTTER) build linux --debug $(LINUX_FLUTTER_TARGET)
 
 build-linux-release:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	cd $(DESKTOP) && $(FLUTTER) build linux --release $(LINUX_FLUTTER_TARGET)
 
 test-linux:
@@ -343,6 +375,7 @@ test-linux:
 
 test-ui-linux:
 	$(_ensure_dropbox_client_id)
+	$(_ensure_onedrive_client_id)
 	mkdir -p $(dir $(SYNTHETIC_VAULT))
 	cargo run $(CARGO_ARGS) --locked -q -p keeva_core --example synthetic_vault -- "$(SYNTHETIC_VAULT)"
 	cd $(DESKTOP) && $(FLUTTER) test integration_test -d linux --dart-define=SYNTHETIC_VAULT_B64=$$(base64 -w 0 "$(SYNTHETIC_VAULT)")

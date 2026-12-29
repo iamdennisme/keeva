@@ -25,18 +25,21 @@ class SyncGithubSecretsTests(unittest.TestCase):
             root = Path(tmp)
             (root / '.env').write_text(
                 'KEEVA_DROPBOX_CLIENT_ID="dropbox-from-env"\n'
+                'KEEVA_ONEDRIVE_CLIENT_ID="onedrive-from-env"\n'
                 'KEEVA_ANDROID_KEY_ALIAS=env-alias\n',
                 encoding='utf-8',
             )
             (root / '.signing.env').write_text(
                 'KEEVA_ANDROID_KEY_ALIAS=signing-alias\n'
                 'KEEVA_ANDROID_STORE_PASSWORD=CHANGE_ME\n'
-                'KEEVA_MACOS_SIGN_IDENTITY=YOUR_MACOS_SIGN_IDENTITY_HERE\n',
+                'KEEVA_MACOS_SIGN_IDENTITY=YOUR_MACOS_SIGN_IDENTITY_HERE\n'
+                'KEEVA_ONEDRIVE_CLIENT_ID=YOUR_ONEDRIVE_CLIENT_ID_HERE\n',
                 encoding='utf-8',
             )
             merged = sync.load_local_config(repo_root=root)
             self.assertEqual(merged['KEEVA_ANDROID_KEY_ALIAS'], 'signing-alias')
             self.assertEqual(merged['KEEVA_DROPBOX_CLIENT_ID'], 'dropbox-from-env')
+            self.assertEqual(merged['KEEVA_ONEDRIVE_CLIENT_ID'], 'onedrive-from-env')
             self.assertNotIn('KEEVA_ANDROID_STORE_PASSWORD', merged)
             self.assertNotIn('KEEVA_MACOS_SIGN_IDENTITY', merged)
 
@@ -58,6 +61,7 @@ class SyncGithubSecretsTests(unittest.TestCase):
                 'KEEVA_ANDROID_KEY_ALIAS': 'synthetic-alias',
                 'KEEVA_ANDROID_KEY_PASSWORD': 'SYNTHETIC-KEY-PASSWORD',
                 'KEEVA_DROPBOX_CLIENT_ID': 'SYNTHETIC-DROPBOX-KEY',
+                'KEEVA_ONEDRIVE_CLIENT_ID': 'SYNTHETIC-ONEDRIVE-ID',
             }
             with patch('builtins.input', return_value=escaped_p12) as mock_input, patch.object(
                 sync.getpass,
@@ -75,7 +79,13 @@ class SyncGithubSecretsTests(unittest.TestCase):
                 secrets['ANDROID_KEYSTORE_BASE64'],
                 base64.b64encode(jks_bytes).decode('ascii'),
             )
-            self.assertEqual(variables, {'KEEVA_DROPBOX_CLIENT_ID': 'SYNTHETIC-DROPBOX-KEY'})
+            self.assertEqual(
+                variables,
+                {
+                    'KEEVA_DROPBOX_CLIENT_ID': 'SYNTHETIC-DROPBOX-KEY',
+                    'KEEVA_ONEDRIVE_CLIENT_ID': 'SYNTHETIC-ONEDRIVE-ID',
+                },
+            )
             stdout = io.StringIO()
             stderr = io.StringIO()
             with redirect_stdout(stdout), redirect_stderr(stderr):
@@ -88,6 +98,7 @@ class SyncGithubSecretsTests(unittest.TestCase):
                 'Synthetic Signing CN',
                 'synthetic-alias',
                 'SYNTHETIC-DROPBOX-KEY',
+                'SYNTHETIC-ONEDRIVE-ID',
                 secrets['MACOS_SIGN_P12_BASE64'],
                 secrets['ANDROID_KEYSTORE_BASE64'],
             ):
@@ -95,6 +106,7 @@ class SyncGithubSecretsTests(unittest.TestCase):
             for required in sync.REQUIRED_SECRET_KEYS:
                 self.assertIn(f'DRY-RUN secret    {required}', stdout.getvalue())
             self.assertIn('DRY-RUN variable  KEEVA_DROPBOX_CLIENT_ID', stdout.getvalue())
+            self.assertIn('DRY-RUN variable  KEEVA_ONEDRIVE_CLIENT_ID', stdout.getvalue())
 
     def test_parse_quoted_p12_path(self):
         with tempfile.TemporaryDirectory() as tmp:
