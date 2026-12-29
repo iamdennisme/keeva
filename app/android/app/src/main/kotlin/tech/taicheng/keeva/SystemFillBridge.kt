@@ -226,6 +226,7 @@ internal class AndroidSystemFillSettingsPort(
         private const val CHROME_PROVIDER_SUFFIX = ".AutofillThirdPartyModeContentProvider"
         private const val CHROME_PROVIDER_PATH = "autofill_third_party_mode"
         private const val CHROME_STATE_COLUMN = "autofill_third_party_state"
+        // Edge inherits Chromium's provider without updating Chrome.AutofillThirdPartyMode.State; use compat mode in autofill_service_config.xml.
         val THIRD_PARTY_AUTOFILL_BROWSERS = listOf(
             ThirdPartyBrowserSpec("com.android.chrome", "Chrome"),
             ThirdPartyBrowserSpec("com.chrome.beta", "Chrome Beta"),
@@ -236,10 +237,6 @@ internal class AndroidSystemFillSettingsPort(
             ThirdPartyBrowserSpec("com.brave.browser_nightly", "Brave Nightly"),
             ThirdPartyBrowserSpec("com.vivaldi.browser", "Vivaldi"),
             ThirdPartyBrowserSpec("com.vivaldi.browser.snapshot", "Vivaldi Snapshot"),
-            ThirdPartyBrowserSpec("com.microsoft.emmx", "Edge"),
-            ThirdPartyBrowserSpec("com.microsoft.emmx.beta", "Edge Beta"),
-            ThirdPartyBrowserSpec("com.microsoft.emmx.dev", "Edge Dev"),
-            ThirdPartyBrowserSpec("com.microsoft.emmx.canary", "Edge Canary"),
         )
 
         internal fun detectThirdPartyBrowsers(

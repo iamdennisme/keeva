@@ -123,10 +123,6 @@
         <package android:name="com.brave.browser_nightly" />
         <package android:name="com.vivaldi.browser" />
         <package android:name="com.vivaldi.browser.snapshot" />
-        <package android:name="com.microsoft.emmx" />
-        <package android:name="com.microsoft.emmx.beta" />
-        <package android:name="com.microsoft.emmx.dev" />
-        <package android:name="com.microsoft.emmx.canary" />
         <!-- Custom Tabs package discovery uses documented package visibility. -->
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />

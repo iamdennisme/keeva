@@ -858,6 +858,9 @@ class SystemFillBridgeTest {
                 "com.brave.browser" -> 0
                 "com.vivaldi.browser" -> 0
                 "com.microsoft.emmx" -> 1
+                "com.microsoft.emmx.beta" -> 0
+                "com.microsoft.emmx.dev" -> 1
+                "com.microsoft.emmx.canary" -> 0
                 else -> null
             }
         }
@@ -878,15 +881,26 @@ class SystemFillBridgeTest {
                     displayName = "Chrome",
                     state = BrowserThirdPartyAutofillState.ENABLED,
                 ),
-                BrowserThirdPartyAutofillStatus(
-                    packageName = "com.microsoft.emmx",
-                    displayName = "Edge",
-                    state = BrowserThirdPartyAutofillState.ENABLED,
-                ),
             ),
             detected,
         )
         assertTrue(AndroidSystemFillSettingsPort.detectThirdPartyBrowsers { null }.isEmpty())
+
+        var launcherCalled = false
+        val edgePort = AndroidSystemFillSettingsPort(
+            context = android.content.ContextWrapper(null),
+            launcher = {
+                launcherCalled = true
+                true
+            },
+        )
+        assertFalse(
+            edgePort.openSystemSettings(
+                target = AndroidSystemFillSettingsPort.TARGET_BROWSER,
+                packageName = "com.microsoft.emmx",
+            ),
+        )
+        assertFalse(launcherCalled)
 
         var lastTarget: String? = null
         var lastPkg: String? = null
@@ -910,7 +924,7 @@ class SystemFillBridgeTest {
         )
         val statusMap = (handler.dispatch("getSystemFillStatus", null) as DispatchResult.Success).value as Map<*, *>
         val browsersWire = statusMap["browsers"] as List<*>
-        assertEquals(4, browsersWire.size)
+        assertEquals(3, browsersWire.size)
         val first = browsersWire[0] as Map<*, *>
         assertEquals("com.brave.browser", first["packageName"])
         assertEquals("Brave", first["displayName"])
