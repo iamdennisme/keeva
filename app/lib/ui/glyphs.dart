@@ -1,5 +1,9 @@
 // pubspec 无 svg 包，用最小 SVG path 解析 + CustomPainter 绘制，不加依赖。
 
+import 'dart:math' as math;
+import 'dart:ui' as drawing;
+
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
@@ -110,6 +114,10 @@ class GlyphIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
     final s = size ?? theme.size ?? KIconSize.fallback;
+    final dpr =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        View.maybeOf(context)?.devicePixelRatio ??
+        1.0;
     return SizedBox.square(
       dimension: s,
       child: CustomPaint(
@@ -118,6 +126,7 @@ class GlyphIcon extends StatelessWidget {
           color ??
               theme.color ??
               Theme.of(context).colorScheme.onSurfaceVariant,
+          devicePixelRatio: dpr,
           filled: filled,
           outlineWhenUnfilled: glyph == Glyph.star,
         ),
@@ -142,12 +151,17 @@ class IdentityGlyphIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
+    final dpr =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        View.maybeOf(context)?.devicePixelRatio ??
+        1.0;
     return SizedBox.square(
       dimension: size ?? theme.size ?? KIconSize.md,
       child: CustomPaint(
         painter: _GlyphPainter(
           _packGlyphs[pack ?? _themePack(context)]![glyph.glyph]!,
           color ?? theme.color ?? Theme.of(context).colorScheme.onSurface,
+          devicePixelRatio: dpr,
         ),
       ),
     );
@@ -160,21 +174,160 @@ final _letterOrNumber = RegExp(r'[\p{L}\p{N}]\p{M}*', unicode: true);
 String entryMonogram(String title) =>
     _letterOrNumber.firstMatch(title)?.group(0)?.toUpperCase() ?? '';
 
+const _maxGlyphPyramidTexels = 512;
+const _maxGlyphMaskCacheEntries = 256;
+
+typedef _GlyphMaskKey = (_GlyphDef, int, int, double, double, bool, bool);
+
+final _glyphMaskCache = <_GlyphMaskKey, drawing.Image>{};
+
+final Type _nativeGlyphCanvasType = () {
+  final recorder = drawing.PictureRecorder();
+  final type = Canvas(recorder).runtimeType;
+  recorder.endRecording().dispose();
+  return type;
+}();
+
+void _disposeGlyphMaskAfterFrame(drawing.Image image) {
+  final binding = WidgetsBinding.instance;
+  if (binding.schedulerPhase != SchedulerPhase.idle) {
+    SchedulerBinding.instance.addPostFrameCallback((_) => image.dispose());
+  } else {
+    image.dispose();
+  }
+}
+
 class _GlyphPainter extends CustomPainter {
   _GlyphPainter(
     this.def,
     this.color, {
+    this.devicePixelRatio = 1.0,
     this.filled = false,
     this.outlineWhenUnfilled = false,
   });
   final _GlyphDef def;
   final Color color;
+  final double devicePixelRatio;
   final bool filled;
   final bool outlineWhenUnfilled;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
+    if (size.isEmpty || color.a <= 0) return;
+    if (canvas.runtimeType != _nativeGlyphCanvasType) {
+      _paintVector(canvas, size, color);
+      return;
+    }
+    final dpr = devicePixelRatio > 0 ? devicePixelRatio : 1.0;
+    final physW = math.max(1, (size.width * dpr).round());
+    final physH = math.max(1, (size.height * dpr).round());
+    final padPhys = math.max(1, dpr.round());
+    final paddedW = physW + 2 * padPhys;
+    final paddedH = physH + 2 * padPhys;
+    final maxDim = math.max(paddedW, paddedH);
+    if (maxDim * 2 > _maxGlyphPyramidTexels) {
+      _paintVector(canvas, size, color);
+      return;
+    }
+    final texW = paddedW * 2;
+    final texH = paddedH * 2;
+    final key = (
+      def,
+      texW,
+      texH,
+      size.width,
+      size.height,
+      filled,
+      outlineWhenUnfilled,
+    );
+    var mask = _glyphMaskCache.remove(key);
+    if (mask == null) {
+      mask = _rasterizeMask(
+        canvas,
+        size,
+        physW,
+        physH,
+        padPhys,
+        twoStage: maxDim * 4 <= _maxGlyphPyramidTexels,
+      );
+      if (_glyphMaskCache.length >= _maxGlyphMaskCacheEntries) {
+        final evicted = _glyphMaskCache.remove(_glyphMaskCache.keys.first);
+        if (evicted != null) _disposeGlyphMaskAfterFrame(evicted);
+      }
+    }
+    _glyphMaskCache[key] = mask;
+    final padX = padPhys * size.width / physW;
+    final padY = padPhys * size.height / physH;
+    canvas.drawImageRect(
+      mask,
+      Rect.fromLTWH(0, 0, texW.toDouble(), texH.toDouble()),
+      Rect.fromLTWH(
+        -padX,
+        -padY,
+        size.width + 2 * padX,
+        size.height + 2 * padY,
+      ),
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+
+  /// Impeller `Picture.toImageSync` 不生成 mipmap（`mip_count == 1`），
+  /// 先以 4x MSAA 渲染到 4x 纹理，再经一次精确 2x 双线性下采样得到 2x 缓存纹理；
+  /// 上屏再做一次 2x 双线性采样，无需 mipmap 即可在 Impeller 上合成 64x 超采样覆盖率。
+  drawing.Image _rasterizeMask(
+    Canvas _,
+    Size size,
+    int physW,
+    int physH,
+    int padPhys, {
+    required bool twoStage,
+  }) {
+    final w2 = (physW + 2 * padPhys) * 2;
+    final h2 = (physH + 2 * padPhys) * 2;
+    if (!twoStage) {
+      final recorder = drawing.PictureRecorder();
+      final maskCanvas = Canvas(recorder);
+      maskCanvas.translate((padPhys * 2).toDouble(), (padPhys * 2).toDouble());
+      maskCanvas.scale((physW * 2) / size.width, (physH * 2) / size.height);
+      _paintVector(maskCanvas, size, const Color(0xFFFFFFFF));
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(w2, h2);
+      picture.dispose();
+      return image;
+    }
+    final w4 = w2 * 2;
+    final h4 = h2 * 2;
+    final rec4 = drawing.PictureRecorder();
+    final c4 = Canvas(rec4);
+    c4.translate((padPhys * 4).toDouble(), (padPhys * 4).toDouble());
+    c4.scale((physW * 4) / size.width, (physH * 4) / size.height);
+    _paintVector(c4, size, const Color(0xFFFFFFFF));
+    final pic4 = rec4.endRecording();
+    final img4 = pic4.toImageSync(w4, h4);
+    pic4.dispose();
+
+    final rec2 = drawing.PictureRecorder();
+    final c2 = Canvas(rec2);
+    c2.drawImageRect(
+      img4,
+      Rect.fromLTWH(0, 0, w4.toDouble(), h4.toDouble()),
+      Rect.fromLTWH(0, 0, w2.toDouble(), h2.toDouble()),
+      Paint()..filterQuality = FilterQuality.low,
+    );
+    final pic2 = rec2.endRecording();
+    final img2 = pic2.toImageSync(w2, h2);
+    pic2.dispose();
+    img4.dispose();
+    return img2;
+  }
+
+  void _paintVector(Canvas canvas, Size size, Color targetColor) {
+    final refSize = math.min(def.viewBox, KIconSize.navSlot);
+    final opticalBoost = size.width > 0 && size.width < refSize
+        ? math.sqrt(refSize / size.width)
+        : 1.0;
     canvas.scale(size.width / def.viewBox, size.height / def.viewBox);
     final stroke = Paint()
       ..style = PaintingStyle.stroke
@@ -184,10 +337,11 @@ class _GlyphPainter extends CustomPainter {
     final bounds = Rect.fromLTWH(0, 0, def.viewBox, def.viewBox);
     for (final s in def.stroke) {
       final path = s.path();
-      stroke.color = color.withValues(alpha: color.a * s.opacity);
+      stroke.color = targetColor.withValues(alpha: targetColor.a * s.opacity);
       if (filled) canvas.drawPath(path, fill..color = stroke.color);
-      stroke.strokeWidth =
+      final baseWidth =
           s.width ?? (filled ? KIconSize.fallbackStroke : KIconSize.stroke);
+      stroke.strokeWidth = baseWidth * opticalBoost;
       canvas.drawPath(path, stroke);
     }
     final drawAsOutline =
@@ -198,12 +352,12 @@ class _GlyphPainter extends CustomPainter {
     if (drawAsOutline) {
       stroke.strokeWidth = KIconSize.stroke * (def.viewBox / KIconSize.md);
       for (final shape in def.fill) {
-        shape.drawOutline(canvas, stroke, color);
+        shape.drawOutline(canvas, stroke, targetColor);
       }
       return;
     }
     for (final shape in def.fill) {
-      shape.drawFill(canvas, fill, color, bounds);
+      shape.drawFill(canvas, fill, targetColor, bounds);
     }
   }
 
@@ -211,6 +365,7 @@ class _GlyphPainter extends CustomPainter {
   bool shouldRepaint(_GlyphPainter old) =>
       old.def != def ||
       old.color != color ||
+      old.devicePixelRatio != devicePixelRatio ||
       old.filled != filled ||
       old.outlineWhenUnfilled != outlineWhenUnfilled;
 }

@@ -1,6 +1,11 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/glyphs.dart';
+import 'package:keeva/ui/src/k_totp_ring.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/l10n_test_helper.dart';
@@ -151,5 +156,95 @@ void main() {
       );
       expect(tester.takeException(), isNull, reason: pack.name);
     }
+  });
+
+  testWidgets('16px 缩小线性图标启用光学线宽补偿，避免退化为 1dp 极细线', (tester) async {
+    const smallCopy = GlyphIcon(Glyph.copy, size: 16);
+    const baseCopy = GlyphIcon(Glyph.copy, size: 24);
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        home: Row(children: [smallCopy, baseCopy]),
+      ),
+    );
+    final boosted =
+        (Paint()..strokeWidth = 1.5 * math.sqrt(24.0 / 16.0)).strokeWidth;
+    expect(
+      find.byWidget(smallCopy),
+      paints..path(style: PaintingStyle.stroke, strokeWidth: boosted),
+    );
+    expect(
+      find.byWidget(baseCopy),
+      paints..path(style: PaintingStyle.stroke, strokeWidth: 1.5),
+    );
+  });
+
+  testWidgets('超采样光栅化在 1x 像素比下为图标与倒计时圆弧生成多级平滑灰度边缘', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final glyphKey = GlobalKey();
+    final ringKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(brightness: Brightness.light),
+        home: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Row(
+            children: [
+              RepaintBoundary(
+                key: glyphKey,
+                child: const GlyphIcon(
+                  Glyph.eye,
+                  size: 16,
+                  color: Color(0xFF000000),
+                ),
+              ),
+              RepaintBoundary(
+                key: ringKey,
+                child: const KTotpRing(
+                  remainingSeconds: 17,
+                  period: 30,
+                  urgent: false,
+                  size: 26,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<Set<int>> distinctEdgeAlphas(GlobalKey key) async {
+      final result = await tester.runAsync(() async {
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await boundary.toImage(pixelRatio: 1.0);
+        try {
+          final bytes = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          final alphas = <int>{};
+          for (var i = 3; i < bytes.lengthInBytes; i += 4) {
+            final a = bytes.getUint8(i);
+            if (a > 0 && a < 255) alphas.add(a);
+          }
+          return alphas;
+        } finally {
+          image.dispose();
+        }
+      });
+      return result!;
+    }
+
+    final glyphAlphas = await distinctEdgeAlphas(glyphKey);
+    final ringAlphas = await distinctEdgeAlphas(ringKey);
+    expect(glyphAlphas.length, greaterThan(10));
+    expect(ringAlphas.length, greaterThan(10));
   });
 }
