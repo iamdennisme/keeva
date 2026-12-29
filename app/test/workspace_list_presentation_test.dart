@@ -407,7 +407,7 @@ void main() {
     expect(api.workspaceQueries.last.order, BrowseOrderView.modified);
   });
 
-  testWidgets('详情在条目历史下方显示当前条目的修改日期', (t) async {
+  testWidgets('详情在底部元数据栏同行显示修改日期与历史版本入口', (t) async {
     api.browseReply = null;
     api.historyReply = (id) => id == 'synthetic'
         ? [
@@ -423,7 +423,11 @@ void main() {
     await tapWorkspace(t, 'entry-synthetic');
     final modified = find.textContaining('更新于 ');
     final history = workspaceKey('workspace-history');
-    expect(t.getTopLeft(modified).dy, greaterThan(t.getBottomLeft(history).dy));
+    expect(
+      t.getTopRight(modified).dx,
+      lessThanOrEqualTo(t.getTopLeft(history).dx),
+    );
+    expect(t.getCenter(modified).dy, closeTo(t.getCenter(history).dy, 2));
     await tapWorkspace(t, 'entry-aurora');
     expect(modified, findsNothing);
     expect(history, findsNothing);

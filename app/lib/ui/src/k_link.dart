@@ -10,6 +10,9 @@ class KInlineLink extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.focusNode,
+    this.maxLines,
+    this.softWrap,
+    this.overflow,
   });
 
   final String text;
@@ -18,6 +21,9 @@ class KInlineLink extends StatelessWidget {
   final String? tooltip;
   final String? semanticLabel;
   final FocusNode? focusNode;
+  final int? maxLines;
+  final bool? softWrap;
+  final TextOverflow? overflow;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +42,13 @@ class KInlineLink extends StatelessWidget {
               : TextDecoration.none,
           decorationColor: baseStyle.color ?? ui.colors.primary,
         );
-        final label = Text(text, style: effectiveStyle);
+        final label = Text(
+          text,
+          maxLines: maxLines,
+          softWrap: softWrap,
+          overflow: overflow,
+          style: effectiveStyle,
+        );
         if (!ring) return label;
         return DecoratedBox(
           decoration: BoxDecoration(

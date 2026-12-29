@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -15,6 +16,7 @@ import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_reader_reveals.dart';
+import 'workspace_text_layout.dart';
 
 /// Shows field values supplied by Rust in Core's canonical order. Both current
 /// and historical details share the same expiration and presentation paths.
@@ -49,6 +51,7 @@ class ReaderFieldList extends StatefulWidget {
 class _ReaderFieldListState extends State<ReaderFieldList>
     with WidgetsBindingObserver {
   late final ReaderRevealTracker _tracker;
+  WorkspaceTextLayoutCache? _localTextCache;
 
   @override
   void initState() {
@@ -106,12 +109,16 @@ class _ReaderFieldListState extends State<ReaderFieldList>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tracker.dispose();
+    _localTextCache?.clear();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     _tracker.purgeExpired();
+    final textCache =
+        WorkspaceTextLayoutScope.maybeOf(context) ??
+        (_localTextCache ??= WorkspaceTextLayoutCache());
     final visibleFields = widget.fields
         .where(
           (f) =>
@@ -152,7 +159,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
           cardKey: nextCardKey(const Key('workspace-field-card')),
           rows: [
             for (final f in primaryFields)
-              _field(context, f, noteOnly: noteOnly),
+              _field(context, f, noteOnly: noteOnly, textCache: textCache),
           ],
         ),
       );
@@ -163,7 +170,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
           cardKey: nextCardKey(const Key('workspace-field-card-custom')),
           rows: [
             for (final f in customFields)
-              _field(context, f, noteOnly: noteOnly),
+              _field(context, f, noteOnly: noteOnly, textCache: textCache),
           ],
         ),
       );
@@ -173,7 +180,8 @@ class _ReaderFieldListState extends State<ReaderFieldList>
         WorkspaceFieldCard(
           cardKey: nextCardKey(const Key('workspace-field-card-notes')),
           rows: [
-            for (final f in noteFields) _field(context, f, noteOnly: noteOnly),
+            for (final f in noteFields)
+              _field(context, f, noteOnly: noteOnly, textCache: textCache),
           ],
         ),
       );
@@ -199,6 +207,7 @@ class _ReaderFieldListState extends State<ReaderFieldList>
     BuildContext context,
     FieldViewDto f, {
     required bool noteOnly,
+    required WorkspaceTextLayoutCache textCache,
   }) {
     final ui = KUi.of(context);
     final label = entryFieldLabel(f.role, f.key, l10n: context.l10n);
@@ -208,14 +217,16 @@ class _ReaderFieldListState extends State<ReaderFieldList>
       style: ui.style(ui.type.fieldLabel, color: ui.colors.onSurfaceVariant),
     );
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
-    final multiLine = f.role == FieldRoleView.notes;
     final actions = _buildActions(context, f, label, visible: revealed != null);
+    final firstRowHeight =
+        ui.line(ui.type.fieldLabel) + KSpace.xs + ui.line(ui.type.body);
+    final actionTop = math.max(0.0, (firstRowHeight - ui.metrics.target) / 2);
     return Padding(
       key: Key('field-${f.key}'),
       padding: EdgeInsets.symmetric(vertical: workspaceFieldRowInset(context)),
       child: compact
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               spacing: KSpace.xs,
               children: [
                 Row(
@@ -232,13 +243,12 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                   f,
                   revealed: revealed,
                   noteOnly: noteOnly,
+                  textCache: textCache,
                 ),
               ],
             )
           : Row(
-              crossAxisAlignment: multiLine
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
@@ -252,15 +262,14 @@ class _ReaderFieldListState extends State<ReaderFieldList>
                         f,
                         revealed: revealed,
                         noteOnly: noteOnly,
+                        textCache: textCache,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: KSpace.xs),
+                const SizedBox(width: KSpace.sm),
                 Padding(
-                  padding: multiLine
-                      ? const EdgeInsets.only(top: KSpace.xs)
-                      : EdgeInsets.zero,
+                  padding: EdgeInsets.only(top: actionTop),
                   child: Row(mainAxisSize: MainAxisSize.min, children: actions),
                 ),
               ],
@@ -308,44 +317,38 @@ class _ReaderFieldListState extends State<ReaderFieldList>
     FieldViewDto f, {
     required String? revealed,
     required bool noteOnly,
+    required WorkspaceTextLayoutCache textCache,
   }) {
     final c = ui.colors;
     final canOpenUrl = f.role == FieldRoleView.url && widget.onWebsite != null;
-    if (f.protected) {
-      if (revealed != null && canOpenUrl) {
-        return KInlineLink(
-          key: const Key('workspace-open-website-link'),
-          text: revealed,
-          tooltip: context.l10n.readerOpenUrl,
-          semanticLabel: context.l10n.readerOpenUrl,
-          style: ui.monospace(ui.type.body).copyWith(color: c.primary),
-          onPressed: widget.onWebsite!,
-        );
-      }
-      return revealed != null
-          ? Text(revealed, style: ui.monospace(ui.type.body))
-          : _PasswordMask(
-              lineHeight: ui.line(ui.type.body),
-              color: c.onSurface,
-            );
+    if (f.protected && revealed == null) {
+      return _PasswordMask(
+        lineHeight: ui.line(ui.type.body),
+        color: c.onSurface,
+      );
     }
-    final value = f.value ?? '';
+    final value = f.protected ? revealed! : (f.value ?? '');
+    if (f.role == FieldRoleView.url) {
+      final baseStyle = f.protected
+          ? ui.monospace(ui.type.body)
+          : ui.style(ui.type.body);
+      return _ReaderUrlValue(
+        url: value,
+        style: canOpenUrl ? baseStyle.copyWith(color: c.primary) : baseStyle,
+        protected: f.protected,
+        onOpen: canOpenUrl ? widget.onWebsite : null,
+        textCache: textCache,
+      );
+    }
+    if (f.protected) {
+      return Text(value, style: ui.monospace(ui.type.body));
+    }
     if (f.role == FieldRoleView.notes) {
       return _ReaderNotes(
         text: value,
         maxHeight: noteOnly
             ? KLayout.readerSafeNoteMaxHeight
             : KLayout.readerNotesMaxHeight,
-      );
-    }
-    if (canOpenUrl) {
-      return KInlineLink(
-        key: const Key('workspace-open-website-link'),
-        text: value,
-        tooltip: context.l10n.readerOpenUrl,
-        semanticLabel: context.l10n.readerOpenUrl,
-        style: ui.style(ui.type.body, color: c.primary),
-        onPressed: widget.onWebsite!,
       );
     }
     return SelectionArea(child: Text(value, style: ui.style(ui.type.body)));
@@ -444,7 +447,10 @@ class _ReaderNotesState extends State<_ReaderNotes> {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      constraints: BoxConstraints(
+        minWidth: double.infinity,
+        maxHeight: widget.maxHeight,
+      ),
       child: Scrollbar(
         controller: _scrollController,
         child: SingleChildScrollView(
@@ -456,6 +462,85 @@ class _ReaderNotesState extends State<_ReaderNotes> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ReaderUrlValue extends StatelessWidget {
+  const _ReaderUrlValue({
+    required this.url,
+    required this.style,
+    required this.protected,
+    required this.onOpen,
+    required this.textCache,
+  });
+
+  static const _tooltipMaxGraphemes = 240;
+
+  final String url;
+  final TextStyle style;
+  final bool protected;
+  final VoidCallback? onOpen;
+  final WorkspaceTextLayoutCache textCache;
+
+  static String _singleLineText(String raw) =>
+      (raw.contains('\n') || raw.contains('\r'))
+      ? raw.replaceAll(RegExp(r'[\r\n]+'), ' ').trim()
+      : raw;
+
+  static String _tooltipPreview(String value) {
+    final chars = value.characters;
+    if (chars.length <= _tooltipMaxGraphemes) return value;
+    return '${chars.take(_tooltipMaxGraphemes)}…';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final display = _singleLineText(url);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+        final truncated =
+            box.maxWidth.isFinite &&
+            textExceedsMaxLines(
+              text: display,
+              maxLines: 1,
+              maxWidth: box.maxWidth,
+              style: effectiveStyle,
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              locale: Localizations.maybeLocaleOf(context),
+              cache: textCache,
+            );
+        if (onOpen case final open?) {
+          final openLabel = context.l10n.readerOpenUrl;
+          return KInlineLink(
+            key: const Key('workspace-open-website-link'),
+            text: display,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            tooltip: truncated ? _tooltipPreview(display) : openLabel,
+            semanticLabel: openLabel,
+            style: style,
+            onPressed: open,
+          );
+        }
+        final text = Text(
+          display,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+        final content = protected ? text : SelectionArea(child: text);
+        if (!truncated) return content;
+        return KTooltip(
+          message: _tooltipPreview(display),
+          excludeFromSemantics: true,
+          child: content,
+        );
+      },
     );
   }
 }

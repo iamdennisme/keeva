@@ -127,6 +127,131 @@ void main() {
     expect(t.widget<Text>(urlText).style?.color, isNot(ui.colors.primary));
   });
 
+  testWidgets('超长网址单行尾部省略并提供有界悬停预览，揭示长密码不导致操作按钮跳动', (t) async {
+    final longQuery = List.filled(10, 'segmentAlphaBetaGamma0123456789').join();
+    final longUrl =
+        'https://auth.synthetic.example/v3/challenge/pwd?token=$longQuery';
+    final longSecret = List.filled(8, 'correct-horse-battery-staple').join('-');
+    var opened = 0;
+
+    Widget buildReader({
+      required String url,
+      required VoidCallback? onWebsite,
+      double width = 680,
+    }) => MaterialApp(
+      localizationsDelegates: kTestLocalizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('zh'),
+      theme: keevaTheme(brightness: Brightness.light),
+      home: MediaQuery(
+        data: MediaQueryData(size: Size(width, 760)),
+        child: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: ReaderFieldList(
+                fields: [
+                  fieldView(
+                    key: 'UserName',
+                    role: FieldRoleView.username,
+                    value: 'ops-admin',
+                  ),
+                  fieldView(
+                    key: 'Password',
+                    role: FieldRoleView.password,
+                    protected: true,
+                  ),
+                  fieldView(key: 'URL', role: FieldRoleView.url, value: url),
+                ],
+                onWebsite: onWebsite,
+                onReveal: (_) => RevealedFieldView(
+                  value: longSecret,
+                  deadlineMs: DateTime.now().millisecondsSinceEpoch + 30000,
+                ),
+                onCopy: (_) async =>
+                    ClipboardCopyOutcomeView.copied(clearAfterMs: BigInt.zero),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await t.pumpWidget(buildReader(url: longUrl, onWebsite: () => opened++));
+    final link = workspaceKey('workspace-open-website-link');
+    expect(link, findsOneWidget);
+    final ui = KUi.of(t.element(link));
+    final bodyLineHeight = ui.line(ui.type.body);
+    final paragraph = t.renderObject<RenderParagraph>(
+      find.descendant(of: link, matching: find.byType(RichText)),
+    );
+    expect(paragraph.size.height, closeTo(bodyLineHeight, 1.0));
+    final openBtnLeft = t.getTopLeft(workspaceKey('workspace-open-website')).dx;
+    final linkRect = t.getRect(link);
+    expect(openBtnLeft - linkRect.right, greaterThanOrEqualTo(KSpace.sm));
+    expect(linkRect.width, greaterThan(360));
+
+    final linkTip = t.widget<KTooltip>(
+      find
+          .descendant(
+            of: workspaceKey('field-URL'),
+            matching: find.byType(KTooltip),
+          )
+          .first,
+    );
+    expect(
+      linkTip.message.startsWith('https://auth.synthetic.example/'),
+      isTrue,
+    );
+    expect(linkTip.message.endsWith('…'), isTrue);
+    expect(linkTip.message.characters.length, 241);
+
+    await t.tap(link);
+    await t.pump();
+    expect(opened, 1);
+
+    // 揭示多行长密码前后，右侧眼睛与复制按钮保持首行顶部对齐，不发生纵向跳动。
+    final revealBtn = workspaceKey('reveal-Password');
+    final topBeforeReveal = t.getTopLeft(revealBtn).dy;
+    await t.tap(revealBtn);
+    await t.pump();
+    final secretParagraph = t.renderObject<RenderParagraph>(
+      find.descendant(
+        of: workspaceKey('field-Password'),
+        matching: find.text(longSecret),
+      ),
+    );
+    expect(secretParagraph.size.height, greaterThan(bodyLineHeight * 1.5));
+    expect(t.getTopLeft(revealBtn).dy, closeTo(topBeforeReveal, 0.01));
+
+    // 回收站或历史详情（onWebsite == null）下超长网址同样保持单行省略与有界提示。
+    await t.pumpWidget(buildReader(url: longUrl, onWebsite: null));
+    expect(t.getSize(find.text(longUrl)).height, closeTo(bodyLineHeight, 1.0));
+    final plainTip = t.widget<KTooltip>(
+      find
+          .descendant(
+            of: workspaceKey('field-URL'),
+            matching: find.byType(KTooltip),
+          )
+          .first,
+    );
+    expect(plainTip.message.characters.length, 241);
+
+    // 移动端短网址链接点击热区仅覆盖文本宽度，不铺满整行空白区域。
+    await t.pumpWidget(
+      buildReader(
+        url: 'https://a.example',
+        onWebsite: () => opened++,
+        width: 390,
+      ),
+    );
+    expect(
+      t.getSize(workspaceKey('workspace-open-website-link')).width,
+      lessThan(t.getSize(workspaceKey('field-URL')).width - KSpace.xxl),
+    );
+  });
+
   testWidgets('阅读字段按凭据、自定义字段、备注分组且不显示行首徽标，编辑徽标区分受保护字段', (t) async {
     await t.pumpWidget(
       MaterialApp(

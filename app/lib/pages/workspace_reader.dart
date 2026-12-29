@@ -194,10 +194,9 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
                     entry: entry,
                     host: widget.host,
                     onOpen: widget.onMedia,
+                    modifiedDate: modifiedDate,
                     clock: widget.clock,
                   ),
-                  if (modifiedDate != null)
-                    _buildModifiedDate(ui, modifiedDate),
                 ],
               ),
             ),
@@ -290,17 +289,6 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
             workspaceCopy(session: widget.session, id: entry.id, key: key),
         onWebsite: entry.recycled ? null : _openWebsite,
       );
-
-  Widget _buildModifiedDate(KUi ui, DateTime modifiedDate) => Padding(
-    padding: const EdgeInsets.only(top: KSpace.lg, bottom: KSpace.sm),
-    child: Text(
-      context.l10n.readerModifiedDate(
-        modifiedDate.toIso8601String().split('T').first,
-      ),
-      textAlign: TextAlign.center,
-      style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {

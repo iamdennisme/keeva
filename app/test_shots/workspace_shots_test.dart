@@ -12,6 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
+import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -90,6 +91,7 @@ void main() {
   });
   setUp(() {
     api.resetCredentials();
+    api.urlOverride = null;
     api.workspaceWriteRestriction =
         WriteRestrictionView.safePublicationUnavailable;
     api.resetReaderMedia();
@@ -766,9 +768,66 @@ void main() {
       }
     }
   });
+  testWidgets('超长网址单行省略阅读详情', (t) async {
+    await t.runAsync(loadFonts);
+    final longQuery = List.filled(8, 'segmentAlphaBetaGamma0123456789').join();
+    api.urlOverride =
+        'https://accounts.synthetic.example/v3/signin/challenge/pwd?flow=$longQuery&continue=https%3A%2F%2Faccounts.synthetic.example%2Fmanage';
+    api.workspaceWriteRestriction = null;
+    api.showMedia = true;
+    api.totpReply = (_) => TotpCodeView(
+      digits: 6,
+      period: 30,
+      code: '852163',
+      validUntilMs: DateTime.now().millisecondsSinceEpoch + 30000,
+    );
+    final theme = appearance(Brightness.light, false, KColorStyle.ocean);
+    for (final (surface, size) in const [
+      ('desktop', Size(1280, 800)),
+      ('phone', Size(390, 844)),
+    ]) {
+      final screen = await mountWorkspace(t, api, size: size, theme: theme);
+      await tapWorkspace(t, 'entry-synthetic');
+      await capture(t, screen, '$surface-long-url-reader');
+    }
+  });
 }
 
 class _WorkspaceShotFixture extends CredentialsFixture {
+  String? urlOverride;
+
+  @override
+  EntryDetailView crateApiWorkspaceWorkspaceEntry({
+    required String session,
+    required String id,
+  }) {
+    final detail = super.crateApiWorkspaceWorkspaceEntry(
+      session: session,
+      id: id,
+    );
+    final overrideUrl = urlOverride;
+    if (overrideUrl == null) return detail;
+    return EntryDetailView(
+      id: detail.id,
+      fields: [
+        for (final f in detail.fields)
+          if (f.role == FieldRoleView.url)
+            fieldView(
+              key: f.key,
+              role: f.role,
+              protected: f.protected,
+              value: overrideUrl,
+            )
+          else
+            f,
+      ],
+      notes: detail.notes,
+      tags: detail.tags,
+      totpOnly: detail.totpOnly,
+      passkey: detail.passkey,
+    );
+  }
+
   @override
   StructurePreviewView crateApiWorkspaceStructureWorkspacePreviewStructure({
     required String session,

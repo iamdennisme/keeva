@@ -188,7 +188,6 @@ class WorkspaceRelatedCard extends StatefulWidget {
     required this.entryId,
     required this.host,
     required this.attachments,
-    this.historyRow,
     this.clock,
   });
 
@@ -196,7 +195,6 @@ class WorkspaceRelatedCard extends StatefulWidget {
   final String entryId;
   final EffectHost host;
   final List<Widget> attachments;
-  final Widget? historyRow;
   final DateTime Function()? clock;
 
   @override
@@ -238,15 +236,13 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
   @override
   Widget build(BuildContext context) {
     final value = _value;
-    if (value == null &&
-        widget.attachments.isEmpty &&
-        widget.historyRow == null) {
+    if (value == null && widget.attachments.isEmpty) {
       return const SizedBox.shrink();
     }
     final ui = KUi.of(context);
     return Padding(
       key: const Key('workspace-related-card'),
-      padding: const EdgeInsets.only(bottom: KSpace.md),
+      padding: const EdgeInsets.only(top: KSpace.md),
       child: workspaceGlassRows(ui, [
         if (value != null)
           TotpRow(
@@ -259,7 +255,6 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
                 workspaceCopyTotp(session: widget.session, id: widget.entryId),
           ),
         ...widget.attachments,
-        ?widget.historyRow,
       ]),
     );
   }
