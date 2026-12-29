@@ -46,6 +46,32 @@ class KModalBlurScope extends InheritedTheme {
       KModalBlurScope(active: active, child: child);
 }
 
+/// 模态渐变层作用域：处于路由 `FadeTransition` 离屏透明层内时，禁止内部弹窗二次挂载
+/// `BackdropFilter`，统一由路由遮罩层承担背景模糊，消除动画首末帧合成跳变。
+class KModalTransitionScope extends InheritedTheme {
+  const KModalTransitionScope({
+    super.key,
+    this.active = true,
+    required super.child,
+  });
+
+  final bool active;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<KModalTransitionScope>()
+          ?.active ??
+      false;
+
+  @override
+  bool updateShouldNotify(KModalTransitionScope oldWidget) =>
+      active != oldWidget.active;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      KModalTransitionScope(active: active, child: child);
+}
+
 enum KGlassKind { card, menu, toast, dialog }
 
 /// 材质只裁剪和模糊自身区域。内容组件负责内边距。
@@ -96,33 +122,36 @@ class KGlassSurface extends StatelessWidget {
     final blur = ui.liquid && !nested;
     return ClipRSuperellipse(
       borderRadius: radius,
-      child: _blurredFill(
-        enabled: blur,
-        blur: KLiquid.sidebarBlur,
-        fill: ui.liquid
-            ? ui.colors.glassSurface.withValues(
-                alpha: ui.liquidTone.workspaceNav,
-              )
-            : ui.colors.container,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: drawer
-                ? BorderDirectional(
-                    end: BorderSide(
-                      color: ui.liquid ? ui.workspaceRim : ui.colors.outline,
-                      width: KStroke.border,
-                    ),
-                  )
-                : null,
-            gradient: ui.liquid
-                ? KSurfaceGradient(
-                    KLiquid.sidebarSheenAngle,
-                    colors: [sheen, sheen.withValues(alpha: 0)],
-                    stops: const [0, KLiquid.sidebarSheenStop],
-                  )
-                : null,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: _blurredFill(
+          enabled: blur,
+          blur: KLiquid.sidebarBlur,
+          fill: ui.liquid
+              ? ui.colors.glassSurface.withValues(
+                  alpha: ui.liquidTone.workspaceNav,
+                )
+              : ui.colors.container,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: drawer
+                  ? BorderDirectional(
+                      end: BorderSide(
+                        color: ui.liquid ? ui.workspaceRim : ui.colors.outline,
+                        width: KStroke.border,
+                      ),
+                    )
+                  : null,
+              gradient: ui.liquid
+                  ? KSurfaceGradient(
+                      KLiquid.sidebarSheenAngle,
+                      colors: [sheen, sheen.withValues(alpha: 0)],
+                      stops: const [0, KLiquid.sidebarSheenStop],
+                    )
+                  : null,
+            ),
+            child: _KGlassBlurScope(active: ui.liquid || nested, child: child),
           ),
-          child: _KGlassBlurScope(active: ui.liquid || nested, child: child),
         ),
       ),
     );
@@ -436,23 +465,30 @@ class KGlassSurface extends StatelessWidget {
         (nested && (kind == KGlassKind.menu || kind == KGlassKind.dialog))) {
       return _buildSolid(ui, solidContrast: solidContrast, child: scopedChild);
     }
-    final (corner, blur, opacity, shadow) = _liquidSpec(ui);
+    final inRouteTransition =
+        kind == KGlassKind.dialog && KModalTransitionScope.of(context);
+    final (corner, blur, baseOpacity, shadow) = _liquidSpec(ui);
+    final opacity = inRouteTransition ? KStateOpacity.neutralTop : baseOpacity;
     final radius = borderRadius ?? BorderRadius.circular(corner);
     final fillBox = _buildFillBox(ui, radius, opacity);
+    final skipBackdropBlur = nested || inRouteTransition;
     final content = Stack(
       alignment: Alignment.topLeft,
       fit: StackFit.passthrough,
       children: [
         Positioned.fill(
-          child: nested
+          child: skipBackdropBlur
               ? fillBox
-              : BackdropFilter(
-                  filter: drawing.ImageFilter.blur(
-                    sigmaX: blur,
-                    sigmaY: blur,
-                    tileMode: drawing.TileMode.clamp,
+              : ClipRRect(
+                  borderRadius: radius,
+                  child: BackdropFilter(
+                    filter: drawing.ImageFilter.blur(
+                      sigmaX: blur,
+                      sigmaY: blur,
+                      tileMode: drawing.TileMode.clamp,
+                    ),
+                    child: fillBox,
                   ),
-                  child: fillBox,
                 ),
         ),
         _KGlassBlurScope(active: true, child: scopedChild),
@@ -586,12 +622,14 @@ class KModalScrim extends StatelessWidget {
     this.dismissible = true,
     this.semanticsLabel,
     this.progress = 1.0,
+    this.active = false,
   });
 
   final VoidCallback? onDismiss;
   final bool dismissible;
   final String? semanticsLabel;
   final double progress;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -612,7 +650,7 @@ class KModalScrim extends StatelessWidget {
     final sigma = KLiquid.backdropBlur * t;
     return ClipRect(
       child: BackdropFilter(
-        enabled: sigma > 0,
+        enabled: active || sigma > 0,
         filter: drawing.ImageFilter.blur(
           sigmaX: sigma,
           sigmaY: sigma,

@@ -55,9 +55,12 @@ class KModalRoute<T> extends RawDialogRoute<T> {
          barrierColor: Colors.transparent,
          transitionDuration: KDurations.press,
          pageBuilder: (context, animation, secondaryAnimation) => themes.wrap(
-           Semantics(
-             hitTestBehavior: SemanticsHitTestBehavior.opaque,
-             child: Builder(builder: builder),
+           KModalTransitionScope(
+             active: !sheetTransition,
+             child: Semantics(
+               hitTestBehavior: SemanticsHitTestBehavior.opaque,
+               child: Builder(builder: builder),
+             ),
            ),
          ),
        );
@@ -86,6 +89,7 @@ class KModalRoute<T> extends RawDialogRoute<T> {
               : Curves.easeOut.transform(anim.value);
           final scrim = KModalScrim(
             progress: progress,
+            active: !anim.isDismissed,
             dismissible: barrierDismissible,
             semanticsLabel: barrierLabel,
             onDismiss: barrierDismissible ? _dismiss : null,

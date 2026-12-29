@@ -51,6 +51,13 @@ void main() {
       findsNothing,
     );
     expect(
+      find.descendant(
+        of: find.byType(FadeTransition),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(
       t
           .widget<BackdropFilter>(
             find.descendant(of: scrim, matching: find.byType(BackdropFilter)),
