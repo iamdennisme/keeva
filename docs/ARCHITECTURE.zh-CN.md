@@ -15,7 +15,7 @@ flowchart TD
     UI["Flutter 界面 (app/lib)"] -->|"类型化意图与投影 (FRB)"| Facade["Rust 门面与 HostRuntime (crates/keeva_facade)"]
     UI -.->|"窗口与菜单通道"| Channel["薄 UI 通道 (app/lib/platform)"]
     Facade -->|"业务规则与状态机"| Core["Rust 核心 (crates/keeva_core)"]
-    Facade -->|"HTTPS / TLS (rustls-platform-verifier)"| Remote["WebDAV / Dropbox"]
+    Facade -->|"HTTPS / TLS (rustls-platform-verifier)"| Remote["WebDAV / Dropbox / OneDrive"]
     Core -->|"无状态原子能力与不透明令牌"| Platform["平台契约 (crates/keeva_platform)"]
     Platform -->|"C-ABI (桌面) / JNI (Android)"| Hosts["原生宿主 (Swift / Kotlin / C++)"]
     Hosts <-->|"本地 IPC / Native Messaging (Noise WASM)"| Ext["Chrome 扩展 (extensions/chrome)"]
@@ -57,8 +57,9 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 
 ### 远端传输与离线缓存
 
-- WebDAV 全程强制 HTTPS（覆盖局域网地址与重定向），校验强或无引号 `ETag` 与 `If-Match`，并在新建远端库前检查目标是否存在。
+- WebDAV 对公网地址强制使用 HTTPS，仅对字面量私有局域网、回环及 Tailscale CGNAT 地址允许直连（绕过代理、限制同源重定向）的 HTTP 连接，阻断 HTTPS 降级重定向，校验强或无引号 `ETag` 与 `If-Match`，并在新建远端库前检查目标是否存在。
 - Dropbox 使用 PKCE OAuth（macOS/Android 回调 `keeva://auth/dropbox`，Windows/Linux 本地回环回调 `http://127.0.0.1:28741/auth/dropbox`），校验 `update(rev)` 与 `strict_conflict`，支持自定义 App Key。
+- OneDrive 使用 Microsoft identity platform v2.0 的 OAuth 2.0 PKCE（macOS 与 Android 回调 `keeva://auth/onedrive`，Windows 与 Linux 双栈回环回调 `http://localhost:28741/auth/onedrive`），绑定 `/v1.0/me/drive` 的账号与驱动器标识，在直传和分会话上传中通过 `If-Match` 校验 `DriveItem.eTag`，并支持自定义客户端 ID。
 - 联网验证通过的远端库在本机保留加密只读缓存，断网时照常解锁、搜索、复制密码和查看验证码，同时禁止修改远端文件。
 
 ### 系统与浏览器隔离
@@ -147,13 +148,13 @@ make showcase && python3 -B tools/sync_website_assets.py
 </details>
 
 <details>
-<summary>可选本地配置（Dropbox App Key 与正式版签名）</summary>
+<summary>可选本地配置（云同步 OAuth 客户端标识与正式版签名）</summary>
 
-源码不内置 Dropbox App Key。你可以在编译期注入，也可以在运行后进入**设置**的 **Dropbox** 页面填写自定义 App Key。
+源码不内置 Dropbox 或 OneDrive 的 OAuth 客户端标识。你可以在编译期通过 `.env` 注入，或在运行后进入**设置**的**高级**页填写自定义值。
 
 1. 将 [`.env.example`](../.env.example) 复制为被 Git 忽略的 `.env`。
-2. 在 [Dropbox 开发者后台](https://www.dropbox.com/developers/apps) 创建 Scoped Access 应用，添加 Redirect URIs `keeva://auth/dropbox`（macOS/Android）与 `http://127.0.0.1:28741/auth/dropbox`（Windows/Linux），并勾选 `account_info.read`、`files.metadata.read`、`files.content.read`、`files.content.write`。
-3. 将公开的 App key（不要填写 App secret）写入 `.env` 中的 `KEEVA_DROPBOX_CLIENT_ID`。
+2. 如需启用 Dropbox，在 [Dropbox 开发者后台](https://www.dropbox.com/developers/apps) 创建 Scoped Access 应用，添加回调地址 `keeva://auth/dropbox`（macOS 与 Android）和 `http://127.0.0.1:28741/auth/dropbox`（Windows 与 Linux），勾选 `account_info.read`、`files.metadata.read`、`files.content.read`、`files.content.write`，并将公开的 App key（不要填写 App secret）写入 `.env` 中的 `KEEVA_DROPBOX_CLIENT_ID`。
+3. 如需启用 Microsoft OneDrive，在 [Microsoft Entra 管理中心](https://entra.microsoft.com/) 注册支持**任何组织目录中的账户和个人 Microsoft 账户**的公共客户端应用，在**移动和桌面应用程序**平台下添加回调地址 `keeva://auth/onedrive` 和 `http://localhost:28741/auth/onedrive`，勾选 Microsoft Graph 委托权限 `offline_access`、`User.Read`、`Files.ReadWrite`，并将公开的应用程序（客户端）ID 写入 `.env` 中的 `KEEVA_ONEDRIVE_CLIENT_ID`。
 
 Debug 构建与自动化测试不需要正式签名。如需构建签名版 macOS 或 Android 安装包，请将 [`.signing.env.example`](../.signing.env.example) 复制为 `.signing.env` 并设置权限 `600`：
 

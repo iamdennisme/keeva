@@ -32,5 +32,6 @@ sudo pacman -Rns keeva-git
 - 复用构建缓存（默认位于 `$srcdir/.fvm` 和 `$srcdir/.pub-cache`）：
   - `FVM_CACHE_PATH=/path/to/fvm-cache`
   - `PUB_CACHE=/path/to/pub-cache`
-- 编译期注入 Dropbox App Key：
+- 编译期注入云同步 OAuth 客户端标识：
   - `KEEVA_DROPBOX_CLIENT_ID=<app key>`
+  - `KEEVA_ONEDRIVE_CLIENT_ID=<application (client) id>`

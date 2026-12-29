@@ -14,7 +14,7 @@
     <meta property="og:title" content="Privacy Policy · Keeva" />
     <meta
       property="og:description"
-      content="Keeva is a local-first password manager with zero telemetry, zero developer servers, and optional direct Dropbox or WebDAV sync."
+      content="Keeva is a local-first password manager with zero telemetry, zero developer servers, and optional direct Dropbox, OneDrive, or WebDAV sync."
     />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
@@ -152,10 +152,38 @@
             </div>
             <p><strong>Token storage &amp; revocation:</strong> OAuth tokens are stored locally using your operating system's secure storage and are used only to authenticate requests to Dropbox on your behalf. Keeva does not share Dropbox data with any third party. You can disconnect your account inside Keeva Settings or revoke Keeva's access at any time from your <a href="https://www.dropbox.com/account/connected_apps" target="_blank" rel="noopener noreferrer">Dropbox Connected Apps</a> page.</p>
 
-            <h2>5. WebDAV Integration (Optional)</h2>
+            <h2>5. Microsoft OneDrive Integration (Optional)</h2>
+            <p>If you choose to connect a Microsoft OneDrive account (personal Microsoft account or Microsoft 365 account), Keeva communicates <strong>directly</strong> with Microsoft identity platform v2.0 and Microsoft Graph v1.0 over HTTPS using OAuth 2.0 PKCE (redirect URI <code>keeva://auth/onedrive</code> on macOS/Android and loopback <code>http://localhost:28741/auth/onedrive</code> on Windows/Linux). No data passes through any developer server. You may also supply your own custom OneDrive Client ID in Settings.</p>
+            <div class="doc-table-wrap">
+              <table class="doc-table">
+                <thead>
+                  <tr>
+                    <th>Microsoft Graph Scope</th>
+                    <th>Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>offline_access</code></td>
+                    <td>Refresh OAuth tokens without prompting you to sign in again each time you open or save a vault.</td>
+                  </tr>
+                  <tr>
+                    <td><code>User.Read</code></td>
+                    <td>Read your connected OneDrive owner identity (<code>/v1.0/me/drive</code>) so Keeva Settings displays which account is linked.</td>
+                  </tr>
+                  <tr>
+                    <td><code>Files.ReadWrite</code></td>
+                    <td>Browse folders and <code>.kdbx</code> vault files, download selected encrypted vaults, and upload encrypted vault updates with <code>DriveItem.eTag</code> / <code>If-Match</code> conflict checks.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Token storage &amp; revocation:</strong> OAuth tokens are stored locally using your operating system's secure storage and are used only to authenticate requests to Microsoft Graph on your behalf. Keeva does not share OneDrive data with any third party. You can disconnect your account inside Keeva Settings or revoke Keeva's access at any time from <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">Microsoft Account Privacy</a> (personal accounts) or <a href="https://myapps.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft My Apps</a> (work or school accounts).</p>
+
+            <h2>6. WebDAV Integration (Optional)</h2>
             <p>If you configure a WebDAV server, Keeva connects directly to the server URL you enter. HTTPS is strictly enforced on every hop (including LAN addresses and redirects) using OS certificate validation, with strong or unquoted <code>ETag</code> / <code>If-Match</code> conflict checks. Credentials are stored locally in OS secure storage. Verified remote vaults keep an encrypted local read-only cache for offline lookup.</p>
 
-            <h2>6. Android Permissions &amp; System Services</h2>
+            <h2>7. Android Permissions &amp; System Services</h2>
             <div class="doc-table-wrap">
               <table class="doc-table">
                 <thead>
@@ -171,7 +199,7 @@
                   </tr>
                   <tr>
                     <td><code>INTERNET</code></td>
-                    <td>Used to connect directly to Dropbox or WebDAV servers that you configure, and for optional signed update checks against GitHub Releases. Keeva disables cleartext HTTP (<code>usesCleartextTraffic="false"</code>) and makes no background telemetry requests.</td>
+                    <td>Used to connect directly to Dropbox, Microsoft OneDrive, or WebDAV servers that you configure, and for optional signed update checks against GitHub Releases. Keeva disables cleartext HTTP (<code>usesCleartextTraffic="false"</code>) and makes no background telemetry requests.</td>
                   </tr>
                   <tr>
                     <td><code>AutofillService</code> &amp; <code>CredentialProviderService</code></td>
@@ -185,26 +213,26 @@
               </table>
             </div>
 
-            <h2>7. Browser Extensions (Chrome, Edge, and Firefox)</h2>
+            <h2>8. Browser Extensions (Chrome, Edge, and Firefox)</h2>
             <p>The Keeva browser extensions for Chrome, Edge, and Firefox communicate exclusively with your local Keeva desktop app (macOS, Windows, or Linux) over Native Messaging and local IPC (Unix Domain Socket on macOS and Linux, Named Pipe on Windows), protected by Rust/WASM Noise encryption. Autofill, credential save or update, and WebAuthn passkey creation run only on your explicit confirmation and never send vault data to any remote server.</p>
 
-            <h2>8. Diagnostic Logs, Update Checks &amp; This Website</h2>
+            <h2>9. Diagnostic Logs, Update Checks &amp; This Website</h2>
             <ul>
               <li><strong>Diagnostic logs:</strong> Disabled by default. When manually enabled by the user, logs are written strictly to local files with allowlist redaction and are never automatically uploaded.</li>
               <li><strong>Signed update checks:</strong> Keeva optionally checks GitHub Releases (<code>https://github.com/iamdennisme/keeva/releases</code>) for new versions and verifies ECDSA P-256 signatures and SHA-256 hashes locally before installation. Update requests send no account data, cookies, or tracking identifiers.</li>
               <li><strong>Website (<code>keeva.taicheng.tech</code>):</strong> Uses no cookies, tracking scripts, or third-party analytics. The homepage optionally makes a single client-side request to GitHub's public API (<code>https://api.github.com</code>) solely to display the latest release version and download links.</li>
             </ul>
 
-            <h2>9. Data Retention &amp; Deletion</h2>
-            <p>Because Keeva stores no data on developer servers, you have full control over retention and deletion. You can delete local vault references, cached copies, and OAuth tokens in Keeva Settings, clear app storage, or uninstall the app to remove all local Keeva data immediately. Uninstalling Keeva does not delete your original <code>.kdbx</code> files stored in your device folders, Dropbox, or WebDAV server.</p>
+            <h2>10. Data Retention &amp; Deletion</h2>
+            <p>Because Keeva stores no data on developer servers, you have full control over retention and deletion. You can delete local vault references, cached copies, and OAuth tokens in Keeva Settings, clear app storage, or uninstall the app to remove all local Keeva data immediately. Uninstalling Keeva does not delete your original <code>.kdbx</code> files stored in your device folders, Dropbox, OneDrive, or WebDAV server.</p>
 
-            <h2>10. Children's Privacy</h2>
+            <h2>11. Children's Privacy</h2>
             <p>Keeva does not knowingly collect personal information from anyone, including children under the age of 13.</p>
 
-            <h2>11. Changes to This Policy</h2>
+            <h2>12. Changes to This Policy</h2>
             <p>We may update this Privacy Policy from time to time to reflect app updates or legal requirements. Changes will be published on this page with an updated effective date at <code>https://keeva.taicheng.tech/privacy</code>.</p>
 
-            <h2>12. Contact Us</h2>
+            <h2>13. Contact Us</h2>
             <p>If you have questions about this Privacy Policy or data handling in Keeva, please contact the developer via:</p>
             <ul>
               <li>GitHub Issues: <a href="https://github.com/iamdennisme/keeva/issues" target="_blank" rel="noopener noreferrer">https://github.com/iamdennisme/keeva/issues</a></li>
@@ -279,10 +307,38 @@
             </div>
             <p><strong>令牌存储与撤销授权：</strong>OAuth 令牌保存在操作系统安全存储中，仅用于代表你向 Dropbox 发起请求。Keeva 不会向任何第三方共享你的 Dropbox 数据。你可以随时在 Keeva 设置中断开连接，或在 <a href="https://www.dropbox.com/account/connected_apps" target="_blank" rel="noopener noreferrer">Dropbox 已关联应用</a> 页面撤销授权。</p>
 
-            <h2>5. WebDAV 集成（可选）</h2>
+            <h2>5. Microsoft OneDrive 集成（可选）</h2>
+            <p>当你主动连接 Microsoft OneDrive 账号（个人 Microsoft 账号或 Microsoft 365 组织账号）时，Keeva 会通过 OAuth 2.0 PKCE（macOS/Android 回调地址 <code>keeva://auth/onedrive</code>，Windows/Linux 本地回环地址 <code>http://localhost:28741/auth/onedrive</code>）在设备与 Microsoft identity platform v2.0 及 Microsoft Graph v1.0 之间<strong>直接</strong>建立 HTTPS 通信，不经过任何开发者服务器。你也可以在设置中填写自定义 OneDrive 客户端 ID。</p>
+            <div class="doc-table-wrap">
+              <table class="doc-table">
+                <thead>
+                  <tr>
+                    <th>Microsoft Graph 权限范围</th>
+                    <th>用途说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>offline_access</code></td>
+                    <td>刷新 OAuth 令牌，避免每次打开或保存密码库时重复弹出登录页面。</td>
+                  </tr>
+                  <tr>
+                    <td><code>User.Read</code></td>
+                    <td>读取当前已连接的 OneDrive 归属账号信息（<code>/v1.0/me/drive</code>），在 Keeva 设置页显示绑定账号。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Files.ReadWrite</code></td>
+                    <td>列出目录与 <code>.kdbx</code> 密码库文件，下载你选中的加密密码库，并在通过 <code>DriveItem.eTag</code> 与 <code>If-Match</code> 冲突校验后上传加密变更。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>令牌存储与撤销授权：</strong>OAuth 令牌保存在操作系统安全存储中，仅用于代表你向 Microsoft Graph 发起请求。Keeva 不会向任何第三方共享你的 OneDrive 数据。你可以随时在 Keeva 设置中断开连接，或在 <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">Microsoft 账号隐私管理</a>（个人账号）与 <a href="https://myapps.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft 我的应用</a>（工作或学校账号）页面撤销授权。</p>
+
+            <h2>6. WebDAV 集成（可选）</h2>
             <p>当你配置 WebDAV 服务器时，Keeva 直接连接你填写的服务器地址。全程强制 HTTPS（覆盖局域网地址与重定向）并通过操作系统证书校验，写入前校验强/无引号 <code>ETag</code> 与 <code>If-Match</code>。凭据保存在系统安全存储中，已验证的远端库会在本机保留加密只读缓存以供离线查阅。</p>
 
-            <h2>6. Android 权限与系统服务说明</h2>
+            <h2>7. Android 权限与系统服务说明</h2>
             <div class="doc-table-wrap">
               <table class="doc-table">
                 <thead>
@@ -298,7 +354,7 @@
                   </tr>
                   <tr>
                     <td><code>INTERNET</code>（网络）</td>
-                    <td>用于直连你主动配置的 Dropbox 或 WebDAV 服务器，以及可选地直连 GitHub Releases 检查签名更新。应用禁用明文 HTTP（<code>usesCleartextTraffic="false"</code>），不会发起任何后台遥测请求。</td>
+                    <td>用于直连你主动配置的 Dropbox、Microsoft OneDrive 或 WebDAV 服务器，以及可选地直连 GitHub Releases 检查签名更新。应用禁用明文 HTTP（<code>usesCleartextTraffic="false"</code>），不会发起任何后台遥测请求。</td>
                   </tr>
                   <tr>
                     <td><code>AutofillService</code> 与 <code>CredentialProviderService</code></td>
@@ -312,26 +368,26 @@
               </table>
             </div>
 
-            <h2>7. 浏览器扩展（Chrome、Edge 与 Firefox）</h2>
+            <h2>8. 浏览器扩展（Chrome、Edge 与 Firefox）</h2>
             <p>Keeva 的 Chrome、Edge 与 Firefox 扩展仅通过 Native Messaging 与本机 IPC（macOS 与 Linux 使用 Unix Domain Socket，Windows 使用 Named Pipe）与你本机安装的 Keeva 桌面端通信，并使用 Rust/WASM Noise 协议加密。自动填充、凭据新建或更新以及 WebAuthn 通行密钥操作仅在你明确确认时执行，不会向任何远端服务器发送密码库数据。</p>
 
-            <h2>8. 诊断日志、更新检查与本网站</h2>
+            <h2>9. 诊断日志、更新检查与本网站</h2>
             <ul>
               <li><strong>诊断日志：</strong>默认关闭。即使由用户手动开启，日志也仅写入本地文件并按白名单字段脱敏，不会自动上传。</li>
               <li><strong>签名更新检查：</strong>Keeva 可选地向 GitHub Releases（<code>https://github.com/iamdennisme/keeva/releases</code>）检查新版本，并在安装前于本地校验 ECDSA P-256 签名与 SHA-256 哈希。更新请求不包含账号信息、Cookie 或追踪标识符。</li>
               <li><strong>官方网站（<code>keeva.taicheng.tech</code>）：</strong>不使用 Cookie、追踪脚本或第三方统计。首页仅会可选地向 GitHub 公开 API（<code>https://api.github.com</code>）发起一次前端请求，用于获取最新公开版本号与安装包链接。</li>
             </ul>
 
-            <h2>9. 数据保留与删除</h2>
-            <p>由于开发者服务器不保存任何用户数据，你可以完全自主地管理保留与删除。在 Keeva 设置中移除密码库记录、断开远端连接并清除缓存，或直接清除应用存储 / 卸载应用，即可立即删除本机上的 Keeva 数据。卸载 Keeva 不会删除你存放在设备目录、Dropbox 或 WebDAV 服务器中的原始 <code>.kdbx</code> 文件。</p>
+            <h2>10. 数据保留与删除</h2>
+            <p>由于开发者服务器不保存任何用户数据，你可以完全自主地管理保留与删除。在 Keeva 设置中移除密码库记录、断开远端连接并清除缓存，或直接清除应用存储 / 卸载应用，即可立即删除本机上的 Keeva 数据。卸载 Keeva 不会删除你存放在设备目录、Dropbox、OneDrive 或 WebDAV 服务器中的原始 <code>.kdbx</code> 文件。</p>
 
-            <h2>10. 儿童隐私</h2>
+            <h2>11. 儿童隐私</h2>
             <p>Keeva 不会有意收集包括 13 岁以下儿童在内的任何人的个人信息。</p>
 
-            <h2>11. 政策更新</h2>
+            <h2>12. 政策更新</h2>
             <p>我们可能随应用功能更新或合规要求修订本隐私政策。更新后的版本与生效日期将发布在本页面：<code>https://keeva.taicheng.tech/privacy</code>。</p>
 
-            <h2>12. 联系我们</h2>
+            <h2>13. 联系我们</h2>
             <p>如对本隐私政策或 Keeva 的数据处理方式有任何疑问，请通过以下渠道联系开发者：</p>
             <ul>
               <li>GitHub Issues：<a href="https://github.com/iamdennisme/keeva/issues" target="_blank" rel="noopener noreferrer">https://github.com/iamdennisme/keeva/issues</a></li>

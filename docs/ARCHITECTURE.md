@@ -15,7 +15,7 @@ flowchart TD
     UI["Flutter UI (app/lib)"] -->|"Typed intents & projections (FRB)"| Facade["Rust Facade & HostRuntime (crates/keeva_facade)"]
     UI -.->|"Window & menu channel"| Channel["Thin UI channel (app/lib/platform)"]
     Facade -->|"Rules & state machines"| Core["Rust Core (crates/keeva_core)"]
-    Facade -->|"HTTPS / TLS (rustls-platform-verifier)"| Remote["WebDAV / Dropbox"]
+    Facade -->|"HTTPS / TLS (rustls-platform-verifier)"| Remote["WebDAV / Dropbox / OneDrive"]
     Core -->|"Stateless operations & opaque tokens"| Platform["Platform Contract (crates/keeva_platform)"]
     Platform -->|"C-ABI (desktop) / JNI (Android)"| Hosts["Native Hosts (Swift / Kotlin / C++)"]
     Hosts <-->|"Local IPC / Native Messaging (Noise WASM)"| Ext["Chrome Extension (extensions/chrome)"]
@@ -57,8 +57,9 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 
 ### Remote transport and offline cache
 
-- WebDAV requires HTTPS on every hop, including LAN addresses and redirects, checks strong or unquoted `ETag` values with `If-Match`, and checks target existence before creating a new vault.
+- WebDAV requires HTTPS on public hosts and allows direct (proxy-bypassing, same-origin) HTTP strictly on literal private LAN, loopback, and Tailscale CGNAT addresses. It blocks HTTPS-to-HTTP downgrades, checks strong or unquoted `ETag` values with `If-Match`, and checks target existence before creating a new vault.
 - Dropbox uses PKCE OAuth (`keeva://auth/dropbox` on macOS/Android; loopback `http://127.0.0.1:28741/auth/dropbox` on Windows/Linux), checks conflicts with `update(rev)` and `strict_conflict`, and supports a custom App Key.
+- OneDrive uses OAuth 2.0 PKCE against Microsoft identity platform v2.0 (`keeva://auth/onedrive` on macOS and Android, dual-stack loopback `http://localhost:28741/auth/onedrive` on Windows and Linux), binds each connection to `/v1.0/me/drive` account and drive identifiers, checks `DriveItem.eTag` with `If-Match` across direct puts and upload sessions, and supports a custom Client ID.
 - Verified remote vaults keep an encrypted local read-only cache for offline unlock, search, copy, and TOTP reads without touching the remote copy.
 
 ### OS and browser isolation
@@ -147,13 +148,13 @@ On Windows 11 (`x64` or `arm64`), run C++/WinRT native tests with `make test-win
 </details>
 
 <details>
-<summary>Optional local configuration (Dropbox App Key and release signing)</summary>
+<summary>Optional local configuration (cloud OAuth client IDs and release signing)</summary>
 
-The repository does not bundle a Dropbox App Key. You can inject one at build time or set a custom App Key in **Settings** under **Dropbox**.
+The repository does not bundle Dropbox or OneDrive OAuth client identifiers. Inject them at build time through `.env` or set custom values at runtime in **Settings** under **Advanced**.
 
 1. Copy [`.env.example`](../.env.example) to `.env` (gitignored).
-2. Create a Scoped Access app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with Redirect URIs `keeva://auth/dropbox` (macOS/Android) and `http://127.0.0.1:28741/auth/dropbox` (Windows/Linux), and scopes `account_info.read`, `files.metadata.read`, `files.content.read`, and `files.content.write`.
-3. Set `KEEVA_DROPBOX_CLIENT_ID` in `.env` to the public App key, not the App secret.
+2. For Dropbox, create a Scoped Access app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with Redirect URIs `keeva://auth/dropbox` (macOS and Android) and `http://127.0.0.1:28741/auth/dropbox` (Windows and Linux), and scopes `account_info.read`, `files.metadata.read`, `files.content.read`, and `files.content.write`. Set `KEEVA_DROPBOX_CLIENT_ID` in `.env` to the public App key, not the App secret.
+3. For Microsoft OneDrive, register a public client application in the [Microsoft Entra Admin Center](https://entra.microsoft.com/) supporting **Accounts in any organizational directory and personal Microsoft accounts**. Add **Mobile and desktop applications** redirect URIs `keeva://auth/onedrive` and `http://localhost:28741/auth/onedrive`, enable Microsoft Graph delegated permissions `offline_access`, `User.Read`, and `Files.ReadWrite`, and set `KEEVA_ONEDRIVE_CLIENT_ID` in `.env` to the public Application (client) ID.
 
 Debug builds and automated tests do not need release signing. For signed macOS or Android release builds, copy [`.signing.env.example`](../.signing.env.example) to `.signing.env` and set mode `600`:
 
