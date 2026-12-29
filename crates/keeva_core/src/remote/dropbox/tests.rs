@@ -579,3 +579,39 @@ fn dropbox_api_arg_header_escapes_non_ascii_and_del_for_http_header_values() {
     let decoded: serde_json::Value = serde_json::from_str(&escaped).unwrap();
     assert_eq!(decoded["path"], "/工作/\u{7f}🔑.kdbx");
 }
+
+#[test]
+fn upload_overwrite_request_uses_overwrite_mode_without_strict_conflict() {
+    let req = upload_overwrite_request(
+        &connection(),
+        &secret(),
+        "/Backups/Synthetic.backup.kdbx",
+        Zeroizing::new(vec![1, 2, 3]),
+    )
+    .unwrap();
+    assert_eq!(req.method, HttpMethod::Post);
+    assert!(req.mutating);
+    assert_eq!(
+        req.url.as_str(),
+        "https://content.dropboxapi.com/2/files/upload"
+    );
+    assert_eq!(
+        header(&req, "Content-Type"),
+        Some("application/octet-stream")
+    );
+    let arg: serde_json::Value =
+        serde_json::from_str(header(&req, "Dropbox-API-Arg").unwrap()).unwrap();
+    assert_eq!(
+        arg,
+        serde_json::json!({
+            "path": "/Backups/Synthetic.backup.kdbx",
+            "mode": "overwrite",
+            "autorename": false,
+            "strict_conflict": false,
+        })
+    );
+    assert!(matches!(
+        upload_overwrite_request(&connection(), &secret(), "/", Zeroizing::new(vec![1])),
+        Err(RemoteError::InvalidPath)
+    ));
+}

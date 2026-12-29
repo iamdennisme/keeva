@@ -122,6 +122,14 @@ pub(crate) trait RemoteProvider {
         bytes: Zeroizing<Vec<u8>>,
     ) -> Result<ProviderWritePlan, RemoteError>;
 
+    fn build_overwrite_file(
+        &self,
+        connection: &ConnectionRecord,
+        secret: ProviderSecret<'_>,
+        path: &str,
+        bytes: Zeroizing<Vec<u8>>,
+    ) -> Result<ProviderWritePlan, RemoteError>;
+
     fn parse_upload_session(
         &self,
         response: HttpResponse,
@@ -377,6 +385,27 @@ impl RemoteProvider for WebDavProvider {
         .map_err(map_webdav)
     }
 
+    fn build_overwrite_file(
+        &self,
+        connection: &ConnectionRecord,
+        secret: ProviderSecret<'_>,
+        path: &str,
+        bytes: Zeroizing<Vec<u8>>,
+    ) -> Result<ProviderWritePlan, RemoteError> {
+        let ProviderSecret::WebDav(secret) = secret else {
+            return Err(RemoteError::InvalidConnection);
+        };
+        webdav::build_put_request(
+            connection,
+            secret,
+            path,
+            webdav::PutCondition::Overwrite,
+            bytes,
+        )
+        .map(ProviderWritePlan::Single)
+        .map_err(map_webdav)
+    }
+
     fn parse_create_file(
         &self,
         connection: &ConnectionRecord,
@@ -527,6 +556,20 @@ impl RemoteProvider for DropboxProvider {
             return Err(RemoteError::InvalidConnection);
         };
         dropbox::upload_create_request(connection, secret, path, bytes)
+            .map(ProviderWritePlan::Single)
+    }
+
+    fn build_overwrite_file(
+        &self,
+        connection: &ConnectionRecord,
+        secret: ProviderSecret<'_>,
+        path: &str,
+        bytes: Zeroizing<Vec<u8>>,
+    ) -> Result<ProviderWritePlan, RemoteError> {
+        let ProviderSecret::OAuth(secret) = secret else {
+            return Err(RemoteError::InvalidConnection);
+        };
+        dropbox::upload_overwrite_request(connection, secret, path, bytes)
             .map(ProviderWritePlan::Single)
     }
 
@@ -705,6 +748,19 @@ impl RemoteProvider for OneDriveProvider {
         };
         onedrive::create_session_request(connection, secret, path, &bytes)
             .map(ProviderWritePlan::SessionStart)
+    }
+
+    fn build_overwrite_file(
+        &self,
+        connection: &ConnectionRecord,
+        secret: ProviderSecret<'_>,
+        path: &str,
+        bytes: Zeroizing<Vec<u8>>,
+    ) -> Result<ProviderWritePlan, RemoteError> {
+        let ProviderSecret::OAuth(secret) = secret else {
+            return Err(RemoteError::InvalidConnection);
+        };
+        onedrive::upload_overwrite_request(connection, secret, path, bytes)
     }
 
     fn parse_upload_session(

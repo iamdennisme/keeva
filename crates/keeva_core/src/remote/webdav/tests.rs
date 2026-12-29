@@ -1117,3 +1117,36 @@ fn lan_http_webdav_accepts_same_origin_full_url_propfind_href_and_rejects_scheme
         Err(WebDavError::InvalidPath)
     );
 }
+
+#[test]
+fn overwrite_put_omits_precondition_headers_and_accepts_success_statuses() {
+    let request = build_put_request(
+        &connection(),
+        &secret(),
+        "/dav/backups/Vault.backup.kdbx",
+        PutCondition::Overwrite,
+        Zeroizing::new(vec![1, 2, 3]),
+    )
+    .unwrap();
+    assert_eq!(request.method, HttpMethod::Put);
+    assert!(request.mutating);
+    assert_eq!(header(&request, "If-Match"), None);
+    assert_eq!(header(&request, "If-None-Match"), None);
+    assert_eq!(
+        header(&request, "Content-Type"),
+        Some("application/octet-stream")
+    );
+    for status in [200, 201, 204] {
+        assert!(classify_put_response(&response(status, b"")).is_ok());
+    }
+    assert!(matches!(
+        build_put_request(
+            &connection(),
+            &secret(),
+            "/dav/backups/",
+            PutCondition::Overwrite,
+            Zeroizing::new(vec![1, 2, 3]),
+        ),
+        Err(WebDavError::InvalidPath)
+    ));
+}

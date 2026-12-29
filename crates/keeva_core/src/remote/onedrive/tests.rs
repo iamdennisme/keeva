@@ -584,3 +584,56 @@ fn create_and_save_dispatch_simple_put_upload_session_conflicts_and_uncertain_ou
         Err(RemoteWriteError::OutcomeUncertain)
     );
 }
+
+#[test]
+fn upload_overwrite_uses_simple_put_or_replace_session_without_if_match() {
+    let ProviderWritePlan::Single(simple) = upload_overwrite_request(
+        &connection(),
+        &secret(),
+        "/Backups/Synthetic.backup.kdbx",
+        Zeroizing::new(vec![1, 2, 3]),
+    )
+    .unwrap() else {
+        panic!("<= 4 MiB overwrite must use simple PUT");
+    };
+    assert_eq!(simple.method, HttpMethod::Put);
+    assert!(simple.mutating);
+    assert_eq!(
+        simple.url.as_str(),
+        "https://graph.microsoft.com/v1.0/drives/b!synthetic-drive-id/root:/Backups/Synthetic.backup.kdbx:/content"
+    );
+    assert_eq!(header(&simple, "If-Match"), None);
+    assert_eq!(
+        header(&simple, "Content-Type"),
+        Some("application/octet-stream")
+    );
+
+    let ProviderWritePlan::SessionStart(large) = upload_overwrite_request(
+        &connection(),
+        &secret(),
+        "/Backups/Synthetic.backup.kdbx",
+        Zeroizing::new(vec![0u8; SIMPLE_UPLOAD_MAX_BYTES + 1]),
+    )
+    .unwrap() else {
+        panic!("> 4 MiB overwrite must use createUploadSession");
+    };
+    assert_eq!(large.method, HttpMethod::Post);
+    assert!(large.mutating);
+    assert_eq!(
+        large.url.as_str(),
+        "https://graph.microsoft.com/v1.0/drives/b!synthetic-drive-id/root:/Backups/Synthetic.backup.kdbx:/createUploadSession"
+    );
+    assert_eq!(header(&large, "If-Match"), None);
+    let body: serde_json::Value = serde_json::from_slice(&large.body).unwrap();
+    assert_eq!(body["item"]["@microsoft.graph.conflictBehavior"], "replace");
+
+    assert!(matches!(
+        upload_overwrite_request(
+            &connection(),
+            &secret(),
+            "/Backups/Bad:Name.kdbx",
+            Zeroizing::new(vec![1])
+        ),
+        Err(RemoteError::InvalidPath)
+    ));
+}

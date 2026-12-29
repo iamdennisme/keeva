@@ -63,6 +63,7 @@ pub enum GetOutcome {
 pub enum PutCondition<'a> {
     Update(&'a RemoteVersion),
     Create,
+    Overwrite,
 }
 
 impl fmt::Debug for PutCondition<'_> {
@@ -645,15 +646,16 @@ pub fn build_put_request(
             if strong_version(&version.0).is_none() {
                 return Err(WebDavError::Unsupported);
             }
-            HttpHeader {
+            Some(HttpHeader {
                 name: "If-Match".into(),
                 value: Zeroizing::new(version.0.clone()),
-            }
+            })
         }
-        PutCondition::Create => HttpHeader {
+        PutCondition::Create => Some(HttpHeader {
             name: "If-None-Match".into(),
             value: Zeroizing::new("*".into()),
-        },
+        }),
+        PutCondition::Overwrite => None,
     };
     let mut result = request(
         connection,
@@ -664,7 +666,9 @@ pub fn build_put_request(
         MAX_METADATA_BYTES,
         true,
     )?;
-    result.headers.push(precondition);
+    if let Some(header) = precondition {
+        result.headers.push(header);
+    }
     result.headers.push(HttpHeader {
         name: "Content-Type".into(),
         value: Zeroizing::new("application/octet-stream".into()),

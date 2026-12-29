@@ -508,6 +508,50 @@ pub(crate) fn upload_create_request(
     Ok(request)
 }
 
+/// Unconditionally overwrite a backup target at the given path.
+pub(crate) fn upload_overwrite_request(
+    connection: &ConnectionRecord,
+    secret: &DropboxSecret,
+    remote_path: &str,
+    bytes: Zeroizing<Vec<u8>>,
+) -> Result<HttpRequest, RemoteError> {
+    validate_connection(connection)?;
+    if !valid_token(&secret.access_token) {
+        return Err(RemoteError::AuthExpired);
+    }
+    if bytes.len() > crate::kdbx::MAX_DATABASE_BYTES {
+        return Err(RemoteError::TooLarge);
+    }
+    let path = normalize_folder(remote_path)?;
+    if path.is_empty() || remote_path.ends_with('/') {
+        return Err(RemoteError::InvalidPath);
+    }
+    let mut request = request(
+        "https://content.dropboxapi.com/2/files/upload",
+        bytes,
+        Some(&secret.access_token),
+        MAX_METADATA_BYTES,
+        true,
+    );
+    if let Some(header) = request
+        .headers
+        .iter_mut()
+        .find(|header| header.name == "Content-Type")
+    {
+        header.value = Zeroizing::new("application/octet-stream".into());
+    }
+    request.headers.push(HttpHeader {
+        name: "Dropbox-API-Arg".into(),
+        value: dropbox_api_arg_header(&serde_json::json!({
+            "path": path,
+            "mode": "overwrite",
+            "autorename": false,
+            "strict_conflict": false,
+        }))?,
+    });
+    Ok(request)
+}
+
 pub(crate) struct DropboxCreatedFile {
     pub file_id: String,
     pub path_display: String,

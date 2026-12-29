@@ -682,6 +682,80 @@ pub(crate) fn create_session_request(
     ))
 }
 
+/// Unconditionally overwrite a backup target at the given path (simple PUT <= 4 MiB, session > 4 MiB).
+pub(crate) fn upload_overwrite_request(
+    connection: &ConnectionRecord,
+    secret: &OAuthSecret,
+    remote_path: &str,
+    bytes: Zeroizing<Vec<u8>>,
+) -> Result<ProviderWritePlan, RemoteError> {
+    let drive_id = validate_connection(connection)?;
+    if !valid_token(&secret.access_token) {
+        return Err(RemoteError::AuthExpired);
+    }
+    if bytes.is_empty() {
+        return Err(RemoteError::InvalidResponse);
+    }
+    if bytes.len() > crate::kdbx::MAX_DATABASE_BYTES {
+        return Err(RemoteError::TooLarge);
+    }
+    let normalized = normalize_folder(remote_path)?;
+    if normalized.is_empty() || remote_path.ends_with('/') {
+        return Err(RemoteError::InvalidPath);
+    }
+    let file_name = normalized.rsplit('/').next().unwrap_or_default();
+    if file_name.is_empty() || file_name.contains(FORBIDDEN_NAME_CHARS) {
+        return Err(RemoteError::InvalidPath);
+    }
+    let encoded_drive = encode_graph_id(drive_id)?;
+    let encoded_path = encode_graph_colon_path(&normalized)?;
+    if bytes.len() <= SIMPLE_UPLOAD_MAX_BYTES {
+        let url = format!("{GRAPH_DRIVES_PREFIX}{encoded_drive}/root:{encoded_path}:/content");
+        let headers = vec![
+            HttpHeader {
+                name: "Accept-Encoding".into(),
+                value: Zeroizing::new("identity".into()),
+            },
+            HttpHeader {
+                name: "Authorization".into(),
+                value: Zeroizing::new(format!("Bearer {}", secret.access_token.as_str())),
+            },
+            HttpHeader {
+                name: "Content-Type".into(),
+                value: Zeroizing::new("application/octet-stream".into()),
+            },
+        ];
+        Ok(ProviderWritePlan::Single(HttpRequest {
+            method: HttpMethod::Put,
+            url: Zeroizing::new(url),
+            headers,
+            body: bytes,
+            max_response_bytes: MAX_METADATA_BYTES as u64,
+            connect_timeout_ms: 10_000,
+            total_timeout_ms: 120_000,
+            mutating: true,
+            transport_policy: TransportPolicy::HttpsOnly,
+        }))
+    } else {
+        let url = format!(
+            "{GRAPH_DRIVES_PREFIX}{encoded_drive}/root:{encoded_path}:/createUploadSession"
+        );
+        let body = serde_json::to_vec(&serde_json::json!({
+            "item": {
+                "@microsoft.graph.conflictBehavior": "replace"
+            }
+        }))
+        .map_err(|_| RemoteError::InvalidResponse)?;
+        Ok(ProviderWritePlan::SessionStart(json_post_request(
+            &url,
+            Zeroizing::new(body),
+            &secret.access_token,
+            MAX_METADATA_BYTES,
+            true,
+        )))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UploadSessionResponse {
