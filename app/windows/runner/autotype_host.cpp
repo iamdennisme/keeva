@@ -126,6 +126,76 @@ std::optional<std::string> ReadProcessImagePathUtf8(DWORD pid) {
   return result;
 }
 
+std::optional<uint32_t> ReadTokenIntegrityRid(HANDLE token) noexcept {
+  alignas(TOKEN_MANDATORY_LABEL) uint8_t buf[256]{};
+  DWORD required = 0;
+  if (::GetTokenInformation(token, TokenIntegrityLevel, buf, sizeof(buf), &required) == FALSE) {
+    return std::nullopt;
+  }
+  const auto* label = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buf);
+  if (label->Label.Sid == nullptr || ::IsValidSid(label->Label.Sid) == FALSE) {
+    return std::nullopt;
+  }
+  const PUCHAR count_ptr = ::GetSidSubAuthorityCount(label->Label.Sid);
+  if (count_ptr == nullptr || *count_ptr == 0) {
+    return std::nullopt;
+  }
+  const PDWORD rid_ptr =
+      ::GetSidSubAuthority(label->Label.Sid, static_cast<DWORD>(*count_ptr - 1));
+  if (rid_ptr == nullptr) {
+    return std::nullopt;
+  }
+  return static_cast<uint32_t>(*rid_ptr);
+}
+
+AutoTypeOpResult CheckTargetUipiPermission(HWND target_hwnd) noexcept {
+  DWORD target_pid = 0;
+  ::GetWindowThreadProcessId(target_hwnd, &target_pid);
+  if (target_pid == 0 || target_pid == ::GetCurrentProcessId()) {
+    return AutoTypeOpResult::Err(KEEVA_OP_ERR_NOT_FOREGROUND);
+  }
+
+  std::optional<uint32_t> self_rid;
+  bool self_ui_access = false;
+  HANDLE self_token = nullptr;
+  if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &self_token) != FALSE) {
+    self_rid = ReadTokenIntegrityRid(self_token);
+    DWORD ui_access = 0;
+    DWORD ui_access_len = sizeof(ui_access);
+    if (::GetTokenInformation(self_token, TokenUIAccess, &ui_access, ui_access_len,
+                              &ui_access_len) != FALSE &&
+        ui_access != 0) {
+      self_ui_access = true;
+    }
+    ::CloseHandle(self_token);
+  }
+
+  std::optional<uint32_t> target_rid;
+  bool target_access_denied = false;
+  HANDLE target_proc = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, target_pid);
+  if (target_proc == nullptr) {
+    if (::GetLastError() == ERROR_ACCESS_DENIED) {
+      target_access_denied = true;
+    }
+  } else {
+    HANDLE target_token = nullptr;
+    if (::OpenProcessToken(target_proc, TOKEN_QUERY, &target_token) != FALSE) {
+      target_rid = ReadTokenIntegrityRid(target_token);
+      ::CloseHandle(target_token);
+    } else if (::GetLastError() == ERROR_ACCESS_DENIED) {
+      target_access_denied = true;
+    }
+    ::CloseHandle(target_proc);
+  }
+
+  if (EvaluateUipiAccess(self_rid, target_rid, target_access_denied, self_ui_access) ==
+      UipiAccessDecision::kDenied) {
+    return AutoTypeOpResult::Err(KEEVA_OP_ERR_PERMISSION_DENIED, "win32",
+                                 static_cast<int32_t>(ERROR_ACCESS_DENIED));
+  }
+  return AutoTypeOpResult::Ok();
+}
+
 INPUT MakeVkInput(WORD vk, DWORD flags) noexcept {
   INPUT input{};
   input.type = INPUT_KEYBOARD;
@@ -369,6 +439,10 @@ AutoTypeOpResult AutoTypeHost::PerformInputSequence(std::string_view window_hand
                         &was_cancelled)) {
     return AutoTypeOpResult::Err(was_cancelled ? KEEVA_OP_ERR_CANCELLED
                                                : KEEVA_OP_ERR_NOT_FOREGROUND);
+  }
+  const AutoTypeOpResult uipi = CheckTargetUipiPermission(target_hwnd);
+  if (uipi.status != KEEVA_OP_OK) {
+    return uipi;
   }
 
   for (const auto& step : sequence.steps) {

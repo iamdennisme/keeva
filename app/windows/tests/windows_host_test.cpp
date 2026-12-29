@@ -1586,6 +1586,32 @@ void TestAutoTypeParsingAndMappings() {
   std::vector<uint16_t> secret_u16{0x0041, 0x0042};
   AutoTypeWipeUtf16(secret_u16);
   CHECK(secret_u16.empty());
+
+  // UIPI integrity-level decision rules.
+  using autotype_win32::kIntegrityHighRid;
+  using autotype_win32::kIntegrityLowRid;
+  using autotype_win32::kIntegrityMediumRid;
+  using autotype_win32::kIntegritySystemRid;
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, kIntegrityMediumRid, false) ==
+        UipiAccessDecision::kAllowed);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, kIntegrityLowRid, false) ==
+        UipiAccessDecision::kAllowed);
+  CHECK(EvaluateUipiAccess(kIntegrityHighRid, kIntegrityMediumRid, false) ==
+        UipiAccessDecision::kAllowed);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, kIntegrityHighRid, false) ==
+        UipiAccessDecision::kDenied);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, kIntegritySystemRid, false) ==
+        UipiAccessDecision::kDenied);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, std::nullopt, true) ==
+        UipiAccessDecision::kDenied);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, kIntegrityHighRid, false, true) ==
+        UipiAccessDecision::kAllowed);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, std::nullopt, true, true) ==
+        UipiAccessDecision::kAllowed);
+  CHECK(EvaluateUipiAccess(std::nullopt, kIntegrityHighRid, false) ==
+        UipiAccessDecision::kUnknown);
+  CHECK(EvaluateUipiAccess(kIntegrityMediumRid, std::nullopt, false) ==
+        UipiAccessDecision::kUnknown);
 }
 
 }  // namespace

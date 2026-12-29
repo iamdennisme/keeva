@@ -166,6 +166,67 @@ enum AutoTypeInputStep: Equatable {
   }
 }
 
+struct AutoTypeParsedWindowHandle: Equatable {
+  let pid: pid_t
+  let bindingToken: UInt64?
+}
+
+enum AutoTypeFocusedWindowQuery<Window> {
+  case window(Window)
+  case noFocusedWindow
+  case unavailable
+}
+
+final class AutoTypeWindowBindingStore<Window> {
+  private struct Entry {
+    let token: UInt64
+    let pid: pid_t
+    let window: Window
+  }
+
+  private let lock = NSLock()
+  private let maxEntries: Int
+  private var nextToken: UInt64 = 0
+  private var entries: [Entry] = []
+
+  init(maxEntries: Int = 8) {
+    self.maxEntries = max(1, maxEntries)
+  }
+
+  func insert(pid: pid_t, window: Window) -> UInt64 {
+    lock.withLock {
+      nextToken &+= 1
+      if nextToken == 0 {
+        nextToken = 1
+      }
+      let token = nextToken
+      entries.append(Entry(token: token, pid: pid, window: window))
+      if entries.count > maxEntries {
+        entries.removeFirst(entries.count - maxEntries)
+      }
+      return token
+    }
+  }
+
+  func lookup(pid: pid_t, token: UInt64) -> Window? {
+    lock.withLock {
+      entries.first(where: { $0.token == token && $0.pid == pid })?.window
+    }
+  }
+
+  func remove(token: UInt64) {
+    lock.withLock {
+      entries.removeAll { $0.token == token }
+    }
+  }
+
+  func clear() {
+    lock.withLock {
+      entries.removeAll()
+    }
+  }
+}
+
 struct AutoTypeWindowTarget: Equatable {
   let windowHandle: String
   let windowTitle: String
@@ -284,18 +345,52 @@ enum AutoTypeCodec {
     }
   }
 
-  static func formatWindowHandle(pid: pid_t) -> String {
-    String(pid)
+  static func formatWindowHandle(pid: pid_t, bindingToken: UInt64? = nil) -> String {
+    guard let token = bindingToken, token > 0 else {
+      return String(pid)
+    }
+    return "\(pid):\(token)"
   }
 
-  static func parseWindowHandle(_ handle: String) -> pid_t? {
-    guard !handle.isEmpty,
-          handle.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
-          let pid = pid_t(handle),
+  static func parseWindowHandle(_ handle: String) -> AutoTypeParsedWindowHandle? {
+    guard !handle.isEmpty else { return nil }
+    let parts = handle.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 1 || parts.count == 2 else { return nil }
+    let pidPart = parts[0]
+    guard !pidPart.isEmpty,
+          pidPart.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+          let pid = pid_t(pidPart),
           pid > 0 else {
       return nil
     }
-    return pid
+    if parts.count == 1 {
+      return AutoTypeParsedWindowHandle(pid: pid, bindingToken: nil)
+    }
+    let tokenPart = parts[1]
+    guard !tokenPart.isEmpty,
+          tokenPart.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+          let token = UInt64(tokenPart),
+          token > 0 else {
+      return nil
+    }
+    return AutoTypeParsedWindowHandle(pid: pid, bindingToken: token)
+  }
+
+  static func isTargetWindowFocused<Window>(
+    frontmostPID: pid_t?,
+    targetPID: pid_t,
+    expectedWindow: Window?,
+    queryFocusedWindow: () -> AutoTypeFocusedWindowQuery<Window>,
+    windowsEqual: (Window, Window) -> Bool
+  ) -> Bool {
+    guard frontmostPID == targetPID else { return false }
+    guard let expectedWindow else { return true }
+    switch queryFocusedWindow() {
+    case .window(let current):
+      return windowsEqual(current, expectedWindow)
+    case .noFocusedWindow, .unavailable:
+      return false
+    }
   }
 
   static func utf16Chunks(of units: [UniChar], maxUnits: Int = 16) -> [Range<Int>] {
@@ -367,6 +462,7 @@ final class AutoTypeHost {
   private static let textChunkInterDelay: TimeInterval = 0.002
   private static let keyInterDelay: TimeInterval = 0.005
   private static let clearFieldInterDelay: TimeInterval = 0.015
+  private static let axMessagingTimeout: Float = 0.15
   private static let maxDelayMs: UInt32 = 30_000
   private static let delaySliceMs: UInt32 = 25
 
@@ -388,6 +484,7 @@ final class AutoTypeHost {
   private let cancelLock = NSLock()
   private var shuttingDown = false
   private var cancelEpoch: UInt64 = 0
+  private let windowBindings = AutoTypeWindowBindingStore<AXUIElement>()
 
   // Main-thread only (Carbon event loop).
   private var eventHandlerRef: EventHandlerRef?
@@ -435,6 +532,7 @@ final class AutoTypeHost {
       cancelLock.withLock {
         cancelEpoch &+= 1
       }
+      windowBindings.clear()
       onMain { [weak self] in
         guard let self else {
           completion(.cancelled, nil, nil)
@@ -523,6 +621,7 @@ final class AutoTypeHost {
       shuttingDown = true
       cancelEpoch &+= 1
     }
+    windowBindings.clear()
     if Thread.isMainThread {
       unregisterAll()
     } else {
@@ -600,9 +699,20 @@ final class AutoTypeHost {
     guard let app = NSWorkspace.shared.frontmostApplication else { return }
     let pid = app.processIdentifier
     guard pid != ProcessInfo.processInfo.processIdentifier else { return }
+    let focusedQuery = Self.copyFocusedWindow(pid: pid)
+    let windowHandle: String
+    let windowTitle: String
+    if case .window(let axWindow) = focusedQuery {
+      let token = windowBindings.insert(pid: pid, window: axWindow)
+      windowHandle = AutoTypeCodec.formatWindowHandle(pid: pid, bindingToken: token)
+      windowTitle = Self.readWindowTitle(axWindow)
+    } else {
+      windowHandle = AutoTypeCodec.formatWindowHandle(pid: pid)
+      windowTitle = ""
+    }
     let target = AutoTypeWindowTarget(
-      windowHandle: AutoTypeCodec.formatWindowHandle(pid: pid),
-      windowTitle: Self.readFocusedWindowTitle(pid: pid),
+      windowHandle: windowHandle,
+      windowTitle: windowTitle,
       appId: app.bundleIdentifier,
       appName: app.localizedName
     )
@@ -610,20 +720,32 @@ final class AutoTypeHost {
     onTrigger(jsonData)
   }
 
-  private static func readFocusedWindowTitle(pid: pid_t) -> String {
-    guard AXIsProcessTrusted() else { return "" }
+  private static func copyFocusedWindow(pid: pid_t) -> AutoTypeFocusedWindowQuery<AXUIElement> {
+    guard AXIsProcessTrusted() else { return .unavailable }
     let appElement = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(appElement, axMessagingTimeout)
     var focusedWindow: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(
+    let err = AXUIElementCopyAttributeValue(
       appElement,
       kAXFocusedWindowAttribute as CFString,
       &focusedWindow
-    ) == .success,
-      let windowRef = focusedWindow,
-      CFGetTypeID(windowRef) == AXUIElementGetTypeID() else {
-      return ""
+    )
+    switch err {
+    case .success:
+      guard let windowRef = focusedWindow,
+            CFGetTypeID(windowRef) == AXUIElementGetTypeID() else {
+        return .noFocusedWindow
+      }
+      return .window(unsafeDowncast(windowRef, to: AXUIElement.self))
+    case .noValue, .attributeUnsupported, .invalidUIElement:
+      return .noFocusedWindow
+    default:
+      return .unavailable
     }
-    let windowElement = unsafeDowncast(windowRef, to: AXUIElement.self)
+  }
+
+  private static func readWindowTitle(_ windowElement: AXUIElement) -> String {
+    AXUIElementSetMessagingTimeout(windowElement, axMessagingTimeout)
     var titleValue: CFTypeRef?
     guard AXUIElementCopyAttributeValue(
       windowElement,
@@ -652,13 +774,29 @@ final class AutoTypeHost {
       AutoTypeCodec.wipeSteps(steps)
     }
 
-    guard let targetPID = AutoTypeCodec.parseWindowHandle(windowHandle) else {
+    guard let target = AutoTypeCodec.parseWindowHandle(windowHandle) else {
       completion(.failed, nil, nil)
       return
     }
+    let targetPID = target.pid
     guard targetPID != ProcessInfo.processInfo.processIdentifier else {
       completion(.notForeground, nil, nil)
       return
+    }
+    let expectedWindow: AXUIElement?
+    if let token = target.bindingToken {
+      guard let bound = windowBindings.lookup(pid: targetPID, token: token) else {
+        completion(.notForeground, nil, nil)
+        return
+      }
+      expectedWindow = bound
+    } else {
+      expectedWindow = nil
+    }
+    defer {
+      if let token = target.bindingToken {
+        windowBindings.remove(token: token)
+      }
     }
     guard !isCancelled(expectedEpoch: expectedEpoch) else {
       completion(.cancelled, nil, nil)
@@ -674,7 +812,11 @@ final class AutoTypeHost {
       return
     }
 
-    if !ensureTargetForeground(pid: targetPID, expectedEpoch: expectedEpoch) {
+    if !ensureTargetForeground(
+      pid: targetPID,
+      expectedWindow: expectedWindow,
+      expectedEpoch: expectedEpoch
+    ) {
       let status: KeevaHostOpStatus = isCancelled(expectedEpoch: expectedEpoch) ? .cancelled : .notForeground
       completion(status, nil, nil)
       return
@@ -688,20 +830,32 @@ final class AutoTypeHost {
         completion(.cancelled, nil, nil)
         return
       }
-      if !isFrontmost(pid: targetPID) {
+      if !isTargetFocused(pid: targetPID, expectedWindow: expectedWindow) {
         completion(.notForeground, nil, nil)
         return
       }
 
       switch step {
       case .text(let secret):
-        let status = injectText(secret, targetPID: targetPID, expectedEpoch: expectedEpoch, source: eventSource)
+        let status = injectText(
+          secret,
+          targetPID: targetPID,
+          expectedWindow: expectedWindow,
+          expectedEpoch: expectedEpoch,
+          source: eventSource
+        )
         if status != .ok {
           completion(status, nil, nil)
           return
         }
       case .key(let key):
-        let status = injectKey(key, targetPID: targetPID, expectedEpoch: expectedEpoch, source: eventSource)
+        let status = injectKey(
+          key,
+          targetPID: targetPID,
+          expectedWindow: expectedWindow,
+          expectedEpoch: expectedEpoch,
+          source: eventSource
+        )
         if status != .ok {
           completion(status, nil, nil)
           return
@@ -710,6 +864,7 @@ final class AutoTypeHost {
         let status = sleepInterruptibly(
           ms: min(ms, Self.maxDelayMs),
           targetPID: targetPID,
+          expectedWindow: expectedWindow,
           expectedEpoch: expectedEpoch
         )
         if status != .ok {
@@ -739,8 +894,12 @@ final class AutoTypeHost {
     }
   }
 
-  private func ensureTargetForeground(pid: pid_t, expectedEpoch: UInt64) -> Bool {
-    if isFrontmost(pid: pid) { return true }
+  private func ensureTargetForeground(
+    pid: pid_t,
+    expectedWindow: AXUIElement?,
+    expectedEpoch: UInt64
+  ) -> Bool {
+    if isTargetFocused(pid: pid, expectedWindow: expectedWindow) { return true }
     guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
       return false
     }
@@ -749,23 +908,35 @@ final class AutoTypeHost {
       NSApp.yieldActivation(to: app)
       _ = app.activate()
     }
+    if let expectedWindow {
+      AXUIElementSetMessagingTimeout(expectedWindow, Self.axMessagingTimeout)
+      _ = AXUIElementPerformAction(expectedWindow, kAXRaiseAction as CFString)
+    }
     let deadline = Date().addingTimeInterval(Self.activationWaitTimeout)
-    while !isFrontmost(pid: pid) {
+    while !isTargetFocused(pid: pid, expectedWindow: expectedWindow) {
       if isCancelled(expectedEpoch: expectedEpoch) || Date() >= deadline || app.isTerminated {
         return false
       }
       Thread.sleep(forTimeInterval: Self.activationPollInterval)
     }
-    return !isCancelled(expectedEpoch: expectedEpoch) && isFrontmost(pid: pid)
+    return !isCancelled(expectedEpoch: expectedEpoch)
+      && isTargetFocused(pid: pid, expectedWindow: expectedWindow)
   }
 
-  private func isFrontmost(pid: pid_t) -> Bool {
-    NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+  private func isTargetFocused(pid: pid_t, expectedWindow: AXUIElement?) -> Bool {
+    AutoTypeCodec.isTargetWindowFocused(
+      frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+      targetPID: pid,
+      expectedWindow: expectedWindow,
+      queryFocusedWindow: { Self.copyFocusedWindow(pid: pid) },
+      windowsEqual: { CFEqual($0, $1) }
+    )
   }
 
   private func injectText(
     _ secret: AutoTypeUTF16Secret,
     targetPID: pid_t,
+    expectedWindow: AXUIElement?,
     expectedEpoch: UInt64,
     source: CGEventSource?
   ) -> KeevaHostOpStatus {
@@ -773,7 +944,7 @@ final class AutoTypeHost {
       let ranges = AutoTypeCodec.utf16Chunks(of: units)
       for range in ranges {
         if isCancelled(expectedEpoch: expectedEpoch) { return .cancelled }
-        if !isFrontmost(pid: targetPID) { return .notForeground }
+        if !isTargetFocused(pid: targetPID, expectedWindow: expectedWindow) { return .notForeground }
         var chunk = Array(units[range])
         defer { AutoTypeCodec.wipe(&chunk) }
         guard postUnicodeChunk(chunk, source: source) else {
@@ -846,6 +1017,7 @@ final class AutoTypeHost {
   private func injectKey(
     _ key: AutoTypeInputKey,
     targetPID: pid_t,
+    expectedWindow: AXUIElement?,
     expectedEpoch: UInt64,
     source: CGEventSource?
   ) -> KeevaHostOpStatus {
@@ -858,7 +1030,7 @@ final class AutoTypeHost {
       }
       Thread.sleep(forTimeInterval: Self.clearFieldInterDelay)
       if isCancelled(expectedEpoch: expectedEpoch) { return .cancelled }
-      if !isFrontmost(pid: targetPID) { return .notForeground }
+      if !isTargetFocused(pid: targetPID, expectedWindow: expectedWindow) { return .notForeground }
       guard postVirtualKey(CGKeyCode(kVK_Delete), flags: [], source: source) else {
         return .failed
       }
@@ -892,12 +1064,13 @@ final class AutoTypeHost {
   private func sleepInterruptibly(
     ms: UInt32,
     targetPID: pid_t,
+    expectedWindow: AXUIElement?,
     expectedEpoch: UInt64
   ) -> KeevaHostOpStatus {
     var remaining = ms
     while remaining > 0 {
       if isCancelled(expectedEpoch: expectedEpoch) { return .cancelled }
-      if !isFrontmost(pid: targetPID) { return .notForeground }
+      if !isTargetFocused(pid: targetPID, expectedWindow: expectedWindow) { return .notForeground }
       let slice = min(remaining, Self.delaySliceMs)
       Thread.sleep(forTimeInterval: TimeInterval(slice) / 1000.0)
       remaining -= slice

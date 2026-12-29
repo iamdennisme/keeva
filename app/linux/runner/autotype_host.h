@@ -99,6 +99,56 @@ std::string EncodeAutoTypeTargetJson(const AutoTypeTargetInfo& target);
 std::string FormatX11WindowHandle(unsigned long xid);
 bool ParseX11WindowHandle(std::string_view handle, unsigned long* out);
 
+struct X11KeyLookup {
+  uint8_t keycode = 0;
+  bool need_shift = false;
+  bool need_altgr = false;
+  bool found = false;
+};
+
+bool IsX11CapsLockAffectedKeysym(uint32_t sym);
+bool AdjustShiftForCapsLock(
+    uint32_t sym, bool base_need_shift, bool need_altgr, bool caps_lock_on);
+X11KeyLookup FindKeysymInTable(
+    const uint32_t* table,
+    int min_kc,
+    int max_kc,
+    int syms_per_kc,
+    uint32_t sym,
+    bool has_altgr,
+    const std::vector<uint8_t>& excluded_keycodes);
+
+class X11ScratchKeymapPool {
+ public:
+  static constexpr size_t kMaxScratchSlots = 16;
+
+  struct AcquireResult {
+    uint8_t keycode = 0;
+    bool needs_remap = false;
+    bool evicted_prior = false;
+    bool ok = false;
+  };
+
+  void ReconcileWithTable(
+      const uint32_t* table, int min_kc, int max_kc, int syms_per_kc);
+  AcquireResult Acquire(uint32_t sym);
+  void CommitMapping(uint8_t keycode, uint32_t sym);
+  std::vector<uint8_t> ExcludedKeycodes() const;
+  std::vector<std::pair<uint8_t, std::vector<uint32_t>>> TakeRestoreEntries();
+
+ private:
+  struct Slot {
+    uint8_t keycode = 0;
+    uint32_t mapped_sym = 0;
+    uint64_t last_used = 0;
+    std::vector<uint32_t> original_syms;
+    bool modified = false;
+  };
+
+  std::vector<Slot> slots_;
+  uint64_t clock_ = 0;
+};
+
 class LinuxAutoTypeHost {
  public:
   using HotkeyCallback = std::function<void(const std::string& target_json)>;

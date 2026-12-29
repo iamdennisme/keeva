@@ -145,13 +145,109 @@ final class AutoTypeHostTests: XCTestCase {
 
   func testWindowHandleFormattingAndParsing() {
     XCTAssertEqual(AutoTypeCodec.formatWindowHandle(pid: 4242), "4242")
-    XCTAssertEqual(AutoTypeCodec.parseWindowHandle("4242"), 4242)
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle(""))
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle("0"))
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle("-5"))
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle("123abc"))
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle(" 123 "))
-    XCTAssertNil(AutoTypeCodec.parseWindowHandle("123:45"))
+    XCTAssertEqual(AutoTypeCodec.formatWindowHandle(pid: 4242, bindingToken: 0), "4242")
+    XCTAssertEqual(AutoTypeCodec.formatWindowHandle(pid: 4242, bindingToken: 7), "4242:7")
+    XCTAssertEqual(
+      AutoTypeCodec.parseWindowHandle("4242"),
+      AutoTypeParsedWindowHandle(pid: 4242, bindingToken: nil)
+    )
+    XCTAssertEqual(
+      AutoTypeCodec.parseWindowHandle("4242:7"),
+      AutoTypeParsedWindowHandle(pid: 4242, bindingToken: 7)
+    )
+    for invalid in [
+      "",
+      "0",
+      "-5",
+      "123abc",
+      " 123 ",
+      "123:",
+      ":45",
+      "123:0",
+      "0:1",
+      "123:abc",
+      "123:45:6",
+    ] {
+      XCTAssertNil(AutoTypeCodec.parseWindowHandle(invalid), "Expected nil for \(invalid)")
+    }
+  }
+
+  func testWindowBindingStoreLifecycleAndEviction() {
+    let store = AutoTypeWindowBindingStore<String>(maxEntries: 8)
+    let first = store.insert(pid: 100, window: "win-1")
+    XCTAssertEqual(store.lookup(pid: 100, token: first), "win-1")
+    XCTAssertNil(store.lookup(pid: 101, token: first))
+
+    var tokens: [UInt64] = [first]
+    for idx in 2...9 {
+      tokens.append(store.insert(pid: 100, window: "win-\(idx)"))
+    }
+    XCTAssertNil(store.lookup(pid: 100, token: tokens[0]))
+    XCTAssertEqual(store.lookup(pid: 100, token: tokens[1]), "win-2")
+    XCTAssertEqual(store.lookup(pid: 100, token: tokens[8]), "win-9")
+
+    store.remove(token: tokens[1])
+    XCTAssertNil(store.lookup(pid: 100, token: tokens[1]))
+
+    store.clear()
+    XCTAssertNil(store.lookup(pid: 100, token: tokens[8]))
+  }
+
+  func testTargetWindowFocusEvaluation() {
+    XCTAssertTrue(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 42,
+        targetPID: 42,
+        expectedWindow: "win-a",
+        queryFocusedWindow: { .window("win-a") },
+        windowsEqual: ==
+      )
+    )
+    XCTAssertFalse(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 42,
+        targetPID: 42,
+        expectedWindow: "win-a",
+        queryFocusedWindow: { .window("win-b") },
+        windowsEqual: ==
+      )
+    )
+    XCTAssertFalse(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 99,
+        targetPID: 42,
+        expectedWindow: "win-a",
+        queryFocusedWindow: { .window("win-a") },
+        windowsEqual: ==
+      )
+    )
+    XCTAssertTrue(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 42,
+        targetPID: 42,
+        expectedWindow: nil as String?,
+        queryFocusedWindow: { .unavailable },
+        windowsEqual: ==
+      )
+    )
+    XCTAssertFalse(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 42,
+        targetPID: 42,
+        expectedWindow: "win-a",
+        queryFocusedWindow: { .noFocusedWindow },
+        windowsEqual: ==
+      )
+    )
+    XCTAssertFalse(
+      AutoTypeCodec.isTargetWindowFocused(
+        frontmostPID: 42,
+        targetPID: 42,
+        expectedWindow: "win-a",
+        queryFocusedWindow: { .unavailable },
+        windowsEqual: ==
+      )
+    )
   }
 
   func testWindowTargetJSONEncoding() throws {

@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -897,6 +898,75 @@ void TestAutoTypeHelpers() {
   // Non-X11 fallback behavior check (always true on non-Linux / headless test without X11).
   LinuxAutoTypeHost host;
   CHECK(host.SetGlobalHotkey(std::nullopt) == AutoTypeStatus::kOk);
+
+  // CapsLock compensation rules.
+  CHECK(IsX11CapsLockAffectedKeysym('a'));
+  CHECK(IsX11CapsLockAffectedKeysym('Z'));
+  CHECK(IsX11CapsLockAffectedKeysym(0xE9u));  // é
+  CHECK(IsX11CapsLockAffectedKeysym(0xC0u));  // À
+  CHECK(!IsX11CapsLockAffectedKeysym(0xD7u)); // ×
+  CHECK(!IsX11CapsLockAffectedKeysym(0xF7u)); // ÷
+  CHECK(!IsX11CapsLockAffectedKeysym('5'));
+  CHECK(!IsX11CapsLockAffectedKeysym('@'));
+  CHECK(AdjustShiftForCapsLock('a', false, false, true));
+  CHECK(!AdjustShiftForCapsLock('A', true, false, true));
+  CHECK(!AdjustShiftForCapsLock('a', false, false, false));
+  CHECK(!AdjustShiftForCapsLock('@', false, true, true));
+  CHECK(!AdjustShiftForCapsLock('5', false, false, true));
+
+  // Keysym lookup across columns 0..3 (including AltGr and Shift+AltGr) and exclusions.
+  const int min_kc = 8;
+  const int max_kc = 10;
+  const int syms_per_kc = 4;
+  std::vector<uint32_t> table = {
+      'a', 0, '@', '{',   // kc 8
+      '1', '!', 0, '}',   // kc 9
+      0, 0, 0, 0,         // kc 10 (unused)
+  };
+  auto l0 = FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, 'a', true, {});
+  CHECK(l0.found && l0.keycode == 8 && !l0.need_shift && !l0.need_altgr);
+  auto l1 = FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, '!', true, {});
+  CHECK(l1.found && l1.keycode == 9 && l1.need_shift && !l1.need_altgr);
+  auto l2 = FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, '@', true, {});
+  CHECK(l2.found && l2.keycode == 8 && !l2.need_shift && l2.need_altgr);
+  auto l3 = FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, '{', true, {});
+  CHECK(l3.found && l3.keycode == 8 && l3.need_shift && l3.need_altgr);
+  CHECK(!FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, '@', false, {}).found);
+  auto l_upper = FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, 'A', true, {});
+  CHECK(l_upper.found && l_upper.keycode == 8 && l_upper.need_shift && !l_upper.need_altgr);
+  CHECK(!FindKeysymInTable(table.data(), min_kc, max_kc, syms_per_kc, 'a', true, {8}).found);
+
+  // Persistent scratch keymap pool: reconcile, reuse, LRU eviction, layout reclaim, restore.
+  X11ScratchKeymapPool pool;
+  const int p_min = 8;
+  const int p_max = 25; // 18 unused keycodes -> capped at 16 slots
+  const int p_spkc = 2;
+  std::vector<uint32_t> p_table(static_cast<size_t>((p_max - p_min + 1) * p_spkc), 0u);
+  pool.ReconcileWithTable(p_table.data(), p_min, p_max, p_spkc);
+  uint8_t first_kc = 0;
+  for (uint32_t i = 0; i < 16; ++i) {
+    auto acq = pool.Acquire(0x01004E00u + i);
+    CHECK(acq.ok && acq.needs_remap && !acq.evicted_prior);
+    if (i == 0) first_kc = acq.keycode;
+    pool.CommitMapping(acq.keycode, 0x01004E00u + i);
+    p_table[static_cast<size_t>(acq.keycode - p_min) * p_spkc] = 0x01004E00u + i;
+  }
+  CHECK(pool.ExcludedKeycodes().size() == 16);
+  auto reused = pool.Acquire(0x01004E00u);
+  CHECK(reused.ok && !reused.needs_remap && !reused.evicted_prior && reused.keycode == first_kc);
+  // Evicting now should pick the LRU (0x01004E01u, since 0x01004E00u was just reused).
+  auto evict = pool.Acquire(0x01004E99u);
+  CHECK(evict.ok && evict.needs_remap && evict.evicted_prior && evict.keycode != first_kc);
+  pool.CommitMapping(evict.keycode, 0x01004E99u);
+  p_table[static_cast<size_t>(evict.keycode - p_min) * p_spkc] = 0x01004E99u;
+  // Simulate layout switch claiming `first_kc` for another keysym.
+  p_table[static_cast<size_t>(first_kc - p_min) * p_spkc] = 'q';
+  pool.ReconcileWithTable(p_table.data(), p_min, p_max, p_spkc);
+  auto excluded_after = pool.ExcludedKeycodes();
+  CHECK(std::find(excluded_after.begin(), excluded_after.end(), first_kc) == excluded_after.end());
+  auto restore = pool.TakeRestoreEntries();
+  CHECK(restore.size() == excluded_after.size());
+  CHECK(pool.ExcludedKeycodes().empty());
 }
 
 int main() {

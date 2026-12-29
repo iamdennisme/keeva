@@ -57,6 +57,12 @@ inline constexpr uint32_t kVkRWin = 0x5Cu;
 inline constexpr uint32_t kVkF1 = 0x70u;
 inline constexpr uint32_t kVkOem3 = 0xC0u;
 
+inline constexpr uint32_t kIntegrityUntrustedRid = 0x00000000u;
+inline constexpr uint32_t kIntegrityLowRid = 0x00001000u;
+inline constexpr uint32_t kIntegrityMediumRid = 0x00002000u;
+inline constexpr uint32_t kIntegrityHighRid = 0x00003000u;
+inline constexpr uint32_t kIntegritySystemRid = 0x00004000u;
+
 #ifdef _WIN32
 static_assert(kModAlt == MOD_ALT);
 static_assert(kModControl == MOD_CONTROL);
@@ -82,9 +88,37 @@ static_assert(kVkLWin == VK_LWIN);
 static_assert(kVkRWin == VK_RWIN);
 static_assert(kVkF1 == VK_F1);
 static_assert(kVkOem3 == VK_OEM_3);
+static_assert(kIntegrityUntrustedRid == SECURITY_MANDATORY_UNTRUSTED_RID);
+static_assert(kIntegrityLowRid == SECURITY_MANDATORY_LOW_RID);
+static_assert(kIntegrityMediumRid == SECURITY_MANDATORY_MEDIUM_RID);
+static_assert(kIntegrityHighRid == SECURITY_MANDATORY_HIGH_RID);
+static_assert(kIntegritySystemRid == SECURITY_MANDATORY_SYSTEM_RID);
 #endif
 
 }  // namespace autotype_win32
+
+enum class UipiAccessDecision {
+  kAllowed,
+  kDenied,
+  kUnknown,
+};
+
+inline UipiAccessDecision EvaluateUipiAccess(std::optional<uint32_t> self_rid,
+                                             std::optional<uint32_t> target_rid,
+                                             bool target_open_access_denied,
+                                             bool self_has_ui_access = false) noexcept {
+  if (self_has_ui_access) {
+    return UipiAccessDecision::kAllowed;
+  }
+  if (target_open_access_denied) {
+    return UipiAccessDecision::kDenied;
+  }
+  if (!self_rid.has_value() || !target_rid.has_value()) {
+    return UipiAccessDecision::kUnknown;
+  }
+  return (*target_rid > *self_rid) ? UipiAccessDecision::kDenied
+                                   : UipiAccessDecision::kAllowed;
+}
 
 inline constexpr int kGlobalHotkeyId = 1003;
 

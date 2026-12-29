@@ -246,16 +246,8 @@ constexpr uint32_t kXkSuperL = 0xffebu;
 constexpr uint32_t kXkSuperR = 0xffecu;
 constexpr uint32_t kXkMetaL = 0xffe7u;
 constexpr uint32_t kXkMetaR = 0xffe8u;
-
-struct XErrorEventAbi {
-  int type;
-  XDisplay* display;
-  unsigned long resourceid;
-  unsigned long serial;
-  unsigned char error_code;
-  unsigned char request_code;
-  unsigned char minor_code;
-};
+constexpr uint32_t kXkIsoLevel3Shift = 0xfe03u;
+constexpr uint32_t kXkModeSwitch = 0xff7eu;
 
 struct XKeyEventAbi {
   int type;
@@ -297,8 +289,6 @@ union XEventAbi {
   long pad[24];
 };
 
-using XErrorHandlerFn = int (*)(XDisplay*, XErrorEventAbi*);
-
 using XOpenDisplayFn = XDisplay* (*)(const char*);
 using XCloseDisplayFn = int (*)(XDisplay*);
 using XDefaultRootWindowFn = XWindow (*)(XDisplay*);
@@ -314,12 +304,15 @@ using XDisplayKeycodesFn = int (*)(XDisplay*, int*, int*);
 using XGetKeyboardMappingFn = XKeySym* (*)(XDisplay*, XKeyCode, int, int*);
 using XChangeKeyboardMappingFn = int (*)(XDisplay*, int, int, XKeySym*, int);
 using XQueryKeymapFn = int (*)(XDisplay*, char[32]);
+using XQueryPointerFn = XBool (*)(
+    XDisplay*, XWindow, XWindow*, XWindow*, int*, int*, int*, int*, unsigned int*);
 using XSyncFn = int (*)(XDisplay*, XBool);
 using XFlushFn = int (*)(XDisplay*);
-using XSetErrorHandlerFn = XErrorHandlerFn (*)(XErrorHandlerFn);
 using XSendEventFn = XStatus (*)(XDisplay*, XWindow, XBool, long, XEventAbi*);
 using XTestFakeKeyEventFn = int (*)(XDisplay*, unsigned int, XBool, unsigned long);
 using GdkX11DisplayGetXDisplayFn = XDisplay* (*)(GdkDisplay*);
+using GdkX11DisplayErrorTrapPushFn = void (*)(GdkDisplay*);
+using GdkX11DisplayErrorTrapPopFn = int (*)(GdkDisplay*);
 
 struct X11Api {
   void* x11_handle = nullptr;
@@ -339,12 +332,14 @@ struct X11Api {
   XGetKeyboardMappingFn get_keyboard_mapping = nullptr;
   XChangeKeyboardMappingFn change_keyboard_mapping = nullptr;
   XQueryKeymapFn query_keymap = nullptr;
+  XQueryPointerFn query_pointer = nullptr;
   XSyncFn sync = nullptr;
   XFlushFn flush = nullptr;
-  XSetErrorHandlerFn set_error_handler = nullptr;
   XSendEventFn send_event = nullptr;
   XTestFakeKeyEventFn fake_key_event = nullptr;
   GdkX11DisplayGetXDisplayFn gdk_get_xdisplay = nullptr;
+  GdkX11DisplayErrorTrapPushFn gdk_error_trap_push = nullptr;
+  GdkX11DisplayErrorTrapPopFn gdk_error_trap_pop = nullptr;
 
   template <typename Fn>
   static bool LoadSym(void* handle, const char* name, Fn* out) {
@@ -380,12 +375,14 @@ struct X11Api {
         LoadSym(x11_handle, "XGetKeyboardMapping", &get_keyboard_mapping) &&
         LoadSym(x11_handle, "XChangeKeyboardMapping", &change_keyboard_mapping) &&
         LoadSym(x11_handle, "XQueryKeymap", &query_keymap) &&
+        LoadSym(x11_handle, "XQueryPointer", &query_pointer) &&
         LoadSym(x11_handle, "XSync", &sync) &&
         LoadSym(x11_handle, "XFlush", &flush) &&
-        LoadSym(x11_handle, "XSetErrorHandler", &set_error_handler) &&
         LoadSym(x11_handle, "XSendEvent", &send_event) &&
         LoadSym(xtst_handle, "XTestFakeKeyEvent", &fake_key_event) &&
-        LoadSym(RTLD_DEFAULT, "gdk_x11_display_get_xdisplay", &gdk_get_xdisplay);
+        LoadSym(RTLD_DEFAULT, "gdk_x11_display_get_xdisplay", &gdk_get_xdisplay) &&
+        LoadSym(RTLD_DEFAULT, "gdk_x11_display_error_trap_push", &gdk_error_trap_push) &&
+        LoadSym(RTLD_DEFAULT, "gdk_x11_display_error_trap_pop", &gdk_error_trap_pop);
     if (!ok) {
       Unload();
       return false;
@@ -409,12 +406,14 @@ struct X11Api {
     get_keyboard_mapping = nullptr;
     change_keyboard_mapping = nullptr;
     query_keymap = nullptr;
+    query_pointer = nullptr;
     sync = nullptr;
     flush = nullptr;
-    set_error_handler = nullptr;
     send_event = nullptr;
     fake_key_event = nullptr;
     gdk_get_xdisplay = nullptr;
+    gdk_error_trap_push = nullptr;
+    gdk_error_trap_pop = nullptr;
     if (xtst_handle != nullptr) {
       ::dlclose(xtst_handle);
       xtst_handle = nullptr;
@@ -426,53 +425,35 @@ struct X11Api {
   }
 };
 
-std::mutex g_x_error_mutex;
-XDisplay* g_x_error_display = nullptr;
-XErrorHandlerFn g_prev_x_error_handler = nullptr;
-std::atomic<int> g_last_x_error{0};
-
-int OnScopedXError(XDisplay* dpy, XErrorEventAbi* err) {
-  if (err != nullptr && dpy == g_x_error_display) {
-    g_last_x_error.store(static_cast<int>(err->error_code));
-    return 0;
-  }
-  if (g_prev_x_error_handler != nullptr) {
-    return g_prev_x_error_handler(dpy, err);
-  }
-  return 0;
-}
-
-class ScopedXErrorTrap {
+// Must only be used on the GTK main thread; coordinates with GTK/GDK's own error trap stack.
+class ScopedGdkXErrorTrap {
  public:
-  ScopedXErrorTrap(const X11Api& api, XDisplay* dpy)
-      : api_(api), dpy_(dpy), lock_(g_x_error_mutex) {
-    api_.sync(dpy_, 0);
-    g_x_error_display = dpy_;
-    g_last_x_error.store(0);
-    g_prev_x_error_handler = api_.set_error_handler(&OnScopedXError);
+  ScopedGdkXErrorTrap(const X11Api& api, GdkDisplay* gdk_dpy)
+      : api_(api), gdk_dpy_(gdk_dpy) {
+    if (gdk_dpy_ != nullptr && api_.gdk_error_trap_push != nullptr &&
+        api_.gdk_error_trap_pop != nullptr) {
+      api_.gdk_error_trap_push(gdk_dpy_);
+      active_ = true;
+    }
   }
 
-  ~ScopedXErrorTrap() {
-    api_.sync(dpy_, 0);
-    api_.set_error_handler(g_prev_x_error_handler);
-    g_prev_x_error_handler = nullptr;
-    g_x_error_display = nullptr;
-  }
+  ~ScopedGdkXErrorTrap() { Pop(); }
 
-  int LastError() {
-    api_.sync(dpy_, 0);
-    return g_last_x_error.load();
-  }
+  ScopedGdkXErrorTrap(const ScopedGdkXErrorTrap&) = delete;
+  ScopedGdkXErrorTrap& operator=(const ScopedGdkXErrorTrap&) = delete;
 
-  void ClearError() {
-    api_.sync(dpy_, 0);
-    g_last_x_error.store(0);
+  int Pop() {
+    if (!active_) {
+      return 0;
+    }
+    active_ = false;
+    return api_.gdk_error_trap_pop(gdk_dpy_);
   }
 
  private:
   const X11Api& api_;
-  XDisplay* dpy_;
-  std::lock_guard<std::mutex> lock_;
+  GdkDisplay* gdk_dpy_;
+  bool active_ = false;
 };
 
 bool IsGdkX11Session() {
@@ -660,137 +641,68 @@ void RequestActivateWindow(const X11Api& api, XDisplay* dpy, XWindow root, XWind
   api.flush(dpy);
 }
 
-struct XKeymapGuard {
-  const X11Api& api;
-  XDisplay* dpy = nullptr;
-  int min_kc = 0;
-  int max_kc = 0;
-  int syms_per_kc = 0;
-  std::vector<XKeySym> table;
-  XKeyCode scratch_kc = 0;
-  std::vector<XKeySym> original_scratch_syms;
-  bool scratch_modified = false;
-
-  XKeymapGuard(const X11Api& a, XDisplay* d) : api(a), dpy(d) {
-    api.display_keycodes(dpy, &min_kc, &max_kc);
-    const int count = max_kc - min_kc + 1;
-    if (count <= 0) {
-      return;
-    }
-    XKeySym* raw = api.get_keyboard_mapping(dpy, static_cast<XKeyCode>(min_kc), count, &syms_per_kc);
-    if (raw == nullptr || syms_per_kc <= 0) {
-      if (raw != nullptr) api.xfree(raw);
-      syms_per_kc = 0;
-      return;
-    }
-    table.assign(raw, raw + static_cast<size_t>(count) * static_cast<size_t>(syms_per_kc));
-    api.xfree(raw);
-  }
-
-  ~XKeymapGuard() {
-    if (scratch_modified && scratch_kc != 0 && !original_scratch_syms.empty()) {
-      ScopedXErrorTrap trap(api, dpy);
-      api.change_keyboard_mapping(
-          dpy, scratch_kc, static_cast<int>(original_scratch_syms.size()),
-          original_scratch_syms.data(), 1);
-      api.flush(dpy);
-    }
-  }
-
-  bool FindKeysym(uint32_t sym, XKeyCode* out_kc, bool* out_shift) const {
-    if (syms_per_kc <= 0 || table.empty()) {
-      return false;
-    }
-    const int count = max_kc - min_kc + 1;
-    for (int i = 0; i < count; ++i) {
-      const XKeyCode kc = static_cast<XKeyCode>(min_kc + i);
-      if (scratch_modified && kc == scratch_kc) {
-        continue;
-      }
-      const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
-      if (table[base] == sym) {
-        *out_kc = kc;
-        *out_shift = false;
-        return true;
-      }
-    }
-    if (syms_per_kc >= 2) {
-      for (int i = 0; i < count; ++i) {
-        const XKeyCode kc = static_cast<XKeyCode>(min_kc + i);
-        if (scratch_modified && kc == scratch_kc) {
-          continue;
-        }
-        const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
-        if (table[base + 1] == sym) {
-          *out_kc = kc;
-          *out_shift = true;
-          return true;
-        }
-      }
-    }
-    if (sym >= 'A' && sym <= 'Z') {
-      const uint32_t lower = sym + ('a' - 'A');
-      for (int i = 0; i < count; ++i) {
-        const XKeyCode kc = static_cast<XKeyCode>(min_kc + i);
-        if (scratch_modified && kc == scratch_kc) {
-          continue;
-        }
-        const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
-        if (table[base] == lower) {
-          *out_kc = kc;
-          *out_shift = true;
-          return true;
-        }
-      }
-    }
+bool QueryCapsLockActive(const X11Api& api, XDisplay* dpy, XWindow root) {
+  XWindow root_ret = kXNone;
+  XWindow child_ret = kXNone;
+  int root_x = 0;
+  int root_y = 0;
+  int win_x = 0;
+  int win_y = 0;
+  unsigned int mask = 0;
+  if (api.query_pointer(dpy, root, &root_ret, &child_ret, &root_x, &root_y, &win_x, &win_y, &mask) ==
+      0) {
     return false;
   }
+  return (mask & kXLockMask) != 0;
+}
 
-  bool MapScratchKeysym(uint32_t sym, XKeyCode* out_kc) {
-    if (syms_per_kc <= 0 || table.empty()) {
-      return false;
-    }
-    if (scratch_kc == 0) {
-      const int count = max_kc - min_kc + 1;
-      for (int i = count - 1; i >= 0; --i) {
-        const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
-        bool unused = true;
-        for (int j = 0; j < syms_per_kc; ++j) {
-          if (table[base + static_cast<size_t>(j)] != kXNone) {
-            unused = false;
-            break;
-          }
-        }
-        if (unused) {
-          scratch_kc = static_cast<XKeyCode>(min_kc + i);
-          original_scratch_syms.assign(
-              table.begin() + static_cast<ptrdiff_t>(base),
-              table.begin() + static_cast<ptrdiff_t>(base + static_cast<size_t>(syms_per_kc)));
-          break;
-        }
-      }
-      if (scratch_kc == 0) {
-        return false;
-      }
-    }
-    std::vector<XKeySym> row(static_cast<size_t>(syms_per_kc), kXNone);
-    row[0] = static_cast<XKeySym>(sym);
-    {
-      ScopedXErrorTrap trap(api, dpy);
-      api.change_keyboard_mapping(dpy, scratch_kc, syms_per_kc, row.data(), 1);
-      if (trap.LastError() != 0) {
-        return false;
-      }
-    }
-    scratch_modified = true;
-    *out_kc = scratch_kc;
-    // Allow X11 clients a brief window to process MappingNotify.
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    return true;
+bool LoadKeyboardMappingTable(
+    const X11Api& api,
+    XDisplay* dpy,
+    int* out_min_kc,
+    int* out_max_kc,
+    int* out_syms_per_kc,
+    std::vector<uint32_t>* out_table) {
+  out_table->clear();
+  *out_min_kc = 0;
+  *out_max_kc = 0;
+  *out_syms_per_kc = 0;
+  api.display_keycodes(dpy, out_min_kc, out_max_kc);
+  if (*out_min_kc < 0 || *out_max_kc < *out_min_kc) {
+    return false;
   }
-};
+  const int count = *out_max_kc - *out_min_kc + 1;
+  XKeySym* raw =
+      api.get_keyboard_mapping(dpy, static_cast<XKeyCode>(*out_min_kc), count, out_syms_per_kc);
+  if (raw == nullptr || *out_syms_per_kc <= 0) {
+    if (raw != nullptr) api.xfree(raw);
+    *out_syms_per_kc = 0;
+    return false;
+  }
+  const size_t total = static_cast<size_t>(count) * static_cast<size_t>(*out_syms_per_kc);
+  out_table->reserve(total);
+  for (size_t i = 0; i < total; ++i) {
+    out_table->push_back(
+        raw[i] <= static_cast<XKeySym>(std::numeric_limits<uint32_t>::max())
+            ? static_cast<uint32_t>(raw[i])
+            : 0u);
+  }
+  api.xfree(raw);
+  return true;
+}
 
-void EmitKeyTap(const X11Api& api, XDisplay* dpy, XKeyCode kc, XKeyCode shift_kc, bool with_shift) {
+void EmitKeyTap(
+    const X11Api& api,
+    XDisplay* dpy,
+    XKeyCode kc,
+    XKeyCode shift_kc,
+    XKeyCode altgr_kc,
+    bool with_shift,
+    bool with_altgr) {
+  const bool use_altgr = with_altgr && altgr_kc != 0;
+  if (use_altgr) {
+    api.fake_key_event(dpy, altgr_kc, 1, 0);
+  }
   if (with_shift) {
     api.fake_key_event(dpy, shift_kc, 1, 0);
   }
@@ -798,6 +710,9 @@ void EmitKeyTap(const X11Api& api, XDisplay* dpy, XKeyCode kc, XKeyCode shift_kc
   api.fake_key_event(dpy, kc, 0, 0);
   if (with_shift) {
     api.fake_key_event(dpy, shift_kc, 0, 0);
+  }
+  if (use_altgr) {
+    api.fake_key_event(dpy, altgr_kc, 0, 0);
   }
   api.flush(dpy);
 }
@@ -1230,11 +1145,221 @@ bool ParseX11WindowHandle(std::string_view handle, unsigned long* out) {
   return true;
 }
 
+bool IsX11CapsLockAffectedKeysym(uint32_t sym) {
+  return (sym >= 'a' && sym <= 'z') || (sym >= 'A' && sym <= 'Z') ||
+         (sym >= 0xC0u && sym <= 0xD6u) || (sym >= 0xD8u && sym <= 0xDEu) ||
+         (sym >= 0xE0u && sym <= 0xF6u) || (sym >= 0xF8u && sym <= 0xFEu);
+}
+
+bool AdjustShiftForCapsLock(
+    uint32_t sym, bool base_need_shift, bool need_altgr, bool caps_lock_on) {
+  if (caps_lock_on && !need_altgr && IsX11CapsLockAffectedKeysym(sym)) {
+    return !base_need_shift;
+  }
+  return base_need_shift;
+}
+
+X11KeyLookup FindKeysymInTable(
+    const uint32_t* table,
+    int min_kc,
+    int max_kc,
+    int syms_per_kc,
+    uint32_t sym,
+    bool has_altgr,
+    const std::vector<uint8_t>& excluded_keycodes) {
+  X11KeyLookup result;
+  if (table == nullptr || min_kc < 0 || max_kc < min_kc || syms_per_kc <= 0 || sym == 0u) {
+    return result;
+  }
+  const int count = max_kc - min_kc + 1;
+  auto is_excluded = [&](uint8_t kc) {
+    return std::find(excluded_keycodes.begin(), excluded_keycodes.end(), kc) !=
+           excluded_keycodes.end();
+  };
+  auto scan_column = [&](int col, uint32_t target, bool need_shift, bool need_altgr) {
+    if (col >= syms_per_kc) {
+      return false;
+    }
+    for (int i = 0; i < count; ++i) {
+      const int kc_int = min_kc + i;
+      if (kc_int < 0 || kc_int > 255) {
+        continue;
+      }
+      const uint8_t kc = static_cast<uint8_t>(kc_int);
+      if (is_excluded(kc)) {
+        continue;
+      }
+      const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
+      if (table[base + static_cast<size_t>(col)] == target) {
+        result.keycode = kc;
+        result.need_shift = need_shift;
+        result.need_altgr = need_altgr;
+        result.found = true;
+        return true;
+      }
+    }
+    return false;
+  };
+  if (scan_column(0, sym, false, false)) return result;
+  if (scan_column(1, sym, true, false)) return result;
+  if (has_altgr && scan_column(2, sym, false, true)) return result;
+  if (has_altgr && scan_column(3, sym, true, true)) return result;
+  if (sym >= 'A' && sym <= 'Z') {
+    const uint32_t lower = sym + ('a' - 'A');
+    if (scan_column(0, lower, true, false)) return result;
+  }
+  return result;
+}
+
+void X11ScratchKeymapPool::ReconcileWithTable(
+    const uint32_t* table, int min_kc, int max_kc, int syms_per_kc) {
+  if (table == nullptr || min_kc < 0 || max_kc < min_kc || syms_per_kc <= 0) {
+    return;
+  }
+  const int count = max_kc - min_kc + 1;
+  auto row_all_zero = [&](size_t base) {
+    for (int j = 0; j < syms_per_kc; ++j) {
+      if (table[base + static_cast<size_t>(j)] != 0u) {
+        return false;
+      }
+    }
+    return true;
+  };
+  auto row_matches_mapped = [&](size_t base, uint32_t sym) {
+    if (table[base] != sym) {
+      return false;
+    }
+    for (int j = 1; j < syms_per_kc; ++j) {
+      if (table[base + static_cast<size_t>(j)] != 0u) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  slots_.erase(
+      std::remove_if(slots_.begin(), slots_.end(), [&](Slot& slot) {
+        const int kc = static_cast<int>(slot.keycode);
+        if (kc < min_kc || kc > max_kc) {
+          return true;
+        }
+        const size_t base = static_cast<size_t>(kc - min_kc) * static_cast<size_t>(syms_per_kc);
+        if (row_all_zero(base)) {
+          slot.mapped_sym = 0;
+          slot.modified = false;
+          slot.original_syms.assign(
+              table + static_cast<ptrdiff_t>(base),
+              table + static_cast<ptrdiff_t>(base + static_cast<size_t>(syms_per_kc)));
+          return false;
+        }
+        if (slot.modified && slot.mapped_sym != 0u && row_matches_mapped(base, slot.mapped_sym)) {
+          return false;
+        }
+        // Another layout change or client claimed this keycode; drop it from the pool.
+        return true;
+      }),
+      slots_.end());
+
+  if (slots_.size() >= kMaxScratchSlots) {
+    return;
+  }
+  for (int i = count - 1; i >= 0 && slots_.size() < kMaxScratchSlots; --i) {
+    const int kc_int = min_kc + i;
+    if (kc_int <= 0 || kc_int > 255) {
+      continue;
+    }
+    const uint8_t kc = static_cast<uint8_t>(kc_int);
+    const bool already_tracked = std::any_of(
+        slots_.begin(), slots_.end(), [&](const Slot& s) { return s.keycode == kc; });
+    if (already_tracked) {
+      continue;
+    }
+    const size_t base = static_cast<size_t>(i) * static_cast<size_t>(syms_per_kc);
+    if (!row_all_zero(base)) {
+      continue;
+    }
+    Slot slot;
+    slot.keycode = kc;
+    slot.original_syms.assign(
+        table + static_cast<ptrdiff_t>(base),
+        table + static_cast<ptrdiff_t>(base + static_cast<size_t>(syms_per_kc)));
+    slots_.push_back(std::move(slot));
+  }
+}
+
+X11ScratchKeymapPool::AcquireResult X11ScratchKeymapPool::Acquire(uint32_t sym) {
+  AcquireResult result;
+  if (sym == 0u || slots_.empty()) {
+    return result;
+  }
+  for (Slot& slot : slots_) {
+    if (slot.modified && slot.mapped_sym == sym) {
+      slot.last_used = ++clock_;
+      result.keycode = slot.keycode;
+      result.needs_remap = false;
+      result.evicted_prior = false;
+      result.ok = true;
+      return result;
+    }
+  }
+  for (Slot& slot : slots_) {
+    if (!slot.modified || slot.mapped_sym == 0u) {
+      result.keycode = slot.keycode;
+      result.needs_remap = true;
+      result.evicted_prior = false;
+      result.ok = true;
+      return result;
+    }
+  }
+  auto lru = std::min_element(
+      slots_.begin(), slots_.end(),
+      [](const Slot& a, const Slot& b) { return a.last_used < b.last_used; });
+  result.keycode = lru->keycode;
+  result.needs_remap = true;
+  result.evicted_prior = true;
+  result.ok = true;
+  return result;
+}
+
+void X11ScratchKeymapPool::CommitMapping(uint8_t keycode, uint32_t sym) {
+  for (Slot& slot : slots_) {
+    if (slot.keycode == keycode) {
+      slot.mapped_sym = sym;
+      slot.last_used = ++clock_;
+      slot.modified = (sym != 0u);
+      return;
+    }
+  }
+}
+
+std::vector<uint8_t> X11ScratchKeymapPool::ExcludedKeycodes() const {
+  std::vector<uint8_t> excluded;
+  for (const Slot& slot : slots_) {
+    if (slot.modified) {
+      excluded.push_back(slot.keycode);
+    }
+  }
+  return excluded;
+}
+
+std::vector<std::pair<uint8_t, std::vector<uint32_t>>>
+X11ScratchKeymapPool::TakeRestoreEntries() {
+  std::vector<std::pair<uint8_t, std::vector<uint32_t>>> entries;
+  for (Slot& slot : slots_) {
+    if (slot.modified && !slot.original_syms.empty()) {
+      entries.emplace_back(slot.keycode, std::move(slot.original_syms));
+    }
+  }
+  slots_.clear();
+  return entries;
+}
+
 #ifdef __linux__
 
 struct LinuxAutoTypeHost::Impl {
   LinuxAutoTypeHost* owner = nullptr;
   X11Api api;
+  GdkDisplay* main_gdk_display = nullptr;
   XDisplay* main_display = nullptr;
   GdkWindow* root_gdk_window = nullptr;
   XWindow root_xid = kXNone;
@@ -1242,6 +1367,8 @@ struct LinuxAutoTypeHost::Impl {
   bool has_grab = false;
   XKeyCode grabbed_keycode = 0;
   unsigned int grabbed_mods = 0;
+  std::mutex scratch_mutex;
+  X11ScratchKeymapPool scratch_pool;
 
   explicit Impl(LinuxAutoTypeHost* self) : owner(self) {}
 
@@ -1253,6 +1380,7 @@ struct LinuxAutoTypeHost::Impl {
     if (gdk_dpy == nullptr) {
       return false;
     }
+    main_gdk_display = gdk_dpy;
     main_display = api.gdk_get_xdisplay(gdk_dpy);
     if (main_display == nullptr) {
       return false;
@@ -1269,7 +1397,7 @@ struct LinuxAutoTypeHost::Impl {
       return;
     }
     {
-      ScopedXErrorTrap trap(api, main_display);
+      ScopedGdkXErrorTrap trap(api, main_gdk_display);
       for (unsigned int lock_mask : LockMaskVariants()) {
         api.ungrab_key(main_display, grabbed_keycode, grabbed_mods | lock_mask, root_xid);
       }
@@ -1277,6 +1405,39 @@ struct LinuxAutoTypeHost::Impl {
     has_grab = false;
     grabbed_keycode = 0;
     grabbed_mods = 0;
+  }
+
+  void RestoreScratchKeymapOnMain() {
+    std::vector<std::pair<uint8_t, std::vector<uint32_t>>> entries;
+    {
+      std::lock_guard<std::mutex> lock(scratch_mutex);
+      entries = scratch_pool.TakeRestoreEntries();
+    }
+    if (entries.empty() || main_display == nullptr || !api.loaded) {
+      return;
+    }
+    int min_kc = 0;
+    int max_kc = 0;
+    int syms_per_kc = 0;
+    std::vector<uint32_t> table;
+    if (!LoadKeyboardMappingTable(api, main_display, &min_kc, &max_kc, &syms_per_kc, &table) ||
+        syms_per_kc <= 0) {
+      return;
+    }
+    ScopedGdkXErrorTrap trap(api, main_gdk_display);
+    for (const auto& [kc_byte, orig] : entries) {
+      const int kc = static_cast<int>(kc_byte);
+      if (kc < min_kc || kc > max_kc) {
+        continue;
+      }
+      std::vector<XKeySym> row(static_cast<size_t>(syms_per_kc), kXNone);
+      const size_t copy_len = std::min(orig.size(), row.size());
+      for (size_t i = 0; i < copy_len; ++i) {
+        row[i] = static_cast<XKeySym>(orig[i]);
+      }
+      api.change_keyboard_mapping(main_display, kc, syms_per_kc, row.data(), 1);
+    }
+    api.flush(main_display);
   }
 
   void RemoveFilter() {
@@ -1379,36 +1540,33 @@ AutoTypeStatus LinuxAutoTypeHost::SetGlobalHotkey(const std::optional<std::strin
   }
 
   int error_code = 0;
-  {
-    ScopedXErrorTrap trap(impl_->api, impl_->main_display);
-    for (unsigned int lock_mask : LockMaskVariants()) {
-      trap.ClearError();
-      impl_->api.grab_key(
-          impl_->main_display, kc, x_mods | lock_mask, impl_->root_xid,
-          0, kXGrabModeAsync, kXGrabModeAsync);
-      error_code = trap.LastError();
-      if (error_code != 0) {
-        break;
-      }
-    }
+  for (unsigned int lock_mask : LockMaskVariants()) {
+    ScopedGdkXErrorTrap trap(impl_->api, impl_->main_gdk_display);
+    impl_->api.grab_key(
+        impl_->main_display, kc, x_mods | lock_mask, impl_->root_xid,
+        0, kXGrabModeAsync, kXGrabModeAsync);
+    error_code = trap.Pop();
     if (error_code != 0) {
-      for (unsigned int lock_mask : LockMaskVariants()) {
-        impl_->api.ungrab_key(
-            impl_->main_display, kc, x_mods | lock_mask, impl_->root_xid);
-      }
+      break;
+    }
+  }
+  if (error_code != 0) {
+    ScopedGdkXErrorTrap trap(impl_->api, impl_->main_gdk_display);
+    for (unsigned int lock_mask : LockMaskVariants()) {
+      impl_->api.ungrab_key(
+          impl_->main_display, kc, x_mods | lock_mask, impl_->root_xid);
     }
   }
 
   if (error_code != 0) {
     if (had_prev) {
-      ScopedXErrorTrap trap(impl_->api, impl_->main_display);
       bool restored = true;
       for (unsigned int lock_mask : LockMaskVariants()) {
-        trap.ClearError();
+        ScopedGdkXErrorTrap trap(impl_->api, impl_->main_gdk_display);
         impl_->api.grab_key(
             impl_->main_display, prev_kc, prev_mods | lock_mask, impl_->root_xid,
             0, kXGrabModeAsync, kXGrabModeAsync);
-        if (trap.LastError() != 0) {
+        if (trap.Pop() != 0) {
           restored = false;
           break;
         }
@@ -1484,8 +1642,16 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
   } dpy_cleanup{api, dpy};
 
   const XWindow root = api.default_root_window(dpy);
+  const auto target_pid = QueryWindowPid(api, dpy, target_win);
+  if (target_pid.has_value() && *target_pid == static_cast<unsigned long>(::getpid())) {
+    return AutoTypeStatus::kNotForeground;
+  }
   const XKeyCode shift_kc = api.keysym_to_keycode(dpy, kXkShiftL);
   const XKeyCode ctrl_kc = api.keysym_to_keycode(dpy, kXkControlL);
+  XKeyCode altgr_kc = api.keysym_to_keycode(dpy, kXkIsoLevel3Shift);
+  if (altgr_kc == 0) {
+    altgr_kc = api.keysym_to_keycode(dpy, kXkModeSwitch);
+  }
   if (shift_kc == 0 || ctrl_kc == 0) {
     return AutoTypeStatus::kFailed;
   }
@@ -1522,7 +1688,11 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
     return AutoTypeStatus::kNotForeground;
   }
 
-  XKeymapGuard keymap(api, dpy);
+  int min_kc = 0;
+  int max_kc = 0;
+  int syms_per_kc = 0;
+  std::vector<uint32_t> table;
+  const bool has_table = LoadKeyboardMappingTable(api, dpy, &min_kc, &max_kc, &syms_per_kc, &table);
   auto check_focus_and_cancel = [&]() -> std::optional<AutoTypeStatus> {
     if (is_cancelled()) {
       return AutoTypeStatus::kCancelled;
@@ -1533,20 +1703,116 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
     }
     return std::nullopt;
   };
+  auto sleep_checked = [&](uint32_t ms) -> std::optional<AutoTypeStatus> {
+    uint32_t remaining = ms;
+    while (remaining > 0) {
+      if (auto abort = check_focus_and_cancel()) {
+        return abort;
+      }
+      const uint32_t slice = std::min<uint32_t>(remaining, 20u);
+      std::this_thread::sleep_for(std::chrono::milliseconds(slice));
+      remaining -= slice;
+    }
+    return std::nullopt;
+  };
+
+  std::vector<uint8_t> excluded_keycodes;
+  if (has_table && impl_ != nullptr) {
+    std::lock_guard<std::mutex> lock(impl_->scratch_mutex);
+    impl_->scratch_pool.ReconcileWithTable(table.data(), min_kc, max_kc, syms_per_kc);
+    excluded_keycodes = impl_->scratch_pool.ExcludedKeycodes();
+  }
+
+  auto map_scratch_sym = [&](uint32_t sym, XKeyCode* out_kc, bool* out_remapped) -> std::optional<AutoTypeStatus> {
+    if (!has_table || syms_per_kc <= 0 || impl_ == nullptr) {
+      return AutoTypeStatus::kFailed;
+    }
+    X11ScratchKeymapPool::AcquireResult acq;
+    {
+      std::lock_guard<std::mutex> lock(impl_->scratch_mutex);
+      acq = impl_->scratch_pool.Acquire(sym);
+    }
+    if (!acq.ok) {
+      return AutoTypeStatus::kFailed;
+    }
+    if (acq.needs_remap) {
+      const int kc_int = static_cast<int>(acq.keycode);
+      if (kc_int < min_kc || kc_int > max_kc) {
+        return AutoTypeStatus::kFailed;
+      }
+      if (acq.evicted_prior) {
+        // Give async clients time to process the prior key tap before reusing the keycode.
+        if (auto abort = sleep_checked(50u)) {
+          return abort;
+        }
+      }
+      std::vector<XKeySym> row(static_cast<size_t>(syms_per_kc), kXNone);
+      row[0] = static_cast<XKeySym>(sym);
+      api.change_keyboard_mapping(dpy, kc_int, syms_per_kc, row.data(), 1);
+      {
+        std::lock_guard<std::mutex> lock(impl_->scratch_mutex);
+        impl_->scratch_pool.CommitMapping(acq.keycode, sym);
+        excluded_keycodes = impl_->scratch_pool.ExcludedKeycodes();
+      }
+      *out_remapped = true;
+    }
+    *out_kc = static_cast<XKeyCode>(acq.keycode);
+    return std::nullopt;
+  };
+
+  // Pre-allocate persistent scratch slots for up to kMaxScratchSlots unique unmapped keysyms.
+  if (has_table && impl_ != nullptr) {
+    std::vector<uint32_t> pending_syms;
+    for (const AutoTypeStep& step : steps) {
+      if (step.kind != AutoTypeStepKind::kText) {
+        continue;
+      }
+      std::vector<uint32_t> codepoints;
+      if (!DecodeUtf8Codepoints(step.text, &codepoints)) {
+        return AutoTypeStatus::kFailed;
+      }
+      for (uint32_t cp : codepoints) {
+        const uint32_t sym = UnicodeCodepointToX11Keysym(cp);
+        if (sym == 0u) {
+          continue;
+        }
+        const X11KeyLookup lookup = FindKeysymInTable(
+            table.data(), min_kc, max_kc, syms_per_kc, sym, altgr_kc != 0, excluded_keycodes);
+        if (lookup.found) {
+          continue;
+        }
+        if (std::find(pending_syms.begin(), pending_syms.end(), sym) == pending_syms.end() &&
+            pending_syms.size() < X11ScratchKeymapPool::kMaxScratchSlots) {
+          pending_syms.push_back(sym);
+        }
+      }
+      if (!codepoints.empty()) {
+        AutoTypeWipeBytes(codepoints.data(), codepoints.size() * sizeof(uint32_t));
+        codepoints.clear();
+      }
+    }
+    bool remapped_any = false;
+    for (uint32_t sym : pending_syms) {
+      XKeyCode kc = 0;
+      if (auto err = map_scratch_sym(sym, &kc, &remapped_any)) {
+        return *err;
+      }
+    }
+    if (remapped_any) {
+      api.sync(dpy, 0);
+      if (auto abort = sleep_checked(50u)) {
+        return *abort;
+      }
+    }
+  }
 
   for (const AutoTypeStep& step : steps) {
     if (auto abort = check_focus_and_cancel()) {
       return *abort;
     }
     if (step.kind == AutoTypeStepKind::kDelayMs) {
-      uint32_t remaining = step.delay_ms;
-      while (remaining > 0) {
-        if (is_cancelled()) {
-          return AutoTypeStatus::kCancelled;
-        }
-        const uint32_t slice = std::min<uint32_t>(remaining, 20u);
-        std::this_thread::sleep_for(std::chrono::milliseconds(slice));
-        remaining -= slice;
+      if (auto abort = sleep_checked(step.delay_ms)) {
+        return *abort;
       }
       continue;
     }
@@ -1566,7 +1832,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
         if (auto abort = check_focus_and_cancel()) {
           return *abort;
         }
-        EmitKeyTap(api, dpy, bs_kc, shift_kc, false);
+        EmitKeyTap(api, dpy, bs_kc, shift_kc, altgr_kc, false, false);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
         continue;
       }
@@ -1574,16 +1840,20 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
       if (!sym.has_value()) {
         return AutoTypeStatus::kFailed;
       }
-      XKeyCode kc = 0;
-      bool need_shift = false;
-      if (!keymap.FindKeysym(*sym, &kc, &need_shift)) {
-        kc = api.keysym_to_keycode(dpy, *sym);
-        need_shift = false;
+      X11KeyLookup lookup;
+      if (has_table) {
+        lookup = FindKeysymInTable(
+            table.data(), min_kc, max_kc, syms_per_kc, *sym, altgr_kc != 0, excluded_keycodes);
       }
-      if (kc == 0) {
+      if (!lookup.found) {
+        lookup.keycode = api.keysym_to_keycode(dpy, *sym);
+        lookup.need_shift = false;
+        lookup.need_altgr = false;
+      }
+      if (lookup.keycode == 0) {
         return AutoTypeStatus::kFailed;
       }
-      EmitKeyTap(api, dpy, kc, shift_kc, need_shift);
+      EmitKeyTap(api, dpy, lookup.keycode, shift_kc, altgr_kc, lookup.need_shift, lookup.need_altgr);
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
       continue;
     }
@@ -1602,6 +1872,7 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
         }
       } cp_cleanup{codepoints};
 
+      const bool caps_lock = QueryCapsLockActive(api, dpy, root);
       for (uint32_t cp : codepoints) {
         if (auto abort = check_focus_and_cancel()) {
           return *abort;
@@ -1610,15 +1881,31 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
         if (sym == 0u) {
           return AutoTypeStatus::kFailed;
         }
-        XKeyCode kc = 0;
-        bool need_shift = false;
-        if (!keymap.FindKeysym(sym, &kc, &need_shift)) {
-          if (!keymap.MapScratchKeysym(sym, &kc)) {
-            return AutoTypeStatus::kFailed;
-          }
-          need_shift = false;
+        X11KeyLookup lookup;
+        if (has_table) {
+          lookup = FindKeysymInTable(
+              table.data(), min_kc, max_kc, syms_per_kc, sym, altgr_kc != 0, excluded_keycodes);
         }
-        EmitKeyTap(api, dpy, kc, shift_kc, need_shift);
+        if (lookup.found) {
+          const bool effective_shift =
+              AdjustShiftForCapsLock(sym, lookup.need_shift, lookup.need_altgr, caps_lock);
+          EmitKeyTap(
+              api, dpy, lookup.keycode, shift_kc, altgr_kc, effective_shift, lookup.need_altgr);
+        } else {
+          XKeyCode scratch_kc = 0;
+          bool remapped = false;
+          if (auto err = map_scratch_sym(sym, &scratch_kc, &remapped)) {
+            return *err;
+          }
+          if (remapped) {
+            api.sync(dpy, 0);
+            if (auto abort = sleep_checked(50u)) {
+              return *abort;
+            }
+          }
+          const bool effective_shift = AdjustShiftForCapsLock(sym, false, false, caps_lock);
+          EmitKeyTap(api, dpy, scratch_kc, shift_kc, altgr_kc, effective_shift, false);
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
       }
     }
@@ -1638,6 +1925,7 @@ void LinuxAutoTypeHost::Shutdown() {
     on_hotkey_triggered_ = nullptr;
   }
   if (impl_ != nullptr) {
+    impl_->RestoreScratchKeymapOnMain();
     impl_->UngrabLocked();
     impl_->RemoveFilter();
     impl_->api.Unload();
