@@ -391,7 +391,10 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
           vault: widget.vault,
           backup: backup,
           onRetryBackup: backup?.status == BackupStatusKindView.failed
-              ? () => unawaited(runVaultBackupNow(vaultId: widget.vault.id))
+              ? () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(runVaultBackupNow(vaultId: widget.vault.id));
+                }
               : null,
           anchor: Rect.zero,
           beside: widget.rail ? KLayout.rail : null,
@@ -462,7 +465,10 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
           vault: widget.vault,
           backup: backup,
           onRetryBackup: backup?.status == BackupStatusKindView.failed
-              ? () => unawaited(runVaultBackupNow(vaultId: widget.vault.id))
+              ? () {
+                  _close();
+                  unawaited(runVaultBackupNow(vaultId: widget.vault.id));
+                }
               : null,
           anchor: anchor,
           beside: widget.rail ? KLayout.rail : KLayout.sidebar,

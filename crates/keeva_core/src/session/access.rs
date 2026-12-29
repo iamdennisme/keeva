@@ -251,6 +251,11 @@ impl Core {
         };
         let _persist_guard = self.disk_persist_guard();
         let forget_result = r.forget_id(id);
+        if matches!(forget_result, Ok(true)) {
+            self.with(|s| {
+                self.cancel_backup_for_vault(s, id, reply);
+            });
+        }
         let removed_backup = if matches!(forget_result, Ok(true)) {
             self.backups().and_then(|b| b.remove(id).ok().flatten())
         } else {
@@ -267,7 +272,6 @@ impl Core {
         };
         self.with(|s| match forget_result {
             Ok(true) => {
-                self.cancel_backup_for_vault(s, id, reply);
                 let v = history.remove(index);
                 s.access.last_failure_op_id.remove(id);
                 if s.access

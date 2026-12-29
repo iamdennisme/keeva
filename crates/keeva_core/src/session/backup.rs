@@ -330,16 +330,24 @@ impl Core {
                 path_display: remote_path,
             },
         };
-        if target_matches_vault_source(
-            &target,
-            &display_directory,
-            &file_name,
-            None,
-            &vault.source,
-            &vault.directory,
-            vault.file_name.as_deref(),
-            vault.identity.as_ref(),
-        ) {
+        let vaults_to_check: Vec<RecentVault> = self
+            .recent()
+            .map(|r| r.list())
+            .filter(|list| !list.is_empty())
+            .unwrap_or_else(|| vec![vault.clone()]);
+        let collides_with_any = vaults_to_check.iter().chain(std::iter::once(&vault)).any(|v| {
+            target_matches_vault_source(
+                &target,
+                &display_directory,
+                &file_name,
+                None,
+                &v.source,
+                &v.directory,
+                v.file_name.as_deref(),
+                v.identity.as_ref(),
+            )
+        });
+        if collides_with_any {
             return Err(BackupError::SameLocation);
         }
         let staged = StagedTarget {
@@ -1054,8 +1062,29 @@ impl Core {
         queued_auto: Option<(Zeroizing<Vec<u8>>, String, u64)>,
     ) -> Reply {
         let mut remote_err: Option<RemoteError> = None;
+        let mut busy_rejected = false;
         let reply = self.with(|state| {
             if state.access.stopped {
+                return None;
+            }
+            if state.backups.is_running(&vault_id) {
+                if mode == BackupOpMode::Auto {
+                    if let Some(active) = state.backups.active.get_mut(&vault_id) {
+                        let same = active
+                            .queued_auto
+                            .as_ref()
+                            .is_some_and(|(_, existing_sha, _)| existing_sha == &sha256);
+                        if !same {
+                            active.queued_auto = Some((bytes, sha256, 0));
+                            return Some(Reply {
+                                events: vec![Event::BackupChanged],
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    return Some(Reply::default());
+                }
+                busy_rejected = true;
                 return None;
             }
             let token = state.tokens.issue(TokenOwner::Backup);
@@ -1170,6 +1199,15 @@ impl Core {
         });
         if let Some(reply) = reply {
             reply
+        } else if busy_rejected {
+            self.fail_backup_op(
+                &vault_id,
+                mode,
+                None,
+                BackupError::Busy,
+                BackupFailureReason::WriteFailed,
+                queued_auto,
+            )
         } else if let Some(err) = remote_err {
             self.fail_backup_op(
                 &vault_id,
@@ -1334,8 +1372,18 @@ impl Core {
             pending_primary_sha256: next_pending_sha,
         };
         if let Some(store) = self.backups() {
-            match store.upsert(record) {
-                Ok(Some(prev)) if mode.is_configure() => {
+            let persist_res = if mode.is_configure() {
+                store.upsert(record).map(|prev| (true, prev))
+            } else {
+                store.update_existing(record).map(|updated| (updated, None))
+            };
+            match persist_res {
+                Ok((false, _)) => {
+                    // Backup was removed concurrently; do not resurrect or run queued auto work.
+                    reply.events.push(Event::BackupChanged);
+                    return reply;
+                }
+                Ok((true, Some(prev))) if mode.is_configure() => {
                     if let Some(old_ref) = prev.target.local_reference()
                         && target.local_reference() != Some(old_ref)
                     {
@@ -1344,7 +1392,7 @@ impl Core {
                         });
                     }
                 }
-                Ok(_) => {}
+                Ok((true, _)) => {}
                 Err(_) => {
                     if mode.is_configure()
                         && let Some(new_ref) = target.local_reference()
@@ -1379,7 +1427,7 @@ impl Core {
         }
         reply.events.push(Event::BackupCompleted {
             vault_id: vault_id.clone(),
-            manual: mode.is_manual(),
+            manual: matches!(mode, BackupOpMode::Manual),
         });
         if let Some((next_bytes, next_sha, _)) = queued_auto
             && next_sha != sha256
@@ -1428,7 +1476,10 @@ impl Core {
             if let Some((_, next_sha, _)) = queued_auto {
                 record.pending_primary_sha256 = Some(next_sha);
             }
-            let _ = store.upsert(record);
+            if matches!(store.update_existing(record), Ok(false)) {
+                reply.events.push(Event::BackupChanged);
+                return reply;
+            }
         }
         reply.events.push(Event::BackupChanged);
         reply.events.push(Event::BackupFailed {
@@ -1958,6 +2009,200 @@ mod tests {
         assert!(reply.effects.iter().any(|e| matches!(
             e,
             Effect::ReleaseReference { reference } if reference == "backup-ref-forget"
+        )));
+    }
+
+    #[test]
+    fn remote_backup_configure_rejects_collision_with_other_vault_primary_file() {
+        let core = start_core();
+        core.local_data
+            .get()
+            .unwrap()
+            .connections
+            .upsert(ConnectionRecord::webdav(
+                "conn-dav".into(),
+                "DAV".into(),
+                "https://dav.example.test/dav/".into(),
+                "remote-connection-v1:conn-dav".into(),
+            ))
+            .unwrap();
+        seed_local_vault(&core, "v-source", "/tmp/primary", "Personal.kdbx");
+        core.recent()
+            .unwrap()
+            .store_entry(
+                RecentVault {
+                    id: "v-other".into(),
+                    identity: None,
+                    key_file: None,
+                    source: VaultSource::WebDav {
+                        connection_id: "conn-dav".into(),
+                        remote_path: "/dav/backups/Personal.backup.kdbx".into(),
+                    },
+                    remote_version: None,
+                    display_name: Some("Other".into()),
+                    file_name: Some("Personal.backup.kdbx".into()),
+                    directory: "/dav/backups".into(),
+                    kdbx_minor: Some(1),
+                    kdf: None,
+                    unavailable_reason: None,
+                    last_opened_ms: Some(1),
+                    read_only: false,
+                    quick_unlock: None,
+                },
+                true,
+            )
+            .unwrap();
+        let err = core.begin_backup_configure_remote("v-source", "conn-dav", "/dav/backups", 10);
+        assert!(matches!(err, Err(BackupError::SameLocation)));
+    }
+
+    #[test]
+    fn concurrent_remove_during_manual_backup_write_does_not_resurrect_record() {
+        let core = start_core();
+        let vault = seed_local_vault(&core, "v1", "/tmp/primary", "Personal.kdbx");
+        let bytes = Zeroizing::new(fixture());
+        core.backups()
+            .unwrap()
+            .upsert(VaultBackupRecord {
+                vault_id: "v1".into(),
+                target: BackupTarget::Local {
+                    reference: "backup-ref-1".into(),
+                    identity: None,
+                },
+                display_directory: "/tmp/backups".into(),
+                file_name: "Personal.backup.kdbx".into(),
+                status: BackupPersistedStatus::Synced,
+                last_backed_up_ms: Some(1),
+                last_backed_up_sha256: None,
+                pending_primary_sha256: None,
+            })
+            .unwrap();
+        let reply = core.run_vault_backup_now("v1", 10).unwrap();
+        let read_token = reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        let write_reply = core.report(
+            Outcome::FileRead {
+                token: read_token,
+                result: Ok(FileRead {
+                    bytes: bytes.clone(),
+                    identity: vault.identity,
+                    writable: Some(true),
+                }),
+            },
+            11,
+        );
+        let replace_token = write_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::AtomicReplace { token, .. } => Some(*token),
+                _ => None,
+            })
+            .unwrap();
+        // Simulate concurrent record removal before write completion arrives.
+        core.backups().unwrap().remove("v1").unwrap();
+        let _ = core.report(
+            Outcome::FileReplaced {
+                token: replace_token,
+                result: Ok(None),
+            },
+            12,
+        );
+        assert!(core.backups().unwrap().get("v1").is_none());
+    }
+
+    #[test]
+    fn delete_connection_cancels_active_local_backup_of_removed_vault() {
+        let core = start_core();
+        core.local_data
+            .get()
+            .unwrap()
+            .connections
+            .upsert(ConnectionRecord::webdav(
+                "conn-dav".into(),
+                "DAV".into(),
+                "https://dav.example.test/dav/".into(),
+                "remote-connection-v1:conn-dav".into(),
+            ))
+            .unwrap();
+        core.recent()
+            .unwrap()
+            .store_entry(
+                RecentVault {
+                    id: "v-remote".into(),
+                    identity: None,
+                    key_file: None,
+                    source: VaultSource::WebDav {
+                        connection_id: "conn-dav".into(),
+                        remote_path: "/dav/Team.kdbx".into(),
+                    },
+                    remote_version: None,
+                    display_name: Some("Team".into()),
+                    file_name: Some("Team.kdbx".into()),
+                    directory: "/dav".into(),
+                    kdbx_minor: Some(1),
+                    kdf: None,
+                    unavailable_reason: None,
+                    last_opened_ms: Some(1),
+                    read_only: false,
+                    quick_unlock: None,
+                },
+                true,
+            )
+            .unwrap();
+        core.backups()
+            .unwrap()
+            .upsert(VaultBackupRecord {
+                vault_id: "v-remote".into(),
+                target: BackupTarget::Local {
+                    reference: "backup-local-ref".into(),
+                    identity: None,
+                },
+                display_directory: "/tmp/backups".into(),
+                file_name: "Team.backup.kdbx".into(),
+                status: BackupPersistedStatus::Synced,
+                last_backed_up_ms: Some(1),
+                last_backed_up_sha256: None,
+                pending_primary_sha256: None,
+            })
+            .unwrap();
+        // Start an active local backup write phase for the remote vault.
+        let active_token = core.with(|s| {
+            let token = s.tokens.issue(TokenOwner::Backup);
+            s.backups.insert(
+                "v-remote".into(),
+                ActiveBackup {
+                    op_token: token,
+                    mode: BackupOpMode::Auto,
+                    phase: BackupPhase::WritingLocalReplace {
+                        target: BackupTarget::Local {
+                            reference: "backup-local-ref".into(),
+                            identity: None,
+                        },
+                        display_directory: "/tmp/backups".into(),
+                        file_name: "Team.backup.kdbx".into(),
+                        sha256: "abc".into(),
+                    },
+                    write_claimed: false,
+                    queued_auto: None,
+                },
+            );
+            token
+        });
+        assert!(core.with(|s| s.backups.is_running("v-remote")));
+        let reply = core.delete_connection("conn-dav").unwrap();
+        assert!(!core.with(|s| s.backups.is_running("v-remote")));
+        assert!(!core.with(|s| s.backups.is_active_owner(active_token)));
+        assert!(core.backups().unwrap().get("v-remote").is_none());
+        assert!(reply.effects.iter().any(|e| matches!(
+            e,
+            Effect::ReleaseReference { reference } if reference == "backup-local-ref"
         )));
     }
 }

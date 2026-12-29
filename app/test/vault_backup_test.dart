@@ -477,4 +477,59 @@ void main() {
       expect(find.byType(KNotice), findsNothing);
     },
   );
+
+  testWidgets(
+    'VaultBackupDialog updates automatically when running background backup finishes',
+    (tester) async {
+      final localHost = EffectHost(
+        const PlatformChannel(),
+        windowId: 'backup-live',
+        observeSystemEvents: false,
+        observeFileDrops: false,
+        attachUiFn: api.uiHub.attach,
+        detachUiFn: api.uiHub.detach,
+      );
+      addTearDown(localHost.dispose);
+
+      final vault = _vault(id: 'v-live');
+      final running = _backup(
+        vaultId: 'v-live',
+        status: BackupStatusKindView.running,
+      );
+      api.vaultBackups = [running];
+
+      await tester.pumpWidget(
+        _host(
+          VaultBackupDialog(
+            host: localHost,
+            vault: vault,
+            initialConnections: const [],
+            initialBackup: running,
+            onClose: (_) {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(KSpinner), findsNWidgets(2));
+      expect(
+        tester
+            .widget<KButton>(find.byKey(const Key('vault-backup-run-now')))
+            .onPressed,
+        isNull,
+      );
+
+      api.vaultBackups = [_backup(vaultId: 'v-live')];
+      api.uiHub.bump(access: true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KSpinner), findsNothing);
+      expect(find.byKey(const Key('vault-backup-auto-badge')), findsOneWidget);
+      expect(
+        tester
+            .widget<KButton>(find.byKey(const Key('vault-backup-run-now')))
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
 }

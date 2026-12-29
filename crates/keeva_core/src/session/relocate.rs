@@ -449,29 +449,31 @@ impl Core {
         Ok((read.file.bytes, read.remote_version, read.file.identity))
     }
 
-    /// Reject relocating a vault onto its own configured backup file.
+    /// Reject relocating a vault onto any configured backup file.
     pub fn check_relocate_backup_conflict(
         &self,
-        vault_id: &str,
+        _vault_id: &str,
         target_source: &VaultSource,
         target_directory: &str,
         target_file_name: Option<&str>,
         target_identity: Option<&FileIdentity>,
     ) -> Result<(), RelocateError> {
-        let Some(backup) = self.backups().and_then(|b| b.get(vault_id)) else {
+        let Some(backups) = self.backups() else {
             return Ok(());
         };
-        if crate::backup::target_matches_vault_source(
-            &backup.target,
-            &backup.display_directory,
-            &backup.file_name,
-            backup.target.local_identity(),
-            target_source,
-            target_directory,
-            target_file_name,
-            target_identity,
-        ) {
-            return Err(RelocateError::BackupConflict);
+        for backup in backups.list() {
+            if crate::backup::target_matches_vault_source(
+                &backup.target,
+                &backup.display_directory,
+                &backup.file_name,
+                backup.target.local_identity(),
+                target_source,
+                target_directory,
+                target_file_name,
+                target_identity,
+            ) {
+                return Err(RelocateError::BackupConflict);
+            }
         }
         Ok(())
     }
@@ -915,5 +917,43 @@ mod tests {
                 .unwrap();
             assert_eq!(path_slash, expected_path);
         }
+    }
+
+    #[test]
+    fn check_relocate_backup_conflict_detects_other_vault_backup() {
+        let core = Core::new();
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+        core.backups()
+            .unwrap()
+            .upsert(crate::backup::VaultBackupRecord {
+                vault_id: "v-other".into(),
+                target: crate::backup::BackupTarget::Local {
+                    reference: "backup-other".into(),
+                    identity: Some(FileIdentity {
+                        scope: "vol".into(),
+                        value: "ino-99".into(),
+                    }),
+                },
+                display_directory: "/tmp/backups".into(),
+                file_name: "Other.backup.kdbx".into(),
+                status: crate::backup::BackupPersistedStatus::Synced,
+                last_backed_up_ms: Some(1),
+                last_backed_up_sha256: None,
+                pending_primary_sha256: None,
+            })
+            .unwrap();
+        let err = core.check_relocate_backup_conflict(
+            "v-moving",
+            &VaultSource::Local {
+                reference: "dest".into(),
+            },
+            "/tmp/backups",
+            Some("Other.backup.kdbx"),
+            Some(&FileIdentity {
+                scope: "vol".into(),
+                value: "ino-99".into(),
+            }),
+        );
+        assert_eq!(err, Err(RelocateError::BackupConflict));
     }
 }

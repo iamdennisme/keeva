@@ -190,12 +190,11 @@ impl Core {
                 return Err(RemoteError::Busy);
             }
             state.revoke_background_restore(Some(connection_id));
-            self.cancel_backups_for_deleted_connection(
-                state,
-                connection_id,
-                &mut backup_cancel_reply,
-            );
-            if state.connections.remote.connection_is_active(connection_id) {
+            if state
+                .connections
+                .remote
+                .connection_is_active_non_backup(connection_id)
+            {
                 return Err(RemoteError::Busy);
             }
             let connections = self.connections().ok_or(RemoteError::NotStarted)?;
@@ -220,14 +219,18 @@ impl Core {
                 return Err(RemoteError::Busy);
             }
             state.revoke_background_restore(Some(connection_id));
+            if state
+                .connections
+                .remote
+                .connection_is_active_non_backup(connection_id)
+            {
+                return Err(RemoteError::Busy);
+            }
             self.cancel_backups_for_deleted_connection(
                 state,
                 connection_id,
                 &mut backup_cancel_reply,
             );
-            if state.connections.remote.connection_is_active(connection_id) {
-                return Err(RemoteError::Busy);
-            }
             state.connections.remote.forget_connection(connection_id);
             state.clear_inspected_remote_for_connection(connection_id);
             let token = state.tokens.issue(TokenOwner::ConnectionDelete);
@@ -281,6 +284,11 @@ impl Core {
                 events: vec![Event::ConnectionsChanged],
             };
             reply.append(backup_cancel_reply);
+            if let Ok(ref removed_recent) = recent_removed {
+                for vault_id in &removed_recent.vault_ids {
+                    self.cancel_backup_for_vault(state, vault_id, &mut reply);
+                }
+            }
             if backup_changed {
                 reply.events.push(Event::BackupChanged);
             }

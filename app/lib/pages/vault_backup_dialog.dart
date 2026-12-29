@@ -81,12 +81,28 @@ class VaultBackupDialog extends StatefulWidget {
 }
 
 class _VaultBackupDialogState extends State<VaultBackupDialog> {
+  StreamSubscription<void>? _accessUpdates;
   late List<ConnectionSummaryView> _connections = widget.initialConnections;
   late VaultBackupSummaryView? _backup = widget.initialBackup;
   late bool _picking = widget.initialBackup == null;
   bool _busy = false;
   bool _didChange = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _accessUpdates = widget.host.accessChanges.listen((_) {
+      if (!mounted || _busy) return;
+      setState(_reloadBackup);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_accessUpdates?.cancel());
+    super.dispose();
+  }
 
   void _reloadBackup() {
     for (final item in listVaultBackups()) {

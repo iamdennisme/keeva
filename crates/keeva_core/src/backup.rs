@@ -398,6 +398,28 @@ impl BackupStore {
         Ok(previous)
     }
 
+    pub fn update_existing(&self, record: VaultBackupRecord) -> io::Result<bool> {
+        if !record.target.valid() || record.vault_id.trim().is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid backup record",
+            ));
+        }
+        let mut guard = self.stored.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(idx) = guard
+            .records
+            .iter()
+            .position(|r| r.vault_id == record.vault_id)
+        else {
+            return Ok(false);
+        };
+        let mut next = guard.clone();
+        next.records[idx] = record;
+        crate::write_json(self.storage.as_ref(), FILE_NAME, &next)?;
+        *guard = next;
+        Ok(true)
+    }
+
     pub fn remove(&self, vault_id: &str) -> io::Result<Option<VaultBackupRecord>> {
         let mut guard = self.stored.lock().unwrap_or_else(|e| e.into_inner());
         let Some(idx) = guard.records.iter().position(|r| r.vault_id == vault_id) else {
@@ -480,7 +502,7 @@ pub fn default_backup_file_name(vault: &RecentVault) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("Vault");
-    let stem = if raw.len() > 5 && raw[raw.len() - 5..].eq_ignore_ascii_case(".kdbx") {
+    let stem = if raw.len() > 5 && raw.as_bytes()[raw.len() - 5..].eq_ignore_ascii_case(b".kdbx") {
         &raw[..raw.len() - 5]
     } else {
         raw
@@ -757,5 +779,66 @@ mod tests {
             Some("vault.kdbx"),
             None,
         ));
+    }
+
+    #[test]
+    fn default_backup_file_name_handles_non_ascii_without_panic() {
+        for (file_name, expected) in [
+            (Some("密码库"), "密码库.backup.kdbx"),
+            (Some("个人密码库"), "个人密码库.backup.kdbx"),
+            (Some("我的密码.bak"), "我的密码.bak.backup.kdbx"),
+            (Some("个人密码库.KDBX"), "个人密码库.backup.kdbx"),
+            (Some(".kdbx"), ".kdbx.backup.kdbx"),
+        ] {
+            let vault = RecentVault {
+                id: "v-utf8".into(),
+                display_name: Some("默认".into()),
+                file_name: file_name.map(str::to_owned),
+                directory: "/vaults".into(),
+                source: VaultSource::Local {
+                    reference: "ref".into(),
+                },
+                identity: None,
+                remote_version: None,
+                kdbx_minor: Some(1),
+                kdf: None,
+                key_file: None,
+                read_only: false,
+                unavailable_reason: None,
+                quick_unlock: None,
+                last_opened_ms: None,
+            };
+            assert_eq!(default_backup_file_name(&vault), expected);
+        }
+    }
+
+    #[test]
+    fn update_existing_never_inserts_removed_record() {
+        let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+        let (store, degraded) = BackupStore::load(storage);
+        assert!(!degraded);
+        let record = VaultBackupRecord {
+            vault_id: "v-missing".into(),
+            target: BackupTarget::Local {
+                reference: "ref-1".into(),
+                identity: None,
+            },
+            display_directory: "/backups".into(),
+            file_name: "Missing.backup.kdbx".into(),
+            status: BackupPersistedStatus::Synced,
+            last_backed_up_ms: Some(10),
+            last_backed_up_sha256: None,
+            pending_primary_sha256: None,
+        };
+        assert!(!store.update_existing(record.clone()).unwrap());
+        assert!(store.get("v-missing").is_none());
+        store.upsert(record.clone()).unwrap();
+        let mut updated = record;
+        updated.status = BackupPersistedStatus::Pending;
+        assert!(store.update_existing(updated).unwrap());
+        assert_eq!(
+            store.get("v-missing").unwrap().status,
+            BackupPersistedStatus::Pending
+        );
     }
 }

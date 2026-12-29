@@ -440,6 +440,19 @@ impl RemoteState {
             || self.creation_connection.as_deref() == Some(connection_id)
     }
 
+    pub(in crate::session) fn connection_is_active_non_backup(&self, connection_id: &str) -> bool {
+        self.pending.values().any(|pending| {
+            pending.connection.connection_id == connection_id
+                && !matches!(pending.kind, RemoteKind::BackupWrite { .. })
+        }) || self.refreshes.get(connection_id).is_some_and(|refresh| {
+            matches!(refresh.phase, RefreshPhase::Persist { claimed: true, .. })
+                || refresh
+                    .waiting
+                    .iter()
+                    .any(|pending| !matches!(pending.kind, RemoteKind::BackupWrite { .. }))
+        }) || self.creation_connection.as_deref() == Some(connection_id)
+    }
+
     pub(in crate::session) fn http_task_survives_lock(&self, token: Token) -> bool {
         self.pending
             .get(&token)
