@@ -9,8 +9,32 @@
 
 use super::*;
 use crate::connections::ConnectionKind;
+use crate::diagnostics::{
+    DiagnosticEvent, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
+    DiagnosticStage, reason_from_keychain_error, reason_from_remote_error,
+};
 use crate::remote::{LocalDirError, RemoteError, RemoteVersion, VaultSource, provider};
 use sha2::{Digest as _, Sha256};
+
+struct RelocateRefreshGuard<'a> {
+    core: &'a Core,
+    connection_id: String,
+    released: bool,
+}
+
+impl Drop for RelocateRefreshGuard<'_> {
+    fn drop(&mut self) {
+        if !self.released {
+            self.core.with(|state| {
+                state
+                    .connections
+                    .remote
+                    .relocate_refreshes
+                    .remove(&self.connection_id);
+            });
+        }
+    }
+}
 
 /// Parsed bytes, remote version, and file identity downloaded during relocation.
 pub type RelocateDownload = (
@@ -18,6 +42,9 @@ pub type RelocateDownload = (
     Option<RemoteVersion>,
     Option<FileIdentity>,
 );
+
+/// Callback persisting rotated OAuth credentials into SecureStore during relocation.
+pub type RelocateSecretPersister<'a> = dyn FnMut(&str, &[u8]) -> Result<(), KeychainError> + 'a;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelocateError {
@@ -253,65 +280,326 @@ impl Core {
         }
     }
 
+    fn record_relocate_retry_unauthorized(&self, detail: Option<SystemErrorDetail>) {
+        self.diagnostics.record(
+            DiagnosticEvent::new(
+                DiagnosticLevel::WARN,
+                DiagnosticOp::RemoteRefresh,
+                DiagnosticStage::RustVerify,
+                DiagnosticOutcome::Failed,
+                self.diagnostics.next_op_id(),
+            )
+            .reason(Some(DiagnosticReason::RemoteRetryUnauthorized))
+            .system_error(detail),
+        );
+    }
+
+    fn refresh_relocate_oauth_secret(
+        &self,
+        connection: &ConnectionRecord,
+        secret_json: &mut Zeroizing<Vec<u8>>,
+        transport: &dyn crate::http::HttpTransport,
+        clock: &dyn crate::Clock,
+        persist_secret: &mut RelocateSecretPersister<'_>,
+    ) -> Result<(), RelocateError> {
+        let previous: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
+            .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+        let oauth = connection
+            .kind
+            .oauth_provider()
+            .ok_or(RelocateError::Remote(RemoteError::Unsupported))?;
+        enum Prep {
+            Reuse(Zeroizing<Vec<u8>>),
+            Run {
+                client_id: String,
+                request: HttpRequest,
+                op_id: u64,
+                epoch: u64,
+            },
+        }
+        let prep = self.with(|state| {
+            if state.access.stopped {
+                return Err(RelocateError::Remote(RemoteError::NotStarted));
+            }
+            if state.connection_credentials_busy(&connection.connection_id)
+                || state
+                    .connections
+                    .remote
+                    .has_refresh(&connection.connection_id)
+                || state
+                    .connections
+                    .remote
+                    .relocate_refreshes
+                    .contains(&connection.connection_id)
+            {
+                return Err(RelocateError::Busy);
+            }
+            let Some(client_id) = state.oauth_client_id(oauth).map(str::to_owned) else {
+                return Err(RelocateError::Remote(oauth.not_configured_error()));
+            };
+            if let Some(cached) = state
+                .connections
+                .remote
+                .cached_refreshed_secret(&connection.connection_id, &previous.access_token)
+            {
+                let bytes = serde_json::to_vec(&cached)
+                    .map(Zeroizing::new)
+                    .map_err(|_| RelocateError::Remote(RemoteError::AuthExpired))?;
+                return Ok(Prep::Reuse(bytes));
+            }
+            let request = provider::provider_for(connection.kind)
+                .build_refresh(&client_id, &previous)
+                .map_err(RelocateError::Remote)?;
+            let op_id = self.diagnostics.next_op_id();
+            self.diagnostics.record(DiagnosticEvent::new(
+                DiagnosticLevel::INFO,
+                DiagnosticOp::RemoteRefresh,
+                DiagnosticStage::Request,
+                DiagnosticOutcome::Started,
+                op_id,
+            ));
+            state
+                .connections
+                .remote
+                .relocate_refreshes
+                .insert(connection.connection_id.clone());
+            Ok(Prep::Run {
+                client_id,
+                request,
+                op_id,
+                epoch: state.epoch,
+            })
+        })?;
+        let (client_id, request, op_id, epoch) = match prep {
+            Prep::Reuse(bytes) => {
+                *secret_json = bytes;
+                return Ok(());
+            }
+            Prep::Run {
+                client_id,
+                request,
+                op_id,
+                epoch,
+            } => (client_id, request, op_id, epoch),
+        };
+        let mut guard = RelocateRefreshGuard {
+            core: self,
+            connection_id: connection.connection_id.clone(),
+            released: false,
+        };
+        let (resp, detail) = crate::http::execute(request, transport, clock);
+        let resp = match resp {
+            Ok(resp) => resp,
+            Err(http_err) => {
+                let remote_err = super::remote::transport_error(http_err);
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::RemoteRefresh,
+                        DiagnosticStage::RustVerify,
+                        DiagnosticOutcome::Failed,
+                        op_id,
+                    )
+                    .reason(Some(reason_from_remote_error(remote_err)))
+                    .system_error(detail),
+                );
+                return Err(RelocateError::Remote(remote_err));
+            }
+        };
+        let (new_secret, account_id) = match provider::provider_for(connection.kind).parse_refresh(
+            resp,
+            clock.wall_ms(),
+            &previous,
+        ) {
+            Ok(tokens) => tokens,
+            Err(err) => {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::RemoteRefresh,
+                        DiagnosticStage::RustVerify,
+                        DiagnosticOutcome::Failed,
+                        op_id,
+                    )
+                    .reason(Some(reason_from_remote_error(err)))
+                    .system_error(detail),
+                );
+                return Err(RelocateError::Remote(err));
+            }
+        };
+        if account_id
+            .as_deref()
+            .is_some_and(|acct| Some(acct) != connection.oauth_account_id())
+        {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::WARN,
+                    DiagnosticOp::RemoteRefresh,
+                    DiagnosticStage::RustVerify,
+                    DiagnosticOutcome::Failed,
+                    op_id,
+                )
+                .reason(Some(reason_from_remote_error(RemoteError::AuthExpired)))
+                .system_error(detail),
+            );
+            return Err(RelocateError::Remote(RemoteError::AuthExpired));
+        }
+        let new_secret_bytes = serde_json::to_vec(&new_secret)
+            .map(Zeroizing::new)
+            .map_err(|_| {
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::RemoteRefresh,
+                        DiagnosticStage::RustVerify,
+                        DiagnosticOutcome::Failed,
+                        op_id,
+                    )
+                    .reason(Some(reason_from_remote_error(RemoteError::AuthExpired)))
+                    .system_error(detail),
+                );
+                RelocateError::Remote(RemoteError::AuthExpired)
+            })?;
+        let still_enabled = self.with(|state| {
+            !state.access.stopped && state.oauth_client_id(oauth) == Some(client_id.as_str())
+        });
+        if !still_enabled {
+            return Err(RelocateError::Remote(RemoteError::AuthExpired));
+        }
+        if let Err(keychain_err) = persist_secret(&connection.keychain_account, &new_secret_bytes) {
+            self.diagnostics.record(
+                DiagnosticEvent::new(
+                    DiagnosticLevel::WARN,
+                    DiagnosticOp::RemoteRefresh,
+                    DiagnosticStage::OsOutcome,
+                    DiagnosticOutcome::Failed,
+                    op_id,
+                )
+                .reason(Some(reason_from_keychain_error(keychain_err))),
+            );
+            return Err(RelocateError::Remote(RemoteError::AuthExpired));
+        }
+        self.with(|state| {
+            state
+                .connections
+                .remote
+                .relocate_refreshes
+                .remove(&guard.connection_id);
+            guard.released = true;
+            if !state.access.stopped
+                && state.oauth_client_id(oauth) == Some(client_id.as_str())
+                && state.epoch == epoch
+            {
+                let _ = state
+                    .connections
+                    .remote
+                    .store_refreshed_credential(connection.connection_id.clone(), new_secret);
+            }
+            self.diagnostics.record(DiagnosticEvent::new(
+                DiagnosticLevel::INFO,
+                DiagnosticOp::RemoteRefresh,
+                DiagnosticStage::OsOutcome,
+                DiagnosticOutcome::Succeeded,
+                op_id,
+            ));
+        });
+        *secret_json = new_secret_bytes;
+        Ok(())
+    }
+
     /// Execute a full remote create (1-step or 2-step upload session) for relocation Step 2.
+    #[allow(clippy::too_many_arguments)]
     pub fn execute_relocate_remote_create(
         &self,
         connection: &ConnectionRecord,
-        secret_json: &[u8],
+        secret_json: &mut Zeroizing<Vec<u8>>,
         remote_path: &str,
         bytes: Zeroizing<Vec<u8>>,
         transport: &dyn crate::http::HttpTransport,
         clock: &dyn crate::Clock,
+        persist_secret: &mut RelocateSecretPersister<'_>,
     ) -> Result<(VaultSource, Option<RemoteVersion>, Option<FileIdentity>), RelocateError> {
         let remote_provider = provider::provider_for(connection.kind);
-        let plan = match connection.kind {
-            ConnectionKind::WebDav => {
-                let secret: crate::remote::WebDavSecret = serde_json::from_slice(secret_json)
-                    .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                remote_provider
-                    .build_create_file(
-                        connection,
-                        provider::ProviderSecret::WebDav(&secret),
-                        remote_path,
-                        bytes.clone(),
-                    )
-                    .map_err(RelocateError::Remote)?
-            }
-            ConnectionKind::Dropbox | ConnectionKind::OneDrive => {
-                let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
-                    .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-                remote_provider
-                    .build_create_file(
-                        connection,
-                        provider::ProviderSecret::OAuth(&secret),
-                        remote_path,
-                        bytes.clone(),
-                    )
-                    .map_err(RelocateError::Remote)?
-            }
-        };
-        let create_resp = match plan {
-            provider::ProviderWritePlan::Single(req) => {
-                let (resp, _) = crate::http::execute(req, transport, clock);
-                resp.map_err(|_| RelocateError::WriteFailed)?
-            }
-            provider::ProviderWritePlan::SessionStart(start_req) => {
-                let (start_resp, _) = crate::http::execute(start_req, transport, clock);
-                let start_resp = start_resp.map_err(|_| RelocateError::WriteFailed)?;
-                let upload_url =
+        let mut retried = false;
+        let create_resp = loop {
+            let plan = match connection.kind {
+                ConnectionKind::WebDav => {
+                    let secret: crate::remote::WebDavSecret =
+                        serde_json::from_slice(secret_json)
+                            .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
                     remote_provider
-                        .parse_upload_session(start_resp)
-                        .map_err(|err| match err {
+                        .build_create_file(
+                            connection,
+                            provider::ProviderSecret::WebDav(&secret),
+                            remote_path,
+                            bytes.clone(),
+                        )
+                        .map_err(RelocateError::Remote)?
+                }
+                ConnectionKind::Dropbox | ConnectionKind::OneDrive => {
+                    let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
+                        .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+                    remote_provider
+                        .build_create_file(
+                            connection,
+                            provider::ProviderSecret::OAuth(&secret),
+                            remote_path,
+                            bytes.clone(),
+                        )
+                        .map_err(RelocateError::Remote)?
+                }
+            };
+            match plan {
+                provider::ProviderWritePlan::Single(req) => {
+                    let (resp, detail) = crate::http::execute(req, transport, clock);
+                    let resp = resp.map_err(|_| RelocateError::WriteFailed)?;
+                    if connection.kind.oauth_provider().is_some() && resp.status == 401 {
+                        if !retried {
+                            self.refresh_relocate_oauth_secret(
+                                connection,
+                                secret_json,
+                                transport,
+                                clock,
+                                persist_secret,
+                            )?;
+                            retried = true;
+                            continue;
+                        }
+                        self.record_relocate_retry_unauthorized(detail);
+                    }
+                    break resp;
+                }
+                provider::ProviderWritePlan::SessionStart(start_req) => {
+                    let (start_resp, detail) = crate::http::execute(start_req, transport, clock);
+                    let start_resp = start_resp.map_err(|_| RelocateError::WriteFailed)?;
+                    if connection.kind.oauth_provider().is_some() && start_resp.status == 401 {
+                        if !retried {
+                            self.refresh_relocate_oauth_secret(
+                                connection,
+                                secret_json,
+                                transport,
+                                clock,
+                                persist_secret,
+                            )?;
+                            retried = true;
+                            continue;
+                        }
+                        self.record_relocate_retry_unauthorized(detail);
+                    }
+                    let upload_url = remote_provider.parse_upload_session(start_resp).map_err(
+                        |err| match err {
                             crate::remote::RemoteWriteError::Failed(remote) => {
                                 RelocateError::Remote(remote)
                             }
                             _ => RelocateError::WriteFailed,
-                        })?;
-                let put_req = remote_provider
-                    .build_upload_session_put(&upload_url, bytes)
-                    .map_err(RelocateError::Remote)?;
-                let (put_resp, _) = crate::http::execute(put_req, transport, clock);
-                put_resp.map_err(|_| RelocateError::WriteFailed)?
+                        },
+                    )?;
+                    let put_req = remote_provider
+                        .build_upload_session_put(&upload_url, bytes)
+                        .map_err(RelocateError::Remote)?;
+                    let (put_resp, _) = crate::http::execute(put_req, transport, clock);
+                    break put_resp.map_err(|_| RelocateError::WriteFailed)?;
+                }
             }
         };
         self.parse_relocate_remote_create_response(connection, remote_path, create_resp)
@@ -357,20 +645,39 @@ impl Core {
     pub fn execute_relocate_remote_download(
         &self,
         connection: &ConnectionRecord,
-        secret_json: &[u8],
+        secret_json: &mut Zeroizing<Vec<u8>>,
         source: &VaultSource,
         transport: &dyn crate::http::HttpTransport,
         clock: &dyn crate::Clock,
+        persist_secret: &mut RelocateSecretPersister<'_>,
     ) -> Result<RelocateDownload, RelocateError> {
         let remote_provider = provider::provider_for(connection.kind);
+        let mut retried = false;
         let verified_version = if connection.kind == ConnectionKind::OneDrive {
-            let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
-                .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
-            let meta_req = remote_provider
-                .build_metadata(connection, provider::ProviderSecret::OAuth(&secret), source)
-                .map_err(RelocateError::Remote)?;
-            let (meta_resp, _) = crate::http::execute(meta_req, transport, clock);
-            let meta_resp = meta_resp.map_err(|_| RelocateError::VerifyFailed)?;
+            let meta_resp = loop {
+                let secret: crate::remote::OAuthSecret = serde_json::from_slice(secret_json)
+                    .map_err(|_| RelocateError::Remote(RemoteError::Keychain))?;
+                let meta_req = remote_provider
+                    .build_metadata(connection, provider::ProviderSecret::OAuth(&secret), source)
+                    .map_err(RelocateError::Remote)?;
+                let (meta_resp, detail) = crate::http::execute(meta_req, transport, clock);
+                let meta_resp = meta_resp.map_err(|_| RelocateError::VerifyFailed)?;
+                if meta_resp.status == 401 {
+                    if !retried {
+                        self.refresh_relocate_oauth_secret(
+                            connection,
+                            secret_json,
+                            transport,
+                            clock,
+                            persist_secret,
+                        )?;
+                        retried = true;
+                        continue;
+                    }
+                    self.record_relocate_retry_unauthorized(detail);
+                }
+                break meta_resp;
+            };
             let version = remote_provider
                 .parse_metadata_version(connection, source, meta_resp)
                 .map_err(RelocateError::Remote)?;
@@ -378,9 +685,26 @@ impl Core {
         } else {
             None
         };
-        let dl_req = self.build_relocate_remote_download(connection, secret_json, source)?;
-        let (dl_resp, _) = crate::http::execute(dl_req, transport, clock);
-        let dl_resp = dl_resp.map_err(|_| RelocateError::VerifyFailed)?;
+        let dl_resp = loop {
+            let dl_req = self.build_relocate_remote_download(connection, secret_json, source)?;
+            let (dl_resp, detail) = crate::http::execute(dl_req, transport, clock);
+            let dl_resp = dl_resp.map_err(|_| RelocateError::VerifyFailed)?;
+            if connection.kind.oauth_provider().is_some() && dl_resp.status == 401 {
+                if !retried {
+                    self.refresh_relocate_oauth_secret(
+                        connection,
+                        secret_json,
+                        transport,
+                        clock,
+                        persist_secret,
+                    )?;
+                    retried = true;
+                    continue;
+                }
+                self.record_relocate_retry_unauthorized(detail);
+            }
+            break dl_resp;
+        };
         self.parse_relocate_remote_download_response_with_version(
             connection,
             source,
@@ -955,5 +1279,565 @@ mod tests {
             }),
         );
         assert_eq!(err, Err(RelocateError::BackupConflict));
+    }
+
+    struct ScriptedTransport {
+        responses: std::sync::Mutex<
+            std::collections::VecDeque<Result<crate::http::HttpResponse, crate::http::HttpError>>,
+        >,
+        requests: std::sync::Mutex<Vec<(String, Option<String>)>>,
+    }
+
+    impl ScriptedTransport {
+        fn new(responses: Vec<Result<crate::http::HttpResponse, crate::http::HttpError>>) -> Self {
+            Self {
+                responses: std::sync::Mutex::new(responses.into()),
+                requests: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+
+        fn recorded(&self) -> Vec<(String, Option<String>)> {
+            self.requests.lock().unwrap().clone()
+        }
+    }
+
+    impl crate::http::HttpTransport for ScriptedTransport {
+        fn send_once(
+            &self,
+            req: &crate::http::HttpWireRequest<'_>,
+        ) -> Result<crate::http::HttpWireResponse, crate::http::HttpWireFailure> {
+            let auth = req
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                .map(|(_, value)| value.as_str().to_owned());
+            self.requests
+                .lock()
+                .unwrap()
+                .push((req.url.to_owned(), auth));
+            let resp = self
+                .responses
+                .lock()
+                .unwrap()
+                .pop_front()
+                .expect("scripted HTTP response")
+                .map_err(|kind| crate::http::HttpWireFailure::BeforeSend { kind, detail: None })?;
+            Ok(crate::http::HttpWireResponse {
+                status: resp.status,
+                headers: resp
+                    .headers
+                    .into_iter()
+                    .map(|h| (h.name, Zeroizing::new(h.value.as_bytes().to_vec())))
+                    .collect(),
+                body: Box::new(crate::http::SliceWireBody::new(resp.body)),
+            })
+        }
+    }
+
+    struct FixedClock(u64);
+
+    impl crate::Clock for FixedClock {
+        fn wall_ms(&self) -> u64 {
+            self.0
+        }
+
+        fn monotonic_ms(&self) -> u64 {
+            self.0
+        }
+    }
+
+    fn http_resp(
+        status: u16,
+        headers: Vec<(&str, &str)>,
+        body: &[u8],
+    ) -> crate::http::HttpResponse {
+        crate::http::HttpResponse {
+            status,
+            headers: headers
+                .into_iter()
+                .map(|(name, value)| crate::http::HttpHeader {
+                    name: name.into(),
+                    value: Zeroizing::new(value.into()),
+                })
+                .collect(),
+            body: Zeroizing::new(body.to_vec()),
+        }
+    }
+
+    fn oauth_core() -> Core {
+        let core = Core::with_config(CoreConfig {
+            dropbox_client_id: Some("synthetic-dbx-id".into()),
+            onedrive_client_id: Some("synthetic-od-id".into()),
+            ..CoreConfig::default()
+        });
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+        core
+    }
+
+    fn onedrive_conn(id: &str) -> ConnectionRecord {
+        ConnectionRecord::onedrive(
+            id.into(),
+            "OneDrive".into(),
+            "acct-od".into(),
+            "drive-1".into(),
+            None,
+            format!("remote-connection-v1:{id}"),
+        )
+    }
+
+    fn dropbox_conn(id: &str) -> ConnectionRecord {
+        ConnectionRecord::dropbox(
+            id.into(),
+            "Dropbox".into(),
+            "acct-dbx".into(),
+            None,
+            format!("remote-connection-v1:{id}"),
+        )
+    }
+
+    fn secret_json(access: &str, refresh: &str) -> Zeroizing<Vec<u8>> {
+        let secret = crate::remote::OAuthSecret {
+            access_token: Zeroizing::new(access.into()),
+            refresh_token: Zeroizing::new(refresh.into()),
+            expires_at_ms: 1_000,
+        };
+        Zeroizing::new(serde_json::to_vec(&secret).unwrap())
+    }
+
+    #[test]
+    fn onedrive_relocate_create_refreshes_persists_retries_and_reuses_token_on_readback() {
+        let core = oauth_core();
+        let conn = onedrive_conn("conn-od");
+        let mut secret = secret_json("old-access", "old-refresh");
+        let payload = Zeroizing::new(fixture());
+        let transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":3600,"access_token":"new-access","refresh_token":"new-refresh"}"#,
+            )),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"uploadUrl":"https://sn3302.up.1drv.com/up/synthetic-session"}"#,
+            )),
+            Ok(http_resp(
+                201,
+                vec![],
+                br#"{"id":"ITEM!1","name":"Vault.kdbx","eTag":"\"etag-1\""}"#,
+            )),
+            Ok(http_resp(
+                200,
+                vec![],
+                format!(
+                    r#"{{"id":"ITEM!1","eTag":"\"etag-1\"","size":{},"file":{{}}}}"#,
+                    payload.len()
+                )
+                .as_bytes(),
+            )),
+            Ok(http_resp(200, vec![], &payload)),
+        ]);
+        let persisted: std::cell::RefCell<Vec<(String, crate::remote::OAuthSecret)>> =
+            std::cell::RefCell::new(Vec::new());
+        let mut persist = |account: &str, bytes: &[u8]| {
+            let parsed: crate::remote::OAuthSecret = serde_json::from_slice(bytes).unwrap();
+            persisted.borrow_mut().push((account.to_owned(), parsed));
+            Ok(())
+        };
+        let clock = FixedClock(10_000);
+        let (source, version, _) = core
+            .execute_relocate_remote_create(
+                &conn,
+                &mut secret,
+                "/Vault.kdbx",
+                payload.clone(),
+                &transport,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(
+            version,
+            Some(crate::remote::RemoteVersion("\"etag-1\"".into()))
+        );
+        {
+            let entries = persisted.borrow();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].0, conn.keychain_account);
+            assert_eq!(entries[0].1.access_token.as_str(), "new-access");
+            assert_eq!(entries[0].1.refresh_token.as_str(), "new-refresh");
+        }
+        assert_eq!(
+            serde_json::from_slice::<crate::remote::OAuthSecret>(&secret)
+                .unwrap()
+                .access_token
+                .as_str(),
+            "new-access"
+        );
+        let (downloaded, read_version, _) = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &transport,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(downloaded.as_slice(), payload.as_slice());
+        assert_eq!(
+            read_version,
+            Some(crate::remote::RemoteVersion("\"etag-1\"".into()))
+        );
+        assert_eq!(persisted.borrow().len(), 1);
+
+        let recorded = transport.recorded();
+        assert_eq!(recorded.len(), 6);
+        assert_eq!(recorded[0].1.as_deref(), Some("Bearer old-access"));
+        assert!(recorded[1].0.contains("oauth2/v2.0/token"));
+        assert_eq!(recorded[2].1.as_deref(), Some("Bearer new-access"));
+        assert_eq!(recorded[3].1, None);
+        assert_eq!(recorded[4].1.as_deref(), Some("Bearer new-access"));
+        assert_eq!(recorded[5].1.as_deref(), Some("Bearer new-access"));
+        assert!(core.with(|s| !s.connections.remote.relocate_refreshes.contains("conn-od")));
+    }
+
+    #[test]
+    fn dropbox_relocate_create_and_download_refresh_once_and_fail_on_double_401() {
+        let core = oauth_core();
+        let conn = dropbox_conn("conn-dbx");
+        let mut secret = secret_json("old-access", "old-refresh");
+        let payload = Zeroizing::new(fixture());
+        let create_transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":14400,"access_token":"dbx-new-1","account_id":"acct-dbx"}"#,
+            )),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"id":"id:created","path_display":"/Vault.kdbx","rev":"rev-1"}"#,
+            )),
+        ]);
+        let persisted_count = std::cell::Cell::new(0);
+        let mut persist = |_account: &str, _bytes: &[u8]| {
+            persisted_count.set(persisted_count.get() + 1);
+            Ok(())
+        };
+        let clock = FixedClock(10_000);
+        let (source, _, _) = core
+            .execute_relocate_remote_create(
+                &conn,
+                &mut secret,
+                "/Vault.kdbx",
+                payload.clone(),
+                &create_transport,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(persisted_count.get(), 1);
+
+        let dl_transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":14400,"access_token":"dbx-new-2","account_id":"acct-dbx"}"#,
+            )),
+            Ok(http_resp(
+                200,
+                vec![(
+                    "Dropbox-API-Result",
+                    r#"{"id":"id:created","rev":"rev-1","path_display":"/Vault.kdbx"}"#,
+                )],
+                &payload,
+            )),
+        ]);
+        let (bytes, _, _) = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &dl_transport,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(bytes.as_slice(), payload.as_slice());
+        assert_eq!(persisted_count.get(), 2);
+
+        let double_401 = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":14400,"access_token":"dbx-new-3","account_id":"acct-dbx"}"#,
+            )),
+            Ok(http_resp(401, vec![], b"")),
+        ]);
+        let err = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &double_401,
+                &clock,
+                &mut persist,
+            )
+            .unwrap_err();
+        assert_eq!(err, RelocateError::Remote(RemoteError::AuthExpired));
+        assert_eq!(double_401.recorded().len(), 3);
+    }
+
+    #[test]
+    fn onedrive_relocate_download_refreshes_on_metadata_or_content_401() {
+        let core = oauth_core();
+        let conn = onedrive_conn("conn-od-dl");
+        let source = VaultSource::OneDrive {
+            connection_id: "conn-od-dl".into(),
+            drive_id: "drive-1".into(),
+            item_id: "ITEM!1".into(),
+            path_display: "/Vault.kdbx".into(),
+        };
+        let payload = Zeroizing::new(fixture());
+        let meta_body = format!(
+            r#"{{"id":"ITEM!1","eTag":"\"etag-1\"","size":{},"file":{{}}}}"#,
+            payload.len()
+        );
+        let clock = FixedClock(10_000);
+        let persisted = std::cell::Cell::new(0);
+        let mut persist = |_account: &str, _bytes: &[u8]| {
+            persisted.set(persisted.get() + 1);
+            Ok(())
+        };
+
+        // Case 1: 401 on metadata request.
+        let mut secret1 = secret_json("old-1", "ref-1");
+        let t1 = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":3600,"access_token":"new-1","refresh_token":"ref-1b"}"#,
+            )),
+            Ok(http_resp(200, vec![], meta_body.as_bytes())),
+            Ok(http_resp(200, vec![], &payload)),
+        ]);
+        let (bytes1, _, _) = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret1,
+                &source,
+                &t1,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(bytes1.as_slice(), payload.as_slice());
+        assert_eq!(persisted.get(), 1);
+
+        // Case 2: 200 on metadata request, 401 on download request (fresh core so Case 1's cache is not reused).
+        let core2 = oauth_core();
+        let mut secret2 = secret_json("old-2", "ref-2");
+        let t2 = ScriptedTransport::new(vec![
+            Ok(http_resp(200, vec![], meta_body.as_bytes())),
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":3600,"access_token":"new-2","refresh_token":"ref-2b"}"#,
+            )),
+            Ok(http_resp(200, vec![], &payload)),
+        ]);
+        let (bytes2, _, _) = core2
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret2,
+                &source,
+                &t2,
+                &clock,
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(bytes2.as_slice(), payload.as_slice());
+        assert_eq!(persisted.get(), 2);
+    }
+
+    #[test]
+    fn relocate_refresh_rejects_account_mismatch_without_persisting_and_clears_guard() {
+        let core = oauth_core();
+        let conn = dropbox_conn("conn-mismatch");
+        let source = VaultSource::Dropbox {
+            connection_id: "conn-mismatch".into(),
+            file_id: "id:f1".into(),
+            path_display: "/Vault.kdbx".into(),
+        };
+        let mut secret = secret_json("old-access", "old-refresh");
+        let transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":14400,"access_token":"wrong-acct-token","account_id":"other-acct"}"#,
+            )),
+        ]);
+        let mut persisted = false;
+        let mut persist = |_account: &str, _bytes: &[u8]| {
+            persisted = true;
+            Ok(())
+        };
+        let err = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &transport,
+                &FixedClock(10_000),
+                &mut persist,
+            )
+            .unwrap_err();
+        assert_eq!(err, RelocateError::Remote(RemoteError::AuthExpired));
+        assert!(!persisted);
+        assert!(core.with(|s| {
+            !s.connections
+                .remote
+                .relocate_refreshes
+                .contains("conn-mismatch")
+        }));
+        assert!(core.with(|s| { !s.connections.remote.has_credential("conn-mismatch") }));
+    }
+
+    #[test]
+    fn relocate_refresh_keychain_failure_does_not_poison_credentials_and_clears_guard() {
+        let core = oauth_core();
+        let conn = onedrive_conn("conn-kc-fail");
+        let source = VaultSource::OneDrive {
+            connection_id: "conn-kc-fail".into(),
+            drive_id: "drive-1".into(),
+            item_id: "ITEM!1".into(),
+            path_display: "/Vault.kdbx".into(),
+        };
+        let mut secret = secret_json("old-access", "old-refresh");
+        let transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![],
+                br#"{"token_type":"Bearer","expires_in":3600,"access_token":"new-access","refresh_token":"new-refresh"}"#,
+            )),
+        ]);
+        let mut persist = |_account: &str, _bytes: &[u8]| Err(KeychainError::Unavailable);
+        let err = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &transport,
+                &FixedClock(10_000),
+                &mut persist,
+            )
+            .unwrap_err();
+        assert_eq!(err, RelocateError::Remote(RemoteError::AuthExpired));
+        assert!(core.with(|s| {
+            !s.connections
+                .remote
+                .relocate_refreshes
+                .contains("conn-kc-fail")
+        }));
+        assert!(core.with(|s| { !s.connections.remote.has_credential("conn-kc-fail") }));
+    }
+
+    #[test]
+    fn relocate_refresh_returns_busy_when_async_refresh_is_active() {
+        let core = oauth_core();
+        let conn = onedrive_conn("conn-busy");
+        let source = VaultSource::OneDrive {
+            connection_id: "conn-busy".into(),
+            drive_id: "drive-1".into(),
+            item_id: "ITEM!1".into(),
+            path_display: "/Vault.kdbx".into(),
+        };
+        core.with(|state| {
+            let token = state.tokens.issue(TokenOwner::Remote);
+            let epoch = state.epoch;
+            state
+                .connections
+                .remote
+                .insert_test_refresh("conn-busy".into(), token, epoch);
+        });
+        let mut secret = secret_json("old-access", "old-refresh");
+        let transport = ScriptedTransport::new(vec![Ok(http_resp(401, vec![], b""))]);
+        let mut persist = |_account: &str, _bytes: &[u8]| Ok(());
+        let err = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &transport,
+                &FixedClock(10_000),
+                &mut persist,
+            )
+            .unwrap_err();
+        assert_eq!(err, RelocateError::Busy);
+        assert_eq!(transport.recorded().len(), 1);
+    }
+
+    #[test]
+    fn relocate_refresh_reuses_already_refreshed_credential_without_token_request() {
+        let core = oauth_core();
+        let conn = dropbox_conn("conn-reuse");
+        let source = VaultSource::Dropbox {
+            connection_id: "conn-reuse".into(),
+            file_id: "id:f1".into(),
+            path_display: "/Vault.kdbx".into(),
+        };
+        let payload = Zeroizing::new(fixture());
+        core.with(|state| {
+            state.connections.remote.store_refreshed_credential(
+                "conn-reuse".into(),
+                crate::remote::OAuthSecret {
+                    access_token: Zeroizing::new("cached-new-access".into()),
+                    refresh_token: Zeroizing::new("cached-new-refresh".into()),
+                    expires_at_ms: 99_000,
+                },
+            );
+        });
+        let mut secret = secret_json("stale-access", "stale-refresh");
+        let transport = ScriptedTransport::new(vec![
+            Ok(http_resp(401, vec![], b"")),
+            Ok(http_resp(
+                200,
+                vec![(
+                    "Dropbox-API-Result",
+                    r#"{"id":"id:f1","rev":"rev-1","path_display":"/Vault.kdbx"}"#,
+                )],
+                &payload,
+            )),
+        ]);
+        let mut persisted = false;
+        let mut persist = |_account: &str, _bytes: &[u8]| {
+            persisted = true;
+            Ok(())
+        };
+        let (bytes, _, _) = core
+            .execute_relocate_remote_download(
+                &conn,
+                &mut secret,
+                &source,
+                &transport,
+                &FixedClock(10_000),
+                &mut persist,
+            )
+            .unwrap();
+        assert_eq!(bytes.as_slice(), payload.as_slice());
+        assert!(!persisted);
+        let recorded = transport.recorded();
+        assert_eq!(recorded.len(), 2);
+        assert_eq!(recorded[0].1.as_deref(), Some("Bearer stale-access"));
+        assert_eq!(recorded[1].1.as_deref(), Some("Bearer cached-new-access"));
     }
 }

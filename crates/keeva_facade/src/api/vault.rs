@@ -461,11 +461,12 @@ pub enum RelocateOutcomeView {
 }
 
 fn read_source_bytes_for_relocate(
-    platform: &dyn keeva_platform::Platform,
+    rt: &crate::runtime::HostRuntime,
     source: &keeva_core::VaultSource,
 ) -> Result<keeva_core::Zeroizing<Vec<u8>>, RelocateErrorView> {
     match source {
-        keeva_core::VaultSource::Local { reference } => platform
+        keeva_core::VaultSource::Local { reference } => rt
+            .platform()
             .read_file(reference, keeva_core::MAX_DATABASE_BYTES as u64)
             .map(|read| read.bytes)
             .map_err(|_| RelocateErrorView::NotFound),
@@ -475,17 +476,27 @@ fn read_source_bytes_for_relocate(
             let conn = core()
                 .connection_record(connection_id)
                 .ok_or(RelocateErrorView::NotFound)?;
-            let secret = platform
+            let mut secret = rt
                 .keychain_get(&conn.keychain_account, false, None)
                 .map_err(|_| RelocateErrorView::Remote)?;
+            let mut persist = |account: &str, bytes: &[u8]| {
+                rt.keychain_put(
+                    account,
+                    bytes,
+                    keeva_platform::KeychainPolicy::DeviceUnlocked,
+                    None,
+                )
+                .map_err(|f| f.error)
+            };
             let clock = keeva_core::SystemClock::default();
             core()
                 .execute_relocate_remote_download(
                     &conn,
-                    &secret,
+                    &mut secret,
                     remote,
                     crate::http::transport(),
                     &clock,
+                    &mut persist,
                 )
                 .map(|(bytes, _, _)| bytes)
                 .map_err(RelocateErrorView::from)
@@ -523,7 +534,7 @@ pub fn relocate_vault_local(vault_id: String) -> RelocateOutcomeView {
             };
         }
     };
-    let source_bytes = match read_source_bytes_for_relocate(platform.as_ref(), &snapshot.source) {
+    let source_bytes = match read_source_bytes_for_relocate(rt.as_ref(), &snapshot.source) {
         Ok(bytes) => bytes,
         Err(error) => {
             platform.discard_save_grant(&grant.token);
@@ -639,7 +650,12 @@ pub fn relocate_vault_remote(
             error: RelocateErrorView::NotFound,
         };
     };
-    let secret = match platform.keychain_get(&conn.keychain_account, false, None) {
+    // Read source bytes before loading destination secret so a same-connection refresh persists first.
+    let source_bytes = match read_source_bytes_for_relocate(rt.as_ref(), &snapshot.source) {
+        Ok(bytes) => bytes,
+        Err(error) => return RelocateOutcomeView::Failed { error },
+    };
+    let mut secret = match rt.keychain_get(&conn.keychain_account, false, None) {
         Ok(secret) => secret,
         Err(_) => {
             return RelocateOutcomeView::Failed {
@@ -647,10 +663,7 @@ pub fn relocate_vault_remote(
             };
         }
     };
-    let source_bytes = match read_source_bytes_for_relocate(platform.as_ref(), &snapshot.source) {
-        Ok(bytes) => bytes,
-        Err(error) => return RelocateOutcomeView::Failed { error },
-    };
+    let _ = &platform;
     let provisional_source = match conn.kind {
         keeva_core::connections::ConnectionKind::WebDav => keeva_core::VaultSource::WebDav {
             connection_id: connection_id.clone(),
@@ -703,14 +716,24 @@ pub fn relocate_vault_remote(
     }
     // Step 2: upload target file via RemoteProvider (1-step or 2-step upload session).
     let clock = keeva_core::SystemClock::default();
+    let mut persist = |account: &str, bytes: &[u8]| {
+        rt.keychain_put(
+            account,
+            bytes,
+            keeva_platform::KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .map_err(|f| f.error)
+    };
     let (new_source, created_version, created_identity) = match core()
         .execute_relocate_remote_create(
             &conn,
-            &secret,
+            &mut secret,
             &target_path,
             source_bytes,
             crate::http::transport(),
             &clock,
+            &mut persist,
         ) {
         Ok(info) => info,
         Err(err) => {
@@ -721,10 +744,11 @@ pub fn relocate_vault_remote(
     let (readback_bytes, read_version, read_identity) = match core()
         .execute_relocate_remote_download(
             &conn,
-            &secret,
+            &mut secret,
             &new_source,
             crate::http::transport(),
             &clock,
+            &mut persist,
         ) {
         Ok(info) => info,
         Err(err) => {

@@ -85,23 +85,27 @@ impl Core {
                 username: username.to_string(),
                 password,
             };
+            let connection_id = uuid::Uuid::new_v4().to_string();
+            let account = format!("remote-connection-v1:{connection_id}");
+            let record =
+                ConnectionRecord::webdav(connection_id, display_name, base_url, account.clone());
+            // Reuse protocol validation without queuing a request or contacting the server.
+            let validation = crate::remote::webdav::build_propfind_request(&record, &secret, "/");
+            if validation.is_err() {
+                secret.username.zeroize();
+                return Err(RemoteError::InvalidConnection);
+            }
+            drop(validation);
             let encoded = serde_json::to_vec(&secret);
             secret.username.zeroize();
             let bytes = Zeroizing::new(encoded.map_err(|_| RemoteError::Storage)?);
-            let connection_id = uuid::Uuid::new_v4().to_string();
-            let account = format!("remote-connection-v1:{connection_id}");
             let token = state.tokens.issue(TokenOwner::ConnectionStore);
             state.connections.pending = Some(PendingConnection {
                 token,
                 epoch: state.epoch,
                 claimed: false,
                 mode: PendingConnectionMode::Create,
-                record: ConnectionRecord::webdav(
-                    connection_id,
-                    display_name,
-                    base_url,
-                    account.clone(),
-                ),
+                record,
             });
             Ok(Reply {
                 http_tasks: Vec::new(),

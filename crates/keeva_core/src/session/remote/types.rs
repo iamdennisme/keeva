@@ -9,6 +9,7 @@ use std::collections::HashMap;
 pub(in crate::session) struct RemoteState {
     pub(super) pending: HashMap<Token, PendingRemote>,
     pub(super) refreshes: HashMap<String, PendingRefresh>,
+    pub(in crate::session) relocate_refreshes: std::collections::HashSet<String>,
     pub(super) credentials: HashMap<String, Credential>,
     pub(super) browse: Option<RemoteBrowse>,
     pub(super) creation_connection: Option<String>,
@@ -432,11 +433,74 @@ impl RemoteState {
         removed_http
     }
 
+    pub(in crate::session) fn has_refresh(&self, connection_id: &str) -> bool {
+        self.refreshes.contains_key(connection_id)
+    }
+
+    #[cfg(test)]
+    pub(in crate::session) fn has_credential(&self, connection_id: &str) -> bool {
+        self.credentials.contains_key(connection_id)
+    }
+
+    #[cfg(test)]
+    pub(in crate::session) fn insert_test_refresh(
+        &mut self,
+        connection_id: String,
+        token: Token,
+        epoch: u64,
+    ) {
+        self.refreshes.insert(
+            connection_id,
+            PendingRefresh {
+                token,
+                op_id: 1,
+                epoch,
+                previous: OAuthSecret {
+                    access_token: Zeroizing::new("prev".into()),
+                    refresh_token: Zeroizing::new("prev-ref".into()),
+                    expires_at_ms: 1_000,
+                },
+                waiting: Vec::new(),
+                phase: RefreshPhase::Request,
+                cancelled: false,
+            },
+        );
+    }
+
+    pub(in crate::session) fn cached_refreshed_secret(
+        &self,
+        connection_id: &str,
+        previous_access_token: &str,
+    ) -> Option<OAuthSecret> {
+        let credential = self.credentials.get(connection_id)?;
+        (credential.generation > 0
+            && credential.secret.access_token.as_str() != previous_access_token)
+            .then(|| credential.secret.clone())
+    }
+
+    pub(in crate::session) fn store_refreshed_credential(
+        &mut self,
+        connection_id: String,
+        secret: OAuthSecret,
+    ) -> bool {
+        let Some(generation) = self
+            .credentials
+            .get(&connection_id)
+            .map_or(Some(1), |credential| credential.generation.checked_add(1))
+        else {
+            return false;
+        };
+        self.credentials
+            .insert(connection_id, Credential { secret, generation });
+        true
+    }
+
     pub(in crate::session) fn connection_is_active(&self, connection_id: &str) -> bool {
         self.pending
             .values()
             .any(|pending| pending.connection.connection_id == connection_id)
             || self.refreshes.contains_key(connection_id)
+            || self.relocate_refreshes.contains(connection_id)
             || self.creation_connection.as_deref() == Some(connection_id)
     }
 
@@ -450,7 +514,8 @@ impl RemoteState {
                     .waiting
                     .iter()
                     .any(|pending| !matches!(pending.kind, RemoteKind::BackupWrite { .. }))
-        }) || self.creation_connection.as_deref() == Some(connection_id)
+        }) || self.relocate_refreshes.contains(connection_id)
+            || self.creation_connection.as_deref() == Some(connection_id)
     }
 
     pub(in crate::session) fn http_task_survives_lock(&self, token: Token) -> bool {

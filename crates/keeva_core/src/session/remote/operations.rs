@@ -62,6 +62,11 @@ impl Core {
             || state
                 .connections
                 .remote
+                .relocate_refreshes
+                .contains(&connection.connection_id)
+            || state
+                .connections
+                .remote
                 .refreshes
                 .get(&connection.connection_id)
                 .is_some_and(|refresh| refresh.cancelled)

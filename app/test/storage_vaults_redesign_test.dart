@@ -1009,4 +1009,76 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('设置页 OAuth 重新授权抛出 RemoteErrorView 时弹出本地化错误提示', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    api
+      ..connections = const [
+        ConnectionSummaryView(
+          id: 'od-1',
+          kind: ConnectionKindView.oneDrive,
+          displayName: 'OneDrive',
+          subtitle: 'synthetic@contoso.test',
+          authExpired: true,
+        ),
+      ]
+      ..onedriveReply = () async {
+        throw RemoteErrorView.busy;
+      };
+    final host = makeHost(tester);
+    await tester.pumpWidget(
+      wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-category-storage')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-more-od-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-reauth-od-1')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('连接正在使用，请稍后重试'), findsOneWidget);
+    expect(api.reauthorizations, ['od-1']);
+  });
+
+  testWidgets('设置页 OAuth 重新授权抛出未知异常时弹出兜底错误提示', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    api
+      ..connections = const [
+        ConnectionSummaryView(
+          id: 'od-1',
+          kind: ConnectionKindView.oneDrive,
+          displayName: 'OneDrive',
+          subtitle: 'synthetic@contoso.test',
+          authExpired: true,
+        ),
+      ]
+      ..onedriveReply = () async {
+        throw Exception('synthetic');
+      };
+    final host = makeHost(tester);
+    await tester.pumpWidget(
+      wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-category-storage')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-more-od-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-storage-reauth-od-1')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('重新授权失败，请稍后重试'), findsOneWidget);
+    expect(api.reauthorizations, ['od-1']);
+  });
 }

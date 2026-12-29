@@ -973,6 +973,49 @@ impl HostRuntime {
         &self.updates
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_storage_for_test(&self, storage: Arc<dyn AppStorage>) {
+        *self.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(storage);
+    }
+
+    pub(crate) fn keychain_put(
+        &self,
+        account: &str,
+        bytes: &[u8],
+        policy: KeychainPolicy,
+        prompt: Option<KeychainPromptKind>,
+    ) -> keeva_platform::PlatformResult<(), keeva_platform::KeychainError> {
+        let storage = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(storage) = storage {
+            secure_store::keychain_put(&*storage, &*self.platform, account, bytes, policy, prompt)
+        } else {
+            self.platform.keychain_put(account, bytes, policy, prompt)
+        }
+    }
+
+    pub(crate) fn keychain_get(
+        &self,
+        account: &str,
+        interactive: bool,
+        prompt: Option<KeychainPromptKind>,
+    ) -> keeva_platform::PlatformResult<zeroize::Zeroizing<Vec<u8>>, keeva_platform::KeychainError>
+    {
+        let storage = self
+            .storage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(storage) = storage {
+            secure_store::keychain_get(&*storage, &*self.platform, account, interactive, prompt)
+        } else {
+            self.platform.keychain_get(account, interactive, prompt)
+        }
+    }
+
     #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn load_window_bounds(&self) -> Option<window_bounds::WindowBounds> {
         let storage = self
@@ -1572,23 +1615,7 @@ impl HostRuntime {
                     KeychainPolicy::BiometricProtected => Some(KeychainPromptKind::Enroll),
                     KeychainPolicy::DeviceUnlocked => None,
                 };
-                let storage = self
-                    .storage
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                let result = if let Some(storage) = storage {
-                    secure_store::keychain_put(
-                        &*storage,
-                        &*self.platform,
-                        &account,
-                        &bytes,
-                        policy,
-                        prompt,
-                    )
-                } else {
-                    self.platform.keychain_put(&account, &bytes, policy, prompt)
-                };
+                let result = self.keychain_put(&account, &bytes, policy, prompt);
                 let outcome = platform_result_to_outcome(result, |result| {
                     Outcome::KeychainStored { token, result }
                 });
@@ -1600,22 +1627,7 @@ impl HostRuntime {
                 interactive,
             } => {
                 let prompt = interactive.then_some(KeychainPromptKind::Access);
-                let storage = self
-                    .storage
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                let result = if let Some(storage) = storage {
-                    secure_store::keychain_get(
-                        &*storage,
-                        &*self.platform,
-                        &account,
-                        interactive,
-                        prompt,
-                    )
-                } else {
-                    self.platform.keychain_get(&account, interactive, prompt)
-                };
+                let result = self.keychain_get(&account, interactive, prompt);
                 let outcome = platform_result_to_outcome(result, |result| Outcome::KeychainRead {
                     token,
                     result,
@@ -5032,5 +5044,194 @@ mod tests {
 
         assert!(core.set_app_language(keeva_core::AppLanguage::System));
         assert_eq!(rt.locale(), "en-US");
+    }
+
+    #[test]
+    fn runtime_keychain_helpers_round_trip_plaintext_via_secure_store() {
+        use std::collections::HashMap;
+
+        struct MapKeychainHost {
+            inner: MockHost,
+            items: Mutex<HashMap<String, Vec<u8>>>,
+        }
+
+        impl Platform for MapKeychainHost {
+            fn pick_open_file(
+                &self,
+                exts: &[String],
+            ) -> PlatformResult<Option<FileSelection>, FileError> {
+                self.inner.pick_open_file(exts)
+            }
+            fn pick_save_file(
+                &self,
+                name: &str,
+                exts: &[String],
+                dir: Option<&str>,
+            ) -> PlatformResult<Option<SaveGrant>, FileError> {
+                self.inner.pick_save_file(name, exts, dir)
+            }
+            fn application_support_directory(&self) -> PlatformResult<String, FileError> {
+                self.inner.application_support_directory()
+            }
+            fn create_reference(&self, path: &str) -> PlatformResult<FileSelection, FileError> {
+                self.inner.create_reference(path)
+            }
+            fn release_reference(&self, r: &str) {
+                self.inner.release_reference(r)
+            }
+            fn discard_handle(&self, h: &str) {
+                self.inner.discard_handle(h)
+            }
+            fn read_file(&self, r: &str, max: u64) -> PlatformResult<FileRead, FileError> {
+                self.inner.read_file(r, max)
+            }
+            fn atomic_replace(
+                &self,
+                r: &str,
+                b: &[u8],
+            ) -> PlatformResult<Option<FileIdentity>, FileError> {
+                self.inner.atomic_replace(r, b)
+            }
+            fn write_new_file(&self, g: &str, b: &[u8]) -> PlatformResult<CreatedFile, FileError> {
+                self.inner.write_new_file(g, b)
+            }
+            fn discard_save_grant(&self, g: &str) {
+                self.inner.discard_save_grant(g)
+            }
+            fn keychain_put(
+                &self,
+                account: &str,
+                bytes: &[u8],
+                _: KeychainPolicy,
+                _: Option<KeychainPromptKind>,
+            ) -> PlatformResult<(), KeychainError> {
+                self.items
+                    .lock()
+                    .unwrap()
+                    .insert(account.to_owned(), bytes.to_vec());
+                Ok(())
+            }
+            fn keychain_get(
+                &self,
+                account: &str,
+                _: bool,
+                _: Option<KeychainPromptKind>,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
+                self.items
+                    .lock()
+                    .unwrap()
+                    .get(account)
+                    .cloned()
+                    .map(Zeroizing::new)
+                    .ok_or_else(|| PlatformFailure::new(KeychainError::NotFound))
+            }
+            fn keychain_delete(&self, account: &str) -> PlatformResult<(), KeychainError> {
+                self.items.lock().unwrap().remove(account);
+                Ok(())
+            }
+            fn keychain_list(&self) -> PlatformResult<Vec<String>, KeychainError> {
+                Ok(self.items.lock().unwrap().keys().cloned().collect())
+            }
+            fn biometric_capability(&self) -> Option<BiometricMethod> {
+                self.inner.biometric_capability()
+            }
+            fn clipboard_write(&self, text: &str, concealed: bool) -> Option<String> {
+                self.inner.clipboard_write(text, concealed)
+            }
+            fn clipboard_clear_if_token(
+                &self,
+                token: &str,
+            ) -> (ClipboardClearResult, Option<SystemErrorDetail>) {
+                self.inner.clipboard_clear_if_token(token)
+            }
+            fn clipboard_read_image(
+                &self,
+                max_edge: u32,
+                max_bytes: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.clipboard_read_image(max_edge, max_bytes)
+            }
+            fn capture_screen_image(
+                &self,
+                window_id: Option<u32>,
+                interactive: bool,
+                max_edge: u32,
+                max_bytes: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner
+                    .capture_screen_image(window_id, interactive, max_edge, max_bytes)
+            }
+            fn pick_photo_image(
+                &self,
+                max_edge: u32,
+                max_bytes: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.pick_photo_image(max_edge, max_bytes)
+            }
+            fn capture_camera_image(
+                &self,
+                max_edge: u32,
+                max_bytes: u64,
+            ) -> PlatformResult<Zeroizing<Vec<u8>>, ImageReadError> {
+                self.inner.capture_camera_image(max_edge, max_bytes)
+            }
+            fn set_status_item(&self, item: Option<&StatusItem>) {
+                self.inner.set_status_item(item)
+            }
+            fn activate_window(&self) {
+                self.inner.activate_window()
+            }
+            fn hide_window(&self) {
+                self.inner.hide_window()
+            }
+            fn request_application_termination(&self) {
+                self.inner.request_application_termination()
+            }
+            fn open_url(&self, url: &str) -> bool {
+                self.inner.open_url(url)
+            }
+            fn open_web_auth(
+                &self,
+                url: &str,
+                scheme: &str,
+            ) -> PlatformResult<Zeroizing<String>, WebAuthError> {
+                self.inner.open_web_auth(url, scheme)
+            }
+            fn reveal_in_file_manager(&self, path: &str) {
+                self.inner.reveal_in_file_manager(path)
+            }
+        }
+
+        let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+        let core = Arc::new(keeva_core::Core::new());
+        core.start(Arc::clone(&storage) as Arc<dyn AppStorage>);
+        let host = Arc::new(MapKeychainHost {
+            inner: MockHost::default(),
+            items: Mutex::new(HashMap::new()),
+        });
+        let close = Arc::new(MockHost::default());
+        let rt =
+            HostRuntime::new_for_test(Arc::clone(&core), host.clone(), close, "en-US".to_owned());
+        rt.set_storage_for_test(storage);
+
+        let payload = br#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","expires_at_ms":1700000000000}"#;
+        rt.keychain_put(
+            "remote-connection-v1:synthetic",
+            payload,
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap();
+
+        let decrypted = rt
+            .keychain_get("remote-connection-v1:synthetic", false, None)
+            .unwrap();
+        assert_eq!(decrypted.as_slice(), payload.as_slice());
+
+        let raw_dek = host
+            .keychain_get("remote-connection-v1:synthetic", false, None)
+            .unwrap();
+        assert_eq!(raw_dek.len(), keeva_core::secure_envelope::DEK_LEN);
+        assert_ne!(raw_dek.as_slice(), payload.as_slice());
     }
 }

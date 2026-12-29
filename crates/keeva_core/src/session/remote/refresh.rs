@@ -29,6 +29,14 @@ impl Core {
                 return RefreshNext::Reply(Reply::default());
             }
             let connection_id = pending.connection.connection_id.clone();
+            if state
+                .connections
+                .remote
+                .relocate_refreshes
+                .contains(&connection_id)
+            {
+                return RefreshNext::Failed(pending, RemoteError::Busy);
+            }
             if let Some(refresh) = state.connections.remote.refreshes.get_mut(&connection_id) {
                 let refresh_token = refresh.token;
                 let upgrade = pending.survives_lock;

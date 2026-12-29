@@ -181,14 +181,27 @@ impl Core {
         secret: OAuthSecret,
         now_ms: u64,
     ) -> Reply {
-        let pending = self.with(|state| {
+        enum StartOAuthNext {
+            Skip,
+            Busy(PendingRemote),
+            Ready(PendingRemote),
+        }
+        let next = self.with(|state| {
             if (!pending.survives_lock && state.epoch != pending.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
             {
-                return None;
+                return StartOAuthNext::Skip;
             }
             let connection_id = pending.connection.connection_id.clone();
+            if state
+                .connections
+                .remote
+                .relocate_refreshes
+                .contains(&connection_id)
+            {
+                return StartOAuthNext::Busy(pending);
+            }
             if let Some(refresh) = state.connections.remote.refreshes.get_mut(&connection_id) {
                 let refresh_token = refresh.token;
                 let upgrade = pending.survives_lock;
@@ -198,7 +211,7 @@ impl Core {
                 {
                     task.survives_lock = true;
                 }
-                return None;
+                return StartOAuthNext::Skip;
             }
             let credential = state
                 .connections
@@ -212,10 +225,14 @@ impl Core {
                 .clone();
             pending.secret = Some(credential.secret);
             pending.credential_generation = credential.generation;
-            Some(pending)
+            StartOAuthNext::Ready(pending)
         });
-        let Some(mut pending) = pending else {
-            return Reply::default();
+        let mut pending = match next {
+            StartOAuthNext::Skip => return Reply::default(),
+            StartOAuthNext::Busy(pending) => {
+                return self.fail_remote(pending, RemoteError::Busy, None, now_ms);
+            }
+            StartOAuthNext::Ready(pending) => pending,
         };
         match Self::oauth_request(&mut pending) {
             Ok(request) => self.start_remote_http(pending, request),

@@ -2184,3 +2184,46 @@ fn startup_sweep_suspends_missing_quick_unlock_until_password_unlock_reenrolls()
         "quick unlock is active again for the rest of the session"
     );
 }
+
+#[test]
+fn add_webdav_connection_rejects_invalid_credentials_before_keychain_put() {
+    let core = Core::new();
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+
+    for (username, password) in [
+        ("bad:user", "valid-pass"),
+        ("user\nname", "valid-pass"),
+        ("user\x00name", "valid-pass"),
+        ("user\x7fname", "valid-pass"),
+        ("valid-user", "bad\npass"),
+        ("valid-user", "bad\x00pass"),
+        ("valid-user", "bad\x7fpass"),
+    ] {
+        let err = core
+            .add_webdav_connection(
+                "Synthetic WebDAV".into(),
+                "https://webdav.example.invalid/vaults".into(),
+                Zeroizing::new(username.into()),
+                Zeroizing::new(password.into()),
+            )
+            .unwrap_err();
+        assert_eq!(err, RemoteError::InvalidConnection);
+        assert!(core.with(|state| state.connections.pending.is_none()));
+    }
+
+    let ok_reply = core
+        .add_webdav_connection(
+            "Synthetic WebDAV".into(),
+            "https://webdav.example.invalid/vaults".into(),
+            Zeroizing::new("valid-user".into()),
+            Zeroizing::new("valid:pass".into()),
+        )
+        .unwrap();
+    assert!(
+        ok_reply
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::KeychainPut { .. }))
+    );
+    assert!(core.with(|state| state.connections.pending.is_some()));
+}
