@@ -24,6 +24,7 @@ Manual intent trigger for a single case:
 ```sh
 adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es case create_standard
 adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es tab autofill
+adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es section signup
 adb shell am start -W -S -n tech.taicheng.keeva.passkeylab/.MainActivity --es action clear_store
 ```
 
@@ -36,11 +37,18 @@ make serve-fixtures
 adb reverse tcp:8787 tcp:8787
 ```
 
-Open `http://localhost:8787/passkey/` in a browser listed in `PRIVILEGED_ANDROID_BROWSERS_JSON` (for example Chrome, Firefox, Edge, or Brave). Pure AOSP system images without Chrome cannot exercise the `BrowserHttps` + `clientDataHash` path unless a privileged release browser APK is installed.
+Open `http://localhost:8787/passkey/` in a browser listed in `PRIVILEGED_ANDROID_BROWSERS_JSON` (for example Chrome, Firefox, Edge, or Brave). For web autofill and credential save-back, open `http://localhost:8787/autofill/` (or `http://127.0.0.1:8787/autofill/?case=U2` for a brand-new 0-match site). Pure AOSP system images without Chrome cannot exercise the `BrowserHttps` + `clientDataHash` path unless a privileged release browser APK is installed.
 
 ## Categories
 
-- **Password & OTP (`--es tab autofill`)**: Standard Username + Password autofill, Standalone OTP/2FA (`2faAppOTPCode` / `smsOTPCode` / `one-time-code`) with live RFC 6238 TOTP verification (`JBSWY3DPEHPK3PXP`), Combined 3-field Login + OTP form, and Credential Manager `GetPasswordOption` / `Password + Passkey`.
+- **Password & OTP (`--es tab autofill`, `--es section <id>`)**: 7 isolated cards (`AssistStructure` only sees the active card).
+  - `login` (`1. Login`): Standard Username + Password autofill and `Submit (Save)` (`AutofillManager.commit()`).
+  - `otp` (`2. OTP`): Standalone OTP/2FA (`2faAppOTPCode` / `smsOTPCode` / `one-time-code`) with live RFC 6238 TOTP verification (`JBSWY3DPEHPK3PXP`).
+  - `combo` (`3. Combo`): Combined 3-field Login + OTP form.
+  - `credman` (`4. CredMan Get`): Credential Manager `GetPasswordOption` and `Password + Passkey`.
+  - `signup` (`5. Signup`): New-account signup form (`username` + 2x `newPassword` + `Submit (Save)`).
+  - `change_pw` (`6. Change PW`): Change-password form (optional `username` + `password` + 2x `newPassword` + `Submit (Save)`).
+  - `credman_save` (`7. CredMan Save`): Credential Manager `CreatePasswordRequest`.
 - **Core (6)**: `create_standard`, `get_discoverable`, `get_allow_list`, `create_excluded`, `create_multi_account`, `cold_restart_assert`.
 - **Compat (8)**: `compat_whatsapp_probe_prf`, `compat_whatsapp_prf_eval`, `compat_unknown_extensions`, `compat_null_optional_fields_create`, `compat_null_optional_fields_get`, `compat_b64_variants`, `compat_missing_optional_text`, `compat_cancel_flow`.
 - **Negative (5)**: `neg_rs256_only`, `neg_cross_platform`, `neg_public_suffix_rpid`, `neg_short_challenge`, `neg_readonly_vault`.

@@ -16,8 +16,12 @@ import android.view.View
 import android.view.autofill.AutofillManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.credentials.CreateCredentialResponse
+import androidx.credentials.CreatePasswordRequest
+import androidx.credentials.CreatePasswordResponse
 import androidx.credentials.CredentialManager
 import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.GetCredentialRequest
@@ -26,6 +30,7 @@ import androidx.credentials.GetPasswordOption
 import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.PasswordCredential
 import androidx.credentials.PublicKeyCredential
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialException
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
@@ -83,6 +88,11 @@ internal object TotpVerifier {
     }
 }
 
+internal data class AutofillLabHandle(
+    val root: LinearLayout,
+    val selectSection: (String) -> Boolean,
+)
+
 internal object AutofillLabSection {
     private const val TAG = "PasskeyLab"
     private val OTP_HINTS = listOf("2faAppOTPCode", "smsOTPCode", "one-time-code")
@@ -92,7 +102,7 @@ internal object AutofillLabSection {
         store: CredentialStore,
         executor: Executor,
         onStatus: (String) -> Unit,
-    ): LinearLayout {
+    ): AutofillLabHandle {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -150,6 +160,15 @@ internal object AutofillLabSection {
             afm?.requestAutofill(loginUser)
             onStatus("Requested autofill on standard login username field.")
         })
+        loginBtns.addView(button(activity, "Submit (Save)") {
+            val u = loginUser.text?.toString().orEmpty()
+            val p = loginPass.text?.toString().orEmpty()
+            afm?.commit()
+            val msg = "[COMMIT] AUTOFILL_LOGIN_SUBMIT user=$u passLen=${p.length}"
+            Log.i(TAG, msg)
+            loginResult.text = msg
+            onStatus(msg)
+        })
         loginBtns.addView(button(activity, "Verify") {
             val u = loginUser.text?.toString().orEmpty()
             val p = loginPass.text?.toString().orEmpty()
@@ -163,7 +182,8 @@ internal object AutofillLabSection {
             loginResult.text = msg
             onStatus(msg)
         })
-        loginBtns.addView(button(activity, "Show/Hide") {
+        val loginBtns2 = row(activity)
+        loginBtns2.addView(button(activity, "Show/Hide") {
             loginPassVisible = !loginPassVisible
             loginPass.transformationMethod = if (loginPassVisible) {
                 HideReturnsTransformationMethod.getInstance()
@@ -172,14 +192,14 @@ internal object AutofillLabSection {
             }
             loginPass.setSelection(loginPass.text?.length ?: 0)
         })
-        loginBtns.addView(button(activity, "Clear") {
+        loginBtns2.addView(button(activity, "Clear") {
             loginUser.text?.clear()
             loginPass.text?.clear()
             loginResult.text = ""
         })
         loginCard.addView(loginBtns)
+        loginCard.addView(loginBtns2)
         loginCard.addView(loginResult)
-        root.addView(loginCard)
 
         // Section 2: Standalone OTP / 2FA (TOTP verification)
         val otpCard = card(activity)
@@ -238,7 +258,6 @@ internal object AutofillLabSection {
         })
         otpCard.addView(otpBtns)
         otpCard.addView(otpResult)
-        root.addView(otpCard)
 
         // Section 3: Combined Login + OTP (3-field autofill)
         val comboCard = card(activity)
@@ -293,7 +312,6 @@ internal object AutofillLabSection {
         })
         comboCard.addView(comboBtns)
         comboCard.addView(comboResult)
-        root.addView(comboCard)
 
         // Section 4: Credential Manager Password (& Password + Passkey)
         val cmCard = card(activity)
@@ -314,9 +332,231 @@ internal object AutofillLabSection {
         })
         cmCard.addView(cmBtns)
         cmCard.addView(cmResult)
-        root.addView(cmCard)
 
-        return root
+        // Section 5: Autofill Signup (New Account)
+        val signupCard = card(activity)
+        signupCard.addView(sectionTitle(activity, "5. Autofill Signup (New Account)"))
+        val signupUser = field(
+            activity,
+            hint = "Username / Email",
+            autofillHint = View.AUTOFILL_HINT_USERNAME,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        )
+        val signupNewPw = field(
+            activity,
+            hint = "New password",
+            autofillHint = "newPassword",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val signupConfirmPw = field(
+            activity,
+            hint = "Confirm new password",
+            autofillHint = "newPassword",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val signupResult = resultLabel(activity)
+        signupCard.addView(signupUser)
+        signupCard.addView(signupNewPw)
+        signupCard.addView(signupConfirmPw)
+        val signupBtns = row(activity)
+        signupBtns.addView(button(activity, "Submit (Save)") {
+            val u = signupUser.text?.toString().orEmpty()
+            val np = signupNewPw.text?.toString().orEmpty()
+            val cp = signupConfirmPw.text?.toString().orEmpty()
+            afm?.commit()
+            val msg = "[COMMIT] AUTOFILL_SIGNUP_SUBMIT user=$u newLen=${np.length} confirmMatch=${np == cp}"
+            Log.i(TAG, msg)
+            signupResult.text = msg
+            onStatus(msg)
+        })
+        signupBtns.addView(button(activity, "Clear") {
+            signupUser.text?.clear()
+            signupNewPw.text?.clear()
+            signupConfirmPw.text?.clear()
+            signupResult.text = ""
+        })
+        signupCard.addView(signupBtns)
+        signupCard.addView(signupResult)
+
+        // Section 6: Autofill Change Password
+        val changeCard = card(activity)
+        changeCard.addView(sectionTitle(activity, "6. Autofill Change Password"))
+        val changeUser = field(
+            activity,
+            hint = "Username (optional)",
+            autofillHint = View.AUTOFILL_HINT_USERNAME,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        )
+        val changeCurrentPw = field(
+            activity,
+            hint = "Current password",
+            autofillHint = View.AUTOFILL_HINT_PASSWORD,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val changeNewPw = field(
+            activity,
+            hint = "New password",
+            autofillHint = "newPassword",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val changeConfirmPw = field(
+            activity,
+            hint = "Confirm new password",
+            autofillHint = "newPassword",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val changeResult = resultLabel(activity)
+        changeCard.addView(changeUser)
+        changeCard.addView(changeCurrentPw)
+        changeCard.addView(changeNewPw)
+        changeCard.addView(changeConfirmPw)
+        val changeBtns = row(activity)
+        changeBtns.addView(button(activity, "Submit (Save)") {
+            val u = changeUser.text?.toString().orEmpty()
+            val cur = changeCurrentPw.text?.toString().orEmpty()
+            val np = changeNewPw.text?.toString().orEmpty()
+            val cp = changeConfirmPw.text?.toString().orEmpty()
+            afm?.commit()
+            val msg = "[COMMIT] AUTOFILL_CHANGE_PW_SUBMIT user=$u curLen=${cur.length} newLen=${np.length} confirmMatch=${np == cp}"
+            Log.i(TAG, msg)
+            changeResult.text = msg
+            onStatus(msg)
+        })
+        changeBtns.addView(button(activity, "Clear") {
+            changeUser.text?.clear()
+            changeCurrentPw.text?.clear()
+            changeNewPw.text?.clear()
+            changeConfirmPw.text?.clear()
+            changeResult.text = ""
+        })
+        changeCard.addView(changeBtns)
+        changeCard.addView(changeResult)
+
+        // Section 7: CredMan Create Password
+        val credSaveCard = card(activity)
+        credSaveCard.addView(sectionTitle(activity, "7. CredMan Create Password"))
+        val credUser = field(
+            activity,
+            hint = "Username",
+            autofillHint = View.AUTOFILL_HINT_USERNAME,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        ).apply {
+            setText("synthetic-lab@example.invalid")
+        }
+        val credPass = field(
+            activity,
+            hint = "Password",
+            autofillHint = View.AUTOFILL_HINT_PASSWORD,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        val credSaveResult = resultLabel(activity)
+        credSaveCard.addView(credUser)
+        credSaveCard.addView(credPass)
+        val credSaveBtns = row(activity)
+        credSaveBtns.addView(button(activity, "Save Password (CredMan)") {
+            val user = credUser.text?.toString()?.trim().orEmpty()
+            val pass = credPass.text?.toString().orEmpty()
+            if (user.isEmpty() || pass.isEmpty()) {
+                val msg = "[FAIL] Enter synthetic username and password first."
+                credSaveResult.text = msg
+                onStatus(msg)
+                return@button
+            }
+            val cm = CredentialManager.create(activity)
+            cm.createCredentialAsync(
+                context = activity,
+                request = CreatePasswordRequest(id = user, password = pass),
+                cancellationSignal = CancellationSignal(),
+                executor = executor,
+                callback = object : CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException> {
+                    override fun onResult(result: CreateCredentialResponse) {
+                        val ok = result is CreatePasswordResponse
+                        val msg = "[PASS] CREDMAN_CREATE_PASSWORD_OK ok=$ok user=$user passLen=${pass.length} class=${result.javaClass.simpleName}"
+                        Log.i(TAG, msg)
+                        activity.runOnUiThread {
+                            credSaveResult.text = msg
+                            onStatus(msg)
+                        }
+                    }
+
+                    override fun onError(e: CreateCredentialException) {
+                        val msg = "[ERROR] CREDMAN_CREATE_PASSWORD class=${e.javaClass.simpleName} type=${e.type} msg=${e.errorMessage}"
+                        Log.i(TAG, msg)
+                        activity.runOnUiThread {
+                            credSaveResult.text = msg
+                            onStatus(msg)
+                        }
+                    }
+                },
+            )
+        })
+        credSaveBtns.addView(button(activity, "Clear") {
+            credUser.text?.clear()
+            credPass.text?.clear()
+            credSaveResult.text = ""
+        })
+        credSaveCard.addView(credSaveBtns)
+        credSaveCard.addView(credSaveResult)
+
+        // Mount only the active card so AssistStructure never mixes fields across scenarios.
+        val cards = listOf(
+            Triple("login", "1. Login", loginCard),
+            Triple("otp", "2. OTP", otpCard),
+            Triple("combo", "3. Combo", comboCard),
+            Triple("credman", "4. CredMan Get", cmCard),
+            Triple("signup", "5. Signup", signupCard),
+            Triple("change_pw", "6. Change PW", changeCard),
+            Triple("credman_save", "7. CredMan Save", credSaveCard),
+        )
+        val selectorRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val selectorScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = 12
+            }
+            addView(selectorRow)
+        }
+        val stageContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val selectorButtons = mutableListOf<Button>()
+        fun selectCard(index: Int) {
+            afm?.cancel()
+            stageContainer.removeAllViews()
+            stageContainer.addView(cards[index].third)
+            selectorButtons.forEachIndexed { idx, btn ->
+                btn.isSelected = idx == index
+                btn.setTypeface(null, if (idx == index) Typeface.BOLD else Typeface.NORMAL)
+                btn.setTextColor(if (idx == index) Color.parseColor("#1D4ED8") else Color.DKGRAY)
+            }
+            onStatus("Active autofill scenario: ${cards[index].second}")
+        }
+        cards.forEachIndexed { idx, (_, label, _) ->
+            val btn = button(activity, label) { selectCard(idx) }
+            selectorButtons += btn
+            selectorRow.addView(btn)
+        }
+        root.addView(selectorScroll)
+        root.addView(stageContainer)
+        selectCard(0)
+
+        return AutofillLabHandle(
+            root = root,
+            selectSection = { id ->
+                val idx = cards.indexOfFirst { it.first.equals(id, ignoreCase = true) }
+                if (idx >= 0) {
+                    selectCard(idx)
+                    true
+                } else {
+                    false
+                }
+            },
+        )
     }
 
     private fun runCredManGet(

@@ -5,20 +5,15 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.CancellationSignal
-import android.text.InputType
 import android.util.Log
 import android.view.View
 import android.view.WindowInsets
-import android.view.autofill.AutofillManager
 import android.widget.Button
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.credentials.CreateCredentialResponse
-import androidx.credentials.CreatePasswordRequest
-import androidx.credentials.CreatePasswordResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CredentialManager
@@ -40,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var headerView: TextView
     private lateinit var detailView: TextView
     private lateinit var listContainer: LinearLayout
+    private lateinit var autofillHandle: AutofillLabHandle
     private lateinit var autofillContainer: LinearLayout
     private val executor = Executors.newSingleThreadExecutor()
     private var activeSignal: CancellationSignal? = null
@@ -117,13 +113,13 @@ class MainActivity : Activity() {
         })
 
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        autofillContainer = AutofillLabSection.build(
+        autofillHandle = AutofillLabSection.build(
             activity = this,
             store = store,
             executor = executor,
             onStatus = ::showDetail,
         )
-        autofillContainer.addView(buildPasswordSaveCards())
+        autofillContainer = autofillHandle.root
         root.addView(headerView)
         root.addView(tabScroll)
         root.addView(actions)
@@ -199,6 +195,13 @@ class MainActivity : Activity() {
                 showingAutofill = true
                 renderList()
             }
+        }
+        val section = intent.getStringExtra("section")
+        if (!section.isNullOrEmpty()) {
+            showingAutofill = true
+            renderList()
+            autofillHandle.selectSection(section)
+            return
         }
         val caseId = intent.getStringExtra("case")
         if (!caseId.isNullOrEmpty()) {
@@ -365,93 +368,6 @@ class MainActivity : Activity() {
                 },
             )
         }
-    }
-
-    private fun buildPasswordSaveCards(): LinearLayout {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 16, 0, 16)
-        }
-        container.addView(TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.BLACK)
-            text = "Autofill Change Password"
-        })
-        val currentPw = EditText(this).apply {
-            hint = "Current password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-        }
-        val newPw = EditText(this).apply {
-            hint = "New password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setAutofillHints("newPassword")
-        }
-        val confirmPw = EditText(this).apply {
-            hint = "Confirm new password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setAutofillHints("newPassword")
-        }
-        container.addView(currentPw)
-        container.addView(newPw)
-        container.addView(confirmPw)
-        container.addView(Button(this).apply {
-            text = "Submit Change Password"
-            setOnClickListener {
-                getSystemService(AutofillManager::class.java)?.commit()
-                showDetail("Committed Autofill Change Password form (length=${newPw.text.length}).")
-            }
-        })
-
-        container.addView(TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.BLACK)
-            setPadding(0, 24, 0, 0)
-            text = "CredMan Create Password"
-        })
-        val credUser = EditText(this).apply {
-            hint = "Username"
-            setText("synthetic-lab@example.invalid")
-            setAutofillHints(View.AUTOFILL_HINT_USERNAME)
-        }
-        val credPass = EditText(this).apply {
-            hint = "Password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-        }
-        container.addView(credUser)
-        container.addView(credPass)
-        container.addView(Button(this).apply {
-            text = "Save Password via CredMan"
-            setOnClickListener {
-                val user = credUser.text.toString().trim()
-                val pass = credPass.text.toString()
-                if (user.isEmpty() || pass.isEmpty()) {
-                    showDetail("Enter synthetic username and password first.")
-                    return@setOnClickListener
-                }
-                val cm = CredentialManager.create(this@MainActivity)
-                val signal = CancellationSignal()
-                activeSignal?.cancel()
-                activeSignal = signal
-                cm.createCredentialAsync(
-                    context = this@MainActivity,
-                    request = CreatePasswordRequest(id = user, password = pass),
-                    cancellationSignal = signal,
-                    executor = executor,
-                    callback = object : CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException> {
-                        override fun onResult(result: CreateCredentialResponse) {
-                            val ok = result is CreatePasswordResponse
-                            showDetail("CredMan CreatePassword result ok=$ok class=${result.javaClass.simpleName}")
-                        }
-                        override fun onError(e: CreateCredentialException) {
-                            showDetail("CredMan CreatePassword error=${e.javaClass.simpleName} msg=${e.errorMessage}")
-                        }
-                    },
-                )
-            }
-        })
-        return container
     }
 
     private fun finishCase(caseId: String, passed: Boolean, message: String) {
