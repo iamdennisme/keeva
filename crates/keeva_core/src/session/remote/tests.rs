@@ -215,3 +215,160 @@ fn resolve_remote_submit_projects_navigation_and_errors_across_flows() {
     assert_eq!(recover_cache.navigation, RemoteSubmitNavigation::Close);
     assert!(recover_cache.error.is_none());
 }
+
+#[test]
+fn oauth_refresh_upgrades_lock_survival_when_backup_joins_foreground_refresh() {
+    use crate::http::{
+        HttpMethod, HttpRequest, HttpTransport, HttpWireFailure, HttpWireRequest, HttpWireResponse,
+        SliceWireBody, TransportPolicy,
+    };
+    use crate::remote::OAuthSecret;
+    use crate::session::remote::types::{
+        PendingRefresh, PendingRemote, RefreshPhase, RemoteKind, WritePhase,
+    };
+
+    struct StaticTransport(u16, &'static str);
+    impl HttpTransport for StaticTransport {
+        fn send_once(
+            &self,
+            _req: &HttpWireRequest<'_>,
+        ) -> Result<HttpWireResponse, HttpWireFailure> {
+            Ok(HttpWireResponse {
+                status: self.0,
+                headers: vec![(
+                    "Content-Type".into(),
+                    Zeroizing::new(b"application/json".to_vec()),
+                )],
+                body: Box::new(SliceWireBody::from_slice(self.1.as_bytes())),
+            })
+        }
+    }
+
+    let _dir = tempfile::tempdir().unwrap();
+    let core = Core::with_config(CoreConfig {
+        dropbox_client_id: Some("synthetic-dbx-id".into()),
+        ..CoreConfig::default()
+    });
+    core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+    let conn = ConnectionRecord::dropbox(
+        "conn-dbx".into(),
+        "Dropbox".into(),
+        "acct-1".into(),
+        None,
+        "remote-connection-v1:conn-dbx".into(),
+    );
+    core.local_data
+        .get()
+        .unwrap()
+        .connections
+        .upsert(conn.clone())
+        .unwrap();
+
+    let secret = OAuthSecret {
+        access_token: Zeroizing::new("old-access".into()),
+        refresh_token: Zeroizing::new("old-refresh".into()),
+        expires_at_ms: 0,
+    };
+    let backup_token = core.with(|s| {
+        let fg_token = s.tokens.issue(TokenOwner::Remote);
+        let refresh_token = s.tokens.issue(TokenOwner::Remote);
+        let fg = PendingRemote {
+            epoch: s.epoch,
+            survives_lock: false,
+            connection: conn.clone(),
+            kind: RemoteKind::Browse {
+                folder_path: String::new(),
+                entries: Vec::new(),
+                pages: 0,
+                entry_count: 0,
+                cursor: None,
+            },
+            http: true,
+            secret: Some(secret.clone()),
+            credential_generation: 0,
+            retried: false,
+        };
+        s.connections.remote.refreshes.insert(
+            conn.connection_id.clone(),
+            PendingRefresh {
+                token: refresh_token,
+                op_id: 1,
+                epoch: s.epoch,
+                previous: secret.clone(),
+                waiting: vec![fg],
+                phase: RefreshPhase::Request,
+                cancelled: false,
+            },
+        );
+        let req = HttpRequest {
+            method: HttpMethod::Post,
+            url: Zeroizing::new("https://api.dropboxapi.com/oauth2/token".into()),
+            headers: Vec::new(),
+            body: Zeroizing::new(Vec::new()),
+            mutating: false,
+            max_response_bytes: 64 * 1024,
+            connect_timeout_ms: 5_000,
+            total_timeout_ms: 10_000,
+            transport_policy: TransportPolicy::HttpsOnly,
+        };
+        s.register_http_task_with_lock_survival(refresh_token, req, false);
+        let owner = s.tokens.issue(TokenOwner::Backup);
+        (fg_token, refresh_token, owner)
+    });
+    let (_fg_token, refresh_token, backup_owner) = backup_token;
+
+    // Backup joins foreground refresh (via start_oauth_from_credential).
+    let backup_pending = PendingRemote {
+        epoch: core.with(|s| s.epoch),
+        survives_lock: true,
+        connection: conn.clone(),
+        kind: RemoteKind::BackupWrite {
+            owner_token: backup_owner,
+            path: "/backup.kdbx".into(),
+            bytes: Zeroizing::new(vec![1, 2, 3]),
+            phase: WritePhase::Initial,
+        },
+        http: true,
+        secret: Some(secret.clone()),
+        credential_generation: 0,
+        retried: false,
+    };
+    let _ = core.start_oauth_from_credential(backup_pending, secret, 10);
+
+    // Queued HTTP task must be upgraded to survive lock and dynamic check must agree.
+    core.with(|s| {
+        assert!(
+            s.connections
+                .active_http_tasks
+                .get(&refresh_token)
+                .is_some_and(|t| t.survives_lock)
+        );
+        assert!(s.connections.remote.http_task_survives_lock(refresh_token));
+    });
+
+    // Lock the vault before run_http_task starts; refresh task and surviving waiter stay alive.
+    let mut lock_reply = Reply::default();
+    core.with(|s| {
+        let _ = s.lock(&mut lock_reply, LockReason::Manual);
+    });
+    core.with(|s| {
+        assert!(s.connections.active_http_tasks.contains_key(&refresh_token));
+        let r = s.connections.remote.refreshes.get("conn-dbx").unwrap();
+        assert_eq!(r.waiting.len(), 1);
+        assert!(r.waiting[0].survives_lock);
+    });
+
+    // Running the refresh HTTP task produces KeychainStored instead of dropping the response.
+    let transport = StaticTransport(
+        200,
+        r#"{"access_token":"new-access","token_type":"bearer","expires_in":14400,"account_id":"acct-1"}"#,
+    );
+    let reply = core.run_http_task(refresh_token, &transport, 20);
+    assert!(
+        reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::KeychainPut { .. })),
+        "surviving refresh must proceed to persist refreshed token after lock"
+    );
+}

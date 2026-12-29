@@ -668,11 +668,20 @@ pub fn relocate_vault_remote(
             path_display: target_path.clone(),
         },
     };
+    let target_directory = match conn.kind {
+        keeva_core::connections::ConnectionKind::Dropbox
+        | keeva_core::connections::ConnectionKind::OneDrive
+            if folder_path.trim().is_empty() =>
+        {
+            "/".to_owned()
+        }
+        _ => folder_path.clone(),
+    };
     // Step 1: validate destination.
     let mut tx = match keeva_core::RelocateTransaction::prepare(
         &snapshot,
         provisional_source.clone(),
-        folder_path.clone(),
+        target_directory.clone(),
         Some(file_name.clone()),
         Some(true),
         core().forbidden_vault_dirs(),
@@ -686,7 +695,7 @@ pub fn relocate_vault_remote(
     if let Err(err) = core().check_relocate_backup_conflict(
         &vault_id,
         &provisional_source,
-        &folder_path,
+        &target_directory,
         Some(&file_name),
         None,
     ) {

@@ -190,7 +190,14 @@ impl Core {
             }
             let connection_id = pending.connection.connection_id.clone();
             if let Some(refresh) = state.connections.remote.refreshes.get_mut(&connection_id) {
+                let refresh_token = refresh.token;
+                let upgrade = pending.survives_lock;
                 refresh.waiting.push(pending);
+                if upgrade
+                    && let Some(task) = state.connections.active_http_tasks.get_mut(&refresh_token)
+                {
+                    task.survives_lock = true;
+                }
                 return None;
             }
             let credential = state

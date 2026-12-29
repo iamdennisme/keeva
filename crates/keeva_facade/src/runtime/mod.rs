@@ -1653,10 +1653,16 @@ impl HostRuntime {
                 auth_url,
                 callback_scheme,
             } => {
-                let expected_redirect_uri = self
-                    .core
-                    .oauth_auth_expected_redirect_uri(token)
-                    .unwrap_or(keeva_core::DROPBOX_LOOPBACK_REDIRECT_URI);
+                let Some(expected_redirect_uri) = self.core.oauth_auth_expected_redirect_uri(token)
+                else {
+                    return (
+                        Some(Outcome::WebAuthOpened {
+                            token,
+                            result: Err(keeva_platform::WebAuthError::Cancelled),
+                        }),
+                        None,
+                    );
+                };
                 let outcome = if let Some(target) =
                     loopback_auth::match_loopback_target(&auth_url, expected_redirect_uri)
                 {

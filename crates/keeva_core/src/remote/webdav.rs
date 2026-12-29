@@ -620,7 +620,7 @@ pub fn parse_conditional_get_response(
         return Err(WebDavError::InvalidResponse);
     }
     if let Some(etag) = response_header(&response, "ETag")?
-        && strong_version(etag).as_ref() != Some(expected)
+        && strong_version(etag.trim()).as_ref() != Some(expected)
     {
         return Err(WebDavError::InvalidResponse);
     }

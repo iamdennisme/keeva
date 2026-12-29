@@ -92,6 +92,7 @@ jobs:
       MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
       KEEVA_MACOS_SIGN_IDENTITY: ${{ secrets.KEEVA_MACOS_SIGN_IDENTITY }}
       KEEVA_DROPBOX_CLIENT_ID: ${{ vars.KEEVA_DROPBOX_CLIENT_ID || secrets.KEEVA_DROPBOX_CLIENT_ID }}
+      KEEVA_ONEDRIVE_CLIENT_ID: ${{ vars.KEEVA_ONEDRIVE_CLIENT_ID || secrets.KEEVA_ONEDRIVE_CLIENT_ID }}
       FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
       PUB_HOSTED_URL: https://pub.flutter-io.cn
       PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
@@ -269,9 +270,17 @@ jobs:
 
       - name: Configure compile-time environment
         run: |
-          if [ -n "$KEEVA_DROPBOX_CLIENT_ID" ]; then
-            printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" > .env
+          : > .env
+          if [ -n "${KEEVA_DROPBOX_CLIENT_ID:-}" ]; then
+            printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" >> .env
+          fi
+          if [ -n "${KEEVA_ONEDRIVE_CLIENT_ID:-}" ]; then
+            printf 'KEEVA_ONEDRIVE_CLIENT_ID=%s\n' "$KEEVA_ONEDRIVE_CLIENT_ID" >> .env
+          fi
+          if [ -s .env ]; then
             chmod 600 .env
+          else
+            rm -f .env
           fi
           python3 -B tools/macos/sync_signing.py
 
@@ -368,6 +377,7 @@ jobs:
         shell: pwsh
     env:
       KEEVA_DROPBOX_CLIENT_ID: ${{ vars.KEEVA_DROPBOX_CLIENT_ID || secrets.KEEVA_DROPBOX_CLIENT_ID }}
+      KEEVA_ONEDRIVE_CLIENT_ID: ${{ vars.KEEVA_ONEDRIVE_CLIENT_ID || secrets.KEEVA_ONEDRIVE_CLIENT_ID }}
       KEEVA_WINDOWS_SIGN_COMMAND: ${{ secrets.KEEVA_WINDOWS_SIGN_COMMAND }}
     steps:
       - uses: actions/checkout@v4
@@ -398,10 +408,17 @@ jobs:
 
       - name: Configure compile-time environment
         run: |
+          $envLines = @()
           if ($env:KEEVA_DROPBOX_CLIENT_ID) {
+            $envLines += "KEEVA_DROPBOX_CLIENT_ID=$($env:KEEVA_DROPBOX_CLIENT_ID)"
+          }
+          if ($env:KEEVA_ONEDRIVE_CLIENT_ID) {
+            $envLines += "KEEVA_ONEDRIVE_CLIENT_ID=$($env:KEEVA_ONEDRIVE_CLIENT_ID)"
+          }
+          if ($envLines.Count -gt 0) {
             [System.IO.File]::WriteAllText(
               (Join-Path $PWD '.env'),
-              "KEEVA_DROPBOX_CLIENT_ID=$($env:KEEVA_DROPBOX_CLIENT_ID)`n",
+              (($envLines -join "`n") + "`n"),
               [System.Text.UTF8Encoding]::new($false)
             )
           }
@@ -467,6 +484,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEEVA_DROPBOX_CLIENT_ID: ${{ vars.KEEVA_DROPBOX_CLIENT_ID || secrets.KEEVA_DROPBOX_CLIENT_ID }}
+      KEEVA_ONEDRIVE_CLIENT_ID: ${{ vars.KEEVA_ONEDRIVE_CLIENT_ID || secrets.KEEVA_ONEDRIVE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -504,9 +522,17 @@ jobs:
 
       - name: Configure compile-time environment
         run: |
-          if [ -n "$KEEVA_DROPBOX_CLIENT_ID" ]; then
-            printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" > .env
+          : > .env
+          if [ -n "${KEEVA_DROPBOX_CLIENT_ID:-}" ]; then
+            printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" >> .env
+          fi
+          if [ -n "${KEEVA_ONEDRIVE_CLIENT_ID:-}" ]; then
+            printf 'KEEVA_ONEDRIVE_CLIENT_ID=%s\n' "$KEEVA_ONEDRIVE_CLIENT_ID" >> .env
+          fi
+          if [ -s .env ]; then
             chmod 600 .env
+          else
+            rm -f .env
           fi
 
       - name: Build Linux x64 Release bundle
@@ -552,6 +578,7 @@ jobs:
       KEEVA_ANDROID_KEY_ALIAS: ${{ secrets.KEEVA_ANDROID_KEY_ALIAS }}
       KEEVA_ANDROID_KEY_PASSWORD: ${{ secrets.KEEVA_ANDROID_KEY_PASSWORD }}
       KEEVA_DROPBOX_CLIENT_ID: ${{ vars.KEEVA_DROPBOX_CLIENT_ID || secrets.KEEVA_DROPBOX_CLIENT_ID }}
+      KEEVA_ONEDRIVE_CLIENT_ID: ${{ vars.KEEVA_ONEDRIVE_CLIENT_ID || secrets.KEEVA_ONEDRIVE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -614,8 +641,14 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           echo "KEEVA_ANDROID_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          if [ -n "$KEEVA_DROPBOX_CLIENT_ID" ]; then
-            printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" > .env
+          if [ -n "${KEEVA_DROPBOX_CLIENT_ID:-}" ] || [ -n "${KEEVA_ONEDRIVE_CLIENT_ID:-}" ]; then
+            : > .env
+            if [ -n "${KEEVA_DROPBOX_CLIENT_ID:-}" ]; then
+              printf 'KEEVA_DROPBOX_CLIENT_ID=%s\n' "$KEEVA_DROPBOX_CLIENT_ID" >> .env
+            fi
+            if [ -n "${KEEVA_ONEDRIVE_CLIENT_ID:-}" ]; then
+              printf 'KEEVA_ONEDRIVE_CLIENT_ID=%s\n' "$KEEVA_ONEDRIVE_CLIENT_ID" >> .env
+            fi
             chmod 600 .env
           fi
 

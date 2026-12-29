@@ -871,4 +871,49 @@ mod tests {
         assert_ne!(after_dbx.id, "");
         assert_eq!(orig.id, after_dbx.id);
     }
+
+    #[test]
+    fn remote_relocate_root_folder_normalizes_and_validates() {
+        let core = Core::with_config(CoreConfig {
+            dropbox_client_id: Some("synthetic-dbx-id".into()),
+            onedrive_client_id: Some("synthetic-od-id".into()),
+            ..CoreConfig::default()
+        });
+        core.start(Arc::new(keeva_platform::MemoryAppStorage::new()));
+        let local = core.local_data.get().unwrap();
+        local
+            .connections
+            .upsert(ConnectionRecord::dropbox(
+                "conn-dbx-root".into(),
+                "Dropbox".into(),
+                "acct-1".into(),
+                None,
+                "remote-connection-v1:conn-dbx-root".into(),
+            ))
+            .unwrap();
+        local
+            .connections
+            .upsert(ConnectionRecord::onedrive(
+                "conn-od-root".into(),
+                "OneDrive".into(),
+                "acct-1".into(),
+                "drive-1".into(),
+                None,
+                "remote-connection-v1:conn-od-root".into(),
+            ))
+            .unwrap();
+        for (conn_id, expected_path) in [
+            ("conn-dbx-root", "/Vault.kdbx"),
+            ("conn-od-root", "/Vault.kdbx"),
+        ] {
+            let (_, path) = core
+                .validate_remote_relocate_destination(conn_id, "", "Vault.kdbx")
+                .unwrap();
+            assert_eq!(path, expected_path);
+            let (_, path_slash) = core
+                .validate_remote_relocate_destination(conn_id, "/", "Vault.kdbx")
+                .unwrap();
+            assert_eq!(path_slash, expected_path);
+        }
+    }
 }

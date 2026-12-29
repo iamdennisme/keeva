@@ -440,6 +440,17 @@ impl RemoteState {
             || self.creation_connection.as_deref() == Some(connection_id)
     }
 
+    pub(in crate::session) fn http_task_survives_lock(&self, token: Token) -> bool {
+        self.pending
+            .get(&token)
+            .is_some_and(|pending| pending.survives_lock)
+            || self.refreshes.values().any(|refresh| {
+                refresh.token == token
+                    && !refresh.cancelled
+                    && refresh.waiting.iter().any(|pending| pending.survives_lock)
+            })
+    }
+
     pub(in crate::session) fn owns(&self, outcome: &Outcome) -> bool {
         match outcome {
             Outcome::KeychainRead { token, .. } => {

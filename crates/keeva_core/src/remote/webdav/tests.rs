@@ -266,7 +266,6 @@ fn conditional_get_rejects_unconfirmed_not_modified_responses() {
         vec![("ETag", "W/\"synthetic-cached\"")],
         vec![("ETag", "W/synthetic-cached")],
         vec![("ETag", "\"\"")],
-        vec![("ETag", " \"synthetic-cached\" ")],
         vec![
             ("ETag", "\"synthetic-cached\""),
             ("etag", "\"synthetic-cached\""),
@@ -1172,4 +1171,16 @@ fn overwrite_put_omits_precondition_headers_and_accepts_success_statuses() {
         ),
         Err(WebDavError::InvalidPath)
     ));
+}
+
+#[test]
+fn conditional_get_304_trims_whitespace_around_matching_etag() {
+    let version = RemoteVersion("\"synthetic-etag-304\"".into());
+    let resp = response_with_headers(304, b"", &[("ETag", "  \"synthetic-etag-304\"  ")]);
+    assert_eq!(
+        parse_conditional_get_response(&connection(), "synthetic.kdbx", resp, Some(&version)),
+        Ok(GetOutcome::NotModified {
+            remote_version: version,
+        })
+    );
 }

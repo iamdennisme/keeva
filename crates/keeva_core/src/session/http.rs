@@ -91,7 +91,9 @@ impl Core {
                 None,
             }
             let owner = self.with(|state| {
-                if (!survives_lock && state.epoch != task_epoch) || state.access.stopped {
+                let effective_survives_lock =
+                    survives_lock || state.connections.remote.http_task_survives_lock(token);
+                if (!effective_survives_lock && state.epoch != task_epoch) || state.access.stopped {
                     return HttpOwner::None;
                 }
                 match state.tokens.owner(token) {
