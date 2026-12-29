@@ -647,10 +647,12 @@ class KeevaCredentialProviderService : CredentialProviderService() {
                 )
                 null
             }
-            is SystemCredentialBeginCreateResponse.Blocked -> PasskeyProtocol.mapBeginCreateException(
-                code = status.reason,
-                isBlockReason = true,
-                string = sink::string,
+            is SystemCredentialBeginCreateResponse.Blocked -> CreateCredentialUnsupportedException(
+                when (status.reason) {
+                    "readOnly" -> sink.string(R.string.passkey_error_readonly)
+                    "offlineCache" -> sink.string(R.string.passkey_error_offline)
+                    else -> sink.string(R.string.passkey_error_blocked)
+                },
             )
         }
     }

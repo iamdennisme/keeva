@@ -438,15 +438,17 @@ pub(crate) fn validate_captured_credential(
     resolve_source_target(&captured.source)
 }
 
-fn classify_entry_url(
-    cached: &super::lookup::CachedEntry,
+pub(crate) fn classify_entry_urls(
+    standard_url: &CachedUrl,
+    standard_url_protected: bool,
+    extra_system_urls: &[CachedUrl],
     app_id: Option<&str>,
     trusted_web: Option<&Target>,
-) -> Option<CredentialMatchLevel> {
+) -> (Option<CredentialMatchLevel>, bool) {
     let mut best: Option<CredentialMatchLevel> = None;
     let mut blocked_downgrade = false;
-    let standard = (!cached.standard_url_protected).then_some(&cached.standard_url);
-    for url in standard.into_iter().chain(cached.extra_system_urls.iter()) {
+    let standard = (!standard_url_protected).then_some(standard_url);
+    for url in standard.into_iter().chain(extra_system_urls.iter()) {
         match url {
             CachedUrl::AndroidApp(pkg) if app_id.is_some_and(|expected| pkg == expected) => {
                 best = Some(best.map_or(CredentialMatchLevel::App, |prev| {
@@ -476,9 +478,43 @@ fn classify_entry_url(
         }
     }
     if blocked_downgrade && best.is_none() {
-        return None;
+        return (None, true);
     }
-    best
+    (best, false)
+}
+
+fn classify_entry_url(
+    cached: &super::lookup::CachedEntry,
+    app_id: Option<&str>,
+    trusted_web: Option<&Target>,
+) -> Option<CredentialMatchLevel> {
+    classify_entry_urls(
+        &cached.standard_url,
+        cached.standard_url_protected,
+        &cached.extra_system_urls,
+        app_id,
+        trusted_web,
+    )
+    .0
+}
+
+pub(crate) fn classify_entry_ref_urls(
+    entry: &keepass::db::EntryRef<'_>,
+    app_id: Option<&str>,
+    trusted_web: Option<&Target>,
+) -> (Option<CredentialMatchLevel>, bool) {
+    let (standard_url, standard_url_protected) = match entry.fields.get(fields::URL) {
+        Some(v) => (CachedUrl::parse(v.get().as_str()), v.is_protected()),
+        None => (CachedUrl::Empty, false),
+    };
+    let extras = super::lookup::collect_extra_system_urls(entry);
+    classify_entry_urls(
+        &standard_url,
+        standard_url_protected,
+        &extras,
+        app_id,
+        trusted_web,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -740,32 +776,24 @@ pub(crate) fn validate_confirm_target(
             if is_entry_in_recycle_bin(database, &found) {
                 return Err(Ok(CredentialSaveError::Denied));
             }
-            let raw_url = found
-                .fields
-                .get(fields::URL)
-                .map(|v| v.get().as_str())
-                .unwrap_or_default();
-            let mut level = classify_url_for_source(
-                raw_url,
+            let (mut level, blocked_downgrade) = classify_entry_ref_urls(
+                &found,
                 resolved.app_id.as_deref(),
                 resolved.trusted_web.as_ref(),
-                true,
             );
-            if level.is_none()
-                && let Some(extra) = found.fields.iter().find_map(|(k, v)| {
-                    (!v.is_protected() && k.starts_with("KP2A_URL_"))
-                        .then_some(v.get().as_str())
-                        .and_then(|u| {
-                            classify_url_for_source(
-                                u,
-                                resolved.app_id.as_deref(),
-                                resolved.trusted_web.as_ref(),
-                                false,
-                            )
-                        })
-                })
-            {
-                level = Some(extra);
+            if level.is_none() && !blocked_downgrade {
+                let raw_url = found
+                    .fields
+                    .get(fields::URL)
+                    .filter(|v| !v.is_protected())
+                    .map(|v| v.get().as_str())
+                    .unwrap_or_default();
+                level = classify_url_for_source(
+                    raw_url,
+                    resolved.app_id.as_deref(),
+                    resolved.trusted_web.as_ref(),
+                    true,
+                );
             }
             let Some(level) = level else {
                 return Err(Ok(CredentialSaveError::Denied));

@@ -764,5 +764,18 @@ class SystemAutofillAdapterTest {
             sink = sink,
         )
         assertTrue(blocked is androidx.credentials.exceptions.CreateCredentialUnsupportedException)
+
+        for (reason in listOf("draftActive", "saveBlocked")) {
+            val blockedWrite = service.processBeginCreatePasswordWithBackend(
+                allowlistBackend = backendWith(SystemCredentialBeginCreateResponse.Blocked(reason)),
+                appId = "com.example.app",
+                originResolver = { null },
+                sink = sink,
+            )
+            assertTrue(
+                "expected CreateCredentialUnsupportedException for $reason",
+                blockedWrite is androidx.credentials.exceptions.CreateCredentialUnsupportedException,
+            )
+        }
     }
 }

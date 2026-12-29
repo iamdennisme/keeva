@@ -873,12 +873,25 @@ impl Connection {
                             };
                             let mut raw_matches = Vec::new();
                             for cached in lookup.entries() {
-                                let Some(level) = cached.standard_url.classify_web(&target) else {
+                                let (Some(cred_level), _) =
+                                    crate::autofill::credential_save::classify_entry_urls(
+                                        &cached.standard_url,
+                                        cached.standard_url_protected,
+                                        &cached.extra_system_urls,
+                                        None,
+                                        Some(&target),
+                                    )
+                                else {
                                     continue;
                                 };
-                                if !matches!(level, MatchLevel::Exact | MatchLevel::Domain) {
-                                    continue;
-                                }
+                                let level = match cred_level {
+                                    crate::CredentialMatchLevel::Host => MatchLevel::Exact,
+                                    crate::CredentialMatchLevel::Site => MatchLevel::Domain,
+                                    crate::CredentialMatchLevel::App
+                                    | crate::CredentialMatchLevel::Manual => {
+                                        continue;
+                                    }
+                                };
                                 let Some(entry) = open.database.entry(cached.entry_id) else {
                                     continue;
                                 };
@@ -1372,14 +1385,15 @@ impl Connection {
                         CredentialSaveError::Denied,
                     );
                 };
-                let raw_url = found
-                    .fields
-                    .get(fields::URL)
-                    .map(|val| val.get().as_str())
-                    .unwrap_or_default();
-                let url_ok = ParsedWebUrl::parse(raw_url)
-                    .and_then(|parsed| target.classify_parsed(&parsed))
-                    .is_some_and(|lvl| matches!(lvl, MatchLevel::Exact | MatchLevel::Domain));
+                let (cred_level, _) = crate::autofill::credential_save::classify_entry_ref_urls(
+                    &found,
+                    None,
+                    Some(target),
+                );
+                let url_ok = matches!(
+                    cred_level,
+                    Some(crate::CredentialMatchLevel::Host | crate::CredentialMatchLevel::Site)
+                );
                 if is_entry_in_recycle_bin(&open.database, &found) || !url_ok {
                     self.web_credential = None;
                     return self.web_credential_error(
@@ -2134,5 +2148,86 @@ mod tests {
             4096
         );
         assert_eq!(MAX_CREDENTIAL_USERNAME_BYTES, 2048);
+    }
+
+    #[test]
+    fn extra_urls_match_on_confirm_for_android_and_web() {
+        let mut db = keepass::Database::new();
+        let entry_ids: Vec<keepass::db::EntryId>;
+        {
+            let mut root = db.root_mut();
+            let mut e1 = root.add_entry();
+            e1.set_unprotected(keepass::db::fields::TITLE, "KP2A");
+            e1.set_unprotected(keepass::db::fields::URL, "https://other.example.invalid");
+            e1.set_unprotected("KP2A_URL", "androidapp://com.example.bank/login");
+            let id1 = e1.id();
+
+            let mut e2 = root.add_entry();
+            e2.set_unprotected(keepass::db::fields::TITLE, "KP2A_1");
+            e2.set_unprotected(keepass::db::fields::URL, "");
+            e2.set_unprotected("KP2A_URL_1", "https://login.example.invalid");
+            let id2 = e2.id();
+
+            let mut e3 = root.add_entry();
+            e3.set_unprotected(keepass::db::fields::TITLE, "AndroidApp");
+            e3.set_unprotected(keepass::db::fields::URL, "https://other.example.invalid");
+            e3.set_unprotected("AndroidApp", "androidapp://com.example.bank");
+            let id3 = e3.id();
+
+            let mut e4 = root.add_entry();
+            e4.set_unprotected(keepass::db::fields::TITLE, "KeepassXC");
+            e4.set_unprotected(keepass::db::fields::URL, "https://other.example.invalid");
+            e4.custom_data.insert(
+                "KeePassXC-Browser Settings".into(),
+                keepass::db::CustomDataItem {
+                    value: Some(keepass::db::CustomDataValue::String(
+                        r#"{"additional_urls":["https://login.example.invalid"]}"#.into(),
+                    )),
+                    last_modification_time: None,
+                },
+            );
+            let id4 = e4.id();
+            entry_ids = vec![id1, id2, id3, id4];
+        }
+
+        let app_resolved =
+            crate::autofill::credential_save::resolve_source_target(&CredentialSource::AndroidAutofill {
+                app_id: "com.example.bank".into(),
+                web_domain: None,
+                web_scheme: None,
+            })
+            .unwrap();
+        let web_resolved =
+            crate::autofill::credential_save::resolve_source_target(&CredentialSource::WebExtension {
+                page_url: "https://login.example.invalid/signin".into(),
+                top_origin: "https://login.example.invalid".into(),
+                frame_origin: "https://login.example.invalid".into(),
+                cross_site_iframe: false,
+            })
+            .unwrap();
+
+        for (id, resolved) in [
+            (entry_ids[0], &app_resolved),
+            (entry_ids[1], &web_resolved),
+            (entry_ids[2], &app_resolved),
+            (entry_ids[3], &web_resolved),
+        ] {
+            let entry = db.entry(id).unwrap();
+            let res = crate::autofill::credential_save::validate_confirm_target(
+                &db,
+                resolved,
+                &crate::CredentialSaveTarget::Existing {
+                    entry: id.uuid().to_string(),
+                },
+                Some(entry),
+                "alice",
+                false,
+            );
+            assert!(
+                res.is_ok(),
+                "expected extra URL match to succeed without cross_site_confirmed for {:?}",
+                id.uuid()
+            );
+        }
     }
 }

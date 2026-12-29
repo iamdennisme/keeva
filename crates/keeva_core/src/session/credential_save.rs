@@ -194,6 +194,8 @@ impl Core {
                 if matches!(phase, CredentialSavePhase::PendingConfirm)
                     && offer == CredentialOffer::Noop
                 {
+                    let removed_id = session.save_id.clone();
+                    state.system_credential_save.remove(&removed_id);
                     return None;
                 }
                 let (mode, suggested_entry) = match offer {
@@ -372,6 +374,7 @@ impl Core {
                 }
                 Err(Ok(cred_err)) => {
                     if let Some(s) = state.system_credential_save.get_mut(&confirm.save_id) {
+                        s.wipe_secrets();
                         s.phase = CredentialSavePhase::Failed { error: cred_err };
                     }
                     reply.events.push(Event::CredentialSaveChanged);
@@ -805,6 +808,97 @@ mod tests {
         assert!(core.system_credential_owns(&id2));
         core.lock();
         assert!(!core.system_credential_owns(&id2));
+    }
+
+    #[test]
+    fn confirm_failure_and_locked_noop_wipe_captured_secrets() {
+        let bytes = bank_fixture(false);
+        let now = 1_700_000_000_000;
+        let clock = std::sync::Arc::new(FakeClock::new(now));
+        let core = Core::with_config_and_clock(crate::CoreConfig::default(), clock);
+        let dir = tempfile::tempdir().unwrap();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        crate::session::tests::unlock_fixture(&core, dir.path(), &bytes, PW, now);
+
+        // 1. Denied confirm transitions to Failed and wipes secrets.
+        let cap = core.system_credential_capture(
+            CapturedCredential {
+                source: CredentialSource::AndroidAutofill {
+                    app_id: "com.example.fail".into(),
+                    web_domain: None,
+                    web_scheme: None,
+                },
+                kind: crate::CredentialCaptureKind::Login,
+                username: "bob@example.invalid".into(),
+                password: Zeroizing::new("secret-to-wipe".into()),
+                current_password: None,
+                confirm_password: None,
+            },
+            now,
+        );
+        let SystemCredentialCaptureResult::Pending { save_id, .. } = cap else {
+            panic!("expected pending");
+        };
+        let _ = core.confirm_system_credential_save(
+            CredentialSaveConfirm {
+                save_id: save_id.clone(),
+                target: crate::CredentialSaveTarget::Existing {
+                    entry: "nonexistent".into(),
+                },
+                cross_site_confirmed: false,
+            },
+            now,
+        );
+        core.with(|s| {
+            let session = s.system_credential_save.get(&save_id).unwrap();
+            assert!(matches!(
+                session.phase,
+                CredentialSavePhase::Failed {
+                    error: CredentialSaveError::Denied
+                }
+            ));
+            assert!(session.captured.is_none());
+        });
+
+        // 2. Locked capture that resolves to Noop after unlock is removed and wiped.
+        core.lock();
+        let cap_noop = core.system_credential_capture(
+            CapturedCredential {
+                source: CredentialSource::AndroidAutofill {
+                    app_id: "com.android.chrome".into(),
+                    web_domain: Some("portal.example.invalid".into()),
+                    web_scheme: Some("https".into()),
+                },
+                kind: crate::CredentialCaptureKind::Login,
+                username: "same-user".into(),
+                password: Zeroizing::new("same-pass".into()),
+                current_password: None,
+                confirm_password: None,
+            },
+            now,
+        );
+        let SystemCredentialCaptureResult::Pending {
+            save_id: noop_id,
+            locked: true,
+        } = cap_noop
+        else {
+            panic!("expected locked pending");
+        };
+        crate::session::tests::unlock_fixture(&core, dir.path(), &bytes, PW, now);
+        core.with(|s| {
+            let open = s.unlocked.as_mut().unwrap();
+            let mut root = std::sync::Arc::get_mut(&mut open.database)
+                .unwrap()
+                .root_mut();
+            let mut e = root.add_entry();
+            e.set_unprotected(keepass::db::fields::TITLE, "Portal");
+            e.set_unprotected(keepass::db::fields::URL, "https://portal.example.invalid");
+            e.set_unprotected(keepass::db::fields::USERNAME, "same-user");
+            e.set_protected(keepass::db::fields::PASSWORD, "same-pass");
+            s.system_fill.clear();
+        });
+        assert!(core.system_credential_save_view(&noop_id, now).is_none());
+        assert!(!core.system_credential_owns(&noop_id));
     }
 
     #[test]
