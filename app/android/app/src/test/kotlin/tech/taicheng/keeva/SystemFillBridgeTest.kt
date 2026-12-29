@@ -49,6 +49,14 @@ private class FakeSessionPort(
     override fun cancelFill() {
         cancelledCount++
     }
+
+    override fun completeCredentialSave(
+        args: Map<*, *>?,
+        callback: (Map<String, Any?>?) -> Unit,
+    ) {
+        completedArgs += args
+        callback(if (completeSucceeds) SystemFillOutcome.done() else null)
+    }
 }
 
 class SystemFillBridgeTest {
@@ -94,6 +102,11 @@ class SystemFillBridgeTest {
         val cancelled = handler.dispatch("cancelFill", null)
         assertTrue(cancelled is DispatchResult.Success)
         assertEquals(1, session.cancelledCount)
+
+        session.completeSucceeds = true
+        val saved = handler.dispatch("completeCredentialSave", mapOf("saveId" to "save-1"))
+        assertEquals(DispatchResult.Success(mapOf("status" to "done")), saved)
+        assertEquals(mapOf("saveId" to "save-1"), session.completedArgs.last())
     }
 
     @Test

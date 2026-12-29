@@ -416,6 +416,91 @@ class SystemAutofillProtocolTest {
     }
 
     @Test
+    fun encodesAndDecodesCredentialSaveProtocol() {
+        val autofillJson = JSONObject(
+            SystemAutofillProtocol.encodeCaptureAutofillSaveJson(
+                SystemAutofillSaveCaptureRequest(
+                    appId = "com.example.bank",
+                    webDomain = "bank.example",
+                    webScheme = "https",
+                    kind = CredentialCaptureKind.CHANGE_PASSWORD,
+                    username = "alice",
+                    password = "synthetic-new-password",
+                    currentPassword = "synthetic-old-password",
+                    confirmPassword = "synthetic-new-password",
+                ),
+            ),
+        )
+        assertEquals("com.example.bank", autofillJson.getString("appId"))
+        assertEquals("bank.example", autofillJson.getString("webDomain"))
+        assertEquals("https", autofillJson.getString("webScheme"))
+        assertEquals("changePassword", autofillJson.getString("kind"))
+        assertEquals("alice", autofillJson.getString("username"))
+        assertEquals("synthetic-new-password", autofillJson.getString("password"))
+        assertEquals("synthetic-old-password", autofillJson.getString("currentPassword"))
+        assertEquals("synthetic-new-password", autofillJson.getString("confirmPassword"))
+
+        val credManJson = JSONObject(
+            SystemAutofillProtocol.encodeCaptureCredManSaveJson(
+                SystemCredManSaveCaptureRequest(
+                    appId = "com.android.chrome",
+                    rawVerifiedOrigin = "https://login.example.invalid",
+                    username = "alice",
+                    password = "synthetic-password",
+                ),
+            ),
+        )
+        assertEquals("com.android.chrome", credManJson.getString("appId"))
+        assertEquals("https://login.example.invalid", credManJson.getString("rawVerifiedOrigin"))
+        assertEquals("alice", credManJson.getString("username"))
+        assertEquals("synthetic-password", credManJson.getString("password"))
+
+        assertEquals(
+            SystemCredentialCaptureResponse.Pending("save-1", locked = true),
+            SystemAutofillProtocol.decodeCredentialCaptureResponse(
+                """{"status":"pending","saveId":"save-1","locked":true}""",
+            ),
+        )
+        assertEquals(
+            SystemCredentialCaptureResponse.Noop,
+            SystemAutofillProtocol.decodeCredentialCaptureResponse("""{"status":"noop"}"""),
+        )
+        assertEquals(
+            SystemCredentialCaptureResponse.Invalid,
+            SystemAutofillProtocol.decodeCredentialCaptureResponse("""{"status":"pending","saveId":""}"""),
+        )
+        assertEquals(
+            SystemCredentialCaptureResponse.Invalid,
+            SystemAutofillProtocol.decodeCredentialCaptureResponse("{broken"),
+        )
+
+        assertEquals(
+            SystemCredentialBeginCreateResponse.Locked,
+            SystemAutofillProtocol.decodeCredentialBeginCreateResponse("""{"status":"locked"}"""),
+        )
+        assertEquals(
+            SystemCredentialBeginCreateResponse.Ready,
+            SystemAutofillProtocol.decodeCredentialBeginCreateResponse("""{"status":"ready"}"""),
+        )
+        assertEquals(
+            SystemCredentialBeginCreateResponse.Blocked("readOnly"),
+            SystemAutofillProtocol.decodeCredentialBeginCreateResponse(
+                """{"status":"blocked","reason":"readOnly"}""",
+            ),
+        )
+        assertEquals(
+            SystemCredentialTakeCompletedResponse.Completed(updated = true),
+            SystemAutofillProtocol.decodeCredentialTakeCompletedResponse(
+                """{"status":"completed","updated":true}""",
+            ),
+        )
+        assertEquals(
+            SystemCredentialTakeCompletedResponse.Pending,
+            SystemAutofillProtocol.decodeCredentialTakeCompletedResponse("""{"status":"pending"}"""),
+        )
+    }
+
+    @Test
     fun systemAutofillNativeDeclaresExactJniSignatures() {
         val cls = SystemAutofillNative::class.java
         assertEquals(
@@ -450,6 +535,34 @@ class SystemAutofillProtocolTest {
         assertEquals(
             Void.TYPE,
             cls.getDeclaredMethod("nativeClear").returnType,
+        )
+        assertEquals(
+            String::class.java,
+            cls.getDeclaredMethod(
+                "nativeCaptureAutofillSave",
+                String::class.java,
+                Long::class.javaPrimitiveType,
+            ).returnType,
+        )
+        assertEquals(
+            String::class.java,
+            cls.getDeclaredMethod(
+                "nativeCaptureCredManSave",
+                String::class.java,
+                Long::class.javaPrimitiveType,
+            ).returnType,
+        )
+        assertEquals(
+            String::class.java,
+            cls.getDeclaredMethod("nativeCredentialBeginCreateStatus").returnType,
+        )
+        assertEquals(
+            String::class.java,
+            cls.getDeclaredMethod("nativeCredentialTakeCompleted", String::class.java).returnType,
+        )
+        assertEquals(
+            Void.TYPE,
+            cls.getDeclaredMethod("nativeCredentialClear").returnType,
         )
         assertEquals(
             String::class.java,

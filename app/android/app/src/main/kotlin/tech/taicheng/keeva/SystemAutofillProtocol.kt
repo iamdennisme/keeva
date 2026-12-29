@@ -157,6 +157,41 @@ sealed interface SystemFillReleaseResponse {
     data object Unavailable : SystemFillReleaseResponse
 }
 
+data class SystemAutofillSaveCaptureRequest(
+    val appId: String,
+    val webDomain: String? = null,
+    val webScheme: String? = null,
+    val kind: CredentialCaptureKind = CredentialCaptureKind.LOGIN,
+    val username: String = "",
+    val password: String,
+    val currentPassword: String? = null,
+    val confirmPassword: String? = null,
+)
+
+data class SystemCredManSaveCaptureRequest(
+    val appId: String,
+    val rawVerifiedOrigin: String? = null,
+    val username: String = "",
+    val password: String,
+)
+
+sealed interface SystemCredentialCaptureResponse {
+    data class Pending(val saveId: String, val locked: Boolean) : SystemCredentialCaptureResponse
+    data object Noop : SystemCredentialCaptureResponse
+    data object Invalid : SystemCredentialCaptureResponse
+}
+
+sealed interface SystemCredentialBeginCreateResponse {
+    data object Locked : SystemCredentialBeginCreateResponse
+    data object Ready : SystemCredentialBeginCreateResponse
+    data class Blocked(val reason: String) : SystemCredentialBeginCreateResponse
+}
+
+sealed interface SystemCredentialTakeCompletedResponse {
+    data class Completed(val updated: Boolean) : SystemCredentialTakeCompletedResponse
+    data object Pending : SystemCredentialTakeCompletedResponse
+}
+
 internal interface SystemAutofillBackend {
     fun privilegedBrowserAllowlist(): String
     fun classifyAssist(packageName: String, nodes: List<RawAssistNode>): SystemClassifyAssistResponse
@@ -164,6 +199,19 @@ internal interface SystemAutofillBackend {
     fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse
     fun release(entryToken: String, confirmationToken: String?, nowMs: Long): SystemFillReleaseResponse
     fun clear()
+    fun captureAutofillSave(
+        request: SystemAutofillSaveCaptureRequest,
+        nowMs: Long,
+    ): SystemCredentialCaptureResponse = SystemCredentialCaptureResponse.Invalid
+    fun captureCredManSave(
+        request: SystemCredManSaveCaptureRequest,
+        nowMs: Long,
+    ): SystemCredentialCaptureResponse = SystemCredentialCaptureResponse.Invalid
+    fun credentialBeginCreateStatus(): SystemCredentialBeginCreateResponse =
+        SystemCredentialBeginCreateResponse.Locked
+    fun credentialTakeCompleted(saveId: String): SystemCredentialTakeCompletedResponse =
+        SystemCredentialTakeCompletedResponse.Pending
+    fun credentialClear() = Unit
 }
 
 internal object SystemAutofillProtocol {
@@ -351,6 +399,81 @@ internal object SystemAutofillProtocol {
             }
         } catch (_: Throwable) {
             SystemFillReleaseResponse.Unavailable
+        }
+    }
+
+    fun encodeCaptureAutofillSaveJson(request: SystemAutofillSaveCaptureRequest): String {
+        val json = JSONObject()
+        json.put("appId", request.appId)
+        json.put("webDomain", request.webDomain ?: JSONObject.NULL)
+        json.put("webScheme", request.webScheme ?: JSONObject.NULL)
+        json.put("kind", request.kind.wire)
+        json.put("username", request.username)
+        json.put("password", request.password)
+        json.put("currentPassword", request.currentPassword ?: JSONObject.NULL)
+        json.put("confirmPassword", request.confirmPassword ?: JSONObject.NULL)
+        return json.toString()
+    }
+
+    fun encodeCaptureCredManSaveJson(request: SystemCredManSaveCaptureRequest): String {
+        val json = JSONObject()
+        json.put("appId", request.appId)
+        json.put("rawVerifiedOrigin", request.rawVerifiedOrigin ?: JSONObject.NULL)
+        json.put("username", request.username)
+        json.put("password", request.password)
+        return json.toString()
+    }
+
+    fun decodeCredentialCaptureResponse(rawJson: String): SystemCredentialCaptureResponse {
+        return try {
+            val json = JSONObject(rawJson)
+            when (json.optString("status")) {
+                "pending" -> {
+                    val saveId = json.optString("saveId", "")
+                    if (saveId.isEmpty()) {
+                        SystemCredentialCaptureResponse.Invalid
+                    } else {
+                        SystemCredentialCaptureResponse.Pending(
+                            saveId = saveId,
+                            locked = json.optBoolean("locked", true),
+                        )
+                    }
+                }
+                "noop" -> SystemCredentialCaptureResponse.Noop
+                else -> SystemCredentialCaptureResponse.Invalid
+            }
+        } catch (_: Throwable) {
+            SystemCredentialCaptureResponse.Invalid
+        }
+    }
+
+    fun decodeCredentialBeginCreateResponse(rawJson: String): SystemCredentialBeginCreateResponse {
+        return try {
+            val json = JSONObject(rawJson)
+            when (json.optString("status")) {
+                "locked" -> SystemCredentialBeginCreateResponse.Locked
+                "ready" -> SystemCredentialBeginCreateResponse.Ready
+                "blocked" -> SystemCredentialBeginCreateResponse.Blocked(
+                    reason = json.optString("reason", "unavailable"),
+                )
+                else -> SystemCredentialBeginCreateResponse.Blocked("unavailable")
+            }
+        } catch (_: Throwable) {
+            SystemCredentialBeginCreateResponse.Blocked("unavailable")
+        }
+    }
+
+    fun decodeCredentialTakeCompletedResponse(rawJson: String): SystemCredentialTakeCompletedResponse {
+        return try {
+            val json = JSONObject(rawJson)
+            when (json.optString("status")) {
+                "completed" -> SystemCredentialTakeCompletedResponse.Completed(
+                    updated = json.optBoolean("updated", false),
+                )
+                else -> SystemCredentialTakeCompletedResponse.Pending
+            }
+        } catch (_: Throwable) {
+            SystemCredentialTakeCompletedResponse.Pending
         }
     }
 

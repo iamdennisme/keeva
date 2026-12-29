@@ -52,6 +52,7 @@ class SystemAutofillAdapterTest {
 
     private class RecordingAutofillSink : AutofillResponseBuilder<String, List<RecordedAutofillDataset>> {
         private val datasets = mutableListOf<RecordedAutofillDataset>()
+        var savePlan: AutofillSavePlan<String>? = null
 
         override fun string(resId: Int): String = "str-$resId"
 
@@ -64,8 +65,12 @@ class SystemAutofillAdapterTest {
             datasets += RecordedAutofillDataset(title, subtitle, intentSpec, fieldIds)
         }
 
+        override fun setSaveInfo(plan: AutofillSavePlan<String>) {
+            savePlan = plan
+        }
+
         override fun build(): List<RecordedAutofillDataset>? =
-            if (datasets.isEmpty()) null else datasets.toList()
+            if (datasets.isEmpty() && savePlan == null) null else datasets.toList()
     }
 
     private sealed interface RecordedCredentialItem {
@@ -569,5 +574,195 @@ class SystemAutofillAdapterTest {
             queryThread.shutdownNow()
             mainThread.shutdownNow()
         }
+    }
+
+    @Test
+    fun buildSavePlanExcludesOtpAndReturnsResponseEvenWithZeroDatasets() {
+        val parsed = ParsedAutofillForm(
+            appId = "com.example.bank",
+            webDomain = null,
+            webScheme = null,
+            usernameId = "user-id",
+            passwordId = "current-pw-id",
+            otpId = "otp-id",
+            fieldSet = SystemFillFieldSet.USERNAME_PASSWORD,
+            kind = CredentialCaptureKind.CHANGE_PASSWORD,
+            currentPasswordId = "current-pw-id",
+            newPasswordId = "new-pw-id",
+            confirmPasswordId = "confirm-pw-id",
+            saveSpec = ParsedAutofillSaveSpec(
+                passwordId = "new-pw-id",
+                confirmPasswordId = "confirm-pw-id",
+                currentPasswordId = "current-pw-id",
+                usernameId = "user-id",
+            ),
+        )
+        val sink = RecordingAutofillSink()
+        val response = KeevaAutofillService().fillWithBackend(
+            backend = StubBackend(
+                SystemFillQueryResponse.Candidates(
+                    targetLabel = "com.example.bank",
+                    showAppSearch = false,
+                    items = emptyList(),
+                ),
+            ),
+            parsed = parsed,
+            nowMs = 100L,
+            sink = sink,
+        )
+        assertEquals(emptyList<RecordedAutofillDataset>(), response)
+        val plan = requireNotNull(sink.savePlan)
+        assertEquals("new-pw-id", plan.requiredId)
+        assertEquals(listOf("user-id", "current-pw-id", "confirm-pw-id"), plan.optionalIds)
+        assertFalse(plan.optionalIds.contains("otp-id"))
+        assertEquals(CredentialCaptureKind.CHANGE_PASSWORD, plan.kind)
+    }
+
+    @Test
+    fun executeSaveRequestAsyncCapturesChangePasswordAndNeverPassesPlaintextToIntent() {
+        val exec = Executors.newSingleThreadExecutor()
+        val main = Executors.newSingleThreadExecutor()
+        try {
+            val captured = AtomicReference<SystemAutofillSaveCaptureRequest?>()
+            val delivered = AtomicReference<String?>()
+            val done = CountDownLatch(1)
+            val backend = object : SystemAutofillBackend by StubBackend(
+                SystemFillQueryResponse.InvalidRequest,
+            ) {
+                override fun captureAutofillSave(
+                    request: SystemAutofillSaveCaptureRequest,
+                    nowMs: Long,
+                ): SystemCredentialCaptureResponse {
+                    captured.set(request)
+                    return SystemCredentialCaptureResponse.Pending("opaque-save-id", locked = true)
+                }
+            }
+            KeevaAutofillService().executeSaveRequestAsync(
+                queryExecutor = exec,
+                mainPoster = { r -> main.execute(r) },
+                prepareBackend = {},
+                resolveMetadata = {
+                    AutofillSaveMetadata(
+                        appId = "com.example.bank",
+                        webDomain = null,
+                        webScheme = null,
+                        kind = CredentialCaptureKind.CHANGE_PASSWORD,
+                        passwordId = "new-pw-id",
+                        confirmPasswordId = "confirm-pw-id",
+                        currentPasswordId = "old-pw-id",
+                        usernameId = "user-id",
+                    )
+                },
+                collectValues = {
+                    mapOf(
+                        "user-id" to "alice",
+                        "old-pw-id" to "synthetic-old",
+                        "new-pw-id" to "synthetic-new",
+                        "confirm-pw-id" to "synthetic-new",
+                    )
+                },
+                backend = backend,
+                nowMsProvider = { 500L },
+                buildSaveIntentSender = { saveId -> "intent-for-$saveId" },
+                deliver = { res ->
+                    delivered.set(res)
+                    done.countDown()
+                },
+            )
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            assertEquals("intent-for-opaque-save-id", delivered.get())
+            assertEquals("synthetic-old", captured.get()?.currentPassword)
+            assertEquals("synthetic-new", captured.get()?.password)
+            assertEquals("synthetic-new", captured.get()?.confirmPassword)
+            assertEquals(CredentialCaptureKind.CHANGE_PASSWORD, captured.get()?.kind)
+
+            val noopDone = CountDownLatch(1)
+            val noopDelivered = AtomicReference<String?>("sentinel")
+            val noopBackend = object : SystemAutofillBackend by StubBackend(
+                SystemFillQueryResponse.InvalidRequest,
+            ) {
+                override fun captureAutofillSave(
+                    request: SystemAutofillSaveCaptureRequest,
+                    nowMs: Long,
+                ): SystemCredentialCaptureResponse = SystemCredentialCaptureResponse.Noop
+            }
+            KeevaAutofillService().executeSaveRequestAsync(
+                queryExecutor = exec,
+                mainPoster = { r -> main.execute(r) },
+                prepareBackend = {},
+                resolveMetadata = {
+                    AutofillSaveMetadata(
+                        appId = "com.example.bank",
+                        webDomain = null,
+                        webScheme = null,
+                        kind = CredentialCaptureKind.LOGIN,
+                        passwordId = "pw",
+                    )
+                },
+                collectValues = { mapOf("pw" to "synthetic-pw") },
+                backend = noopBackend,
+                nowMsProvider = { 501L },
+                buildSaveIntentSender = { error("must not emit IntentSender on noop") },
+                deliver = { res ->
+                    noopDelivered.set(res)
+                    noopDone.countDown()
+                },
+            )
+            assertTrue(noopDone.await(2, TimeUnit.SECONDS))
+            assertNull(noopDelivered.get())
+        } finally {
+            exec.shutdownNow()
+            main.shutdownNow()
+        }
+    }
+
+    @Test
+    fun beginCreatePasswordEmitsEntryForReadyOrLockedAndMapsBlocked() {
+        val service = KeevaCredentialProviderService()
+        val entries = mutableListOf<Triple<String, String?, FillIntentSpec>>()
+        val sink = object : CreateCredentialResponseSink {
+            override fun string(resId: Int): String = "str-$resId"
+            override fun addCreateEntry(
+                accountName: String,
+                description: String?,
+                intentSpec: FillIntentSpec,
+            ) {
+                entries += Triple(accountName, description, intentSpec)
+            }
+        }
+        fun backendWith(status: SystemCredentialBeginCreateResponse) =
+            object : SystemAutofillBackend by StubBackend(SystemFillQueryResponse.InvalidRequest) {
+                override fun credentialBeginCreateStatus() = status
+            }
+
+        assertNull(
+            service.processBeginCreatePasswordWithBackend(
+                allowlistBackend = backendWith(SystemCredentialBeginCreateResponse.Ready),
+                appId = "com.android.chrome",
+                originResolver = { "https://login.example.invalid" },
+                sink = sink,
+            ),
+        )
+        assertNull(
+            service.processBeginCreatePasswordWithBackend(
+                allowlistBackend = backendWith(SystemCredentialBeginCreateResponse.Locked),
+                appId = "com.example.app",
+                originResolver = { null },
+                sink = sink,
+            ),
+        )
+        assertEquals(2, entries.size)
+        assertEquals(AutofillIntentContract.MODE_CREDENTIAL_SAVE_CREDMAN, entries[0].third.mode)
+        assertEquals("https://login.example.invalid", entries[0].third.rawCallingOrigin)
+        assertEquals("str-${R.string.credential_create_password_description}", entries[0].second)
+        assertEquals("str-${R.string.credential_create_password_locked}", entries[1].second)
+
+        val blocked = service.processBeginCreatePasswordWithBackend(
+            allowlistBackend = backendWith(SystemCredentialBeginCreateResponse.Blocked("readOnly")),
+            appId = "com.example.app",
+            originResolver = { null },
+            sink = sink,
+        )
+        assertTrue(blocked is androidx.credentials.exceptions.CreateCredentialUnsupportedException)
     }
 }

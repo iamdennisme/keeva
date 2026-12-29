@@ -7,7 +7,10 @@
     <string name="autofill_search_action">Search in Keeva…</string>
     <string name="credential_unlock_action">Unlock Keeva</string>
     <string name="credential_entry_fallback_title">Keeva</string>
-    <string name="credential_create_unsupported">Only autofill is supported; saving new passwords is not supported</string>
+    <string name="credential_create_type_unsupported">Unsupported credential type</string>
+    <string name="credential_create_password_account">Keeva Password</string>
+    <string name="credential_create_password_description">Save to current vault</string>
+    <string name="credential_create_password_locked">Unlock to save</string>
     <string name="credential_create_passkey_account">Keeva Passkey</string>
     <string name="credential_create_passkey_description">Save to current vault</string>
     <string name="credential_create_passkey_locked">Unlock to save</string>

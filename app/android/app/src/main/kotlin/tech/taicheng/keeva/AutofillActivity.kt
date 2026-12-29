@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
+import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.exceptions.CreateCredentialCancellationException
+import androidx.credentials.exceptions.CreateCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.provider.PendingIntentHandler
 import io.flutter.embedding.android.FlutterFragment
@@ -190,7 +192,16 @@ class AutofillActivity : FlutterFragmentActivity() {
                 pendingState.pendingRequestResponse(
                     isFinishing = isFinishing,
                     isDestroyed = isDestroyed,
-                ) { AutofillIntentContract.toPendingMap(intent) }
+                ) {
+                    val base = AutofillIntentContract.toPendingMap(intent) ?: return@pendingRequestResponse null
+                    if (base["mode"] == AutofillIntentContract.MODE_CREDENTIAL_SAVE_CREDMAN) {
+                        if (credManCaptureInFlight) return@pendingRequestResponse null
+                        val saveId = credManSaveId ?: return@pendingRequestResponse null
+                        base + ("saveId" to saveId)
+                    } else {
+                        base
+                    }
+                }
 
             override fun completeFill(args: Map<*, *>?, callback: (Map<String, Any?>?) -> Unit) {
                 this@AutofillActivity.completeFill(args, callback)
@@ -214,6 +225,13 @@ class AutofillActivity : FlutterFragmentActivity() {
                 this@AutofillActivity.completePasskeyCreate(args, callback)
             }
 
+            override fun completeCredentialSave(
+                args: Map<*, *>?,
+                callback: (Map<String, Any?>?) -> Unit,
+            ) {
+                this@AutofillActivity.completeCredentialSave(args, callback)
+            }
+
             override fun failPasskeyRequest(args: Map<*, *>?) {
                 this@AutofillActivity.failPasskeyRequest(args)
             }
@@ -221,6 +239,13 @@ class AutofillActivity : FlutterFragmentActivity() {
     )
     private var engineLease: EngineLease? = null
     private val finished = AtomicBoolean(false)
+
+    @Volatile
+    private var credManSaveId: String? = null
+
+    @Volatile
+    private var credManCaptureInFlight: Boolean = false
+    private var credManCaptureGeneration: Long = 0L
 
     private fun finishOnce() {
         if (finished.compareAndSet(false, true) && !isFinishing && !isDestroyed) {
@@ -251,6 +276,7 @@ class AutofillActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         WindowSecurity.applySecureFlag(this)
         AndroidPlatformHost.shared?.attachActivity(this, results, hasMedia = false)
+        maybeStartCredManCapture(intent)
     }
 
     override fun onResume() {
@@ -268,7 +294,99 @@ class AutofillActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         finished.set(false)
         setIntent(intent)
-        pendingState.onNewRequest()
+        if (!maybeStartCredManCapture(intent)) {
+            pendingState.onNewRequest()
+        }
+    }
+
+    private fun maybeStartCredManCapture(sourceIntent: Intent): Boolean {
+        credManCaptureGeneration += 1
+        val expectedGeneration = credManCaptureGeneration
+        credManSaveId = null
+        if (sourceIntent.getStringExtra(AutofillIntentContract.EXTRA_MODE) !=
+            AutofillIntentContract.MODE_CREDENTIAL_SAVE_CREDMAN
+        ) {
+            credManCaptureInFlight = false
+            return false
+        }
+        val providerReq = runCatching {
+            PendingIntentHandler.retrieveProviderCreateCredentialRequest(sourceIntent)
+        }.getOrNull()
+        val createReq = providerReq?.callingRequest as? CreatePasswordRequest
+        val callingAppInfo = providerReq?.callingAppInfo
+        val appId = callingAppInfo?.packageName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: sourceIntent.getStringExtra(AutofillIntentContract.EXTRA_APP_ID)
+        if (createReq == null || appId.isNullOrEmpty()) {
+            credManCaptureInFlight = false
+            val errIntent = Intent()
+            PendingIntentHandler.setCreateCredentialException(
+                errIntent,
+                CreateCredentialUnknownException(),
+            )
+            setResult(RESULT_CANCELED, errIntent)
+            finishOnce()
+            return true
+        }
+        credManCaptureInFlight = true
+        val fallbackOrigin = sourceIntent.getStringExtra(AutofillIntentContract.EXTRA_RAW_CALLING_ORIGIN)
+        val mainPoster = defaultMainDispatcher()
+        SystemAutofillNative.queryExecutor.execute {
+            val outcome = try {
+                SystemAutofillNative.ensureLoaded(applicationContext)
+                AndroidPlatformHost.wakeNow()
+                val rawOrigin = if (callingAppInfo != null && callingAppInfo.isOriginPopulated()) {
+                    try {
+                        callingAppInfo.getOrigin(SystemAutofillNative.privilegedBrowserAllowlist())
+                    } catch (_: IllegalStateException) {
+                        fallbackOrigin
+                    } catch (_: IllegalArgumentException) {
+                        fallbackOrigin
+                    }
+                } else {
+                    fallbackOrigin
+                }
+                SystemAutofillNative.captureCredManSave(
+                    SystemCredManSaveCaptureRequest(
+                        appId = appId,
+                        rawVerifiedOrigin = rawOrigin,
+                        username = createReq.id,
+                        password = createReq.password,
+                    ),
+                    System.currentTimeMillis(),
+                )
+            } catch (_: Throwable) {
+                SystemCredentialCaptureResponse.Invalid
+            }
+            mainPoster {
+                if (isFinishing || isDestroyed || expectedGeneration != credManCaptureGeneration) {
+                    return@mainPoster
+                }
+                credManCaptureInFlight = false
+                when (outcome) {
+                    is SystemCredentialCaptureResponse.Pending -> {
+                        credManSaveId = outcome.saveId
+                        pendingState.onNewRequest()
+                    }
+                    SystemCredentialCaptureResponse.Noop -> {
+                        setResult(
+                            RESULT_OK,
+                            AutofillIntentContract.buildCredManPasswordCreateResult(),
+                        )
+                        finishOnce()
+                    }
+                    SystemCredentialCaptureResponse.Invalid -> {
+                        val errIntent = Intent()
+                        PendingIntentHandler.setCreateCredentialException(
+                            errIntent,
+                            CreateCredentialUnknownException(),
+                        )
+                        setResult(RESULT_CANCELED, errIntent)
+                        finishOnce()
+                    }
+                }
+            }
+        }
+        return true
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -497,6 +615,71 @@ class AutofillActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun completeCredentialSave(
+        args: Map<*, *>?,
+        callback: (Map<String, Any?>?) -> Unit,
+    ) {
+        val attemptEpoch = pendingState.beginCompleteAttempt()
+        if (attemptEpoch == null) {
+            callback(null)
+            return
+        }
+        val saveId = args?.get("saveId") as? String
+        if (saveId.isNullOrEmpty()) {
+            pendingState.finishCompleteAttempt(attemptEpoch, canSettle = false)
+            pendingState.markNonReusable()
+            callback(null)
+            return
+        }
+        val isCredMan = intent.getStringExtra(AutofillIntentContract.EXTRA_MODE) ==
+            AutofillIntentContract.MODE_CREDENTIAL_SAVE_CREDMAN
+        val mainPoster = defaultMainDispatcher()
+        try {
+            SystemAutofillNative.fillExecutor.execute {
+                val response = try {
+                    SystemAutofillNative.ensureLoaded(applicationContext)
+                    SystemAutofillNative.credentialTakeCompleted(saveId)
+                } catch (_: Throwable) {
+                    null
+                }
+                mainPoster {
+                    if (isFinishing || isDestroyed || !pendingState.finishCompleteAttempt(attemptEpoch, canSettle = response != null)) {
+                        if (response == null && !isFinishing && !isDestroyed) {
+                            pendingState.markNonReusable()
+                        }
+                        callback(null)
+                        return@mainPoster
+                    }
+                    when (response) {
+                        is SystemCredentialTakeCompletedResponse.Completed -> {
+                            credManSaveId = null
+                            if (isCredMan) {
+                                setResult(
+                                    RESULT_OK,
+                                    AutofillIntentContract.buildCredManPasswordCreateResult(),
+                                )
+                            } else {
+                                setResult(RESULT_OK)
+                            }
+                            pendingState.markDoneAndNotifyPark { finishOnce() }
+                            callback(SystemFillOutcome.done())
+                        }
+                        SystemCredentialTakeCompletedResponse.Pending,
+                        null,
+                        -> {
+                            pendingState.markNonReusable()
+                            callback(SystemFillOutcome.fromRelease(SystemFillReleaseResponse.Unavailable))
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            pendingState.finishCompleteAttempt(attemptEpoch, canSettle = false)
+            pendingState.markNonReusable()
+            callback(null)
+        }
+    }
+
     private fun failPasskeyRequest(args: Map<*, *>?) {
         val code = args?.get("error") as? String ?: "invalidRequest"
         val message = args?.get("message") as? String
@@ -555,13 +738,16 @@ class AutofillActivity : FlutterFragmentActivity() {
                 )
                 setResult(RESULT_CANCELED, cancelIntent)
             }
-            AutofillIntentContract.MODE_PASSKEY_CREATE -> {
+            AutofillIntentContract.MODE_PASSKEY_CREATE,
+            AutofillIntentContract.MODE_CREDENTIAL_SAVE_CREDMAN,
+            -> {
                 PendingIntentHandler.setCreateCredentialException(
                     cancelIntent,
                     CreateCredentialCancellationException(),
                 )
                 setResult(RESULT_CANCELED, cancelIntent)
             }
+            AutofillIntentContract.MODE_CREDENTIAL_SAVE -> setResult(RESULT_CANCELED)
             else -> setResult(RESULT_CANCELED)
         }
         finishOnce()

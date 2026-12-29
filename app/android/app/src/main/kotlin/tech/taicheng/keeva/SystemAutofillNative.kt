@@ -201,6 +201,47 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
         nativeClear()
     }
 
+    override fun captureAutofillSave(
+        request: SystemAutofillSaveCaptureRequest,
+        nowMs: Long,
+    ): SystemCredentialCaptureResponse {
+        ensureLoaded()
+        val raw = nativeCaptureAutofillSave(
+            SystemAutofillProtocol.encodeCaptureAutofillSaveJson(request),
+            nowMs,
+        )
+        return SystemAutofillProtocol.decodeCredentialCaptureResponse(raw)
+    }
+
+    override fun captureCredManSave(
+        request: SystemCredManSaveCaptureRequest,
+        nowMs: Long,
+    ): SystemCredentialCaptureResponse {
+        ensureLoaded()
+        val raw = nativeCaptureCredManSave(
+            SystemAutofillProtocol.encodeCaptureCredManSaveJson(request),
+            nowMs,
+        )
+        return SystemAutofillProtocol.decodeCredentialCaptureResponse(raw)
+    }
+
+    override fun credentialBeginCreateStatus(): SystemCredentialBeginCreateResponse {
+        ensureLoaded()
+        val raw = nativeCredentialBeginCreateStatus()
+        return SystemAutofillProtocol.decodeCredentialBeginCreateResponse(raw)
+    }
+
+    override fun credentialTakeCompleted(saveId: String): SystemCredentialTakeCompletedResponse {
+        ensureLoaded()
+        val raw = nativeCredentialTakeCompleted(saveId)
+        return SystemAutofillProtocol.decodeCredentialTakeCompletedResponse(raw)
+    }
+
+    override fun credentialClear() {
+        ensureLoaded()
+        nativeCredentialClear()
+    }
+
     override fun passkeyQueryAssert(
         request: PasskeyBridgeRequest,
         nowMs: Long,

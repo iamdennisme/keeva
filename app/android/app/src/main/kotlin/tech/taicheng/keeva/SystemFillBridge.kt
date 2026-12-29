@@ -160,6 +160,8 @@ internal interface SystemFillSessionPort {
         callback(null)
     fun completePasskeyCreate(args: Map<*, *>?, callback: (Map<String, Any?>?) -> Unit) =
         callback(null)
+    fun completeCredentialSave(args: Map<*, *>?, callback: (Map<String, Any?>?) -> Unit) =
+        callback(null)
     fun failPasskeyRequest(args: Map<*, *>?) = cancelFill()
 }
 
@@ -398,6 +400,23 @@ internal class SystemFillBridgeHandler(
                 }
                 try {
                     session.completePasskeyCreate(args) { outcome ->
+                        if (outcome != null) {
+                            respond(DispatchResult.Success(outcome))
+                        } else {
+                            respond(DispatchResult.Error("failed"))
+                        }
+                    }
+                } catch (_: RuntimeException) {
+                    respond(DispatchResult.Error("failed"))
+                }
+            }
+            "completeCredentialSave" -> {
+                val session = sessionPort ?: run {
+                    respond(DispatchResult.Error("unavailable"))
+                    return
+                }
+                try {
+                    session.completeCredentialSave(args) { outcome ->
                         if (outcome != null) {
                             respond(DispatchResult.Success(outcome))
                         } else {

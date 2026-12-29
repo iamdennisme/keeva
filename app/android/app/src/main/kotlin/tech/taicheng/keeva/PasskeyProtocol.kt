@@ -295,7 +295,7 @@ internal object PasskeyProtocol {
         string: (Int) -> String,
     ): CreateCredentialException = when (code) {
         "unsupported" -> CreateCredentialUnsupportedException(
-            string(R.string.credential_create_unsupported),
+            string(R.string.credential_create_type_unsupported),
         )
         "unsupportedAlgorithm" -> CreatePublicKeyCredentialDomException(
             NotSupportedError(),

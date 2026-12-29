@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.Parcelable
 import android.service.autofill.Dataset
 import android.service.autofill.Field
@@ -12,6 +13,7 @@ import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
 import android.view.autofill.AutofillValue
 import androidx.annotation.RequiresApi
+import androidx.credentials.CreatePasswordResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.GetCredentialResponse
@@ -30,6 +32,9 @@ import java.util.concurrent.atomic.AtomicInteger
 private object Api33AutofillIntentCompat {
     fun getAutofillIdExtra(intent: Intent, name: String): AutofillId? =
         intent.getParcelableExtra(name, AutofillId::class.java)
+
+    fun getAutofillIdFromBundle(bundle: Bundle, name: String): AutofillId? =
+        bundle.getParcelable(name, AutofillId::class.java)
 
     fun setFieldValue(builder: Dataset.Builder, id: AutofillId, value: AutofillValue) {
         builder.setField(id, Field.Builder().setValue(value).build())
@@ -60,6 +65,7 @@ internal data class FillIntentSpec(
     val passkeyApkCertSha256B64: String? = null,
     val passkeyRpId: String? = null,
     val passkeyUsername: String? = null,
+    val saveId: String? = null,
 ) {
     fun toPendingMapFields(): Map<String, Any?> = AutofillIntentContract.buildPendingMap(
         mode = mode,
@@ -76,6 +82,7 @@ internal data class FillIntentSpec(
         apkCertSha256B64 = passkeyApkCertSha256B64,
         rpId = passkeyRpId,
         username = passkeyUsername,
+        saveId = saveId,
     )
 
     fun toIntent(context: Context): Intent = Intent(context, targetActivity).apply {
@@ -130,6 +137,9 @@ internal data class FillIntentSpec(
         if (passkeyUsername != null) {
             putExtra(AutofillIntentContract.EXTRA_PASSKEY_USERNAME, passkeyUsername)
         }
+        if (saveId != null) {
+            putExtra(AutofillIntentContract.EXTRA_SAVE_ID, saveId)
+        }
     }
 }
 
@@ -172,11 +182,14 @@ internal object AutofillIntentContract {
     const val MODE_AUTOFILL = "autofill"
     const val MODE_CREDENTIAL_ENTRY = "credential_entry"
     const val MODE_CREDENTIAL_AUTH = "credential_auth"
+    const val MODE_CREDENTIAL_SAVE = "credential_save"
+    const val MODE_CREDENTIAL_SAVE_CREDMAN = "credential_save_credman"
     const val MODE_PASSKEY_ASSERT = "passkey_assert"
     const val MODE_PASSKEY_CREATE = "passkey_create"
     const val MODE_PASSKEY_AUTH = "passkey_auth"
 
     const val EXTRA_MODE = "keeva.autofill.mode"
+    const val EXTRA_SAVE_ID = "keeva.autofill.save_id"
     const val EXTRA_APP_ID = "keeva.autofill.app_id"
     const val EXTRA_WEB_DOMAIN = "keeva.autofill.web_domain"
     const val EXTRA_WEB_SCHEME = "keeva.autofill.web_scheme"
@@ -224,6 +237,7 @@ internal object AutofillIntentContract {
         apkCertSha256B64: String? = null,
         rpId: String? = null,
         username: String? = null,
+        saveId: String? = null,
     ): Map<String, Any?> = buildMap {
         put("mode", mode)
         put("appId", appId)
@@ -239,6 +253,7 @@ internal object AutofillIntentContract {
         if (apkCertSha256B64 != null) put("apkCertSha256B64", apkCertSha256B64)
         if (rpId != null) put("rpId", rpId)
         if (username != null) put("username", username)
+        if (saveId != null) put("saveId", saveId)
     }
 
     internal data class ResolvedPasskeyFields(
@@ -372,7 +387,14 @@ internal object AutofillIntentContract {
             apkCertSha256B64 = resolved.apkCertSha256B64,
             rpId = intent.getStringExtra(EXTRA_PASSKEY_RP_ID),
             username = intent.getStringExtra(EXTRA_PASSKEY_USERNAME),
+            saveId = intent.getStringExtra(EXTRA_SAVE_ID),
         )
+    }
+
+    fun buildCredManPasswordCreateResult(): Intent {
+        val result = Intent()
+        PendingIntentHandler.setCreateCredentialResponse(result, CreatePasswordResponse())
+        return result
     }
 
     fun buildPasskeyAssertResult(authenticationResponseJson: String): Intent? {
@@ -489,6 +511,14 @@ internal object AutofillIntentContract {
         } else {
             @Suppress("DEPRECATION")
             (intent.getParcelableExtra<Parcelable>(name) as? AutofillId)
+        }
+
+    internal fun getAutofillIdFromBundle(bundle: Bundle, name: String): AutofillId? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Api33AutofillIntentCompat.getAutofillIdFromBundle(bundle, name)
+        } else {
+            @Suppress("DEPRECATION")
+            (bundle.getParcelable<Parcelable>(name) as? AutofillId)
         }
 
     internal fun applyAutofillFieldValue(

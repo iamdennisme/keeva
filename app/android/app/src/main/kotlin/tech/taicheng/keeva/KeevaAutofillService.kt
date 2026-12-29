@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.IntentSender
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.service.autofill.AutofillService
 import android.service.autofill.Dataset
@@ -14,6 +15,7 @@ import android.service.autofill.FillResponse
 import android.service.autofill.InlinePresentation
 import android.service.autofill.Presentations
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import android.view.View
 import android.view.autofill.AutofillId
@@ -86,6 +88,30 @@ internal fun buildAutofillDataset(
     )
 }
 
+internal data class AutofillSavePlan<ID : Any>(
+    val saveType: Int,
+    val requiredId: ID,
+    val optionalIds: List<ID>,
+    val appId: String,
+    val webDomain: String?,
+    val webScheme: String?,
+    val kind: CredentialCaptureKind,
+    val confirmPasswordId: ID?,
+    val currentPasswordId: ID?,
+    val usernameId: ID?,
+)
+
+internal data class AutofillSaveMetadata<ID : Any>(
+    val appId: String,
+    val webDomain: String?,
+    val webScheme: String?,
+    val kind: CredentialCaptureKind,
+    val passwordId: ID,
+    val confirmPasswordId: ID? = null,
+    val currentPasswordId: ID? = null,
+    val usernameId: ID? = null,
+)
+
 internal interface AutofillResponseBuilder<ID : Any, R> {
     fun string(resId: Int): String
     fun addDataset(
@@ -94,7 +120,7 @@ internal interface AutofillResponseBuilder<ID : Any, R> {
         intentSpec: FillIntentSpec,
         fieldIds: List<ID>,
     )
-
+    fun setSaveInfo(plan: AutofillSavePlan<ID>) = Unit
     fun build(): R?
 }
 
@@ -143,8 +169,106 @@ class KeevaAutofillService : AutofillService() {
     }
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        // Read-only autofill: do not write credentials back to any KeePass database.
-        callback.onSuccess()
+        val mainPoster = defaultMainDispatcher()
+        val completed = AtomicBoolean(false)
+        fun completeSuccess(intentSender: IntentSender? = null) {
+            mainPoster {
+                if (completed.compareAndSet(false, true)) {
+                    if (intentSender != null) {
+                        callback.onSuccess(intentSender)
+                    } else {
+                        callback.onSuccess()
+                    }
+                }
+            }
+        }
+        val structure = request.fillContexts.lastOrNull()?.structure
+        if (structure == null) {
+            completeSuccess()
+            return
+        }
+        val clientState = request.clientState
+        executeSaveRequestAsync(
+            queryExecutor = SystemAutofillNative.queryExecutor,
+            mainPoster = mainPoster,
+            prepareBackend = {
+                SystemAutofillNative.ensureLoaded(applicationContext)
+                AndroidPlatformHost.wakeNow()
+            },
+            resolveMetadata = {
+                readSaveMetadataFromBundle(clientState)
+                    ?: AssistStructureParser.parse(structure)?.let { parsed ->
+                        parsed.saveSpec?.let { spec ->
+                            AutofillSaveMetadata(
+                                appId = parsed.appId,
+                                webDomain = parsed.webDomain,
+                                webScheme = parsed.webScheme,
+                                kind = parsed.kind,
+                                passwordId = spec.passwordId,
+                                confirmPasswordId = spec.confirmPasswordId,
+                                currentPasswordId = spec.currentPasswordId,
+                                usernameId = spec.usernameId,
+                            )
+                        }
+                    }
+            },
+            collectValues = { AssistStructureParser.collectTextValues(structure) },
+            backend = SystemAutofillNative,
+            nowMsProvider = { System.currentTimeMillis() },
+            buildSaveIntentSender = { saveId ->
+                val spec = buildSaveIntentSpec(saveId)
+                PendingIntent.getActivity(
+                    this,
+                    spec.requestCode,
+                    spec.toIntent(this),
+                    spec.flags,
+                ).intentSender
+            },
+            deliver = ::completeSuccess,
+        )
+    }
+
+    internal fun <ID : Any, R> executeSaveRequestAsync(
+        queryExecutor: Executor,
+        mainPoster: (Runnable) -> Unit,
+        prepareBackend: () -> Unit,
+        resolveMetadata: () -> AutofillSaveMetadata<ID>?,
+        collectValues: () -> Map<ID, String>,
+        backend: SystemAutofillBackend,
+        nowMsProvider: () -> Long,
+        buildSaveIntentSender: (String) -> R,
+        deliver: (R?) -> Unit,
+    ) {
+        fun postEmpty() {
+            mainPoster { deliver(null) }
+        }
+        try {
+            queryExecutor.execute {
+                try {
+                    prepareBackend()
+                    val metadata = resolveMetadata() ?: run {
+                        postEmpty()
+                        return@execute
+                    }
+                    val capture = extractSaveCaptureRequest(metadata, collectValues()) ?: run {
+                        postEmpty()
+                        return@execute
+                    }
+                    when (val result = backend.captureAutofillSave(capture, nowMsProvider())) {
+                        is SystemCredentialCaptureResponse.Pending -> mainPoster {
+                            deliver(buildSaveIntentSender(result.saveId))
+                        }
+                        SystemCredentialCaptureResponse.Noop,
+                        SystemCredentialCaptureResponse.Invalid,
+                        -> postEmpty()
+                    }
+                } catch (_: RuntimeException) {
+                    postEmpty()
+                }
+            }
+        } catch (_: RuntimeException) {
+            postEmpty()
+        }
     }
 
     internal fun <ID : Any, R> executeFillRequestAsync(
@@ -229,6 +353,7 @@ class KeevaAutofillService : AutofillService() {
             is SystemFillQueryResponse.Candidates -> addCandidateDatasets(parsed, result, ids, sink)
             SystemFillQueryResponse.InvalidRequest -> return null
         }
+        buildSavePlan(parsed)?.let(sink::setSaveInfo)
         return sink.build()
     }
 
@@ -303,6 +428,7 @@ class KeevaAutofillService : AutofillService() {
         val maxInline = request.inlineSuggestionsRequest?.maxSuggestionCount ?: 0
         val builder = FillResponse.Builder()
         var datasetCount = 0
+        var hasSaveInfo = false
         var inlineIndex = 0
         return object : AutofillResponseBuilder<AutofillId, FillResponse> {
             override fun string(resId: Int): String = getString(resId)
@@ -339,8 +465,60 @@ class KeevaAutofillService : AutofillService() {
                 datasetCount++
             }
 
-            override fun build(): FillResponse? = if (datasetCount > 0) builder.build() else null
+            override fun setSaveInfo(plan: AutofillSavePlan<AutofillId>) {
+                val saveBuilder = SaveInfo.Builder(plan.saveType, arrayOf(plan.requiredId))
+                if (plan.optionalIds.isNotEmpty()) {
+                    saveBuilder.setOptionalIds(plan.optionalIds.toTypedArray())
+                }
+                builder.setSaveInfo(saveBuilder.build())
+                builder.setClientState(buildSaveClientState(plan))
+                hasSaveInfo = true
+            }
+
+            override fun build(): FillResponse? =
+                if (datasetCount > 0 || hasSaveInfo) builder.build() else null
         }
+    }
+
+    private fun buildSaveClientState(plan: AutofillSavePlan<AutofillId>): Bundle = Bundle().apply {
+        putString(KEY_SAVE_APP_ID, plan.appId)
+        plan.webDomain?.let { putString(KEY_SAVE_WEB_DOMAIN, it) }
+        plan.webScheme?.let { putString(KEY_SAVE_WEB_SCHEME, it) }
+        putString(KEY_SAVE_KIND, plan.kind.wire)
+        putParcelable(KEY_SAVE_PASSWORD_ID, plan.requiredId)
+        plan.confirmPasswordId?.let { putParcelable(KEY_SAVE_CONFIRM_PASSWORD_ID, it) }
+        plan.currentPasswordId?.let { putParcelable(KEY_SAVE_CURRENT_PASSWORD_ID, it) }
+        plan.usernameId?.let { putParcelable(KEY_SAVE_USERNAME_ID, it) }
+    }
+
+    private fun readSaveMetadataFromBundle(bundle: Bundle?): AutofillSaveMetadata<AutofillId>? {
+        if (bundle == null) return null
+        val appId = bundle.getString(KEY_SAVE_APP_ID)?.takeIf { it.isNotEmpty() } ?: return null
+        val passwordId = AutofillIntentContract.getAutofillIdFromBundle(bundle, KEY_SAVE_PASSWORD_ID)
+            ?: return null
+        return AutofillSaveMetadata(
+            appId = appId,
+            webDomain = bundle.getString(KEY_SAVE_WEB_DOMAIN),
+            webScheme = bundle.getString(KEY_SAVE_WEB_SCHEME),
+            kind = CredentialCaptureKind.fromWire(bundle.getString(KEY_SAVE_KIND)),
+            passwordId = passwordId,
+            confirmPasswordId = AutofillIntentContract.getAutofillIdFromBundle(bundle, KEY_SAVE_CONFIRM_PASSWORD_ID),
+            currentPasswordId = AutofillIntentContract.getAutofillIdFromBundle(bundle, KEY_SAVE_CURRENT_PASSWORD_ID),
+            usernameId = AutofillIntentContract.getAutofillIdFromBundle(bundle, KEY_SAVE_USERNAME_ID),
+        )
+    }
+
+    private fun buildSaveIntentSpec(saveId: String): FillIntentSpec {
+        val requestCode = nextRequestCode()
+        return FillIntentSpec(
+            targetActivity = AutofillActivity::class.java,
+            requestCode = requestCode,
+            flags = PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
+            action = FillPendingIntentAllocator.intentAction(requestCode),
+            identifier = FillPendingIntentAllocator.intentIdentifier(requestCode),
+            mode = AutofillIntentContract.MODE_CREDENTIAL_SAVE,
+            saveId = saveId,
+        )
     }
 
     @SuppressLint("RestrictedApi")
@@ -396,6 +574,62 @@ class KeevaAutofillService : AutofillService() {
     }
 
     companion object {
+        private const val KEY_SAVE_APP_ID = "keeva.save.app_id"
+        private const val KEY_SAVE_WEB_DOMAIN = "keeva.save.web_domain"
+        private const val KEY_SAVE_WEB_SCHEME = "keeva.save.web_scheme"
+        private const val KEY_SAVE_KIND = "keeva.save.kind"
+        private const val KEY_SAVE_PASSWORD_ID = "keeva.save.password_id"
+        private const val KEY_SAVE_CONFIRM_PASSWORD_ID = "keeva.save.confirm_password_id"
+        private const val KEY_SAVE_CURRENT_PASSWORD_ID = "keeva.save.current_password_id"
+        private const val KEY_SAVE_USERNAME_ID = "keeva.save.username_id"
+
         internal fun nextRequestCode(): Int = FillPendingIntentAllocator.nextRequestCode()
+
+        internal fun <ID : Any> buildSavePlan(parsed: ParsedAutofillForm<ID>): AutofillSavePlan<ID>? {
+            val spec = parsed.saveSpec ?: return null
+            val saveType = if (spec.usernameId != null) {
+                SaveInfo.SAVE_DATA_TYPE_PASSWORD or SaveInfo.SAVE_DATA_TYPE_USERNAME
+            } else {
+                SaveInfo.SAVE_DATA_TYPE_PASSWORD
+            }
+            val optionalIds = listOfNotNull(
+                spec.usernameId,
+                spec.currentPasswordId,
+                spec.confirmPasswordId,
+            ).distinct().filter { it != spec.passwordId }
+            return AutofillSavePlan(
+                saveType = saveType,
+                requiredId = spec.passwordId,
+                optionalIds = optionalIds,
+                appId = parsed.appId,
+                webDomain = parsed.webDomain,
+                webScheme = parsed.webScheme,
+                kind = parsed.kind,
+                confirmPasswordId = spec.confirmPasswordId,
+                currentPasswordId = spec.currentPasswordId,
+                usernameId = spec.usernameId,
+            )
+        }
+
+        internal fun <ID : Any> extractSaveCaptureRequest(
+            metadata: AutofillSaveMetadata<ID>,
+            values: Map<ID, String>,
+        ): SystemAutofillSaveCaptureRequest? {
+            val password = values[metadata.passwordId].orEmpty()
+            if (password.isEmpty()) return null
+            val username = metadata.usernameId?.let(values::get).orEmpty()
+            val currentPassword = metadata.currentPasswordId?.let(values::get)?.takeIf { it.isNotEmpty() }
+            val confirmPassword = metadata.confirmPasswordId?.let(values::get)?.takeIf { it.isNotEmpty() }
+            return SystemAutofillSaveCaptureRequest(
+                appId = metadata.appId,
+                webDomain = metadata.webDomain,
+                webScheme = metadata.webScheme,
+                kind = metadata.kind,
+                username = username,
+                password = password,
+                currentPassword = currentPassword,
+                confirmPassword = confirmPassword,
+            )
+        }
     }
 }
