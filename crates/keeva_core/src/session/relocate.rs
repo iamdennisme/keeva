@@ -26,6 +26,7 @@ pub enum RelocateError {
     InstallDirectory,
     NotWritable,
     SameLocation,
+    BackupConflict,
     InvalidPath,
     WriteFailed,
     VerifyFailed,
@@ -448,6 +449,33 @@ impl Core {
         Ok((read.file.bytes, read.remote_version, read.file.identity))
     }
 
+    /// Reject relocating a vault onto its own configured backup file.
+    pub fn check_relocate_backup_conflict(
+        &self,
+        vault_id: &str,
+        target_source: &VaultSource,
+        target_directory: &str,
+        target_file_name: Option<&str>,
+        target_identity: Option<&FileIdentity>,
+    ) -> Result<(), RelocateError> {
+        let Some(backup) = self.backups().and_then(|b| b.get(vault_id)) else {
+            return Ok(());
+        };
+        if crate::backup::target_matches_vault_source(
+            &backup.target,
+            &backup.display_directory,
+            &backup.file_name,
+            backup.target.local_identity(),
+            target_source,
+            target_directory,
+            target_file_name,
+            target_identity,
+        ) {
+            return Err(RelocateError::BackupConflict);
+        }
+        Ok(())
+    }
+
     /// Execute Step 2 -> Step 3 -> Step 4 synchronously for caller-driven local/remote I/O.
     /// Original file is never deleted.
     pub fn commit_relocated_vault(
@@ -457,6 +485,14 @@ impl Core {
     ) -> Result<(RelocateOutcome, Reply), RelocateError> {
         // Step 3: mandatory full readback header + SHA-256 verification.
         let minor = tx.verify_readback(readback_bytes)?;
+
+        self.check_relocate_backup_conflict(
+            &tx.vault_id,
+            &tx.target_source,
+            &tx.target_directory,
+            tx.target_file_name.as_deref(),
+            tx.target_identity.as_ref(),
+        )?;
 
         // Check busy / dirty draft before committing.
         self.with(|state| {

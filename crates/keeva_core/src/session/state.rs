@@ -30,6 +30,7 @@ pub(super) enum TokenOwner {
     WebsiteOpen,
     RetiredFile,
     AutoType,
+    Backup,
 }
 
 #[derive(Default)]
@@ -197,6 +198,7 @@ pub(in crate::session) struct Unlocked {
 
 pub(super) struct HttpTaskLease {
     pub(super) epoch: u64,
+    pub(super) survives_lock: bool,
     pub(super) mutating: bool,
     pub(super) claimed: bool,
     pub(super) request: HttpRequest,
@@ -217,6 +219,7 @@ pub(crate) struct State {
     pub(super) creation: Option<PendingCreate>,
     pub(super) pending_create_key_pick: Option<PendingCreateKeyPick>,
     pub(super) pending_create_key_file: Option<BoundKey>,
+    pub(super) backups: backup::BackupCoordinator,
     pub(super) connections: ConnectionOps,
     pub(super) timers: SecurityTimers,
     pub(super) exports: ExportOps,
@@ -289,12 +292,22 @@ impl State {
         token: Token,
         request: HttpRequest,
     ) -> HttpTaskSpec {
+        self.register_http_task_with_lock_survival(token, request, false)
+    }
+
+    pub(super) fn register_http_task_with_lock_survival(
+        &mut self,
+        token: Token,
+        request: HttpRequest,
+        survives_lock: bool,
+    ) -> HttpTaskSpec {
         let task = self
             .connections
             .active_http_tasks
             .entry(token)
             .or_insert(HttpTaskLease {
                 epoch: self.epoch,
+                survives_lock,
                 mutating: request.mutating,
                 claimed: false,
                 request,
@@ -423,12 +436,18 @@ impl State {
             .connections
             .active_http_tasks
             .get(&token)
-            .is_some_and(|task| task.mutating && task.epoch == self.epoch && !task.claimed);
+            .is_some_and(|task| {
+                task.mutating && (task.survives_lock || task.epoch == self.epoch) && !task.claimed
+            });
         if !permitted {
             return false;
         }
         if let Some(owner_token) = self.connections.remote.create_write_owner(token) {
             if !self.claim_creation_effect(owner_token) {
+                return false;
+            }
+        } else if let Some(owner_token) = self.connections.remote.backup_write_owner(token) {
+            if !self.backups.is_active_owner(owner_token) {
                 return false;
             }
         } else {

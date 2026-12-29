@@ -8,6 +8,7 @@
 
 import 'api/access.dart';
 import 'api/autofill.dart';
+import 'api/backup.dart';
 import 'api/close.dart';
 import 'api/diagnostics.dart';
 import 'api/generator.dart';
@@ -120,6 +121,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AutofillView dco_decode_autofill_view(dynamic raw);
 
   @protected
+  BackupConfigureOutcomeView dco_decode_backup_configure_outcome_view(
+    dynamic raw,
+  );
+
+  @protected
+  BackupErrorView dco_decode_backup_error_view(dynamic raw);
+
+  @protected
+  BackupFailureReasonView dco_decode_backup_failure_reason_view(dynamic raw);
+
+  @protected
+  BackupRunOutcomeView dco_decode_backup_run_outcome_view(dynamic raw);
+
+  @protected
+  BackupStatusKindView dco_decode_backup_status_kind_view(dynamic raw);
+
+  @protected
+  BackupTargetKindView dco_decode_backup_target_kind_view(dynamic raw);
+
+  @protected
   BiometricMethod dco_decode_biometric_method(dynamic raw);
 
   @protected
@@ -151,6 +172,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AutofillPairingView dco_decode_box_autoadd_autofill_pairing_view(dynamic raw);
+
+  @protected
+  BackupFailureReasonView dco_decode_box_autoadd_backup_failure_reason_view(
+    dynamic raw,
+  );
 
   @protected
   BiometricMethod dco_decode_box_autoadd_biometric_method(dynamic raw);
@@ -819,6 +845,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TargetSlotView> dco_decode_list_target_slot_view(dynamic raw);
 
   @protected
+  List<VaultBackupSummaryView> dco_decode_list_vault_backup_summary_view(
+    dynamic raw,
+  );
+
+  @protected
   List<VaultSummary> dco_decode_list_vault_summary(dynamic raw);
 
   @protected
@@ -903,6 +934,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AutofillPairingView? dco_decode_opt_box_autoadd_autofill_pairing_view(
     dynamic raw,
   );
+
+  @protected
+  BackupFailureReasonView?
+  dco_decode_opt_box_autoadd_backup_failure_reason_view(dynamic raw);
 
   @protected
   BiometricMethod? dco_decode_opt_box_autoadd_biometric_method(dynamic raw);
@@ -1363,6 +1398,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateStateView dco_decode_update_state_view(dynamic raw);
 
   @protected
+  VaultBackupSummaryView dco_decode_vault_backup_summary_view(dynamic raw);
+
+  @protected
   VaultExportOutcomeView dco_decode_vault_export_outcome_view(dynamic raw);
 
   @protected
@@ -1525,6 +1563,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AutofillView sse_decode_autofill_view(SseDeserializer deserializer);
 
   @protected
+  BackupConfigureOutcomeView sse_decode_backup_configure_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupErrorView sse_decode_backup_error_view(SseDeserializer deserializer);
+
+  @protected
+  BackupFailureReasonView sse_decode_backup_failure_reason_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupRunOutcomeView sse_decode_backup_run_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupStatusKindView sse_decode_backup_status_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupTargetKindView sse_decode_backup_target_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BiometricMethod sse_decode_biometric_method(SseDeserializer deserializer);
 
   @protected
@@ -1570,6 +1636,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AutofillPairingView sse_decode_box_autoadd_autofill_pairing_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupFailureReasonView sse_decode_box_autoadd_backup_failure_reason_view(
     SseDeserializer deserializer,
   );
 
@@ -2436,6 +2507,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<VaultBackupSummaryView> sse_decode_list_vault_backup_summary_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<VaultSummary> sse_decode_list_vault_summary(
     SseDeserializer deserializer,
   );
@@ -2534,6 +2610,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AutofillPairingView? sse_decode_opt_box_autoadd_autofill_pairing_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BackupFailureReasonView?
+  sse_decode_opt_box_autoadd_backup_failure_reason_view(
     SseDeserializer deserializer,
   );
 
@@ -3128,6 +3210,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateStateView sse_decode_update_state_view(SseDeserializer deserializer);
 
   @protected
+  VaultBackupSummaryView sse_decode_vault_backup_summary_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   VaultExportOutcomeView sse_decode_vault_export_outcome_view(
     SseDeserializer deserializer,
   );
@@ -3342,6 +3429,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_autofill_view(AutofillView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_backup_configure_outcome_view(
+    BackupConfigureOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_error_view(
+    BackupErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_failure_reason_view(
+    BackupFailureReasonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_run_outcome_view(
+    BackupRunOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_status_kind_view(
+    BackupStatusKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_target_kind_view(
+    BackupTargetKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_biometric_method(
     BiometricMethod self,
     SseSerializer serializer,
@@ -3401,6 +3524,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_autofill_pairing_view(
     AutofillPairingView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_backup_failure_reason_view(
+    BackupFailureReasonView self,
     SseSerializer serializer,
   );
 
@@ -4479,6 +4608,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_vault_backup_summary_view(
+    List<VaultBackupSummaryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_vault_summary(
     List<VaultSummary> self,
     SseSerializer serializer,
@@ -4607,6 +4742,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_autofill_pairing_view(
     AutofillPairingView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_backup_failure_reason_view(
+    BackupFailureReasonView? self,
     SseSerializer serializer,
   );
 
@@ -5327,6 +5468,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_update_state_view(
     UpdateStateView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_vault_backup_summary_view(
+    VaultBackupSummaryView self,
     SseSerializer serializer,
   );
 

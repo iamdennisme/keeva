@@ -181,6 +181,7 @@ impl Core {
 
     pub fn delete_connection(&self, connection_id: &str) -> Result<Reply, RemoteError> {
         let _persist_guard = self.disk_persist_guard();
+        let mut backup_cancel_reply = Reply::default();
         let (connections, recent) = self.with(|state| {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
@@ -189,6 +190,11 @@ impl Core {
                 return Err(RemoteError::Busy);
             }
             state.revoke_background_restore(Some(connection_id));
+            self.cancel_backups_for_deleted_connection(
+                state,
+                connection_id,
+                &mut backup_cancel_reply,
+            );
             if state.connections.remote.connection_is_active(connection_id) {
                 return Err(RemoteError::Busy);
             }
@@ -214,6 +220,11 @@ impl Core {
                 return Err(RemoteError::Busy);
             }
             state.revoke_background_restore(Some(connection_id));
+            self.cancel_backups_for_deleted_connection(
+                state,
+                connection_id,
+                &mut backup_cancel_reply,
+            );
             if state.connections.remote.connection_is_active(connection_id) {
                 return Err(RemoteError::Busy);
             }
@@ -231,6 +242,31 @@ impl Core {
             }
         };
         let recent_removed = recent.remove_by_connection(connection_id);
+        let mut removed_backup_refs = Vec::new();
+        let mut backup_changed = false;
+        if let Some(backups) = self.backups() {
+            if let Ok(by_conn) = backups.remove_by_connection(connection_id)
+                && !by_conn.is_empty()
+            {
+                backup_changed = true;
+                for rec in by_conn {
+                    if let Some(reference) = rec.target.local_reference() {
+                        removed_backup_refs.push(reference.to_owned());
+                    }
+                }
+            }
+            if let Ok(ref removed_recent) = recent_removed
+                && let Ok(by_vaults) = backups.remove_by_vault_ids(&removed_recent.vault_ids)
+                && !by_vaults.is_empty()
+            {
+                backup_changed = true;
+                for rec in by_vaults {
+                    if let Some(reference) = rec.target.local_reference() {
+                        removed_backup_refs.push(reference.to_owned());
+                    }
+                }
+            }
+        }
         let cache_failed = self
             .local_data
             .get()
@@ -244,6 +280,11 @@ impl Core {
                 }],
                 events: vec![Event::ConnectionsChanged],
             };
+            reply.append(backup_cancel_reply);
+            if backup_changed {
+                reply.events.push(Event::BackupChanged);
+            }
+            self.release_access_refs(state, removed_backup_refs, &mut reply);
             let target_affected = state
                 .access
                 .target

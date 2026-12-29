@@ -420,6 +420,7 @@ pub enum RelocateErrorView {
     InstallDirectory,
     NotWritable,
     SameLocation,
+    BackupConflict,
     InvalidPath,
     WriteFailed,
     VerifyFailed,
@@ -436,6 +437,7 @@ impl From<keeva_core::RelocateError> for RelocateErrorView {
             keeva_core::RelocateError::InstallDirectory => Self::InstallDirectory,
             keeva_core::RelocateError::NotWritable => Self::NotWritable,
             keeva_core::RelocateError::SameLocation => Self::SameLocation,
+            keeva_core::RelocateError::BackupConflict => Self::BackupConflict,
             keeva_core::RelocateError::InvalidPath => Self::InvalidPath,
             keeva_core::RelocateError::WriteFailed => Self::WriteFailed,
             keeva_core::RelocateError::VerifyFailed => Self::VerifyFailed,
@@ -533,10 +535,10 @@ pub fn relocate_vault_local(vault_id: String) -> RelocateOutcomeView {
     let provisional_source = keeva_core::VaultSource::Local {
         reference: "pending".into(),
     };
-    // Step 1: validate destination (rejects install dir, same location, empty path).
+    // Step 1: validate destination (rejects install dir, same location, backup conflict, empty path).
     let mut tx = match keeva_core::RelocateTransaction::prepare(
         &snapshot,
-        provisional_source,
+        provisional_source.clone(),
         target_dir.clone(),
         target_name.clone(),
         Some(true),
@@ -549,6 +551,16 @@ pub fn relocate_vault_local(vault_id: String) -> RelocateOutcomeView {
             return RelocateOutcomeView::Failed { error: err.into() };
         }
     };
+    if let Err(err) = core().check_relocate_backup_conflict(
+        &vault_id,
+        &provisional_source,
+        &target_dir,
+        target_name.as_deref(),
+        grant.destination_identity.as_ref(),
+    ) {
+        platform.discard_save_grant(&grant.token);
+        return RelocateOutcomeView::Failed { error: err.into() };
+    }
     // Step 2: write target file exclusively.
     let created = match platform.write_new_file(&grant.token, &source_bytes) {
         Ok(file) => file,
@@ -659,9 +671,9 @@ pub fn relocate_vault_remote(
     // Step 1: validate destination.
     let mut tx = match keeva_core::RelocateTransaction::prepare(
         &snapshot,
-        provisional_source,
+        provisional_source.clone(),
         folder_path.clone(),
-        Some(file_name),
+        Some(file_name.clone()),
         Some(true),
         core().forbidden_vault_dirs(),
         &source_bytes,
@@ -671,6 +683,15 @@ pub fn relocate_vault_remote(
             return RelocateOutcomeView::Failed { error: err.into() };
         }
     };
+    if let Err(err) = core().check_relocate_backup_conflict(
+        &vault_id,
+        &provisional_source,
+        &folder_path,
+        Some(&file_name),
+        None,
+    ) {
+        return RelocateOutcomeView::Failed { error: err.into() };
+    }
     // Step 2: upload target file via RemoteProvider (1-step or 2-step upload session).
     let clock = keeva_core::SystemClock::default();
     let (new_source, created_version, created_identity) = match core()

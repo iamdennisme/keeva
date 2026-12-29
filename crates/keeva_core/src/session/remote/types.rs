@@ -22,6 +22,7 @@ pub(super) struct Credential {
 
 pub(super) struct PendingRemote {
     pub(super) epoch: u64,
+    pub(super) survives_lock: bool,
     pub(super) connection: ConnectionRecord,
     pub(super) kind: RemoteKind,
     pub(super) http: bool,
@@ -61,6 +62,12 @@ pub(super) enum RemoteKind {
         bytes: Zeroizing<Vec<u8>>,
         phase: WritePhase,
     },
+    BackupWrite {
+        owner_token: Token,
+        path: String,
+        bytes: Zeroizing<Vec<u8>>,
+        phase: WritePhase,
+    },
 }
 
 #[derive(Clone, Default)]
@@ -83,8 +90,23 @@ impl PendingRemote {
             } | RemoteKind::Write {
                 phase: WritePhase::UploadingSession { .. },
                 ..
+            } | RemoteKind::BackupWrite {
+                phase: WritePhase::UploadingSession { .. },
+                ..
             }
         )
+    }
+
+    pub(super) fn backup_owner(&self) -> Option<Token> {
+        match self.kind {
+            RemoteKind::BackupWrite { owner_token, .. }
+            | RemoteKind::Read {
+                owner_token,
+                owner: ReadOwner::Backup,
+                ..
+            } => Some(owner_token),
+            _ => None,
+        }
     }
 }
 
@@ -107,6 +129,7 @@ pub(super) enum ReadOwner {
     Access,
     Save,
     Create,
+    Backup,
 }
 
 pub(super) struct PendingRefresh {
@@ -117,6 +140,12 @@ pub(super) struct PendingRefresh {
     pub(super) waiting: Vec<PendingRemote>,
     pub(super) phase: RefreshPhase,
     pub(super) cancelled: bool,
+}
+
+impl PendingRefresh {
+    pub(super) fn survives_lock(&self) -> bool {
+        self.waiting.iter().any(|pending| pending.survives_lock)
+    }
 }
 
 pub(super) enum RefreshPhase {
@@ -196,14 +225,51 @@ impl RemoteState {
         }
     }
 
-    pub(in crate::session) fn revoke(&mut self, tokens: &mut TokenRegistry) {
+    pub(in crate::session) fn backup_write_owner(&self, token: Token) -> Option<Token> {
+        match &self.pending.get(&token)?.kind {
+            RemoteKind::BackupWrite { owner_token, .. } => Some(*owner_token),
+            _ => None,
+        }
+    }
+
+    pub(in crate::session) fn revoke_on_lock(&mut self, tokens: &mut TokenRegistry) {
+        let mut surviving_connections = std::collections::HashSet::new();
+        self.pending.retain(|token, pending| {
+            if pending.survives_lock {
+                surviving_connections.insert(pending.connection.connection_id.clone());
+                true
+            } else {
+                tokens.remove(*token);
+                false
+            }
+        });
+        self.refreshes.retain(|connection_id, refresh| {
+            refresh.waiting.retain(|pending| pending.survives_lock);
+            if !refresh.waiting.is_empty() && !refresh.cancelled {
+                surviving_connections.insert(connection_id.clone());
+                true
+            } else if matches!(refresh.phase, RefreshPhase::Persist { claimed: true, .. }) {
+                // The OS can still finish this store. Keep its account owned until receipt.
+                refresh.cancelled = true;
+                true
+            } else {
+                tokens.remove(refresh.token);
+                false
+            }
+        });
+        self.credentials
+            .retain(|id, _| surviving_connections.contains(id));
+        self.browse = None;
+        self.creation_connection = None;
+    }
+
+    pub(in crate::session) fn revoke_all(&mut self, tokens: &mut TokenRegistry) {
         for token in self.pending.keys().copied() {
             tokens.remove(token);
         }
         self.pending.clear();
         self.refreshes.retain(|_, refresh| {
             if matches!(refresh.phase, RefreshPhase::Persist { claimed: true, .. }) {
-                // The OS can still finish this store. Keep its account owned until receipt.
                 refresh.cancelled = true;
                 true
             } else {
@@ -214,6 +280,94 @@ impl RemoteState {
         self.credentials.clear();
         self.browse = None;
         self.creation_connection = None;
+    }
+
+    pub(in crate::session) fn cancel_backup_owner(
+        &mut self,
+        owner_token: Token,
+        tokens: &mut TokenRegistry,
+    ) -> Vec<Token> {
+        let mut removed_http = Vec::new();
+        self.pending.retain(|token, pending| {
+            if pending.backup_owner() == Some(owner_token) {
+                tokens.remove(*token);
+                if pending.http {
+                    removed_http.push(*token);
+                }
+                false
+            } else {
+                true
+            }
+        });
+        self.refreshes.retain(|_, refresh| {
+            refresh
+                .waiting
+                .retain(|pending| pending.backup_owner() != Some(owner_token));
+            if !refresh.waiting.is_empty() {
+                return true;
+            }
+            if matches!(refresh.phase, RefreshPhase::Request) {
+                removed_http.push(refresh.token);
+            }
+            if matches!(refresh.phase, RefreshPhase::Persist { claimed: true, .. }) {
+                refresh.cancelled = true;
+                true
+            } else {
+                tokens.remove(refresh.token);
+                false
+            }
+        });
+        removed_http
+    }
+
+    pub(in crate::session) fn cancel_backups_for_connection(
+        &mut self,
+        connection_id: &str,
+        tokens: &mut TokenRegistry,
+    ) -> (Vec<Token>, Vec<Token>) {
+        let mut removed_http = Vec::new();
+        let mut cancelled_owners = Vec::new();
+        self.pending.retain(|token, pending| {
+            if pending.connection.connection_id == connection_id
+                && let Some(owner) = pending.backup_owner()
+            {
+                cancelled_owners.push(owner);
+                tokens.remove(*token);
+                if pending.http {
+                    removed_http.push(*token);
+                }
+                false
+            } else {
+                true
+            }
+        });
+        self.refreshes.retain(|id, refresh| {
+            if id != connection_id {
+                return true;
+            }
+            refresh.waiting.retain(|pending| {
+                if let Some(owner) = pending.backup_owner() {
+                    cancelled_owners.push(owner);
+                    false
+                } else {
+                    true
+                }
+            });
+            if !refresh.waiting.is_empty() {
+                return true;
+            }
+            if matches!(refresh.phase, RefreshPhase::Request) {
+                removed_http.push(refresh.token);
+            }
+            if matches!(refresh.phase, RefreshPhase::Persist { claimed: true, .. }) {
+                refresh.cancelled = true;
+                true
+            } else {
+                tokens.remove(refresh.token);
+                false
+            }
+        });
+        (removed_http, cancelled_owners)
     }
 
     pub(in crate::session) fn forget_connection(&mut self, connection_id: &str) {
@@ -310,9 +464,12 @@ impl RemoteState {
             .refreshes
             .values_mut()
             .find(|refresh| refresh.token == token)?;
+        let survives = refresh.survives_lock();
+        let refresh_epoch = refresh.epoch;
+        let cancelled = refresh.cancelled;
         Some(match &mut refresh.phase {
             RefreshPhase::Persist { claimed, .. }
-                if refresh.epoch == epoch && !refresh.cancelled && !*claimed =>
+                if (survives || refresh_epoch == epoch) && !cancelled && !*claimed =>
             {
                 *claimed = true;
                 true

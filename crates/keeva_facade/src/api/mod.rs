@@ -8,7 +8,7 @@
 //!   `autofill_web_totp_bind_view`, `autofill_can_save_web_totp_bind`, `close_request_active`,
 //!   `generator_character_classes_*`, `generator_limits`, `generator_generate_{random,phrase}`,
 //!   `generator_discard`, `autofill_web_passkey_create_view`, `passkey_cancel_create`,
-//!   `list_connections`, `remote_error_for_unavailable`, `remote_browse`,
+//!   `list_connections`, `list_vault_backups`, `remote_error_for_unavailable`, `remote_browse`,
 //!   `workspace_read_totp`, `workspace_read_totp_codes`, `password_strength`,
 //!   `dropbox_redirect_uris`, `settings_projection`, `workspace_start`, `workspace_browse`,
 //!   `workspace_draft_groups`, `workspace_entry`, `workspace_reveal`, `workspace_icon`,
@@ -33,6 +33,7 @@
 pub mod access;
 pub mod autofill;
 mod autofill_conversions;
+pub mod backup;
 pub mod close;
 pub mod diagnostics;
 pub mod generator;

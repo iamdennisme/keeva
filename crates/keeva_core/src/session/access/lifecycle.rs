@@ -125,6 +125,8 @@ impl Core {
                 export.revoke(s, &mut reply);
             }
             self.lock_state(s, &mut reply, LockReason::Manual);
+            s.connections.remote.revoke_all(&mut s.tokens);
+            s.backups.cancel_all(&mut s.tokens, &mut reply);
             s.close.pending = None;
             s.close.termination.reset();
             let refs = self.take_selection(s);

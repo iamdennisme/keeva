@@ -14,8 +14,10 @@ const fn lock_diagnostic_reason(reason: LockReason) -> DiagnosticReason {
 impl State {
     pub(super) fn lock(&mut self, reply: &mut Reply, reason: LockReason) -> Vec<String> {
         self.epoch += 1;
-        self.connections.active_http_tasks.clear();
-        self.connections.remote.revoke(&mut self.tokens);
+        self.connections
+            .active_http_tasks
+            .retain(|_, task| task.survives_lock);
+        self.connections.remote.revoke_on_lock(&mut self.tokens);
         self.connections.oauth_auth.revoke(&mut self.tokens);
         self.autofill_unlock = Default::default();
         self.system_fill.clear();

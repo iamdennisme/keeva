@@ -74,6 +74,16 @@ impl Core {
                     )
                     .map(|plan| resolve_write_plan(plan, phase)),
             },
+            RemoteKind::BackupWrite {
+                path, bytes, phase, ..
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
+                }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_overwrite_file(&pending.connection, secret_ref, path, bytes.clone())
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
         }
     }
 
@@ -134,6 +144,16 @@ impl Core {
                     )
                     .map(|plan| resolve_write_plan(plan, phase)),
             },
+            RemoteKind::BackupWrite {
+                path, bytes, phase, ..
+            } => match phase {
+                WritePhase::UploadingSession { upload_url } => {
+                    remote_provider.build_upload_session_put(upload_url, bytes.clone())
+                }
+                WritePhase::Initial | WritePhase::AwaitingSessionUrl => remote_provider
+                    .build_overwrite_file(&pending.connection, secret_ref, path, bytes.clone())
+                    .map(|plan| resolve_write_plan(plan, phase)),
+            },
         }
     }
 
@@ -144,7 +164,7 @@ impl Core {
         now_ms: u64,
     ) -> Reply {
         let pending = self.with(|state| {
-            if state.epoch != pending.epoch
+            if (!pending.survives_lock && state.epoch != pending.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
             {
@@ -184,7 +204,7 @@ impl Core {
         request: HttpRequest,
     ) -> Reply {
         self.with(|state| {
-            if pending.epoch != state.epoch
+            if (!pending.survives_lock && pending.epoch != state.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
             {
@@ -192,7 +212,8 @@ impl Core {
             }
             let token = state.tokens.issue(TokenOwner::Remote);
             pending.http = true;
-            let spec = state.register_http_task(token, request);
+            let spec =
+                state.register_http_task_with_lock_survival(token, request, pending.survives_lock);
             state.connections.remote.pending.insert(token, pending);
             Reply {
                 http_tasks: vec![spec],

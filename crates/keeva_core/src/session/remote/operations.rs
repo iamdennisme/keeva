@@ -43,6 +43,16 @@ impl Core {
         connection: ConnectionRecord,
         kind: RemoteKind,
     ) -> Result<Reply, RemoteError> {
+        self.queue_remote_with_survival(state, connection, kind, false)
+    }
+
+    pub(super) fn queue_remote_with_survival(
+        &self,
+        state: &mut State,
+        connection: ConnectionRecord,
+        kind: RemoteKind,
+        survives_lock: bool,
+    ) -> Result<Reply, RemoteError> {
         if let Some(oauth) = connection.kind.oauth_provider()
             && state.oauth_client_id(oauth).is_none()
         {
@@ -60,6 +70,7 @@ impl Core {
         }
         let mut pending = PendingRemote {
             epoch: state.epoch,
+            survives_lock,
             connection,
             kind,
             http: false,
@@ -84,7 +95,8 @@ impl Core {
             if let Ok(request) = Self::oauth_request(&mut pending) {
                 let token = state.tokens.issue(TokenOwner::Remote);
                 pending.http = true;
-                let spec = state.register_http_task(token, request);
+                let spec =
+                    state.register_http_task_with_lock_survival(token, request, survives_lock);
                 state.connections.remote.pending.insert(token, pending);
                 return Ok(Reply {
                     http_tasks: vec![spec],
@@ -239,6 +251,55 @@ impl Core {
         source: VaultSource,
     ) -> Result<Reply, RemoteError> {
         self.queue_remote_read_owned(state, owner_token, source, ReadOwner::Save, None)
+    }
+
+    pub(in crate::session) fn queue_remote_backup_read(
+        &self,
+        state: &mut State,
+        owner_token: Token,
+        mut source: VaultSource,
+    ) -> Result<Reply, RemoteError> {
+        let connection = self.validate_remote_source(&mut source)?;
+        let condition = if connection.kind == ConnectionKind::OneDrive {
+            ReadCondition::MetadataFirst { cached: None }
+        } else {
+            ReadCondition::Download {
+                verified_version: None,
+            }
+        };
+        self.queue_remote_with_survival(
+            state,
+            connection,
+            RemoteKind::Read {
+                owner_token,
+                source,
+                owner: ReadOwner::Backup,
+                condition,
+            },
+            true,
+        )
+    }
+
+    pub(in crate::session) fn queue_remote_backup_write(
+        &self,
+        state: &mut State,
+        owner_token: Token,
+        connection_id: &str,
+        path: String,
+        bytes: Zeroizing<Vec<u8>>,
+    ) -> Result<Reply, RemoteError> {
+        let connection = self.remote_connection(connection_id)?;
+        self.queue_remote_with_survival(
+            state,
+            connection,
+            RemoteKind::BackupWrite {
+                owner_token,
+                path,
+                bytes,
+                phase: WritePhase::Initial,
+            },
+            true,
+        )
     }
 
     fn queue_remote_read_owned(

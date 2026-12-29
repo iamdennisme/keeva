@@ -78,6 +78,7 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
             push_domain(out, UiDomain::Autofill);
         }
         Event::AccessChanged
+        | Event::BackupChanged
         | Event::Unlocked
         | Event::Locked(_)
         | Event::RecentSaveFailed
@@ -88,9 +89,14 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
         | Event::QuickUnlockDisabled
         | Event::QuickUnlockFailed(_) => {
             push_domain(out, UiDomain::Access);
-            if matches!(event, Event::Unlocked | Event::Locked(_)) {
+            if matches!(
+                event,
+                Event::Unlocked | Event::Locked(_) | Event::BackupChanged
+            ) {
                 push_domain(out, UiDomain::Workspace);
-                push_domain(out, UiDomain::Autofill);
+                if matches!(event, Event::Unlocked | Event::Locked(_)) {
+                    push_domain(out, UiDomain::Autofill);
+                }
             }
         }
         Event::Save(keeva_core::save::Event::RecentSaveFailed) => {}
@@ -112,7 +118,13 @@ pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
         | Event::TotpSetup(_)
         | Event::CreateKeyFilePicked { .. }
         | Event::CreateKeyFileFailed { .. }
-        | Event::CreateKeyFileCancelled => {}
+        | Event::CreateKeyFileCancelled
+        | Event::BackupQueued
+        | Event::BackupConfigured { .. }
+        | Event::BackupConfigureCancelled { .. }
+        | Event::BackupConfigureFailed { .. }
+        | Event::BackupCompleted { .. }
+        | Event::BackupFailed { .. } => {}
     }
 }
 
@@ -173,6 +185,21 @@ pub(crate) fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
             | keeva_core::save::Event::PasskeyCreated { .. }
             | keeva_core::save::Event::ImportSaved { .. },
         ) => GlobalNoticeView::VaultEntriesUpdated,
+        Event::BackupCompleted {
+            vault_id,
+            manual: true,
+        } => GlobalNoticeView::BackupCompleted {
+            vault_id: vault_id.clone(),
+        },
+        Event::BackupFailed {
+            vault_id,
+            reason,
+            manual,
+            newly_failed,
+        } if *manual || *newly_failed => GlobalNoticeView::BackupFailed {
+            vault_id: vault_id.clone(),
+            reason: (*reason).into(),
+        },
         _ => return None,
     })
 }
@@ -418,6 +445,118 @@ impl Drop for SyncEffectWorker {
     }
 }
 
+/// Dedicated single-thread worker executing automatic post-save backups off the save path.
+struct BackupWorker {
+    shared: Arc<(Mutex<BackupQueue>, Condvar)>,
+    thread: Mutex<Option<thread::JoinHandle<()>>>,
+}
+
+struct BackupQueue {
+    jobs: VecDeque<Reply>,
+    closed: bool,
+}
+
+impl BackupWorker {
+    fn new() -> Self {
+        Self {
+            shared: Arc::new((
+                Mutex::new(BackupQueue {
+                    jobs: VecDeque::new(),
+                    closed: false,
+                }),
+                Condvar::new(),
+            )),
+            thread: Mutex::new(None),
+        }
+    }
+
+    fn ensure_started(&self, weak: std::sync::Weak<HostRuntime>) {
+        let mut handle_guard = self.thread.lock().unwrap_or_else(|e| e.into_inner());
+        if handle_guard.is_some() {
+            return;
+        }
+        let shared = Arc::clone(&self.shared);
+        let spawned = thread::Builder::new()
+            .name("keeva-backup".to_owned())
+            .spawn(move || {
+                let (lock, cv) = &*shared;
+                loop {
+                    let next = {
+                        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if let Some(reply) = queue.jobs.pop_front() {
+                                break Some(reply);
+                            }
+                            if queue.closed {
+                                break None;
+                            }
+                            queue = cv.wait(queue).unwrap_or_else(|e| e.into_inner());
+                        }
+                    };
+                    let Some(reply) = next else {
+                        return;
+                    };
+                    let Some(rt) = weak.upgrade() else {
+                        return;
+                    };
+                    rt.drive_reply_events(reply);
+                }
+            });
+        if let Ok(handle) = spawned {
+            *handle_guard = Some(handle);
+        }
+    }
+
+    fn enqueue(&self, weak: std::sync::Weak<HostRuntime>, reply: Reply) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.closed {
+            return;
+        }
+        if queue.jobs.len() >= 64 {
+            queue.jobs.pop_front();
+        }
+        queue.jobs.push_back(reply);
+        drop(queue);
+        self.ensure_started(weak);
+        cv.notify_one();
+    }
+
+    fn is_current_thread(&self) -> bool {
+        self.thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|handle| handle.thread().id() == thread::current().id())
+    }
+
+    fn shutdown(&self) {
+        let (lock, cv) = &*self.shared;
+        {
+            let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+            queue.closed = true;
+            queue.jobs.clear();
+            cv.notify_all();
+        }
+        if self.is_current_thread() {
+            return;
+        }
+        if let Some(handle) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for BackupWorker {
+    fn drop(&mut self) {
+        let (lock, cv) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        queue.closed = true;
+        queue.jobs.clear();
+        cv.notify_all();
+    }
+}
+
 pub(crate) struct HostRuntime {
     core: Arc<Core>,
     platform: Arc<dyn Platform>,
@@ -428,6 +567,7 @@ pub(crate) struct HostRuntime {
     ipc_queues: Arc<Mutex<IpcQueues>>,
     wake: WakeScheduler,
     sync_worker: SyncEffectWorker,
+    backup_worker: BackupWorker,
     ui_hub: UiSubscriptionHub,
     updates: update::UpdateService,
     close_driver: CloseRuntimeDriver,
@@ -807,6 +947,7 @@ impl HostRuntime {
             })),
             wake,
             sync_worker: SyncEffectWorker::new(),
+            backup_worker: BackupWorker::new(),
             ui_hub: UiSubscriptionHub::new(),
             updates: update::UpdateService::new_with_delivery(delivery),
             close_driver: CloseRuntimeDriver::new(),
@@ -1091,11 +1232,27 @@ impl HostRuntime {
         self.ui_hub.publish_domain(domain);
     }
 
+    fn maybe_dispatch_pending_backups(&self, events: &[Event]) {
+        if events.iter().any(|e| matches!(e, Event::BackupQueued))
+            && !self.stopped.load(Ordering::Acquire)
+        {
+            let backup_reply = self.core.drain_pending_backup_work(now_wall_ms());
+            if (!backup_reply.effects.is_empty()
+                || !backup_reply.http_tasks.is_empty()
+                || !backup_reply.events.is_empty())
+                && let Some(weak) = self.runtime_self.get()
+            {
+                self.backup_worker.enqueue(weak.clone(), backup_reply);
+            }
+        }
+    }
+
     pub(crate) fn submit_sync_events(&self, reply: Reply) -> Vec<Event> {
         let changed = reply.changed();
         let (has_lock, has_unlock, domains, notices) = process_reply_events(&reply.events);
         let refresh_status = (has_lock || has_unlock || changed) && !self.ui_hub.is_main_attached();
         self.ui_hub.publish_domains_and_notices(&domains, notices);
+        self.maybe_dispatch_pending_backups(&reply.events);
         let has_work = !reply.effects.is_empty() || !reply.http_tasks.is_empty();
         if has_work {
             if reply.http_tasks.is_empty()
@@ -1140,6 +1297,7 @@ impl HostRuntime {
         let mut all_events = reply.events;
         let mut should_refresh_status = changed || has_lock || has_unlock;
         self.ui_hub.publish_domains_and_notices(&domains, notices);
+        self.maybe_dispatch_pending_backups(&all_events);
 
         let (more_changed, more_events, more_lock_or_unlock) =
             self.drain_work(reply.effects, reply.http_tasks);
@@ -1264,6 +1422,7 @@ impl HostRuntime {
         if !domains.is_empty() || !notices.is_empty() {
             self.ui_hub.publish_domains_and_notices(&domains, notices);
         }
+        self.maybe_dispatch_pending_backups(&reply.events);
         all_events.extend(reply.events);
         for effect in reply.effects {
             queue.push_back(WorkItem::Effect(effect));
@@ -1601,6 +1760,7 @@ impl HostRuntime {
             return;
         }
         self.sync_worker.shutdown();
+        self.backup_worker.shutdown();
         let reply = self.core.shutdown();
         self.drain_work(reply.effects, reply.http_tasks);
         self.ipc_queues
@@ -4393,6 +4553,51 @@ mod tests {
             all_notices[1],
             GlobalNoticeView::ClipboardCopied { .. }
         ));
+    }
+
+    #[test]
+    fn backup_queued_event_dispatches_via_backup_worker_without_blocking() {
+        let core = Arc::new(Core::new());
+        let host = Arc::new(MockHost::default());
+        let rt = HostRuntime::new_for_test(Arc::clone(&core), host.clone(), host, "en-US".into());
+
+        let (tx, rx) = mpsc::channel();
+        let thread_tx = tx.clone();
+        rt.attach_ui(
+            MAIN_WINDOW_ID.into(),
+            Box::new(move |frame| {
+                if let ui_hub::UiPushFrame::Delta { notices, .. } = &frame
+                    && notices
+                        .iter()
+                        .any(|n| matches!(n, GlobalNoticeView::BackupCompleted { .. }))
+                {
+                    let _ = thread_tx.send(thread::current().id());
+                }
+                true
+            }),
+        );
+        let main_thread_id = thread::current().id();
+        let reply = Reply {
+            events: vec![Event::BackupQueued, Event::BackupChanged],
+            ..Default::default()
+        };
+        let events = rt.submit_sync_events(reply);
+        assert!(events.contains(&Event::BackupQueued));
+        rt.backup_worker.enqueue(
+            Arc::downgrade(&rt),
+            Reply {
+                events: vec![Event::BackupCompleted {
+                    vault_id: "synthetic-v1".into(),
+                    manual: true,
+                }],
+                ..Default::default()
+            },
+        );
+        let worker_thread_id = rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("backup worker must deliver manual completion notice");
+        assert_ne!(worker_thread_id, main_thread_id);
+        rt.shutdown();
     }
 
     #[test]

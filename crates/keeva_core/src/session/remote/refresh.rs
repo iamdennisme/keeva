@@ -22,7 +22,7 @@ enum RefreshReceiptNext {
 impl Core {
     pub(super) fn begin_remote_refresh(&self, mut pending: PendingRemote, now_ms: u64) -> Reply {
         let next = self.with(|state| {
-            if state.epoch != pending.epoch
+            if (!pending.survives_lock && state.epoch != pending.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
             {
@@ -70,6 +70,9 @@ impl Core {
             RemoteKind::CreateWrite { owner_token, .. } => {
                 state.prepare_remote_create_write_retry(*owner_token)
             }
+            RemoteKind::BackupWrite { owner_token, .. } => {
+                state.backups.is_active_owner(*owner_token)
+            }
             _ => true,
         };
         if retry {
@@ -77,6 +80,7 @@ impl Core {
                 pending,
                 PendingRemote {
                     epoch: 0,
+                    survives_lock: false,
                     connection: pending.connection.clone(),
                     kind: RemoteKind::Browse {
                         folder_path: String::new(),
@@ -126,6 +130,7 @@ impl Core {
             DiagnosticOutcome::Started,
             op_id,
         ));
+        let survives_lock = pending.survives_lock;
         state.connections.remote.refreshes.insert(
             connection_id,
             PendingRefresh {
@@ -138,7 +143,7 @@ impl Core {
                 cancelled: false,
             },
         );
-        let spec = state.register_http_task(token, request);
+        let spec = state.register_http_task_with_lock_survival(token, request, survives_lock);
         RefreshNext::Reply(Reply {
             http_tasks: vec![spec],
             ..Default::default()
@@ -211,7 +216,7 @@ impl Core {
         }
         let refresh = state.connections.remote.refreshes.remove(&connection_id)?;
         state.tokens.remove(token);
-        if state.epoch != refresh.epoch
+        if (!refresh.survives_lock() && state.epoch != refresh.epoch)
             || state.access.stopped
             || refresh.cancelled
             || refresh
@@ -377,6 +382,9 @@ impl Core {
                     }
                     RemoteKind::CreateWrite { owner_token, .. } => {
                         state.prepare_remote_create_write_retry(*owner_token)
+                    }
+                    RemoteKind::BackupWrite { owner_token, .. } => {
+                        state.backups.is_active_owner(*owner_token)
                     }
                     _ => true,
                 });

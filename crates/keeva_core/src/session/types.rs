@@ -177,6 +177,28 @@ pub enum Event {
     CloseSaveSettled {
         request_id: String,
     },
+    BackupQueued,
+    BackupChanged,
+    BackupConfigured {
+        vault_id: String,
+    },
+    BackupConfigureCancelled {
+        vault_id: String,
+    },
+    BackupConfigureFailed {
+        vault_id: String,
+        error: crate::backup::BackupError,
+    },
+    BackupCompleted {
+        vault_id: String,
+        manual: bool,
+    },
+    BackupFailed {
+        vault_id: String,
+        reason: crate::backup::BackupFailureReason,
+        manual: bool,
+        newly_failed: bool,
+    },
 }
 
 /// Opaque task metadata; sensitive HTTP requests remain owned by Core.

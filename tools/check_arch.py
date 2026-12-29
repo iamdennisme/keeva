@@ -62,6 +62,7 @@ FRB_SYNC_ALLOWLIST = frozenset({
     'generator_limits',
     'is_lan_http_webdav_url',
     'list_connections',
+    'list_vault_backups',
     'lock_for_switch',
     'menu_execute',
     'menu_snapshot',

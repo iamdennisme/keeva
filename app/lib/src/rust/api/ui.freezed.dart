@@ -313,7 +313,7 @@ extension GlobalNoticeViewPatterns on GlobalNoticeView {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( GlobalNoticeView_Locked value)?  locked,TResult Function( GlobalNoticeView_ClipboardCopied value)?  clipboardCopied,TResult Function( GlobalNoticeView_ClipboardCopyFailed value)?  clipboardCopyFailed,TResult Function( GlobalNoticeView_ClipboardCleared value)?  clipboardCleared,TResult Function( GlobalNoticeView_WebsiteOpenFailed value)?  websiteOpenFailed,TResult Function( GlobalNoticeView_AttachmentExported value)?  attachmentExported,TResult Function( GlobalNoticeView_AttachmentExportFailed value)?  attachmentExportFailed,TResult Function( GlobalNoticeView_RecentSaveFailed value)?  recentSaveFailed,TResult Function( GlobalNoticeView_ConnectionFailed value)?  connectionFailed,TResult Function( GlobalNoticeView_RemoteBrowseFailed value)?  remoteBrowseFailed,TResult Function( GlobalNoticeView_CloseSaveSettled value)?  closeSaveSettled,TResult Function( GlobalNoticeView_VaultEntriesUpdated value)?  vaultEntriesUpdated,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( GlobalNoticeView_Locked value)?  locked,TResult Function( GlobalNoticeView_ClipboardCopied value)?  clipboardCopied,TResult Function( GlobalNoticeView_ClipboardCopyFailed value)?  clipboardCopyFailed,TResult Function( GlobalNoticeView_ClipboardCleared value)?  clipboardCleared,TResult Function( GlobalNoticeView_WebsiteOpenFailed value)?  websiteOpenFailed,TResult Function( GlobalNoticeView_AttachmentExported value)?  attachmentExported,TResult Function( GlobalNoticeView_AttachmentExportFailed value)?  attachmentExportFailed,TResult Function( GlobalNoticeView_RecentSaveFailed value)?  recentSaveFailed,TResult Function( GlobalNoticeView_ConnectionFailed value)?  connectionFailed,TResult Function( GlobalNoticeView_RemoteBrowseFailed value)?  remoteBrowseFailed,TResult Function( GlobalNoticeView_CloseSaveSettled value)?  closeSaveSettled,TResult Function( GlobalNoticeView_VaultEntriesUpdated value)?  vaultEntriesUpdated,TResult Function( GlobalNoticeView_BackupCompleted value)?  backupCompleted,TResult Function( GlobalNoticeView_BackupFailed value)?  backupFailed,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked() when locked != null:
@@ -328,7 +328,9 @@ return recentSaveFailed(_that);case GlobalNoticeView_ConnectionFailed() when con
 return connectionFailed(_that);case GlobalNoticeView_RemoteBrowseFailed() when remoteBrowseFailed != null:
 return remoteBrowseFailed(_that);case GlobalNoticeView_CloseSaveSettled() when closeSaveSettled != null:
 return closeSaveSettled(_that);case GlobalNoticeView_VaultEntriesUpdated() when vaultEntriesUpdated != null:
-return vaultEntriesUpdated(_that);case _:
+return vaultEntriesUpdated(_that);case GlobalNoticeView_BackupCompleted() when backupCompleted != null:
+return backupCompleted(_that);case GlobalNoticeView_BackupFailed() when backupFailed != null:
+return backupFailed(_that);case _:
   return orElse();
 
 }
@@ -346,7 +348,7 @@ return vaultEntriesUpdated(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( GlobalNoticeView_Locked value)  locked,required TResult Function( GlobalNoticeView_ClipboardCopied value)  clipboardCopied,required TResult Function( GlobalNoticeView_ClipboardCopyFailed value)  clipboardCopyFailed,required TResult Function( GlobalNoticeView_ClipboardCleared value)  clipboardCleared,required TResult Function( GlobalNoticeView_WebsiteOpenFailed value)  websiteOpenFailed,required TResult Function( GlobalNoticeView_AttachmentExported value)  attachmentExported,required TResult Function( GlobalNoticeView_AttachmentExportFailed value)  attachmentExportFailed,required TResult Function( GlobalNoticeView_RecentSaveFailed value)  recentSaveFailed,required TResult Function( GlobalNoticeView_ConnectionFailed value)  connectionFailed,required TResult Function( GlobalNoticeView_RemoteBrowseFailed value)  remoteBrowseFailed,required TResult Function( GlobalNoticeView_CloseSaveSettled value)  closeSaveSettled,required TResult Function( GlobalNoticeView_VaultEntriesUpdated value)  vaultEntriesUpdated,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( GlobalNoticeView_Locked value)  locked,required TResult Function( GlobalNoticeView_ClipboardCopied value)  clipboardCopied,required TResult Function( GlobalNoticeView_ClipboardCopyFailed value)  clipboardCopyFailed,required TResult Function( GlobalNoticeView_ClipboardCleared value)  clipboardCleared,required TResult Function( GlobalNoticeView_WebsiteOpenFailed value)  websiteOpenFailed,required TResult Function( GlobalNoticeView_AttachmentExported value)  attachmentExported,required TResult Function( GlobalNoticeView_AttachmentExportFailed value)  attachmentExportFailed,required TResult Function( GlobalNoticeView_RecentSaveFailed value)  recentSaveFailed,required TResult Function( GlobalNoticeView_ConnectionFailed value)  connectionFailed,required TResult Function( GlobalNoticeView_RemoteBrowseFailed value)  remoteBrowseFailed,required TResult Function( GlobalNoticeView_CloseSaveSettled value)  closeSaveSettled,required TResult Function( GlobalNoticeView_VaultEntriesUpdated value)  vaultEntriesUpdated,required TResult Function( GlobalNoticeView_BackupCompleted value)  backupCompleted,required TResult Function( GlobalNoticeView_BackupFailed value)  backupFailed,}){
 final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked():
@@ -361,7 +363,9 @@ return recentSaveFailed(_that);case GlobalNoticeView_ConnectionFailed():
 return connectionFailed(_that);case GlobalNoticeView_RemoteBrowseFailed():
 return remoteBrowseFailed(_that);case GlobalNoticeView_CloseSaveSettled():
 return closeSaveSettled(_that);case GlobalNoticeView_VaultEntriesUpdated():
-return vaultEntriesUpdated(_that);}
+return vaultEntriesUpdated(_that);case GlobalNoticeView_BackupCompleted():
+return backupCompleted(_that);case GlobalNoticeView_BackupFailed():
+return backupFailed(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -375,7 +379,7 @@ return vaultEntriesUpdated(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( GlobalNoticeView_Locked value)?  locked,TResult? Function( GlobalNoticeView_ClipboardCopied value)?  clipboardCopied,TResult? Function( GlobalNoticeView_ClipboardCopyFailed value)?  clipboardCopyFailed,TResult? Function( GlobalNoticeView_ClipboardCleared value)?  clipboardCleared,TResult? Function( GlobalNoticeView_WebsiteOpenFailed value)?  websiteOpenFailed,TResult? Function( GlobalNoticeView_AttachmentExported value)?  attachmentExported,TResult? Function( GlobalNoticeView_AttachmentExportFailed value)?  attachmentExportFailed,TResult? Function( GlobalNoticeView_RecentSaveFailed value)?  recentSaveFailed,TResult? Function( GlobalNoticeView_ConnectionFailed value)?  connectionFailed,TResult? Function( GlobalNoticeView_RemoteBrowseFailed value)?  remoteBrowseFailed,TResult? Function( GlobalNoticeView_CloseSaveSettled value)?  closeSaveSettled,TResult? Function( GlobalNoticeView_VaultEntriesUpdated value)?  vaultEntriesUpdated,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( GlobalNoticeView_Locked value)?  locked,TResult? Function( GlobalNoticeView_ClipboardCopied value)?  clipboardCopied,TResult? Function( GlobalNoticeView_ClipboardCopyFailed value)?  clipboardCopyFailed,TResult? Function( GlobalNoticeView_ClipboardCleared value)?  clipboardCleared,TResult? Function( GlobalNoticeView_WebsiteOpenFailed value)?  websiteOpenFailed,TResult? Function( GlobalNoticeView_AttachmentExported value)?  attachmentExported,TResult? Function( GlobalNoticeView_AttachmentExportFailed value)?  attachmentExportFailed,TResult? Function( GlobalNoticeView_RecentSaveFailed value)?  recentSaveFailed,TResult? Function( GlobalNoticeView_ConnectionFailed value)?  connectionFailed,TResult? Function( GlobalNoticeView_RemoteBrowseFailed value)?  remoteBrowseFailed,TResult? Function( GlobalNoticeView_CloseSaveSettled value)?  closeSaveSettled,TResult? Function( GlobalNoticeView_VaultEntriesUpdated value)?  vaultEntriesUpdated,TResult? Function( GlobalNoticeView_BackupCompleted value)?  backupCompleted,TResult? Function( GlobalNoticeView_BackupFailed value)?  backupFailed,}){
 final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked() when locked != null:
@@ -390,7 +394,9 @@ return recentSaveFailed(_that);case GlobalNoticeView_ConnectionFailed() when con
 return connectionFailed(_that);case GlobalNoticeView_RemoteBrowseFailed() when remoteBrowseFailed != null:
 return remoteBrowseFailed(_that);case GlobalNoticeView_CloseSaveSettled() when closeSaveSettled != null:
 return closeSaveSettled(_that);case GlobalNoticeView_VaultEntriesUpdated() when vaultEntriesUpdated != null:
-return vaultEntriesUpdated(_that);case _:
+return vaultEntriesUpdated(_that);case GlobalNoticeView_BackupCompleted() when backupCompleted != null:
+return backupCompleted(_that);case GlobalNoticeView_BackupFailed() when backupFailed != null:
+return backupFailed(_that);case _:
   return null;
 
 }
@@ -407,7 +413,7 @@ return vaultEntriesUpdated(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( LockReasonView reason)?  locked,TResult Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)?  clipboardCopied,TResult Function()?  clipboardCopyFailed,TResult Function()?  clipboardCleared,TResult Function()?  websiteOpenFailed,TResult Function()?  attachmentExported,TResult Function( FileErrorView error)?  attachmentExportFailed,TResult Function()?  recentSaveFailed,TResult Function( RemoteErrorView error)?  connectionFailed,TResult Function( RemoteErrorView error)?  remoteBrowseFailed,TResult Function( String requestId)?  closeSaveSettled,TResult Function()?  vaultEntriesUpdated,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( LockReasonView reason)?  locked,TResult Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)?  clipboardCopied,TResult Function()?  clipboardCopyFailed,TResult Function()?  clipboardCleared,TResult Function()?  websiteOpenFailed,TResult Function()?  attachmentExported,TResult Function( FileErrorView error)?  attachmentExportFailed,TResult Function()?  recentSaveFailed,TResult Function( RemoteErrorView error)?  connectionFailed,TResult Function( RemoteErrorView error)?  remoteBrowseFailed,TResult Function( String requestId)?  closeSaveSettled,TResult Function()?  vaultEntriesUpdated,TResult Function( String vaultId)?  backupCompleted,TResult Function( String vaultId,  BackupFailureReasonView reason)?  backupFailed,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked() when locked != null:
 return locked(_that.reason);case GlobalNoticeView_ClipboardCopied() when clipboardCopied != null:
@@ -421,7 +427,9 @@ return recentSaveFailed();case GlobalNoticeView_ConnectionFailed() when connecti
 return connectionFailed(_that.error);case GlobalNoticeView_RemoteBrowseFailed() when remoteBrowseFailed != null:
 return remoteBrowseFailed(_that.error);case GlobalNoticeView_CloseSaveSettled() when closeSaveSettled != null:
 return closeSaveSettled(_that.requestId);case GlobalNoticeView_VaultEntriesUpdated() when vaultEntriesUpdated != null:
-return vaultEntriesUpdated();case _:
+return vaultEntriesUpdated();case GlobalNoticeView_BackupCompleted() when backupCompleted != null:
+return backupCompleted(_that.vaultId);case GlobalNoticeView_BackupFailed() when backupFailed != null:
+return backupFailed(_that.vaultId,_that.reason);case _:
   return orElse();
 
 }
@@ -439,7 +447,7 @@ return vaultEntriesUpdated();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( LockReasonView reason)  locked,required TResult Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)  clipboardCopied,required TResult Function()  clipboardCopyFailed,required TResult Function()  clipboardCleared,required TResult Function()  websiteOpenFailed,required TResult Function()  attachmentExported,required TResult Function( FileErrorView error)  attachmentExportFailed,required TResult Function()  recentSaveFailed,required TResult Function( RemoteErrorView error)  connectionFailed,required TResult Function( RemoteErrorView error)  remoteBrowseFailed,required TResult Function( String requestId)  closeSaveSettled,required TResult Function()  vaultEntriesUpdated,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( LockReasonView reason)  locked,required TResult Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)  clipboardCopied,required TResult Function()  clipboardCopyFailed,required TResult Function()  clipboardCleared,required TResult Function()  websiteOpenFailed,required TResult Function()  attachmentExported,required TResult Function( FileErrorView error)  attachmentExportFailed,required TResult Function()  recentSaveFailed,required TResult Function( RemoteErrorView error)  connectionFailed,required TResult Function( RemoteErrorView error)  remoteBrowseFailed,required TResult Function( String requestId)  closeSaveSettled,required TResult Function()  vaultEntriesUpdated,required TResult Function( String vaultId)  backupCompleted,required TResult Function( String vaultId,  BackupFailureReasonView reason)  backupFailed,}) {final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked():
 return locked(_that.reason);case GlobalNoticeView_ClipboardCopied():
@@ -453,7 +461,9 @@ return recentSaveFailed();case GlobalNoticeView_ConnectionFailed():
 return connectionFailed(_that.error);case GlobalNoticeView_RemoteBrowseFailed():
 return remoteBrowseFailed(_that.error);case GlobalNoticeView_CloseSaveSettled():
 return closeSaveSettled(_that.requestId);case GlobalNoticeView_VaultEntriesUpdated():
-return vaultEntriesUpdated();}
+return vaultEntriesUpdated();case GlobalNoticeView_BackupCompleted():
+return backupCompleted(_that.vaultId);case GlobalNoticeView_BackupFailed():
+return backupFailed(_that.vaultId,_that.reason);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -467,7 +477,7 @@ return vaultEntriesUpdated();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( LockReasonView reason)?  locked,TResult? Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)?  clipboardCopied,TResult? Function()?  clipboardCopyFailed,TResult? Function()?  clipboardCleared,TResult? Function()?  websiteOpenFailed,TResult? Function()?  attachmentExported,TResult? Function( FileErrorView error)?  attachmentExportFailed,TResult? Function()?  recentSaveFailed,TResult? Function( RemoteErrorView error)?  connectionFailed,TResult? Function( RemoteErrorView error)?  remoteBrowseFailed,TResult? Function( String requestId)?  closeSaveSettled,TResult? Function()?  vaultEntriesUpdated,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( LockReasonView reason)?  locked,TResult? Function( ClipboardSourceView source,  ClipboardFieldView field,  BigInt clearAfterMs)?  clipboardCopied,TResult? Function()?  clipboardCopyFailed,TResult? Function()?  clipboardCleared,TResult? Function()?  websiteOpenFailed,TResult? Function()?  attachmentExported,TResult? Function( FileErrorView error)?  attachmentExportFailed,TResult? Function()?  recentSaveFailed,TResult? Function( RemoteErrorView error)?  connectionFailed,TResult? Function( RemoteErrorView error)?  remoteBrowseFailed,TResult? Function( String requestId)?  closeSaveSettled,TResult? Function()?  vaultEntriesUpdated,TResult? Function( String vaultId)?  backupCompleted,TResult? Function( String vaultId,  BackupFailureReasonView reason)?  backupFailed,}) {final _that = this;
 switch (_that) {
 case GlobalNoticeView_Locked() when locked != null:
 return locked(_that.reason);case GlobalNoticeView_ClipboardCopied() when clipboardCopied != null:
@@ -481,7 +491,9 @@ return recentSaveFailed();case GlobalNoticeView_ConnectionFailed() when connecti
 return connectionFailed(_that.error);case GlobalNoticeView_RemoteBrowseFailed() when remoteBrowseFailed != null:
 return remoteBrowseFailed(_that.error);case GlobalNoticeView_CloseSaveSettled() when closeSaveSettled != null:
 return closeSaveSettled(_that.requestId);case GlobalNoticeView_VaultEntriesUpdated() when vaultEntriesUpdated != null:
-return vaultEntriesUpdated();case _:
+return vaultEntriesUpdated();case GlobalNoticeView_BackupCompleted() when backupCompleted != null:
+return backupCompleted(_that.vaultId);case GlobalNoticeView_BackupFailed() when backupFailed != null:
+return backupFailed(_that.vaultId,_that.reason);case _:
   return null;
 
 }
@@ -1089,6 +1101,140 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class GlobalNoticeView_BackupCompleted extends GlobalNoticeView {
+  const GlobalNoticeView_BackupCompleted({required this.vaultId}): super._();
+  
+
+ final  String vaultId;
+
+/// Create a copy of GlobalNoticeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$GlobalNoticeView_BackupCompletedCopyWith<GlobalNoticeView_BackupCompleted> get copyWith => _$GlobalNoticeView_BackupCompletedCopyWithImpl<GlobalNoticeView_BackupCompleted>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GlobalNoticeView_BackupCompleted&&(identical(other.vaultId, vaultId) || other.vaultId == vaultId));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,vaultId);
+
+@override
+String toString() {
+  return 'GlobalNoticeView.backupCompleted(vaultId: $vaultId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $GlobalNoticeView_BackupCompletedCopyWith<$Res> implements $GlobalNoticeViewCopyWith<$Res> {
+  factory $GlobalNoticeView_BackupCompletedCopyWith(GlobalNoticeView_BackupCompleted value, $Res Function(GlobalNoticeView_BackupCompleted) _then) = _$GlobalNoticeView_BackupCompletedCopyWithImpl;
+@useResult
+$Res call({
+ String vaultId
+});
+
+
+
+
+}
+/// @nodoc
+class _$GlobalNoticeView_BackupCompletedCopyWithImpl<$Res>
+    implements $GlobalNoticeView_BackupCompletedCopyWith<$Res> {
+  _$GlobalNoticeView_BackupCompletedCopyWithImpl(this._self, this._then);
+
+  final GlobalNoticeView_BackupCompleted _self;
+  final $Res Function(GlobalNoticeView_BackupCompleted) _then;
+
+/// Create a copy of GlobalNoticeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? vaultId = null,}) {
+  return _then(GlobalNoticeView_BackupCompleted(
+vaultId: null == vaultId ? _self.vaultId : vaultId // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class GlobalNoticeView_BackupFailed extends GlobalNoticeView {
+  const GlobalNoticeView_BackupFailed({required this.vaultId, required this.reason}): super._();
+  
+
+ final  String vaultId;
+ final  BackupFailureReasonView reason;
+
+/// Create a copy of GlobalNoticeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$GlobalNoticeView_BackupFailedCopyWith<GlobalNoticeView_BackupFailed> get copyWith => _$GlobalNoticeView_BackupFailedCopyWithImpl<GlobalNoticeView_BackupFailed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GlobalNoticeView_BackupFailed&&(identical(other.vaultId, vaultId) || other.vaultId == vaultId)&&(identical(other.reason, reason) || other.reason == reason));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,vaultId,reason);
+
+@override
+String toString() {
+  return 'GlobalNoticeView.backupFailed(vaultId: $vaultId, reason: $reason)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $GlobalNoticeView_BackupFailedCopyWith<$Res> implements $GlobalNoticeViewCopyWith<$Res> {
+  factory $GlobalNoticeView_BackupFailedCopyWith(GlobalNoticeView_BackupFailed value, $Res Function(GlobalNoticeView_BackupFailed) _then) = _$GlobalNoticeView_BackupFailedCopyWithImpl;
+@useResult
+$Res call({
+ String vaultId, BackupFailureReasonView reason
+});
+
+
+
+
+}
+/// @nodoc
+class _$GlobalNoticeView_BackupFailedCopyWithImpl<$Res>
+    implements $GlobalNoticeView_BackupFailedCopyWith<$Res> {
+  _$GlobalNoticeView_BackupFailedCopyWithImpl(this._self, this._then);
+
+  final GlobalNoticeView_BackupFailed _self;
+  final $Res Function(GlobalNoticeView_BackupFailed) _then;
+
+/// Create a copy of GlobalNoticeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? vaultId = null,Object? reason = null,}) {
+  return _then(GlobalNoticeView_BackupFailed(
+vaultId: null == vaultId ? _self.vaultId : vaultId // ignore: cast_nullable_to_non_nullable
+as String,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as BackupFailureReasonView,
+  ));
+}
+
+
+}
 
 /// @nodoc
 mixin _$UiPushFrameView {

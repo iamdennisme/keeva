@@ -51,7 +51,7 @@ impl Core {
         };
         let persisted =
             self.persist_published_off_lock(token, &plan, &version, &ciphertext, updated_at_ms);
-        self.with(|state| {
+        let backup_library = self.with(|state| {
             self.commit_published_save_outcome(
                 state,
                 token,
@@ -61,8 +61,11 @@ impl Core {
                 persisted,
                 release,
                 reply,
-            );
+            )
         });
+        if let Some(vault_id) = backup_library {
+            self.enqueue_auto_backup_after_save(&vault_id, &ciphertext, updated_at_ms, reply);
+        }
     }
 
     fn plan_published_persist(
@@ -170,7 +173,7 @@ impl Core {
         persisted: PublishedPersistResult,
         mut release: Vec<String>,
         reply: &mut Reply,
-    ) {
+    ) -> Option<String> {
         if let Some(save) = state.save.pending.as_ref().filter(|s| s.token == token) {
             save.collect_release_refs(&mut release);
         }
@@ -179,7 +182,7 @@ impl Core {
                 self.release_access_refs(state, outcome.drop_refs, reply);
             }
             self.release_access_refs(state, release, reply);
-            return;
+            return None;
         };
         if save.read_kind().is_none() {
             state.save.pending = Some(save);
@@ -187,7 +190,7 @@ impl Core {
                 self.release_access_refs(state, outcome.drop_refs, reply);
             }
             self.release_access_refs(state, release, reply);
-            return;
+            return None;
         }
         let epoch_stable = state.epoch == observed_epoch && !state.access.stopped;
         let recent_saved = self.commit_published_identity(
@@ -198,6 +201,8 @@ impl Core {
             reply,
         );
         let fp = identity_fingerprint(&version.identity);
+        let backup_library = (epoch_stable && save.epoch == state.epoch && model.is_some())
+            .then(|| save.library.clone());
         if epoch_stable && save.epoch == state.epoch {
             if !persisted.cache_ok {
                 reply
@@ -229,6 +234,7 @@ impl Core {
             save.finish_verified(state, reply);
         }
         self.release_access_refs(state, release, reply);
+        backup_library
     }
 
     fn capture_pre_save_navigation(

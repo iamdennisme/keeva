@@ -83,7 +83,7 @@ impl Core {
             pending
         })?;
         let invalid = self.with(|state| {
-            state.epoch != pending.epoch
+            (!pending.survives_lock && state.epoch != pending.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
         });
@@ -164,11 +164,15 @@ impl Core {
         if matches!(pending.kind, RemoteKind::Write { .. }) {
             return self.complete_write_http(pending, result, now_ms);
         }
+        if matches!(pending.kind, RemoteKind::BackupWrite { .. }) {
+            return self.complete_backup_write_http(pending, result, now_ms);
+        }
         match &pending.kind {
             RemoteKind::Browse { .. }
             | RemoteKind::Read { .. }
             | RemoteKind::CreateWrite { .. }
-            | RemoteKind::Write { .. } => unreachable!("handled above"),
+            | RemoteKind::Write { .. }
+            | RemoteKind::BackupWrite { .. } => unreachable!("handled above"),
             RemoteKind::CreateCheck { owner_token, .. } => {
                 self.complete_create_check_http(*owner_token, result, now_ms)
             }
@@ -381,10 +385,15 @@ impl Core {
             _ => unreachable!("called only for RemoteKind::Read"),
         };
         let reply = self.with(|state| {
-            if state.epoch != pending.epoch || state.access.stopped {
+            if (!pending.survives_lock && state.epoch != pending.epoch) || state.access.stopped {
                 return Ok(Reply::default());
             }
-            self.queue_remote(state, pending.connection, pending.kind)
+            self.queue_remote_with_survival(
+                state,
+                pending.connection,
+                pending.kind,
+                pending.survives_lock,
+            )
         });
         match reply {
             Ok(reply) => reply,
@@ -408,6 +417,7 @@ impl Core {
             ReadOwner::Create => {
                 self.report_remote_create_read(owner_token, source, result, now_ms)
             }
+            ReadOwner::Backup => self.report_remote_backup_read(owner_token, result, now_ms),
         }
     }
 
@@ -464,7 +474,7 @@ impl Core {
                 _ => unreachable!("called only for RemoteKind::CreateWrite"),
             };
             return match request {
-                Ok(request) => self.start_session_upload_http(pending, owner_token, true, request),
+                Ok(request) => self.start_session_upload_http(pending, owner_token, 1, request),
                 Err(error) => self.report_remote_create_write(
                     owner_token,
                     Err(RemoteWriteError::Failed(error)),
@@ -526,7 +536,7 @@ impl Core {
                 _ => unreachable!("called only for RemoteKind::Write"),
             };
             return match request {
-                Ok(request) => self.start_session_upload_http(pending, owner_token, false, request),
+                Ok(request) => self.start_session_upload_http(pending, owner_token, 0, request),
                 Err(error) => self.report_remote_save_failure(owner_token, error),
             };
         }
@@ -542,31 +552,99 @@ impl Core {
         self.report_remote_save_write(owner_token, result, now_ms)
     }
 
+    fn complete_backup_write_http(
+        &self,
+        mut pending: PendingRemote,
+        result: Result<HttpResponse, HttpError>,
+        now_ms: u64,
+    ) -> Reply {
+        let (owner_token, awaiting_session) = match &pending.kind {
+            RemoteKind::BackupWrite {
+                owner_token, phase, ..
+            } => (
+                *owner_token,
+                matches!(phase, WritePhase::AwaitingSessionUrl),
+            ),
+            _ => unreachable!("called only for RemoteKind::BackupWrite"),
+        };
+        let remote_provider = provider::provider_for(pending.connection.kind);
+        if awaiting_session {
+            let response = match result {
+                Ok(response) => response,
+                Err(error) => {
+                    return self.report_remote_backup_write(
+                        owner_token,
+                        Err(transport_error(error)),
+                        now_ms,
+                    );
+                }
+            };
+            let upload_url = match remote_provider.parse_upload_session(response) {
+                Ok(url) => url,
+                Err(RemoteWriteError::Failed(error)) => {
+                    return self.report_remote_backup_write(owner_token, Err(error), now_ms);
+                }
+                Err(_) => {
+                    return self.report_remote_backup_write(
+                        owner_token,
+                        Err(RemoteError::NetworkUnavailable),
+                        now_ms,
+                    );
+                }
+            };
+            let request = match &mut pending.kind {
+                RemoteKind::BackupWrite { bytes, phase, .. } => {
+                    *phase = WritePhase::UploadingSession {
+                        upload_url: upload_url.clone(),
+                    };
+                    remote_provider.build_upload_session_put(&upload_url, bytes.clone())
+                }
+                _ => unreachable!("called only for RemoteKind::BackupWrite"),
+            };
+            return match request {
+                Ok(request) => self.start_session_upload_http(pending, owner_token, 2, request),
+                Err(error) => self.report_remote_backup_write(owner_token, Err(error), now_ms),
+            };
+        }
+        let outcome = match result {
+            Ok(response) => match remote_provider.classify_upload(&response) {
+                Ok(()) => Ok(()),
+                Err(RemoteWriteError::Failed(error)) => Err(error),
+                Err(RemoteWriteError::Conflict | RemoteWriteError::OutcomeUncertain) => {
+                    Err(RemoteError::NetworkUnavailable)
+                }
+            },
+            Err(error) => Err(transport_error(error)),
+        };
+        self.report_remote_backup_write(owner_token, outcome, now_ms)
+    }
+
     fn start_session_upload_http(
         &self,
         mut pending: PendingRemote,
         owner_token: Token,
-        is_create: bool,
+        owner_kind: u8,
         request: crate::http::HttpRequest,
     ) -> Reply {
         self.with(|state| {
-            if pending.epoch != state.epoch
+            if (!pending.survives_lock && pending.epoch != state.epoch)
                 || state.access.stopped
                 || !state.is_connection_kind_enabled(pending.connection.kind)
             {
                 return Reply::default();
             }
-            let ready = if is_create {
-                state.prepare_remote_create_write_retry(owner_token)
-            } else {
-                state.prepare_remote_write_retry(owner_token)
+            let ready = match owner_kind {
+                1 => state.prepare_remote_create_write_retry(owner_token),
+                2 => state.backups.is_active_owner(owner_token),
+                _ => state.prepare_remote_write_retry(owner_token),
             };
             if !ready {
                 return Reply::default();
             }
             let token = state.tokens.issue(TokenOwner::Remote);
             pending.http = true;
-            let spec = state.register_http_task(token, request);
+            let spec =
+                state.register_http_task_with_lock_survival(token, request, pending.survives_lock);
             state.connections.remote.pending.insert(token, pending);
             Reply {
                 http_tasks: vec![spec],
@@ -647,6 +725,9 @@ impl Core {
                 ReadOwner::Create => {
                     self.report_remote_create_read(owner_token, source, Err(error), now_ms)
                 }
+                ReadOwner::Backup => {
+                    self.report_remote_backup_read(owner_token, Err(error), now_ms)
+                }
             },
             RemoteKind::CreateCheck { owner_token, .. } => {
                 self.report_remote_create_check(owner_token, Err(error), now_ms)
@@ -658,6 +739,9 @@ impl Core {
             ),
             RemoteKind::Write { owner_token, .. } => {
                 self.report_remote_save_failure(owner_token, error)
+            }
+            RemoteKind::BackupWrite { owner_token, .. } => {
+                self.report_remote_backup_write(owner_token, Err(error), now_ms)
             }
         }
     }

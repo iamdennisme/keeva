@@ -251,6 +251,11 @@ impl Core {
         };
         let _persist_guard = self.disk_persist_guard();
         let forget_result = r.forget_id(id);
+        let removed_backup = if matches!(forget_result, Ok(true)) {
+            self.backups().and_then(|b| b.remove(id).ok().flatten())
+        } else {
+            None
+        };
         let cache_failed = if matches!(forget_result, Ok(true))
             && history[index].source.connection_id().is_some()
         {
@@ -262,6 +267,7 @@ impl Core {
         };
         self.with(|s| match forget_result {
             Ok(true) => {
+                self.cancel_backup_for_vault(s, id, reply);
                 let v = history.remove(index);
                 s.access.last_failure_op_id.remove(id);
                 if s.access
@@ -286,6 +292,12 @@ impl Core {
                     .collect();
                 if let Some(k) = v.key_file {
                     refs.push(k.reference);
+                }
+                if let Some(backup) = removed_backup {
+                    if let Some(backup_ref) = backup.target.local_reference() {
+                        refs.push(backup_ref.to_owned());
+                    }
+                    reply.events.push(Event::BackupChanged);
                 }
                 self.release_access_refs(s, refs, reply);
             }

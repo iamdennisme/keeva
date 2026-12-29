@@ -12,6 +12,7 @@ pub(crate) mod autofill_connection;
 #[path = "autofill/controller.rs"]
 mod autofill_controller;
 pub(crate) mod autotype;
+mod backup;
 mod clipboard;
 pub mod close;
 mod connections;
@@ -88,6 +89,7 @@ pub(in crate::session) struct LocalData {
     pub(super) recent_corrupt: bool,
     pub(super) connections: ConnectionsStore,
     pub(super) connections_corrupt: bool,
+    pub(super) backups: crate::backup::BackupStore,
     pub(super) cache: crate::remote::cache::RemoteCacheStore,
     pub(super) settings: crate::AppSettings,
 }
@@ -370,6 +372,17 @@ impl Core {
                     RecentVaults::load_with_clock(Arc::clone(&storage), Arc::clone(&self.clock));
                 let (connections, connections_corrupt) =
                     ConnectionsStore::load(Arc::clone(&storage));
+                let (backups, backups_corrupt) =
+                    crate::backup::BackupStore::load(Arc::clone(&storage));
+                if backups_corrupt {
+                    self.diagnostics.record(DiagnosticEvent::new(
+                        DiagnosticLevel::WARN,
+                        DiagnosticOp::StartupRestore,
+                        DiagnosticStage::ReferenceResolve,
+                        DiagnosticOutcome::Failed,
+                        self.diagnostics.next_op_id(),
+                    ));
+                }
                 self.with(|s| {
                     s.change_idle_timeout(stored.idle_timeout);
                     s.change_clipboard_timeout(stored.clipboard_timeout);
@@ -396,6 +409,7 @@ impl Core {
                     recent_corrupt: corrupted,
                     connections,
                     connections_corrupt,
+                    backups,
                     cache,
                 }
             })

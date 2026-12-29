@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'backup.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
@@ -112,6 +113,12 @@ sealed class GlobalNoticeView with _$GlobalNoticeView {
       GlobalNoticeView_CloseSaveSettled;
   const factory GlobalNoticeView.vaultEntriesUpdated() =
       GlobalNoticeView_VaultEntriesUpdated;
+  const factory GlobalNoticeView.backupCompleted({required String vaultId}) =
+      GlobalNoticeView_BackupCompleted;
+  const factory GlobalNoticeView.backupFailed({
+    required String vaultId,
+    required BackupFailureReasonView reason,
+  }) = GlobalNoticeView_BackupFailed;
 }
 
 enum UiLaunchIntentView { openMain, openGenerator, openSettings }

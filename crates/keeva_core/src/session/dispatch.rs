@@ -260,6 +260,9 @@ impl Core {
             Some(TokenOwner::AutoType) => {
                 OwnedOutcome::Handled(self.report_autotype_outcome(token, outcome))
             }
+            Some(TokenOwner::Backup) => {
+                OwnedOutcome::Handled(self.report_backup_receipt(token, outcome, now_ms))
+            }
             Some(TokenOwner::RetiredFile) => OwnedOutcome::Handled(self.with(|state| {
                 state.tokens.remove(token);
                 let mut reply = Reply::default();
@@ -432,6 +435,7 @@ impl Core {
                 TokenOwner::AutoType => {
                     state.unlocked.is_some() && state.autotype.claim_sequence(token, state.epoch)
                 }
+                TokenOwner::Backup => state.backups.claim_write(token),
                 TokenOwner::Access
                 | TokenOwner::BiometricCapability
                 | TokenOwner::KeychainSweep

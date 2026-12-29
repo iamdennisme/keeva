@@ -13,6 +13,7 @@ pub fn app_build_number() -> u64 {
 }
 
 pub mod autofill;
+pub mod backup;
 pub use autofill::autotype::{
     AUTOTYPE_SESSION_TTL_MS, AutoTypeCandidateView, AutoTypeMatchLevel, AutoTypePhase,
     AutoTypeSettings, AutoTypeTriggerResult, AutoTypeView, DEFAULT_AUTOTYPE_SEQUENCE,
@@ -67,6 +68,10 @@ pub mod update;
 mod url;
 mod view;
 
+pub use backup::{
+    BackupError, BackupFailureReason, BackupPersistedStatus, BackupStatusKind, BackupStore,
+    BackupTarget, BackupTargetKind, VaultBackupRecord, VaultBackupSummary,
+};
 pub use connections::OAuthProviderKind;
 pub use diagnostics::{
     DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME, DiagnosticClearError, DiagnosticExportError,

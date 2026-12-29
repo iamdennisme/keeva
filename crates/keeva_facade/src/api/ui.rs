@@ -80,6 +80,13 @@ pub enum GlobalNoticeView {
         request_id: String,
     },
     VaultEntriesUpdated,
+    BackupCompleted {
+        vault_id: String,
+    },
+    BackupFailed {
+        vault_id: String,
+        reason: super::backup::BackupFailureReasonView,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

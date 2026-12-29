@@ -46,7 +46,8 @@ impl Core {
                     .active_http_tasks
                     .get(&token)
                     .is_some_and(|task| {
-                        task.epoch == state.epoch && (!task.mutating || task.claimed)
+                        (task.survives_lock || task.epoch == state.epoch)
+                            && (!task.mutating || task.claimed)
                     });
             if !permitted {
                 return None;
@@ -55,22 +56,30 @@ impl Core {
                 .connections
                 .active_http_tasks
                 .remove(&token)
-                .map(|task| (task.epoch, task.request))
+                .map(|task| (task.epoch, task.survives_lock, task.request))
         });
-        let Some((task_epoch, request)) = task else {
+        let Some((task_epoch, survives_lock, request)) = task else {
             return Reply::default();
         };
         let started_ms = self.clock.monotonic_ms();
         let (result, detail) = crate::http::execute(request, transport, self.clock.as_ref());
         let elapsed_ms = self.clock.monotonic_ms().saturating_sub(started_ms);
         let completed_ms = now_ms.saturating_add(elapsed_ms);
-        self.complete_http_task(token, task_epoch, result, detail, completed_ms)
+        self.complete_http_task(
+            token,
+            task_epoch,
+            survives_lock,
+            result,
+            detail,
+            completed_ms,
+        )
     }
 
     fn complete_http_task(
         &self,
         token: Token,
         task_epoch: u64,
+        survives_lock: bool,
         result: Result<HttpResponse, HttpError>,
         detail: Option<SystemErrorDetail>,
         now_ms: u64,
@@ -82,7 +91,7 @@ impl Core {
                 None,
             }
             let owner = self.with(|state| {
-                if state.epoch != task_epoch || state.access.stopped {
+                if (!survives_lock && state.epoch != task_epoch) || state.access.stopped {
                     return HttpOwner::None;
                 }
                 match state.tokens.owner(token) {

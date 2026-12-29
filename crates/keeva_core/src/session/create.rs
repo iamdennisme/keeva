@@ -488,6 +488,7 @@ impl State {
                 .pending_diagnostic
                 .as_ref()
                 .is_some_and(|export| export.uses_grant(grant))
+            || self.backups.uses_grant(grant)
             || self.unlocked.as_ref().is_some_and(|vault| {
                 vault.credential_picker.uses_grant(grant)
                     || vault

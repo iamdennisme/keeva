@@ -273,6 +273,7 @@ enum RelocateErrorView {
   installDirectory,
   notWritable,
   sameLocation,
+  backupConflict,
   invalidPath,
   writeFailed,
   verifyFailed,
