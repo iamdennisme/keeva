@@ -23,6 +23,7 @@ class LibrarySettingsBody extends StatefulWidget {
     required this.keyFileName,
     required this.buildGeneral,
     required this.buildHistory,
+    this.buildBackup,
     required this.credentials,
     this.buildTransfer,
     this.credentialsKey,
@@ -39,6 +40,7 @@ class LibrarySettingsBody extends StatefulWidget {
   final String? keyFileName;
   final GlobalKey<LibraryCredentialsFormState>? credentialsKey;
   final WidgetBuilder buildGeneral, buildHistory;
+  final WidgetBuilder? buildBackup;
   final WidgetBuilder? buildTransfer;
   final LibraryCredentialsCallbacks credentials;
   final Widget? feedbackPanel;
@@ -111,6 +113,14 @@ class LibrarySettingsBodyState extends State<LibrarySettingsBody> {
               child: widget.buildHistory(context),
             ),
           ),
+          if (widget.buildBackup case final buildBackup?)
+            Padding(
+              padding: const EdgeInsets.only(top: KSpace.lg),
+              child: SettingsSection(
+                title: context.l10n.vaultBackupSectionTitle,
+                child: buildBackup(context),
+              ),
+            ),
         ],
         if (mountCredentials) _buildCredentialsCard(showCredentials),
         if (mountTransfer && widget.buildTransfer != null)

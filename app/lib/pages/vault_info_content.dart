@@ -3,12 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart' show fileManagerRevealLabel;
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/workspace.dart' show WriteRestrictionView;
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
-import 'access_feedback.dart' show VaultLabel;
+import 'access_feedback.dart' show VaultLabel, backupFullPath, backupStatusText;
 import 'shared/core_labels.dart';
 
 Widget buildVaultSourceMark(VaultSummary vault, AppLocalizations l10n) {
@@ -58,8 +59,10 @@ class VaultInfoBody extends StatelessWidget {
     this.compact = false,
     this.onReveal,
     this.onForget,
+    this.onRetryBackup,
     this.forgetKey,
     this.status,
+    this.backup,
     this.writeRestriction,
     this.alwaysShowFileName = false,
   });
@@ -70,8 +73,10 @@ class VaultInfoBody extends StatelessWidget {
   final bool showReveal;
   final VoidCallback? onReveal;
   final VoidCallback? onForget;
+  final VoidCallback? onRetryBackup;
   final Key? forgetKey;
   final String? status;
+  final VaultBackupSummaryView? backup;
   final WriteRestrictionView? writeRestriction;
 
   String _fullPath(AppLocalizations l) {
@@ -178,12 +183,71 @@ class VaultInfoBody extends StatelessWidget {
         ? l.commonOfflineCache
         : status;
     final webDavLabel = vaultWebDavSubtitle(vault);
+    final backupRow = switch (backup) {
+      final b? => DecoratedBox(
+        key: const Key('vault-info-backup'),
+        decoration: kCornerDecoration(
+          color: colors.container,
+          borderRadius: BorderRadius.circular(KRadius.control),
+          side: BorderSide(color: colors.outline, width: KStroke.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(KSpace.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: KSpace.xs,
+            children: [
+              Row(
+                spacing: KSpace.xs,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${l.vaultBackupSectionTitle}: ${_breakablePath(backupFullPath(b))}',
+                      style: ui.style(ui.type.caption, color: colors.onSurface),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                spacing: KSpace.xs,
+                children: [
+                  Expanded(
+                    child: Text(
+                      backupStatusText(b, l10n: l),
+                      style: ui.style(
+                        ui.type.caption,
+                        color: b.status == BackupStatusKindView.failed
+                            ? colors.error
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (b.status == BackupStatusKindView.failed &&
+                      onRetryBackup != null)
+                    KButton(
+                      l.commonRetry,
+                      key: const Key('vault-info-backup-retry'),
+                      kind: KButtonKind.neutral,
+                      layout: KButtonLayout.compact,
+                      capsule: true,
+                      onPressed: onRetryBackup,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      null => null,
+    };
     final details = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KSpace.sm,
       children: [
         _pathBox(l, ui),
+        ?backupRow,
         if (statusNote case final reason?) Text(reason, style: muted),
       ],
     );

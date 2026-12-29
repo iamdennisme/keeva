@@ -349,11 +349,13 @@ class RemoteDeleteConfirmationDialog extends StatefulWidget {
     required this.onDelete,
     required this.onClose,
     this.affectedVaults = const [],
+    this.affectedBackupVaults = const [],
     this.currentVaultId,
   });
 
   final ConnectionSummaryView connection;
   final List<VaultSummary> affectedVaults;
+  final List<VaultSummary> affectedBackupVaults;
   final String? currentVaultId;
   final Future<({bool deleted, RemoteErrorView? error})> Function(String id)
   onDelete;
@@ -391,6 +393,32 @@ class _RemoteDeleteConfirmationDialogState
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
     final affected = widget.affectedVaults;
+    final affectedBackups = widget.affectedBackupVaults;
+    final hasAny = affected.isNotEmpty || affectedBackups.isNotEmpty;
+    final Widget? content = !hasAny
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.md,
+            children: [
+              if (affected.isNotEmpty)
+                VaultConfirmList(
+                  vaults: affected,
+                  currentVaultId: widget.currentVaultId,
+                  rowKeyPrefix: 'delete-affected-vault-',
+                  heading: l10n.remoteDeleteConfirmAffected,
+                  footnote: l10n.settingsVaultRemoveRemoteDetail,
+                ),
+              if (affectedBackups.isNotEmpty)
+                VaultConfirmList(
+                  vaults: affectedBackups,
+                  currentVaultId: widget.currentVaultId,
+                  rowKeyPrefix: 'delete-affected-backup-vault-',
+                  heading: l10n.remoteDeleteConfirmBackupAffected,
+                ),
+            ],
+          );
     return PopScope<bool>(
       canPop: !_busy,
       child: KConfirmation(
@@ -399,16 +427,8 @@ class _RemoteDeleteConfirmationDialogState
         title: l10n.remoteDeleteConfirmTitleNamed(
           widget.connection.displayName,
         ),
-        detail: affected.isEmpty ? l10n.remoteDeleteConfirmDetail : null,
-        content: affected.isEmpty
-            ? null
-            : VaultConfirmList(
-                vaults: affected,
-                currentVaultId: widget.currentVaultId,
-                rowKeyPrefix: 'delete-affected-vault-',
-                heading: l10n.remoteDeleteConfirmAffected,
-                footnote: l10n.settingsVaultRemoveRemoteDetail,
-              ),
+        detail: hasAny ? null : l10n.remoteDeleteConfirmDetail,
+        content: content,
         error: _error == null ? null : remoteErrorText(_error!, l10n: l10n),
         cancel: l10n.commonCancel,
         action: _busy ? l10n.commonDeleting : l10n.commonDelete,

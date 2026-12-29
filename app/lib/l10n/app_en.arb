@@ -2011,7 +2011,7 @@
     }
   },
   "transferPickFromFile": "Import from file",
-  "transferExportKdbxBackup": "KDBX backup",
+  "transferExportKdbxBackup": "KDBX copy",
   "transferExportPlaintextCsv": "Plaintext CSV",
   "transferImportedToast": "Imported {count} entries",
   "@transferImportedToast": {
@@ -2021,7 +2021,7 @@
       }
     }
   },
-  "transferExportedBackupToast": "Backup exported",
+  "transferExportedBackupToast": "Copy exported",
   "transferExportedCsvToast": "CSV exported",
   "transferCloseCsvExport": "Close plaintext CSV export",
   "transferExportCsvDialogTitle": "Export plaintext CSV?",
@@ -2217,5 +2217,64 @@
   "autotypeDraftWindowHint": "e.g. *GitHub* or *Sign in*",
   "autotypeDraftOverrideSequenceLabel": "Custom sequence (optional)",
   "autotypeDraftUseDefaultSequence": "Uses default sequence",
-  "autotypeDraftRemoveAssociationA11y": "Remove association rule"
+  "autotypeDraftRemoveAssociationA11y": "Remove association rule",
+  "vaultBackupMenuAction": "Backup…",
+  "vaultBackupSectionTitle": "Backup",
+  "vaultBackupDialogTitle": "Vault backup",
+  "vaultBackupCloseLabel": "Close vault backup",
+  "vaultBackupUnconfigured": "Automatic backup · Not set",
+  "vaultBackupKeyFileNote": "Only the encrypted .kdbx file is backed up. Keep your .keyx key file backed up separately.",
+  "vaultBackupChooseDestination": "Choose where to keep an automatic encrypted mirror of this vault.",
+  "vaultBackupNow": "Back up now",
+  "vaultBackupChangeLocation": "Change location",
+  "vaultBackupStop": "Stop backup",
+  "vaultBackupStopConfirmTitle": "Stop automatic backup?",
+  "vaultBackupStopConfirmDetail": "Future saves will no longer update this backup target. Existing backup files will not be deleted.",
+  "vaultBackupStatusRunning": "Backing up…",
+  "vaultBackupStatusPending": "Waiting to back up",
+  "vaultBackupStatusSynced": "Backed up",
+  "vaultBackupStatusSyncedAt": "Last backup: {time}",
+  "@vaultBackupStatusSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultBackupStatusFailed": "Backup failed",
+  "vaultBackupStatusFailedDetail": "Backup failed: {reason}",
+  "@vaultBackupStatusFailedDetail": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultBackupConfiguredToast": "Vault backup configured",
+  "vaultBackupSuccessToast": "Backup completed",
+  "vaultBackupFailedToast": "Backup failed: {reason}",
+  "@vaultBackupFailedToast": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultBackupErrNotFound": "Backup target file was not found. Choose a new location.",
+  "vaultBackupErrPermissionDenied": "Permission denied for backup location.",
+  "vaultBackupErrAuthExpired": "Cloud storage authorization expired. Reauthorize the storage account.",
+  "vaultBackupErrNetworkUnavailable": "Network unavailable. Try again when online.",
+  "vaultBackupErrTooLarge": "The vault exceeds the maximum supported backup size.",
+  "vaultBackupErrTargetConflict": "The target file already exists or conflicts with another file.",
+  "vaultBackupErrInvalidPath": "Invalid backup path.",
+  "vaultBackupErrWriteFailed": "Failed to write backup file.",
+  "vaultBackupErrRemoteUnavailable": "Cloud storage is unavailable.",
+  "vaultBackupErrVaultUnavailable": "This vault is currently unavailable or offline.",
+  "vaultBackupErrBusy": "A backup is already running for this vault.",
+  "vaultBackupErrInstallDirectory": "Cannot place backups inside the application install directory.",
+  "vaultBackupErrSameLocation": "Backup location cannot be the same as the primary vault file.",
+  "vaultBackupErrStorageFailed": "Failed to save backup settings.",
+  "vaultBackupErrReadFailed": "Failed to read primary vault file.",
+  "vaultRelocateBackupConflict": "Cannot move the vault onto its backup file.",
+  "remoteDeleteConfirmBackupAffected": "Backups for these vaults will stop (the vaults and existing backup files stay untouched):"
 }

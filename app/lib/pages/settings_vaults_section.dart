@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart';
 import '../theme/theme.dart';
@@ -14,6 +15,7 @@ import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'remote_sources.dart';
 import 'shared/vault_confirm_list.dart';
+import 'vault_backup_dialog.dart';
 import 'vault_info_panel.dart';
 import 'vault_relocate.dart';
 
@@ -29,6 +31,7 @@ class SettingsVaultsSection extends StatelessWidget {
     required this.host,
     required this.access,
     required this.connections,
+    this.backups = const {},
     required this.busy,
     required this.onRefresh,
   });
@@ -36,6 +39,7 @@ class SettingsVaultsSection extends StatelessWidget {
   final EffectHost host;
   final AccessView access;
   final List<ConnectionSummaryView> connections;
+  final Map<String, VaultBackupSummaryView> backups;
   final bool busy;
   final VoidCallback onRefresh;
 
@@ -57,8 +61,15 @@ class SettingsVaultsSection extends StatelessWidget {
       sheetTransition: MediaQuery.sizeOf(context).width < KBreakpoint.medium,
       builder: (dialogContext) => VaultInfoPanel(
         vault: vault,
+        backup: backups[vault.id],
         anchor: Rect.zero,
         groupId: dialogContext,
+        onRetryBackup: backups[vault.id]?.status == BackupStatusKindView.failed
+            ? () {
+                Navigator.of(dialogContext).pop();
+                unawaited(_backup(context, vault));
+              }
+            : null,
         showReveal:
             usesDesktopWindows(Theme.of(context).platform) &&
             vault.canRevealInFileManager,
@@ -141,6 +152,17 @@ class SettingsVaultsSection extends StatelessWidget {
       connections: connections,
     );
     if (moved) onRefresh();
+  }
+
+  Future<void> _backup(BuildContext context, VaultSummary vault) async {
+    final changed = await showVaultBackupDialog(
+      context,
+      host: host,
+      vault: vault,
+      connections: connections,
+      initialBackup: backups[vault.id],
+    );
+    if (changed) onRefresh();
   }
 
   String? _cloudTooltip(AppLocalizations l10n, VaultSummary vault) {
@@ -246,6 +268,14 @@ class SettingsVaultsSection extends StatelessWidget {
           onPressed: busy ? null : () => unawaited(_relocate(context, vault)),
         ),
       );
+      items.add(
+        KMenuRow(
+          key: Key('settings-vault-backup-${vault.id}'),
+          leading: const GlyphIcon(Glyph.versions),
+          label: l10n.vaultBackupMenuAction,
+          onPressed: busy ? null : () => unawaited(_backup(context, vault)),
+        ),
+      );
       if (usesDesktopWindows(Theme.of(context).platform) &&
           vault.sourceKind == VaultSourceKindView.local &&
           vault.canRevealInFileManager &&
@@ -336,6 +366,13 @@ class SettingsVaultsSection extends StatelessWidget {
                       key: Key('settings-vault-status-${vault.id}'),
                       label: chipLabel,
                       tone: chipTone,
+                      pill: true,
+                    ),
+                  if (backups[vault.id]?.status == BackupStatusKindView.failed)
+                    KStatusChip(
+                      key: Key('settings-vault-backup-failed-${vault.id}'),
+                      label: l10n.vaultBackupStatusFailed,
+                      tone: KStatusTone.error,
                       pill: true,
                     ),
                 ],

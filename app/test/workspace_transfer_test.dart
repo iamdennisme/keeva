@@ -124,7 +124,7 @@ void main() {
       await _tapKey(tester, 'settings-category-transfer');
 
       expect(find.text('从文件导入'), findsOneWidget);
-      expect(find.text('KDBX 备份'), findsOneWidget);
+      expect(find.text('KDBX 副本'), findsOneWidget);
       expect(find.text('明文 CSV'), findsOneWidget);
       expect(_key('transfer-import-pick'), findsOneWidget);
       expect(_key('transfer-export-kdbx'), findsOneWidget);
@@ -496,7 +496,7 @@ void main() {
       expect(api.exportCalls, hasLength(1));
       expect(api.exportCalls.single.format, ExportFormatView.kdbx);
       expect(api.exportCalls.single.hasCurrentPassword, isFalse);
-      expect(find.text('已导出备份'), findsOneWidget);
+      expect(find.text('已导出副本'), findsOneWidget);
       await _drainToasts(tester);
     });
 

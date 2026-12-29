@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/vault.dart' show settingsProjection;
 import '../theme/theme.dart';
@@ -446,6 +447,19 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     final affected = access.recent
         .where((v) => v.connectionId == connection.id)
         .toList();
+    Map<String, VaultBackupSummaryView> backups = const {};
+    try {
+      backups = {for (final b in listVaultBackups()) b.vaultId: b};
+    } on Object {
+      // Ignore in mocked tests without backup runtime wiring.
+    }
+    final affectedBackupVaults = access.recent
+        .where(
+          (v) =>
+              v.connectionId != connection.id &&
+              backups[v.id]?.connectionId == connection.id,
+        )
+        .toList();
     await Navigator.of(context).push(
       confirmationRoute<bool>(
         context,
@@ -453,6 +467,7 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         builder: (close) => RemoteDeleteConfirmationDialog(
           connection: connection,
           affectedVaults: affected,
+          affectedBackupVaults: affectedBackupVaults,
           currentVaultId: access.target?.id,
           onDelete: _controller.deleteConnectionById,
           onClose: close,

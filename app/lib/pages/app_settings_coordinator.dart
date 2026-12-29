@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' show Locale;
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/diagnostics.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
@@ -23,6 +24,7 @@ class AppSettingsSnapshot {
     this.updateState,
     required this.access,
     required this.connections,
+    this.backups = const {},
     required this.session,
     required this.library,
     required this.writable,
@@ -34,6 +36,7 @@ class AppSettingsSnapshot {
   final UpdateStateView? updateState;
   final AccessView access;
   final List<ConnectionSummaryView> connections;
+  final Map<String, VaultBackupSummaryView> backups;
   final String? session;
   final LibrarySettingsView? library;
   final bool writable;
@@ -98,6 +101,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
         updateState: _snapshot.updateState,
         access: _snapshot.access,
         connections: _snapshot.connections,
+        backups: _snapshot.backups,
         session: _snapshot.session,
         library: _snapshot.library,
         writable: _snapshot.writable,
@@ -116,6 +120,12 @@ class AppSettingsCoordinator extends ChangeNotifier {
     final projection = settingsProjection();
     final access = accessView();
     final connections = listConnections();
+    Map<String, VaultBackupSummaryView> backups = const {};
+    try {
+      backups = {for (final b in listVaultBackups()) b.vaultId: b};
+    } on Object {
+      // Ignore transient lookup failures in mocked tests or shutdown.
+    }
     String? session;
     LibrarySettingsView? library;
     var writable = false;
@@ -150,6 +160,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
       updateState: currentUpdate,
       access: access,
       connections: connections,
+      backups: backups,
       session: session,
       library: library,
       writable: writable,
@@ -171,6 +182,7 @@ class AppSettingsCoordinator extends ChangeNotifier {
       updateState: nextUpdate,
       access: _snapshot.access,
       connections: _snapshot.connections,
+      backups: _snapshot.backups,
       session: _snapshot.session,
       library: _snapshot.library,
       writable: _snapshot.writable,

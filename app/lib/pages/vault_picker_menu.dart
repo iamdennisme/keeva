@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart' show usesDesktopWindows;
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
 import 'vault_info_panel.dart';
@@ -200,39 +201,60 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     if (restoreFocus) _infoFocus[ref]?.requestFocus();
   }
 
+  VaultBackupSummaryView? _backupFor(String vaultId) {
+    try {
+      for (final item in listVaultBackups()) {
+        if (item.vaultId == vaultId) return item;
+      }
+    } on Object {
+      // Ignore in mocked tests without backup runtime wiring.
+    }
+    return null;
+  }
+
   VaultInfoPanel _buildInfoPanel(
     VaultSummary v, {
     required Rect anchor,
     double? beside,
     required VoidCallback onClose,
     VoidCallback? onAfterAction,
-  }) => VaultInfoPanel(
-    vault: v,
-    anchor: anchor,
-    beside: beside,
-    groupId: _menu,
-    showReveal: usesDesktopWindows(Theme.of(context).platform),
-    forgetKey: Key('forget-${v.id}'),
-    onForget: _enabled(AccessIntentKind.forgetRecent, v.id)
-        ? () {
-            onClose();
-            if (_recent.length == 1) onAfterAction?.call();
-            widget.onIntent(
-              AccessIntent(kind: AccessIntentKind.forgetRecent, id: v.id),
-            );
-          }
-        : null,
-    onReveal: _enabled(AccessIntentKind.revealRecent, v.id)
-        ? () {
-            onClose();
-            onAfterAction?.call();
-            widget.onIntent(
-              AccessIntent(kind: AccessIntentKind.revealRecent, id: v.id),
-            );
-          }
-        : null,
-    onClose: onClose,
-  );
+  }) {
+    final backup = _backupFor(v.id);
+    return VaultInfoPanel(
+      vault: v,
+      backup: backup,
+      onRetryBackup: backup?.status == BackupStatusKindView.failed
+          ? () {
+              onClose();
+              unawaited(runVaultBackupNow(vaultId: v.id));
+            }
+          : null,
+      anchor: anchor,
+      beside: beside,
+      groupId: _menu,
+      showReveal: usesDesktopWindows(Theme.of(context).platform),
+      forgetKey: Key('forget-${v.id}'),
+      onForget: _enabled(AccessIntentKind.forgetRecent, v.id)
+          ? () {
+              onClose();
+              if (_recent.length == 1) onAfterAction?.call();
+              widget.onIntent(
+                AccessIntent(kind: AccessIntentKind.forgetRecent, id: v.id),
+              );
+            }
+          : null,
+      onReveal: _enabled(AccessIntentKind.revealRecent, v.id)
+          ? () {
+              onClose();
+              onAfterAction?.call();
+              widget.onIntent(
+                AccessIntent(kind: AccessIntentKind.revealRecent, id: v.id),
+              );
+            }
+          : null,
+      onClose: onClose,
+    );
+  }
 
   void _toggleInfo(BuildContext anchor, VaultSummary v) {
     if (_infoRef == v.id) return _closeInfo(restoreFocus: true);

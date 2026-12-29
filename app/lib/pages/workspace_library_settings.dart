@@ -4,10 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/access.dart' show VaultSummary;
+import '../src/rust/api/backup.dart';
+import '../src/rust/api/remote.dart' show ConnectionSummaryView;
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 import 'access_feedback.dart';
+import 'vault_backup_dialog.dart';
 import 'workspace_library_credential_bridge.dart';
 import 'workspace_library_credentials.dart';
 import 'workspace_library_credentials_views.dart';
@@ -30,6 +35,9 @@ class LibrarySettingsDetail extends StatefulWidget {
     required this.host,
     required this.keyFileName,
     required this.onRefresh,
+    this.vault,
+    this.connections = const [],
+    this.backup,
     this.onBusyChanged,
     this.onOpenCredentials,
     this.saveBlock,
@@ -43,6 +51,9 @@ class LibrarySettingsDetail extends StatefulWidget {
   final LibrarySettingsSection section;
   final EffectHost host;
   final String? keyFileName;
+  final VaultSummary? vault;
+  final List<ConnectionSummaryView> connections;
+  final VaultBackupSummaryView? backup;
   final SaveBlockKindView? saveBlock;
   final VoidCallback onRefresh;
   final VoidCallback? onOpenCredentials;
@@ -564,6 +575,135 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     onBusyChanged: _transferChanged,
   );
 
+  bool _runningBackup = false;
+
+  Future<void> _openBackupDialog() async {
+    final vault = widget.vault;
+    if (vault == null) return;
+    final changed = await showVaultBackupDialog(
+      context,
+      host: widget.host,
+      vault: vault,
+      connections: widget.connections,
+      initialBackup: widget.backup,
+    );
+    if (changed && mounted) widget.onRefresh();
+  }
+
+  Future<void> _runBackupNow() async {
+    final vault = widget.vault;
+    if (vault == null || _runningBackup) return;
+    setState(() => _runningBackup = true);
+    try {
+      await runVaultBackupNow(vaultId: vault.id);
+    } on Object {
+      // Failure notice is delivered via global notice / refreshed state.
+    } finally {
+      if (mounted) {
+        setState(() => _runningBackup = false);
+        widget.onRefresh();
+      }
+    }
+  }
+
+  Widget _buildBackup(BuildContext context) {
+    final l = context.l10n;
+    final ui = KUi.of(context);
+    final backup = widget.backup;
+    if (backup == null) {
+      return SettingsRows(
+        children: [
+          SettingsDisclosureRow(
+            key: const Key('library-settings-backup-configure'),
+            title: l.vaultBackupUnconfigured,
+            onPressed: _openBackupDialog,
+          ),
+        ],
+      );
+    }
+    final isFailed = backup.status == BackupStatusKindView.failed;
+    final isRunning =
+        _runningBackup || backup.status == BackupStatusKindView.running;
+    final statusColor = isFailed ? ui.colors.error : ui.colors.onSurfaceVariant;
+    final statusText = isRunning
+        ? l.vaultBackupStatusRunning
+        : backupStatusText(backup, l10n: l);
+    return SettingsRows(
+      children: [
+        Padding(
+          key: const Key('library-settings-backup-target'),
+          padding: ui.settingsRowPadding,
+          child: Row(
+            spacing: KSpace.md,
+            children: [
+              buildBackupTargetMark(backup.targetKind, compact: true),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      backup.connectionLabel?.trim().isNotEmpty == true
+                          ? backup.connectionLabel!.trim()
+                          : l.commonLocal,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(ui.settingsRowTitle),
+                    ),
+                    Text(
+                      backupFullPath(backup),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: ui.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              KButton(
+                l.vaultBackupChangeLocation,
+                key: const Key('library-settings-backup-change'),
+                kind: KButtonKind.neutral,
+                layout: KButtonLayout.compact,
+                capsule: true,
+                onPressed: isRunning
+                    ? null
+                    : () => unawaited(_openBackupDialog()),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          key: const Key('library-settings-backup-status'),
+          padding: ui.settingsRowPadding,
+          child: Row(
+            spacing: KSpace.md,
+            children: [
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: ui.style(ui.type.caption, color: statusColor),
+                ),
+              ),
+              KButton(
+                isFailed ? l.commonRetry : l.vaultBackupNow,
+                key: const Key('library-settings-backup-run'),
+                glyph: Glyph.refresh,
+                kind: isFailed ? KButtonKind.primary : KButtonKind.neutral,
+                layout: KButtonLayout.compact,
+                capsule: true,
+                busy: isRunning,
+                onPressed: isRunning ? null : () => unawaited(_runBackupNow()),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = widget.settings;
@@ -600,6 +740,7 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
       transferMounted: _transferMounted,
       buildGeneral: _buildGeneral,
       buildHistory: _buildHistory,
+      buildBackup: widget.vault == null ? null : _buildBackup,
       buildTransfer: _buildTransfer,
       credentials: _credentialCallbacks(),
       feedbackPanel: hasFeedback

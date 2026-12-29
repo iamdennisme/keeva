@@ -149,6 +149,18 @@ void showShellNoticeToast(
           tone: KToastTone.error,
         );
       }
+    case GlobalNoticeView_BackupCompleted():
+      showToast(
+        context,
+        l10n.vaultBackupSuccessToast,
+        tone: KToastTone.success,
+      );
+    case GlobalNoticeView_BackupFailed(:final reason):
+      showToast(
+        context,
+        l10n.vaultBackupFailedToast(backupFailureText(reason, l10n: l10n)),
+        tone: KToastTone.error,
+      );
     case GlobalNoticeView_Locked() ||
         GlobalNoticeView_CloseSaveSettled() ||
         GlobalNoticeView_VaultEntriesUpdated():

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/vault.dart';
@@ -289,11 +290,87 @@ String relocateErrorText(RelocateErrorView error, {AppLocalizations? l10n}) {
     RelocateErrorView.installDirectory => l.relocateErrorInstallDirectory,
     RelocateErrorView.notWritable => l.relocateErrorNotWritable,
     RelocateErrorView.sameLocation => l.relocateErrorSameLocation,
+    RelocateErrorView.backupConflict => l.vaultRelocateBackupConflict,
     RelocateErrorView.invalidPath => l.relocateErrorInvalidPath,
     RelocateErrorView.writeFailed => l.relocateErrorWriteFailed,
     RelocateErrorView.verifyFailed => l.relocateErrorVerifyFailed,
     RelocateErrorView.headerInvalid => l.relocateErrorHeaderInvalid,
     RelocateErrorView.storageFailed => l.relocateErrorStorageFailed,
     RelocateErrorView.remote => l.relocateErrorRemote,
+  };
+}
+
+String backupFailureText(
+  BackupFailureReasonView reason, {
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return switch (reason) {
+    BackupFailureReasonView.notFound => l.vaultBackupErrNotFound,
+    BackupFailureReasonView.permissionDenied =>
+      l.vaultBackupErrPermissionDenied,
+    BackupFailureReasonView.authExpired => l.vaultBackupErrAuthExpired,
+    BackupFailureReasonView.networkUnavailable =>
+      l.vaultBackupErrNetworkUnavailable,
+    BackupFailureReasonView.tooLarge => l.vaultBackupErrTooLarge,
+    BackupFailureReasonView.targetConflict => l.vaultBackupErrTargetConflict,
+    BackupFailureReasonView.invalidPath => l.vaultBackupErrInvalidPath,
+    BackupFailureReasonView.writeFailed => l.vaultBackupErrWriteFailed,
+    BackupFailureReasonView.remoteUnavailable =>
+      l.vaultBackupErrRemoteUnavailable,
+  };
+}
+
+String backupErrorText(BackupErrorView error, {AppLocalizations? l10n}) {
+  final l = _l10n(l10n);
+  return switch (error) {
+    BackupErrorView.notStarted ||
+    BackupErrorView.notFound => l.vaultBackupErrNotFound,
+    BackupErrorView.vaultUnavailable => l.vaultBackupErrVaultUnavailable,
+    BackupErrorView.busy => l.vaultBackupErrBusy,
+    BackupErrorView.installDirectory => l.vaultBackupErrInstallDirectory,
+    BackupErrorView.sameLocation => l.vaultBackupErrSameLocation,
+    BackupErrorView.invalidPath => l.vaultBackupErrInvalidPath,
+    BackupErrorView.notWritable => l.vaultBackupErrPermissionDenied,
+    BackupErrorView.storageFailed => l.vaultBackupErrStorageFailed,
+    BackupErrorView.writeFailed => l.vaultBackupErrWriteFailed,
+    BackupErrorView.readFailed => l.vaultBackupErrReadFailed,
+    BackupErrorView.remote => l.vaultBackupErrRemoteUnavailable,
+  };
+}
+
+String backupFullPath(VaultBackupSummaryView backup) {
+  final dir = backup.displayDirectory.trim();
+  if (dir.isEmpty) return backup.fileName;
+  final sep = dir.endsWith('/') ? '' : '/';
+  return '$dir$sep${backup.fileName}';
+}
+
+String formatBackupTimestamp(BigInt epochMs) {
+  final dt = DateTime.fromMillisecondsSinceEpoch(epochMs.toInt()).toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+}
+
+String backupStatusText(
+  VaultBackupSummaryView backup, {
+  AppLocalizations? l10n,
+}) {
+  final l = _l10n(l10n);
+  return switch (backup.status) {
+    BackupStatusKindView.running => l.vaultBackupStatusRunning,
+    BackupStatusKindView.pending => l.vaultBackupStatusPending,
+    BackupStatusKindView.failed =>
+      backup.failureReason != null
+          ? l.vaultBackupStatusFailedDetail(
+              backupFailureText(backup.failureReason!, l10n: l),
+            )
+          : l.vaultBackupStatusFailed,
+    BackupStatusKindView.synced =>
+      backup.lastBackedUpMs != null
+          ? l.vaultBackupStatusSyncedAt(
+              formatBackupTimestamp(backup.lastBackedUpMs!),
+            )
+          : l.vaultBackupStatusSynced,
   };
 }

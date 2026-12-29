@@ -4,6 +4,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 // Synthetic view and replies for page tests. Rust flow tests own file and KDBX behavior.
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/backup.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
@@ -1179,6 +1180,56 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   void crateApiWorkspaceTransferWorkspaceImportCancel({
     required String session,
   }) {}
+
+  List<VaultBackupSummaryView> vaultBackups = const [];
+  Future<BackupConfigureOutcomeView> Function(String vaultId)?
+  onConfigureBackupLocal;
+  Future<BackupConfigureOutcomeView> Function(
+    String vaultId,
+    String connectionId,
+    String folderPath,
+  )?
+  onConfigureBackupRemote;
+  Future<BackupRunOutcomeView> Function(String vaultId)? onRunBackupNow;
+  Future<void> Function(String vaultId)? onRemoveBackup;
+  Future<void> Function(String vaultId)? onRevealBackup;
+
+  @override
+  List<VaultBackupSummaryView> crateApiBackupListVaultBackups() =>
+      List<VaultBackupSummaryView>.of(vaultBackups);
+
+  @override
+  Future<BackupConfigureOutcomeView> crateApiBackupConfigureVaultBackupLocal({
+    required String vaultId,
+  }) async =>
+      await (onConfigureBackupLocal?.call(vaultId) ??
+          const BackupConfigureOutcomeView.cancelled());
+
+  @override
+  Future<BackupConfigureOutcomeView> crateApiBackupConfigureVaultBackupRemote({
+    required String vaultId,
+    required String connectionId,
+    required String folderPath,
+  }) async =>
+      await (onConfigureBackupRemote?.call(vaultId, connectionId, folderPath) ??
+          const BackupConfigureOutcomeView.cancelled());
+
+  @override
+  Future<BackupRunOutcomeView> crateApiBackupRunVaultBackupNow({
+    required String vaultId,
+  }) async =>
+      await (onRunBackupNow?.call(vaultId) ??
+          const BackupRunOutcomeView.completed());
+
+  @override
+  Future<void> crateApiBackupRemoveVaultBackup({
+    required String vaultId,
+  }) async => await onRemoveBackup?.call(vaultId);
+
+  @override
+  Future<void> crateApiBackupRevealVaultBackup({
+    required String vaultId,
+  }) async => await onRevealBackup?.call(vaultId);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

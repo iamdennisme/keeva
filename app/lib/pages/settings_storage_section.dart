@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/remote.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart'
@@ -20,6 +21,7 @@ class SettingsStorageSection extends StatelessWidget {
     required this.host,
     required this.access,
     required this.connections,
+    this.backups = const {},
     required this.busy,
     required this.onRefresh,
   });
@@ -27,6 +29,7 @@ class SettingsStorageSection extends StatelessWidget {
   final EffectHost host;
   final AccessView access;
   final List<ConnectionSummaryView> connections;
+  final Map<String, VaultBackupSummaryView> backups;
   final bool busy;
   final VoidCallback onRefresh;
 
@@ -83,6 +86,13 @@ class SettingsStorageSection extends StatelessWidget {
     final affected = access.recent
         .where((v) => v.connectionId == connection.id)
         .toList();
+    final affectedBackupVaults = access.recent
+        .where(
+          (v) =>
+              v.connectionId != connection.id &&
+              backups[v.id]?.connectionId == connection.id,
+        )
+        .toList();
     final deleted = await Navigator.of(context).push(
       confirmationRoute<bool>(
         context,
@@ -90,6 +100,7 @@ class SettingsStorageSection extends StatelessWidget {
         builder: (close) => RemoteDeleteConfirmationDialog(
           connection: connection,
           affectedVaults: affected,
+          affectedBackupVaults: affectedBackupVaults,
           currentVaultId: access.target?.id,
           onDelete: (id) async {
             try {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/workspace.dart' show WriteRestrictionView;
 import '../theme/theme.dart';
 import '../ui/ui.dart';
@@ -19,12 +20,14 @@ class VaultInfoPanel extends StatelessWidget {
     required this.onClose,
     this.onReveal,
     this.onForget,
+    this.onRetryBackup,
     this.forgetKey,
     this.showReveal = true,
     this.beside,
     this.alignLeft,
     this.maxWidth,
     this.status,
+    this.backup,
     this.writeRestriction,
     this.alwaysShowFileName = false,
   });
@@ -37,9 +40,11 @@ class VaultInfoPanel extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback? onReveal;
   final VoidCallback? onForget;
+  final VoidCallback? onRetryBackup;
   final Key? forgetKey;
   final bool showReveal;
   final String? status;
+  final VaultBackupSummaryView? backup;
   final WriteRestrictionView? writeRestriction;
 
   /// Keeps the file name row even when it equals the vault name.
@@ -64,8 +69,10 @@ class VaultInfoPanel extends StatelessWidget {
       showReveal: showReveal,
       onReveal: onReveal,
       onForget: onForget,
+      onRetryBackup: onRetryBackup,
       forgetKey: forgetKey,
       status: status,
+      backup: backup,
       writeRestriction: writeRestriction,
       alwaysShowFileName: alwaysShowFileName,
     );

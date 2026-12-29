@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/backup.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
@@ -359,6 +360,17 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
     if (mounted && !_disposed) _focus.requestFocus();
   }
 
+  VaultBackupSummaryView? _backupFor(String vaultId) {
+    try {
+      for (final item in listVaultBackups()) {
+        if (item.vaultId == vaultId) return item;
+      }
+    } on Object {
+      // Ignore in mocked tests without backup runtime wiring.
+    }
+    return null;
+  }
+
   Future<void> _openCompactDialog() async {
     if (_route != null || !mounted || _disposed) return;
     final navigator = Navigator.of(context);
@@ -368,18 +380,25 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
       barrierLabel: context.l10n.navCloseVaultInfo,
       scrimTapRegionGroupId: _portal,
       sheetTransition: true,
-      builder: (dialogContext) => VaultInfoPanel(
-        vault: widget.vault,
-        anchor: Rect.zero,
-        beside: widget.rail ? KLayout.rail : null,
-        alignLeft: KSpace.sm,
-        groupId: _portal,
-        status: widget.status,
-        writeRestriction: widget.writeRestriction,
-        alwaysShowFileName: widget.rail,
-        onClose: () => Navigator.of(dialogContext).pop(),
-        showReveal: false,
-      ),
+      builder: (dialogContext) {
+        final backup = _backupFor(widget.vault.id);
+        return VaultInfoPanel(
+          vault: widget.vault,
+          backup: backup,
+          onRetryBackup: backup?.status == BackupStatusKindView.failed
+              ? () => unawaited(runVaultBackupNow(vaultId: widget.vault.id))
+              : null,
+          anchor: Rect.zero,
+          beside: widget.rail ? KLayout.rail : null,
+          alignLeft: KSpace.sm,
+          groupId: _portal,
+          status: widget.status,
+          writeRestriction: widget.writeRestriction,
+          alwaysShowFileName: widget.rail,
+          onClose: () => Navigator.of(dialogContext).pop(),
+          showReveal: false,
+        );
+      },
     );
     setState(() => _route = route);
     widget.onVisibilityChanged(_dismiss, true);
@@ -433,8 +452,13 @@ class _WorkspaceVaultInfoState extends State<_WorkspaceVaultInfo> {
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
+        final backup = _backupFor(widget.vault.id);
         return VaultInfoPanel(
           vault: widget.vault,
+          backup: backup,
+          onRetryBackup: backup?.status == BackupStatusKindView.failed
+              ? () => unawaited(runVaultBackupNow(vaultId: widget.vault.id))
+              : null,
           anchor: anchor,
           beside: widget.rail ? KLayout.rail : KLayout.sidebar,
           alignLeft: KSpace.sm,
