@@ -2156,5 +2156,66 @@
       }
     }
   },
-  "aboutLicenseEmpty": "No third-party license notices found."
+  "aboutLicenseEmpty": "No third-party license notices found.",
+  "autotypeDialogTitle": "Auto-Type",
+  "autotypeTargetLabel": "Target window",
+  "autotypeSearchHint": "Search entries",
+  "autotypeClearSearch": "Clear search",
+  "autotypeMatchAssociation": "Association",
+  "autotypeMatchTitle": "Title",
+  "autotypeMatchManual": "Manual",
+  "autotypePatternLabel": "Pattern: {pattern}",
+  "@autotypePatternLabel": {
+    "placeholders": {
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "autotypeSequenceLabel": "Sequence: {sequence}",
+  "@autotypeSequenceLabel": {
+    "placeholders": {
+      "sequence": {
+        "type": "String"
+      }
+    }
+  },
+  "autotypeEmptyCandidates": "No matching entries",
+  "autotypeConfirmAction": "Auto-Type",
+  "autotypePerforming": "Typing credentials…",
+  "autotypeCompletedToast": "Auto-Type completed",
+  "autotypeErrPermissionDenied": "Accessibility permission is required to type into other apps.",
+  "autotypeErrFocusChanged": "Target window focus changed before typing finished. Trigger Auto-Type again in the target app.",
+  "autotypeErrHotkeyConflict": "This global hotkey is already used by another app.",
+  "autotypeErrCancelled": "Auto-Type was cancelled.",
+  "autotypeErrUnsupported": "Global Auto-Type is not supported in this desktop session.",
+  "autotypeErrFailed": "Auto-Type failed. Please try again.",
+  "autotypeSectionTitle": "Global Auto-Type",
+  "autotypeEnableTitle": "Enable global Auto-Type",
+  "autotypeEnableSubtitle": "Press the hotkey while unlocked to type credentials into the active window",
+  "autotypeRecordHotkeyRequired": "Record a global hotkey before enabling Auto-Type.",
+  "autotypeHotkeyTitle": "Global hotkey",
+  "autotypeHotkeyUnset": "Not set",
+  "autotypeHotkeyRecording": "Press a key combination with a modifier (Esc to cancel)",
+  "autotypeHotkeyInvalid": "Use at least one modifier key (Ctrl, Alt, Shift, or Command/Super) with a letter, digit, space, backquote, or F1–F12.",
+  "autotypeHotkeyRecordAction": "Record",
+  "autotypeHotkeyClearAction": "Clear",
+  "autotypeAlwaysConfirmTitle": "Always ask before typing",
+  "autotypeAlwaysConfirmSubtitle": "Show the target window and entry preview before sending keystrokes",
+  "autotypePermissionRequiredBody": "Grant Accessibility permission in System Settings so Keeva can type into other apps.",
+  "autotypeRefreshCapabilityAction": "Refresh",
+  "autotypeOpenAccessibilityAction": "Open System Settings",
+  "autotypeOpenAccessibilityHint": "Open System Settings → Privacy & Security → Accessibility to grant permission.",
+  "autotypeUnsupportedBody": "Global Auto-Type is unavailable in this environment (for example, Wayland sessions do not permit global key injection).",
+  "autotypeDraftSectionTitle": "Auto-Type",
+  "autotypeDraftEnableTitle": "Enable Auto-Type for this entry",
+  "autotypeDraftSequenceLabel": "Default sequence",
+  "autotypeDraftAssociationsTitle": "Window title associations",
+  "autotypeDraftAddAssociation": "Add rule",
+  "autotypeDraftNoAssociations": "No window associations configured",
+  "autotypeDraftWindowLabel": "Window title pattern",
+  "autotypeDraftWindowHint": "e.g. *GitHub* or *Sign in*",
+  "autotypeDraftOverrideSequenceLabel": "Custom sequence (optional)",
+  "autotypeDraftUseDefaultSequence": "Uses default sequence",
+  "autotypeDraftRemoveAssociationA11y": "Remove association rule"
 }

@@ -105,6 +105,71 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     uiHub.bump(autofill: true);
   }
 
+  AutoTypeSettingsView autoTypeSettings = const AutoTypeSettingsView(
+    enabled: false,
+    alwaysConfirm: true,
+    capability: AutoTypeCapabilityView.ready,
+  );
+  AutoTypeView? autoTypeSession;
+  final autoTypeCancels = <String>[];
+  final autoTypeDismisses = <String>[];
+  final autoTypeConfirms = <({String sessionId, String entryId})>[];
+
+  @override
+  AutoTypeSettingsView crateApiAutofillAutotypeSettingsView() =>
+      autoTypeSettings;
+
+  @override
+  Future<AutoTypeSettingsView> crateApiAutofillAutotypeSaveSettings({
+    required bool enabled,
+    AutoTypeHotkeyView? hotkey,
+    required bool alwaysConfirm,
+  }) async {
+    autoTypeSettings = AutoTypeSettingsView(
+      enabled: enabled && hotkey != null,
+      hotkey: hotkey,
+      alwaysConfirm: alwaysConfirm,
+      capability: autoTypeSettings.capability,
+    );
+    uiHub.bump(autofill: true);
+    return autoTypeSettings;
+  }
+
+  @override
+  Future<AutoTypeCapabilityView>
+  crateApiAutofillAutotypeRefreshCapability() async {
+    uiHub.bump(autofill: true);
+    return autoTypeSettings.capability;
+  }
+
+  @override
+  AutoTypeView? crateApiAutofillAutotypeView({String? search}) =>
+      autoTypeSession;
+
+  @override
+  Future<void> crateApiAutofillAutotypeConfirm({
+    required String sessionId,
+    required String entryId,
+  }) async {
+    autoTypeConfirms.add((sessionId: sessionId, entryId: entryId));
+    autoTypeSession = null;
+    uiHub.bump(autofill: true);
+  }
+
+  @override
+  void crateApiAutofillAutotypeCancel({required String sessionId}) {
+    autoTypeCancels.add(sessionId);
+    autoTypeSession = null;
+    uiHub.bump(autofill: true);
+  }
+
+  @override
+  void crateApiAutofillAutotypeDismiss({required String sessionId}) {
+    autoTypeDismisses.add(sessionId);
+    autoTypeSession = null;
+    uiHub.bump(autofill: true);
+  }
+
   @override
   Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus() async =>
       const DiagnosticStatusView(

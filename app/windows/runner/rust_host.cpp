@@ -706,6 +706,7 @@ bool RustHost::Load() {
       LoadSymbol(module_, "keeva_host_report_window_close_result",
                  &report_window_close_result_fn_) &&
       LoadSymbol(module_, "keeva_host_wake_now", &wake_now_fn_) &&
+      LoadSymbol(module_, "keeva_host_trigger_global_hotkey", &trigger_global_hotkey_fn_) &&
       LoadSymbol(module_, "keeva_host_load_window_bounds", &load_window_bounds_fn_) &&
       LoadSymbol(module_, "keeva_host_save_window_bounds", &save_window_bounds_fn_) &&
       LoadSymbol(module_, "keeva_host_complete_op", &complete_op_fn_);
@@ -730,6 +731,7 @@ void RustHost::Unload() {
   begin_close_coordination_fn_ = nullptr;
   report_window_close_result_fn_ = nullptr;
   wake_now_fn_ = nullptr;
+  trigger_global_hotkey_fn_ = nullptr;
   load_window_bounds_fn_ = nullptr;
   save_window_bounds_fn_ = nullptr;
   complete_op_fn_ = nullptr;
@@ -797,6 +799,12 @@ void RustHost::WakeNow() {
   }
 }
 
+void RustHost::TriggerGlobalHotkey(const std::string& target_json) {
+  if (trigger_global_hotkey_fn_ != nullptr) {
+    trigger_global_hotkey_fn_(target_json.c_str());
+  }
+}
+
 bool RustHost::LoadWindowBounds(int32_t* x, int32_t* y, int32_t* width, int32_t* height,
                                 bool* maximized) const {
   if (load_window_bounds_fn_ == nullptr || x == nullptr || y == nullptr || width == nullptr ||
@@ -861,6 +869,7 @@ bool AppHost::CreateHostWindow() {
 
 void AppHost::DestroyHostWindow() {
   if (host_hwnd_ != nullptr) {
+    autotype_.Unregister(host_hwnd_);
     ::KillTimer(host_hwnd_, kWebAuthTimeoutTimerId);
     if (wts_registered_) {
       ::WTSUnRegisterSessionNotification(host_hwnd_);
@@ -915,6 +924,8 @@ void AppHost::Shutdown() {
   }
   shutdown_done_ = true;
   pending_main_activate_ = false;
+  autotype_.CancelPending();
+  autotype_.Unregister(host_hwnd_);
   web_auth_.CancelActive();
   if (secure_store_) {
     secure_store_->CancelPendingAuth();
@@ -1296,6 +1307,15 @@ LRESULT AppHost::HandleHostMessage(HWND hwnd, UINT message, WPARAM wparam,
       tray_icon_.HandleTrayMessage(lparam);
       return 0;
 
+    case WM_HOTKEY:
+      if (wparam == kGlobalHotkeyId) {
+        if (auto target_json = autotype_.CaptureForegroundTargetJson()) {
+          rust_.TriggerGlobalHotkey(*target_json);
+        }
+        return 0;
+      }
+      break;
+
     case WM_TIMER:
       if (wparam == kWebAuthTimeoutTimerId) {
         web_auth_.OnTimeout();
@@ -1386,6 +1406,9 @@ KeevaPlatformVTable AppHost::BuildVTable() {
   vt.open_url = &AppHost::CbOpenUrl;
   vt.open_web_auth = &AppHost::CbOpenWebAuth;
   vt.install_package = &AppHost::CbInstallPackage;
+  vt.set_global_hotkey = &AppHost::CbSetGlobalHotkey;
+  vt.input_injection_capability = &AppHost::CbInputInjectionCapability;
+  vt.perform_input_sequence = &AppHost::CbPerformInputSequence;
 
   vt.release_reference = &AppHost::CbReleaseReference;
   vt.discard_handle = &AppHost::CbDiscardHandle;
@@ -1832,6 +1855,37 @@ void AppHost::CbInstallPackage(void* user_data, uint64_t op_id, const char* pack
 #else
   self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_UNSUPPORTED, nullptr, 0, nullptr, 0);
 #endif
+}
+
+void AppHost::CbSetGlobalHotkey(void* user_data, uint64_t op_id, const char* hotkey_json) {
+  auto* self = static_cast<AppHost*>(user_data);
+  const std::string json_copy = SafeCString(hotkey_json);
+  const bool posted = self->PostToHostThread([self, op_id, json_copy]() {
+    const AutoTypeOpResult res = self->autotype_.ApplyGlobalHotkey(self->host_hwnd_, json_copy);
+    self->rust_.CompleteOp(op_id, res.status, nullptr, 0, res.sys_domain, res.sys_code);
+  });
+  if (!posted) {
+    self->rust_.CompleteOp(op_id, KEEVA_OP_ERR_CANCELLED, nullptr, 0, nullptr, 0);
+  }
+}
+
+void AppHost::CbInputInjectionCapability(void* user_data, uint64_t op_id) {
+  auto* self = static_cast<AppHost*>(user_data);
+  self->CompleteOpOkString(op_id, "ready");
+}
+
+void AppHost::CbPerformInputSequence(void* user_data, uint64_t op_id, const char* window_handle,
+                                     const char* steps_json) {
+  auto* self = static_cast<AppHost*>(user_data);
+  const std::string handle_copy = SafeCString(window_handle);
+  auto steps_box = std::make_shared<AutoTypeWipeStringBox>(
+      steps_json != nullptr ? std::string_view(steps_json) : std::string_view());
+  self->RunWorker([self, op_id, handle_copy, steps_box]() {
+    const AutoTypeOpResult res =
+        self->autotype_.PerformInputSequence(handle_copy, steps_box->value);
+    AutoTypeWipeString(steps_box->value);
+    self->rust_.CompleteOp(op_id, res.status, nullptr, 0, res.sys_domain, res.sys_code);
+  });
 }
 
 void AppHost::CbReleaseReference(void* user_data, const char* reference) {}

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../../../crates/keeva_facade/include/keeva_host.h"
+#include "autotype_host.h"
 #include "file_store.h"
 #include "secure_store.h"
 #include "tray_icon.h"
@@ -137,6 +138,7 @@ class RustHost {
   void BeginCloseCoordination(uint32_t kind);
   void ReportWindowCloseResult(const std::string& request_id, bool approved);
   void WakeNow();
+  void TriggerGlobalHotkey(const std::string& target_json);
   bool LoadWindowBounds(int32_t* x, int32_t* y, int32_t* width, int32_t* height,
                         bool* maximized) const;
   void SaveWindowBounds(int32_t x, int32_t y, int32_t width, int32_t height,
@@ -155,6 +157,7 @@ class RustHost {
   using BeginCloseCoordinationFn = void (*)(uint32_t);
   using ReportWindowCloseResultFn = void (*)(const char*, bool);
   using WakeNowFn = void (*)();
+  using TriggerGlobalHotkeyFn = void (*)(const char*);
   using LoadWindowBoundsFn = bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*);
   using SaveWindowBoundsFn = void (*)(int32_t, int32_t, int32_t, int32_t, bool);
   using CompleteOpFn = void (*)(uint64_t, uint32_t, const uint8_t*, size_t, const char*, int32_t);
@@ -171,6 +174,7 @@ class RustHost {
   BeginCloseCoordinationFn begin_close_coordination_fn_ = nullptr;
   ReportWindowCloseResultFn report_window_close_result_fn_ = nullptr;
   WakeNowFn wake_now_fn_ = nullptr;
+  TriggerGlobalHotkeyFn trigger_global_hotkey_fn_ = nullptr;
   LoadWindowBoundsFn load_window_bounds_fn_ = nullptr;
   SaveWindowBoundsFn save_window_bounds_fn_ = nullptr;
   CompleteOpFn complete_op_fn_ = nullptr;
@@ -276,6 +280,10 @@ class AppHost {
                             const char* callback_scheme);
   static void CbInstallPackage(void* user_data, uint64_t op_id, const char* package_path,
                                const char* kind);
+  static void CbSetGlobalHotkey(void* user_data, uint64_t op_id, const char* hotkey_json);
+  static void CbInputInjectionCapability(void* user_data, uint64_t op_id);
+  static void CbPerformInputSequence(void* user_data, uint64_t op_id, const char* window_handle,
+                                     const char* steps_json);
 
   static void CbReleaseReference(void* user_data, const char* reference);
   static void CbDiscardHandle(void* user_data, const char* handle);
@@ -305,6 +313,7 @@ class AppHost {
   std::shared_ptr<WindowsSecureStore> secure_store_;
   TrayIconController tray_icon_;
   WebAuthController web_auth_;
+  AutoTypeHost autotype_;
   WindowManager window_manager_;
   enum class MainEngineState { kHeadless, kRunning, kDraining };
 

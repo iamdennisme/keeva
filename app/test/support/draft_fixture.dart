@@ -426,6 +426,9 @@ class WorkspaceDraftFixture extends ReaderMediaFixture {
         DraftChangeKindView.removeTotp => false,
         _ => draft.hasTotp,
       },
+      autotype: change.kind == DraftChangeKindView.setAutoType
+          ? (change.autotype ?? draft.autotype)
+          : draft.autotype,
       dirty: true,
       canUndo: true,
       canRedo: false,
@@ -546,6 +549,11 @@ DraftView draftModel({
   bool hasTotp = false,
   bool? supportsTotp,
   List<DraftAttachmentView> attachments = const [],
+  DraftAutoTypeView autotype = const DraftAutoTypeView(
+    enabled: true,
+    defaultSequence: '',
+    associations: [],
+  ),
   bool dirty = false,
   bool canUndo = false,
   bool canRedo = false,
@@ -569,6 +577,7 @@ DraftView draftModel({
       ((template ?? DraftTemplateView.login) == DraftTemplateView.login ||
           hasTotp),
   attachments: attachments,
+  autotype: autotype,
   dirty: dirty,
   canUndo: canUndo,
   canRedo: canRedo,
@@ -594,6 +603,7 @@ DraftView draftProjection(
   String? groupId,
   List<String>? tags,
   List<DraftAttachmentView>? attachments,
+  DraftAutoTypeView? autotype,
   String? lastAddedField,
   bool clearLastAddedField = false,
 }) {
@@ -627,6 +637,7 @@ DraftView draftProjection(
                   nextHasTotp)
             : draft.supportsTotp),
     attachments: attachments ?? draft.attachments,
+    autotype: autotype ?? draft.autotype,
     dirty: dirty ?? draft.dirty,
     canUndo: canUndo ?? draft.canUndo,
     canRedo: canRedo ?? draft.canRedo,

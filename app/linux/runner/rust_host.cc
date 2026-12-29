@@ -11,6 +11,7 @@
 #include <limits>
 #include <utility>
 
+#include "autotype_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
 #include "platform_channel.h"
@@ -108,6 +109,26 @@ const char* ClipboardClearStatusWire(ClipboardClearStatus status) {
       return "failed";
   }
   return "failed";
+}
+
+uint32_t MapAutoTypeStatus(AutoTypeStatus status) {
+  switch (status) {
+    case AutoTypeStatus::kOk:
+      return KEEVA_OP_OK;
+    case AutoTypeStatus::kAlreadyExists:
+      return KEEVA_OP_ERR_ALREADY_EXISTS;
+    case AutoTypeStatus::kPermissionDenied:
+      return KEEVA_OP_ERR_PERMISSION_DENIED;
+    case AutoTypeStatus::kNotForeground:
+      return KEEVA_OP_ERR_NOT_FOREGROUND;
+    case AutoTypeStatus::kCancelled:
+      return KEEVA_OP_ERR_CANCELLED;
+    case AutoTypeStatus::kUnsupported:
+      return KEEVA_OP_ERR_UNSUPPORTED;
+    case AutoTypeStatus::kFailed:
+      return KEEVA_OP_ERR_FAILED;
+  }
+  return KEEVA_OP_ERR_FAILED;
 }
 
 void AppendJsonEscaped(std::string* out, std::string_view text) {
@@ -633,6 +654,7 @@ bool RustHost::LoadLibrary() {
           "keeva_host_report_window_close_result",
           &symbols_.report_window_close_result) &&
       LoadSymbol(dl_handle_, "keeva_host_wake_now", &symbols_.wake_now) &&
+      LoadSymbol(dl_handle_, "keeva_host_trigger_global_hotkey", &symbols_.trigger_global_hotkey) &&
       LoadSymbol(dl_handle_, "keeva_host_load_window_bounds", &symbols_.load_window_bounds) &&
       LoadSymbol(dl_handle_, "keeva_host_save_window_bounds", &symbols_.save_window_bounds) &&
       LoadSymbol(dl_handle_, "keeva_host_complete_op", &symbols_.complete_op);
@@ -668,6 +690,9 @@ KeevaPlatformVTable RustHost::BuildVTable() {
 
   t.open_url = &RustHost::CbOpenUrl;
   t.open_web_auth = &RustHost::CbOpenWebAuth;
+  t.set_global_hotkey = &RustHost::CbSetGlobalHotkey;
+  t.input_injection_capability = &RustHost::CbInputInjectionCapability;
+  t.perform_input_sequence = &RustHost::CbPerformInputSequence;
 
   t.release_reference = &RustHost::CbReleaseReference;
   t.discard_handle = &RustHost::CbDiscardHandle;
@@ -694,10 +719,29 @@ bool RustHost::LoadAndInit(
   if (!LoadLibrary()) {
     return false;
   }
+  autotype_ = std::make_unique<LinuxAutoTypeHost>();
+  if (IsMainThread()) {
+    autotype_->CacheSessionKind();
+  }
+  auto state = state_;
+  autotype_->SetHotkeyCallback([this, state](const std::string& target_json) {
+    {
+      std::lock_guard<std::mutex> lock(state->mutex);
+      if (!state->alive) {
+        return;
+      }
+    }
+    if (initialized_ && symbols_.trigger_global_hotkey != nullptr) {
+      symbols_.trigger_global_hotkey(target_json.c_str());
+    }
+  });
   vtable_ = BuildVTable();
   const bool ok = symbols_.init(&vtable_, support_dir.c_str(), locale.c_str());
   if (ok) {
     initialized_ = true;
+  } else {
+    autotype_->Shutdown();
+    autotype_.reset();
   }
   return ok;
 }
@@ -707,6 +751,10 @@ void RustHost::Shutdown() {
     return;
   }
   shutting_down_ = true;
+
+  if (autotype_ != nullptr) {
+    autotype_->CancelActive();
+  }
 
   if (initialized_ && symbols_.shutdown != nullptr) {
     symbols_.shutdown();
@@ -718,6 +766,11 @@ void RustHost::Shutdown() {
     state_->alive = false;
     state_->cv.notify_all();
     state_->cv.wait(lock, [this]() { return state_->active_workers == 0; });
+  }
+
+  if (autotype_ != nullptr) {
+    autotype_->Shutdown();
+    autotype_.reset();
   }
 
   if (services_.clipboard != nullptr) {
@@ -1369,6 +1422,49 @@ void RustHost::CbOpenWebAuth(
           }
         });
     SecureWipe(auth);
+  });
+}
+
+void RustHost::CbSetGlobalHotkey(void* user_data, uint64_t op_id, const char* hotkey_json) {
+  auto* self = static_cast<RustHost*>(user_data);
+  if (self == nullptr) return;
+  std::optional<std::string> owned;
+  if (hotkey_json != nullptr && hotkey_json[0] != '\0') {
+    owned = std::string(hotkey_json);
+  }
+  self->PostToMain([self, op_id, owned = std::move(owned)]() {
+    if (!self->autotype_) {
+      const uint32_t status = owned.has_value() ? KEEVA_OP_ERR_UNSUPPORTED : KEEVA_OP_OK;
+      self->CompleteEmpty(op_id, status);
+      return;
+    }
+    const AutoTypeStatus status = self->autotype_->SetGlobalHotkey(owned);
+    self->CompleteEmpty(op_id, MapAutoTypeStatus(status));
+  });
+}
+
+void RustHost::CbInputInjectionCapability(void* user_data, uint64_t op_id) {
+  auto* self = static_cast<RustHost*>(user_data);
+  if (self == nullptr) return;
+  self->PostToMain([self, op_id]() {
+    const std::string cap = self->autotype_ ? self->autotype_->QueryCapability() : "unsupported";
+    self->CompleteUtf8(op_id, KEEVA_OP_OK, cap);
+  });
+}
+
+void RustHost::CbPerformInputSequence(
+    void* user_data, uint64_t op_id, const char* window_handle, const char* steps_json) {
+  auto* self = static_cast<RustHost*>(user_data);
+  if (self == nullptr) return;
+  auto handle = CopyCStr(window_handle);
+  auto steps = std::make_shared<std::string>(CopyCStr(steps_json));
+  self->RunAsync([self, op_id, handle = std::move(handle), steps]() {
+    AutoTypeStatus status = AutoTypeStatus::kUnsupported;
+    if (self->autotype_) {
+      status = self->autotype_->PerformInputSequence(handle, *steps);
+    }
+    AutoTypeWipeString(*steps);
+    self->CompleteEmpty(op_id, MapAutoTypeStatus(status));
   });
 }
 

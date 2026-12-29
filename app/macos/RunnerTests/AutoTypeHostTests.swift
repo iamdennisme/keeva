@@ -1,0 +1,171 @@
+import Carbon
+import Foundation
+import XCTest
+
+final class AutoTypeHostTests: XCTestCase {
+  func testModifierBitmaskMapping() {
+    XCTAssertEqual(AutoTypeCodec.carbonModifiers(from: 0), 0)
+    XCTAssertEqual(AutoTypeCodec.carbonModifiers(from: AutoTypeCodec.modCtrl), UInt32(controlKey))
+    XCTAssertEqual(AutoTypeCodec.carbonModifiers(from: AutoTypeCodec.modAlt), UInt32(optionKey))
+    XCTAssertEqual(AutoTypeCodec.carbonModifiers(from: AutoTypeCodec.modShift), UInt32(shiftKey))
+    XCTAssertEqual(AutoTypeCodec.carbonModifiers(from: AutoTypeCodec.modMeta), UInt32(cmdKey))
+    XCTAssertEqual(
+      AutoTypeCodec.carbonModifiers(from: AutoTypeCodec.modCtrl | AutoTypeCodec.modAlt | AutoTypeCodec.modShift | AutoTypeCodec.modMeta),
+      UInt32(controlKey | optionKey | shiftKey | cmdKey)
+    )
+  }
+
+  func testAllHotkeyKeyWireNamesAndVirtualKeyCodes() {
+    let expectedNames = (97...122).map { String(UnicodeScalar($0)) }
+      + (0...9).map { "digit\($0)" }
+      + ["backquote", "space"]
+      + (1...12).map { "f\($0)" }
+
+    XCTAssertEqual(AutoTypeHotkeyKey.allCases.count, 50)
+    XCTAssertEqual(Set(AutoTypeHotkeyKey.allCases.map(\.rawValue)), Set(expectedNames))
+
+    XCTAssertEqual(AutoTypeHotkeyKey.a.virtualKeyCode, UInt32(kVK_ANSI_A))
+    XCTAssertEqual(AutoTypeHotkeyKey.z.virtualKeyCode, UInt32(kVK_ANSI_Z))
+    XCTAssertEqual(AutoTypeHotkeyKey.digit0.virtualKeyCode, UInt32(kVK_ANSI_0))
+    XCTAssertEqual(AutoTypeHotkeyKey.digit9.virtualKeyCode, UInt32(kVK_ANSI_9))
+    XCTAssertEqual(AutoTypeHotkeyKey.backquote.virtualKeyCode, UInt32(kVK_ANSI_Grave))
+    XCTAssertEqual(AutoTypeHotkeyKey.space.virtualKeyCode, UInt32(kVK_Space))
+    XCTAssertEqual(AutoTypeHotkeyKey.f1.virtualKeyCode, UInt32(kVK_F1))
+    XCTAssertEqual(AutoTypeHotkeyKey.f12.virtualKeyCode, UInt32(kVK_F12))
+    XCTAssertNil(AutoTypeHotkeyKey(rawValue: "enter"))
+    XCTAssertNil(AutoTypeHotkeyKey(rawValue: "A"))
+    XCTAssertNil(AutoTypeHotkeyKey(rawValue: "f13"))
+  }
+
+  func testAllInputKeyWireNamesAndVirtualKeyCodes() {
+    let expected: [(String, CGKeyCode?)] = [
+      ("tab", CGKeyCode(kVK_Tab)),
+      ("enter", CGKeyCode(kVK_Return)),
+      ("space", CGKeyCode(kVK_Space)),
+      ("backspace", CGKeyCode(kVK_Delete)),
+      ("delete", CGKeyCode(kVK_ForwardDelete)),
+      ("escape", CGKeyCode(kVK_Escape)),
+      ("up", CGKeyCode(kVK_UpArrow)),
+      ("down", CGKeyCode(kVK_DownArrow)),
+      ("left", CGKeyCode(kVK_LeftArrow)),
+      ("right", CGKeyCode(kVK_RightArrow)),
+      ("home", CGKeyCode(kVK_Home)),
+      ("end", CGKeyCode(kVK_End)),
+      ("clearField", nil),
+    ]
+
+    XCTAssertEqual(AutoTypeInputKey.allCases.count, expected.count)
+    for (wire, code) in expected {
+      let parsed = AutoTypeInputKey(rawValue: wire)
+      XCTAssertNotNil(parsed, "Missing InputKey wire name: \(wire)")
+      XCTAssertEqual(parsed?.virtualKeyCode, code)
+    }
+    XCTAssertNil(AutoTypeInputKey(rawValue: "return"))
+    XCTAssertNil(AutoTypeInputKey(rawValue: "clear_field"))
+  }
+
+  func testHotkeyJSONDecodingAndUnregisterRequests() {
+    XCTAssertTrue(AutoTypeCodec.isUnregisterRequest(nil))
+    XCTAssertTrue(AutoTypeCodec.isUnregisterRequest(""))
+    XCTAssertTrue(AutoTypeCodec.isUnregisterRequest("   "))
+    XCTAssertTrue(AutoTypeCodec.isUnregisterRequest("null"))
+    XCTAssertFalse(AutoTypeCodec.isUnregisterRequest(#"{"modifiers":1,"key":"a"}"#))
+
+    let valid = AutoTypeCodec.decodeHotkeyJSON(#"{"modifiers":9,"key":"a"}"#)
+    XCTAssertEqual(valid, AutoTypeGlobalHotkey(modifiers: 9, key: .a))
+
+    let invalidCases = [
+      "",
+      "[]",
+      #"{}"#,
+      #"{"modifiers":0,"key":"a"}"#,
+      #"{"modifiers":16,"key":"a"}"#,
+      #"{"modifiers":17,"key":"a"}"#,
+      #"{"modifiers":-1,"key":"a"}"#,
+      #"{"modifiers":1.5,"key":"a"}"#,
+      #"{"modifiers":true,"key":"a"}"#,
+      #"{"modifiers":1,"key":"unknown"}"#,
+      #"{"modifiers":1,"key":"a","extra":1}"#,
+    ]
+    for raw in invalidCases {
+      XCTAssertNil(AutoTypeCodec.decodeHotkeyJSON(raw), "Expected nil for \(raw)")
+    }
+  }
+
+  func testStepsJSONDecodingUnicodeAndInvalidInputs() {
+    let validJSON = #"[{"key":"clearField"},{"text":"hello 世界 🔐"},{"key":"tab"},{"delayMs":120},{"key":"enter"}]"#
+    guard let steps = AutoTypeCodec.decodeStepsJSON(validJSON) else {
+      return XCTFail("Expected valid steps")
+    }
+    XCTAssertEqual(steps.count, 5)
+    XCTAssertEqual(steps[0], .key(.clearField))
+    if case .text(let secret) = steps[1] {
+      secret.withUnits { units in
+        let decoded = String(utf16CodeUnits: units, count: units.count)
+        XCTAssertEqual(decoded, "hello 世界 🔐")
+        let chunks = AutoTypeCodec.utf16Chunks(of: units, maxUnits: 10)
+        let reassembled = chunks.flatMap { units[$0] }
+        XCTAssertEqual(reassembled, units)
+        for range in chunks {
+          if let last = units[range].last, range.upperBound < units.count {
+            XCTAssertFalse(UTF16.isLeadSurrogate(last))
+          }
+        }
+      }
+      XCTAssertFalse(secret.description.contains("hello"))
+      secret.wipe()
+      secret.withUnits { XCTAssertTrue($0.allSatisfy { $0 == 0 }) }
+    } else {
+      XCTFail("Expected text step at index 1")
+    }
+    XCTAssertEqual(steps[2], .key(.tab))
+    XCTAssertEqual(steps[3], .delayMs(120))
+    XCTAssertEqual(steps[4], .key(.enter))
+
+    XCTAssertEqual(AutoTypeCodec.decodeStepsJSON("[]"), [])
+
+    let invalidCases = [
+      "",
+      "{}",
+      #"[{}]"#,
+      #"[{"text":"a","key":"tab"}]"#,
+      #"[{"text":123}]"#,
+      #"[{"key":"bogus"}]"#,
+      #"[{"delayMs":-1}]"#,
+      #"[{"delayMs":1.2}]"#,
+      #"[{"delayMs":true}]"#,
+      #"[{"delayMs":4294967296}]"#,
+      #"[{"unknown":1}]"#,
+      #"[42]"#,
+    ]
+    for raw in invalidCases {
+      XCTAssertNil(AutoTypeCodec.decodeStepsJSON(raw), "Expected nil for \(raw)")
+    }
+  }
+
+  func testWindowHandleFormattingAndParsing() {
+    XCTAssertEqual(AutoTypeCodec.formatWindowHandle(pid: 4242), "4242")
+    XCTAssertEqual(AutoTypeCodec.parseWindowHandle("4242"), 4242)
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle(""))
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle("0"))
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle("-5"))
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle("123abc"))
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle(" 123 "))
+    XCTAssertNil(AutoTypeCodec.parseWindowHandle("123:45"))
+  }
+
+  func testWindowTargetJSONEncoding() throws {
+    let target = AutoTypeWindowTarget(
+      windowHandle: "512",
+      windowTitle: "Synthetic Window",
+      appId: "com.example.browser",
+      appName: nil
+    )
+    let data = try XCTUnwrap(target.encodeJSON())
+    let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    XCTAssertEqual(dict["windowHandle"] as? String, "512")
+    XCTAssertEqual(dict["windowTitle"] as? String, "Synthetic Window")
+    XCTAssertEqual(dict["appId"] as? String, "com.example.browser")
+    XCTAssertTrue(dict["appName"] is NSNull)
+  }
+}

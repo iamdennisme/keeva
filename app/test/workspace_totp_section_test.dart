@@ -219,6 +219,11 @@ DraftView _newTotpDraft({required String title, required String username}) =>
       hasTotp: true,
       supportsTotp: true,
       attachments: const [],
+      autotype: const DraftAutoTypeView(
+        enabled: true,
+        defaultSequence: '',
+        associations: [],
+      ),
       dirty: true,
       canUndo: false,
       canRedo: false,

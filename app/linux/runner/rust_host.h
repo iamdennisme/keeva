@@ -19,6 +19,7 @@ namespace keeva::linux_host {
 
 class DroppedFileHandles;
 struct FileOpError;
+class LinuxAutoTypeHost;
 class LinuxClipboardStore;
 class LinuxSecureStore;
 class PlatformWindowHost;
@@ -103,6 +104,7 @@ class RustHost {
     decltype(&::keeva_host_begin_close_coordination) begin_close_coordination = nullptr;
     decltype(&::keeva_host_report_window_close_result) report_window_close_result = nullptr;
     decltype(&::keeva_host_wake_now) wake_now = nullptr;
+    decltype(&::keeva_host_trigger_global_hotkey) trigger_global_hotkey = nullptr;
     decltype(&::keeva_host_load_window_bounds) load_window_bounds = nullptr;
     decltype(&::keeva_host_save_window_bounds) save_window_bounds = nullptr;
     decltype(&::keeva_host_complete_op) complete_op = nullptr;
@@ -166,6 +168,11 @@ class RustHost {
   static void CbOpenUrl(void* user_data, uint64_t op_id, const char* url);
   static void CbOpenWebAuth(
       void* user_data, uint64_t op_id, const char* auth_url, const char* callback_scheme);
+  static void CbSetGlobalHotkey(
+      void* user_data, uint64_t op_id, const char* hotkey_json);
+  static void CbInputInjectionCapability(void* user_data, uint64_t op_id);
+  static void CbPerformInputSequence(
+      void* user_data, uint64_t op_id, const char* window_handle, const char* steps_json);
 
   static void CbReleaseReference(void* user_data, const char* reference);
   static void CbDiscardHandle(void* user_data, const char* handle);
@@ -185,6 +192,7 @@ class RustHost {
   RustHostServices services_;
   KeevaPlatformVTable vtable_{};
   std::shared_ptr<HostCallbackState> state_;
+  std::unique_ptr<LinuxAutoTypeHost> autotype_;
   std::thread::id main_thread_id_;
   bool loaded_ = false;
   bool initialized_ = false;

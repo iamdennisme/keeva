@@ -62,6 +62,16 @@ final class KeevaHostBridge {
   let drops = DroppedFileHandles()
   private let pasteboard: ClipboardPasteboard = SystemClipboardPasteboard()
   private let packageInstaller = MacosPackageInstaller()
+  private lazy var autoTypeHost = AutoTypeHost { targetData in
+    var buffer = Array(targetData)
+    buffer.append(0)
+    buffer.withUnsafeBufferPointer { ptr in
+      guard let base = ptr.baseAddress else { return }
+      base.withMemoryRebound(to: CChar.self, capacity: ptr.count) { cStr in
+        keeva_host_trigger_global_hotkey(cStr)
+      }
+    }
+  }
   private let readQueue = DispatchQueue(
     label: "tech.taicheng.keeva.file-access.read",
     qos: .userInitiated,
@@ -142,6 +152,7 @@ final class KeevaHostBridge {
     }
     guard shouldShutdown else { return }
     cancelWindowOperations(closingStore: true)
+    autoTypeHost.shutdown()
     InMemoryBiometricStorage.shared.clearAll()
     keeva_host_shutdown()
   }
@@ -234,6 +245,9 @@ final class KeevaHostBridge {
       open_url: keevaOpenURL,
       open_web_auth: keevaOpenWebAuth,
       install_package: keevaInstallPackage,
+      set_global_hotkey: keevaSetGlobalHotkey,
+      input_injection_capability: keevaInputInjectionCapability,
+      perform_input_sequence: keevaPerformInputSequence,
       release_reference: keevaReleaseReference,
       discard_handle: keevaDiscardHandle,
       discard_save_grant: keevaDiscardSaveGrant,
@@ -747,6 +761,30 @@ final class KeevaHostBridge {
     }
   }
 
+  fileprivate func handleSetGlobalHotkey(opId: UInt64, hotkeyJSON: String?) {
+    autoTypeHost.setGlobalHotkey(hotkeyJSON: hotkeyJSON) { [weak self] status, payload, systemError in
+      self?.completeOp(opId, status: status, payload: payload, systemError: systemError)
+    }
+  }
+
+  fileprivate func handleInputInjectionCapability(opId: UInt64) {
+    let capability = autoTypeHost.inputInjectionCapability()
+    completeOp(opId, status: .ok, payload: Data(capability.utf8))
+  }
+
+  fileprivate func handlePerformInputSequence(
+    opId: UInt64,
+    windowHandle: String,
+    stepsJSONBytes: [UInt8]?
+  ) {
+    autoTypeHost.performInputSequence(
+      windowHandle: windowHandle,
+      stepsJSONBytes: stepsJSONBytes
+    ) { [weak self] status, payload, systemError in
+      self?.completeOp(opId, status: status, payload: payload, systemError: systemError)
+    }
+  }
+
   // MARK: - Immediate fire-and-forget operations
 
   fileprivate func handleDiscardHandle(_ handle: String) {
@@ -849,6 +887,15 @@ private func optionalCString(_ ptr: UnsafePointer<CChar>?) -> String? {
 private func copyBytes(_ ptr: UnsafePointer<UInt8>?, count: Int) -> Data {
   guard let ptr, count > 0 else { return Data() }
   return Data(bytes: ptr, count: count)
+}
+
+private func copyCStringBytes(_ ptr: UnsafePointer<CChar>?) -> [UInt8]? {
+  guard let ptr else { return nil }
+  let len = strlen(ptr)
+  guard len > 0 else { return [] }
+  return ptr.withMemoryRebound(to: UInt8.self, capacity: len) { raw in
+    Array(UnsafeBufferPointer(start: raw, count: len))
+  }
 }
 
 private func keevaPickOpenFile(
@@ -1084,6 +1131,37 @@ private func keevaInstallPackage(
     opId: opId,
     packagePath: cString(packagePath),
     kind: cString(kind)
+  )
+}
+
+private func keevaSetGlobalHotkey(
+  _ userData: UnsafeMutableRawPointer?,
+  _ opId: UInt64,
+  _ hotkeyJSON: UnsafePointer<CChar>?
+) {
+  guard let bridge = bridgeFromUserData(userData) else { return }
+  bridge.handleSetGlobalHotkey(opId: opId, hotkeyJSON: optionalCString(hotkeyJSON))
+}
+
+private func keevaInputInjectionCapability(
+  _ userData: UnsafeMutableRawPointer?,
+  _ opId: UInt64
+) {
+  guard let bridge = bridgeFromUserData(userData) else { return }
+  bridge.handleInputInjectionCapability(opId: opId)
+}
+
+private func keevaPerformInputSequence(
+  _ userData: UnsafeMutableRawPointer?,
+  _ opId: UInt64,
+  _ windowHandle: UnsafePointer<CChar>?,
+  _ stepsJSON: UnsafePointer<CChar>?
+) {
+  guard let bridge = bridgeFromUserData(userData) else { return }
+  bridge.handlePerformInputSequence(
+    opId: opId,
+    windowHandle: cString(windowHandle),
+    stepsJSONBytes: copyCStringBytes(stepsJSON)
   )
 }
 

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
 add_executable(${BINARY_NAME}
+  "autotype_host.cc"
   "clipboard_store.cc"
   "file_store.cc"
   "main.cc"

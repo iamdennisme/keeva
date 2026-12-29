@@ -1,6 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/services.dart'
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey,
+        PhysicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
@@ -11,6 +18,171 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'app_settings_detail_pane.dart' show SettingsNote;
+import 'autotype_picker.dart' show autoTypeErrorText;
+
+const int autoTypeModCtrl = 1;
+const int autoTypeModAlt = 2;
+const int autoTypeModShift = 4;
+const int autoTypeModMeta = 8;
+const String macOsAccessibilitySettingsUrl =
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
+
+final _physicalKeyWireNames = <PhysicalKeyboardKey, String>{
+  PhysicalKeyboardKey.keyA: 'a',
+  PhysicalKeyboardKey.keyB: 'b',
+  PhysicalKeyboardKey.keyC: 'c',
+  PhysicalKeyboardKey.keyD: 'd',
+  PhysicalKeyboardKey.keyE: 'e',
+  PhysicalKeyboardKey.keyF: 'f',
+  PhysicalKeyboardKey.keyG: 'g',
+  PhysicalKeyboardKey.keyH: 'h',
+  PhysicalKeyboardKey.keyI: 'i',
+  PhysicalKeyboardKey.keyJ: 'j',
+  PhysicalKeyboardKey.keyK: 'k',
+  PhysicalKeyboardKey.keyL: 'l',
+  PhysicalKeyboardKey.keyM: 'm',
+  PhysicalKeyboardKey.keyN: 'n',
+  PhysicalKeyboardKey.keyO: 'o',
+  PhysicalKeyboardKey.keyP: 'p',
+  PhysicalKeyboardKey.keyQ: 'q',
+  PhysicalKeyboardKey.keyR: 'r',
+  PhysicalKeyboardKey.keyS: 's',
+  PhysicalKeyboardKey.keyT: 't',
+  PhysicalKeyboardKey.keyU: 'u',
+  PhysicalKeyboardKey.keyV: 'v',
+  PhysicalKeyboardKey.keyW: 'w',
+  PhysicalKeyboardKey.keyX: 'x',
+  PhysicalKeyboardKey.keyY: 'y',
+  PhysicalKeyboardKey.keyZ: 'z',
+  PhysicalKeyboardKey.digit0: 'digit0',
+  PhysicalKeyboardKey.digit1: 'digit1',
+  PhysicalKeyboardKey.digit2: 'digit2',
+  PhysicalKeyboardKey.digit3: 'digit3',
+  PhysicalKeyboardKey.digit4: 'digit4',
+  PhysicalKeyboardKey.digit5: 'digit5',
+  PhysicalKeyboardKey.digit6: 'digit6',
+  PhysicalKeyboardKey.digit7: 'digit7',
+  PhysicalKeyboardKey.digit8: 'digit8',
+  PhysicalKeyboardKey.digit9: 'digit9',
+  PhysicalKeyboardKey.backquote: 'backquote',
+  PhysicalKeyboardKey.space: 'space',
+  PhysicalKeyboardKey.f1: 'f1',
+  PhysicalKeyboardKey.f2: 'f2',
+  PhysicalKeyboardKey.f3: 'f3',
+  PhysicalKeyboardKey.f4: 'f4',
+  PhysicalKeyboardKey.f5: 'f5',
+  PhysicalKeyboardKey.f6: 'f6',
+  PhysicalKeyboardKey.f7: 'f7',
+  PhysicalKeyboardKey.f8: 'f8',
+  PhysicalKeyboardKey.f9: 'f9',
+  PhysicalKeyboardKey.f10: 'f10',
+  PhysicalKeyboardKey.f11: 'f11',
+  PhysicalKeyboardKey.f12: 'f12',
+};
+
+final _logicalKeyWireNames = <LogicalKeyboardKey, String>{
+  LogicalKeyboardKey.keyA: 'a',
+  LogicalKeyboardKey.keyB: 'b',
+  LogicalKeyboardKey.keyC: 'c',
+  LogicalKeyboardKey.keyD: 'd',
+  LogicalKeyboardKey.keyE: 'e',
+  LogicalKeyboardKey.keyF: 'f',
+  LogicalKeyboardKey.keyG: 'g',
+  LogicalKeyboardKey.keyH: 'h',
+  LogicalKeyboardKey.keyI: 'i',
+  LogicalKeyboardKey.keyJ: 'j',
+  LogicalKeyboardKey.keyK: 'k',
+  LogicalKeyboardKey.keyL: 'l',
+  LogicalKeyboardKey.keyM: 'm',
+  LogicalKeyboardKey.keyN: 'n',
+  LogicalKeyboardKey.keyO: 'o',
+  LogicalKeyboardKey.keyP: 'p',
+  LogicalKeyboardKey.keyQ: 'q',
+  LogicalKeyboardKey.keyR: 'r',
+  LogicalKeyboardKey.keyS: 's',
+  LogicalKeyboardKey.keyT: 't',
+  LogicalKeyboardKey.keyU: 'u',
+  LogicalKeyboardKey.keyV: 'v',
+  LogicalKeyboardKey.keyW: 'w',
+  LogicalKeyboardKey.keyX: 'x',
+  LogicalKeyboardKey.keyY: 'y',
+  LogicalKeyboardKey.keyZ: 'z',
+  LogicalKeyboardKey.digit0: 'digit0',
+  LogicalKeyboardKey.digit1: 'digit1',
+  LogicalKeyboardKey.digit2: 'digit2',
+  LogicalKeyboardKey.digit3: 'digit3',
+  LogicalKeyboardKey.digit4: 'digit4',
+  LogicalKeyboardKey.digit5: 'digit5',
+  LogicalKeyboardKey.digit6: 'digit6',
+  LogicalKeyboardKey.digit7: 'digit7',
+  LogicalKeyboardKey.digit8: 'digit8',
+  LogicalKeyboardKey.digit9: 'digit9',
+  LogicalKeyboardKey.backquote: 'backquote',
+  LogicalKeyboardKey.space: 'space',
+  LogicalKeyboardKey.f1: 'f1',
+  LogicalKeyboardKey.f2: 'f2',
+  LogicalKeyboardKey.f3: 'f3',
+  LogicalKeyboardKey.f4: 'f4',
+  LogicalKeyboardKey.f5: 'f5',
+  LogicalKeyboardKey.f6: 'f6',
+  LogicalKeyboardKey.f7: 'f7',
+  LogicalKeyboardKey.f8: 'f8',
+  LogicalKeyboardKey.f9: 'f9',
+  LogicalKeyboardKey.f10: 'f10',
+  LogicalKeyboardKey.f11: 'f11',
+  LogicalKeyboardKey.f12: 'f12',
+};
+
+bool _isModifierKey(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.control ||
+    key == LogicalKeyboardKey.controlLeft ||
+    key == LogicalKeyboardKey.controlRight ||
+    key == LogicalKeyboardKey.alt ||
+    key == LogicalKeyboardKey.altLeft ||
+    key == LogicalKeyboardKey.altRight ||
+    key == LogicalKeyboardKey.shift ||
+    key == LogicalKeyboardKey.shiftLeft ||
+    key == LogicalKeyboardKey.shiftRight ||
+    key == LogicalKeyboardKey.meta ||
+    key == LogicalKeyboardKey.metaLeft ||
+    key == LogicalKeyboardKey.metaRight;
+
+String? hotkeyKeyWireNameFromEvent(KeyEvent event) =>
+    _physicalKeyWireNames[event.physicalKey] ??
+    _logicalKeyWireNames[event.logicalKey];
+
+int hotkeyModifiersFromHardware(HardwareKeyboard keyboard) {
+  var mods = 0;
+  if (keyboard.isControlPressed) mods |= autoTypeModCtrl;
+  if (keyboard.isAltPressed) mods |= autoTypeModAlt;
+  if (keyboard.isShiftPressed) mods |= autoTypeModShift;
+  if (keyboard.isMetaPressed) mods |= autoTypeModMeta;
+  return mods;
+}
+
+String formatAutoTypeHotkey(
+  AutoTypeHotkeyView hotkey,
+  TargetPlatform platform,
+) {
+  final isMac = platform == TargetPlatform.macOS;
+  final parts = <String>[
+    if ((hotkey.modifiers & autoTypeModCtrl) != 0) isMac ? '⌃' : 'Ctrl',
+    if ((hotkey.modifiers & autoTypeModAlt) != 0) isMac ? '⌥' : 'Alt',
+    if ((hotkey.modifiers & autoTypeModShift) != 0) isMac ? '⇧' : 'Shift',
+    if ((hotkey.modifiers & autoTypeModMeta) != 0) isMac ? '⌘' : 'Super',
+  ];
+  final keyLabel = switch (hotkey.key) {
+    final k when k.startsWith('digit') && k.length == 6 => k.substring(5),
+    'backquote' => '`',
+    'space' => 'Space',
+    final k when k.startsWith('f') => k.toUpperCase(),
+    final k => k.toUpperCase(),
+  };
+  if (isMac) {
+    return '${parts.join()}$keyLabel';
+  }
+  return [...parts, keyLabel].join('+');
+}
 
 ({String browserLabel, String rowLabel, String shortId, bool startsWithAscii})
 parseAutofillClientId(String raw, {AppLocalizations? l10n}) {
@@ -59,12 +231,25 @@ class AutofillSettings extends StatefulWidget {
     required this.onBusyChanged,
     this.androidBridge = const AndroidFillBridge(),
     this.onAndroidStatusChanged,
+    this.readAutoTypeSettings,
+    this.saveAutoTypeSettings,
+    this.refreshAutoTypeCapability,
+    this.onOpenExternalUrl,
   });
 
   final EffectHost host;
   final ValueChanged<bool> onBusyChanged;
   final AndroidFillBridge androidBridge;
   final ValueChanged<AndroidFillStatus?>? onAndroidStatusChanged;
+  final AutoTypeSettingsView Function()? readAutoTypeSettings;
+  final Future<AutoTypeSettingsView> Function({
+    required bool enabled,
+    AutoTypeHotkeyView? hotkey,
+    required bool alwaysConfirm,
+  })?
+  saveAutoTypeSettings;
+  final Future<AutoTypeCapabilityView> Function()? refreshAutoTypeCapability;
+  final Future<bool> Function(String url)? onOpenExternalUrl;
 
   @override
   State<AutofillSettings> createState() => _AutofillSettingsState();
@@ -72,14 +257,21 @@ class AutofillSettings extends StatefulWidget {
 
 class _AutofillSettingsState extends State<AutofillSettings> {
   final _enabledFocus = FocusNode();
+  final _autoTypeRecorderFocus = FocusNode();
   final _confirmation = KConfirmationController();
   bool _running = false;
   bool _showRunningBusy = false;
   bool _reportedBusy = false;
   Timer? _runningBusyTimer;
+  bool _recordingHotkey = false;
+  String? _hotkeyNotice;
   bool? _isAndroid;
   AutofillView? _view;
+  AutoTypeSettingsView? _autoType;
   StreamSubscription<void>? _changes;
+
+  AutoTypeSettingsView _readAutoType() =>
+      (widget.readAutoTypeSettings ?? autotypeSettingsView)();
 
   @override
   void didChangeDependencies() {
@@ -91,14 +283,21 @@ class _AutofillSettingsState extends State<AutofillSettings> {
       unawaited(_changes?.cancel());
       _changes = null;
       _view = null;
+      _autoType = null;
     } else {
       _view = autofillView();
+      _autoType = _readAutoType();
       _changes ??= widget.host.autofillChanges.listen((_) => _refresh());
     }
   }
 
   void _refresh() {
-    if (mounted && _isAndroid != true) setState(() => _view = autofillView());
+    if (mounted && _isAndroid != true) {
+      setState(() {
+        _view = autofillView();
+        _autoType = _readAutoType();
+      });
+    }
   }
 
   void _syncBusy(bool busy) {
@@ -127,6 +326,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     }
     unawaited(_changes?.cancel());
     _enabledFocus.dispose();
+    _autoTypeRecorderFocus.dispose();
     _confirmation.dispose();
     super.dispose();
   }
@@ -163,7 +363,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
       _showRunningBusy = false;
       if (mounted) {
         setState(() {
-          if (_isAndroid != true) _view = autofillView();
+          if (_isAndroid != true) {
+            _view = autofillView();
+            _autoType = _readAutoType();
+          }
         });
       }
       _syncBusy(false);
@@ -202,17 +405,24 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     }
     final ui = KUi.of(context);
     final view = _view!;
+    final autoType = _autoType;
     final visualBusy = _showRunningBusy || view.busy;
     final showClients =
         view.clientIds.isNotEmpty ||
         (view.enabled && view.listening && view.issue == null);
+    final sectionGap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildServiceSection(view, visualBusy),
         if (showClients) ...[
-          SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg),
+          sectionGap,
           _buildClientsSection(view, visualBusy),
+        ],
+        if (autoType != null &&
+            supportsBrowserAutofill(Theme.of(context).platform)) ...[
+          sectionGap,
+          _buildAutoTypeSection(autoType, visualBusy),
         ],
       ],
     );
@@ -266,6 +476,281 @@ class _AutofillSettingsState extends State<AutofillSettings> {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveAutoType({
+    required bool enabled,
+    required AutoTypeHotkeyView? hotkey,
+    required bool alwaysConfirm,
+  }) async {
+    final saver = widget.saveAutoTypeSettings ?? autotypeSaveSettings;
+    await _run(() async {
+      final updated = await saver(
+        enabled: enabled,
+        hotkey: hotkey,
+        alwaysConfirm: alwaysConfirm,
+      );
+      if (mounted) {
+        setState(() {
+          _autoType = updated;
+          _hotkeyNotice = null;
+        });
+      }
+    });
+  }
+
+  Future<void> _refreshCapability() async {
+    final refresher =
+        widget.refreshAutoTypeCapability ?? autotypeRefreshCapability;
+    await _run(() async {
+      await refresher();
+      if (mounted) setState(() => _autoType = _readAutoType());
+    });
+  }
+
+  Future<void> _openAccessibilitySettings() async {
+    final l10n = context.l10n;
+    final opener = widget.onOpenExternalUrl;
+    if (opener == null) {
+      KStatusToast.show(
+        context,
+        l10n.autotypeOpenAccessibilityHint,
+        tone: KToastTone.error,
+      );
+      return;
+    }
+    final opened = await opener(macOsAccessibilitySettingsUrl);
+    if (!opened && mounted) {
+      KStatusToast.show(
+        context,
+        l10n.autotypeOpenAccessibilityHint,
+        tone: KToastTone.error,
+      );
+    }
+  }
+
+  void _startRecordingHotkey() {
+    setState(() {
+      _recordingHotkey = true;
+      _hotkeyNotice = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _recordingHotkey) _autoTypeRecorderFocus.requestFocus();
+    });
+  }
+
+  void _stopRecordingHotkey() {
+    if (!_recordingHotkey && _hotkeyNotice == null) return;
+    setState(() {
+      _recordingHotkey = false;
+      _hotkeyNotice = null;
+    });
+  }
+
+  KeyEventResult _handleRecorderKeyEvent(
+    FocusNode node,
+    KeyEvent event,
+    AutoTypeSettingsView settings,
+  ) {
+    if (!_recordingHotkey || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      _stopRecordingHotkey();
+      return KeyEventResult.handled;
+    }
+    if (_isModifierKey(key)) {
+      return KeyEventResult.handled;
+    }
+    final l10n = context.l10n;
+    final wire = hotkeyKeyWireNameFromEvent(event);
+    final mods = hotkeyModifiersFromHardware(HardwareKeyboard.instance);
+    if (wire == null || mods == 0) {
+      setState(() => _hotkeyNotice = l10n.autotypeHotkeyInvalid);
+      return KeyEventResult.handled;
+    }
+    final hotkey = AutoTypeHotkeyView(modifiers: mods, key: wire);
+    setState(() {
+      _recordingHotkey = false;
+      _hotkeyNotice = null;
+    });
+    unawaited(
+      _saveAutoType(
+        enabled: settings.enabled,
+        hotkey: hotkey,
+        alwaysConfirm: settings.alwaysConfirm,
+      ),
+    );
+    return KeyEventResult.handled;
+  }
+
+  Widget _buildAutoTypeSection(AutoTypeSettingsView settings, bool busy) {
+    final l10n = context.l10n;
+    final ui = KUi.of(context);
+    final platform = Theme.of(context).platform;
+    final isMac = platform == TargetPlatform.macOS;
+    final hotkey = settings.hotkey;
+    final hotkeyText = _recordingHotkey
+        ? l10n.autotypeHotkeyRecording
+        : hotkey != null
+        ? formatAutoTypeHotkey(hotkey, platform)
+        : l10n.autotypeHotkeyUnset;
+
+    return SettingsSection(
+      title: l10n.autotypeSectionTitle,
+      child: SettingsRows(
+        children: [
+          if (settings.capability == AutoTypeCapabilityView.permissionRequired)
+            Padding(
+              padding: ui.settingsRowPadding,
+              child: KNotice(
+                key: const Key('autotype-permission-notice'),
+                tone: KNoticeTone.warning,
+                body: l10n.autotypePermissionRequiredBody,
+                actions: [
+                  KButton(
+                    l10n.autotypeRefreshCapabilityAction,
+                    key: const Key('autotype-refresh-capability'),
+                    kind: KButtonKind.secondary,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    busy: busy,
+                    onPressed: busy ? null : _refreshCapability,
+                  ),
+                  if (isMac)
+                    KButton(
+                      l10n.autotypeOpenAccessibilityAction,
+                      key: const Key('autotype-open-accessibility'),
+                      kind: KButtonKind.tonal,
+                      layout: KButtonLayout.compact,
+                      capsule: true,
+                      onPressed: busy ? null : _openAccessibilitySettings,
+                    ),
+                ],
+              ),
+            ),
+          if (settings.capability == AutoTypeCapabilityView.unsupported)
+            Padding(
+              padding: ui.settingsRowPadding,
+              child: KNotice(
+                key: const Key('autotype-unsupported-notice'),
+                tone: KNoticeTone.neutral,
+                body: l10n.autotypeUnsupportedBody,
+              ),
+            ),
+          if (settings.hotkeyError case final err?)
+            Padding(
+              padding: ui.settingsRowPadding,
+              child: KNotice(
+                key: const Key('autotype-hotkey-error-notice'),
+                tone: KNoticeTone.error,
+                body: autoTypeErrorText(err, l10n: l10n),
+              ),
+            ),
+          KSwitchRow(
+            key: const Key('autotype-enabled'),
+            fill: Colors.transparent,
+            title: l10n.autotypeEnableTitle,
+            subtitle: l10n.autotypeEnableSubtitle,
+            value: settings.enabled,
+            onChanged: busy
+                ? null
+                : (enabled) {
+                    if (enabled && settings.hotkey == null) {
+                      setState(() {
+                        _hotkeyNotice = l10n.autotypeRecordHotkeyRequired;
+                        _recordingHotkey = true;
+                      });
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && _recordingHotkey) {
+                          _autoTypeRecorderFocus.requestFocus();
+                        }
+                      });
+                      return;
+                    }
+                    unawaited(
+                      _saveAutoType(
+                        enabled: enabled,
+                        hotkey: settings.hotkey,
+                        alwaysConfirm: settings.alwaysConfirm,
+                      ),
+                    );
+                  },
+          ),
+          Focus(
+            focusNode: _autoTypeRecorderFocus,
+            onKeyEvent: (node, event) =>
+                _handleRecorderKeyEvent(node, event, settings),
+            child: SettingsActionRow(
+              key: const Key('autotype-hotkey-row'),
+              title: l10n.autotypeHotkeyTitle,
+              subtitle: hotkeyText,
+              actions: [
+                if (hotkey != null && !_recordingHotkey)
+                  KButton(
+                    l10n.autotypeHotkeyClearAction,
+                    key: const Key('autotype-clear-hotkey'),
+                    kind: KButtonKind.secondary,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: busy
+                        ? null
+                        : () => unawaited(
+                            _saveAutoType(
+                              enabled: false,
+                              hotkey: null,
+                              alwaysConfirm: settings.alwaysConfirm,
+                            ),
+                          ),
+                  ),
+                KButton(
+                  _recordingHotkey
+                      ? l10n.commonCancel
+                      : l10n.autotypeHotkeyRecordAction,
+                  key: const Key('autotype-record-hotkey'),
+                  kind: _recordingHotkey
+                      ? KButtonKind.secondary
+                      : KButtonKind.tonal,
+                  layout: KButtonLayout.compact,
+                  capsule: true,
+                  onPressed: busy
+                      ? null
+                      : _recordingHotkey
+                      ? _stopRecordingHotkey
+                      : _startRecordingHotkey,
+                ),
+              ],
+            ),
+          ),
+          if (_hotkeyNotice case final notice?)
+            Padding(
+              padding: ui.settingsRowPadding,
+              child: KNotice(
+                key: const Key('autotype-hotkey-notice'),
+                tone: KNoticeTone.warning,
+                body: notice,
+              ),
+            ),
+          KSwitchRow(
+            key: const Key('autotype-always-confirm'),
+            fill: Colors.transparent,
+            title: l10n.autotypeAlwaysConfirmTitle,
+            subtitle: l10n.autotypeAlwaysConfirmSubtitle,
+            value: settings.alwaysConfirm,
+            onChanged: busy
+                ? null
+                : (alwaysConfirm) => unawaited(
+                    _saveAutoType(
+                      enabled: settings.enabled,
+                      hotkey: settings.hotkey,
+                      alwaysConfirm: alwaysConfirm,
+                    ),
+                  ),
+          ),
         ],
       ),
     );

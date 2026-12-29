@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../../../crates/keeva_facade/include/keeva_host.h"
+#include "autotype_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
 #include "rust_host.h"
@@ -1226,6 +1227,14 @@ static_assert(std::is_same_v<decltype(&keeva_host_load_window_bounds),
                              bool (*)(int32_t*, int32_t*, int32_t*, int32_t*, bool*)>);
 static_assert(std::is_same_v<decltype(&keeva_host_save_window_bounds),
                              void (*)(int32_t, int32_t, int32_t, int32_t, bool)>);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::set_global_hotkey),
+                             void (*)(void*, uint64_t, const char*)>);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::input_injection_capability),
+                             void (*)(void*, uint64_t)>);
+static_assert(std::is_same_v<decltype(KeevaPlatformVTable::perform_input_sequence),
+                             void (*)(void*, uint64_t, const char*, const char*)>);
+static_assert(std::is_same_v<decltype(&keeva_host_trigger_global_hotkey),
+                             void (*)(const char*)>);
 
 void TestWindowBoundsHooksAndWorkAreaClamping() {
   const RECT work{0, 0, 1920, 1040};
@@ -1393,6 +1402,190 @@ void TestInstallPackageValidationAndCommandLine() {
         R"("C:\Temp\Keeva Setup.exe" --silent --close-running --launch)");
 }
 
+void TestAutoTypeParsingAndMappings() {
+  using namespace keeva::win;
+
+  // Modifier bitmask mapping (Keeva bit order differs from Win32 MOD_* order).
+  CHECK(!MapHotkeyModifiersToWin32(0).has_value());
+  CHECK(!MapHotkeyModifiersToWin32(1u << 4).has_value());
+  CHECK(!MapHotkeyModifiersToWin32(kHotkeyModCtrl | (1u << 7)).has_value());
+  CHECK(MapHotkeyModifiersToWin32(kHotkeyModCtrl) ==
+        std::optional<uint32_t>(autotype_win32::kModControl));
+  CHECK(MapHotkeyModifiersToWin32(kHotkeyModAlt) ==
+        std::optional<uint32_t>(autotype_win32::kModAlt));
+  CHECK(MapHotkeyModifiersToWin32(kHotkeyModShift) ==
+        std::optional<uint32_t>(autotype_win32::kModShift));
+  CHECK(MapHotkeyModifiersToWin32(kHotkeyModMeta) ==
+        std::optional<uint32_t>(autotype_win32::kModWin));
+  CHECK(MapHotkeyModifiersToWin32(kHotkeyModCtrl | kHotkeyModAlt | kHotkeyModShift) ==
+        std::optional<uint32_t>(autotype_win32::kModControl | autotype_win32::kModAlt |
+                                autotype_win32::kModShift));
+
+  // HotkeyKey wire names -> Win32 VK codes.
+  for (char c = 'a'; c <= 'z'; ++c) {
+    const std::string key(1, c);
+    CHECK(MapHotkeyKeyToWin32Vk(key) ==
+          std::optional<uint32_t>(static_cast<uint32_t>('A' + (c - 'a'))));
+  }
+  for (char d = '0'; d <= '9'; ++d) {
+    const std::string key = std::string("digit") + d;
+    CHECK(MapHotkeyKeyToWin32Vk(key) ==
+          std::optional<uint32_t>(static_cast<uint32_t>('0' + (d - '0'))));
+  }
+  CHECK(MapHotkeyKeyToWin32Vk("backquote") == std::optional<uint32_t>(autotype_win32::kVkOem3));
+  CHECK(MapHotkeyKeyToWin32Vk("space") == std::optional<uint32_t>(autotype_win32::kVkSpace));
+  for (int n = 1; n <= 12; ++n) {
+    const std::string key = "f" + std::to_string(n);
+    CHECK(MapHotkeyKeyToWin32Vk(key) ==
+          std::optional<uint32_t>(autotype_win32::kVkF1 + static_cast<uint32_t>(n - 1)));
+  }
+  CHECK(!MapHotkeyKeyToWin32Vk("").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("A").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("f0").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("f01").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("f13").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("digit10").has_value());
+  CHECK(!MapHotkeyKeyToWin32Vk("enter").has_value());
+
+  // ParseGlobalHotkeyJson.
+  const auto hk1 = ParseGlobalHotkeyJson(R"({"modifiers": 3, "key": "a"})");
+  CHECK(hk1.has_value() && hk1->keeva_modifiers == 3 &&
+        hk1->win_modifiers == (autotype_win32::kModControl | autotype_win32::kModAlt) &&
+        hk1->vk == static_cast<uint32_t>('A'));
+  const auto hk2 = ParseGlobalHotkeyJson(R"({"key":"f12","modifiers":12,"extra":true})");
+  CHECK(hk2.has_value() &&
+        hk2->win_modifiers == (autotype_win32::kModShift | autotype_win32::kModWin) &&
+        hk2->vk == (autotype_win32::kVkF1 + 11));
+  CHECK(!ParseGlobalHotkeyJson("").has_value());
+  CHECK(!ParseGlobalHotkeyJson("{}").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":0,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":16,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":-1,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":1.5,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":01,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":"1","key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":1,"key":"unknown"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":1})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":1,"modifiers":2,"key":"a"})").has_value());
+  CHECK(!ParseGlobalHotkeyJson(R"({"modifiers":1,"key":"a"} trailing)").has_value());
+
+  // InputKey wire names -> Win32 VK codes and extended flag.
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("tab")) ==
+        std::optional<uint32_t>(autotype_win32::kVkTab));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("enter")) ==
+        std::optional<uint32_t>(autotype_win32::kVkReturn));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("space")) ==
+        std::optional<uint32_t>(autotype_win32::kVkSpace));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("backspace")) ==
+        std::optional<uint32_t>(autotype_win32::kVkBack));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("delete")) ==
+        std::optional<uint32_t>(autotype_win32::kVkDelete));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("escape")) ==
+        std::optional<uint32_t>(autotype_win32::kVkEscape));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("up")) ==
+        std::optional<uint32_t>(autotype_win32::kVkUp));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("down")) ==
+        std::optional<uint32_t>(autotype_win32::kVkDown));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("left")) ==
+        std::optional<uint32_t>(autotype_win32::kVkLeft));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("right")) ==
+        std::optional<uint32_t>(autotype_win32::kVkRight));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("home")) ==
+        std::optional<uint32_t>(autotype_win32::kVkHome));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("end")) ==
+        std::optional<uint32_t>(autotype_win32::kVkEnd));
+  const auto clear_key = ParseInputKeyWireName("clearField");
+  CHECK(clear_key.has_value() && !MapInputKeyToWin32Vk(*clear_key).has_value());
+  CHECK(!ParseInputKeyWireName("clearfield").has_value());
+  CHECK(IsExtendedInputKey(AutoTypeInputKey::kDelete));
+  CHECK(IsExtendedInputKey(AutoTypeInputKey::kHome));
+  CHECK(!IsExtendedInputKey(AutoTypeInputKey::kTab));
+  CHECK(!IsExtendedInputKey(AutoTypeInputKey::kEnter));
+
+  // ParseInputStepsJson.
+  AutoTypeSequence seq;
+  uint32_t err_status = 0;
+  CHECK(ParseInputStepsJson("[]", &seq, &err_status) && seq.steps.empty());
+  CHECK(ParseInputStepsJson(
+      R"([{"key":"clearField"},{"text":"u\"\\\n\u0041\uD83D\uDE00"},{"key":"tab"},{"delayMs":50},{"text":"p"},{"key":"enter"}])",
+      &seq, &err_status));
+  CHECK(seq.steps.size() == 6);
+  CHECK(seq.steps[0].kind == AutoTypeStepKind::kKey &&
+        seq.steps[0].key == AutoTypeInputKey::kClearField);
+  CHECK(seq.steps[1].kind == AutoTypeStepKind::kText &&
+        seq.steps[1].text == "u\"\\\nA\xF0\x9F\x98\x80");
+  CHECK(seq.steps[2].kind == AutoTypeStepKind::kKey && seq.steps[2].key == AutoTypeInputKey::kTab);
+  CHECK(seq.steps[3].kind == AutoTypeStepKind::kDelayMs && seq.steps[3].delay_ms == 50);
+  CHECK(seq.steps[4].kind == AutoTypeStepKind::kText && seq.steps[4].text == "p");
+  CHECK(seq.steps[5].kind == AutoTypeStepKind::kKey &&
+        seq.steps[5].key == AutoTypeInputKey::kEnter);
+
+  CHECK(!ParseInputStepsJson(R"([{"text":"secret"},{"key":"bogus"}])", &seq, &err_status));
+  CHECK(err_status == KEEVA_OP_ERR_UNSUPPORTED && seq.steps.empty());
+
+  CHECK(!ParseInputStepsJson(R"([{}])", &seq, &err_status) && err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"text":"a","key":"tab"}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":-5}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":1.5}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":999999999999}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"({"text":"not-array"})", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"text":"a"}] trailing)", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+
+  // UTF-8 -> UTF-16 conversion including surrogate pair handling and rejection of invalid UTF-8.
+  std::vector<uint16_t> units;
+  CHECK(Utf8ToUtf16Units("", &units) && units.empty());
+  CHECK(Utf8ToUtf16Units("A\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x98\x80", &units));
+  CHECK(units.size() == 5);
+  CHECK(units[0] == 0x0041 && units[1] == 0x00E9 && units[2] == 0x4E2D &&
+        units[3] == 0xD83D && units[4] == 0xDE00);
+  CHECK(!Utf8ToUtf16Units("\xC0\xAF", &units) && units.empty());
+  CHECK(!Utf8ToUtf16Units("\xE0\x80\xAF", &units) && units.empty());
+  CHECK(!Utf8ToUtf16Units("\xED\xA0\x80", &units) && units.empty());
+  CHECK(!Utf8ToUtf16Units("\xF4\x90\x80\x80", &units) && units.empty());
+  CHECK(!Utf8ToUtf16Units("\xE4\xB8", &units) && units.empty());
+
+  // Window handle decimal encoding/parsing.
+  CHECK(FormatWindowHandleDecimal(123456u) == "123456");
+  CHECK(ParseWindowHandleDecimal("123456") == std::optional<uintptr_t>(123456u));
+  CHECK(!ParseWindowHandleDecimal("").has_value());
+  CHECK(!ParseWindowHandleDecimal("0").has_value());
+  CHECK(!ParseWindowHandleDecimal("-1").has_value());
+  CHECK(!ParseWindowHandleDecimal("0x10").has_value());
+  CHECK(!ParseWindowHandleDecimal("12a").has_value());
+  CHECK(!ParseWindowHandleDecimal("999999999999999999999999999").has_value());
+
+  // Executable basename and appName helpers.
+  CHECK(ExtractExecutableBaseName(R"(C:\Program Files\Demo\Browser.exe)") == "Browser.exe");
+  CHECK(ExtractExecutableBaseName("/opt/demo/app") == "app");
+  CHECK(ExtractExecutableBaseName("keeva.exe") == "keeva.exe");
+  CHECK(StripExeExtension("Browser.EXE") == "Browser");
+  CHECK(StripExeExtension("app") == "app");
+  CHECK(StripExeExtension(".exe") == ".exe");
+
+  // Target JSON escaping and encoding.
+  AutoTypeWindowTarget full_target{"42", "Login \"Demo\"\n\\Site\t\x01", "chrome.exe", "chrome"};
+  CHECK(EncodeAutoTypeTargetJson(full_target) ==
+        R"({"windowHandle":"42","windowTitle":"Login \"Demo\"\n\\Site\t\u0001","appId":"chrome.exe","appName":"chrome"})");
+  AutoTypeWindowTarget minimal_target{"99", "Untitled", std::nullopt, std::nullopt};
+  CHECK(EncodeAutoTypeTargetJson(minimal_target) ==
+        R"({"windowHandle":"99","windowTitle":"Untitled","appId":null,"appName":null})");
+
+  // Secure wipe helpers.
+  std::string secret = "synthetic-secret";
+  AutoTypeWipeString(secret);
+  CHECK(secret.empty());
+  std::vector<uint16_t> secret_u16{0x0041, 0x0042};
+  AutoTypeWipeUtf16(secret_u16);
+  CHECK(secret_u16.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -1428,6 +1621,7 @@ int main() {
   // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestWindowBoundsHooksAndWorkAreaClamping();
   TestInstallPackageValidationAndCommandLine();
+  TestAutoTypeParsingAndMappings();
   if (g_failures > 0) {
     std::fprintf(stderr, "Total failures: %d\n", g_failures);
     return 1;

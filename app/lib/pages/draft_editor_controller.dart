@@ -349,6 +349,10 @@ class DraftEditorController extends ChangeNotifier {
     return null;
   }
 
+  bool updateAutoType(DraftAutoTypeView autotype) => applyChange(
+    DraftChangeView(kind: DraftChangeKindView.setAutoType, autotype: autotype),
+  );
+
   bool markRemovedField(String name) {
     if (!applyChange(
       DraftChangeView(kind: DraftChangeKindView.removeField, field: name),

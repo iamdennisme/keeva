@@ -175,6 +175,7 @@ class _WriteFixture extends WorkspaceStructureFixture {
       canRedo: draft.canRedo,
       availableStandardFields: draft.availableStandardFields,
       lastAddedField: draft.lastAddedField,
+      autotype: draft.autotype,
     );
   }
 

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../../../crates/keeva_facade/include/keeva_host.h"
+#include "autotype_host.h"
 #include "clipboard_store.h"
 #include "file_store.h"
 #include "rust_host.h"
@@ -763,6 +764,138 @@ void TestCsdBackdropShadowExtents() {
 
 }  // namespace
 
+void TestAutoTypeHelpers() {
+  // Wipe helper clears buffer contents.
+  std::string secret = "synthetic-autotype-secret";
+  AutoTypeWipeString(secret);
+  CHECK(secret.empty());
+
+  // HotkeyKey -> X11 keysym mapping.
+  CHECK(HotkeyKeyToX11Keysym("a").value_or(0) == 0x0061u);
+  CHECK(HotkeyKeyToX11Keysym("z").value_or(0) == 0x007au);
+  CHECK(HotkeyKeyToX11Keysym("digit0").value_or(0) == 0x0030u);
+  CHECK(HotkeyKeyToX11Keysym("digit9").value_or(0) == 0x0039u);
+  CHECK(HotkeyKeyToX11Keysym("backquote").value_or(0) == 0x0060u);
+  CHECK(HotkeyKeyToX11Keysym("space").value_or(0) == 0x0020u);
+  CHECK(HotkeyKeyToX11Keysym("f1").value_or(0) == 0xffbeu);
+  CHECK(HotkeyKeyToX11Keysym("f12").value_or(0) == 0xffc9u);
+  CHECK(!HotkeyKeyToX11Keysym("f0").has_value());
+  CHECK(!HotkeyKeyToX11Keysym("f01").has_value());
+  CHECK(!HotkeyKeyToX11Keysym("f13").has_value());
+  CHECK(!HotkeyKeyToX11Keysym("A").has_value());
+  CHECK(!HotkeyKeyToX11Keysym("enter").has_value());
+
+  // InputKey -> X11 keysym mapping.
+  CHECK(ParseInputKeyWireName("tab") == AutoTypeKey::kTab);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kTab).value_or(0) == 0xff09u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kEnter).value_or(0) == 0xff0du);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kSpace).value_or(0) == 0x0020u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kBackspace).value_or(0) == 0xff08u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kDelete).value_or(0) == 0xffffu);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kEscape).value_or(0) == 0xff1bu);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kUp).value_or(0) == 0xff52u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kDown).value_or(0) == 0xff54u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kLeft).value_or(0) == 0xff51u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kRight).value_or(0) == 0xff53u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kHome).value_or(0) == 0xff50u);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kEnd).value_or(0) == 0xff57u);
+  CHECK(ParseInputKeyWireName("clearField") == AutoTypeKey::kClearField);
+  CHECK(!InputKeyToX11Keysym(AutoTypeKey::kClearField).has_value());
+  CHECK(!ParseInputKeyWireName("unknownKey").has_value());
+
+  // Hotkey JSON parsing & validation.
+  ParsedHotkey hk;
+  CHECK(ParseHotkeyJson(R"({"modifiers":3,"key":"a"})", &hk));
+  CHECK(hk.modifiers == (kHotkeyModCtrl | kHotkeyModAlt));
+  CHECK(hk.key == "a");
+  CHECK(hk.keysym == 0x0061u);
+  CHECK(ParseHotkeyJson(R"({"key":"f10","modifiers":12})", &hk));
+  CHECK(hk.modifiers == (kHotkeyModShift | kHotkeyModMeta));
+  CHECK(hk.keysym == 0xffc7u);
+  CHECK(!ParseHotkeyJson(R"({"modifiers":0,"key":"a"})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"modifiers":16,"key":"a"})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"modifiers":1,"key":"bad"})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"modifiers":1})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"key":"a"})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"modifiers":1,"key":"a","extra":true})", &hk));
+  CHECK(!ParseHotkeyJson(R"({"modifiers":1,"key":"a"} trailing)", &hk));
+
+  // Steps JSON parsing & validation (including surrogate pairs).
+  std::vector<AutoTypeStep> steps;
+  CHECK(ParseInputStepsJson(
+      R"([{"key":"clearField"},{"text":"user\t\u00e9\ud83d\ude00"},{"key":"enter"},{"delayMs":50}])",
+      &steps));
+  CHECK(steps.size() == 4);
+  CHECK(steps[0].kind == AutoTypeStepKind::kKey && steps[0].key == AutoTypeKey::kClearField);
+  CHECK(steps[1].kind == AutoTypeStepKind::kText);
+  CHECK(steps[1].text == "user\t\xC3\xA9\xF0\x9F\x98\x80");
+  CHECK(steps[2].kind == AutoTypeStepKind::kKey && steps[2].key == AutoTypeKey::kEnter);
+  CHECK(steps[3].kind == AutoTypeStepKind::kDelayMs && steps[3].delay_ms == 50u);
+  WipeAutoTypeSteps(steps);
+  CHECK(steps.empty());
+
+  CHECK(ParseInputStepsJson("[]", &steps));
+  CHECK(steps.empty());
+  CHECK(!ParseInputStepsJson(R"([{"text":"ok","delayMs":1}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"key":"invalid"}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":-1}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"text":"unterminated])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{}])", &steps));
+
+  // UTF-8 decoding and Unicode keysym mapping.
+  std::vector<uint32_t> cps;
+  CHECK(DecodeUtf8Codepoints("A\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x98\x80", &cps));
+  CHECK(cps.size() == 4);
+  CHECK(cps[0] == 0x41u && cps[1] == 0xE9u && cps[2] == 0x4E2Du && cps[3] == 0x1F600u);
+  CHECK(UnicodeCodepointToX11Keysym(cps[0]) == 0x41u);
+  CHECK(UnicodeCodepointToX11Keysym(cps[1]) == 0xE9u);
+  CHECK(UnicodeCodepointToX11Keysym(cps[2]) == 0x01004E2Du);
+  CHECK(UnicodeCodepointToX11Keysym(cps[3]) == 0x0101F600u);
+  CHECK(UnicodeCodepointToX11Keysym('\t') == 0xff09u);
+  CHECK(UnicodeCodepointToX11Keysym('\n') == 0xff0du);
+  CHECK(UnicodeCodepointToX11Keysym(0x01u) == 0u);
+  CHECK(!DecodeUtf8Codepoints("\xC0\xAF", &cps));       // overlong
+  CHECK(!DecodeUtf8Codepoints("\xED\xA0\x80", &cps));   // surrogate
+  CHECK(!DecodeUtf8Codepoints("\xF4\x90\x80\x80", &cps));  // > U+10FFFF
+  CHECK(!DecodeUtf8Codepoints("\xE4\xB8", &cps));       // truncated
+
+  // JSON escaping and target encoding.
+  CHECK(AutoTypeJsonEscape("a\"b\\c\n\x01") == "\"a\\\"b\\\\c\\n\\u0001\"");
+  AutoTypeTargetInfo target;
+  target.window_handle = FormatX11WindowHandle(0x2a00042UL);
+  target.window_title = "Login \"Demo\"\n";
+  target.app_id = "firefox";
+  target.app_name = std::nullopt;
+  CHECK(target.window_handle == "0x2a00042");
+  unsigned long parsed_xid = 0;
+  CHECK(ParseX11WindowHandle("0x2a00042", &parsed_xid) && parsed_xid == 0x2a00042UL);
+  CHECK(ParseX11WindowHandle("0XFF", &parsed_xid) && parsed_xid == 0xFFUL);
+  CHECK(!ParseX11WindowHandle("0x0", &parsed_xid));
+  CHECK(!ParseX11WindowHandle("1234", &parsed_xid));
+  CHECK(!ParseX11WindowHandle("0x", &parsed_xid));
+  CHECK(!ParseX11WindowHandle("0xzz", &parsed_xid));
+  CHECK(EncodeAutoTypeTargetJson(target) ==
+        R"({"windowHandle":"0x2a00042","windowTitle":"Login \"Demo\"\n","appId":"firefox","appName":null})");
+
+  // ABI vtable verification.
+  static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::set_global_hotkey),
+                void (*)(void*, uint64_t, const char*)>);
+  static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::input_injection_capability),
+                void (*)(void*, uint64_t)>);
+  static_assert(std::is_same_v<
+                decltype(KeevaPlatformVTable::perform_input_sequence),
+                void (*)(void*, uint64_t, const char*, const char*)>);
+  static_assert(std::is_same_v<
+                decltype(&keeva_host_trigger_global_hotkey),
+                void (*)(const char*)>);
+
+  // Non-X11 fallback behavior check (always true on non-Linux / headless test without X11).
+  LinuxAutoTypeHost host;
+  CHECK(host.SetGlobalHotkey(std::nullopt) == AutoTypeStatus::kOk);
+}
+
 int main() {
   TestUtilsAndBase64();
   TestFileStore();
@@ -773,6 +906,7 @@ int main() {
   TestChromeGeometryAndThemePolicy();
   TestWindowBoundsAndHostAbi();
   TestCsdBackdropShadowExtents();
+  TestAutoTypeHelpers();
   if (g_failures != 0) {
     std::fprintf(stderr, "Linux host tests failed: %d failure(s)\n", g_failures);
     return 1;

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
 add_executable(${BINARY_NAME} WIN32
+  "autotype_host.cpp"
   "clipboard_store.cpp"
   "file_store.cpp"
   "flutter_window.cpp"

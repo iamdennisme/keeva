@@ -24,6 +24,7 @@ import 'app_shell_coordinator.dart';
 import 'app_shell_feedback.dart';
 import 'autofill_pairing.dart';
 import 'autofill_settings.dart' show AndroidAutofillBanner;
+import 'autotype_picker.dart';
 import 'create_vault.dart';
 import 'native_menu.dart';
 import 'remote_sources.dart';
@@ -70,6 +71,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   WebTotpBindPresenter? _bind;
   WebPasskeyCreatePresenter? _passkey;
   CredentialSavePresenter? _credentialSave;
+  AutoTypePresenter? _autotype;
   TargetPlatform? _browserAutofillPlatform;
   MaterialPageRoute<void>? _settingsRoute;
   GlobalKey<AppSettingsPageState>? _settingsPageKey;
@@ -86,7 +88,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _pairing != null ||
       _bind != null ||
       _passkey != null ||
-      _credentialSave != null;
+      _credentialSave != null ||
+      _autotype != null;
 
   @override
   void initState() {
@@ -199,25 +202,34 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         contextGetter: () => mounted ? context : null,
         canPresent: () => canRequestClose,
       );
+      final autotype = AutoTypePresenter(
+        host: widget.host,
+        contextGetter: () => mounted ? context : null,
+        canPresent: () => canRequestClose,
+      );
       _pairing = pairing;
       _bind = bind;
       _passkey = passkey;
       _credentialSave = credentialSave;
+      _autotype = autotype;
       _autofillUpdates = widget.host.autofillChanges.listen((_) {
         if (!mounted) return;
         _pairing?.refresh(autofillView().pairing);
         _bind?.refresh(WebTotpBindPresenter.defaultRead());
         _passkey?.refresh(autofillWebPasskeyCreateView());
         _credentialSave?.refresh(CredentialSavePresenter.defaultRead());
+        _autotype?.refresh(autotypeView());
       });
       FocusManager.instance.addListener(pairing.schedule);
       FocusManager.instance.addListener(bind.schedule);
       FocusManager.instance.addListener(passkey.schedule);
       FocusManager.instance.addListener(credentialSave.schedule);
+      FocusManager.instance.addListener(autotype.schedule);
       pairing.refresh(autofillView().pairing);
       bind.refresh(WebTotpBindPresenter.defaultRead());
       passkey.refresh(autofillWebPasskeyCreateView());
       credentialSave.refresh(CredentialSavePresenter.defaultRead());
+      autotype.refresh(autotypeView());
     } else if (!supported && _pairing != null) {
       _disposeBrowserAutofill();
     }
@@ -228,11 +240,13 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final bind = _bind;
     final passkey = _passkey;
     final credentialSave = _credentialSave;
+    final autotype = _autotype;
     final autofillUpdates = _autofillUpdates;
     _pairing = null;
     _bind = null;
     _passkey = null;
     _credentialSave = null;
+    _autotype = null;
     _autofillUpdates = null;
     if (pairing != null) {
       FocusManager.instance.removeListener(pairing.schedule);
@@ -249,6 +263,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (credentialSave != null) {
       FocusManager.instance.removeListener(credentialSave.schedule);
       credentialSave.dispose();
+    }
+    if (autotype != null) {
+      FocusManager.instance.removeListener(autotype.schedule);
+      autotype.dispose();
     }
     unawaited(autofillUpdates?.cancel());
   }
@@ -290,6 +308,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           _bind?.schedule();
           _passkey?.schedule();
           _credentialSave?.schedule();
+          _autotype?.schedule();
         }
         _nativeMenu.currentState?.queueRefresh();
       }
@@ -354,6 +373,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _bind?.schedule();
     _passkey?.schedule();
     _credentialSave?.schedule();
+    _autotype?.schedule();
   }
 
   Future<void> _onMenuCommand(MenuItemActionView command) async {

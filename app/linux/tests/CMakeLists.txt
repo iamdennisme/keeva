@@ -12,6 +12,7 @@ pkg_check_modules(GDK_PIXBUF REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
 pkg_check_modules(LIBPNG REQUIRED IMPORTED_TARGET libpng)
 
 add_executable(keeva_linux_tests
+  "../runner/autotype_host.cc"
   "../runner/clipboard_store.cc"
   "../runner/file_store.cc"
   "../runner/screen_capture.cc"

@@ -31,6 +31,11 @@ DraftView _draftWithPasskey(PasskeySummaryView? passkey) => DraftView(
   supportsTotp: true,
   passkey: passkey,
   attachments: const [],
+  autotype: const DraftAutoTypeView(
+    enabled: true,
+    defaultSequence: '',
+    associations: [],
+  ),
   dirty: false,
   canUndo: false,
   canRedo: false,
