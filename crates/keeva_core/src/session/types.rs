@@ -133,7 +133,7 @@ pub enum Event {
     ConnectionFailed(RemoteError),
     AutofillChanged,
     WebTotpBindChanged,
-    WebCredentialSaveChanged,
+    CredentialSaveChanged,
     AccessChanged,
     Unlocked,
     Locked(LockReason),

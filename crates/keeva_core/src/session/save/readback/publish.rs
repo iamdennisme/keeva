@@ -9,7 +9,7 @@ use crate::diagnostics::{
 
 struct PublishedCommitOutcome {
     web_totp: Option<super::super::VerifiedWebTotpSave>,
-    web_credential: Option<super::super::VerifiedWebCredentialSave>,
+    web_credential: Option<super::super::VerifiedCredentialSave>,
     passkey: Option<super::super::VerifiedPasskeySave>,
     revoked_picker: Option<super::super::draft::attachment_picker::PendingPicker>,
     revoked_totp: Option<super::super::draft::totp_setup::PendingTotpSetup>,
@@ -295,7 +295,7 @@ impl Core {
             && (!matches!(
                 save.operation,
                 Operation::WebTotpBind(_)
-                    | Operation::WebCredentialSave(_)
+                    | Operation::CredentialSave(_)
                     | Operation::PasskeyCreate(_)
             ) || save.operation.is_current(live))
             && let Some((model, snapshot)) = model.zip(snapshot)
@@ -356,8 +356,8 @@ impl Core {
             state.save.failed_web_totp = None;
         }
         if let Some(receipt) = commit.web_credential {
-            state.save.verified_web_credential = Some(receipt);
-            state.save.failed_web_credential = None;
+            state.save.verified_credential = Some(receipt);
+            state.save.failed_credential = None;
         }
         if let Some(receipt) = commit.passkey {
             state.save.verified_passkey_create = Some(receipt);
@@ -421,15 +421,15 @@ impl Core {
         } else {
             None
         };
-        let web_credential = if let Operation::WebCredentialSave(operation) = &save.operation
-            && let Event::WebCredentialSaved {
+        let web_credential = if let Operation::CredentialSave(operation) = &save.operation
+            && let Event::CredentialSaved {
                 entry,
                 group,
                 updated,
                 ..
             } = &event
         {
-            Some(super::super::VerifiedWebCredentialSave {
+            Some(super::super::VerifiedCredentialSave {
                 save_id: operation.save_id.clone(),
                 epoch: save.epoch,
                 library: save.library.clone(),
@@ -476,7 +476,7 @@ impl Core {
         let single_entry_id = match &save.operation {
             Operation::Draft { entry, .. } => Some(keepass::db::EntryId::from_uuid(*entry)),
             Operation::WebTotpBind(op) => Some(op.entry_id()),
-            Operation::WebCredentialSave(op) => Some(op.entry_id()),
+            Operation::CredentialSave(op) => Some(op.entry_id()),
             Operation::PasskeyCreate(op) => Some(op.entry_id()),
             _ => None,
         };

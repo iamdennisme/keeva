@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    WebCredentialCapturedKind, WebCredentialSaveConfirm, WebCredentialSaveMode,
-    WebCredentialSavePhase, WebCredentialSaveTarget,
+    CredentialCaptureKind, CredentialSaveConfirm, CredentialSaveMode, CredentialSavePhase,
+    CredentialSaveTarget,
 };
 use keepass::{Database, DatabaseKey, db::fields};
 
@@ -221,7 +221,7 @@ fn check_returns_noop_update_save_and_locked_without_holding_state() {
     assert!(save[0].get("suggestedTitle").is_none());
 
     // Never stages any capture view after check
-    assert!(core.web_credential_save_view_now().unwrap().is_none());
+    assert!(core.credential_save_view_now(None).unwrap().is_none());
 
     // Vault locked -> locked
     for frame in deliver(&core, core.lock()) {
@@ -273,7 +273,7 @@ fn begin_and_confirm_update_existing_persists_password_history_and_notifies_chro
         reply
             .events
             .iter()
-            .any(|e| matches!(e, Event::WebCredentialSaveChanged))
+            .any(|e| matches!(e, Event::CredentialSaveChanged))
     );
     let frames = deliver(&core, reply);
     assert_eq!(
@@ -282,14 +282,11 @@ fn begin_and_confirm_update_existing_persists_password_history_and_notifies_chro
     );
 
     let view = core
-        .web_credential_save_view_now()
+        .credential_save_view_now(None)
         .unwrap()
         .expect("pending view");
-    assert_eq!(view.mode, WebCredentialSaveMode::UpdatePassword);
-    assert_eq!(
-        view.captured_kind,
-        WebCredentialCapturedKind::ChangePassword
-    );
+    assert_eq!(view.mode, CredentialSaveMode::UpdatePassword);
+    assert_eq!(view.captured_kind, CredentialCaptureKind::ChangePassword);
     assert_eq!(view.password_length, NEW_PASS.chars().count() as u32);
     assert!(view.can_save);
     let suggested = view
@@ -302,16 +299,16 @@ fn begin_and_confirm_update_existing_persists_password_history_and_notifies_chro
             .any(|e| e.entry == suggested && e.same_username)
     );
 
-    let confirm = WebCredentialSaveConfirm {
+    let confirm = CredentialSaveConfirm {
         save_id: view.save_id.clone(),
-        target: WebCredentialSaveTarget::Existing {
+        target: CredentialSaveTarget::Existing {
             entry: suggested.clone(),
         },
         cross_site_confirmed: false,
     };
-    assert!(core.can_save_web_credential(confirm.clone()));
+    assert!(core.can_save_credential(confirm.clone()));
 
-    let started = core.confirm_web_credential_save(confirm);
+    let started = core.confirm_credential_save(confirm);
     let (final_reply, candidate) = commit_save(&core, started, &bytes);
     let out_frames = deliver(&core, final_reply);
     let messages: Vec<Value> = out_frames
@@ -328,12 +325,12 @@ fn begin_and_confirm_update_existing_persists_password_history_and_notifies_chro
     }));
 
     let done_view = core
-        .web_credential_save_view_now()
+        .credential_save_view_now(None)
         .unwrap()
         .expect("completed view");
     assert!(matches!(
         done_view.phase,
-        WebCredentialSavePhase::Completed { updated: true, .. }
+        CredentialSavePhase::Completed { updated: true, .. }
     ));
 
     let decoded = Database::open(
@@ -385,18 +382,18 @@ fn begin_and_confirm_new_login_creates_entry_and_notifies_chrome() {
     assert_eq!(replies[0]["type"], "webCredentialPending");
 
     let view = core
-        .web_credential_save_view_now()
+        .credential_save_view_now(None)
         .unwrap()
         .expect("pending view");
-    assert_eq!(view.mode, WebCredentialSaveMode::SaveNew);
+    assert_eq!(view.mode, CredentialSaveMode::SaveNew);
     assert_eq!(view.suggested_entry, None);
     assert_eq!(view.prefill_title, "example.invalid");
     assert_eq!(view.prefill_username, "newuser@example.invalid");
 
     // Validation rejects empty title and invalid URL.
-    assert!(!core.can_save_web_credential(WebCredentialSaveConfirm {
+    assert!(!core.can_save_credential(CredentialSaveConfirm {
         save_id: view.save_id.clone(),
-        target: WebCredentialSaveTarget::NewLogin {
+        target: CredentialSaveTarget::NewLogin {
             title: "   ".into(),
             username: "newuser@example.invalid".into(),
             url: "https://example.invalid/signup".into(),
@@ -404,18 +401,18 @@ fn begin_and_confirm_new_login_creates_entry_and_notifies_chrome() {
         cross_site_confirmed: false,
     }));
 
-    let confirm = WebCredentialSaveConfirm {
+    let confirm = CredentialSaveConfirm {
         save_id: view.save_id.clone(),
-        target: WebCredentialSaveTarget::NewLogin {
+        target: CredentialSaveTarget::NewLogin {
             title: "Synthetic Signup".into(),
             username: "newuser@example.invalid".into(),
             url: "https://example.invalid/signup".into(),
         },
         cross_site_confirmed: false,
     };
-    assert!(core.can_save_web_credential(confirm.clone()));
+    assert!(core.can_save_credential(confirm.clone()));
 
-    let started = core.confirm_web_credential_save(confirm);
+    let started = core.confirm_credential_save(confirm);
     let (final_reply, candidate) = commit_save(&core, started, &bytes);
     let out_frames = deliver(&core, final_reply);
     let messages: Vec<Value> = out_frames
@@ -466,7 +463,7 @@ fn begin_noop_and_cancel_and_locked_resume_work_end_to_end() {
         }),
     );
     assert_eq!(noop[0]["type"], "webCredentialNoop");
-    assert!(core.web_credential_save_view_now().unwrap().is_none());
+    assert!(core.credential_save_view_now(None).unwrap().is_none());
 
     // Begin while locked -> unlock -> resumes to pendingConfirm.
     for frame in deliver(&core, core.lock()) {
@@ -550,18 +547,18 @@ fn begin_noop_and_cancel_and_locked_resume_work_end_to_end() {
             .any(|m| { m["type"] == "webCredentialPending" && m["requestId"] == locked_req })
     );
     let view = core
-        .web_credential_save_view_now()
+        .credential_save_view_now(None)
         .unwrap()
         .expect("resumed view");
     assert_eq!(view.prefill_username, "locked-user@example.invalid");
 
     // Cancel from app UI clears view and sends cancelled error to Chrome.
-    let cancel_frames = deliver(&core, core.dismiss_web_credential_save(&view.save_id));
+    let cancel_frames = deliver(&core, core.dismiss_credential_save(&view.save_id));
     assert_eq!(
         plaintext(&mut client, &cancel_frames[0])["code"],
         "cancelled"
     );
-    assert!(core.web_credential_save_view_now().unwrap().is_none());
+    assert!(core.credential_save_view_now(None).unwrap().is_none());
 }
 
 #[test]
@@ -622,7 +619,7 @@ fn direct_commit_updates_and_creates_in_extension_without_desktop_modal() {
         "direct commit must not activate desktop window"
     );
     assert!(
-        core.web_credential_save_view_now().unwrap().is_none(),
+        core.credential_save_view_now(None).unwrap().is_none(),
         "direct commit must not surface desktop confirmation modal"
     );
     let (final_reply, saved_bytes) = commit_save(&core, commit_reply, &bytes);
@@ -635,7 +632,7 @@ fn direct_commit_updates_and_creates_in_extension_without_desktop_modal() {
         "expected webCredentialSaved updated: {msgs:?}"
     );
     assert!(
-        core.web_credential_save_view_now().unwrap().is_none(),
+        core.credential_save_view_now(None).unwrap().is_none(),
         "direct commit must not leave desktop completed modal"
     );
 
@@ -688,7 +685,7 @@ fn direct_commit_updates_and_creates_in_extension_without_desktop_modal() {
             }),
         ),
     );
-    assert!(core.web_credential_save_view_now().unwrap().is_none());
+    assert!(core.credential_save_view_now(None).unwrap().is_none());
     let (create_final, saved_bytes_2) = commit_save_with_identity(
         &core,
         create_reply,

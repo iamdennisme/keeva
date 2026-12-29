@@ -86,7 +86,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1077277671;
+  int get rustContentHash => 1634443824;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -111,16 +111,8 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<UiPushFrameView> crateApiUiAttachUi({required String windowId});
 
-  bool crateApiAutofillAutofillCanSaveWebCredential({
-    required WebCredentialSaveConfirmInput input,
-  });
-
   bool crateApiAutofillAutofillCanSaveWebTotpBind({
     required WebTotpBindConfirmInput input,
-  });
-
-  void crateApiAutofillAutofillCancelWebCredentialSave({
-    required String saveId,
   });
 
   void crateApiPasskeyAutofillCancelWebPasskeyCreate({
@@ -128,11 +120,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   void crateApiAutofillAutofillCancelWebTotpBind({required String bindId});
-
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillConfirmWebCredentialSave({
-    required WebCredentialSaveConfirmInput input,
-  });
 
   Future<void> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
@@ -147,25 +134,13 @@ abstract class RustLibApi extends BaseApi {
     required bool approved,
   });
 
-  void crateApiAutofillAutofillDismissWebCredentialSave({
-    required String saveId,
-  });
-
   void crateApiAutofillAutofillDismissWebTotpBind({required String bindId});
-
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillRetryWebCredentialReadback({
-    required String session,
-    required String saveId,
-  });
 
   Future<void> crateApiAutofillAutofillRevokeClient({required String id});
 
   Future<void> crateApiAutofillAutofillSetEnabled({required bool enabled});
 
   AutofillView crateApiAutofillAutofillView();
-
-  WebCredentialSaveView? crateApiAutofillAutofillWebCredentialSaveView();
 
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView();
 
@@ -180,9 +155,19 @@ abstract class RustLibApi extends BaseApi {
     required String folderPath,
   });
 
+  bool crateApiAutofillCanSaveCredential({
+    required CredentialSaveConfirmInput input,
+  });
+
+  void crateApiAutofillCancelCredentialSave({required String saveId});
+
   Future<void> crateApiDiagnosticsClearDiagnosticLogs();
 
   bool crateApiCloseCloseRequestActive({required String requestId});
+
+  Future<CredentialSaveOutcomeView> crateApiAutofillConfirmCredentialSave({
+    required CredentialSaveConfirmInput input,
+  });
 
   Future<ClipboardCopyOutcomeView> crateApiVaultCopyOauthRedirectUri({
     required OAuthProviderKindView provider,
@@ -197,6 +182,8 @@ abstract class RustLibApi extends BaseApi {
     required CreateDestinationView destination,
   });
 
+  CredentialSaveView? crateApiAutofillCredentialSaveView({String? saveId});
+
   CloseReplyView crateApiCloseDecideClose({
     required String requestId,
     required CloseDecisionView decision,
@@ -209,6 +196,8 @@ abstract class RustLibApi extends BaseApi {
   void crateApiUiDetachUi({required String windowId});
 
   Future<DiagnosticStatusView> crateApiDiagnosticsDiagnosticStatus();
+
+  void crateApiAutofillDismissCredentialSave({required String saveId});
 
   Future<DomainRevisionsView> crateApiUiDomainRevisionsViewDefault();
 
@@ -374,6 +363,12 @@ abstract class RustLibApi extends BaseApi {
     required String requestId,
     required CloseScopeView scope,
     bool? unsubmitted,
+  });
+
+  Future<CredentialSaveOutcomeView>
+  crateApiAutofillRetryCredentialSaveReadback({
+    required String session,
+    required String saveId,
   });
 
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind();
@@ -959,37 +954,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  bool crateApiAutofillAutofillCanSaveWebCredential({
-    required WebCredentialSaveConfirmInput input,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_web_credential_save_confirm_input(
-            input,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAutofillAutofillCanSaveWebCredentialConstMeta,
-        argValues: [input],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAutofillAutofillCanSaveWebCredentialConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_can_save_web_credential",
-        argNames: ["input"],
-      );
-
-  @override
   bool crateApiAutofillAutofillCanSaveWebTotpBind({
     required WebTotpBindConfirmInput input,
   }) {
@@ -998,7 +962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_web_totp_bind_confirm_input(input, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1018,34 +982,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiAutofillAutofillCancelWebCredentialSave({
-    required String saveId,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(saveId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAutofillAutofillCancelWebCredentialSaveConstMeta,
-        argValues: [saveId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAutofillAutofillCancelWebCredentialSaveConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_cancel_web_credential_save",
-        argNames: ["saveId"],
-      );
-
-  @override
   void crateApiPasskeyAutofillCancelWebPasskeyCreate({
     required String sessionId,
   }) {
@@ -1054,7 +990,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(sessionId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1080,7 +1016,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(bindId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1100,44 +1036,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillConfirmWebCredentialSave({
-    required WebCredentialSaveConfirmInput input,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_web_credential_save_confirm_input(
-            input,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 10,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_web_credential_save_outcome_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAutofillAutofillConfirmWebCredentialSaveConstMeta,
-        argValues: [input],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiAutofillAutofillConfirmWebCredentialSaveConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_confirm_web_credential_save",
-        argNames: ["input"],
-      );
-
-  @override
   Future<void> crateApiPasskeyAutofillConfirmWebPasskeyCreate({
     required PasskeyCreateConfirmInput input,
   }) {
@@ -1152,7 +1050,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 8,
             port: port_,
           );
         },
@@ -1185,7 +1083,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 9,
             port: port_,
           );
         },
@@ -1220,7 +1118,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 10,
             port: port_,
           );
         },
@@ -1242,42 +1140,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiAutofillAutofillDismissWebCredentialSave({
-    required String saveId,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(saveId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAutofillAutofillDismissWebCredentialSaveConstMeta,
-        argValues: [saveId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiAutofillAutofillDismissWebCredentialSaveConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_dismiss_web_credential_save",
-        argNames: ["saveId"],
-      );
-
-  @override
   void crateApiAutofillAutofillDismissWebTotpBind({required String bindId}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(bindId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1297,43 +1166,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<WebCredentialSaveOutcomeView>
-  crateApiAutofillAutofillRetryWebCredentialReadback({
-    required String session,
-    required String saveId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(session, serializer);
-          sse_encode_String(saveId, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 16,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_web_credential_save_outcome_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAutofillAutofillRetryWebCredentialReadbackConstMeta,
-        argValues: [session, saveId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiAutofillAutofillRetryWebCredentialReadbackConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_retry_web_credential_readback",
-        argNames: ["session", "saveId"],
-      );
-
-  @override
   Future<void> crateApiAutofillAutofillRevokeClient({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -1343,7 +1175,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 12,
             port: port_,
           );
         },
@@ -1374,7 +1206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 13,
             port: port_,
           );
         },
@@ -1401,7 +1233,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_autofill_view,
@@ -1418,38 +1250,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "autofill_view", argNames: []);
 
   @override
-  WebCredentialSaveView? crateApiAutofillAutofillWebCredentialSaveView() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_opt_box_autoadd_web_credential_save_view,
-          decodeErrorData: sse_decode_open_error_view,
-        ),
-        constMeta: kCrateApiAutofillAutofillWebCredentialSaveViewConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAutofillAutofillWebCredentialSaveViewConstMeta =>
-      const TaskConstMeta(
-        debugName: "autofill_web_credential_save_view",
-        argNames: [],
-      );
-
-  @override
   WebPasskeyCreateView? crateApiPasskeyAutofillWebPasskeyCreateView() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_web_passkey_create_view,
@@ -1474,7 +1280,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_web_totp_bind_view,
@@ -1505,7 +1311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 17,
             port: port_,
           );
         },
@@ -1540,7 +1346,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 18,
             port: port_,
           );
         },
@@ -1562,6 +1368,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  bool crateApiAutofillCanSaveCredential({
+    required CredentialSaveConfirmInput input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_credential_save_confirm_input(
+            input,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutofillCanSaveCredentialConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillCanSaveCredentialConstMeta =>
+      const TaskConstMeta(
+        debugName: "can_save_credential",
+        argNames: ["input"],
+      );
+
+  @override
+  void crateApiAutofillCancelCredentialSave({required String saveId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(saveId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutofillCancelCredentialSaveConstMeta,
+        argValues: [saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillCancelCredentialSaveConstMeta =>
+      const TaskConstMeta(
+        debugName: "cancel_credential_save",
+        argNames: ["saveId"],
+      );
+
+  @override
   Future<void> crateApiDiagnosticsClearDiagnosticLogs() {
     return handler.executeNormal(
       NormalTask(
@@ -1570,7 +1433,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 21,
             port: port_,
           );
         },
@@ -1595,7 +1458,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(requestId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1615,6 +1478,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<CredentialSaveOutcomeView> crateApiAutofillConfirmCredentialSave({
+    required CredentialSaveConfirmInput input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_credential_save_confirm_input(
+            input,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_credential_save_outcome_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutofillConfirmCredentialSaveConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillConfirmCredentialSaveConstMeta =>
+      const TaskConstMeta(
+        debugName: "confirm_credential_save",
+        argNames: ["input"],
+      );
+
+  @override
   Future<ClipboardCopyOutcomeView> crateApiVaultCopyOauthRedirectUri({
     required OAuthProviderKindView provider,
     required OAuthRedirectKindView kind,
@@ -1628,7 +1527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1672,7 +1571,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1700,6 +1599,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  CredentialSaveView? crateApiAutofillCredentialSaveView({String? saveId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(saveId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_credential_save_view,
+          decodeErrorData: sse_decode_open_error_view,
+        ),
+        constMeta: kCrateApiAutofillCredentialSaveViewConstMeta,
+        argValues: [saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillCredentialSaveViewConstMeta =>
+      const TaskConstMeta(
+        debugName: "credential_save_view",
+        argNames: ["saveId"],
+      );
+
+  @override
   CloseReplyView crateApiCloseDecideClose({
     required String requestId,
     required CloseDecisionView decision,
@@ -1710,7 +1635,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(requestId, serializer);
           sse_encode_close_decision_view(decision, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_close_reply_view,
@@ -1740,7 +1665,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1768,7 +1693,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(windowId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1793,7 +1718,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1812,6 +1737,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "diagnostic_status", argNames: []);
 
   @override
+  void crateApiAutofillDismissCredentialSave({required String saveId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(saveId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutofillDismissCredentialSaveConstMeta,
+        argValues: [saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillDismissCredentialSaveConstMeta =>
+      const TaskConstMeta(
+        debugName: "dismiss_credential_save",
+        argNames: ["saveId"],
+      );
+
+  @override
   Future<DomainRevisionsView> crateApiUiDomainRevisionsViewDefault() {
     return handler.executeNormal(
       NormalTask(
@@ -1820,7 +1771,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1850,7 +1801,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_draft_save_issue_view(issue, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1878,7 +1829,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_draft_save_issue_view(issue, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1906,7 +1857,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1938,7 +1889,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1965,7 +1916,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_box_autoadd_i_64(count, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1993,7 +1944,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2018,7 +1969,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_character_classes_view,
@@ -2046,7 +1997,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_character_classes_view(classes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -2076,7 +2027,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_character_classes_view(classes, serializer);
           sse_encode_character_class_view(class_, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2105,7 +2056,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_8(bits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_character_classes_view,
@@ -2138,7 +2089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_character_classes_view(classes, serializer);
           sse_encode_character_class_view(class_, serializer);
           sse_encode_bool(selected, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_character_classes_view,
@@ -2167,7 +2118,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_character_classes_view(classes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_character_classes_view,
@@ -2201,7 +2152,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 45,
             port: port_,
           );
         },
@@ -2233,7 +2184,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_String(session, serializer);
           sse_encode_u_64(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2265,7 +2216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(session, serializer);
           sse_encode_u_16(words, serializer);
           sse_encode_generator_separator_view(separator, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_generator_candidate_view,
@@ -2301,7 +2252,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_8(classes, serializer);
           sse_encode_bool(excludeSimilar, serializer);
           sse_encode_String(excluded, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_generator_candidate_view,
@@ -2332,7 +2283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_generator_limits_view,
@@ -2355,7 +2306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(url, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2380,7 +2331,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_connection_summary_view,
@@ -2405,7 +2356,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 52,
             port: port_,
           );
         },
@@ -2429,7 +2380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2456,7 +2407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(reference, serializer);
           sse_encode_box_autoadd_menu_context_view(context, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_menu_result_view,
@@ -2483,7 +2434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_menu_context_view(context, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_menu_snapshot_view,
@@ -2508,7 +2459,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_o_auth_provider_kind_view(provider, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_o_auth_redirect_uri_view,
@@ -2537,7 +2488,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2573,7 +2524,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2603,7 +2554,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(input, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -2631,7 +2582,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -2657,7 +2608,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(sessionId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2693,7 +2644,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 62,
             port: port_,
           );
         },
@@ -2731,7 +2682,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 63,
             port: port_,
           );
         },
@@ -2769,7 +2720,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 64,
             port: port_,
           );
         },
@@ -2797,7 +2748,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(password, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_strength_view,
@@ -2825,7 +2776,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 66,
             port: port_,
           );
         },
@@ -2861,7 +2812,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 68,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2888,7 +2839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2916,7 +2867,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 69,
             port: port_,
           );
         },
@@ -2953,7 +2904,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 71,
+            funcId: 70,
             port: port_,
           );
         },
@@ -2980,7 +2931,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_remote_browse_view,
@@ -3005,7 +2956,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_unavailable_reason_view(reason, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_remote_error_view,
@@ -3031,7 +2982,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_box_autoadd_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3053,7 +3004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3083,7 +3034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_window_visibility_view(visibility, serializer);
           sse_encode_bool(pageUnobstructed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3115,7 +3066,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(requestId, serializer);
           sse_encode_close_scope_view(scope, serializer);
           sse_encode_opt_box_autoadd_bool(unsubmitted, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_close_reply_view,
@@ -3132,6 +3083,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "request_close",
     argNames: ["requestId", "scope", "unsubmitted"],
   );
+
+  @override
+  Future<CredentialSaveOutcomeView>
+  crateApiAutofillRetryCredentialSaveReadback({
+    required String session,
+    required String saveId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(session, serializer);
+          sse_encode_String(saveId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 77,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_credential_save_outcome_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAutofillRetryCredentialSaveReadbackConstMeta,
+        argValues: [session, saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutofillRetryCredentialSaveReadbackConstMeta =>
+      const TaskConstMeta(
+        debugName: "retry_credential_save_readback",
+        argNames: ["session", "saveId"],
+      );
 
   @override
   SaveBlockKindView? crateApiWorkspaceSaveSaveBlockKind() {
@@ -6634,6 +6621,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CredentialSaveConfirmInput
+  dco_decode_box_autoadd_credential_save_confirm_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_credential_save_confirm_input(raw);
+  }
+
+  @protected
+  CredentialSaveView dco_decode_box_autoadd_credential_save_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_credential_save_view(raw);
+  }
+
+  @protected
   DiagnosticExportErrorView dco_decode_box_autoadd_diagnostic_export_error_view(
     dynamic raw,
   ) {
@@ -6983,21 +6983,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  WebCredentialSaveConfirmInput
-  dco_decode_box_autoadd_web_credential_save_confirm_input(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_web_credential_save_confirm_input(raw);
-  }
-
-  @protected
-  WebCredentialSaveView dco_decode_box_autoadd_web_credential_save_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_web_credential_save_view(raw);
-  }
-
-  @protected
   WebPasskeyCreateView dco_decode_box_autoadd_web_passkey_create_view(
     dynamic raw,
   ) {
@@ -7332,6 +7317,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CredentialCaptureKindView dco_decode_credential_capture_kind_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CredentialCaptureKindView.values[raw as int];
+  }
+
+  @protected
   CredentialChangeView dco_decode_credential_change_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -7371,6 +7364,151 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CredentialKeyFileSelectionView(
       reference: dco_decode_u_64(arr[0]),
       displayName: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  CredentialMatchLevelView dco_decode_credential_match_level_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CredentialMatchLevelView.values[raw as int];
+  }
+
+  @protected
+  CredentialSaveConfirmInput dco_decode_credential_save_confirm_input(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CredentialSaveConfirmInput(
+      saveId: dco_decode_String(arr[0]),
+      target: dco_decode_credential_save_target_input(arr[1]),
+      crossSiteConfirmed: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  CredentialSaveEntryView dco_decode_credential_save_entry_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return CredentialSaveEntryView(
+      entryId: dco_decode_String(arr[0]),
+      groupId: dco_decode_String(arr[1]),
+      title: dco_decode_String(arr[2]),
+      username: dco_decode_String(arr[3]),
+      matchLevel: dco_decode_credential_match_level_view(arr[4]),
+      sameUsername: dco_decode_bool(arr[5]),
+      matchedCurrentPassword: dco_decode_bool(arr[6]),
+      requiresCrossSiteConfirm: dco_decode_bool(arr[7]),
+    );
+  }
+
+  @protected
+  CredentialSaveErrorView dco_decode_credential_save_error_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CredentialSaveErrorView.values[raw as int];
+  }
+
+  @protected
+  CredentialSaveModeView dco_decode_credential_save_mode_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CredentialSaveModeView.values[raw as int];
+  }
+
+  @protected
+  CredentialSaveOutcomeView dco_decode_credential_save_outcome_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return CredentialSaveOutcomeView_Saved(
+          updated: dco_decode_bool(raw[1]),
+        );
+      case 1:
+        return CredentialSaveOutcomeView_Failed(
+          issue: dco_decode_draft_save_issue_view(raw[1]),
+        );
+      case 2:
+        return CredentialSaveOutcomeView_Unchanged();
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  CredentialSavePhaseView dco_decode_credential_save_phase_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return CredentialSavePhaseView_PendingConfirm();
+      case 1:
+        return CredentialSavePhaseView_Saving();
+      case 2:
+        return CredentialSavePhaseView_ReadbackUncertain();
+      case 3:
+        return CredentialSavePhaseView_Completed(
+          entryId: dco_decode_String(raw[1]),
+          groupId: dco_decode_String(raw[2]),
+          updated: dco_decode_bool(raw[3]),
+        );
+      case 4:
+        return CredentialSavePhaseView_Failed(
+          error: dco_decode_credential_save_error_view(raw[1]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  CredentialSaveTargetInput dco_decode_credential_save_target_input(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return CredentialSaveTargetInput_Existing(
+          entryId: dco_decode_String(raw[1]),
+        );
+      case 1:
+        return CredentialSaveTargetInput_NewLogin(
+          title: dco_decode_String(raw[1]),
+          username: dco_decode_String(raw[2]),
+          url: dco_decode_String(raw[3]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  CredentialSaveView dco_decode_credential_save_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    return CredentialSaveView(
+      saveId: dco_decode_String(arr[0]),
+      requestId: dco_decode_String(arr[1]),
+      session: dco_decode_String(arr[2]),
+      originLabel: dco_decode_String(arr[3]),
+      topOrigin: dco_decode_String(arr[4]),
+      crossSiteIframe: dco_decode_bool(arr[5]),
+      isAndroid: dco_decode_bool(arr[6]),
+      mode: dco_decode_credential_save_mode_view(arr[7]),
+      capturedKind: dco_decode_credential_capture_kind_view(arr[8]),
+      prefillTitle: dco_decode_String(arr[9]),
+      prefillUsername: dco_decode_String(arr[10]),
+      prefillUrl: dco_decode_String(arr[11]),
+      passwordLength: dco_decode_u_32(arr[12]),
+      suggestedEntryId: dco_decode_opt_String(arr[13]),
+      entries: dco_decode_list_credential_save_entry_view(arr[14]),
+      phase: dco_decode_credential_save_phase_view(arr[15]),
+      canSave: dco_decode_bool(arr[16]),
     );
   }
 
@@ -8132,6 +8270,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CredentialSaveEntryView> dco_decode_list_credential_save_entry_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_credential_save_entry_view)
+        .toList();
+  }
+
+  @protected
   List<DraftAttachmentView> dco_decode_list_draft_attachment_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
@@ -8285,16 +8433,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<VaultSummary> dco_decode_list_vault_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_vault_summary).toList();
-  }
-
-  @protected
-  List<WebCredentialEntryView> dco_decode_list_web_credential_entry_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_web_credential_entry_view)
-        .toList();
   }
 
   @protected
@@ -8499,6 +8637,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return raw == null
         ? null
         : dco_decode_box_autoadd_credential_key_file_selection_view(raw);
+  }
+
+  @protected
+  CredentialSaveView? dco_decode_opt_box_autoadd_credential_save_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_credential_save_view(raw);
   }
 
   @protected
@@ -8773,16 +8921,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   VaultSummary? dco_decode_opt_box_autoadd_vault_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_vault_summary(raw);
-  }
-
-  @protected
-  WebCredentialSaveView? dco_decode_opt_box_autoadd_web_credential_save_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_web_credential_save_view(raw);
   }
 
   @protected
@@ -9921,158 +10059,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  WebCredentialCapturedKindView dco_decode_web_credential_captured_kind_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return WebCredentialCapturedKindView.values[raw as int];
-  }
-
-  @protected
-  WebCredentialEntryView dco_decode_web_credential_entry_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return WebCredentialEntryView(
-      entryId: dco_decode_String(arr[0]),
-      groupId: dco_decode_String(arr[1]),
-      title: dco_decode_String(arr[2]),
-      username: dco_decode_String(arr[3]),
-      matchLevel: dco_decode_web_totp_match_level_view(arr[4]),
-      sameUsername: dco_decode_bool(arr[5]),
-      requiresCrossSiteConfirm: dco_decode_bool(arr[6]),
-    );
-  }
-
-  @protected
-  WebCredentialSaveConfirmInput dco_decode_web_credential_save_confirm_input(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return WebCredentialSaveConfirmInput(
-      saveId: dco_decode_String(arr[0]),
-      target: dco_decode_web_credential_save_target_input(arr[1]),
-      crossSiteConfirmed: dco_decode_bool(arr[2]),
-    );
-  }
-
-  @protected
-  WebCredentialSaveErrorView dco_decode_web_credential_save_error_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return WebCredentialSaveErrorView.values[raw as int];
-  }
-
-  @protected
-  WebCredentialSaveModeView dco_decode_web_credential_save_mode_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return WebCredentialSaveModeView.values[raw as int];
-  }
-
-  @protected
-  WebCredentialSaveOutcomeView dco_decode_web_credential_save_outcome_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return WebCredentialSaveOutcomeView_Saved(
-          updated: dco_decode_bool(raw[1]),
-        );
-      case 1:
-        return WebCredentialSaveOutcomeView_Failed(
-          issue: dco_decode_draft_save_issue_view(raw[1]),
-        );
-      case 2:
-        return WebCredentialSaveOutcomeView_Unchanged();
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  WebCredentialSavePhaseView dco_decode_web_credential_save_phase_view(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return WebCredentialSavePhaseView_PendingConfirm();
-      case 1:
-        return WebCredentialSavePhaseView_Saving();
-      case 2:
-        return WebCredentialSavePhaseView_ReadbackUncertain();
-      case 3:
-        return WebCredentialSavePhaseView_Completed(
-          entryId: dco_decode_String(raw[1]),
-          groupId: dco_decode_String(raw[2]),
-          updated: dco_decode_bool(raw[3]),
-        );
-      case 4:
-        return WebCredentialSavePhaseView_Failed(
-          error: dco_decode_web_credential_save_error_view(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  WebCredentialSaveTargetInput dco_decode_web_credential_save_target_input(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return WebCredentialSaveTargetInput_Existing(
-          entryId: dco_decode_String(raw[1]),
-        );
-      case 1:
-        return WebCredentialSaveTargetInput_NewLogin(
-          title: dco_decode_String(raw[1]),
-          username: dco_decode_String(raw[2]),
-          url: dco_decode_String(raw[3]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  WebCredentialSaveView dco_decode_web_credential_save_view(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
-    return WebCredentialSaveView(
-      saveId: dco_decode_String(arr[0]),
-      requestId: dco_decode_String(arr[1]),
-      session: dco_decode_String(arr[2]),
-      pageUrl: dco_decode_String(arr[3]),
-      topOrigin: dco_decode_String(arr[4]),
-      frameOrigin: dco_decode_String(arr[5]),
-      crossSiteIframe: dco_decode_bool(arr[6]),
-      mode: dco_decode_web_credential_save_mode_view(arr[7]),
-      capturedKind: dco_decode_web_credential_captured_kind_view(arr[8]),
-      prefillTitle: dco_decode_String(arr[9]),
-      prefillUsername: dco_decode_String(arr[10]),
-      prefillUrl: dco_decode_String(arr[11]),
-      passwordLength: dco_decode_u_32(arr[12]),
-      suggestedEntryId: dco_decode_opt_String(arr[13]),
-      entries: dco_decode_list_web_credential_entry_view(arr[14]),
-      phase: dco_decode_web_credential_save_phase_view(arr[15]),
-      canSave: dco_decode_bool(arr[16]),
-    );
-  }
-
-  @protected
   WebPasskeyCreatePhaseView dco_decode_web_passkey_create_phase_view(
     dynamic raw,
   ) {
@@ -10669,6 +10655,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CredentialSaveConfirmInput
+  sse_decode_box_autoadd_credential_save_confirm_input(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_credential_save_confirm_input(deserializer));
+  }
+
+  @protected
+  CredentialSaveView sse_decode_box_autoadd_credential_save_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_credential_save_view(deserializer));
+  }
+
+  @protected
   DiagnosticExportErrorView sse_decode_box_autoadd_diagnostic_export_error_view(
     SseDeserializer deserializer,
   ) {
@@ -11057,23 +11060,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_vault_summary(deserializer));
-  }
-
-  @protected
-  WebCredentialSaveConfirmInput
-  sse_decode_box_autoadd_web_credential_save_confirm_input(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_web_credential_save_confirm_input(deserializer));
-  }
-
-  @protected
-  WebCredentialSaveView sse_decode_box_autoadd_web_credential_save_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_web_credential_save_view(deserializer));
   }
 
   @protected
@@ -11497,6 +11483,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CredentialCaptureKindView sse_decode_credential_capture_kind_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CredentialCaptureKindView.values[inner];
+  }
+
+  @protected
   CredentialChangeView sse_decode_credential_change_view(
     SseDeserializer deserializer,
   ) {
@@ -11543,6 +11538,195 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CredentialKeyFileSelectionView(
       reference: var_reference,
       displayName: var_displayName,
+    );
+  }
+
+  @protected
+  CredentialMatchLevelView sse_decode_credential_match_level_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CredentialMatchLevelView.values[inner];
+  }
+
+  @protected
+  CredentialSaveConfirmInput sse_decode_credential_save_confirm_input(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_saveId = sse_decode_String(deserializer);
+    var var_target = sse_decode_credential_save_target_input(deserializer);
+    var var_crossSiteConfirmed = sse_decode_bool(deserializer);
+    return CredentialSaveConfirmInput(
+      saveId: var_saveId,
+      target: var_target,
+      crossSiteConfirmed: var_crossSiteConfirmed,
+    );
+  }
+
+  @protected
+  CredentialSaveEntryView sse_decode_credential_save_entry_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_entryId = sse_decode_String(deserializer);
+    var var_groupId = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_username = sse_decode_String(deserializer);
+    var var_matchLevel = sse_decode_credential_match_level_view(deserializer);
+    var var_sameUsername = sse_decode_bool(deserializer);
+    var var_matchedCurrentPassword = sse_decode_bool(deserializer);
+    var var_requiresCrossSiteConfirm = sse_decode_bool(deserializer);
+    return CredentialSaveEntryView(
+      entryId: var_entryId,
+      groupId: var_groupId,
+      title: var_title,
+      username: var_username,
+      matchLevel: var_matchLevel,
+      sameUsername: var_sameUsername,
+      matchedCurrentPassword: var_matchedCurrentPassword,
+      requiresCrossSiteConfirm: var_requiresCrossSiteConfirm,
+    );
+  }
+
+  @protected
+  CredentialSaveErrorView sse_decode_credential_save_error_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CredentialSaveErrorView.values[inner];
+  }
+
+  @protected
+  CredentialSaveModeView sse_decode_credential_save_mode_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CredentialSaveModeView.values[inner];
+  }
+
+  @protected
+  CredentialSaveOutcomeView sse_decode_credential_save_outcome_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_updated = sse_decode_bool(deserializer);
+        return CredentialSaveOutcomeView_Saved(updated: var_updated);
+      case 1:
+        var var_issue = sse_decode_draft_save_issue_view(deserializer);
+        return CredentialSaveOutcomeView_Failed(issue: var_issue);
+      case 2:
+        return CredentialSaveOutcomeView_Unchanged();
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  CredentialSavePhaseView sse_decode_credential_save_phase_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        return CredentialSavePhaseView_PendingConfirm();
+      case 1:
+        return CredentialSavePhaseView_Saving();
+      case 2:
+        return CredentialSavePhaseView_ReadbackUncertain();
+      case 3:
+        var var_entryId = sse_decode_String(deserializer);
+        var var_groupId = sse_decode_String(deserializer);
+        var var_updated = sse_decode_bool(deserializer);
+        return CredentialSavePhaseView_Completed(
+          entryId: var_entryId,
+          groupId: var_groupId,
+          updated: var_updated,
+        );
+      case 4:
+        var var_error = sse_decode_credential_save_error_view(deserializer);
+        return CredentialSavePhaseView_Failed(error: var_error);
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  CredentialSaveTargetInput sse_decode_credential_save_target_input(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_entryId = sse_decode_String(deserializer);
+        return CredentialSaveTargetInput_Existing(entryId: var_entryId);
+      case 1:
+        var var_title = sse_decode_String(deserializer);
+        var var_username = sse_decode_String(deserializer);
+        var var_url = sse_decode_String(deserializer);
+        return CredentialSaveTargetInput_NewLogin(
+          title: var_title,
+          username: var_username,
+          url: var_url,
+        );
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  CredentialSaveView sse_decode_credential_save_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_saveId = sse_decode_String(deserializer);
+    var var_requestId = sse_decode_String(deserializer);
+    var var_session = sse_decode_String(deserializer);
+    var var_originLabel = sse_decode_String(deserializer);
+    var var_topOrigin = sse_decode_String(deserializer);
+    var var_crossSiteIframe = sse_decode_bool(deserializer);
+    var var_isAndroid = sse_decode_bool(deserializer);
+    var var_mode = sse_decode_credential_save_mode_view(deserializer);
+    var var_capturedKind = sse_decode_credential_capture_kind_view(
+      deserializer,
+    );
+    var var_prefillTitle = sse_decode_String(deserializer);
+    var var_prefillUsername = sse_decode_String(deserializer);
+    var var_prefillUrl = sse_decode_String(deserializer);
+    var var_passwordLength = sse_decode_u_32(deserializer);
+    var var_suggestedEntryId = sse_decode_opt_String(deserializer);
+    var var_entries = sse_decode_list_credential_save_entry_view(deserializer);
+    var var_phase = sse_decode_credential_save_phase_view(deserializer);
+    var var_canSave = sse_decode_bool(deserializer);
+    return CredentialSaveView(
+      saveId: var_saveId,
+      requestId: var_requestId,
+      session: var_session,
+      originLabel: var_originLabel,
+      topOrigin: var_topOrigin,
+      crossSiteIframe: var_crossSiteIframe,
+      isAndroid: var_isAndroid,
+      mode: var_mode,
+      capturedKind: var_capturedKind,
+      prefillTitle: var_prefillTitle,
+      prefillUsername: var_prefillUsername,
+      prefillUrl: var_prefillUrl,
+      passwordLength: var_passwordLength,
+      suggestedEntryId: var_suggestedEntryId,
+      entries: var_entries,
+      phase: var_phase,
+      canSave: var_canSave,
     );
   }
 
@@ -12508,6 +12692,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CredentialSaveEntryView> sse_decode_list_credential_save_entry_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CredentialSaveEntryView>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_credential_save_entry_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<DraftAttachmentView> sse_decode_list_draft_attachment_view(
     SseDeserializer deserializer,
   ) {
@@ -12793,20 +12991,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<WebCredentialEntryView> sse_decode_list_web_credential_entry_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <WebCredentialEntryView>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_web_credential_entry_view(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<WebTotpBindEntryView> sse_decode_list_web_totp_bind_entry_view(
     SseDeserializer deserializer,
   ) {
@@ -13085,6 +13269,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       return (sse_decode_box_autoadd_credential_key_file_selection_view(
         deserializer,
       ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CredentialSaveView? sse_decode_opt_box_autoadd_credential_save_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_credential_save_view(deserializer));
     } else {
       return null;
     }
@@ -13516,19 +13713,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_vault_summary(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  WebCredentialSaveView? sse_decode_opt_box_autoadd_web_credential_save_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_web_credential_save_view(deserializer));
     } else {
       return null;
     }
@@ -14988,193 +15172,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  WebCredentialCapturedKindView sse_decode_web_credential_captured_kind_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return WebCredentialCapturedKindView.values[inner];
-  }
-
-  @protected
-  WebCredentialEntryView sse_decode_web_credential_entry_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_entryId = sse_decode_String(deserializer);
-    var var_groupId = sse_decode_String(deserializer);
-    var var_title = sse_decode_String(deserializer);
-    var var_username = sse_decode_String(deserializer);
-    var var_matchLevel = sse_decode_web_totp_match_level_view(deserializer);
-    var var_sameUsername = sse_decode_bool(deserializer);
-    var var_requiresCrossSiteConfirm = sse_decode_bool(deserializer);
-    return WebCredentialEntryView(
-      entryId: var_entryId,
-      groupId: var_groupId,
-      title: var_title,
-      username: var_username,
-      matchLevel: var_matchLevel,
-      sameUsername: var_sameUsername,
-      requiresCrossSiteConfirm: var_requiresCrossSiteConfirm,
-    );
-  }
-
-  @protected
-  WebCredentialSaveConfirmInput sse_decode_web_credential_save_confirm_input(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_saveId = sse_decode_String(deserializer);
-    var var_target = sse_decode_web_credential_save_target_input(deserializer);
-    var var_crossSiteConfirmed = sse_decode_bool(deserializer);
-    return WebCredentialSaveConfirmInput(
-      saveId: var_saveId,
-      target: var_target,
-      crossSiteConfirmed: var_crossSiteConfirmed,
-    );
-  }
-
-  @protected
-  WebCredentialSaveErrorView sse_decode_web_credential_save_error_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return WebCredentialSaveErrorView.values[inner];
-  }
-
-  @protected
-  WebCredentialSaveModeView sse_decode_web_credential_save_mode_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return WebCredentialSaveModeView.values[inner];
-  }
-
-  @protected
-  WebCredentialSaveOutcomeView sse_decode_web_credential_save_outcome_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_updated = sse_decode_bool(deserializer);
-        return WebCredentialSaveOutcomeView_Saved(updated: var_updated);
-      case 1:
-        var var_issue = sse_decode_draft_save_issue_view(deserializer);
-        return WebCredentialSaveOutcomeView_Failed(issue: var_issue);
-      case 2:
-        return WebCredentialSaveOutcomeView_Unchanged();
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  WebCredentialSavePhaseView sse_decode_web_credential_save_phase_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        return WebCredentialSavePhaseView_PendingConfirm();
-      case 1:
-        return WebCredentialSavePhaseView_Saving();
-      case 2:
-        return WebCredentialSavePhaseView_ReadbackUncertain();
-      case 3:
-        var var_entryId = sse_decode_String(deserializer);
-        var var_groupId = sse_decode_String(deserializer);
-        var var_updated = sse_decode_bool(deserializer);
-        return WebCredentialSavePhaseView_Completed(
-          entryId: var_entryId,
-          groupId: var_groupId,
-          updated: var_updated,
-        );
-      case 4:
-        var var_error = sse_decode_web_credential_save_error_view(deserializer);
-        return WebCredentialSavePhaseView_Failed(error: var_error);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  WebCredentialSaveTargetInput sse_decode_web_credential_save_target_input(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_entryId = sse_decode_String(deserializer);
-        return WebCredentialSaveTargetInput_Existing(entryId: var_entryId);
-      case 1:
-        var var_title = sse_decode_String(deserializer);
-        var var_username = sse_decode_String(deserializer);
-        var var_url = sse_decode_String(deserializer);
-        return WebCredentialSaveTargetInput_NewLogin(
-          title: var_title,
-          username: var_username,
-          url: var_url,
-        );
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  WebCredentialSaveView sse_decode_web_credential_save_view(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_saveId = sse_decode_String(deserializer);
-    var var_requestId = sse_decode_String(deserializer);
-    var var_session = sse_decode_String(deserializer);
-    var var_pageUrl = sse_decode_String(deserializer);
-    var var_topOrigin = sse_decode_String(deserializer);
-    var var_frameOrigin = sse_decode_String(deserializer);
-    var var_crossSiteIframe = sse_decode_bool(deserializer);
-    var var_mode = sse_decode_web_credential_save_mode_view(deserializer);
-    var var_capturedKind = sse_decode_web_credential_captured_kind_view(
-      deserializer,
-    );
-    var var_prefillTitle = sse_decode_String(deserializer);
-    var var_prefillUsername = sse_decode_String(deserializer);
-    var var_prefillUrl = sse_decode_String(deserializer);
-    var var_passwordLength = sse_decode_u_32(deserializer);
-    var var_suggestedEntryId = sse_decode_opt_String(deserializer);
-    var var_entries = sse_decode_list_web_credential_entry_view(deserializer);
-    var var_phase = sse_decode_web_credential_save_phase_view(deserializer);
-    var var_canSave = sse_decode_bool(deserializer);
-    return WebCredentialSaveView(
-      saveId: var_saveId,
-      requestId: var_requestId,
-      session: var_session,
-      pageUrl: var_pageUrl,
-      topOrigin: var_topOrigin,
-      frameOrigin: var_frameOrigin,
-      crossSiteIframe: var_crossSiteIframe,
-      mode: var_mode,
-      capturedKind: var_capturedKind,
-      prefillTitle: var_prefillTitle,
-      prefillUsername: var_prefillUsername,
-      prefillUrl: var_prefillUrl,
-      passwordLength: var_passwordLength,
-      suggestedEntryId: var_suggestedEntryId,
-      entries: var_entries,
-      phase: var_phase,
-      canSave: var_canSave,
-    );
-  }
-
-  @protected
   WebPasskeyCreatePhaseView sse_decode_web_passkey_create_phase_view(
     SseDeserializer deserializer,
   ) {
@@ -15844,6 +15841,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_credential_save_confirm_input(
+    CredentialSaveConfirmInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_credential_save_confirm_input(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_credential_save_view(
+    CredentialSaveView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_credential_save_view(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_diagnostic_export_error_view(
     DiagnosticExportErrorView self,
     SseSerializer serializer,
@@ -16282,24 +16297,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_web_credential_save_confirm_input(
-    WebCredentialSaveConfirmInput self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_web_credential_save_confirm_input(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_web_credential_save_view(
-    WebCredentialSaveView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_web_credential_save_view(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_web_passkey_create_view(
     WebPasskeyCreateView self,
     SseSerializer serializer,
@@ -16670,6 +16667,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_credential_capture_kind_view(
+    CredentialCaptureKindView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_credential_change_view(
     CredentialChangeView self,
     SseSerializer serializer,
@@ -16708,6 +16714,153 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.reference, serializer);
     sse_encode_opt_String(self.displayName, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_match_level_view(
+    CredentialMatchLevelView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_save_confirm_input(
+    CredentialSaveConfirmInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.saveId, serializer);
+    sse_encode_credential_save_target_input(self.target, serializer);
+    sse_encode_bool(self.crossSiteConfirmed, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_save_entry_view(
+    CredentialSaveEntryView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.entryId, serializer);
+    sse_encode_String(self.groupId, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.username, serializer);
+    sse_encode_credential_match_level_view(self.matchLevel, serializer);
+    sse_encode_bool(self.sameUsername, serializer);
+    sse_encode_bool(self.matchedCurrentPassword, serializer);
+    sse_encode_bool(self.requiresCrossSiteConfirm, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_save_error_view(
+    CredentialSaveErrorView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_save_mode_view(
+    CredentialSaveModeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_credential_save_outcome_view(
+    CredentialSaveOutcomeView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case CredentialSaveOutcomeView_Saved(updated: final updated):
+        sse_encode_i_32(0, serializer);
+        sse_encode_bool(updated, serializer);
+      case CredentialSaveOutcomeView_Failed(issue: final issue):
+        sse_encode_i_32(1, serializer);
+        sse_encode_draft_save_issue_view(issue, serializer);
+      case CredentialSaveOutcomeView_Unchanged():
+        sse_encode_i_32(2, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_credential_save_phase_view(
+    CredentialSavePhaseView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case CredentialSavePhaseView_PendingConfirm():
+        sse_encode_i_32(0, serializer);
+      case CredentialSavePhaseView_Saving():
+        sse_encode_i_32(1, serializer);
+      case CredentialSavePhaseView_ReadbackUncertain():
+        sse_encode_i_32(2, serializer);
+      case CredentialSavePhaseView_Completed(
+        entryId: final entryId,
+        groupId: final groupId,
+        updated: final updated,
+      ):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(entryId, serializer);
+        sse_encode_String(groupId, serializer);
+        sse_encode_bool(updated, serializer);
+      case CredentialSavePhaseView_Failed(error: final error):
+        sse_encode_i_32(4, serializer);
+        sse_encode_credential_save_error_view(error, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_credential_save_target_input(
+    CredentialSaveTargetInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case CredentialSaveTargetInput_Existing(entryId: final entryId):
+        sse_encode_i_32(0, serializer);
+        sse_encode_String(entryId, serializer);
+      case CredentialSaveTargetInput_NewLogin(
+        title: final title,
+        username: final username,
+        url: final url,
+      ):
+        sse_encode_i_32(1, serializer);
+        sse_encode_String(title, serializer);
+        sse_encode_String(username, serializer);
+        sse_encode_String(url, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_credential_save_view(
+    CredentialSaveView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.saveId, serializer);
+    sse_encode_String(self.requestId, serializer);
+    sse_encode_String(self.session, serializer);
+    sse_encode_String(self.originLabel, serializer);
+    sse_encode_String(self.topOrigin, serializer);
+    sse_encode_bool(self.crossSiteIframe, serializer);
+    sse_encode_bool(self.isAndroid, serializer);
+    sse_encode_credential_save_mode_view(self.mode, serializer);
+    sse_encode_credential_capture_kind_view(self.capturedKind, serializer);
+    sse_encode_String(self.prefillTitle, serializer);
+    sse_encode_String(self.prefillUsername, serializer);
+    sse_encode_String(self.prefillUrl, serializer);
+    sse_encode_u_32(self.passwordLength, serializer);
+    sse_encode_opt_String(self.suggestedEntryId, serializer);
+    sse_encode_list_credential_save_entry_view(self.entries, serializer);
+    sse_encode_credential_save_phase_view(self.phase, serializer);
+    sse_encode_bool(self.canSave, serializer);
   }
 
   @protected
@@ -17492,6 +17645,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_credential_save_entry_view(
+    List<CredentialSaveEntryView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_credential_save_entry_view(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_draft_attachment_view(
     List<DraftAttachmentView> self,
     SseSerializer serializer,
@@ -17738,18 +17903,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_vault_summary(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_web_credential_entry_view(
-    List<WebCredentialEntryView> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_web_credential_entry_view(item, serializer);
     }
   }
 
@@ -18023,6 +18176,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         self,
         serializer,
       );
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_credential_save_view(
+    CredentialSaveView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_credential_save_view(self, serializer);
     }
   }
 
@@ -18446,19 +18612,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_vault_summary(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_web_credential_save_view(
-    WebCredentialSaveView? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_web_credential_save_view(self, serializer);
     }
   }
 
@@ -19651,152 +19804,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_opt_String(self.keyFileName, serializer);
     sse_encode_bool(self.canRevealInFileManager, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_captured_kind_view(
-    WebCredentialCapturedKindView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_entry_view(
-    WebCredentialEntryView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.entryId, serializer);
-    sse_encode_String(self.groupId, serializer);
-    sse_encode_String(self.title, serializer);
-    sse_encode_String(self.username, serializer);
-    sse_encode_web_totp_match_level_view(self.matchLevel, serializer);
-    sse_encode_bool(self.sameUsername, serializer);
-    sse_encode_bool(self.requiresCrossSiteConfirm, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_save_confirm_input(
-    WebCredentialSaveConfirmInput self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.saveId, serializer);
-    sse_encode_web_credential_save_target_input(self.target, serializer);
-    sse_encode_bool(self.crossSiteConfirmed, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_save_error_view(
-    WebCredentialSaveErrorView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_save_mode_view(
-    WebCredentialSaveModeView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_web_credential_save_outcome_view(
-    WebCredentialSaveOutcomeView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case WebCredentialSaveOutcomeView_Saved(updated: final updated):
-        sse_encode_i_32(0, serializer);
-        sse_encode_bool(updated, serializer);
-      case WebCredentialSaveOutcomeView_Failed(issue: final issue):
-        sse_encode_i_32(1, serializer);
-        sse_encode_draft_save_issue_view(issue, serializer);
-      case WebCredentialSaveOutcomeView_Unchanged():
-        sse_encode_i_32(2, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_web_credential_save_phase_view(
-    WebCredentialSavePhaseView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case WebCredentialSavePhaseView_PendingConfirm():
-        sse_encode_i_32(0, serializer);
-      case WebCredentialSavePhaseView_Saving():
-        sse_encode_i_32(1, serializer);
-      case WebCredentialSavePhaseView_ReadbackUncertain():
-        sse_encode_i_32(2, serializer);
-      case WebCredentialSavePhaseView_Completed(
-        entryId: final entryId,
-        groupId: final groupId,
-        updated: final updated,
-      ):
-        sse_encode_i_32(3, serializer);
-        sse_encode_String(entryId, serializer);
-        sse_encode_String(groupId, serializer);
-        sse_encode_bool(updated, serializer);
-      case WebCredentialSavePhaseView_Failed(error: final error):
-        sse_encode_i_32(4, serializer);
-        sse_encode_web_credential_save_error_view(error, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_web_credential_save_target_input(
-    WebCredentialSaveTargetInput self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case WebCredentialSaveTargetInput_Existing(entryId: final entryId):
-        sse_encode_i_32(0, serializer);
-        sse_encode_String(entryId, serializer);
-      case WebCredentialSaveTargetInput_NewLogin(
-        title: final title,
-        username: final username,
-        url: final url,
-      ):
-        sse_encode_i_32(1, serializer);
-        sse_encode_String(title, serializer);
-        sse_encode_String(username, serializer);
-        sse_encode_String(url, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_web_credential_save_view(
-    WebCredentialSaveView self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.saveId, serializer);
-    sse_encode_String(self.requestId, serializer);
-    sse_encode_String(self.session, serializer);
-    sse_encode_String(self.pageUrl, serializer);
-    sse_encode_String(self.topOrigin, serializer);
-    sse_encode_String(self.frameOrigin, serializer);
-    sse_encode_bool(self.crossSiteIframe, serializer);
-    sse_encode_web_credential_save_mode_view(self.mode, serializer);
-    sse_encode_web_credential_captured_kind_view(self.capturedKind, serializer);
-    sse_encode_String(self.prefillTitle, serializer);
-    sse_encode_String(self.prefillUsername, serializer);
-    sse_encode_String(self.prefillUrl, serializer);
-    sse_encode_u_32(self.passwordLength, serializer);
-    sse_encode_opt_String(self.suggestedEntryId, serializer);
-    sse_encode_list_web_credential_entry_view(self.entries, serializer);
-    sse_encode_web_credential_save_phase_view(self.phase, serializer);
-    sse_encode_bool(self.canSave, serializer);
   }
 
   @protected

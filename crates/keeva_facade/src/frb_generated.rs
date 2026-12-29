@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1077277671;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1634443824;
 
 // Section: executor
 
@@ -187,40 +187,6 @@ fn wire__crate__api__ui__attach_ui_impl(
         },
     )
 }
-fn wire__crate__api__autofill__autofill_can_save_web_credential_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_can_save_web_credential",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_input = <crate::api::autofill::WebCredentialSaveConfirmInput>::sse_decode(
-                &mut deserializer,
-            );
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(
-                    crate::api::autofill::autofill_can_save_web_credential(api_input),
-                )?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
 fn wire__crate__api__autofill__autofill_can_save_web_totp_bind_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -249,38 +215,6 @@ fn wire__crate__api__autofill__autofill_can_save_web_totp_bind_impl(
                 let output_ok = Ok::<_, ()>(
                     crate::api::autofill::autofill_can_save_web_totp_bind(api_input),
                 )?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__autofill__autofill_cancel_web_credential_save_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_cancel_web_credential_save",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_save_id = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>({
-                    crate::api::autofill::autofill_cancel_web_credential_save(api_save_id);
-                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -347,43 +281,6 @@ fn wire__crate__api__autofill__autofill_cancel_web_totp_bind_impl(
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
-        },
-    )
-}
-fn wire__crate__api__autofill__autofill_confirm_web_credential_save_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_confirm_web_credential_save",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_input = <crate::api::autofill::WebCredentialSaveConfirmInput>::sse_decode(
-                &mut deserializer,
-            );
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(
-                        crate::api::autofill::autofill_confirm_web_credential_save(api_input),
-                    )?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
         },
     )
 }
@@ -495,38 +392,6 @@ fn wire__crate__api__autofill__autofill_decide_pairing_impl(
         },
     )
 }
-fn wire__crate__api__autofill__autofill_dismiss_web_credential_save_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_dismiss_web_credential_save",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_save_id = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>({
-                    crate::api::autofill::autofill_dismiss_web_credential_save(api_save_id);
-                })?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
 fn wire__crate__api__autofill__autofill_dismiss_web_totp_bind_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -556,45 +421,6 @@ fn wire__crate__api__autofill__autofill_dismiss_web_totp_bind_impl(
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
-        },
-    )
-}
-fn wire__crate__api__autofill__autofill_retry_web_credential_readback_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_retry_web_credential_readback",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_session = <String>::sse_decode(&mut deserializer);
-            let api_save_id = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(
-                        crate::api::autofill::autofill_retry_web_credential_readback(
-                            api_session,
-                            api_save_id,
-                        ),
-                    )?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
         },
     )
 }
@@ -692,35 +518,6 @@ fn wire__crate__api__autofill__autofill_view_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::autofill::autofill_view())?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__autofill__autofill_web_credential_save_view_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "autofill_web_credential_save_view",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, crate::api::session_views::OpenErrorView>((move || {
-                let output_ok = crate::api::autofill::autofill_web_credential_save_view()?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -857,6 +654,69 @@ fn wire__crate__api__remote__browse_remote_folder_impl(
         },
     )
 }
+fn wire__crate__api__autofill__can_save_credential_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "can_save_credential",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::autofill::CredentialSaveConfirmInput>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::autofill::can_save_credential(api_input))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__autofill__cancel_credential_save_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cancel_credential_save",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_save_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::autofill::cancel_credential_save(api_save_id);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__diagnostics__clear_diagnostic_logs_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -919,6 +779,41 @@ fn wire__crate__api__close__close_request_active_impl(
                     Ok::<_, ()>(crate::api::close::close_request_active(api_request_id))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__autofill__confirm_credential_save_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "confirm_credential_save",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::autofill::CredentialSaveConfirmInput>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::autofill::confirm_credential_save(api_input))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -1005,6 +900,36 @@ fn wire__crate__api__session__create_vault_validated_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__autofill__credential_save_view_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "credential_save_view",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_save_id = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::session_views::OpenErrorView>((move || {
+                let output_ok = crate::api::autofill::credential_save_view(api_save_id)?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -1137,6 +1062,38 @@ fn wire__crate__api__diagnostics__diagnostic_status_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__autofill__dismiss_credential_save_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "dismiss_credential_save",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_save_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::autofill::dismiss_credential_save(api_save_id);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -2650,6 +2607,44 @@ fn wire__crate__api__close__request_close_impl(
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__autofill__retry_credential_save_readback_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "retry_credential_save_readback",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_session = <String>::sse_decode(&mut deserializer);
+            let api_save_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::autofill::retry_credential_save_readback(
+                            api_session,
+                            api_save_id,
+                        ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -6764,6 +6759,19 @@ impl SseDecode for crate::api::session_views::CreatedKeyFileStateView {
     }
 }
 
+impl SseDecode for crate::api::autofill::CredentialCaptureKindView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::autofill::CredentialCaptureKindView::Login,
+            1 => crate::api::autofill::CredentialCaptureKindView::Signup,
+            2 => crate::api::autofill::CredentialCaptureKindView::ChangePassword,
+            _ => unreachable!("Invalid variant for CredentialCaptureKindView: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspace_save::CredentialChangeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6819,6 +6827,232 @@ impl SseDecode for crate::api::workspace_save::CredentialKeyFileSelectionView {
         return crate::api::workspace_save::CredentialKeyFileSelectionView {
             reference: var_reference,
             display_name: var_displayName,
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialMatchLevelView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::autofill::CredentialMatchLevelView::App,
+            1 => crate::api::autofill::CredentialMatchLevelView::Host,
+            2 => crate::api::autofill::CredentialMatchLevelView::Site,
+            3 => crate::api::autofill::CredentialMatchLevelView::Manual,
+            _ => unreachable!("Invalid variant for CredentialMatchLevelView: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveConfirmInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_saveId = <String>::sse_decode(deserializer);
+        let mut var_target =
+            <crate::api::autofill::CredentialSaveTargetInput>::sse_decode(deserializer);
+        let mut var_crossSiteConfirmed = <bool>::sse_decode(deserializer);
+        return crate::api::autofill::CredentialSaveConfirmInput {
+            save_id: var_saveId,
+            target: var_target,
+            cross_site_confirmed: var_crossSiteConfirmed,
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveEntryView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_entryId = <String>::sse_decode(deserializer);
+        let mut var_groupId = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_username = <String>::sse_decode(deserializer);
+        let mut var_matchLevel =
+            <crate::api::autofill::CredentialMatchLevelView>::sse_decode(deserializer);
+        let mut var_sameUsername = <bool>::sse_decode(deserializer);
+        let mut var_matchedCurrentPassword = <bool>::sse_decode(deserializer);
+        let mut var_requiresCrossSiteConfirm = <bool>::sse_decode(deserializer);
+        return crate::api::autofill::CredentialSaveEntryView {
+            entry_id: var_entryId,
+            group_id: var_groupId,
+            title: var_title,
+            username: var_username,
+            match_level: var_matchLevel,
+            same_username: var_sameUsername,
+            matched_current_password: var_matchedCurrentPassword,
+            requires_cross_site_confirm: var_requiresCrossSiteConfirm,
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveErrorView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::autofill::CredentialSaveErrorView::Unsupported,
+            1 => crate::api::autofill::CredentialSaveErrorView::Unavailable,
+            2 => crate::api::autofill::CredentialSaveErrorView::Busy,
+            3 => crate::api::autofill::CredentialSaveErrorView::Denied,
+            4 => crate::api::autofill::CredentialSaveErrorView::Cancelled,
+            5 => crate::api::autofill::CredentialSaveErrorView::Timeout,
+            6 => crate::api::autofill::CredentialSaveErrorView::ReadOnly,
+            7 => crate::api::autofill::CredentialSaveErrorView::OfflineCache,
+            8 => crate::api::autofill::CredentialSaveErrorView::DraftActive,
+            9 => crate::api::autofill::CredentialSaveErrorView::SaveBlocked,
+            10 => crate::api::autofill::CredentialSaveErrorView::InvalidCredential,
+            11 => crate::api::autofill::CredentialSaveErrorView::SaveFailed,
+            12 => crate::api::autofill::CredentialSaveErrorView::ReadbackUncertain,
+            _ => unreachable!("Invalid variant for CredentialSaveErrorView: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveModeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::autofill::CredentialSaveModeView::UpdatePassword,
+            1 => crate::api::autofill::CredentialSaveModeView::SaveNew,
+            _ => unreachable!("Invalid variant for CredentialSaveModeView: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                let mut var_updated = <bool>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSaveOutcomeView::Saved {
+                    updated: var_updated,
+                };
+            }
+            1 => {
+                let mut var_issue =
+                    <crate::api::workspace_save::DraftSaveIssueView>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSaveOutcomeView::Failed {
+                    issue: var_issue,
+                };
+            }
+            2 => {
+                return crate::api::autofill::CredentialSaveOutcomeView::Unchanged;
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSavePhaseView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                return crate::api::autofill::CredentialSavePhaseView::PendingConfirm;
+            }
+            1 => {
+                return crate::api::autofill::CredentialSavePhaseView::Saving;
+            }
+            2 => {
+                return crate::api::autofill::CredentialSavePhaseView::ReadbackUncertain;
+            }
+            3 => {
+                let mut var_entryId = <String>::sse_decode(deserializer);
+                let mut var_groupId = <String>::sse_decode(deserializer);
+                let mut var_updated = <bool>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSavePhaseView::Completed {
+                    entry_id: var_entryId,
+                    group_id: var_groupId,
+                    updated: var_updated,
+                };
+            }
+            4 => {
+                let mut var_error =
+                    <crate::api::autofill::CredentialSaveErrorView>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSavePhaseView::Failed { error: var_error };
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveTargetInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                let mut var_entryId = <String>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSaveTargetInput::Existing {
+                    entry_id: var_entryId,
+                };
+            }
+            1 => {
+                let mut var_title = <String>::sse_decode(deserializer);
+                let mut var_username = <String>::sse_decode(deserializer);
+                let mut var_url = <String>::sse_decode(deserializer);
+                return crate::api::autofill::CredentialSaveTargetInput::NewLogin {
+                    title: var_title,
+                    username: var_username,
+                    url: var_url,
+                };
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseDecode for crate::api::autofill::CredentialSaveView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_saveId = <String>::sse_decode(deserializer);
+        let mut var_requestId = <String>::sse_decode(deserializer);
+        let mut var_session = <String>::sse_decode(deserializer);
+        let mut var_originLabel = <String>::sse_decode(deserializer);
+        let mut var_topOrigin = <String>::sse_decode(deserializer);
+        let mut var_crossSiteIframe = <bool>::sse_decode(deserializer);
+        let mut var_isAndroid = <bool>::sse_decode(deserializer);
+        let mut var_mode = <crate::api::autofill::CredentialSaveModeView>::sse_decode(deserializer);
+        let mut var_capturedKind =
+            <crate::api::autofill::CredentialCaptureKindView>::sse_decode(deserializer);
+        let mut var_prefillTitle = <String>::sse_decode(deserializer);
+        let mut var_prefillUsername = <String>::sse_decode(deserializer);
+        let mut var_prefillUrl = <String>::sse_decode(deserializer);
+        let mut var_passwordLength = <u32>::sse_decode(deserializer);
+        let mut var_suggestedEntryId = <Option<String>>::sse_decode(deserializer);
+        let mut var_entries =
+            <Vec<crate::api::autofill::CredentialSaveEntryView>>::sse_decode(deserializer);
+        let mut var_phase =
+            <crate::api::autofill::CredentialSavePhaseView>::sse_decode(deserializer);
+        let mut var_canSave = <bool>::sse_decode(deserializer);
+        return crate::api::autofill::CredentialSaveView {
+            save_id: var_saveId,
+            request_id: var_requestId,
+            session: var_session,
+            origin_label: var_originLabel,
+            top_origin: var_topOrigin,
+            cross_site_iframe: var_crossSiteIframe,
+            is_android: var_isAndroid,
+            mode: var_mode,
+            captured_kind: var_capturedKind,
+            prefill_title: var_prefillTitle,
+            prefill_username: var_prefillUsername,
+            prefill_url: var_prefillUrl,
+            password_length: var_passwordLength,
+            suggested_entry_id: var_suggestedEntryId,
+            entries: var_entries,
+            phase: var_phase,
+            can_save: var_canSave,
         };
     }
 }
@@ -8004,6 +8238,20 @@ impl SseDecode for Vec<crate::api::remote::ConnectionSummaryView> {
     }
 }
 
+impl SseDecode for Vec<crate::api::autofill::CredentialSaveEntryView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::autofill::CredentialSaveEntryView>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::workspace_draft::DraftAttachmentView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8273,20 +8521,6 @@ impl SseDecode for Vec<crate::api::access::VaultSummary> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::access::VaultSummary>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::autofill::WebCredentialEntryView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::autofill::WebCredentialEntryView>::sse_decode(
-                deserializer,
-            ));
         }
         return ans_;
     }
@@ -8647,6 +8881,19 @@ impl SseDecode for Option<crate::api::workspace_save::CredentialKeyFileSelection
                     deserializer,
                 ),
             );
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::autofill::CredentialSaveView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::autofill::CredentialSaveView>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -9064,19 +9311,6 @@ impl SseDecode for Option<crate::api::access::VaultSummary> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::access::VaultSummary>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
-impl SseDecode for Option<crate::api::autofill::WebCredentialSaveView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::autofill::WebCredentialSaveView>::sse_decode(
-                deserializer,
-            ));
         } else {
             return None;
         }
@@ -10891,234 +11125,6 @@ impl SseDecode for crate::api::access::VaultSummary {
     }
 }
 
-impl SseDecode for crate::api::autofill::WebCredentialCapturedKindView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::autofill::WebCredentialCapturedKindView::Login,
-            1 => crate::api::autofill::WebCredentialCapturedKindView::Signup,
-            2 => crate::api::autofill::WebCredentialCapturedKindView::ChangePassword,
-            _ => unreachable!(
-                "Invalid variant for WebCredentialCapturedKindView: {}",
-                inner
-            ),
-        };
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialEntryView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_entryId = <String>::sse_decode(deserializer);
-        let mut var_groupId = <String>::sse_decode(deserializer);
-        let mut var_title = <String>::sse_decode(deserializer);
-        let mut var_username = <String>::sse_decode(deserializer);
-        let mut var_matchLevel =
-            <crate::api::autofill::WebTotpMatchLevelView>::sse_decode(deserializer);
-        let mut var_sameUsername = <bool>::sse_decode(deserializer);
-        let mut var_requiresCrossSiteConfirm = <bool>::sse_decode(deserializer);
-        return crate::api::autofill::WebCredentialEntryView {
-            entry_id: var_entryId,
-            group_id: var_groupId,
-            title: var_title,
-            username: var_username,
-            match_level: var_matchLevel,
-            same_username: var_sameUsername,
-            requires_cross_site_confirm: var_requiresCrossSiteConfirm,
-        };
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveConfirmInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_saveId = <String>::sse_decode(deserializer);
-        let mut var_target =
-            <crate::api::autofill::WebCredentialSaveTargetInput>::sse_decode(deserializer);
-        let mut var_crossSiteConfirmed = <bool>::sse_decode(deserializer);
-        return crate::api::autofill::WebCredentialSaveConfirmInput {
-            save_id: var_saveId,
-            target: var_target,
-            cross_site_confirmed: var_crossSiteConfirmed,
-        };
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveErrorView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::autofill::WebCredentialSaveErrorView::Unsupported,
-            1 => crate::api::autofill::WebCredentialSaveErrorView::Unavailable,
-            2 => crate::api::autofill::WebCredentialSaveErrorView::Busy,
-            3 => crate::api::autofill::WebCredentialSaveErrorView::Denied,
-            4 => crate::api::autofill::WebCredentialSaveErrorView::Cancelled,
-            5 => crate::api::autofill::WebCredentialSaveErrorView::Timeout,
-            6 => crate::api::autofill::WebCredentialSaveErrorView::ReadOnly,
-            7 => crate::api::autofill::WebCredentialSaveErrorView::DraftActive,
-            8 => crate::api::autofill::WebCredentialSaveErrorView::SaveBlocked,
-            9 => crate::api::autofill::WebCredentialSaveErrorView::InvalidCredential,
-            10 => crate::api::autofill::WebCredentialSaveErrorView::SaveFailed,
-            11 => crate::api::autofill::WebCredentialSaveErrorView::ReadbackUncertain,
-            _ => unreachable!("Invalid variant for WebCredentialSaveErrorView: {}", inner),
-        };
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveModeView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::autofill::WebCredentialSaveModeView::UpdatePassword,
-            1 => crate::api::autofill::WebCredentialSaveModeView::SaveNew,
-            _ => unreachable!("Invalid variant for WebCredentialSaveModeView: {}", inner),
-        };
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveOutcomeView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut tag_ = <i32>::sse_decode(deserializer);
-        match tag_ {
-            0 => {
-                let mut var_updated = <bool>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSaveOutcomeView::Saved {
-                    updated: var_updated,
-                };
-            }
-            1 => {
-                let mut var_issue =
-                    <crate::api::workspace_save::DraftSaveIssueView>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSaveOutcomeView::Failed {
-                    issue: var_issue,
-                };
-            }
-            2 => {
-                return crate::api::autofill::WebCredentialSaveOutcomeView::Unchanged;
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSavePhaseView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut tag_ = <i32>::sse_decode(deserializer);
-        match tag_ {
-            0 => {
-                return crate::api::autofill::WebCredentialSavePhaseView::PendingConfirm;
-            }
-            1 => {
-                return crate::api::autofill::WebCredentialSavePhaseView::Saving;
-            }
-            2 => {
-                return crate::api::autofill::WebCredentialSavePhaseView::ReadbackUncertain;
-            }
-            3 => {
-                let mut var_entryId = <String>::sse_decode(deserializer);
-                let mut var_groupId = <String>::sse_decode(deserializer);
-                let mut var_updated = <bool>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSavePhaseView::Completed {
-                    entry_id: var_entryId,
-                    group_id: var_groupId,
-                    updated: var_updated,
-                };
-            }
-            4 => {
-                let mut var_error =
-                    <crate::api::autofill::WebCredentialSaveErrorView>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSavePhaseView::Failed {
-                    error: var_error,
-                };
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveTargetInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut tag_ = <i32>::sse_decode(deserializer);
-        match tag_ {
-            0 => {
-                let mut var_entryId = <String>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSaveTargetInput::Existing {
-                    entry_id: var_entryId,
-                };
-            }
-            1 => {
-                let mut var_title = <String>::sse_decode(deserializer);
-                let mut var_username = <String>::sse_decode(deserializer);
-                let mut var_url = <String>::sse_decode(deserializer);
-                return crate::api::autofill::WebCredentialSaveTargetInput::NewLogin {
-                    title: var_title,
-                    username: var_username,
-                    url: var_url,
-                };
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseDecode for crate::api::autofill::WebCredentialSaveView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_saveId = <String>::sse_decode(deserializer);
-        let mut var_requestId = <String>::sse_decode(deserializer);
-        let mut var_session = <String>::sse_decode(deserializer);
-        let mut var_pageUrl = <String>::sse_decode(deserializer);
-        let mut var_topOrigin = <String>::sse_decode(deserializer);
-        let mut var_frameOrigin = <String>::sse_decode(deserializer);
-        let mut var_crossSiteIframe = <bool>::sse_decode(deserializer);
-        let mut var_mode =
-            <crate::api::autofill::WebCredentialSaveModeView>::sse_decode(deserializer);
-        let mut var_capturedKind =
-            <crate::api::autofill::WebCredentialCapturedKindView>::sse_decode(deserializer);
-        let mut var_prefillTitle = <String>::sse_decode(deserializer);
-        let mut var_prefillUsername = <String>::sse_decode(deserializer);
-        let mut var_prefillUrl = <String>::sse_decode(deserializer);
-        let mut var_passwordLength = <u32>::sse_decode(deserializer);
-        let mut var_suggestedEntryId = <Option<String>>::sse_decode(deserializer);
-        let mut var_entries =
-            <Vec<crate::api::autofill::WebCredentialEntryView>>::sse_decode(deserializer);
-        let mut var_phase =
-            <crate::api::autofill::WebCredentialSavePhaseView>::sse_decode(deserializer);
-        let mut var_canSave = <bool>::sse_decode(deserializer);
-        return crate::api::autofill::WebCredentialSaveView {
-            save_id: var_saveId,
-            request_id: var_requestId,
-            session: var_session,
-            page_url: var_pageUrl,
-            top_origin: var_topOrigin,
-            frame_origin: var_frameOrigin,
-            cross_site_iframe: var_crossSiteIframe,
-            mode: var_mode,
-            captured_kind: var_capturedKind,
-            prefill_title: var_prefillTitle,
-            prefill_username: var_prefillUsername,
-            prefill_url: var_prefillUrl,
-            password_length: var_passwordLength,
-            suggested_entry_id: var_suggestedEntryId,
-            entries: var_entries,
-            phase: var_phase,
-            can_save: var_canSave,
-        };
-    }
-}
-
 impl SseDecode for crate::api::passkey::WebPasskeyCreatePhaseView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11539,113 +11545,113 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__remote__add_webdav_connection_impl(port, ptr, rust_vec_len, data_len)
         }
         4 => wire__crate__api__ui__attach_ui_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__autofill__autofill_confirm_web_credential_save_impl(
+        8 => wire__crate__api__passkey__autofill_confirm_web_passkey_create_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        11 => wire__crate__api__passkey__autofill_confirm_web_passkey_create_impl(
+        9 => wire__crate__api__autofill__autofill_confirm_web_totp_bind_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        12 => wire__crate__api__autofill__autofill_confirm_web_totp_bind_impl(
+        10 => wire__crate__api__autofill__autofill_decide_pairing_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__autofill__autofill_decide_pairing_impl(
+        12 => wire__crate__api__autofill__autofill_revoke_client_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => wire__crate__api__autofill__autofill_retry_web_credential_readback_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        17 => wire__crate__api__autofill__autofill_revoke_client_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        18 => {
+        13 => {
             wire__crate__api__autofill__autofill_set_enabled_impl(port, ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__remote__begin_oauth_connect_impl(port, ptr, rust_vec_len, data_len),
-        24 => {
+        17 => wire__crate__api__remote__begin_oauth_connect_impl(port, ptr, rust_vec_len, data_len),
+        18 => {
             wire__crate__api__remote__browse_remote_folder_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__diagnostics__clear_diagnostic_logs_impl(
+        21 => wire__crate__api__diagnostics__clear_diagnostic_logs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => {
+        23 => wire__crate__api__autofill__confirm_credential_save_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        24 => {
             wire__crate__api__vault__copy_oauth_redirect_uri_impl(port, ptr, rust_vec_len, data_len)
         }
-        28 => wire__crate__api__session__create_vault_validated_impl(
+        25 => wire__crate__api__session__create_vault_validated_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__remote__delete_connection_impl(port, ptr, rust_vec_len, data_len),
-        32 => {
+        28 => wire__crate__api__remote__delete_connection_impl(port, ptr, rust_vec_len, data_len),
+        30 => {
             wire__crate__api__diagnostics__diagnostic_status_impl(port, ptr, rust_vec_len, data_len)
         }
-        33 => wire__crate__api__ui__domain_revisions_view_default_impl(
+        32 => wire__crate__api__ui__domain_revisions_view_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__diagnostics__export_diagnostic_logs_impl(
+        35 => wire__crate__api__diagnostics__export_diagnostic_logs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => wire__crate__api__access__file_dropped_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__generator__generator_copy_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__session__lock_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__update__open_about_link_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__remote__open_remote_vault_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__passkey__passkey_confirm_create_impl(
+        36 => wire__crate__api__access__file_dropped_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__generator__generator_copy_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__session__lock_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__update__open_about_link_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__remote__open_remote_vault_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__passkey__passkey_confirm_create_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__passkey__passkey_prepare_create_impl(
+        63 => wire__crate__api__passkey__passkey_prepare_create_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => {
+        64 => {
             wire__crate__api__passkey__passkey_query_assert_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => {
+        66 => {
             wire__crate__api__session__pick_create_key_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        68 => wire__crate__api__remote__reauthorize_oauth_connection_impl(
+        67 => wire__crate__api__remote__reauthorize_oauth_connection_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        70 => wire__crate__api__vault__relocate_vault_local_impl(port, ptr, rust_vec_len, data_len),
-        71 => {
+        69 => wire__crate__api__vault__relocate_vault_local_impl(port, ptr, rust_vec_len, data_len),
+        70 => {
             wire__crate__api__vault__relocate_vault_remote_impl(port, ptr, rust_vec_len, data_len)
         }
+        77 => wire__crate__api__autofill__retry_credential_save_readback_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         79 => wire__crate__api__vault__set_app_language_impl(port, ptr, rust_vec_len, data_len),
         80 => wire__crate__api__vault__set_appearance_mode_impl(port, ptr, rust_vec_len, data_len),
         81 => {
@@ -11900,145 +11906,129 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        5 => wire__crate__api__autofill__autofill_can_save_web_credential_impl(
+        5 => wire__crate__api__autofill__autofill_can_save_web_totp_bind_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => wire__crate__api__autofill__autofill_can_save_web_totp_bind_impl(
+        6 => wire__crate__api__passkey__autofill_cancel_web_passkey_create_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        7 => wire__crate__api__autofill__autofill_cancel_web_credential_save_impl(
+        7 => wire__crate__api__autofill__autofill_cancel_web_totp_bind_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        8 => wire__crate__api__passkey__autofill_cancel_web_passkey_create_impl(
+        11 => wire__crate__api__autofill__autofill_dismiss_web_totp_bind_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__autofill__autofill_cancel_web_totp_bind_impl(
+        14 => wire__crate__api__autofill__autofill_view_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__passkey__autofill_web_passkey_create_view_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__autofill__autofill_dismiss_web_credential_save_impl(
+        16 => wire__crate__api__autofill__autofill_web_totp_bind_view_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__autofill__autofill_dismiss_web_totp_bind_impl(
+        19 => wire__crate__api__autofill__can_save_credential_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__autofill__cancel_credential_save_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__close__close_request_active_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__autofill__credential_save_view_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__close__decide_close_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__ui__detach_ui_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__autofill__dismiss_credential_save_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__workspace_save__draft_save_issue_blocks_save_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__autofill__autofill_view_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__autofill__autofill_web_credential_save_view_impl(
+        34 => wire__crate__api__workspace_save__draft_save_issue_retryable_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__passkey__autofill_web_passkey_create_view_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        22 => wire__crate__api__autofill__autofill_web_totp_bind_view_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        26 => wire__crate__api__close__close_request_active_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__close__decide_close_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__ui__detach_ui_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__workspace_save__draft_save_issue_blocks_save_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        35 => wire__crate__api__workspace_save__draft_save_issue_retryable_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        38 => {
+        37 => {
             wire__crate__api__workspace_save__format_history_count_impl(ptr, rust_vec_len, data_len)
         }
-        39 => wire__crate__api__workspace_save__format_history_size_mib_impl(
+        38 => wire__crate__api__workspace_save__format_history_size_mib_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__generator__generator_character_classes_all_impl(
+        39 => wire__crate__api__generator__generator_character_classes_all_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__generator__generator_character_classes_bits_impl(
+        40 => wire__crate__api__generator__generator_character_classes_bits_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => wire__crate__api__generator__generator_character_classes_contains_impl(
+        41 => wire__crate__api__generator__generator_character_classes_contains_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__generator__generator_character_classes_from_bits_impl(
+        42 => wire__crate__api__generator__generator_character_classes_from_bits_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__generator__generator_character_classes_toggle_impl(
+        43 => wire__crate__api__generator__generator_character_classes_toggle_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__generator__generator_character_classes_validate_impl(
+        44 => wire__crate__api__generator__generator_character_classes_validate_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__generator__generator_discard_impl(ptr, rust_vec_len, data_len),
-        48 => {
+        46 => wire__crate__api__generator__generator_discard_impl(ptr, rust_vec_len, data_len),
+        47 => {
             wire__crate__api__generator__generator_generate_phrase_impl(ptr, rust_vec_len, data_len)
         }
-        49 => {
+        48 => {
             wire__crate__api__generator__generator_generate_random_impl(ptr, rust_vec_len, data_len)
         }
-        50 => wire__crate__api__generator__generator_limits_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__remote__is_lan_http_webdav_url_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__remote__list_connections_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__session__lock_for_switch_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__menu__menu_execute_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__menu__menu_snapshot_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__vault__oauth_redirect_uris_impl(ptr, rust_vec_len, data_len),
-        60 => {
+        49 => wire__crate__api__generator__generator_limits_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__remote__is_lan_http_webdav_url_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__remote__list_connections_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__session__lock_for_switch_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__menu__menu_execute_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__menu__menu_snapshot_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__vault__oauth_redirect_uris_impl(ptr, rust_vec_len, data_len),
+        59 => {
             wire__crate__api__workspace_save__parse_history_count_impl(ptr, rust_vec_len, data_len)
         }
-        61 => wire__crate__api__workspace_save__parse_history_size_mib_impl(
+        60 => wire__crate__api__workspace_save__parse_history_size_mib_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__passkey__passkey_cancel_create_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__vault__password_strength_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__session__release_create_key_file_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__remote__remote_browse_impl(ptr, rust_vec_len, data_len),
-        73 => {
+        61 => wire__crate__api__passkey__passkey_cancel_create_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__vault__password_strength_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__session__release_create_key_file_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__remote__remote_browse_impl(ptr, rust_vec_len, data_len),
+        72 => {
             wire__crate__api__remote__remote_error_for_unavailable_impl(ptr, rust_vec_len, data_len)
         }
-        74 => wire__crate__api__session__report_activity_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__access__report_auto_quick_unlock_input_impl(
+        73 => wire__crate__api__session__report_activity_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__access__report_auto_quick_unlock_input_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__access__report_window_visibility_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__close__request_close_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__access__report_window_visibility_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__close__request_close_impl(ptr, rust_vec_len, data_len),
         78 => wire__crate__api__workspace_save__save_block_kind_impl(ptr, rust_vec_len, data_len),
         92 => wire__crate__api__vault__settings_projection_impl(ptr, rust_vec_len, data_len),
         102 => wire__crate__api__update__update_state_impl(ptr, rust_vec_len, data_len),
@@ -13132,6 +13122,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session_views::CreatedKeyFile
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialCaptureKindView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Login => 0.into_dart(),
+            Self::Signup => 1.into_dart(),
+            Self::ChangePassword => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialCaptureKindView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialCaptureKindView>
+    for crate::api::autofill::CredentialCaptureKindView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialCaptureKindView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace_save::CredentialChangeView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -13219,6 +13231,276 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace_save::CredentialKey
     for crate::api::workspace_save::CredentialKeyFileSelectionView
 {
     fn into_into_dart(self) -> crate::api::workspace_save::CredentialKeyFileSelectionView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialMatchLevelView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::App => 0.into_dart(),
+            Self::Host => 1.into_dart(),
+            Self::Site => 2.into_dart(),
+            Self::Manual => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialMatchLevelView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialMatchLevelView>
+    for crate::api::autofill::CredentialMatchLevelView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialMatchLevelView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveConfirmInput {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.save_id.into_into_dart().into_dart(),
+            self.target.into_into_dart().into_dart(),
+            self.cross_site_confirmed.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveConfirmInput
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveConfirmInput>
+    for crate::api::autofill::CredentialSaveConfirmInput
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveConfirmInput {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveEntryView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.entry_id.into_into_dart().into_dart(),
+            self.group_id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.username.into_into_dart().into_dart(),
+            self.match_level.into_into_dart().into_dart(),
+            self.same_username.into_into_dart().into_dart(),
+            self.matched_current_password.into_into_dart().into_dart(),
+            self.requires_cross_site_confirm
+                .into_into_dart()
+                .into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveEntryView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveEntryView>
+    for crate::api::autofill::CredentialSaveEntryView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveEntryView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveErrorView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Unsupported => 0.into_dart(),
+            Self::Unavailable => 1.into_dart(),
+            Self::Busy => 2.into_dart(),
+            Self::Denied => 3.into_dart(),
+            Self::Cancelled => 4.into_dart(),
+            Self::Timeout => 5.into_dart(),
+            Self::ReadOnly => 6.into_dart(),
+            Self::OfflineCache => 7.into_dart(),
+            Self::DraftActive => 8.into_dart(),
+            Self::SaveBlocked => 9.into_dart(),
+            Self::InvalidCredential => 10.into_dart(),
+            Self::SaveFailed => 11.into_dart(),
+            Self::ReadbackUncertain => 12.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveErrorView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveErrorView>
+    for crate::api::autofill::CredentialSaveErrorView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveErrorView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveModeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::UpdatePassword => 0.into_dart(),
+            Self::SaveNew => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveModeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveModeView>
+    for crate::api::autofill::CredentialSaveModeView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveModeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveOutcomeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::autofill::CredentialSaveOutcomeView::Saved { updated } => {
+                [0.into_dart(), updated.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::autofill::CredentialSaveOutcomeView::Failed { issue } => {
+                [1.into_dart(), issue.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::autofill::CredentialSaveOutcomeView::Unchanged => {
+                [2.into_dart()].into_dart()
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveOutcomeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveOutcomeView>
+    for crate::api::autofill::CredentialSaveOutcomeView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveOutcomeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSavePhaseView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::autofill::CredentialSavePhaseView::PendingConfirm => {
+                [0.into_dart()].into_dart()
+            }
+            crate::api::autofill::CredentialSavePhaseView::Saving => [1.into_dart()].into_dart(),
+            crate::api::autofill::CredentialSavePhaseView::ReadbackUncertain => {
+                [2.into_dart()].into_dart()
+            }
+            crate::api::autofill::CredentialSavePhaseView::Completed {
+                entry_id,
+                group_id,
+                updated,
+            } => [
+                3.into_dart(),
+                entry_id.into_into_dart().into_dart(),
+                group_id.into_into_dart().into_dart(),
+                updated.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::autofill::CredentialSavePhaseView::Failed { error } => {
+                [4.into_dart(), error.into_into_dart().into_dart()].into_dart()
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSavePhaseView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSavePhaseView>
+    for crate::api::autofill::CredentialSavePhaseView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSavePhaseView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveTargetInput {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::autofill::CredentialSaveTargetInput::Existing { entry_id } => {
+                [0.into_dart(), entry_id.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::autofill::CredentialSaveTargetInput::NewLogin {
+                title,
+                username,
+                url,
+            } => [
+                1.into_dart(),
+                title.into_into_dart().into_dart(),
+                username.into_into_dart().into_dart(),
+                url.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveTargetInput
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveTargetInput>
+    for crate::api::autofill::CredentialSaveTargetInput
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveTargetInput {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::autofill::CredentialSaveView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.save_id.into_into_dart().into_dart(),
+            self.request_id.into_into_dart().into_dart(),
+            self.session.into_into_dart().into_dart(),
+            self.origin_label.into_into_dart().into_dart(),
+            self.top_origin.into_into_dart().into_dart(),
+            self.cross_site_iframe.into_into_dart().into_dart(),
+            self.is_android.into_into_dart().into_dart(),
+            self.mode.into_into_dart().into_dart(),
+            self.captured_kind.into_into_dart().into_dart(),
+            self.prefill_title.into_into_dart().into_dart(),
+            self.prefill_username.into_into_dart().into_dart(),
+            self.prefill_url.into_into_dart().into_dart(),
+            self.password_length.into_into_dart().into_dart(),
+            self.suggested_entry_id.into_into_dart().into_dart(),
+            self.entries.into_into_dart().into_dart(),
+            self.phase.into_into_dart().into_dart(),
+            self.can_save.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::autofill::CredentialSaveView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::CredentialSaveView>
+    for crate::api::autofill::CredentialSaveView
+{
+    fn into_into_dart(self) -> crate::api::autofill::CredentialSaveView {
         self
     }
 }
@@ -17029,273 +17311,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::access::VaultSummary>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialCapturedKindView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Login => 0.into_dart(),
-            Self::Signup => 1.into_dart(),
-            Self::ChangePassword => 2.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialCapturedKindView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialCapturedKindView>
-    for crate::api::autofill::WebCredentialCapturedKindView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialCapturedKindView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialEntryView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.entry_id.into_into_dart().into_dart(),
-            self.group_id.into_into_dart().into_dart(),
-            self.title.into_into_dart().into_dart(),
-            self.username.into_into_dart().into_dart(),
-            self.match_level.into_into_dart().into_dart(),
-            self.same_username.into_into_dart().into_dart(),
-            self.requires_cross_site_confirm
-                .into_into_dart()
-                .into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialEntryView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialEntryView>
-    for crate::api::autofill::WebCredentialEntryView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialEntryView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveConfirmInput {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.save_id.into_into_dart().into_dart(),
-            self.target.into_into_dart().into_dart(),
-            self.cross_site_confirmed.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveConfirmInput
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveConfirmInput>
-    for crate::api::autofill::WebCredentialSaveConfirmInput
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveConfirmInput {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveErrorView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Unsupported => 0.into_dart(),
-            Self::Unavailable => 1.into_dart(),
-            Self::Busy => 2.into_dart(),
-            Self::Denied => 3.into_dart(),
-            Self::Cancelled => 4.into_dart(),
-            Self::Timeout => 5.into_dart(),
-            Self::ReadOnly => 6.into_dart(),
-            Self::DraftActive => 7.into_dart(),
-            Self::SaveBlocked => 8.into_dart(),
-            Self::InvalidCredential => 9.into_dart(),
-            Self::SaveFailed => 10.into_dart(),
-            Self::ReadbackUncertain => 11.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveErrorView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveErrorView>
-    for crate::api::autofill::WebCredentialSaveErrorView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveErrorView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveModeView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::UpdatePassword => 0.into_dart(),
-            Self::SaveNew => 1.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveModeView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveModeView>
-    for crate::api::autofill::WebCredentialSaveModeView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveModeView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveOutcomeView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            crate::api::autofill::WebCredentialSaveOutcomeView::Saved { updated } => {
-                [0.into_dart(), updated.into_into_dart().into_dart()].into_dart()
-            }
-            crate::api::autofill::WebCredentialSaveOutcomeView::Failed { issue } => {
-                [1.into_dart(), issue.into_into_dart().into_dart()].into_dart()
-            }
-            crate::api::autofill::WebCredentialSaveOutcomeView::Unchanged => {
-                [2.into_dart()].into_dart()
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveOutcomeView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveOutcomeView>
-    for crate::api::autofill::WebCredentialSaveOutcomeView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveOutcomeView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSavePhaseView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            crate::api::autofill::WebCredentialSavePhaseView::PendingConfirm => {
-                [0.into_dart()].into_dart()
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::Saving => [1.into_dart()].into_dart(),
-            crate::api::autofill::WebCredentialSavePhaseView::ReadbackUncertain => {
-                [2.into_dart()].into_dart()
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::Completed {
-                entry_id,
-                group_id,
-                updated,
-            } => [
-                3.into_dart(),
-                entry_id.into_into_dart().into_dart(),
-                group_id.into_into_dart().into_dart(),
-                updated.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
-            crate::api::autofill::WebCredentialSavePhaseView::Failed { error } => {
-                [4.into_dart(), error.into_into_dart().into_dart()].into_dart()
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSavePhaseView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSavePhaseView>
-    for crate::api::autofill::WebCredentialSavePhaseView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSavePhaseView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveTargetInput {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            crate::api::autofill::WebCredentialSaveTargetInput::Existing { entry_id } => {
-                [0.into_dart(), entry_id.into_into_dart().into_dart()].into_dart()
-            }
-            crate::api::autofill::WebCredentialSaveTargetInput::NewLogin {
-                title,
-                username,
-                url,
-            } => [
-                1.into_dart(),
-                title.into_into_dart().into_dart(),
-                username.into_into_dart().into_dart(),
-                url.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveTargetInput
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveTargetInput>
-    for crate::api::autofill::WebCredentialSaveTargetInput
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveTargetInput {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::autofill::WebCredentialSaveView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.save_id.into_into_dart().into_dart(),
-            self.request_id.into_into_dart().into_dart(),
-            self.session.into_into_dart().into_dart(),
-            self.page_url.into_into_dart().into_dart(),
-            self.top_origin.into_into_dart().into_dart(),
-            self.frame_origin.into_into_dart().into_dart(),
-            self.cross_site_iframe.into_into_dart().into_dart(),
-            self.mode.into_into_dart().into_dart(),
-            self.captured_kind.into_into_dart().into_dart(),
-            self.prefill_title.into_into_dart().into_dart(),
-            self.prefill_username.into_into_dart().into_dart(),
-            self.prefill_url.into_into_dart().into_dart(),
-            self.password_length.into_into_dart().into_dart(),
-            self.suggested_entry_id.into_into_dart().into_dart(),
-            self.entries.into_into_dart().into_dart(),
-            self.phase.into_into_dart().into_dart(),
-            self.can_save.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::autofill::WebCredentialSaveView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::autofill::WebCredentialSaveView>
-    for crate::api::autofill::WebCredentialSaveView
-{
-    fn into_into_dart(self) -> crate::api::autofill::WebCredentialSaveView {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::passkey::WebPasskeyCreatePhaseView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -18458,6 +18473,23 @@ impl SseEncode for crate::api::session_views::CreatedKeyFileStateView {
     }
 }
 
+impl SseEncode for crate::api::autofill::CredentialCaptureKindView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::autofill::CredentialCaptureKindView::Login => 0,
+                crate::api::autofill::CredentialCaptureKindView::Signup => 1,
+                crate::api::autofill::CredentialCaptureKindView::ChangePassword => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::workspace_save::CredentialChangeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -18513,6 +18545,197 @@ impl SseEncode for crate::api::workspace_save::CredentialKeyFileSelectionView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u64>::sse_encode(self.reference, serializer);
         <Option<String>>::sse_encode(self.display_name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialMatchLevelView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::autofill::CredentialMatchLevelView::App => 0,
+                crate::api::autofill::CredentialMatchLevelView::Host => 1,
+                crate::api::autofill::CredentialMatchLevelView::Site => 2,
+                crate::api::autofill::CredentialMatchLevelView::Manual => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveConfirmInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.save_id, serializer);
+        <crate::api::autofill::CredentialSaveTargetInput>::sse_encode(self.target, serializer);
+        <bool>::sse_encode(self.cross_site_confirmed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveEntryView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.entry_id, serializer);
+        <String>::sse_encode(self.group_id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.username, serializer);
+        <crate::api::autofill::CredentialMatchLevelView>::sse_encode(self.match_level, serializer);
+        <bool>::sse_encode(self.same_username, serializer);
+        <bool>::sse_encode(self.matched_current_password, serializer);
+        <bool>::sse_encode(self.requires_cross_site_confirm, serializer);
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveErrorView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::autofill::CredentialSaveErrorView::Unsupported => 0,
+                crate::api::autofill::CredentialSaveErrorView::Unavailable => 1,
+                crate::api::autofill::CredentialSaveErrorView::Busy => 2,
+                crate::api::autofill::CredentialSaveErrorView::Denied => 3,
+                crate::api::autofill::CredentialSaveErrorView::Cancelled => 4,
+                crate::api::autofill::CredentialSaveErrorView::Timeout => 5,
+                crate::api::autofill::CredentialSaveErrorView::ReadOnly => 6,
+                crate::api::autofill::CredentialSaveErrorView::OfflineCache => 7,
+                crate::api::autofill::CredentialSaveErrorView::DraftActive => 8,
+                crate::api::autofill::CredentialSaveErrorView::SaveBlocked => 9,
+                crate::api::autofill::CredentialSaveErrorView::InvalidCredential => 10,
+                crate::api::autofill::CredentialSaveErrorView::SaveFailed => 11,
+                crate::api::autofill::CredentialSaveErrorView::ReadbackUncertain => 12,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveModeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::autofill::CredentialSaveModeView::UpdatePassword => 0,
+                crate::api::autofill::CredentialSaveModeView::SaveNew => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveOutcomeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::autofill::CredentialSaveOutcomeView::Saved { updated } => {
+                <i32>::sse_encode(0, serializer);
+                <bool>::sse_encode(updated, serializer);
+            }
+            crate::api::autofill::CredentialSaveOutcomeView::Failed { issue } => {
+                <i32>::sse_encode(1, serializer);
+                <crate::api::workspace_save::DraftSaveIssueView>::sse_encode(issue, serializer);
+            }
+            crate::api::autofill::CredentialSaveOutcomeView::Unchanged => {
+                <i32>::sse_encode(2, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSavePhaseView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::autofill::CredentialSavePhaseView::PendingConfirm => {
+                <i32>::sse_encode(0, serializer);
+            }
+            crate::api::autofill::CredentialSavePhaseView::Saving => {
+                <i32>::sse_encode(1, serializer);
+            }
+            crate::api::autofill::CredentialSavePhaseView::ReadbackUncertain => {
+                <i32>::sse_encode(2, serializer);
+            }
+            crate::api::autofill::CredentialSavePhaseView::Completed {
+                entry_id,
+                group_id,
+                updated,
+            } => {
+                <i32>::sse_encode(3, serializer);
+                <String>::sse_encode(entry_id, serializer);
+                <String>::sse_encode(group_id, serializer);
+                <bool>::sse_encode(updated, serializer);
+            }
+            crate::api::autofill::CredentialSavePhaseView::Failed { error } => {
+                <i32>::sse_encode(4, serializer);
+                <crate::api::autofill::CredentialSaveErrorView>::sse_encode(error, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveTargetInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::autofill::CredentialSaveTargetInput::Existing { entry_id } => {
+                <i32>::sse_encode(0, serializer);
+                <String>::sse_encode(entry_id, serializer);
+            }
+            crate::api::autofill::CredentialSaveTargetInput::NewLogin {
+                title,
+                username,
+                url,
+            } => {
+                <i32>::sse_encode(1, serializer);
+                <String>::sse_encode(title, serializer);
+                <String>::sse_encode(username, serializer);
+                <String>::sse_encode(url, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseEncode for crate::api::autofill::CredentialSaveView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.save_id, serializer);
+        <String>::sse_encode(self.request_id, serializer);
+        <String>::sse_encode(self.session, serializer);
+        <String>::sse_encode(self.origin_label, serializer);
+        <String>::sse_encode(self.top_origin, serializer);
+        <bool>::sse_encode(self.cross_site_iframe, serializer);
+        <bool>::sse_encode(self.is_android, serializer);
+        <crate::api::autofill::CredentialSaveModeView>::sse_encode(self.mode, serializer);
+        <crate::api::autofill::CredentialCaptureKindView>::sse_encode(
+            self.captured_kind,
+            serializer,
+        );
+        <String>::sse_encode(self.prefill_title, serializer);
+        <String>::sse_encode(self.prefill_username, serializer);
+        <String>::sse_encode(self.prefill_url, serializer);
+        <u32>::sse_encode(self.password_length, serializer);
+        <Option<String>>::sse_encode(self.suggested_entry_id, serializer);
+        <Vec<crate::api::autofill::CredentialSaveEntryView>>::sse_encode(self.entries, serializer);
+        <crate::api::autofill::CredentialSavePhaseView>::sse_encode(self.phase, serializer);
+        <bool>::sse_encode(self.can_save, serializer);
     }
 }
 
@@ -19548,6 +19771,16 @@ impl SseEncode for Vec<crate::api::remote::ConnectionSummaryView> {
     }
 }
 
+impl SseEncode for Vec<crate::api::autofill::CredentialSaveEntryView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::autofill::CredentialSaveEntryView>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::workspace_draft::DraftAttachmentView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -19756,16 +19989,6 @@ impl SseEncode for Vec<crate::api::access::VaultSummary> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::access::VaultSummary>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::autofill::WebCredentialEntryView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::autofill::WebCredentialEntryView>::sse_encode(item, serializer);
         }
     }
 }
@@ -20098,6 +20321,16 @@ impl SseEncode for Option<crate::api::workspace_save::CredentialKeyFileSelection
     }
 }
 
+impl SseEncode for Option<crate::api::autofill::CredentialSaveView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::autofill::CredentialSaveView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::diagnostics::DiagnosticExportOutcomeView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -20426,16 +20659,6 @@ impl SseEncode for Option<crate::api::access::VaultSummary> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::access::VaultSummary>::sse_encode(value, serializer);
-        }
-    }
-}
-
-impl SseEncode for Option<crate::api::autofill::WebCredentialSaveView> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::autofill::WebCredentialSaveView>::sse_encode(value, serializer);
         }
     }
 }
@@ -22036,194 +22259,6 @@ impl SseEncode for crate::api::access::VaultSummary {
         );
         <Option<String>>::sse_encode(self.key_file_name, serializer);
         <bool>::sse_encode(self.can_reveal_in_file_manager, serializer);
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialCapturedKindView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::autofill::WebCredentialCapturedKindView::Login => 0,
-                crate::api::autofill::WebCredentialCapturedKindView::Signup => 1,
-                crate::api::autofill::WebCredentialCapturedKindView::ChangePassword => 2,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialEntryView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.entry_id, serializer);
-        <String>::sse_encode(self.group_id, serializer);
-        <String>::sse_encode(self.title, serializer);
-        <String>::sse_encode(self.username, serializer);
-        <crate::api::autofill::WebTotpMatchLevelView>::sse_encode(self.match_level, serializer);
-        <bool>::sse_encode(self.same_username, serializer);
-        <bool>::sse_encode(self.requires_cross_site_confirm, serializer);
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveConfirmInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.save_id, serializer);
-        <crate::api::autofill::WebCredentialSaveTargetInput>::sse_encode(self.target, serializer);
-        <bool>::sse_encode(self.cross_site_confirmed, serializer);
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveErrorView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::autofill::WebCredentialSaveErrorView::Unsupported => 0,
-                crate::api::autofill::WebCredentialSaveErrorView::Unavailable => 1,
-                crate::api::autofill::WebCredentialSaveErrorView::Busy => 2,
-                crate::api::autofill::WebCredentialSaveErrorView::Denied => 3,
-                crate::api::autofill::WebCredentialSaveErrorView::Cancelled => 4,
-                crate::api::autofill::WebCredentialSaveErrorView::Timeout => 5,
-                crate::api::autofill::WebCredentialSaveErrorView::ReadOnly => 6,
-                crate::api::autofill::WebCredentialSaveErrorView::DraftActive => 7,
-                crate::api::autofill::WebCredentialSaveErrorView::SaveBlocked => 8,
-                crate::api::autofill::WebCredentialSaveErrorView::InvalidCredential => 9,
-                crate::api::autofill::WebCredentialSaveErrorView::SaveFailed => 10,
-                crate::api::autofill::WebCredentialSaveErrorView::ReadbackUncertain => 11,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveModeView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::autofill::WebCredentialSaveModeView::UpdatePassword => 0,
-                crate::api::autofill::WebCredentialSaveModeView::SaveNew => 1,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveOutcomeView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        match self {
-            crate::api::autofill::WebCredentialSaveOutcomeView::Saved { updated } => {
-                <i32>::sse_encode(0, serializer);
-                <bool>::sse_encode(updated, serializer);
-            }
-            crate::api::autofill::WebCredentialSaveOutcomeView::Failed { issue } => {
-                <i32>::sse_encode(1, serializer);
-                <crate::api::workspace_save::DraftSaveIssueView>::sse_encode(issue, serializer);
-            }
-            crate::api::autofill::WebCredentialSaveOutcomeView::Unchanged => {
-                <i32>::sse_encode(2, serializer);
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSavePhaseView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        match self {
-            crate::api::autofill::WebCredentialSavePhaseView::PendingConfirm => {
-                <i32>::sse_encode(0, serializer);
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::Saving => {
-                <i32>::sse_encode(1, serializer);
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::ReadbackUncertain => {
-                <i32>::sse_encode(2, serializer);
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::Completed {
-                entry_id,
-                group_id,
-                updated,
-            } => {
-                <i32>::sse_encode(3, serializer);
-                <String>::sse_encode(entry_id, serializer);
-                <String>::sse_encode(group_id, serializer);
-                <bool>::sse_encode(updated, serializer);
-            }
-            crate::api::autofill::WebCredentialSavePhaseView::Failed { error } => {
-                <i32>::sse_encode(4, serializer);
-                <crate::api::autofill::WebCredentialSaveErrorView>::sse_encode(error, serializer);
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveTargetInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        match self {
-            crate::api::autofill::WebCredentialSaveTargetInput::Existing { entry_id } => {
-                <i32>::sse_encode(0, serializer);
-                <String>::sse_encode(entry_id, serializer);
-            }
-            crate::api::autofill::WebCredentialSaveTargetInput::NewLogin {
-                title,
-                username,
-                url,
-            } => {
-                <i32>::sse_encode(1, serializer);
-                <String>::sse_encode(title, serializer);
-                <String>::sse_encode(username, serializer);
-                <String>::sse_encode(url, serializer);
-            }
-            _ => {
-                unimplemented!("");
-            }
-        }
-    }
-}
-
-impl SseEncode for crate::api::autofill::WebCredentialSaveView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.save_id, serializer);
-        <String>::sse_encode(self.request_id, serializer);
-        <String>::sse_encode(self.session, serializer);
-        <String>::sse_encode(self.page_url, serializer);
-        <String>::sse_encode(self.top_origin, serializer);
-        <String>::sse_encode(self.frame_origin, serializer);
-        <bool>::sse_encode(self.cross_site_iframe, serializer);
-        <crate::api::autofill::WebCredentialSaveModeView>::sse_encode(self.mode, serializer);
-        <crate::api::autofill::WebCredentialCapturedKindView>::sse_encode(
-            self.captured_kind,
-            serializer,
-        );
-        <String>::sse_encode(self.prefill_title, serializer);
-        <String>::sse_encode(self.prefill_username, serializer);
-        <String>::sse_encode(self.prefill_url, serializer);
-        <u32>::sse_encode(self.password_length, serializer);
-        <Option<String>>::sse_encode(self.suggested_entry_id, serializer);
-        <Vec<crate::api::autofill::WebCredentialEntryView>>::sse_encode(self.entries, serializer);
-        <crate::api::autofill::WebCredentialSavePhaseView>::sse_encode(self.phase, serializer);
-        <bool>::sse_encode(self.can_save, serializer);
     }
 }
 

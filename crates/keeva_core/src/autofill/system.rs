@@ -1,7 +1,7 @@
 //! Android system autofill (`AutofillService` + `CredentialProviderService`) engine.
 //! Read-only against committed snapshots; tokens are single-use and epoch/generation-bound.
 
-mod allowlist;
+pub(crate) mod allowlist;
 mod assist;
 mod engine;
 mod query;
@@ -10,12 +10,12 @@ mod tests;
 
 use zeroize::Zeroizing;
 
+pub use super::CredentialCaptureKind;
 #[cfg(test)]
 use allowlist::resolve_target_label;
 pub use allowlist::{OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, parse_calling_origin};
 pub use assist::classify_assist_form;
 pub(crate) use engine::SystemFillState;
-pub use super::CredentialCaptureKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemFillFieldSet {

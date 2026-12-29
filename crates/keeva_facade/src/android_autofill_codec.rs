@@ -2,8 +2,10 @@
 //! All matching, origin parsing, token lifecycle, and QR probing live in `keeva_core`.
 
 use keeva_core::{
-    Core, SystemAssistNode, SystemFillConfirmedRelease, SystemFillQueryResult, SystemFillRelease,
-    SystemFillReleaseError, Zeroizing, classify_assist_form, probe_luma_qr_presence,
+    CapturedCredential, Core, CredentialCaptureKind, CredentialSaveError, CredentialSource,
+    SystemAssistNode, SystemCredentialBeginCreateStatus, SystemCredentialCaptureResult,
+    SystemFillConfirmedRelease, SystemFillQueryResult, SystemFillRelease, SystemFillReleaseError,
+    Zeroizing, classify_assist_form, probe_luma_qr_presence,
 };
 
 use crate::android_autofill_json::*;
@@ -22,7 +24,7 @@ pub(crate) fn classify_assist_json(query_json: &str) -> String {
     };
     let nodes: Vec<SystemAssistNode> = parsed.nodes.into_iter().map(Into::into).collect();
     let response = match classify_assist_form(&parsed.package_name, &nodes) {
-        Some(form) => JsonClassifyAssistResponse::Classified {
+        Some(form) => JsonClassifyAssistResponse::Classified(Box::new(JsonClassifiedAssist {
             app_id: form.app_id,
             web_domain: form.web_domain,
             web_scheme: form.web_scheme,
@@ -35,7 +37,7 @@ pub(crate) fn classify_assist_json(query_json: &str) -> String {
             new_password_node: form.new_password_node,
             confirm_password_node: form.confirm_password_node,
             save_spec: form.save_spec.map(Into::into),
-        },
+        })),
         None => JsonClassifyAssistResponse::None,
     };
     serde_json::to_string(&response)
@@ -204,6 +206,127 @@ pub(crate) fn system_autofill_release_json(
 #[cfg(target_os = "android")]
 pub(crate) fn system_autofill_clear_internal() {
     core().system_autofill_clear();
+}
+
+fn parse_capture_kind(raw: Option<&str>) -> CredentialCaptureKind {
+    match raw {
+        Some("signup") => CredentialCaptureKind::Signup,
+        Some("changePassword") => CredentialCaptureKind::ChangePassword,
+        _ => CredentialCaptureKind::Login,
+    }
+}
+
+fn credential_block_wire(err: CredentialSaveError) -> &'static str {
+    match err {
+        CredentialSaveError::OfflineCache => "offlineCache",
+        CredentialSaveError::ReadOnly => "readOnly",
+        CredentialSaveError::DraftActive => "draftActive",
+        CredentialSaveError::SaveBlocked => "saveBlocked",
+        CredentialSaveError::Busy => "busy",
+        _ => "unavailable",
+    }
+}
+
+fn encode_capture_result(result: SystemCredentialCaptureResult) -> String {
+    let response = match result {
+        SystemCredentialCaptureResult::Pending { save_id, locked } => {
+            JsonCredentialCaptureResponse::Pending { save_id, locked }
+        }
+        SystemCredentialCaptureResult::Noop => JsonCredentialCaptureResponse::Noop,
+        SystemCredentialCaptureResult::Invalid => JsonCredentialCaptureResponse::Invalid,
+    };
+    serde_json::to_string(&response).unwrap_or_else(|_| String::from(r#"{"status":"invalid"}"#))
+}
+
+pub(crate) fn system_credential_capture_autofill_json_with(
+    core_ref: &Core,
+    payload_json: &str,
+    now_ms: u64,
+) -> String {
+    let Ok(parsed) = serde_json::from_str::<JsonCaptureAutofillSaveRequest>(payload_json) else {
+        return String::from(r#"{"status":"invalid"}"#);
+    };
+    let captured = CapturedCredential {
+        source: CredentialSource::AndroidAutofill {
+            app_id: parsed.app_id,
+            web_domain: parsed.web_domain,
+            web_scheme: parsed.web_scheme,
+        },
+        kind: parse_capture_kind(parsed.kind.as_deref()),
+        username: parsed.username,
+        password: parsed.password,
+        current_password: parsed.current_password,
+        confirm_password: parsed.confirm_password,
+    };
+    encode_capture_result(core_ref.system_credential_capture(captured, now_ms))
+}
+
+pub(crate) fn system_credential_capture_credman_json_with(
+    core_ref: &Core,
+    payload_json: &str,
+    now_ms: u64,
+) -> String {
+    let Ok(parsed) = serde_json::from_str::<JsonCaptureCredManSaveRequest>(payload_json) else {
+        return String::from(r#"{"status":"invalid"}"#);
+    };
+    let captured = CapturedCredential {
+        source: CredentialSource::AndroidCredMan {
+            app_id: parsed.app_id,
+            raw_verified_origin: parsed.raw_verified_origin,
+        },
+        kind: CredentialCaptureKind::Login,
+        username: parsed.username,
+        password: parsed.password,
+        current_password: None,
+        confirm_password: None,
+    };
+    encode_capture_result(core_ref.system_credential_capture(captured, now_ms))
+}
+
+pub(crate) fn system_credential_begin_create_status_json_with(core_ref: &Core) -> String {
+    let response = match core_ref.system_credential_begin_create_status() {
+        SystemCredentialBeginCreateStatus::Locked => JsonCredentialBeginCreateResponse::Locked,
+        SystemCredentialBeginCreateStatus::Ready => JsonCredentialBeginCreateResponse::Ready,
+        SystemCredentialBeginCreateStatus::Blocked(err) => {
+            JsonCredentialBeginCreateResponse::Blocked {
+                reason: credential_block_wire(err),
+            }
+        }
+    };
+    serde_json::to_string(&response)
+        .unwrap_or_else(|_| String::from(r#"{"status":"blocked","reason":"unavailable"}"#))
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_capture_autofill_json(payload_json: &str, now_ms: u64) -> String {
+    system_credential_capture_autofill_json_with(core(), payload_json, now_ms)
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_capture_credman_json(payload_json: &str, now_ms: u64) -> String {
+    system_credential_capture_credman_json_with(core(), payload_json, now_ms)
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_begin_create_status_json() -> String {
+    system_credential_begin_create_status_json_with(core())
+}
+
+pub(crate) fn system_credential_take_completed_json_with(core_ref: &Core, save_id: &str) -> String {
+    match core_ref.system_credential_take_completed(save_id) {
+        Some(updated) => format!(r#"{{"status":"completed","updated":{updated}}}"#),
+        None => String::from(r#"{"status":"pending"}"#),
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_take_completed_json(save_id: &str) -> String {
+    system_credential_take_completed_json_with(core(), save_id)
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_clear_internal() {
+    core().system_credential_clear();
 }
 
 #[cfg(test)]
@@ -392,5 +515,55 @@ mod tests {
         assert!(!probe_luma_qr_presence_i32(&[0u8; 16], 4, -1, 4));
         assert!(!probe_luma_qr_presence_i32(&[0u8; 16], 4, 4, -1));
         assert!(!probe_luma_qr_presence_i32(&[0xffu8; 16], 4, 4, 4));
+    }
+
+    #[test]
+    fn system_credential_save_json_codecs_handle_capture_and_status() {
+        let test_core = Core::new();
+        let status: serde_json::Value =
+            serde_json::from_str(&system_credential_begin_create_status_json_with(&test_core))
+                .unwrap();
+        assert_eq!(status["status"], "locked");
+
+        let bad = system_credential_capture_autofill_json_with(&test_core, "{bad", 1_000);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&bad).unwrap()["status"],
+            "invalid"
+        );
+
+        let mismatch = system_credential_capture_autofill_json_with(
+            &test_core,
+            r#"{"appId":"com.example.bank","kind":"changePassword","password":"new","confirmPassword":"other"}"#,
+            1_000,
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&mismatch).unwrap()["status"],
+            "noop"
+        );
+
+        let pending = system_credential_capture_autofill_json_with(
+            &test_core,
+            r#"{"appId":"com.example.bank","kind":"changePassword","password":"new-pw","confirmPassword":"new-pw","currentPassword":"old-pw"}"#,
+            1_000,
+        );
+        let pending_val: serde_json::Value = serde_json::from_str(&pending).unwrap();
+        assert_eq!(pending_val["status"], "pending");
+        assert_eq!(pending_val["locked"], true);
+        assert!(!pending_val["saveId"].as_str().unwrap().is_empty());
+
+        let credman = system_credential_capture_credman_json_with(
+            &test_core,
+            r#"{"appId":"com.android.chrome","rawVerifiedOrigin":"https://example.invalid","username":"alice","password":"pw"}"#,
+            1_000,
+        );
+        let credman_val: serde_json::Value = serde_json::from_str(&credman).unwrap();
+        assert_eq!(credman_val["status"], "pending");
+        assert_eq!(credman_val["locked"], true);
+
+        let completed: serde_json::Value = serde_json::from_str(
+            &system_credential_take_completed_json_with(&test_core, "missing"),
+        )
+        .unwrap();
+        assert_eq!(completed["status"], "pending");
     }
 }

@@ -11,10 +11,10 @@ use crate::{ClipboardField, ClipboardSource, LockReason, Token};
 use std::sync::Arc;
 #[path = "bind.rs"]
 mod bind;
-use crate::autofill::web_credential::CredentialCapture;
 use crate::autofill::web_totp::Capture;
 #[path = "web_credential_connection.rs"]
 mod web_credential;
+use web_credential::CredentialCapture;
 #[path = "web_passkey_connection.rs"]
 mod web_passkey;
 
@@ -110,7 +110,7 @@ pub struct Connection {
     last_appearance: Option<Vec<u8>>,
     web_totp: Option<Capture>,
     web_credential: Option<CredentialCapture>,
-    web_credential_tokens: Option<crate::autofill::web_credential::OfferTokenStore>,
+    web_credential_tokens: Option<web_credential::OfferTokenStore>,
     web_passkey: web_passkey::WebPasskeyConnectionState,
 }
 

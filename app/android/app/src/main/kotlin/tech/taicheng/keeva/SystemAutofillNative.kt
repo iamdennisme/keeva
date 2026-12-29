@@ -281,6 +281,21 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
     external fun nativeClear()
 
     @JvmStatic
+    external fun nativeCaptureAutofillSave(payloadJson: String, nowMs: Long): String
+
+    @JvmStatic
+    external fun nativeCaptureCredManSave(payloadJson: String, nowMs: Long): String
+
+    @JvmStatic
+    external fun nativeCredentialBeginCreateStatus(): String
+
+    @JvmStatic
+    external fun nativeCredentialTakeCompleted(saveId: String): String
+
+    @JvmStatic
+    external fun nativeCredentialClear()
+
+    @JvmStatic
     external fun nativePasskeyQueryAssert(requestJson: String, nowMs: Long): String
 
     @JvmStatic

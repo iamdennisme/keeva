@@ -86,7 +86,7 @@ pub fn parse_calling_origin(raw_origin: &str) -> Option<SystemCallingOrigin> {
     })
 }
 
-pub(super) fn resolve_target_components(
+pub(crate) fn resolve_target_components(
     target: &SystemFillTarget,
 ) -> (Option<String>, Option<Target>, String) {
     if is_own_android_package(target.app_id.as_deref()) {
@@ -111,11 +111,11 @@ pub(crate) fn is_trusted_android_browser(package_name: &str) -> bool {
     TRUSTED_ANDROID_BROWSERS.contains(&package_name)
 }
 
-pub(super) fn is_own_android_package(app_id: Option<&str>) -> bool {
+pub(crate) fn is_own_android_package(app_id: Option<&str>) -> bool {
     app_id.is_some_and(|id| id.trim() == OWN_ANDROID_PACKAGE)
 }
 
-pub(super) fn sanitize_package_name(raw: Option<&str>) -> Option<String> {
+pub(crate) fn sanitize_package_name(raw: Option<&str>) -> Option<String> {
     let trimmed = raw?.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_LABEL_CHARS

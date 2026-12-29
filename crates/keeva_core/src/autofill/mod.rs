@@ -3,6 +3,7 @@
 pub(crate) mod channel;
 pub(crate) use channel::Identity;
 pub use channel::PairingPrompt;
+pub mod credential_save;
 pub mod form_classifier;
 pub(crate) mod lookup;
 pub(crate) mod matching;
@@ -11,7 +12,6 @@ pub mod protocol_constants;
 pub(crate) mod registration;
 pub(crate) mod runtime;
 pub mod system;
-pub mod web_credential;
 pub mod web_passkey;
 pub use web_passkey::{WebPasskeyCreatePhase, WebPasskeyCreateView};
 pub mod web_totp;

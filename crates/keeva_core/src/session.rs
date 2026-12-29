@@ -15,6 +15,7 @@ mod clipboard;
 pub mod close;
 mod connections;
 mod create;
+mod credential_save;
 mod diagnostics;
 mod dispatch;
 pub mod draft;
@@ -156,6 +157,10 @@ impl Core {
                 system_fill: crate::autofill::system::SystemFillState::with_clock(Arc::clone(
                     &clock,
                 )),
+                system_credential_save:
+                    crate::autofill::credential_save::SystemCredentialSaveState::with_clock(
+                        Arc::clone(&clock),
+                    ),
                 connections: ConnectionOps {
                     oauth_client_ids: builtin_oauth_client_ids.clone(),
                     ..ConnectionOps::default()
@@ -285,10 +290,11 @@ impl Core {
         Ok(self.web_totp_bind_view(self.wall_ms_i64()?))
     }
 
-    pub fn web_credential_save_view_now(
+    pub fn credential_save_view_now(
         &self,
-    ) -> Result<Option<crate::WebCredentialSaveView>, OpenError> {
-        Ok(self.web_credential_save_view(self.wall_ms_i64()?))
+        save_id: Option<&str>,
+    ) -> Result<Option<crate::CredentialSaveView>, OpenError> {
+        Ok(self.credential_save_view(save_id, self.wall_ms_i64()?))
     }
 
     #[cfg(test)]

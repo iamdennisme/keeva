@@ -147,23 +147,26 @@ impl From<keeva_core::SystemAssistSaveSpec> for JsonAssistSaveSpec {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JsonClassifiedAssist {
+    pub(crate) app_id: String,
+    pub(crate) web_domain: Option<String>,
+    pub(crate) web_scheme: Option<String>,
+    pub(crate) username_node: Option<usize>,
+    pub(crate) password_node: Option<usize>,
+    pub(crate) otp_node: Option<usize>,
+    pub(crate) field_set: JsonFieldSet,
+    pub(crate) kind: &'static str,
+    pub(crate) current_password_node: Option<usize>,
+    pub(crate) new_password_node: Option<usize>,
+    pub(crate) confirm_password_node: Option<usize>,
+    pub(crate) save_spec: Option<JsonAssistSaveSpec>,
+}
+
+#[derive(serde::Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub(crate) enum JsonClassifyAssistResponse {
-    #[serde(rename_all = "camelCase")]
-    Classified {
-        app_id: String,
-        web_domain: Option<String>,
-        web_scheme: Option<String>,
-        username_node: Option<usize>,
-        password_node: Option<usize>,
-        otp_node: Option<usize>,
-        field_set: JsonFieldSet,
-        kind: &'static str,
-        current_password_node: Option<usize>,
-        new_password_node: Option<usize>,
-        confirm_password_node: Option<usize>,
-        save_spec: Option<JsonAssistSaveSpec>,
-    },
+    Classified(Box<JsonClassifiedAssist>),
     None,
     InvalidRequest,
 }
@@ -313,6 +316,59 @@ pub(crate) enum JsonConfirmResponse {
     InvalidToken,
     Expired,
     Unavailable,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JsonCaptureAutofillSaveRequest {
+    pub(crate) app_id: String,
+    #[serde(default)]
+    pub(crate) web_domain: Option<String>,
+    #[serde(default)]
+    pub(crate) web_scheme: Option<String>,
+    #[serde(default)]
+    pub(crate) kind: Option<String>,
+    #[serde(default)]
+    pub(crate) username: String,
+    pub(crate) password: keeva_core::Zeroizing<String>,
+    #[serde(default)]
+    pub(crate) current_password: Option<keeva_core::Zeroizing<String>>,
+    #[serde(default)]
+    pub(crate) confirm_password: Option<keeva_core::Zeroizing<String>>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JsonCaptureCredManSaveRequest {
+    pub(crate) app_id: String,
+    #[serde(default)]
+    pub(crate) raw_verified_origin: Option<String>,
+    #[serde(default)]
+    pub(crate) username: String,
+    pub(crate) password: keeva_core::Zeroizing<String>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub(crate) enum JsonCredentialCaptureResponse {
+    #[serde(rename_all = "camelCase")]
+    Pending {
+        save_id: String,
+        locked: bool,
+    },
+    Noop,
+    Invalid,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub(crate) enum JsonCredentialBeginCreateResponse {
+    Locked,
+    Ready,
+    #[serde(rename_all = "camelCase")]
+    Blocked {
+        reason: &'static str,
+    },
 }
 
 #[derive(serde::Serialize)]

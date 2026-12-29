@@ -11,6 +11,9 @@ use keeva_core::Zeroizing;
 use crate::android_autofill_codec::{
     classify_assist_json, probe_luma_qr_presence_i32, system_autofill_clear_internal,
     system_autofill_confirm_json, system_autofill_query_json, system_autofill_release_json,
+    system_credential_begin_create_status_json, system_credential_capture_autofill_json,
+    system_credential_capture_credman_json, system_credential_clear_internal,
+    system_credential_take_completed_json,
 };
 use crate::android_tls::init_android_tls;
 use keeva_core::PRIVILEGED_ANDROID_BROWSERS_JSON;
@@ -145,6 +148,103 @@ pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeClear
     unowned_env
         .with_env(|_env| -> jni::errors::Result<()> {
             system_autofill_clear_internal();
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>();
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeCaptureAutofillSave(String, long)`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeCaptureAutofillSave<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    payload_json: JString<'caller>,
+    now_ms: jlong,
+) -> JString<'caller> {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'caller>> {
+            let input = Zeroizing::new(payload_json.try_to_string(env)?);
+            let reply =
+                system_credential_capture_autofill_json(input.as_str(), clamp_now_ms(now_ms));
+            drop(input);
+            JString::from_str(env, reply)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeCaptureCredManSave(String, long)`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeCaptureCredManSave<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    payload_json: JString<'caller>,
+    now_ms: jlong,
+) -> JString<'caller> {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'caller>> {
+            let input = Zeroizing::new(payload_json.try_to_string(env)?);
+            let reply =
+                system_credential_capture_credman_json(input.as_str(), clamp_now_ms(now_ms));
+            drop(input);
+            JString::from_str(env, reply)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeCredentialBeginCreateStatus()`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeCredentialBeginCreateStatus<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'caller>> {
+            let reply = system_credential_begin_create_status_json();
+            JString::from_str(env, reply)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeCredentialTakeCompleted(String)`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeCredentialTakeCompleted<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    save_id: JString<'caller>,
+) -> JString<'caller> {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'caller>> {
+            let id = save_id.try_to_string(env)?;
+            let reply = system_credential_take_completed_json(&id);
+            JString::from_str(env, reply)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeCredentialClear()`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeCredentialClear<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) {
+    unowned_env
+        .with_env(|_env| -> jni::errors::Result<()> {
+            system_credential_clear_internal();
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>();

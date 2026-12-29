@@ -19,6 +19,13 @@ impl State {
         self.connections.oauth_auth.revoke(&mut self.tokens);
         self.autofill_unlock = Default::default();
         self.system_fill.clear();
+        if reason == LockReason::Switched && self.unlocked.is_none() {
+            self.system_credential_save.retain_unbound();
+        } else {
+            self.system_credential_save.clear();
+        }
+        self.save.verified_credential = None;
+        self.save.failed_credential = None;
         self.passkey_session.clear();
         self.save.verified_passkey_create = None;
         self.save.failed_passkey_create = None;
@@ -196,7 +203,10 @@ impl Core {
     }
 
     pub fn system_autofill_clear(&self) {
-        self.with(|s| s.system_fill.clear());
+        self.with(|s| {
+            s.system_fill.clear();
+            s.system_credential_save.clear();
+        });
     }
 
     fn system_event_inner(&self, event: SystemEvent) -> Reply {

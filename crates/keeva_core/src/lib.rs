@@ -13,17 +13,18 @@ pub fn app_build_number() -> u64 {
 }
 
 pub mod autofill;
-pub use autofill::system::{
-    CredentialCaptureKind, OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON,
-    SystemAssistNode, SystemAssistSaveSpec, SystemFieldHint, SystemFillCandidate,
-    SystemFillConfirmedRelease, SystemFillFieldSet, SystemFillMatchLevel, SystemFillQuery,
-    SystemFillQueryResult, SystemFillRelease, SystemFillReleaseError, SystemFillTarget,
-    SystemParsedAssistForm, SystemRawOriginQuery, classify_assist_form,
+pub use autofill::credential_save::{
+    CapturedCredential, CredentialCaptureKind, CredentialMatchLevel, CredentialSaveConfirm,
+    CredentialSaveEntryView, CredentialSaveError, CredentialSaveMode, CredentialSavePhase,
+    CredentialSaveTarget, CredentialSaveView, CredentialSource, SYSTEM_CREDENTIAL_SAVE_TTL_MS,
+    SystemCredentialBeginCreateStatus, SystemCredentialCaptureResult,
 };
-pub use autofill::web_credential::{
-    WebCredentialCapturedKind, WebCredentialEntryView, WebCredentialSaveConfirm,
-    WebCredentialSaveError, WebCredentialSaveMode, WebCredentialSavePhase, WebCredentialSaveTarget,
-    WebCredentialSaveView,
+pub use autofill::system::{
+    OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, SystemAssistNode, SystemAssistSaveSpec,
+    SystemFieldHint, SystemFillCandidate, SystemFillConfirmedRelease, SystemFillFieldSet,
+    SystemFillMatchLevel, SystemFillQuery, SystemFillQueryResult, SystemFillRelease,
+    SystemFillReleaseError, SystemFillTarget, SystemParsedAssistForm, SystemRawOriginQuery,
+    classify_assist_form,
 };
 pub use autofill::web_passkey::{WebPasskeyCreatePhase, WebPasskeyCreateView};
 pub use autofill::web_totp::{

@@ -54,6 +54,26 @@ impl Service {
             failed_passkey,
         ) = core.with(|s| {
             // Android sessions own their receipts. Only a live web save may take one.
+            let verified_credential = if s
+                .save
+                .verified_credential
+                .as_ref()
+                .is_some_and(|v| self.runtime.owns_web_credential_save(&v.save_id))
+            {
+                s.save.verified_credential.take()
+            } else {
+                None
+            };
+            let failed_credential = if s
+                .save
+                .failed_credential
+                .as_ref()
+                .is_some_and(|(id, _)| self.runtime.owns_web_credential_save(id))
+            {
+                s.save.failed_credential.take()
+            } else {
+                None
+            };
             let verified_passkey = if s
                 .save
                 .verified_passkey_create
@@ -80,8 +100,8 @@ impl Service {
                 s.access.stopped,
                 s.save.verified_web_totp.take(),
                 s.save.failed_web_totp.take(),
-                s.save.verified_web_credential.take(),
-                s.save.failed_web_credential.take(),
+                verified_credential,
+                failed_credential,
                 verified_passkey,
                 failed_passkey,
             )
@@ -215,31 +235,50 @@ impl Core {
         self.cancel_web_totp_bind(bind_id)
     }
 
-    pub fn web_credential_save_view(&self, now_ms: i64) -> Option<crate::WebCredentialSaveView> {
+    pub fn credential_save_view(
+        &self,
+        save_id: Option<&str>,
+        now_ms: i64,
+    ) -> Option<crate::CredentialSaveView> {
+        if let Some(id) = save_id {
+            let wall_now = u64::try_from(now_ms).ok()?;
+            return self.system_credential_save_view(id, wall_now);
+        }
         self.autofill
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .runtime
             .web_credential_view(self, now_ms)
     }
-    pub fn can_save_web_credential(&self, confirm: crate::WebCredentialSaveConfirm) -> bool {
+    pub fn can_save_credential(&self, confirm: crate::CredentialSaveConfirm) -> bool {
+        if self.system_credential_owns(&confirm.save_id) {
+            let now = self.clock_source().wall_ms();
+            return self.can_save_system_credential(&confirm, now);
+        }
         let mut service = self.autofill.lock().unwrap_or_else(|e| e.into_inner());
         let clock = self.clock_source();
         let now = service.now(None, clock.as_ref());
         service.runtime.can_save_web_credential(self, &confirm, now)
     }
-    pub fn confirm_web_credential_save(&self, confirm: crate::WebCredentialSaveConfirm) -> Reply {
+    pub fn confirm_credential_save(&self, confirm: crate::CredentialSaveConfirm) -> Reply {
+        if self.system_credential_owns(&confirm.save_id) {
+            let now = self.clock_source().wall_ms();
+            return self.confirm_system_credential_save(confirm, now);
+        }
         self.autofill_action(None, |s, now, r| {
             s.runtime.confirm_web_credential(self, confirm, now, r)
         })
     }
-    pub fn cancel_web_credential_save(&self, save_id: &str) -> Reply {
+    pub fn cancel_credential_save(&self, save_id: &str) -> Reply {
+        if self.system_credential_owns(save_id) {
+            return self.cancel_system_credential_save(save_id);
+        }
         self.autofill_action(None, |s, now, r| {
             s.runtime.cancel_web_credential(self, save_id, now, r)
         })
     }
-    pub fn dismiss_web_credential_save(&self, save_id: &str) -> Reply {
-        self.cancel_web_credential_save(save_id)
+    pub fn dismiss_credential_save(&self, save_id: &str) -> Reply {
+        self.cancel_credential_save(save_id)
     }
 
     pub(crate) fn autofill_token(&self) -> Token {

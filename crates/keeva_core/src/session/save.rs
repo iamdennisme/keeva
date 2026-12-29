@@ -13,6 +13,7 @@ use crate::kdbx::writer::WriteError;
 use crate::remote::{SourceSelection, VaultSource};
 
 pub(super) mod credential_picker;
+mod credential_save;
 mod credentials;
 mod operation;
 mod passkey;
@@ -23,10 +24,11 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod types;
-mod web_credential;
 mod web_totp;
 
 pub use credential_picker::CredentialKeyFileSelection;
+pub(crate) use credential_save::VerifiedCredentialSave;
+pub(crate) use credential_save::{CredentialSaveOperation, CredentialSaveTargetOp};
 use credentials::Credentials;
 pub use credentials::{
     CredentialChange, CredentialErrorField, CredentialKeyFileChange, CredentialSaveRequest,
@@ -39,8 +41,6 @@ use pending::{Phase, SaveFactors, VerifiedModel, source_factors};
 pub(super) use settings::SettingsPreview;
 pub use settings::{LibrarySettings, LibrarySettingsEdit, LibrarySettingsPreview};
 pub use types::*;
-pub(crate) use web_credential::VerifiedWebCredentialSave;
-pub(super) use web_credential::{WebCredentialOperation, WebCredentialTarget};
 pub(crate) use web_totp::VerifiedWebTotpSave;
 pub(super) use web_totp::{WebTotpBindOperation, WebTotpTarget};
 
@@ -384,13 +384,13 @@ impl State {
         })
     }
 
-    /// True only while Core holds the unresolved save of this exact web credential save.
-    pub(crate) fn web_credential_save_unresolved(&self, save_id: &str) -> bool {
+    /// True only while Core holds the unresolved save of this exact credential save.
+    pub(crate) fn credential_save_unresolved(&self, save_id: &str) -> bool {
         self.save.pending.as_ref().is_some_and(|pending| {
             pending.is_unresolved()
                 && matches!(
                     &pending.operation,
-                    Operation::WebCredentialSave(op) if op.save_id == save_id
+                    Operation::CredentialSave(op) if op.save_id == save_id
                 )
         })
     }
@@ -484,7 +484,7 @@ impl State {
                 credentials.revoke();
             } else if let Operation::WebTotpBind(operation) = &mut save.operation {
                 operation.revoke();
-            } else if let Operation::WebCredentialSave(operation) = &mut save.operation {
+            } else if let Operation::CredentialSave(operation) = &mut save.operation {
                 operation.revoke();
             } else if let Operation::PasskeyCreate(operation) = &mut save.operation {
                 operation.revoke();

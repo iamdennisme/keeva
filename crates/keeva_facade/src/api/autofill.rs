@@ -200,20 +200,28 @@ pub fn autofill_dismiss_web_totp_bind(bind_id: String) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WebCredentialCapturedKindView {
+pub enum CredentialCaptureKindView {
     Login,
     Signup,
     ChangePassword,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WebCredentialSaveModeView {
+pub enum CredentialSaveModeView {
     UpdatePassword,
     SaveNew,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WebCredentialSaveErrorView {
+pub enum CredentialMatchLevelView {
+    App,
+    Host,
+    Site,
+    Manual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialSaveErrorView {
     Unsupported,
     Unavailable,
     Busy,
@@ -221,6 +229,7 @@ pub enum WebCredentialSaveErrorView {
     Cancelled,
     Timeout,
     ReadOnly,
+    OfflineCache,
     DraftActive,
     SaveBlocked,
     InvalidCredential,
@@ -228,17 +237,18 @@ pub enum WebCredentialSaveErrorView {
     ReadbackUncertain,
 }
 
-pub struct WebCredentialEntryView {
+pub struct CredentialSaveEntryView {
     pub entry_id: String,
     pub group_id: String,
     pub title: String,
     pub username: String,
-    pub match_level: WebTotpMatchLevelView,
+    pub match_level: CredentialMatchLevelView,
     pub same_username: bool,
+    pub matched_current_password: bool,
     pub requires_cross_site_confirm: bool,
 }
 
-pub enum WebCredentialSavePhaseView {
+pub enum CredentialSavePhaseView {
     PendingConfirm,
     Saving,
     ReadbackUncertain,
@@ -248,32 +258,33 @@ pub enum WebCredentialSavePhaseView {
         updated: bool,
     },
     Failed {
-        error: WebCredentialSaveErrorView,
+        error: CredentialSaveErrorView,
     },
 }
 
-/// Safe projection of one web credential save. Captured passwords never cross.
-pub struct WebCredentialSaveView {
+/// Safe projection of one credential save (browser extension or Android).
+/// Captured passwords never cross this boundary.
+pub struct CredentialSaveView {
     pub save_id: String,
     pub request_id: String,
     pub session: String,
-    pub page_url: String,
+    pub origin_label: String,
     pub top_origin: String,
-    pub frame_origin: String,
     pub cross_site_iframe: bool,
-    pub mode: WebCredentialSaveModeView,
-    pub captured_kind: WebCredentialCapturedKindView,
+    pub is_android: bool,
+    pub mode: CredentialSaveModeView,
+    pub captured_kind: CredentialCaptureKindView,
     pub prefill_title: String,
     pub prefill_username: String,
     pub prefill_url: String,
     pub password_length: u32,
     pub suggested_entry_id: Option<String>,
-    pub entries: Vec<WebCredentialEntryView>,
-    pub phase: WebCredentialSavePhaseView,
+    pub entries: Vec<CredentialSaveEntryView>,
+    pub phase: CredentialSavePhaseView,
     pub can_save: bool,
 }
 
-pub enum WebCredentialSaveTargetInput {
+pub enum CredentialSaveTargetInput {
     Existing {
         entry_id: String,
     },
@@ -284,41 +295,52 @@ pub enum WebCredentialSaveTargetInput {
     },
 }
 
-pub struct WebCredentialSaveConfirmInput {
+pub struct CredentialSaveConfirmInput {
     pub save_id: String,
-    pub target: WebCredentialSaveTargetInput,
+    pub target: CredentialSaveTargetInput,
     pub cross_site_confirmed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WebCredentialSaveOutcomeView {
+pub enum CredentialSaveOutcomeView {
     Saved { updated: bool },
     Failed { issue: DraftSaveIssueView },
     Unchanged,
 }
 
-impl From<keeva_core::WebCredentialCapturedKind> for WebCredentialCapturedKindView {
-    fn from(kind: keeva_core::WebCredentialCapturedKind) -> Self {
+impl From<keeva_core::CredentialCaptureKind> for CredentialCaptureKindView {
+    fn from(kind: keeva_core::CredentialCaptureKind) -> Self {
         match kind {
-            keeva_core::WebCredentialCapturedKind::Login => Self::Login,
-            keeva_core::WebCredentialCapturedKind::Signup => Self::Signup,
-            keeva_core::WebCredentialCapturedKind::ChangePassword => Self::ChangePassword,
+            keeva_core::CredentialCaptureKind::Login => Self::Login,
+            keeva_core::CredentialCaptureKind::Signup => Self::Signup,
+            keeva_core::CredentialCaptureKind::ChangePassword => Self::ChangePassword,
         }
     }
 }
 
-impl From<keeva_core::WebCredentialSaveMode> for WebCredentialSaveModeView {
-    fn from(mode: keeva_core::WebCredentialSaveMode) -> Self {
+impl From<keeva_core::CredentialSaveMode> for CredentialSaveModeView {
+    fn from(mode: keeva_core::CredentialSaveMode) -> Self {
         match mode {
-            keeva_core::WebCredentialSaveMode::UpdatePassword => Self::UpdatePassword,
-            keeva_core::WebCredentialSaveMode::SaveNew => Self::SaveNew,
+            keeva_core::CredentialSaveMode::UpdatePassword => Self::UpdatePassword,
+            keeva_core::CredentialSaveMode::SaveNew => Self::SaveNew,
         }
     }
 }
 
-impl From<keeva_core::WebCredentialSaveError> for WebCredentialSaveErrorView {
-    fn from(error: keeva_core::WebCredentialSaveError) -> Self {
-        use keeva_core::WebCredentialSaveError as E;
+impl From<keeva_core::CredentialMatchLevel> for CredentialMatchLevelView {
+    fn from(level: keeva_core::CredentialMatchLevel) -> Self {
+        match level {
+            keeva_core::CredentialMatchLevel::App => Self::App,
+            keeva_core::CredentialMatchLevel::Host => Self::Host,
+            keeva_core::CredentialMatchLevel::Site => Self::Site,
+            keeva_core::CredentialMatchLevel::Manual => Self::Manual,
+        }
+    }
+}
+
+impl From<keeva_core::CredentialSaveError> for CredentialSaveErrorView {
+    fn from(error: keeva_core::CredentialSaveError) -> Self {
+        use keeva_core::CredentialSaveError as E;
         match error {
             E::Unsupported => Self::Unsupported,
             E::Unavailable => Self::Unavailable,
@@ -327,6 +349,7 @@ impl From<keeva_core::WebCredentialSaveError> for WebCredentialSaveErrorView {
             E::Cancelled => Self::Cancelled,
             E::Timeout => Self::Timeout,
             E::ReadOnly => Self::ReadOnly,
+            E::OfflineCache => Self::OfflineCache,
             E::DraftActive => Self::DraftActive,
             E::SaveBlocked => Self::SaveBlocked,
             E::InvalidCredential => Self::InvalidCredential,
@@ -336,9 +359,9 @@ impl From<keeva_core::WebCredentialSaveError> for WebCredentialSaveErrorView {
     }
 }
 
-impl From<keeva_core::WebCredentialSavePhase> for WebCredentialSavePhaseView {
-    fn from(phase: keeva_core::WebCredentialSavePhase) -> Self {
-        use keeva_core::WebCredentialSavePhase as P;
+impl From<keeva_core::CredentialSavePhase> for CredentialSavePhaseView {
+    fn from(phase: keeva_core::CredentialSavePhase) -> Self {
+        use keeva_core::CredentialSavePhase as P;
         match phase {
             P::PendingConfirm => Self::PendingConfirm,
             P::Saving => Self::Saving,
@@ -359,16 +382,16 @@ impl From<keeva_core::WebCredentialSavePhase> for WebCredentialSavePhaseView {
     }
 }
 
-impl From<keeva_core::WebCredentialSaveView> for WebCredentialSaveView {
-    fn from(view: keeva_core::WebCredentialSaveView) -> Self {
+impl From<keeva_core::CredentialSaveView> for CredentialSaveView {
+    fn from(view: keeva_core::CredentialSaveView) -> Self {
         Self {
             save_id: view.save_id,
             request_id: view.request_id,
             session: view.session,
-            page_url: view.page_url,
+            origin_label: view.origin_label,
             top_origin: view.top_origin,
-            frame_origin: view.frame_origin,
             cross_site_iframe: view.cross_site_iframe,
+            is_android: view.is_android,
             mode: view.mode.into(),
             captured_kind: view.captured_kind.into(),
             prefill_title: view.prefill_title,
@@ -379,13 +402,14 @@ impl From<keeva_core::WebCredentialSaveView> for WebCredentialSaveView {
             entries: view
                 .entries
                 .into_iter()
-                .map(|entry| WebCredentialEntryView {
+                .map(|entry| CredentialSaveEntryView {
                     entry_id: entry.entry,
                     group_id: entry.group,
                     title: entry.title,
                     username: entry.username,
                     match_level: entry.match_level.into(),
                     same_username: entry.same_username,
+                    matched_current_password: entry.matched_current_password,
                     requires_cross_site_confirm: entry.requires_cross_site_confirm,
                 })
                 .collect(),
@@ -395,13 +419,11 @@ impl From<keeva_core::WebCredentialSaveView> for WebCredentialSaveView {
     }
 }
 
-impl From<WebCredentialSaveTargetInput> for keeva_core::WebCredentialSaveTarget {
-    fn from(target: WebCredentialSaveTargetInput) -> Self {
+impl From<CredentialSaveTargetInput> for keeva_core::CredentialSaveTarget {
+    fn from(target: CredentialSaveTargetInput) -> Self {
         match target {
-            WebCredentialSaveTargetInput::Existing { entry_id } => {
-                Self::Existing { entry: entry_id }
-            }
-            WebCredentialSaveTargetInput::NewLogin {
+            CredentialSaveTargetInput::Existing { entry_id } => Self::Existing { entry: entry_id },
+            CredentialSaveTargetInput::NewLogin {
                 title,
                 username,
                 url,
@@ -414,8 +436,8 @@ impl From<WebCredentialSaveTargetInput> for keeva_core::WebCredentialSaveTarget 
     }
 }
 
-impl From<WebCredentialSaveConfirmInput> for keeva_core::WebCredentialSaveConfirm {
-    fn from(input: WebCredentialSaveConfirmInput) -> Self {
+impl From<CredentialSaveConfirmInput> for keeva_core::CredentialSaveConfirm {
+    fn from(input: CredentialSaveConfirmInput) -> Self {
         Self {
             save_id: input.save_id,
             target: input.target.into(),
@@ -425,62 +447,62 @@ impl From<WebCredentialSaveConfirmInput> for keeva_core::WebCredentialSaveConfir
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_web_credential_save_view()
--> Result<Option<WebCredentialSaveView>, super::session::OpenErrorView> {
-    Ok(core().web_credential_save_view_now()?.map(Into::into))
+pub fn credential_save_view(
+    save_id: Option<String>,
+) -> Result<Option<CredentialSaveView>, super::session::OpenErrorView> {
+    Ok(core()
+        .credential_save_view_now(save_id.as_deref())?
+        .map(Into::into))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_can_save_web_credential(input: WebCredentialSaveConfirmInput) -> bool {
-    core().can_save_web_credential(input.into())
+pub fn can_save_credential(input: CredentialSaveConfirmInput) -> bool {
+    core().can_save_credential(input.into())
 }
 
-pub(crate) fn web_credential_save_outcome_from_events(
+pub(crate) fn credential_save_outcome_from_events(
     events: Vec<keeva_core::Event>,
-) -> WebCredentialSaveOutcomeView {
+) -> CredentialSaveOutcomeView {
     events
         .into_iter()
         .rev()
         .find_map(|event| match event {
             keeva_core::Event::Save(keeva_core::save::Event::Failed(issue)) => {
-                Some(WebCredentialSaveOutcomeView::Failed {
+                Some(CredentialSaveOutcomeView::Failed {
                     issue: issue.into(),
                 })
             }
-            keeva_core::Event::Save(keeva_core::save::Event::WebCredentialSaved {
-                updated,
-                ..
-            }) => Some(WebCredentialSaveOutcomeView::Saved { updated }),
+            keeva_core::Event::Save(keeva_core::save::Event::CredentialSaved {
+                updated, ..
+            }) => Some(CredentialSaveOutcomeView::Saved { updated }),
             _ => None,
         })
-        .unwrap_or(WebCredentialSaveOutcomeView::Unchanged)
+        .unwrap_or(CredentialSaveOutcomeView::Unchanged)
 }
 
-pub fn autofill_confirm_web_credential_save(
-    input: WebCredentialSaveConfirmInput,
-) -> WebCredentialSaveOutcomeView {
-    web_credential_save_outcome_from_events(dispatch_reply_wait_events(
-        core().confirm_web_credential_save(input.into()),
+pub fn confirm_credential_save(input: CredentialSaveConfirmInput) -> CredentialSaveOutcomeView {
+    credential_save_outcome_from_events(dispatch_reply_wait_events(
+        core().confirm_credential_save(input.into()),
     ))
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_cancel_web_credential_save(save_id: String) {
-    dispatch_reply_events(core().cancel_web_credential_save(&save_id));
+pub fn cancel_credential_save(save_id: String) {
+    dispatch_reply_events(core().cancel_credential_save(&save_id));
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn autofill_dismiss_web_credential_save(save_id: String) {
-    dispatch_reply_events(core().dismiss_web_credential_save(&save_id));
+pub fn dismiss_credential_save(save_id: String) {
+    dispatch_reply_events(core().dismiss_credential_save(&save_id));
 }
 
-pub fn autofill_retry_web_credential_readback(
+pub fn retry_credential_save_readback(
     session: String,
     save_id: String,
-) -> WebCredentialSaveOutcomeView {
-    match core().retry_web_credential_readback(&session, &save_id) {
-        Ok(reply) => web_credential_save_outcome_from_events(dispatch_reply_wait_events(reply)),
-        Err(issue) => WebCredentialSaveOutcomeView::Failed {
+) -> CredentialSaveOutcomeView {
+    match core().retry_credential_save_readback(&session, &save_id) {
+        Ok(reply) => credential_save_outcome_from_events(dispatch_reply_wait_events(reply)),
+        Err(issue) => CredentialSaveOutcomeView::Failed {
             issue: issue.into(),
         },
     }
@@ -878,30 +900,28 @@ mod tests {
     }
 
     #[test]
-    fn web_credential_save_view_projects_fields_and_preflight_delegates_to_core() {
+    fn credential_save_view_projects_fields_and_preflight_delegates_to_core() {
         use super::{
-            WebCredentialCapturedKindView, WebCredentialSaveConfirmInput,
-            WebCredentialSaveErrorView, WebCredentialSaveModeView, WebCredentialSavePhaseView,
-            WebCredentialSaveTargetInput, WebCredentialSaveView, WebTotpMatchLevelView,
-            autofill_can_save_web_credential,
+            CredentialCaptureKindView, CredentialMatchLevelView, CredentialSaveConfirmInput,
+            CredentialSaveErrorView, CredentialSaveModeView, CredentialSavePhaseView,
+            CredentialSaveTargetInput, CredentialSaveView, can_save_credential,
         };
         use keeva_core::{
-            WebCredentialCapturedKind, WebCredentialEntryView as CoreEntry,
-            WebCredentialSaveConfirm, WebCredentialSaveError, WebCredentialSaveMode,
-            WebCredentialSavePhase, WebCredentialSaveTarget, WebCredentialSaveView as CoreView,
-            WebTotpMatchLevel,
+            CredentialCaptureKind, CredentialMatchLevel, CredentialSaveConfirm,
+            CredentialSaveEntryView as CoreEntry, CredentialSaveError, CredentialSaveMode,
+            CredentialSavePhase, CredentialSaveTarget, CredentialSaveView as CoreView,
         };
 
-        let view = WebCredentialSaveView::from(CoreView {
+        let view = CredentialSaveView::from(CoreView {
             save_id: "save-1".into(),
             request_id: "req-1".into(),
             session: "sess-1".into(),
-            page_url: "https://example.invalid/login".into(),
+            origin_label: "https://example.invalid".into(),
             top_origin: "https://example.invalid".into(),
-            frame_origin: "https://example.invalid".into(),
             cross_site_iframe: false,
-            mode: WebCredentialSaveMode::UpdatePassword,
-            captured_kind: WebCredentialCapturedKind::ChangePassword,
+            is_android: false,
+            mode: CredentialSaveMode::UpdatePassword,
+            captured_kind: CredentialCaptureKind::ChangePassword,
             prefill_title: "Example".into(),
             prefill_username: "alice".into(),
             prefill_url: "https://example.invalid/login".into(),
@@ -912,44 +932,41 @@ mod tests {
                 group: "g1".into(),
                 title: "Example".into(),
                 username: "alice".into(),
-                match_level: WebTotpMatchLevel::Host,
+                match_level: CredentialMatchLevel::Host,
                 same_username: true,
+                matched_current_password: true,
                 requires_cross_site_confirm: false,
             }],
-            phase: WebCredentialSavePhase::PendingConfirm,
+            phase: CredentialSavePhase::PendingConfirm,
             can_save: true,
         });
-        assert_eq!(view.mode, WebCredentialSaveModeView::UpdatePassword);
+        assert_eq!(view.mode, CredentialSaveModeView::UpdatePassword);
         assert_eq!(
             view.captured_kind,
-            WebCredentialCapturedKindView::ChangePassword
+            CredentialCaptureKindView::ChangePassword
         );
         assert_eq!(view.password_length, 16);
         assert_eq!(view.suggested_entry_id.as_deref(), Some("sess-1/e1"));
         assert_eq!(view.entries.len(), 1);
         assert_eq!(view.entries[0].entry_id, "sess-1/e1");
         assert_eq!(view.entries[0].group_id, "g1");
-        assert!(matches!(
-            view.entries[0].match_level,
-            WebTotpMatchLevelView::Host
-        ));
+        assert_eq!(view.entries[0].match_level, CredentialMatchLevelView::Host);
         assert!(view.entries[0].same_username);
+        assert!(view.entries[0].matched_current_password);
         assert!(!view.entries[0].requires_cross_site_confirm);
         assert!(view.can_save);
 
-        assert!(!autofill_can_save_web_credential(
-            WebCredentialSaveConfirmInput {
-                save_id: "missing-save".into(),
-                target: WebCredentialSaveTargetInput::Existing {
-                    entry_id: "missing-entry".into(),
-                },
-                cross_site_confirmed: false,
-            }
-        ));
+        assert!(!can_save_credential(CredentialSaveConfirmInput {
+            save_id: "missing-save".into(),
+            target: CredentialSaveTargetInput::Existing {
+                entry_id: "missing-entry".into(),
+            },
+            cross_site_confirmed: false,
+        }));
 
-        let existing: WebCredentialSaveConfirm = WebCredentialSaveConfirmInput {
+        let existing: CredentialSaveConfirm = CredentialSaveConfirmInput {
             save_id: "synthetic-save".into(),
-            target: WebCredentialSaveTargetInput::Existing {
+            target: CredentialSaveTargetInput::Existing {
                 entry_id: "synthetic-entry".into(),
             },
             cross_site_confirmed: true,
@@ -958,13 +975,13 @@ mod tests {
         assert_eq!(existing.save_id, "synthetic-save");
         assert_eq!(
             existing.target,
-            WebCredentialSaveTarget::Existing {
+            CredentialSaveTarget::Existing {
                 entry: "synthetic-entry".into(),
             }
         );
         assert!(existing.cross_site_confirmed);
 
-        let new_login: WebCredentialSaveTarget = WebCredentialSaveTargetInput::NewLogin {
+        let new_login: CredentialSaveTarget = CredentialSaveTargetInput::NewLogin {
             title: "synthetic-title".into(),
             username: "synthetic-user".into(),
             url: "https://example.invalid/".into(),
@@ -972,7 +989,7 @@ mod tests {
         .into();
         assert_eq!(
             new_login,
-            WebCredentialSaveTarget::NewLogin {
+            CredentialSaveTarget::NewLogin {
                 title: "synthetic-title".into(),
                 username: "synthetic-user".into(),
                 url: "https://example.invalid/".into(),
@@ -980,7 +997,7 @@ mod tests {
         );
 
         for updated in [false, true] {
-            let phase: WebCredentialSavePhaseView = WebCredentialSavePhase::Completed {
+            let phase: CredentialSavePhaseView = CredentialSavePhase::Completed {
                 entry: "e1".into(),
                 group: "g1".into(),
                 updated,
@@ -988,7 +1005,7 @@ mod tests {
             .into();
             assert!(matches!(
                 phase,
-                WebCredentialSavePhaseView::Completed {
+                CredentialSavePhaseView::Completed {
                     entry_id,
                     group_id,
                     updated: got,
@@ -998,69 +1015,67 @@ mod tests {
 
         let errors = [
             (
-                WebCredentialSaveError::Unsupported,
-                WebCredentialSaveErrorView::Unsupported,
+                CredentialSaveError::Unsupported,
+                CredentialSaveErrorView::Unsupported,
             ),
             (
-                WebCredentialSaveError::Unavailable,
-                WebCredentialSaveErrorView::Unavailable,
+                CredentialSaveError::Unavailable,
+                CredentialSaveErrorView::Unavailable,
+            ),
+            (CredentialSaveError::Busy, CredentialSaveErrorView::Busy),
+            (CredentialSaveError::Denied, CredentialSaveErrorView::Denied),
+            (
+                CredentialSaveError::Cancelled,
+                CredentialSaveErrorView::Cancelled,
             ),
             (
-                WebCredentialSaveError::Busy,
-                WebCredentialSaveErrorView::Busy,
+                CredentialSaveError::Timeout,
+                CredentialSaveErrorView::Timeout,
             ),
             (
-                WebCredentialSaveError::Denied,
-                WebCredentialSaveErrorView::Denied,
+                CredentialSaveError::ReadOnly,
+                CredentialSaveErrorView::ReadOnly,
             ),
             (
-                WebCredentialSaveError::Cancelled,
-                WebCredentialSaveErrorView::Cancelled,
+                CredentialSaveError::OfflineCache,
+                CredentialSaveErrorView::OfflineCache,
             ),
             (
-                WebCredentialSaveError::Timeout,
-                WebCredentialSaveErrorView::Timeout,
+                CredentialSaveError::DraftActive,
+                CredentialSaveErrorView::DraftActive,
             ),
             (
-                WebCredentialSaveError::ReadOnly,
-                WebCredentialSaveErrorView::ReadOnly,
+                CredentialSaveError::SaveBlocked,
+                CredentialSaveErrorView::SaveBlocked,
             ),
             (
-                WebCredentialSaveError::DraftActive,
-                WebCredentialSaveErrorView::DraftActive,
+                CredentialSaveError::InvalidCredential,
+                CredentialSaveErrorView::InvalidCredential,
             ),
             (
-                WebCredentialSaveError::SaveBlocked,
-                WebCredentialSaveErrorView::SaveBlocked,
+                CredentialSaveError::SaveFailed,
+                CredentialSaveErrorView::SaveFailed,
             ),
             (
-                WebCredentialSaveError::InvalidCredential,
-                WebCredentialSaveErrorView::InvalidCredential,
-            ),
-            (
-                WebCredentialSaveError::SaveFailed,
-                WebCredentialSaveErrorView::SaveFailed,
-            ),
-            (
-                WebCredentialSaveError::ReadbackUncertain,
-                WebCredentialSaveErrorView::ReadbackUncertain,
+                CredentialSaveError::ReadbackUncertain,
+                CredentialSaveErrorView::ReadbackUncertain,
             ),
         ];
         for (core_err, expected) in errors {
-            assert_eq!(WebCredentialSaveErrorView::from(core_err), expected);
+            assert_eq!(CredentialSaveErrorView::from(core_err), expected);
         }
     }
 
     #[test]
-    fn web_credential_save_outcome_folds_saved_failed_and_unchanged() {
+    fn credential_save_outcome_folds_saved_failed_and_unchanged() {
         use super::{
-            DraftSaveIssueView, WebCredentialSaveOutcomeView,
-            autofill_retry_web_credential_readback, web_credential_save_outcome_from_events,
+            CredentialSaveOutcomeView, DraftSaveIssueView, credential_save_outcome_from_events,
+            retry_credential_save_readback,
         };
         use keeva_core::{Event, save};
 
         let saved = |updated| {
-            Event::Save(save::Event::WebCredentialSaved {
+            Event::Save(save::Event::CredentialSaved {
                 save_id: "s1".into(),
                 entry: "e1".into(),
                 group: "g1".into(),
@@ -1070,50 +1085,50 @@ mod tests {
         let failed = |issue| Event::Save(save::Event::Failed(issue));
 
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![]),
-            WebCredentialSaveOutcomeView::Unchanged
+            credential_save_outcome_from_events(vec![]),
+            CredentialSaveOutcomeView::Unchanged
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![Event::WebCredentialSaveChanged]),
-            WebCredentialSaveOutcomeView::Unchanged
+            credential_save_outcome_from_events(vec![Event::CredentialSaveChanged]),
+            CredentialSaveOutcomeView::Unchanged
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![saved(true)]),
-            WebCredentialSaveOutcomeView::Saved { updated: true }
+            credential_save_outcome_from_events(vec![saved(true)]),
+            CredentialSaveOutcomeView::Saved { updated: true }
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![saved(false)]),
-            WebCredentialSaveOutcomeView::Saved { updated: false }
+            credential_save_outcome_from_events(vec![saved(false)]),
+            CredentialSaveOutcomeView::Saved { updated: false }
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![failed(save::Error::ReadbackUnavailable)]),
-            WebCredentialSaveOutcomeView::Failed {
+            credential_save_outcome_from_events(vec![failed(save::Error::ReadbackUnavailable)]),
+            CredentialSaveOutcomeView::Failed {
                 issue: DraftSaveIssueView::ReadbackUnavailable,
             }
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![
+            credential_save_outcome_from_events(vec![
                 saved(true),
                 failed(save::Error::ExternalModification),
             ]),
-            WebCredentialSaveOutcomeView::Failed {
+            CredentialSaveOutcomeView::Failed {
                 issue: DraftSaveIssueView::ExternalModification,
             }
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![failed(save::Error::Busy), saved(false)]),
-            WebCredentialSaveOutcomeView::Saved { updated: false }
+            credential_save_outcome_from_events(vec![failed(save::Error::Busy), saved(false)]),
+            CredentialSaveOutcomeView::Saved { updated: false }
         );
         assert_eq!(
-            web_credential_save_outcome_from_events(vec![
+            credential_save_outcome_from_events(vec![
                 saved(true),
                 Event::Save(save::Event::RecentSaveFailed),
             ]),
-            WebCredentialSaveOutcomeView::Saved { updated: true }
+            CredentialSaveOutcomeView::Saved { updated: true }
         );
         assert_eq!(
-            autofill_retry_web_credential_readback("missing-session".into(), "missing-save".into()),
-            WebCredentialSaveOutcomeView::Failed {
+            retry_credential_save_readback("missing-session".into(), "missing-save".into()),
+            CredentialSaveOutcomeView::Failed {
                 issue: DraftSaveIssueView::Expired,
             }
         );

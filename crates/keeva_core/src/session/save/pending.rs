@@ -273,16 +273,12 @@ impl Pending {
         }
     }
 
-    fn note_web_credential_failure(
-        &self,
-        state: &mut State,
-        reason: crate::WebCredentialSaveError,
-    ) {
+    fn note_credential_failure(&self, state: &mut State, reason: crate::CredentialSaveError) {
         if self.epoch == state.epoch
-            && let Operation::WebCredentialSave(operation) = &self.operation
+            && let Operation::CredentialSave(operation) = &self.operation
         {
-            state.save.verified_web_credential = None;
-            state.save.failed_web_credential = Some((operation.save_id.clone(), reason));
+            state.save.verified_credential = None;
+            state.save.failed_credential = Some((operation.save_id.clone(), reason));
         }
     }
 
@@ -330,12 +326,12 @@ impl Pending {
             };
             let cred_reason =
                 if matches!(error, Error::OutcomeUncertain | Error::ReadbackUnavailable) {
-                    crate::WebCredentialSaveError::ReadbackUncertain
+                    crate::CredentialSaveError::ReadbackUncertain
                 } else {
-                    crate::WebCredentialSaveError::SaveFailed
+                    crate::CredentialSaveError::SaveFailed
                 };
             self.note_web_totp_failure(state, reason);
-            self.note_web_credential_failure(state, cred_reason);
+            self.note_credential_failure(state, cred_reason);
             self.note_passkey_failure(state, super::Core::passkey_error_from_save(&error));
             reply.events.push(SessionEvent::Save(Event::Failed(error)));
         }
@@ -359,16 +355,16 @@ impl Pending {
         {
             self.note_web_totp_failure(state, crate::WebTotpBindError::SaveFailed);
         }
-        if let Operation::WebCredentialSave(operation) = &self.operation
+        if let Operation::CredentialSave(operation) = &self.operation
             && !state
                 .save
-                .verified_web_credential
+                .verified_credential
                 .as_ref()
                 .is_some_and(|verified| {
                     verified.save_id == operation.save_id && verified.epoch == self.epoch
                 })
         {
-            self.note_web_credential_failure(state, crate::WebCredentialSaveError::SaveFailed);
+            self.note_credential_failure(state, crate::CredentialSaveError::SaveFailed);
         }
         if let Operation::PasskeyCreate(operation) = &self.operation
             && !state
@@ -410,10 +406,7 @@ impl Pending {
         }
         if self.epoch == state.epoch {
             self.note_web_totp_failure(state, crate::WebTotpBindError::ReadbackUncertain);
-            self.note_web_credential_failure(
-                state,
-                crate::WebCredentialSaveError::ReadbackUncertain,
-            );
+            self.note_credential_failure(state, crate::CredentialSaveError::ReadbackUncertain);
             self.note_passkey_failure(state, crate::PasskeySessionError::ReadbackUncertain);
             reply.events.push(SessionEvent::Save(Event::Failed(
                 Error::ReadbackUnavailable,

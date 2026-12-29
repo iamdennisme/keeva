@@ -259,24 +259,32 @@ fn synthetic_password_autocomplete_and_hints(node: &SystemAssistNode) -> (String
         .as_deref()
         .map(|s| s.split_whitespace().collect())
         .unwrap_or_default();
-    let has_new_hint = node.field_hint.autofill_hints.iter().any(|h| {
-        let lower = h.trim().to_ascii_lowercase();
-        matches!(lower.as_str(), "newpassword" | "new-password")
-    }) || has_ua_hint_token(node.field_hint.ua_autofill_hints.as_deref(), "NEW_PASSWORD")
-        || has_ua_hint_token(
-            node.field_hint.ua_autofill_hints.as_deref(),
-            "ACCOUNT_CREATION_PASSWORD",
-        );
+    let has_new_hint =
+        node.field_hint.autofill_hints.iter().any(|h| {
+            let lower = h.trim().to_ascii_lowercase();
+            matches!(lower.as_str(), "newpassword" | "new-password")
+        }) || has_ua_hint_token(node.field_hint.ua_autofill_hints.as_deref(), "NEW_PASSWORD")
+            || has_ua_hint_token(
+                node.field_hint.ua_autofill_hints.as_deref(),
+                "ACCOUNT_CREATION_PASSWORD",
+            );
     let has_curr_hint = node
         .field_hint
         .autofill_hints
         .iter()
         .any(|h| h.trim().eq_ignore_ascii_case("current-password"));
-    if has_curr_hint && !autocomplete_parts.iter().any(|t| t.eq_ignore_ascii_case("current-password"))
+    if has_curr_hint
+        && !autocomplete_parts
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case("current-password"))
     {
         autocomplete_parts.push("current-password");
     }
-    if has_new_hint && !autocomplete_parts.iter().any(|t| t.eq_ignore_ascii_case("new-password")) {
+    if has_new_hint
+        && !autocomplete_parts
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case("new-password"))
+    {
         autocomplete_parts.push("new-password");
     }
 
@@ -459,14 +467,16 @@ pub fn classify_assist_form(
                 username_node,
             })
         }
-        WebCaptureKind::Login => new_password_node
-            .or(password_node)
-            .map(|pw| SystemAssistSaveSpec {
-                password_node: pw,
-                confirm_password_node: None,
-                current_password_node: None,
-                username_node,
-            }),
+        WebCaptureKind::Login => {
+            new_password_node
+                .or(password_node)
+                .map(|pw| SystemAssistSaveSpec {
+                    password_node: pw,
+                    confirm_password_node: None,
+                    current_password_node: None,
+                    username_node,
+                })
+        }
         WebCaptureKind::None => None,
     };
 

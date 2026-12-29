@@ -92,7 +92,7 @@ pub enum Event {
         entry: String,
         group: String,
     },
-    WebCredentialSaved {
+    CredentialSaved {
         save_id: String,
         entry: String,
         group: String,
@@ -146,7 +146,7 @@ impl Event {
             self,
             Self::Saved { .. }
                 | Self::WebTotpSaved { .. }
-                | Self::WebCredentialSaved { .. }
+                | Self::CredentialSaved { .. }
                 | Self::PasskeyCreated { .. }
                 | Self::StructureSaved { .. }
                 | Self::HistoryDeleted { .. }

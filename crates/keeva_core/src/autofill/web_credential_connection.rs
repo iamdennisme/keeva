@@ -1,28 +1,237 @@
-//! Browser credential save & update on an authenticated native connection.
+//! Browser credential save & update adapter on an authenticated native connection.
+//! Keeps the Chrome/Edge/Firefox Noise wire protocol intact while delegating all validation,
+//! offer evaluation, entry collection, and save transaction construction to `credential_save`.
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use keepass::Database;
 use keepass::db::{EntryId, fields};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::*;
-use crate::autofill::lookup::{SnapshotLookup, is_entry_in_recycle_bin};
+use crate::autofill::credential_save::{
+    CredentialCaptureKind, CredentialOffer, CredentialSaveConfirm, CredentialSaveError,
+    CredentialSaveMode, CredentialSavePhase, CredentialSaveView, CredentialSource,
+    MAX_CREDENTIAL_USERNAME_BYTES, ResolvedSourceTarget, WEB_CREDENTIAL_CAPABILITY,
+    collect_credential_entries, default_title_for_url, evaluate_credential_offer,
+    resolve_source_target, validate_confirm_target, validate_credential_secrets,
+};
+use crate::autofill::lookup::is_entry_in_recycle_bin;
 use crate::autofill::matching::{MatchLevel, ParsedWebUrl, Target};
 use crate::autofill::requests::{
-    BoundedPacket, Context, Lifetime, MAX_PLAINTEXT, nonce, public_summary,
+    BoundedPacket, Context, Lifetime, MAX_PLAINTEXT, UnlockLease, nonce, public_summary, valid_id,
 };
-use crate::autofill::web_credential::{
-    self, CredentialCapture, DirectCommitOptions, Input, OfferTokenStore, Phase,
-    WEB_CREDENTIAL_CAPABILITY, validate_credential_input,
-};
-use crate::{
-    WebCredentialCapturedKind, WebCredentialEntryView, WebCredentialSaveConfirm,
-    WebCredentialSaveError, WebCredentialSaveMode, WebCredentialSavePhase, WebCredentialSaveTarget,
-    WebCredentialSaveView, WebTotpMatchLevel,
-};
+use crate::autofill::web_totp::Capture as WebTotpCapture;
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Input {
+    WebCredentialCheck {
+        request_id: String,
+        context: Context,
+        page_url: String,
+        kind: CredentialCaptureKind,
+        username: String,
+        password: Zeroizing<String>,
+        #[serde(default)]
+        current_password: Option<Zeroizing<String>>,
+    },
+    WebCredentialBegin {
+        request_id: String,
+        context: Context,
+        page_url: String,
+        kind: CredentialCaptureKind,
+        username: String,
+        password: Zeroizing<String>,
+        #[serde(default)]
+        current_password: Option<Zeroizing<String>>,
+    },
+    WebCredentialCommit {
+        request_id: String,
+        context: Context,
+        page_url: String,
+        kind: CredentialCaptureKind,
+        username: String,
+        password: Zeroizing<String>,
+        #[serde(default)]
+        current_password: Option<Zeroizing<String>>,
+        #[serde(default)]
+        target_mode: Option<String>,
+        #[serde(default)]
+        entry_token: Option<String>,
+        #[serde(default)]
+        title: Option<String>,
+    },
+    WebCredentialUnlock {
+        request_id: String,
+        context: Context,
+    },
+    WebCredentialCancel {
+        request_id: String,
+    },
+    Unlock {
+        request_id: String,
+        context: Context,
+    },
+    Cancel {
+        request_id: String,
+    },
+}
+
+impl Input {
+    fn id(&self) -> &str {
+        match self {
+            Self::WebCredentialCheck { request_id, .. }
+            | Self::WebCredentialBegin { request_id, .. }
+            | Self::WebCredentialCommit { request_id, .. }
+            | Self::WebCredentialUnlock { request_id, .. }
+            | Self::WebCredentialCancel { request_id }
+            | Self::Unlock { request_id, .. }
+            | Self::Cancel { request_id } => request_id,
+        }
+    }
+}
+
+enum Phase {
+    Locked {
+        lease: Arc<UnlockLease>,
+        activating: bool,
+    },
+    PendingConfirm,
+    Saving,
+    Completed {
+        entry: String,
+        group: String,
+        updated: bool,
+    },
+    Failed(CredentialSaveError),
+}
+
+#[derive(Debug, Clone)]
+struct DirectCommitOptions {
+    target_mode: Option<String>,
+    entry_token: Option<String>,
+    title: Option<String>,
+}
+
+pub(crate) struct OfferTokenStore {
+    epoch: u64,
+    snapshot: u64,
+    library: String,
+    entries: HashMap<String, EntryId>,
+}
+
+pub(crate) struct CredentialCapture {
+    id: String,
+    pub(crate) save_id: String,
+    context: Context,
+    page_url: String,
+    kind: CredentialCaptureKind,
+    username: String,
+    password: Option<Zeroizing<String>>,
+    current_password: Option<Zeroizing<String>>,
+    password_length: u32,
+    epoch: u64,
+    snapshot: Option<u64>,
+    library: String,
+    lifetime: Lifetime,
+    direct_commit: Option<DirectCommitOptions>,
+    phase: Phase,
+    revocation: Arc<AtomicBool>,
+}
+
+impl CredentialCapture {
+    fn fail(&mut self, error: CredentialSaveError) {
+        self.revocation.store(false, Ordering::Release);
+        self.phase = Phase::Failed(error);
+        self.password = None;
+        self.current_password = None;
+    }
+
+    fn busy(&self) -> bool {
+        !matches!(self.phase, Phase::Completed { .. } | Phase::Failed(_))
+    }
+
+    fn visible(&self) -> bool {
+        self.direct_commit.is_none()
+            && matches!(
+                self.phase,
+                Phase::PendingConfirm | Phase::Saving | Phase::Completed { .. } | Phase::Failed(_)
+            )
+    }
+
+    fn source(&self) -> CredentialSource {
+        CredentialSource::WebExtension {
+            page_url: self.page_url.clone(),
+            top_origin: self.context.top_origin.clone(),
+            frame_origin: self.context.frame_origin.clone(),
+            cross_site_iframe: self.context.target().is_none(),
+        }
+    }
+
+    fn web_target(context: &Context, page_url: &str) -> Option<Target> {
+        WebTotpCapture::web_target(context, page_url)
+    }
+}
+
+impl Drop for CredentialCapture {
+    fn drop(&mut self) {
+        self.revocation.store(false, Ordering::Release);
+    }
+}
+
+fn validate_web_input(
+    context: &Context,
+    page_url: &str,
+    username: &str,
+    password: &str,
+    current_password: Option<&str>,
+) -> Result<Target, CredentialSaveError> {
+    let target =
+        CredentialCapture::web_target(context, page_url).ok_or(CredentialSaveError::Denied)?;
+    validate_credential_secrets(username, password, current_password, None)?;
+    Ok(target)
+}
+
+fn parse_input(
+    input: &[u8],
+    owned: Option<&str>,
+) -> Option<Result<Input, (String, CredentialSaveError)>> {
+    #[derive(Deserialize)]
+    struct Header {
+        #[serde(rename = "type")]
+        kind: String,
+        #[serde(rename = "requestId")]
+        id: String,
+    }
+    let header = serde_json::from_slice::<Header>(input).ok()?;
+    let web = matches!(
+        header.kind.as_str(),
+        "webCredentialCheck"
+            | "webCredentialBegin"
+            | "webCredentialCommit"
+            | "webCredentialUnlock"
+            | "webCredentialCancel"
+    );
+    if !(web
+        || matches!(header.kind.as_str(), "unlock" | "cancel") && owned == Some(header.id.as_str()))
+    {
+        return None;
+    }
+    if !valid_id(&header.id) {
+        return Some(Err((String::new(), CredentialSaveError::Denied)));
+    }
+    Some(
+        serde_json::from_slice::<Input>(input)
+            .map_err(|_| (header.id, CredentialSaveError::InvalidCredential)),
+    )
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,19 +280,10 @@ struct Envelope<'a> {
     response: Response<'a>,
 }
 
-enum CredentialOffer {
-    Noop,
-    Update {
-        entry_id: EntryId,
-        suggested_title: String,
-    },
-    Save,
-}
-
 enum ConfirmReject {
     Channel,
-    FailSave(WebCredentialSaveError),
-    SoftError(WebCredentialSaveError),
+    FailSave(CredentialSaveError),
+    SoftError(CredentialSaveError),
     SaveValidation(crate::session::save::Error),
 }
 
@@ -91,7 +291,7 @@ struct CredentialRequest {
     request_id: String,
     context: Context,
     page_url: String,
-    kind: WebCredentialCapturedKind,
+    kind: CredentialCaptureKind,
     username: String,
     password: Zeroizing<String>,
     current_password: Option<Zeroizing<String>>,
@@ -102,371 +302,101 @@ fn eligible(
     capture: &CredentialCapture,
     now: u64,
     saving: bool,
-) -> Result<(), WebCredentialSaveError> {
+) -> Result<(), CredentialSaveError> {
     if !capture.lifetime.valid(now) {
-        return Err(WebCredentialSaveError::Timeout);
+        return Err(CredentialSaveError::Timeout);
     }
-    let open = state
-        .unlocked
-        .as_ref()
-        .ok_or(WebCredentialSaveError::Denied)?;
+    let open = state.unlocked.as_ref().ok_or(CredentialSaveError::Denied)?;
     if state.access.stopped
         || state.epoch != capture.epoch
         || Some(open.snapshot) != capture.snapshot
         || now >= open.lock_at_ms
         || state.access.target.as_ref().map(|t| t.id.as_str()) != Some(capture.library.as_str())
     {
-        return Err(WebCredentialSaveError::Denied);
+        return Err(CredentialSaveError::Denied);
     }
     if state.access.target.as_ref().is_some_and(|t| t.read_only) {
-        return Err(WebCredentialSaveError::ReadOnly);
+        return Err(CredentialSaveError::ReadOnly);
     }
     if open.draft_auth.is_none() {
-        return Err(WebCredentialSaveError::Unavailable);
+        return Err(CredentialSaveError::Unavailable);
     }
     if open.drafts.has_draft() {
-        return Err(WebCredentialSaveError::DraftActive);
+        return Err(CredentialSaveError::DraftActive);
     }
     if state.active_save_block().is_some() {
-        return Err(WebCredentialSaveError::SaveBlocked);
+        return Err(CredentialSaveError::SaveBlocked);
     }
     if !saving && state.save_in_progress() {
-        return Err(WebCredentialSaveError::Busy);
+        return Err(CredentialSaveError::Busy);
     }
     Ok(())
-}
-
-fn evaluate_offer(
-    lookup: &SnapshotLookup,
-    database: &Database,
-    target: &Target,
-    kind: WebCredentialCapturedKind,
-    username: &str,
-    password: &str,
-    current_password: Option<&str>,
-) -> CredentialOffer {
-    let trimmed_user = username.trim();
-    let has_user = !trimmed_user.is_empty();
-    let current_pw = current_password.filter(|s| !s.is_empty());
-
-    struct Candidate {
-        entry_id: EntryId,
-        level: MatchLevel,
-        title: String,
-        same_username: bool,
-        same_current_pw: bool,
-        same_new_pw: bool,
-    }
-
-    let mut matches = Vec::new();
-    for cached in lookup.entries() {
-        let Some(level) = cached.standard_url.classify_web(target) else {
-            continue;
-        };
-        if !matches!(level, MatchLevel::Exact | MatchLevel::Domain) {
-            continue;
-        }
-        let Some(entry) = database.entry(cached.entry_id) else {
-            continue;
-        };
-        let entry_user = entry
-            .fields
-            .get(fields::USERNAME)
-            .map(|v| v.get().as_str().trim())
-            .unwrap_or("");
-        let entry_pw = entry
-            .fields
-            .get(fields::PASSWORD)
-            .map(|v| v.get().as_str())
-            .unwrap_or("");
-        let same_username = has_user && entry_user.eq_ignore_ascii_case(trimmed_user);
-        let same_current_pw = current_pw.is_some_and(|cp| !entry_pw.is_empty() && entry_pw == cp);
-        let same_new_pw = entry_pw == password;
-        matches.push(Candidate {
-            entry_id: cached.entry_id,
-            level,
-            title: public_summary(&entry, fields::TITLE),
-            same_username,
-            same_current_pw,
-            same_new_pw,
-        });
-    }
-
-    // Never prompt when a matching account already has the exact submitted password.
-    let exact_noop = matches.iter().any(|c| {
-        let matched_account = c.same_username || (!has_user && c.same_current_pw);
-        matched_account && c.same_new_pw
-    });
-    if exact_noop {
-        return CredentialOffer::Noop;
-    }
-
-    let host_matches: Vec<&Candidate> = matches
-        .iter()
-        .filter(|c| c.level == MatchLevel::Exact)
-        .collect();
-    if !has_user
-        && current_pw.is_none()
-        && kind == WebCredentialCapturedKind::ChangePassword
-        && host_matches.len() == 1
-        && host_matches[0].same_new_pw
-    {
-        return CredentialOffer::Noop;
-    }
-
-    let level_rank = |level: MatchLevel| match level {
-        MatchLevel::Exact => 0u8,
-        MatchLevel::Domain => 1u8,
-        MatchLevel::Manual => 2u8,
-    };
-
-    // Priority 1: same username with differing password.
-    if let Some(best) = matches
-        .iter()
-        .filter(|c| c.same_username && !c.same_new_pw)
-        .min_by(|a, b| {
-            level_rank(a.level)
-                .cmp(&level_rank(b.level))
-                .then(a.title.cmp(&b.title))
-                .then(a.entry_id.uuid().cmp(&b.entry_id.uuid()))
-        })
-    {
-        return CredentialOffer::Update {
-            entry_id: best.entry_id,
-            suggested_title: best.title.clone(),
-        };
-    }
-
-    // Priority 2: matching currentPassword with differing new password.
-    if let Some(best) = matches
-        .iter()
-        .filter(|c| c.same_current_pw && !c.same_new_pw)
-        .min_by(|a, b| {
-            level_rank(a.level)
-                .cmp(&level_rank(b.level))
-                .then(a.title.cmp(&b.title))
-                .then(a.entry_id.uuid().cmp(&b.entry_id.uuid()))
-        })
-    {
-        return CredentialOffer::Update {
-            entry_id: best.entry_id,
-            suggested_title: best.title.clone(),
-        };
-    }
-
-    // Priority 3: single host match on change-password form with differing password.
-    if kind == WebCredentialCapturedKind::ChangePassword
-        && host_matches.len() == 1
-        && !host_matches[0].same_new_pw
-    {
-        return CredentialOffer::Update {
-            entry_id: host_matches[0].entry_id,
-            suggested_title: host_matches[0].title.clone(),
-        };
-    }
-
-    CredentialOffer::Save
-}
-
-fn collect_web_credential_entries(
-    lookup: &SnapshotLookup,
-    database: &Database,
-    workspace: &str,
-    target: &Target,
-    captured_username: &str,
-    cross_site: bool,
-) -> Vec<WebCredentialEntryView> {
-    let trimmed_user = captured_username.trim();
-    let has_user = !trimmed_user.is_empty();
-    let mut entries = Vec::new();
-    for cached in lookup.entries() {
-        let Some(level) = cached.standard_url.classify_web(target) else {
-            continue;
-        };
-        let Some(entry) = database.entry(cached.entry_id) else {
-            continue;
-        };
-        let username = public_summary(&entry, fields::USERNAME);
-        let same_username = has_user && username.trim().eq_ignore_ascii_case(trimmed_user);
-        entries.push(WebCredentialEntryView {
-            entry: format!("{workspace}/{}", entry.id().uuid()),
-            group: entry.parent().id().uuid().to_string(),
-            title: public_summary(&entry, fields::TITLE),
-            username,
-            match_level: match level {
-                MatchLevel::Exact => WebTotpMatchLevel::Host,
-                MatchLevel::Domain => WebTotpMatchLevel::Site,
-                MatchLevel::Manual => WebTotpMatchLevel::Manual,
-            },
-            same_username,
-            requires_cross_site_confirm: cross_site || level == MatchLevel::Manual,
-        });
-    }
-    entries.sort_by(|a, b| {
-        let rank = |level| match level {
-            WebTotpMatchLevel::Host => 0,
-            WebTotpMatchLevel::Site => 1,
-            WebTotpMatchLevel::Manual => 2,
-        };
-        rank(a.match_level)
-            .cmp(&rank(b.match_level))
-            .then(b.same_username.cmp(&a.same_username))
-            .then(a.title.cmp(&b.title))
-            .then(a.entry.cmp(&b.entry))
-    });
-    entries
-}
-
-fn default_title_for_url(page_url: &str, top_origin: &str) -> String {
-    crate::url::website_address(page_url)
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_owned))
-        .or_else(|| {
-            crate::url::website_address(top_origin)
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_owned))
-        })
-        .unwrap_or_default()
 }
 
 fn project_credential_phase(
     state: &State,
     capture: &CredentialCapture,
-) -> Option<WebCredentialSavePhase> {
+) -> Option<CredentialSavePhase> {
     match &capture.phase {
-        Phase::PendingConfirm => Some(WebCredentialSavePhase::PendingConfirm),
-        Phase::Saving => Some(WebCredentialSavePhase::Saving),
+        Phase::PendingConfirm => Some(CredentialSavePhase::PendingConfirm),
+        Phase::Saving => Some(CredentialSavePhase::Saving),
         Phase::Completed {
             entry,
             group,
             updated,
-        } => Some(WebCredentialSavePhase::Completed {
+        } => Some(CredentialSavePhase::Completed {
             entry: entry.clone(),
             group: group.clone(),
             updated: *updated,
         }),
-        Phase::Failed(WebCredentialSaveError::ReadbackUncertain) => {
-            if state.web_credential_save_unresolved(&capture.save_id) {
-                Some(WebCredentialSavePhase::ReadbackUncertain)
+        Phase::Failed(CredentialSaveError::ReadbackUncertain) => {
+            if state.credential_save_unresolved(&capture.save_id) {
+                Some(CredentialSavePhase::ReadbackUncertain)
             } else {
-                Some(WebCredentialSavePhase::Failed {
-                    error: WebCredentialSaveError::ReadbackUncertain,
+                Some(CredentialSavePhase::Failed {
+                    error: CredentialSaveError::ReadbackUncertain,
                 })
             }
         }
-        Phase::Failed(error) => Some(WebCredentialSavePhase::Failed {
+        Phase::Failed(error) => Some(CredentialSavePhase::Failed {
             error: error.clone(),
         }),
         Phase::Locked { .. } => None,
     }
 }
 
-fn validate_existing_confirm(
-    open: &Unlocked,
-    target: &Target,
-    cross_frame: bool,
-    entry_ref_id: &str,
-    captured_username: &str,
-    cross_site_confirmed: bool,
-) -> Result<crate::session::save::WebCredentialTarget, ConfirmReject> {
-    let found = crate::session::workspace::entry_ref(open, entry_ref_id)
-        .map_err(|_| ConfirmReject::FailSave(WebCredentialSaveError::Denied))?;
-    let entry_id = found.id();
-    let trashed = is_entry_in_recycle_bin(&open.database, &found);
-    let raw_url = found
-        .fields
-        .get(fields::URL)
-        .map(|v| v.get().as_str())
-        .unwrap_or_default();
-    let parsed_url = ParsedWebUrl::parse(raw_url);
-    let level = if raw_url.trim().is_empty() {
-        Some(MatchLevel::Manual)
-    } else {
-        parsed_url.as_ref().and_then(|u| target.classify_parsed(u))
-    };
-    if trashed
-        || level.is_none()
-        || ((cross_frame || level == Some(MatchLevel::Manual)) && !cross_site_confirmed)
-    {
-        return Err(ConfirmReject::SoftError(WebCredentialSaveError::Denied));
-    }
-    let username = (!captured_username.trim().is_empty()).then(|| captured_username.to_owned());
-    Ok(crate::session::save::WebCredentialTarget::UpdateExisting { entry_id, username })
-}
-
-fn validate_new_login_confirm(
-    target: &Target,
-    cross_frame: bool,
-    cross_site_confirmed: bool,
-    title: &str,
-    username: &str,
-    url: &str,
-) -> Result<crate::session::save::WebCredentialTarget, ConfirmReject> {
-    let level = ParsedWebUrl::parse(url).and_then(|u| target.classify_parsed(&u));
-    let issue = if title.trim().is_empty() {
-        Some(crate::session::save::Error::TitleRequired)
-    } else if title.len() > 1024 || username.len() > 2048 || url.len() > 2048 {
-        Some(crate::session::save::Error::Limit)
-    } else if title.chars().any(char::is_control)
-        || username.chars().any(char::is_control)
-        || url.chars().any(char::is_control)
-        || level.is_none()
-    {
-        Some(crate::session::save::Error::Candidate)
-    } else {
-        None
-    };
-    if let Some(issue) = issue {
-        return Err(ConfirmReject::SaveValidation(issue));
-    }
-    if (cross_frame || level == Some(MatchLevel::Manual)) && !cross_site_confirmed {
-        return Err(ConfirmReject::SoftError(WebCredentialSaveError::Denied));
-    }
-    Ok(crate::session::save::WebCredentialTarget::NewLogin {
-        entry_id: EntryId::from_uuid(uuid::Uuid::new_v4()),
-        title: title.trim().to_owned(),
-        username: username.to_owned(),
-        url: url.to_owned(),
-    })
-}
-
 fn validate_web_credential_confirm(
     state: &State,
     capture: &CredentialCapture,
-    confirm: &WebCredentialSaveConfirm,
+    confirm: &CredentialSaveConfirm,
     now: u64,
-) -> Result<(String, crate::session::save::WebCredentialOperation), ConfirmReject> {
+) -> Result<(String, crate::session::save::CredentialSaveOperation), ConfirmReject> {
     eligible(state, capture, now, false).map_err(ConfirmReject::FailSave)?;
     let open = state.unlocked.as_ref().expect("eligible open");
-    let target = CredentialCapture::web_target(&capture.context, &capture.page_url)
-        .ok_or(ConfirmReject::Channel)?;
-    let cross_frame = capture.context.target().is_none();
-    let selected = match &confirm.target {
-        WebCredentialSaveTarget::Existing { entry } => validate_existing_confirm(
-            open,
-            &target,
-            cross_frame,
-            entry,
-            &capture.username,
-            confirm.cross_site_confirmed,
-        )?,
-        WebCredentialSaveTarget::NewLogin {
-            title,
-            username,
-            url,
-        } => validate_new_login_confirm(
-            &target,
-            cross_frame,
-            confirm.cross_site_confirmed,
-            title,
-            username,
-            url,
-        )?,
+    let resolved: ResolvedSourceTarget =
+        resolve_source_target(&capture.source()).map_err(|_| ConfirmReject::Channel)?;
+    let existing_entry = match &confirm.target {
+        crate::CredentialSaveTarget::Existing { entry } => {
+            crate::session::workspace::entry_ref(open, entry).ok()
+        }
+        _ => None,
     };
+    let selected = validate_confirm_target(
+        &open.database,
+        &resolved,
+        &confirm.target,
+        existing_entry,
+        &capture.username,
+        confirm.cross_site_confirmed,
+    )
+    .map_err(|err| match err {
+        Ok(cred_err) => ConfirmReject::SoftError(cred_err),
+        Err(save_err) => ConfirmReject::SaveValidation(save_err),
+    })?;
     let password = capture.password.as_ref().ok_or(ConfirmReject::Channel)?;
     Ok((
         open.workspace.clone(),
-        crate::session::save::WebCredentialOperation {
+        crate::session::save::CredentialSaveOperation {
             save_id: capture.save_id.clone(),
             snapshot: open.snapshot,
             target: selected,
@@ -536,6 +466,32 @@ fn encode_credential_envelope(
     Ok(packet.into_inner())
 }
 
+fn validate_direct_new_login(
+    target: &Target,
+    title: &str,
+    username: &str,
+    url: &str,
+) -> Result<crate::session::save::CredentialSaveTargetOp, CredentialSaveError> {
+    let level = ParsedWebUrl::parse(url).and_then(|u| target.classify_parsed(&u));
+    if title.trim().is_empty()
+        || title.len() > 1024
+        || username.len() > MAX_CREDENTIAL_USERNAME_BYTES
+        || url.len() > 2048
+        || title.chars().any(char::is_control)
+        || username.chars().any(char::is_control)
+        || url.chars().any(char::is_control)
+        || level.is_none()
+    {
+        return Err(CredentialSaveError::InvalidCredential);
+    }
+    Ok(crate::session::save::CredentialSaveTargetOp::NewLogin {
+        entry_id: EntryId::from_uuid(uuid::Uuid::new_v4()),
+        title: title.trim().to_owned(),
+        username: username.to_owned(),
+        url: url.to_owned(),
+    })
+}
+
 impl Connection {
     fn web_credential_reply(
         &mut self,
@@ -565,7 +521,7 @@ impl Connection {
         state: &mut State,
         dispatch: &mut Dispatch,
         id: &str,
-        error: WebCredentialSaveError,
+        error: CredentialSaveError,
     ) -> Result<(), ChannelError> {
         self.web_credential_reply(
             identity,
@@ -583,14 +539,14 @@ impl Connection {
         state: &mut State,
         dispatch: &mut Dispatch,
         id: &str,
-        error: WebCredentialSaveError,
+        error: CredentialSaveError,
     ) -> Result<(), ChannelError> {
         if let Some(capture) = self.web_credential.as_mut().filter(|c| c.id == id) {
             capture.fail(error.clone());
             dispatch
                 .session
                 .events
-                .push(crate::Event::WebCredentialSaveChanged);
+                .push(crate::Event::CredentialSaveChanged);
         }
         self.web_credential_error(identity, state, dispatch, id, error)
     }
@@ -600,6 +556,12 @@ impl Connection {
             .as_ref()
             .filter(|c| c.visible())
             .map(|c| c.save_id.as_str())
+    }
+
+    pub(crate) fn owns_web_credential_save(&self, save_id: &str) -> bool {
+        self.web_credential
+            .as_ref()
+            .is_some_and(|c| c.save_id == save_id)
     }
 
     pub(crate) fn web_credential_saving(&self) -> Option<&CredentialCapture> {
@@ -662,8 +624,7 @@ impl Connection {
         now: u64,
         dispatch: &mut Dispatch,
     ) -> Result<bool, ChannelError> {
-        let Some(input) =
-            web_credential::parse(bytes, self.web_credential.as_ref().map(|c| c.id.as_str()))
+        let Some(input) = parse_input(bytes, self.web_credential.as_ref().map(|c| c.id.as_str()))
         else {
             return Ok(false);
         };
@@ -671,7 +632,7 @@ impl Connection {
             dispatch
                 .session
                 .events
-                .push(crate::Event::WebCredentialSaveChanged);
+                .push(crate::Event::CredentialSaveChanged);
         }
         let input = match input {
             Ok(input) => input,
@@ -690,7 +651,7 @@ impl Connection {
                     s,
                     dispatch,
                     &id,
-                    WebCredentialSaveError::Unsupported,
+                    CredentialSaveError::Unsupported,
                 )
             })?;
             return Ok(true);
@@ -814,14 +775,14 @@ impl Connection {
                     dispatch
                         .session
                         .events
-                        .push(crate::Event::WebCredentialSaveChanged);
+                        .push(crate::Event::CredentialSaveChanged);
                 }
                 self.web_credential_error(
                     identity,
                     state,
                     dispatch,
                     &request_id,
-                    WebCredentialSaveError::Cancelled,
+                    CredentialSaveError::Cancelled,
                 )
             }
         }
@@ -834,7 +795,7 @@ impl Connection {
         dispatch: &mut Dispatch,
         req: CredentialRequest,
     ) -> Result<(), ChannelError> {
-        let target = match validate_credential_input(
+        let target = match validate_web_input(
             &req.context,
             &req.page_url,
             &req.username,
@@ -887,14 +848,16 @@ impl Connection {
                         state.system_fill.cache_mut().sync_vault(v)
                         && let Some(open) = state.unlocked.as_ref()
                     {
-                        let offer = evaluate_offer(
+                        let offer = evaluate_credential_offer(
                             lookup,
                             &open.database,
-                            &target,
+                            None,
+                            Some(&target),
                             req.kind,
                             &req.username,
                             &req.password,
                             req.current_password.as_deref().map(String::as_str),
+                            None,
                         );
                         if matches!(offer, CredentialOffer::Noop) {
                             None
@@ -974,13 +937,15 @@ impl Connection {
                     let prefill_title =
                         default_title_for_url(&req.page_url, &req.context.top_origin);
                     match offer_result {
-                        None => Response::WebCredentialOffer {
-                            action: "noop",
-                            suggested_title: None,
-                            suggested_entry_token: None,
-                            prefill_title: None,
-                            entries: None,
-                        },
+                        None | Some((CredentialOffer::Noop, _, _)) => {
+                            Response::WebCredentialOffer {
+                                action: "noop",
+                                suggested_title: None,
+                                suggested_entry_token: None,
+                                prefill_title: None,
+                                entries: None,
+                            }
+                        }
                         Some((
                             CredentialOffer::Update {
                                 suggested_title, ..
@@ -994,6 +959,15 @@ impl Connection {
                             prefill_title: Some(prefill_title),
                             entries: (!items.is_empty()).then_some(items),
                         },
+                        Some((CredentialOffer::UpdateAmbiguous, _, items)) => {
+                            Response::WebCredentialOffer {
+                                action: "update",
+                                suggested_title: None,
+                                suggested_entry_token: None,
+                                prefill_title: Some(prefill_title),
+                                entries: (!items.is_empty()).then_some(items),
+                            }
+                        }
                         Some((CredentialOffer::Save, suggested_entry_token, items)) => {
                             Response::WebCredentialOffer {
                                 action: "save",
@@ -1003,18 +977,10 @@ impl Connection {
                                 entries: (!items.is_empty()).then_some(items),
                             }
                         }
-                        Some((CredentialOffer::Noop, _, _)) => Response::WebCredentialOffer {
-                            action: "noop",
-                            suggested_title: None,
-                            suggested_entry_token: None,
-                            prefill_title: None,
-                            entries: None,
-                        },
                     }
                 }
             }
         };
-        // `req` (including password and current_password) is dropped before returning.
         self.web_credential_reply(identity, state, dispatch, &req.request_id, response, None)
     }
 
@@ -1036,10 +1002,10 @@ impl Connection {
                 state,
                 dispatch,
                 &req.request_id,
-                WebCredentialSaveError::Busy,
+                CredentialSaveError::Busy,
             );
         }
-        let target = match validate_credential_input(
+        let target = match validate_web_input(
             &req.context,
             &req.page_url,
             &req.username,
@@ -1068,7 +1034,7 @@ impl Connection {
                 state,
                 dispatch,
                 &req.request_id,
-                WebCredentialSaveError::Unavailable,
+                CredentialSaveError::Unavailable,
             ),
             Vault::Locked { epoch, library } => {
                 let library = library.to_owned();
@@ -1078,10 +1044,10 @@ impl Connection {
                         state,
                         dispatch,
                         &req.request_id,
-                        WebCredentialSaveError::Busy,
+                        CredentialSaveError::Busy,
                     );
                 };
-                let capture = CredentialCapture {
+                self.web_credential = Some(CredentialCapture {
                     id: req.request_id.clone(),
                     save_id,
                     context: req.context,
@@ -1101,8 +1067,7 @@ impl Connection {
                         activating: false,
                     },
                     revocation: Arc::new(AtomicBool::new(true)),
-                };
-                self.web_credential = Some(capture);
+                });
                 self.web_credential_reply(
                     identity,
                     state,
@@ -1150,14 +1115,16 @@ impl Connection {
                     && let Some(open) = state.unlocked.as_ref()
                 {
                     matches!(
-                        evaluate_offer(
+                        evaluate_credential_offer(
                             lookup,
                             &open.database,
-                            &target,
+                            None,
+                            Some(&target),
                             capture.kind,
                             &capture.username,
                             capture.password.as_deref().map_or("", String::as_str),
                             capture.current_password.as_deref().map(String::as_str),
+                            None,
                         ),
                         CredentialOffer::Noop
                     )
@@ -1180,7 +1147,7 @@ impl Connection {
                 dispatch
                     .session
                     .events
-                    .push(crate::Event::WebCredentialSaveChanged);
+                    .push(crate::Event::CredentialSaveChanged);
                 self.web_credential_reply(
                     identity,
                     state,
@@ -1214,10 +1181,10 @@ impl Connection {
                 state,
                 dispatch,
                 &req.request_id,
-                WebCredentialSaveError::Busy,
+                CredentialSaveError::Busy,
             );
         }
-        let target = match validate_credential_input(
+        let target = match validate_web_input(
             &req.context,
             &req.page_url,
             &req.username,
@@ -1246,7 +1213,7 @@ impl Connection {
                 state,
                 dispatch,
                 &req.request_id,
-                WebCredentialSaveError::Unavailable,
+                CredentialSaveError::Unavailable,
             ),
             Vault::Locked { epoch, library } => {
                 let library = library.to_owned();
@@ -1256,7 +1223,7 @@ impl Connection {
                         state,
                         dispatch,
                         &req.request_id,
-                        WebCredentialSaveError::Busy,
+                        CredentialSaveError::Busy,
                     );
                 };
                 self.web_credential = Some(CredentialCapture {
@@ -1350,7 +1317,7 @@ impl Connection {
                 state,
                 dispatch,
                 &id,
-                WebCredentialSaveError::Unavailable,
+                CredentialSaveError::Unavailable,
             );
         };
         let open = state.unlocked.as_ref().expect("eligible open");
@@ -1370,14 +1337,16 @@ impl Connection {
                         })
                     })
                     .or_else(|| {
-                        match evaluate_offer(
+                        match evaluate_credential_offer(
                             lookup,
                             &open.database,
-                            target,
+                            None,
+                            Some(target),
                             capture.kind,
                             &capture.username,
                             password.as_str(),
                             capture.current_password.as_deref().map(String::as_str),
+                            None,
                         ) {
                             CredentialOffer::Update { entry_id, .. } => Some(entry_id),
                             _ => None,
@@ -1390,7 +1359,7 @@ impl Connection {
                         state,
                         dispatch,
                         &id,
-                        WebCredentialSaveError::Denied,
+                        CredentialSaveError::Denied,
                     );
                 };
                 let Some(found) = open.database.entry(entry_id) else {
@@ -1400,7 +1369,7 @@ impl Connection {
                         state,
                         dispatch,
                         &id,
-                        WebCredentialSaveError::Denied,
+                        CredentialSaveError::Denied,
                     );
                 };
                 let raw_url = found
@@ -1418,12 +1387,12 @@ impl Connection {
                         state,
                         dispatch,
                         &id,
-                        WebCredentialSaveError::Denied,
+                        CredentialSaveError::Denied,
                     );
                 }
                 let username =
                     (!capture.username.trim().is_empty()).then(|| capture.username.clone());
-                crate::session::save::WebCredentialTarget::UpdateExisting { entry_id, username }
+                crate::session::save::CredentialSaveTargetOp::UpdateExisting { entry_id, username }
             }
             Some("newLogin") => {
                 let raw_title = options
@@ -1435,24 +1404,16 @@ impl Connection {
                     .unwrap_or_else(|| {
                         default_title_for_url(&capture.page_url, &capture.context.top_origin)
                     });
-                match validate_new_login_confirm(
+                match validate_direct_new_login(
                     target,
-                    capture.context.target().is_none(),
-                    true,
                     &raw_title,
                     &capture.username,
                     &capture.page_url,
                 ) {
                     Ok(valid_target) => valid_target,
-                    Err(_) => {
+                    Err(err) => {
                         self.web_credential = None;
-                        return self.web_credential_error(
-                            identity,
-                            state,
-                            dispatch,
-                            &id,
-                            WebCredentialSaveError::InvalidCredential,
-                        );
+                        return self.web_credential_error(identity, state, dispatch, &id, err);
                     }
                 }
             }
@@ -1463,17 +1424,19 @@ impl Connection {
                     state,
                     dispatch,
                     &id,
-                    WebCredentialSaveError::InvalidCredential,
+                    CredentialSaveError::InvalidCredential,
                 );
             }
-            None => match evaluate_offer(
+            None => match evaluate_credential_offer(
                 lookup,
                 &open.database,
-                target,
+                None,
+                Some(target),
                 capture.kind,
                 &capture.username,
                 password.as_str(),
                 capture.current_password.as_deref().map(String::as_str),
+                None,
             ) {
                 CredentialOffer::Noop => {
                     self.web_credential = None;
@@ -1489,7 +1452,20 @@ impl Connection {
                 CredentialOffer::Update { entry_id, .. } => {
                     let username =
                         (!capture.username.trim().is_empty()).then(|| capture.username.clone());
-                    crate::session::save::WebCredentialTarget::UpdateExisting { entry_id, username }
+                    crate::session::save::CredentialSaveTargetOp::UpdateExisting {
+                        entry_id,
+                        username,
+                    }
+                }
+                CredentialOffer::UpdateAmbiguous => {
+                    self.web_credential = None;
+                    return self.web_credential_error(
+                        identity,
+                        state,
+                        dispatch,
+                        &id,
+                        CredentialSaveError::Denied,
+                    );
                 }
                 CredentialOffer::Save => {
                     let raw_title = options
@@ -1501,37 +1477,29 @@ impl Connection {
                         .unwrap_or_else(|| {
                             default_title_for_url(&capture.page_url, &capture.context.top_origin)
                         });
-                    match validate_new_login_confirm(
+                    match validate_direct_new_login(
                         target,
-                        capture.context.target().is_none(),
-                        true,
                         &raw_title,
                         &capture.username,
                         &capture.page_url,
                     ) {
                         Ok(valid_target) => valid_target,
-                        Err(_) => {
+                        Err(err) => {
                             self.web_credential = None;
-                            return self.web_credential_error(
-                                identity,
-                                state,
-                                dispatch,
-                                &id,
-                                WebCredentialSaveError::InvalidCredential,
-                            );
+                            return self.web_credential_error(identity, state, dispatch, &id, err);
                         }
                     }
                 }
             },
         };
         let session = open.workspace.clone();
-        let operation = crate::session::save::WebCredentialOperation {
+        let operation = crate::session::save::CredentialSaveOperation {
             save_id: capture.save_id.clone(),
             snapshot: open.snapshot,
             target: resolved_target,
             password,
         };
-        match core.start_web_credential_save(state, &session, operation) {
+        match core.start_credential_save(state, &session, operation) {
             Ok(reply) => {
                 self.web_credential.as_mut().expect("checked capture").phase = Phase::Saving;
                 dispatch.session.append(reply);
@@ -1544,7 +1512,7 @@ impl Connection {
                     state,
                     dispatch,
                     &id,
-                    WebCredentialSaveError::SaveFailed,
+                    CredentialSaveError::SaveFailed,
                 )
             }
         }
@@ -1571,7 +1539,7 @@ impl Connection {
                 state,
                 dispatch,
                 request_id,
-                WebCredentialSaveError::Denied,
+                CredentialSaveError::Denied,
             );
         };
         let Phase::Locked { lease, activating } = &mut capture.phase else {
@@ -1580,7 +1548,7 @@ impl Connection {
                 state,
                 dispatch,
                 request_id,
-                WebCredentialSaveError::Denied,
+                CredentialSaveError::Denied,
             );
         };
         if *activating || !lease.valid(now, state.epoch) {
@@ -1589,7 +1557,7 @@ impl Connection {
                 state,
                 dispatch,
                 request_id,
-                WebCredentialSaveError::Denied,
+                CredentialSaveError::Denied,
             );
         }
         let fresh = Lifetime::new(now, Arc::clone(&self.clock));
@@ -1636,7 +1604,7 @@ impl Connection {
                 state,
                 dispatch,
                 &id,
-                WebCredentialSaveError::Denied,
+                CredentialSaveError::Denied,
             );
         }
         capture.snapshot = Some(open.snapshot);
@@ -1650,7 +1618,7 @@ impl Connection {
                 state,
                 dispatch,
                 &id,
-                WebCredentialSaveError::Denied,
+                CredentialSaveError::Denied,
             );
         };
         if capture.direct_commit.is_some() {
@@ -1663,14 +1631,16 @@ impl Connection {
             && let Some(open) = state.unlocked.as_ref()
         {
             matches!(
-                evaluate_offer(
+                evaluate_credential_offer(
                     lookup,
                     &open.database,
-                    &target,
+                    None,
+                    Some(&target),
                     capture.kind,
                     &capture.username,
                     capture.password.as_deref().map_or("", String::as_str),
                     capture.current_password.as_deref().map(String::as_str),
+                    None,
                 ),
                 CredentialOffer::Noop
             )
@@ -1695,7 +1665,7 @@ impl Connection {
         dispatch
             .session
             .events
-            .push(crate::Event::WebCredentialSaveChanged);
+            .push(crate::Event::CredentialSaveChanged);
         self.web_credential_reply(
             identity,
             state,
@@ -1706,11 +1676,7 @@ impl Connection {
         )
     }
 
-    pub(crate) fn web_credential_view(
-        &self,
-        core: &Core,
-        now: i64,
-    ) -> Option<WebCredentialSaveView> {
+    pub(crate) fn web_credential_view(&self, core: &Core, now: i64) -> Option<CredentialSaveView> {
         let wall_now = u64::try_from(now).ok()?;
         let capture = self.web_credential.as_ref().filter(|c| c.visible())?;
         let active = matches!(capture.phase, Phase::PendingConfirm | Phase::Saving);
@@ -1727,56 +1693,60 @@ impl Connection {
             {
                 return None;
             }
-            let target = CredentialCapture::web_target(&capture.context, &capture.page_url)?;
-            let cross_site = capture.context.target().is_none();
+            let resolved = resolve_source_target(&capture.source()).ok()?;
             let v = vault_parts(&state.access, state.unlocked.as_ref(), state.epoch);
             let lookup = state.system_fill.cache_mut().sync_vault(v)?;
-            let entries = collect_web_credential_entries(
+            let entries = collect_credential_entries(
                 lookup,
                 &open.database,
                 &open.workspace,
-                &target,
+                None,
+                resolved.trusted_web.as_ref(),
                 &capture.username,
-                cross_site,
+                capture.current_password.as_deref().map(String::as_str),
+                resolved.cross_site_iframe,
+                true,
             );
             let offer = capture.password.as_deref().map(|pw| {
-                evaluate_offer(
+                evaluate_credential_offer(
                     lookup,
                     &open.database,
-                    &target,
+                    None,
+                    resolved.trusted_web.as_ref(),
                     capture.kind,
                     &capture.username,
                     pw.as_str(),
                     capture.current_password.as_deref().map(String::as_str),
+                    None,
                 )
             });
             let (mode, suggested_entry) = match offer {
                 Some(CredentialOffer::Update { entry_id, .. }) => (
-                    WebCredentialSaveMode::UpdatePassword,
+                    CredentialSaveMode::UpdatePassword,
                     Some(format!("{}/{}", open.workspace, entry_id.uuid())),
                 ),
-                _ => (WebCredentialSaveMode::SaveNew, None),
+                Some(CredentialOffer::UpdateAmbiguous) => {
+                    (CredentialSaveMode::UpdatePassword, None)
+                }
+                _ => (CredentialSaveMode::SaveNew, None),
             };
             let phase = project_credential_phase(state, capture)?;
             let can_save = matches!(capture.phase, Phase::PendingConfirm)
                 && eligible(state, capture, wall_now, false).is_ok()
                 && capture.password.is_some();
-            Some(WebCredentialSaveView {
+            Some(CredentialSaveView {
                 save_id: capture.save_id.clone(),
                 request_id: capture.id.clone(),
                 session: open.workspace.clone(),
-                page_url: capture.page_url.clone(),
-                top_origin: capture.context.top_origin.clone(),
-                frame_origin: capture.context.frame_origin.clone(),
-                cross_site_iframe: cross_site,
+                origin_label: resolved.origin_label,
+                top_origin: resolved.top_origin,
+                cross_site_iframe: resolved.cross_site_iframe,
+                is_android: false,
                 mode,
                 captured_kind: capture.kind,
-                prefill_title: default_title_for_url(
-                    &capture.page_url,
-                    &capture.context.top_origin,
-                ),
+                prefill_title: resolved.prefill_title,
                 prefill_username: capture.username.clone(),
-                prefill_url: capture.page_url.clone(),
+                prefill_url: resolved.prefill_url,
                 password_length: capture.password_length,
                 suggested_entry,
                 entries,
@@ -1789,7 +1759,7 @@ impl Connection {
     pub(crate) fn can_save_web_credential(
         &self,
         core: &Core,
-        confirm: &WebCredentialSaveConfirm,
+        confirm: &CredentialSaveConfirm,
         now: u64,
     ) -> bool {
         let Some(capture) = self
@@ -1805,7 +1775,7 @@ impl Connection {
     pub(crate) fn confirm_web_credential(
         &mut self,
         core: &Core,
-        confirm: WebCredentialSaveConfirm,
+        confirm: CredentialSaveConfirm,
         identity: &Identity,
         now: u64,
     ) -> Result<Dispatch, ChannelError> {
@@ -1847,14 +1817,14 @@ impl Connection {
                         return Ok(());
                     }
                 };
-            match core.start_web_credential_save(state, &session, operation) {
+            match core.start_credential_save(state, &session, operation) {
                 Ok(reply) => {
                     self.web_credential.as_mut().expect("checked capture").phase = Phase::Saving;
                     dispatch.session.append(reply);
                     dispatch
                         .session
                         .events
-                        .push(crate::Event::WebCredentialSaveChanged);
+                        .push(crate::Event::CredentialSaveChanged);
                     Ok(())
                 }
                 Err(_) => self.web_credential_fail(
@@ -1862,7 +1832,7 @@ impl Connection {
                     state,
                     &mut dispatch,
                     &id,
-                    WebCredentialSaveError::SaveFailed,
+                    CredentialSaveError::SaveFailed,
                 ),
             }
         })?;
@@ -1882,7 +1852,7 @@ impl Connection {
         dispatch
             .session
             .events
-            .push(crate::Event::WebCredentialSaveChanged);
+            .push(crate::Event::CredentialSaveChanged);
         if !capture.busy() {
             return Ok(dispatch);
         }
@@ -1892,7 +1862,7 @@ impl Connection {
                 state,
                 &mut dispatch,
                 &capture.id,
-                WebCredentialSaveError::Cancelled,
+                CredentialSaveError::Cancelled,
             )
         })?;
         Ok(dispatch)
@@ -1902,7 +1872,7 @@ impl Connection {
         &mut self,
         identity: &Identity,
         core: &Core,
-        verified: &crate::session::save::VerifiedWebCredentialSave,
+        verified: &crate::session::save::VerifiedCredentialSave,
         now: u64,
     ) -> Result<Dispatch, ChannelError> {
         self.require_paired(identity)?;
@@ -1941,7 +1911,7 @@ impl Connection {
                 dispatch
                     .session
                     .events
-                    .push(crate::Event::WebCredentialSaveChanged);
+                    .push(crate::Event::CredentialSaveChanged);
             }
             Ok(())
         })?;
@@ -1951,7 +1921,7 @@ impl Connection {
     fn verify_and_complete_credential_save(
         &mut self,
         state: &mut State,
-        verified: &crate::session::save::VerifiedWebCredentialSave,
+        verified: &crate::session::save::VerifiedCredentialSave,
         now: u64,
     ) -> Result<(String, Lifetime), ChannelError> {
         let capture = self
@@ -1993,7 +1963,7 @@ impl Connection {
         &mut self,
         identity: &Identity,
         core: &Core,
-        verified: &crate::session::save::VerifiedWebCredentialSave,
+        verified: &crate::session::save::VerifiedCredentialSave,
         now: u64,
     ) -> bool {
         if self.require_paired(identity).is_err() {
@@ -2007,7 +1977,7 @@ impl Connection {
                 capture.save_id == verified.save_id
                     && matches!(
                         capture.phase,
-                        Phase::Failed(WebCredentialSaveError::ReadbackUncertain)
+                        Phase::Failed(CredentialSaveError::ReadbackUncertain)
                     )
             }) else {
                 return false;
@@ -2059,7 +2029,7 @@ impl Connection {
                 capture.save_id == save_id
                     && matches!(
                         capture.phase,
-                        Phase::Failed(WebCredentialSaveError::ReadbackUncertain)
+                        Phase::Failed(CredentialSaveError::ReadbackUncertain)
                     )
             }) else {
                 return false;
@@ -2077,14 +2047,14 @@ impl Connection {
             {
                 return false;
             }
-            capture.fail(WebCredentialSaveError::from_code(code));
+            capture.fail(CredentialSaveError::from_code(code));
             true
         });
         if settled {
             dispatch
                 .session
                 .events
-                .push(crate::Event::WebCredentialSaveChanged);
+                .push(crate::Event::CredentialSaveChanged);
             return Ok(dispatch);
         }
         let Some(id) = self
@@ -2101,9 +2071,68 @@ impl Connection {
                 state,
                 &mut dispatch,
                 &id,
-                WebCredentialSaveError::from_code(code),
+                CredentialSaveError::from_code(code),
             )
         })?;
         Ok(dispatch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+
+    #[test]
+    fn error_codes_roundtrip_and_match_protocol_table() {
+        for &(code, _, _) in crate::autofill::protocol_constants::WEB_CREDENTIAL_ERRORS {
+            let parsed = CredentialSaveError::from_code(code);
+            assert_eq!(parsed.code(), code);
+        }
+    }
+
+    #[test]
+    fn parse_recognizes_web_credential_and_owned_unlock_cancel() {
+        let id = URL_SAFE_NO_PAD.encode([9u8; 16]);
+        let invalid = serde_json::to_vec(&serde_json::json!({
+            "type": "webCredentialBegin",
+            "requestId": id,
+            "unexpected": true
+        }))
+        .unwrap();
+        assert!(matches!(
+            parse_input(&invalid, None),
+            Some(Err((ref got, CredentialSaveError::InvalidCredential))) if got == &id
+        ));
+
+        let unowned_cancel = serde_json::to_vec(&serde_json::json!({
+            "type": "cancel",
+            "requestId": id
+        }))
+        .unwrap();
+        assert!(parse_input(&unowned_cancel, None).is_none());
+        assert!(matches!(
+            parse_input(&unowned_cancel, Some(&id)),
+            Some(Ok(Input::Cancel { request_id })) if request_id == id
+        ));
+
+        let bad_id = serde_json::to_vec(&serde_json::json!({
+            "type": "webCredentialCheck",
+            "requestId": "bad"
+        }))
+        .unwrap();
+        assert!(matches!(
+            parse_input(&bad_id, None),
+            Some(Err((ref got, CredentialSaveError::Denied))) if got.is_empty()
+        ));
+    }
+
+    #[test]
+    fn max_credential_limits_remain_bounded() {
+        assert_eq!(
+            crate::autofill::credential_save::MAX_CREDENTIAL_PASSWORD_BYTES,
+            4096
+        );
+        assert_eq!(MAX_CREDENTIAL_USERNAME_BYTES, 2048);
     }
 }

@@ -273,17 +273,25 @@ impl Runtime {
         &self,
         core: &Core,
         now: i64,
-    ) -> Option<crate::WebCredentialSaveView> {
+    ) -> Option<crate::CredentialSaveView> {
         self.links
             .values()
             .filter(|l| l.client.is_some())
             .find_map(|l| l.protocol.as_ref()?.web_credential_view(core, now))
     }
 
+    pub(crate) fn owns_web_credential_save(&self, save_id: &str) -> bool {
+        self.links.values().filter(|l| l.client.is_some()).any(|l| {
+            l.protocol
+                .as_ref()
+                .is_some_and(|c| c.owns_web_credential_save(save_id))
+        })
+    }
+
     pub(crate) fn can_save_web_credential(
         &self,
         core: &Core,
-        confirm: &crate::WebCredentialSaveConfirm,
+        confirm: &crate::CredentialSaveConfirm,
         now: u64,
     ) -> bool {
         if self
@@ -304,7 +312,7 @@ impl Runtime {
     pub(crate) fn confirm_web_credential(
         &mut self,
         core: &Core,
-        confirm: crate::WebCredentialSaveConfirm,
+        confirm: crate::CredentialSaveConfirm,
         now: u64,
         r: &mut Reply,
     ) {
@@ -375,7 +383,7 @@ impl Runtime {
     pub(crate) fn verified_web_credential_save(
         &mut self,
         core: &Core,
-        verified: &crate::session::save::VerifiedWebCredentialSave,
+        verified: &crate::session::save::VerifiedCredentialSave,
         old_epoch: u64,
         old_open: Option<Token>,
         now: u64,
@@ -432,7 +440,7 @@ impl Runtime {
     pub(crate) fn recovered_web_credential_save(
         &mut self,
         core: &Core,
-        verified: &crate::session::save::VerifiedWebCredentialSave,
+        verified: &crate::session::save::VerifiedCredentialSave,
         now: u64,
         reply: &mut Reply,
     ) {
@@ -448,7 +456,7 @@ impl Runtime {
                     connection.recover_web_credential_save(identity, core, verified, now)
                 })
             {
-                reply.events.push(crate::Event::WebCredentialSaveChanged);
+                reply.events.push(crate::Event::CredentialSaveChanged);
             }
         }
     }
@@ -750,7 +758,7 @@ impl Runtime {
             LocalIpcEvent::Disconnected { connection_id } => {
                 if self.remove(core, &connection_id) {
                     r.events.push(crate::Event::WebTotpBindChanged);
-                    r.events.push(crate::Event::WebCredentialSaveChanged);
+                    r.events.push(crate::Event::CredentialSaveChanged);
                     r.events.push(crate::Event::AutofillChanged);
                 }
                 None
@@ -780,7 +788,7 @@ impl Runtime {
         if self.remove(core, id) {
             r.events.push(crate::Event::AutofillChanged);
             r.events.push(crate::Event::WebTotpBindChanged);
-            r.events.push(crate::Event::WebCredentialSaveChanged);
+            r.events.push(crate::Event::CredentialSaveChanged);
         }
         r.effects.push(Effect::LocalIpcClose {
             token: core.autofill_token(),
@@ -1099,7 +1107,7 @@ impl Runtime {
         self.dispatch(core, id, step, now, r);
         if changed {
             r.events.push(crate::Event::WebTotpBindChanged);
-            r.events.push(crate::Event::WebCredentialSaveChanged);
+            r.events.push(crate::Event::CredentialSaveChanged);
             r.events.push(crate::Event::AutofillChanged);
         }
     }
@@ -1159,7 +1167,7 @@ impl Runtime {
                 && conn.expire_requests(core, now)
             {
                 r.events.push(crate::Event::WebTotpBindChanged);
-                r.events.push(crate::Event::WebCredentialSaveChanged);
+                r.events.push(crate::Event::CredentialSaveChanged);
                 r.events.push(crate::Event::AutofillChanged);
             }
         }
