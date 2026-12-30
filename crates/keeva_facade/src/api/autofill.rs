@@ -1201,6 +1201,7 @@ pub struct AutoTypeView {
     pub phase: AutoTypePhaseView,
     pub candidates: Vec<AutoTypeCandidateView>,
     pub can_perform: bool,
+    pub remember_pattern: Option<String>,
 }
 
 fn map_autotype_capability(cap: keeva_core::InputInjectionCapability) -> AutoTypeCapabilityView {
@@ -1305,13 +1306,18 @@ pub fn autotype_view(search: Option<String>) -> Option<AutoTypeView> {
             })
             .collect(),
         can_perform: view.can_perform,
+        remember_pattern: view.remember_pattern,
     })
 }
 
-pub fn autotype_confirm(session_id: String, entry_id: String) -> Result<(), AutoTypeErrorView> {
+pub fn autotype_confirm(
+    session_id: String,
+    entry_id: String,
+    remember_window: bool,
+) -> Result<(), AutoTypeErrorView> {
     let now_ms = crate::runtime::wake::now_wall_ms();
     let reply = core()
-        .confirm_autotype(&session_id, &entry_id, now_ms)
+        .confirm_autotype(&session_id, &entry_id, remember_window, now_ms)
         .map_err(map_autotype_error)?;
     dispatch_reply_wait_events(reply);
     Ok(())

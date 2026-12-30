@@ -638,11 +638,15 @@ fn wire__crate__api__autofill__autotype_confirm_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_session_id = <String>::sse_decode(&mut deserializer);
             let api_entry_id = <String>::sse_decode(&mut deserializer);
+            let api_remember_window = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::autofill::AutoTypeErrorView>((move || {
-                    let output_ok =
-                        crate::api::autofill::autotype_confirm(api_session_id, api_entry_id)?;
+                    let output_ok = crate::api::autofill::autotype_confirm(
+                        api_session_id,
+                        api_entry_id,
+                        api_remember_window,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -6814,6 +6818,7 @@ impl SseDecode for crate::api::autofill::AutoTypeView {
         let mut var_candidates =
             <Vec<crate::api::autofill::AutoTypeCandidateView>>::sse_decode(deserializer);
         let mut var_canPerform = <bool>::sse_decode(deserializer);
+        let mut var_rememberPattern = <Option<String>>::sse_decode(deserializer);
         return crate::api::autofill::AutoTypeView {
             session_id: var_sessionId,
             target_title: var_targetTitle,
@@ -6821,6 +6826,7 @@ impl SseDecode for crate::api::autofill::AutoTypeView {
             phase: var_phase,
             candidates: var_candidates,
             can_perform: var_canPerform,
+            remember_pattern: var_rememberPattern,
         };
     }
 }
@@ -13583,6 +13589,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::autofill::AutoTypeView {
             self.phase.into_into_dart().into_dart(),
             self.candidates.into_into_dart().into_dart(),
             self.can_perform.into_into_dart().into_dart(),
+            self.remember_pattern.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19509,6 +19516,7 @@ impl SseEncode for crate::api::autofill::AutoTypeView {
         <crate::api::autofill::AutoTypePhaseView>::sse_encode(self.phase, serializer);
         <Vec<crate::api::autofill::AutoTypeCandidateView>>::sse_encode(self.candidates, serializer);
         <bool>::sse_encode(self.can_perform, serializer);
+        <Option<String>>::sse_encode(self.remember_pattern, serializer);
     }
 }
 

@@ -80,6 +80,17 @@ impl ParsedWebUrl {
     pub(crate) fn is_https(&self) -> bool {
         self.is_https
     }
+
+    pub(crate) fn domain(&self) -> Option<&str> {
+        match &self.host {
+            Some(Host::Domain(domain)) => Some(domain.as_str()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn registrable(&self) -> Option<&str> {
+        self.registrable.as_deref()
+    }
 }
 
 fn parse_origin(origin: &str) -> Option<Url> {

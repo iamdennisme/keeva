@@ -181,6 +181,7 @@ pub(crate) fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
         },
         Event::Save(
             keeva_core::save::Event::WebTotpSaved { .. }
+            | keeva_core::save::Event::AutoTypeAssociationSaved { .. }
             | keeva_core::save::Event::CredentialSaved { .. }
             | keeva_core::save::Event::PasskeyCreated { .. }
             | keeva_core::save::Event::ImportSaved { .. },
@@ -859,7 +860,7 @@ impl HostRuntime {
             if let Ok(Some(bytes)) = storage.read_bytes("autotype_settings.json")
                 && let Ok(settings) = serde_json::from_slice::<keeva_core::AutoTypeSettings>(&bytes)
             {
-                let reply = rt.core.set_autotype_settings(settings);
+                let reply = rt.core.restore_autotype_settings(settings);
                 rt.submit_sync_events(reply);
             }
             let cap_reply = rt.core.request_autotype_capability();

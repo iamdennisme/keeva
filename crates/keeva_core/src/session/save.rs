@@ -12,6 +12,7 @@ use crate::diagnostics::{
 use crate::kdbx::writer::WriteError;
 use crate::remote::{SourceSelection, VaultSource};
 
+pub(super) mod autotype;
 pub(super) mod credential_picker;
 mod credential_save;
 mod credentials;
@@ -26,6 +27,7 @@ mod tests;
 mod types;
 mod web_totp;
 
+pub(super) use autotype::AutoTypeAssociationOperation;
 pub use credential_picker::CredentialKeyFileSelection;
 pub(crate) use credential_save::VerifiedCredentialSave;
 pub(crate) use credential_save::{CredentialSaveOperation, CredentialSaveTargetOp};

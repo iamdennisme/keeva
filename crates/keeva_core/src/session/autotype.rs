@@ -2,11 +2,19 @@
 //! Keeps hotkey registration bound strictly to the unlocked state and routes
 //! all input injection through `keeva_platform::Effect`.
 
-use super::{Core, Event, Reply, State, TokenOwner, autofill_connection};
+use super::{Core, Event, Reply, State, TokenOwner, autofill_connection, save};
 use crate::autofill::autotype::{
     AutoTypeSettings, AutoTypeTriggerResult, AutoTypeView, DesktopWindowTarget,
 };
 use keeva_platform::{Effect, InputInjectionCapability, InputInjectionError, Outcome, Token};
+
+fn can_remember_autotype_window(state: &State) -> bool {
+    state.active_save_block().is_none()
+        && !state.save_in_progress()
+        && state.unlocked.as_ref().is_some_and(|open| {
+            super::workspace::write_restriction(state, open).is_none() && !open.drafts.has_draft()
+        })
+}
 
 impl Core {
     pub fn autotype_settings(&self) -> AutoTypeSettings {
@@ -27,6 +35,16 @@ impl Core {
             if self.sensitive_settings_locked_in(s) {
                 return reply;
             }
+            s.autotype.apply_settings(settings);
+            self.sync_autotype_hotkey(s, &mut reply);
+            reply.events.push(Event::AutoTypeChanged);
+            reply
+        })
+    }
+
+    pub fn restore_autotype_settings(&self, settings: AutoTypeSettings) -> Reply {
+        self.with(|s| {
+            let mut reply = Reply::default();
             s.autotype.apply_settings(settings);
             self.sync_autotype_hotkey(s, &mut reply);
             reply.events.push(Event::AutoTypeChanged);
@@ -88,7 +106,8 @@ impl Core {
     pub fn autotype_view(&self, search: Option<&str>, now_ms: u64) -> Option<AutoTypeView> {
         self.with(|s| {
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
-            s.autotype.view(vault, search, now_ms)
+            let can_remember = can_remember_autotype_window(s);
+            s.autotype.view(vault, search, can_remember, now_ms)
         })
     }
 
@@ -96,12 +115,14 @@ impl Core {
         &self,
         session_id: &str,
         entry_ref: &str,
+        remember_window: bool,
         now_ms: u64,
     ) -> Result<Reply, InputInjectionError> {
         self.with(|s| {
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
             let (window_handle, steps) =
-                s.autotype.confirm(session_id, entry_ref, vault, now_ms)?;
+                s.autotype
+                    .confirm(session_id, entry_ref, remember_window, vault, now_ms)?;
             let token = s.tokens.issue(TokenOwner::AutoType);
             s.autotype.set_sequence_token(token, s.epoch);
             let mut reply = Reply::default();
@@ -148,7 +169,24 @@ impl Core {
                     s.autotype.on_capability_result(token, capability)
                 }
                 Outcome::InputSequencePerformed { token, result } => {
-                    s.autotype.on_sequence_result(token, result)
+                    let (changed, remember) = s.autotype.on_sequence_result(token, result);
+                    if let Some((entry_id, pattern)) = remember
+                        && can_remember_autotype_window(s)
+                        && let Some(open) = s.unlocked.as_ref()
+                    {
+                        let op = save::AutoTypeAssociationOperation {
+                            snapshot: open.snapshot,
+                            entry_id,
+                            pattern,
+                        };
+                        let workspace_session = open.workspace.clone();
+                        if let Ok(save_reply) =
+                            self.start_autotype_association_save(s, &workspace_session, op)
+                        {
+                            reply.append(save_reply);
+                        }
+                    }
+                    changed
                 }
                 _ => false,
             };

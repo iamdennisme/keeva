@@ -7,7 +7,7 @@ use keepass::Database;
 use keepass::db::{EntryId, fields};
 use serde::Deserialize;
 
-use crate::autofill::lookup::SnapshotLookup;
+use crate::autofill::lookup::{CachedUrl, SnapshotLookup};
 use crate::autofill::requests::public_summary;
 
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -102,6 +102,193 @@ fn contains_ci(haystack: &str, needle: &str) -> bool {
     h.contains(&n)
 }
 
+fn contains_token_ci(haystack: &str, needle: &str) -> bool {
+    let n: Vec<char> = needle.chars().flat_map(char::to_lowercase).collect();
+    if n.is_empty() {
+        return false;
+    }
+    let h: Vec<char> = haystack.chars().flat_map(char::to_lowercase).collect();
+    if n.len() > h.len() {
+        return false;
+    }
+    for start in 0..=h.len() - n.len() {
+        if h[start..start + n.len()] != n[..] {
+            continue;
+        }
+        let left_ok = start == 0 || !h[start - 1].is_alphanumeric();
+        let end = start + n.len();
+        let right_ok = end == h.len() || !h[end].is_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn looks_like_browser_label(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    if matches!(lower.as_str(), "arc" | "zen" | "edge") {
+        return true;
+    }
+    const SUBSTRINGS: &[&str] = &[
+        "chrome",
+        "chromium",
+        "safari",
+        "firefox",
+        "microsoft edge",
+        "msedge",
+        "brave",
+        "opera",
+        "vivaldi",
+        "thebrowser.browser",
+        "zen-browser",
+        "zen browser",
+    ];
+    SUBSTRINGS.iter().any(|token| lower.contains(token))
+}
+
+pub(crate) fn is_browser_target(target: &DesktopWindowTarget) -> bool {
+    target
+        .app_name
+        .as_deref()
+        .is_some_and(looks_like_browser_label)
+        || target
+            .app_id
+            .as_deref()
+            .is_some_and(looks_like_browser_label)
+}
+
+pub(crate) fn strip_browser_title_suffix<'a>(
+    window_title: &'a str,
+    target: &DesktopWindowTarget,
+) -> &'a str {
+    if !is_browser_target(target) {
+        return window_title;
+    }
+    const SUFFIXES: &[&str] = &[
+        " - Google Chrome",
+        " — Mozilla Firefox",
+        " - Mozilla Firefox",
+        " - Microsoft Edge",
+        " - Brave",
+        " - Arc",
+        " - Vivaldi",
+        " - Opera",
+        " - Chromium",
+        " - Safari",
+        " - Zen Browser",
+        " — Zen Browser",
+        " - Zen",
+        " — Zen",
+    ];
+    for suffix in SUFFIXES {
+        if window_title.len() > suffix.len() {
+            let split = window_title.len() - suffix.len();
+            if window_title.is_char_boundary(split)
+                && window_title[split..].eq_ignore_ascii_case(suffix)
+            {
+                let prefix = window_title[..split].trim();
+                if !prefix.is_empty() {
+                    return prefix;
+                }
+            }
+        }
+    }
+    window_title
+}
+
+fn sanitize_pattern_fragment(raw: &str) -> Option<String> {
+    let cleaned: String = raw.chars().filter(|&c| c != '*' && c != '?').collect();
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+pub(crate) fn suggested_window_pattern(target: &DesktopWindowTarget) -> Option<String> {
+    let browser = is_browser_target(target);
+    if !browser
+        && let Some(app_name) = target
+            .app_name
+            .as_deref()
+            .and_then(sanitize_pattern_fragment)
+    {
+        return Some(format!("*{app_name}*"));
+    }
+    let cleaned_title = strip_browser_title_suffix(target.window_title.trim(), target);
+    if let Some(title) = sanitize_pattern_fragment(cleaned_title) {
+        return Some(format!("*{title}*"));
+    }
+    if !browser && let Some(app_id) = target.app_id.as_deref().and_then(sanitize_pattern_fragment) {
+        return Some(format!("*{app_id}*"));
+    }
+    None
+}
+
+fn matches_target_text(
+    needle: &str,
+    target: &DesktopWindowTarget,
+    cleaned_title: &str,
+    browser: bool,
+    matcher: fn(&str, &str) -> bool,
+) -> bool {
+    if !cleaned_title.is_empty() && matcher(cleaned_title, needle) {
+        return true;
+    }
+    if !browser {
+        if target
+            .app_name
+            .as_deref()
+            .is_some_and(|app| matcher(app, needle))
+        {
+            return true;
+        }
+        if target
+            .app_id
+            .as_deref()
+            .is_some_and(|id| matcher(id, needle))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn matches_cached_url(
+    url: &CachedUrl,
+    target: &DesktopWindowTarget,
+    cleaned_title: &str,
+    browser: bool,
+) -> bool {
+    let CachedUrl::Web(web) = url else {
+        return false;
+    };
+    if let Some(domain) = web.domain()
+        && matches_target_text(domain, target, cleaned_title, browser, contains_ci)
+    {
+        return true;
+    }
+    if let Some(registrable) = web.registrable() {
+        if matches_target_text(registrable, target, cleaned_title, browser, contains_ci) {
+            return true;
+        }
+        if let Some(label) = registrable.split('.').next() {
+            const STOPWORDS: &[&str] = &[
+                "www", "app", "web", "mail", "auth", "login", "sso", "com", "org", "net",
+            ];
+            let lower_label = label.to_ascii_lowercase();
+            if label.chars().count() >= 3
+                && !STOPWORDS.contains(&lower_label.as_str())
+                && matches_target_text(label, target, cleaned_title, browser, contains_token_ci)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn matches_pattern(pattern: &str, target: &DesktopWindowTarget) -> bool {
     let trimmed = pattern.trim();
     if trimmed.is_empty() {
@@ -130,6 +317,8 @@ pub(crate) fn match_desktop_entries(
     search: Option<&str>,
 ) -> Vec<MatchedAutoType> {
     let search_trimmed = search.map(str::trim).filter(|s| !s.is_empty());
+    let browser = is_browser_target(target);
+    let cleaned_title = strip_browser_title_suffix(target.window_title.trim(), target);
     let mut matches = Vec::new();
     for cached in lookup.entries() {
         let Some(entry) = database.entry(cached.entry_id) else {
@@ -203,10 +392,21 @@ pub(crate) fn match_desktop_entries(
         }
 
         let trimmed_title = title.trim();
-        if !trimmed_title.is_empty()
+        let title_matches_window = !trimmed_title.is_empty()
             && !target.window_title.trim().is_empty()
-            && contains_ci(&target.window_title, trimmed_title)
-        {
+            && contains_ci(&target.window_title, trimmed_title);
+        let title_matches_app = !browser
+            && trimmed_title.chars().count() >= 2
+            && target
+                .app_name
+                .as_deref()
+                .is_some_and(|app| contains_ci(app, trimmed_title));
+        let url_matches = matches_cached_url(&cached.standard_url, target, cleaned_title, browser)
+            || cached
+                .extra_system_urls
+                .iter()
+                .any(|u| matches_cached_url(u, target, cleaned_title, browser));
+        if title_matches_window || title_matches_app || url_matches {
             matches.push(MatchedAutoType {
                 entry_id: cached.entry_id,
                 group,

@@ -92,6 +92,10 @@ pub enum Event {
         entry: String,
         group: String,
     },
+    AutoTypeAssociationSaved {
+        entry: String,
+        group: String,
+    },
     CredentialSaved {
         save_id: String,
         entry: String,
@@ -146,6 +150,7 @@ impl Event {
             self,
             Self::Saved { .. }
                 | Self::WebTotpSaved { .. }
+                | Self::AutoTypeAssociationSaved { .. }
                 | Self::CredentialSaved { .. }
                 | Self::PasskeyCreated { .. }
                 | Self::StructureSaved { .. }

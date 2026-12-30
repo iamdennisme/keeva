@@ -5,7 +5,10 @@ use keeva_platform::{
 };
 
 use super::engine::{AutoTypeSettings, AutoTypeTriggerResult};
-use super::matcher::{AutoTypeMatchLevel, DesktopWindowTarget, match_desktop_entries};
+use super::matcher::{
+    AutoTypeMatchLevel, DesktopWindowTarget, is_browser_target, match_desktop_entries,
+    strip_browser_title_suffix, suggested_window_pattern,
+};
 use super::sequence::{DEFAULT_AUTOTYPE_SEQUENCE, SequenceError, expand_sequence};
 use super::{AutoTypeState, is_own_desktop_window, wildcard_match};
 use crate::autofill::OTP_FIELD;
@@ -216,19 +219,20 @@ fn state_machine_handles_direct_perform_picker_and_lock_revocation() {
         state.trigger(target, vault, 3_000),
         AutoTypeTriggerResult::ShowPicker
     ));
-    let view = state.view(vault, None, 3_100).unwrap();
+    let view = state.view(vault, None, true, 3_100).unwrap();
     assert_eq!(view.candidates.len(), 1);
+    assert_eq!(view.remember_pattern.as_deref(), Some("*CorpVPN - Login*"));
     assert!(
         !view.candidates[0]
             .sequence_preview
             .contains("synthetic-pw-1")
     );
 
-    let err = state.confirm(&view.session_id, "bad", vault, 3_200);
+    let err = state.confirm(&view.session_id, "bad", false, vault, 3_200);
     assert_eq!(err, Err(InputInjectionError::Failed));
 
     state.clear_on_lock();
-    assert!(state.view(vault, None, 3_300).is_none());
+    assert!(state.view(vault, None, true, 3_300).is_none());
     assert_eq!(state.desired_hotkey_change(false, || 11), Some((11, None)));
 }
 
@@ -305,4 +309,188 @@ fn search_honors_autotype_disabled_and_preserves_association_sequence() {
         matches[0].sequence,
         "{USERNAME}{TAB}{PASSWORD}{TAB}{TOTP}{ENTER}"
     );
+}
+
+#[test]
+fn url_and_app_matching_strips_browser_suffixes_and_avoids_false_positives() {
+    let mut db = Database::new();
+    {
+        let mut root = db.root_mut();
+
+        let mut gh = root.add_entry();
+        gh.set_unprotected(fields::TITLE, "Code Hosting");
+        gh.set_unprotected(fields::USERNAME, "dev");
+        gh.set_protected(fields::PASSWORD, "synthetic-gh");
+        gh.set_unprotected(fields::URL, "https://github.com/login");
+
+        let mut google = root.add_entry();
+        google.set_unprotected(fields::TITLE, "Work Mail");
+        google.set_unprotected(fields::USERNAME, "me");
+        google.set_protected(fields::PASSWORD, "synthetic-g");
+        google.set_unprotected(fields::URL, "https://google.com");
+
+        let mut ms = root.add_entry();
+        ms.set_unprotected(fields::TITLE, "Azure Portal");
+        ms.set_unprotected(fields::USERNAME, "ops");
+        ms.set_protected(fields::PASSWORD, "synthetic-ms");
+        ms.set_unprotected(fields::URL, "https://microsoft.com");
+
+        let mut slack = root.add_entry();
+        slack.set_unprotected(fields::TITLE, "Team Chat");
+        slack.set_unprotected(fields::USERNAME, "alice");
+        slack.set_protected(fields::PASSWORD, "synthetic-slack");
+        slack.set_unprotected(fields::URL, "https://slack.com");
+    }
+
+    let mut cache = AutofillLookupCache::default();
+    let vault = Vault::Open {
+        epoch: 1,
+        generation: 1,
+        library: "lib",
+        database: &db,
+    };
+    let lookup = cache.sync_vault(vault).unwrap();
+
+    let chrome_gh = DesktopWindowTarget {
+        window_handle: "0x1".into(),
+        window_title: "Sign in to GitHub - Google Chrome".into(),
+        app_id: Some("com.google.Chrome".into()),
+        app_name: Some("Google Chrome".into()),
+    };
+    assert!(is_browser_target(&chrome_gh));
+    assert_eq!(
+        strip_browser_title_suffix(&chrome_gh.window_title, &chrome_gh),
+        "Sign in to GitHub"
+    );
+    let matches = match_desktop_entries(lookup, &db, &chrome_gh, None);
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].title, "Code Hosting");
+    assert_eq!(matches[0].match_level, AutoTypeMatchLevel::Title);
+
+    let edge_tab = DesktopWindowTarget {
+        window_handle: "0x2".into(),
+        window_title: "Release Notes - Microsoft Edge".into(),
+        app_id: Some("msedge.exe".into()),
+        app_name: Some("Microsoft Edge".into()),
+    };
+    assert!(is_browser_target(&edge_tab));
+    let edge_matches = match_desktop_entries(lookup, &db, &edge_tab, None);
+    assert!(edge_matches.is_empty());
+
+    let native_slack = DesktopWindowTarget {
+        window_handle: "0x3".into(),
+        window_title: "General".into(),
+        app_id: Some("com.tinyspeck.slackmacgap".into()),
+        app_name: Some("Slack".into()),
+    };
+    assert!(!is_browser_target(&native_slack));
+    let slack_matches = match_desktop_entries(lookup, &db, &native_slack, None);
+    assert_eq!(slack_matches.len(), 1);
+    assert_eq!(slack_matches[0].title, "Team Chat");
+    assert_eq!(slack_matches[0].match_level, AutoTypeMatchLevel::Title);
+}
+
+#[test]
+fn suggested_window_pattern_handles_native_browser_wildcards_and_empty() {
+    let native = DesktopWindowTarget {
+        window_handle: "1".into(),
+        window_title: "Login Dialog".into(),
+        app_id: Some("com.example.vpn".into()),
+        app_name: Some("Corp*VPN?".into()),
+    };
+    assert_eq!(
+        suggested_window_pattern(&native).as_deref(),
+        Some("*CorpVPN*")
+    );
+
+    let browser = DesktopWindowTarget {
+        window_handle: "2".into(),
+        window_title: "GitHub - Google Chrome".into(),
+        app_id: Some("com.google.Chrome".into()),
+        app_name: Some("Google Chrome".into()),
+    };
+    assert_eq!(
+        suggested_window_pattern(&browser).as_deref(),
+        Some("*GitHub*")
+    );
+
+    let fallback_app_id = DesktopWindowTarget {
+        window_handle: "3".into(),
+        window_title: "".into(),
+        app_id: Some("com.example.client".into()),
+        app_name: Some("***".into()),
+    };
+    assert_eq!(
+        suggested_window_pattern(&fallback_app_id).as_deref(),
+        Some("*com.example.client*")
+    );
+
+    let empty = DesktopWindowTarget {
+        window_handle: "4".into(),
+        window_title: "  *?  ".into(),
+        app_id: None,
+        app_name: None,
+    };
+    assert_eq!(suggested_window_pattern(&empty), None);
+}
+
+#[test]
+fn confirm_remember_window_emits_pending_pattern_only_on_success() {
+    let db = synthetic_db();
+    let vault = Vault::Open {
+        epoch: 1,
+        generation: 1,
+        library: "lib",
+        database: &db,
+    };
+    let hk = GlobalHotkey {
+        modifiers: HOTKEY_MOD_CTRL,
+        key: HotkeyKey::Backquote,
+    };
+    let mut state = AutoTypeState::default();
+    state.apply_settings(AutoTypeSettings {
+        enabled: true,
+        hotkey: Some(hk),
+        always_confirm: true,
+    });
+
+    let target = DesktopWindowTarget {
+        window_handle: "0x77".into(),
+        window_title: "SSH Bastion Login".into(),
+        app_id: Some("com.example.term".into()),
+        app_name: Some("TermApp".into()),
+    };
+
+    assert!(matches!(
+        state.trigger(target.clone(), vault, 1_000),
+        AutoTypeTriggerResult::ShowPicker
+    ));
+    let view = state.view(vault, None, true, 1_100).unwrap();
+    assert_eq!(view.remember_pattern.as_deref(), Some("*TermApp*"));
+    let entry_ref = view.candidates[0].entry.clone();
+    state
+        .confirm(&view.session_id, &entry_ref, true, vault, 1_200)
+        .unwrap();
+    state.set_sequence_token(50, 1);
+    let (changed, remember) = state.on_sequence_result(50, Ok(()));
+    assert!(changed);
+    assert_eq!(
+        remember.as_ref().map(|(_, p)| p.as_str()),
+        Some("*TermApp*")
+    );
+
+    // Failure clears pending_remember without returning it.
+    assert!(matches!(
+        state.trigger(target, vault, 2_000),
+        AutoTypeTriggerResult::ShowPicker
+    ));
+    let view = state.view(vault, None, true, 2_100).unwrap();
+    let entry_ref = view.candidates[0].entry.clone();
+    state
+        .confirm(&view.session_id, &entry_ref, true, vault, 2_200)
+        .unwrap();
+    state.set_sequence_token(51, 1);
+    let (changed, remember) = state.on_sequence_result(51, Err(InputInjectionError::FocusChanged));
+    assert!(changed);
+    assert!(remember.is_none());
 }

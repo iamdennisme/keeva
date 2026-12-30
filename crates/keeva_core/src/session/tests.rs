@@ -2353,3 +2353,34 @@ fn locked_state_blocks_sensitive_settings_and_allows_appearance_and_updates() {
     assert!(at.effects.is_empty() && at.events.is_empty());
     assert!(!core.autotype_settings().enabled);
 }
+
+#[test]
+fn restore_autotype_settings_loads_while_locked_without_registering_hotkey() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let core = Core::new();
+    core.start(storage);
+    unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 100);
+    core.lock();
+    assert!(core.sensitive_settings_locked());
+
+    let hotkey = keeva_platform::GlobalHotkey {
+        modifiers: keeva_platform::HOTKEY_MOD_CTRL | keeva_platform::HOTKEY_MOD_ALT,
+        key: keeva_platform::HotkeyKey::A,
+    };
+    let settings = crate::autofill::autotype::AutoTypeSettings {
+        enabled: true,
+        hotkey: Some(hotkey),
+        always_confirm: false,
+    };
+
+    let reply = core.restore_autotype_settings(settings.clone());
+    assert!(
+        !reply
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::SetGlobalHotkey { .. }))
+    );
+    assert!(reply.events.contains(&Event::AutoTypeChanged));
+    assert_eq!(core.autotype_settings(), settings);
+}

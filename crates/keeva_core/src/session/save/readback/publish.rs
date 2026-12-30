@@ -301,6 +301,7 @@ impl Core {
             && (!matches!(
                 save.operation,
                 Operation::WebTotpBind(_)
+                    | Operation::AutoTypeAssociation(_)
                     | Operation::CredentialSave(_)
                     | Operation::PasskeyCreate(_)
             ) || save.operation.is_current(live))
@@ -482,6 +483,7 @@ impl Core {
         let single_entry_id = match &save.operation {
             Operation::Draft { entry, .. } => Some(keepass::db::EntryId::from_uuid(*entry)),
             Operation::WebTotpBind(op) => Some(op.entry_id()),
+            Operation::AutoTypeAssociation(op) => Some(op.entry_id()),
             Operation::CredentialSave(op) => Some(op.entry_id()),
             Operation::PasskeyCreate(op) => Some(op.entry_id()),
             _ => None,

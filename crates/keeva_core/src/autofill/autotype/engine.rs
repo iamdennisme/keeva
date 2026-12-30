@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::AUTOTYPE_SESSION_TTL_MS;
 use super::matcher::{
     AutoTypeMatchLevel, DesktopWindowTarget, MatchedAutoType, is_own_desktop_window,
-    match_desktop_entries,
+    match_desktop_entries, suggested_window_pattern,
 };
 use super::sequence::expand_sequence;
 use crate::autofill::lookup::AutofillLookupCache;
@@ -61,6 +61,7 @@ pub struct AutoTypeView {
     pub phase: AutoTypePhase,
     pub candidates: Vec<AutoTypeCandidateView>,
     pub can_perform: bool,
+    pub remember_pattern: Option<String>,
 }
 
 pub enum AutoTypeTriggerResult {
@@ -81,6 +82,7 @@ struct PendingSession {
     created_ms: u64,
     phase: AutoTypePhase,
     last_matches: Vec<MatchedAutoType>,
+    pending_remember: Option<(keepass::db::EntryId, String)>,
 }
 
 impl PendingSession {
@@ -218,18 +220,25 @@ impl AutoTypeState {
         &mut self,
         token: Token,
         result: Result<(), InputInjectionError>,
-    ) -> bool {
+    ) -> (bool, Option<(keepass::db::EntryId, String)>) {
         if !matches!(self.in_flight_sequence, Some((t, _, _)) if t == token) {
-            return false;
+            return (false, None);
         }
         self.in_flight_sequence = None;
+        let mut remember = None;
         if let Some(session) = self.pending_session.as_mut() {
-            session.phase = match result {
-                Ok(()) => AutoTypePhase::Completed,
-                Err(err) => AutoTypePhase::Failed(err),
-            };
+            match result {
+                Ok(()) => {
+                    session.phase = AutoTypePhase::Completed;
+                    remember = session.pending_remember.take();
+                }
+                Err(err) => {
+                    session.phase = AutoTypePhase::Failed(err);
+                    session.pending_remember = None;
+                }
+            }
         }
-        true
+        (true, remember)
     }
 
     pub(crate) fn set_sequence_token(&mut self, token: Token, epoch: u64) {
@@ -309,6 +318,7 @@ impl AutoTypeState {
             created_ms: now_ms,
             phase: AutoTypePhase::PendingConfirm,
             last_matches: matches,
+            pending_remember: None,
         });
         AutoTypeTriggerResult::ShowPicker
     }
@@ -317,6 +327,7 @@ impl AutoTypeState {
         &mut self,
         vault: Vault<'_>,
         search: Option<&str>,
+        can_remember: bool,
         now_ms: u64,
     ) -> Option<AutoTypeView> {
         let valid = self
@@ -364,6 +375,9 @@ impl AutoTypeState {
             .or_else(|| session.target.app_id.clone())
             .unwrap_or_default();
         let can_perform = session.phase == AutoTypePhase::PendingConfirm;
+        let remember_pattern = can_remember
+            .then(|| suggested_window_pattern(&session.target))
+            .flatten();
         Some(AutoTypeView {
             session_id: session.session_id.clone(),
             target_title: session.target.window_title.clone(),
@@ -371,6 +385,7 @@ impl AutoTypeState {
             phase: session.phase,
             candidates,
             can_perform,
+            remember_pattern,
         })
     }
 
@@ -378,6 +393,7 @@ impl AutoTypeState {
         &mut self,
         session_id: &str,
         entry_ref: &str,
+        remember_window: bool,
         vault: Vault<'_>,
         now_ms: u64,
     ) -> Result<(String, Vec<InputStep>), InputInjectionError> {
@@ -416,6 +432,19 @@ impl AutoTypeState {
             .ok_or(InputInjectionError::Failed)?;
         let steps = expand_sequence(&entry, &matched.sequence, now_ms)
             .map_err(|_| InputInjectionError::Failed)?;
+        session.pending_remember = if remember_window {
+            suggested_window_pattern(&session.target).and_then(|pattern| {
+                let needle = pattern.trim().to_lowercase();
+                let already_present = entry.autotype.as_ref().is_some_and(|at| {
+                    at.associations
+                        .iter()
+                        .any(|assoc| assoc.window.trim().to_lowercase() == needle)
+                });
+                (!already_present).then_some((matched.entry_id, pattern))
+            })
+        } else {
+            None
+        };
         session.phase = AutoTypePhase::Performing;
         Ok((session.target.window_handle.clone(), steps))
     }
