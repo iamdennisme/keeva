@@ -367,3 +367,213 @@ class KNavUtilityTray extends StatelessWidget {
     );
   }
 }
+
+class KFloatingNavItem {
+  const KFloatingNavItem({
+    this.key,
+    required this.label,
+    this.semanticsLabel,
+    required this.icon,
+    required this.selectedIcon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final Key? key;
+  final String label;
+  final String? semanticsLabel;
+  final Widget icon;
+  final Widget selectedIcon;
+  final bool selected;
+  final VoidCallback onPressed;
+}
+
+/// Floating Liquid Glass capsule navigation dock for compact mobile workspaces.
+class KFloatingNavDock extends StatelessWidget {
+  const KFloatingNavDock({super.key, required this.items});
+
+  final List<KFloatingNavItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    return KGlassSurface(
+      kind: KGlassKind.toast,
+      capsule: true,
+      borderRadius: BorderRadius.circular(KRadius.pill),
+      child: Padding(
+        padding: const EdgeInsets.all(KSpace.xs),
+        child: Row(
+          spacing: KSpace.xs,
+          children: [
+            for (final item in items)
+              Expanded(child: _buildItem(context, ui, item)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItem(BuildContext context, KUi ui, KFloatingNavItem item) {
+    final c = ui.colors;
+    final glass = ui.liquid;
+    final contrast = MediaQuery.highContrastOf(context);
+    final selected = item.selected;
+    final fg = selected ? c.onPrimaryContainer : c.onSurfaceVariant;
+    final side = selected
+        ? BorderSide(
+            color: contrast
+                ? c.primary
+                : c.primary.withValues(alpha: KStateOpacity.selectionRim),
+          )
+        : BorderSide.none;
+    final gradient = glass && selected
+        ? KSurfaceGradient(
+            KLiquid.selectedRowAngle,
+            colors: [
+              Color.lerp(
+                c.primaryContainer,
+                c.highlight,
+                KStateOpacity.selectedRowStart,
+              )!,
+              Color.lerp(
+                c.primaryContainer,
+                ui.dark ? c.surface : c.primary,
+                KStateOpacity.selectedRowEnd,
+              )!,
+            ],
+          )
+        : null;
+    return Semantics(
+      selected: selected,
+      child: _KPressable(
+        key: item.key,
+        semanticLabel: item.semanticsLabel ?? item.label,
+        onPressed: item.onPressed,
+        builder: (_, hovered, pressed, ring) => _surface(
+          ui: ui,
+          fill: selected ? c.primaryContainer : Colors.transparent,
+          foreground: fg,
+          hovered: hovered,
+          pressed: pressed,
+          focusRing: ring,
+          cornerRadius: KRadius.pill,
+          side: side,
+          gradient: gradient,
+          sheenColor: glass && selected ? ui.workspaceRim : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: ui.metrics.target),
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KSpace.xs,
+                  vertical: KSpace.xs,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 2,
+                  children: [
+                    selected ? item.selectedIcon : item.icon,
+                    Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: ui
+                          .style(ui.type.caption, color: fg)
+                          .copyWith(
+                            fontWeight: selected
+                                ? KTypeTokens.semibold
+                                : KTypeTokens.medium,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular Liquid Glass floating action button paired with `KFloatingNavDock`.
+class KFloatingFab extends StatelessWidget {
+  const KFloatingFab({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+    this.focusNode,
+  });
+
+  final Glyph glyph;
+  final String label;
+  final VoidCallback onPressed;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final glass = ui.liquid;
+    final extent = ui.touch
+        ? KControlShared.fabHeight + KSpace.sm
+        : KControlShared.fabHeight;
+    return SizedBox.square(
+      dimension: extent,
+      child: _KPressable(
+        semanticLabel: label,
+        focusNode: focusNode,
+        onPressed: onPressed,
+        builder: (context, hovered, pressed, ring) {
+          final surface = _surface(
+            ui: ui,
+            fill: c.primary,
+            foreground: glass ? c.onPrimaryContainer : c.onPrimary,
+            hovered: hovered,
+            pressed: pressed,
+            focusRing: ring,
+            cornerRadius: KRadius.pill,
+            gradient: glass
+                ? _actionGradient(
+                    Color.lerp(
+                      c.primary,
+                      c.highlight,
+                      KStateOpacity.buttonTop,
+                    )!,
+                    c.primary,
+                  )
+                : null,
+            sheenColor: glass ? ui.workspaceSheen : null,
+            shadow: glass
+                ? [
+                    KShadow.button.resolve(
+                      ui
+                          .buttonShadow(c.primary)
+                          .withValues(alpha: ui.liquidTone.buttonShadowAlpha),
+                    ),
+                  ]
+                : null,
+            child: ExcludeSemantics(
+              child: Center(
+                child: GlyphIcon(glyph, size: KIconSize.md, color: c.onPrimary),
+              ),
+            ),
+          );
+          if (!glass || MediaQuery.disableAnimationsOf(context)) {
+            return surface;
+          }
+          return AnimatedScale(
+            scale: pressed ? KControlShared.pressScale : 1,
+            duration: KDurations.press,
+            curve: KCurves.press,
+            child: surface,
+          );
+        },
+      ),
+    );
+  }
+}
