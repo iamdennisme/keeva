@@ -81,7 +81,6 @@ Widget buildWorkspaceListPane({
   required bool compact,
   required bool single,
   required bool rail,
-  VoidCallback? onLock,
   Widget? topBanner,
 }) => WorkspaceEntryList(
   topBanner: topBanner,
@@ -136,7 +135,6 @@ Widget buildWorkspaceListPane({
     onRetry: controller.retry,
     onReloadLatest: () => unawaited(controller.reloadLatest()),
     onOpenTagSheet: () => unawaited(controller.openTagSheet()),
-    onLock: onLock,
   ),
 );
 
@@ -208,7 +206,6 @@ Widget _buildListContainer({
   required double width,
   required bool compact,
   required bool single,
-  VoidCallback? onLock,
   Widget? listTopBanner,
 }) => RepaintBoundary(
   child: KGlassSurface.workspaceList(
@@ -221,7 +218,6 @@ Widget _buildListContainer({
         compact: compact,
         single: single,
         rail: controller.isRailForWidth(width),
-        onLock: onLock,
         topBanner: listTopBanner,
       ),
     ),
@@ -357,7 +353,6 @@ Widget _buildSingleStageSwitcher({
   required KUi ui,
   required double width,
   required bool compact,
-  required VoidCallback onLock,
   Widget? listTopBanner,
 }) => ListenableBuilder(
   listenable: controller.singleStageActiveListenable,
@@ -382,7 +377,6 @@ Widget _buildSingleStageSwitcher({
             width: width,
             compact: compact,
             single: true,
-            onLock: onLock,
             listTopBanner: listTopBanner,
           );
   },
@@ -440,7 +434,6 @@ Widget _buildScaffoldBody({
           ui: ui,
           width: width,
           compact: compact,
-          onLock: onLock,
           listTopBanner: listTopBanner,
         ),
       )
@@ -454,7 +447,6 @@ Widget _buildScaffoldBody({
           width: width,
           compact: compact,
           single: false,
-          onLock: onLock,
           listTopBanner: listTopBanner,
         ),
       ),

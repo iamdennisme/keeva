@@ -70,14 +70,6 @@ class WorkspaceListHeader extends StatelessWidget {
         ),
       ?_buildStructureAction(scope, page),
       ?_buildPrimaryAction(l, empty, compact, scope),
-      if (compact && !drilled && actions.onLock != null)
-        KIconAction(
-          key: const Key('workspace-header-lock'),
-          style: KIconActionStyle.liquidToolbar,
-          glyph: Glyph.lock,
-          label: l.commonLock,
-          onPressed: actions.onLock,
-        ),
     ];
     if (drilled) {
       final trailingReserve =

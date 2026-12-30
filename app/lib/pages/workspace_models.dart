@@ -93,7 +93,6 @@ class WorkspaceListActions {
     required this.onRetry,
     this.onReloadLatest,
     this.onOpenTagSheet,
-    this.onLock,
   });
 
   final VoidCallback onOpenDrawer;
@@ -113,7 +112,6 @@ class WorkspaceListActions {
   final VoidCallback onRetry;
   final VoidCallback? onReloadLatest;
   final VoidCallback? onOpenTagSheet;
-  final VoidCallback? onLock;
 }
 
 @immutable
