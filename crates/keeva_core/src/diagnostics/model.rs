@@ -98,6 +98,7 @@ pub enum DiagnosticOp {
     DiagnosticExport,
     DiagnosticClear,
     RemoteRefresh,
+    ConnectionStore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

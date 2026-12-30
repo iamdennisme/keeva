@@ -90,10 +90,10 @@ internal class AndroidSecureStore internal constructor(
         }
     }
 
-    private fun previousPolicy(account: String): String? {
+    private fun needsOppositeKeyCleanup(account: String, newPolicy: String): Boolean {
         val file = dekFile(account)
-        if (!file.exists()) return null
-        return runCatching { decodeDekRecord(file).policy }.getOrNull()
+        if (!file.exists()) return false
+        return runCatching { decodeDekRecord(file).policy }.getOrNull() != newPolicy
     }
 
     private fun startPut(
@@ -109,7 +109,7 @@ internal class AndroidSecureStore internal constructor(
         when (policy) {
             POLICY_BIOMETRIC_PROTECTED -> startBiometricPut(account, policy, prompt, secret, op)
             POLICY_DEVICE_UNLOCKED -> {
-                val policyChanged = previousPolicy(account) != policy
+                val policyChanged = needsOppositeKeyCleanup(account, policy)
                 putDeviceUnlocked(account, policyChanged, secret, op)
             }
             else -> throw SecureStoreException("unavailable")
@@ -124,7 +124,7 @@ internal class AndroidSecureStore internal constructor(
         op: SecureStoreOperationRunner.PendingOperation<Unit>,
     ) {
         val trimmedPrompt = validateBiometricPrompt(prompt)
-        val policyChanged = previousPolicy(account) != policy
+        val policyChanged = needsOppositeKeyCleanup(account, policy)
         val prepared = prepareBiometricKey(bioAlias(account))
         if (runner.isClosed || op.isSettled()) {
             secret.wipeNow()
@@ -215,7 +215,7 @@ internal class AndroidSecureStore internal constructor(
             }
             writeAtomically(dekFile(account), encoded, atomicMover)
             if (policyChanged) {
-                keyBackend.deleteKey(deviceAlias(account))
+                runCatching { keyBackend.deleteKey(deviceAlias(account)) }
             }
             op.settle(Result.success(Unit))
         } catch (t: SecureStoreException) {
@@ -258,7 +258,7 @@ internal class AndroidSecureStore internal constructor(
         )
         writeAtomically(dekFile(account), encoded, atomicMover)
         if (policyChanged) {
-            keyBackend.deleteKey(bioAlias(account))
+            runCatching { keyBackend.deleteKey(bioAlias(account)) }
         }
         op.settle(Result.success(Unit))
     }

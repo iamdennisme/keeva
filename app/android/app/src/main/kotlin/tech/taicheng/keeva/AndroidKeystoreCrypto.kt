@@ -93,6 +93,11 @@ internal class PlatformAndroidKeyStoreEntryAccess : KeyStoreEntryAccess {
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEY_STORE,
         )
+        // Omit setUnlockedDeviceRequired(true): Android 12-14 AOSP bugs and Android 15-16 OEM
+        // builds (e.g. Issue Tracker #506989112) throw UserNotAuthenticatedException on Class 1
+        // face unlock or when no lock screen is set, and purge keys on lock-screen changes.
+        // API 31+ FBE CE storage and hardware-backed AndroidKeyStore still bind the key to the
+        // unlocked credential store and app UID.
         val spec = KeyGenParameterSpec.Builder(
             alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
@@ -100,7 +105,6 @@ internal class PlatformAndroidKeyStoreEntryAccess : KeyStoreEntryAccess {
             .setKeySize(AES_KEY_BITS)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setUnlockedDeviceRequired(true)
             .build()
         generator.init(spec)
         return generator.generateKey()
@@ -122,6 +126,7 @@ internal class PlatformAndroidKeyStoreEntryAccess : KeyStoreEntryAccess {
 internal class AndroidKeyStoreBackend internal constructor(
     private val entryAccess: KeyStoreEntryAccess,
     private val rsaDecryptCipherFactory: (PrivateKey) -> Cipher = defaultRsaDecryptCipherFactory(),
+    private val symmetricEncryptCipherFactory: (SecretKey) -> Cipher = defaultSymmetricEncryptCipherFactory(),
 ) : KeyBackend {
     constructor() : this(entryAccess = PlatformAndroidKeyStoreEntryAccess())
 
@@ -151,9 +156,32 @@ internal class AndroidKeyStoreBackend internal constructor(
         aad: ByteArray?,
     ): SymmetricCiphertext {
         val existingKey = entryAccess.getKey(alias) as? SecretKey
-        val secretKey = existingKey ?: entryAccess.generateDeviceBoundAesKey(alias)
-        val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        if (existingKey != null) {
+            try {
+                return encryptWithCipher(existingKey, plaintext, aad)
+            } catch (t: Throwable) {
+                if (!isUnusableLegacyKeyError(t)) {
+                    throw t
+                }
+                // Recover legacy v1.2.2 setUnlockedDeviceRequired(true) or invalidated keys on overwrite/reauth.
+                entryAccess.deleteEntry(alias)
+            }
+        }
+        val freshKey = entryAccess.generateDeviceBoundAesKey(alias)
+        return try {
+            encryptWithCipher(freshKey, plaintext, aad)
+        } catch (t: Throwable) {
+            runCatching { entryAccess.deleteEntry(alias) }
+            throw t
+        }
+    }
+
+    private fun encryptWithCipher(
+        secretKey: SecretKey,
+        plaintext: ByteArray,
+        aad: ByteArray?,
+    ): SymmetricCiphertext {
+        val cipher = symmetricEncryptCipherFactory(secretKey)
         if (aad != null && aad.isNotEmpty()) {
             cipher.updateAAD(aad)
         }
@@ -202,6 +230,12 @@ internal class AndroidKeyStoreBackend internal constructor(
             cipher
         }
 
+        internal fun defaultSymmetricEncryptCipherFactory(): (SecretKey) -> Cipher = { secretKey ->
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+            cipher
+        }
+
         internal fun rsaOaepSpec(): OAEPParameterSpec =
             OAEPParameterSpec(
                 "SHA-256",
@@ -209,6 +243,21 @@ internal class AndroidKeyStoreBackend internal constructor(
                 MGF1ParameterSpec.SHA1,
                 PSource.PSpecified.DEFAULT,
             )
+
+        internal fun isUnusableLegacyKeyError(t: Throwable?): Boolean {
+            var current = t
+            var depth = 0
+            while (current != null && depth < 16) {
+                if (current is KeyPermanentlyInvalidatedException ||
+                    current is UserNotAuthenticatedException
+                ) {
+                    return true
+                }
+                current = current.cause
+                depth += 1
+            }
+            return false
+        }
 
         internal fun keystoreSystemError(t: Throwable?): Map<String, Any>? {
             var current = t

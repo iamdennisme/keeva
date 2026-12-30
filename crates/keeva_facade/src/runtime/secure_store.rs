@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use keeva_core::secure_envelope::{self, DEK_LEN, INDEX_KEY, MAX_ENVELOPE_BYTES};
 use keeva_platform::{
     AppStorage, KeychainError, KeychainPolicy, KeychainPromptKind, Platform, PlatformFailure,
-    PlatformResult,
+    PlatformResult, SystemErrorDetail, SystemErrorDomain,
 };
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -35,11 +35,24 @@ fn load_index(storage: &dyn AppStorage) -> SecureStoreIndex {
     })
 }
 
-fn save_index(storage: &dyn AppStorage, index: &SecureStoreIndex) -> Result<(), KeychainError> {
-    let json = serde_json::to_vec(index).map_err(|_| KeychainError::Failed)?;
-    storage
-        .write_atomic(INDEX_KEY, &json)
-        .map_err(|_| KeychainError::Failed)
+fn io_system_error(err: &std::io::Error) -> Option<SystemErrorDetail> {
+    let code = err.raw_os_error()?;
+    #[cfg(windows)]
+    let domain = SystemErrorDomain::Win32;
+    #[cfg(not(windows))]
+    let domain = SystemErrorDomain::Posix;
+    Some(SystemErrorDetail::new(domain, code))
+}
+
+fn save_index(
+    storage: &dyn AppStorage,
+    index: &SecureStoreIndex,
+) -> PlatformResult<(), KeychainError> {
+    let json =
+        serde_json::to_vec(index).map_err(|_| PlatformFailure::new(KeychainError::Failed))?;
+    storage.write_atomic(INDEX_KEY, &json).map_err(|err| {
+        PlatformFailure::with_system_error(KeychainError::Failed, io_system_error(&err.into_io()))
+    })
 }
 
 pub(crate) fn keychain_put(
@@ -60,9 +73,18 @@ pub(crate) fn keychain_put(
     // Store DEK in OS credential store first so biometric cancellation leaves local disk untouched.
     platform.keychain_put(account, &dek[..], policy, prompt)?;
 
-    if storage.write_atomic(&key, &envelope).is_err() {
+    if let Err(err) = storage.write_atomic(&key, &envelope) {
+        if matches!(
+            err,
+            keeva_platform::AppStorageWriteError::PublishedUnsynced(_)
+        ) {
+            let _ = storage.remove_file(&key);
+        }
         let _ = platform.keychain_delete(account);
-        return Err(PlatformFailure::new(KeychainError::Failed));
+        return Err(PlatformFailure::with_system_error(
+            KeychainError::Failed,
+            io_system_error(&err.into_io()),
+        ));
     }
     let save_result = {
         let _guard = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -76,10 +98,10 @@ pub(crate) fn keychain_put(
         );
         save_index(storage, &index)
     };
-    if let Err(err) = save_result {
+    if let Err(failure) = save_result {
         let _ = storage.remove_file(&key);
         let _ = platform.keychain_delete(account);
-        return Err(PlatformFailure::new(err));
+        return Err(failure);
     }
     Ok(())
 }
@@ -143,7 +165,7 @@ pub(crate) fn keychain_delete(
     let _ = storage.remove_file(&key);
     let mut index = load_index(storage);
     if index.accounts.remove(account).is_some() {
-        save_index(storage, &index).map_err(PlatformFailure::new)?;
+        save_index(storage, &index)?;
     }
     Ok(())
 }
@@ -765,5 +787,179 @@ mod tests {
         assert!(!storage.exists(&env_key).unwrap());
         assert!(keychain_list(&storage, &platform).unwrap().is_empty());
         assert_eq!(platform.list_calls.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn keychain_put_preserves_raw_os_error_on_storage_write_failure() {
+        use keeva_platform::AppStorageWriteError;
+        use std::io;
+
+        #[cfg(windows)]
+        let (expected_domain, raw_code) = (SystemErrorDomain::Win32, 5);
+        #[cfg(not(windows))]
+        let (expected_domain, raw_code) = (SystemErrorDomain::Posix, 13);
+
+        let expected = Some(SystemErrorDetail::new(expected_domain, raw_code));
+
+        // 1. Envelope write failure preserves raw OS error and deletes OS DEK.
+        let env_storage = MemoryAppStorage::new();
+        env_storage.set_fail_next_write(Some(AppStorageWriteError::NotPublished(
+            io::Error::from_raw_os_error(raw_code),
+        )));
+        let platform = DekStore::default();
+        let env_err = keychain_put(
+            &env_storage,
+            &platform,
+            "errno-env-acct",
+            b"secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(env_err.error, KeychainError::Failed);
+        assert_eq!(env_err.system_error, expected);
+        assert!(
+            !platform
+                .items
+                .lock()
+                .unwrap()
+                .contains_key("errno-env-acct")
+        );
+
+        // 1b. PublishedUnsynced envelope write failure preserves raw OS error and removes orphan .kvse + DEK.
+        env_storage.set_fail_next_write(Some(AppStorageWriteError::PublishedUnsynced(
+            io::Error::from_raw_os_error(raw_code),
+        )));
+        let unsynced_err = keychain_put(
+            &env_storage,
+            &platform,
+            "errno-unsynced-acct",
+            b"secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(unsynced_err.error, KeychainError::Failed);
+        assert_eq!(unsynced_err.system_error, expected);
+        assert!(
+            !platform
+                .items
+                .lock()
+                .unwrap()
+                .contains_key("errno-unsynced-acct")
+        );
+        let unsynced_key = secure_envelope::storage_key("errno-unsynced-acct").unwrap();
+        assert!(!env_storage.exists(&unsynced_key).unwrap());
+
+        // 2. Index write failure preserves raw OS error and rolls back envelope + DEK.
+        struct FailIndexErrnoStorage {
+            inner: MemoryAppStorage,
+            raw_code: i32,
+        }
+
+        impl AppStorage for FailIndexErrnoStorage {
+            fn read_private(
+                &self,
+                key: &str,
+                max_bytes: usize,
+            ) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+                self.inner.read_private(key, max_bytes)
+            }
+            fn read_bytes(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+                self.inner.read_bytes(key)
+            }
+            fn read_bounded(&self, key: &str, max_bytes: usize) -> io::Result<Option<Vec<u8>>> {
+                self.inner.read_bounded(key, max_bytes)
+            }
+            fn write_atomic(&self, key: &str, data: &[u8]) -> Result<(), AppStorageWriteError> {
+                if key == INDEX_KEY {
+                    return Err(AppStorageWriteError::NotPublished(
+                        io::Error::from_raw_os_error(self.raw_code),
+                    ));
+                }
+                self.inner.write_atomic(key, data)
+            }
+            fn write_new_private(&self, key: &str, data: &[u8]) -> io::Result<()> {
+                self.inner.write_new_private(key, data)
+            }
+            fn prepare_private_dir(&self, dir_key: &str) -> io::Result<()> {
+                self.inner.prepare_private_dir(dir_key)
+            }
+            fn check_private_dir(&self, dir_key: &str) -> io::Result<()> {
+                self.inner.check_private_dir(dir_key)
+            }
+            fn check_private_file(&self, key: &str, max_bytes: usize) -> io::Result<bool> {
+                self.inner.check_private_file(key, max_bytes)
+            }
+            fn private_file_len(&self, key: &str, max_bytes: usize) -> io::Result<Option<u64>> {
+                self.inner.private_file_len(key, max_bytes)
+            }
+            fn exists(&self, key: &str) -> io::Result<bool> {
+                self.inner.exists(key)
+            }
+            fn remove_file(&self, key: &str) -> io::Result<()> {
+                self.inner.remove_file(key)
+            }
+            fn append_log_line(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_bytes: usize,
+                max_files: usize,
+                line_bytes: &[u8],
+            ) -> io::Result<()> {
+                self.inner
+                    .append_log_line(dir_key, file_name, max_bytes, max_files, line_bytes)
+            }
+            fn read_log_slots(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> io::Result<Vec<Vec<u8>>> {
+                self.inner.read_log_slots(dir_key, file_name, max_files)
+            }
+            fn log_stamp(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> Vec<keeva_platform::LogSlotStamp> {
+                self.inner.log_stamp(dir_key, file_name, max_files)
+            }
+            fn clear_log_slots(
+                &self,
+                dir_key: &str,
+                file_name: &str,
+                max_files: usize,
+            ) -> io::Result<()> {
+                self.inner.clear_log_slots(dir_key, file_name, max_files)
+            }
+        }
+
+        let idx_storage = FailIndexErrnoStorage {
+            inner: MemoryAppStorage::new(),
+            raw_code,
+        };
+        let idx_err = keychain_put(
+            &idx_storage,
+            &platform,
+            "errno-idx-acct",
+            b"secret",
+            KeychainPolicy::DeviceUnlocked,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(idx_err.error, KeychainError::Failed);
+        assert_eq!(idx_err.system_error, expected);
+        assert!(
+            !platform
+                .items
+                .lock()
+                .unwrap()
+                .contains_key("errno-idx-acct")
+        );
+        let env_key = secure_envelope::storage_key("errno-idx-acct").unwrap();
+        assert!(!idx_storage.exists(&env_key).unwrap());
     }
 }

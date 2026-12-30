@@ -357,6 +357,7 @@ impl Core {
         &self,
         token: Token,
         result: Result<(), KeychainError>,
+        system_error: Option<SystemErrorDetail>,
     ) -> Reply {
         let mut reply = Reply::default();
         let next = self.with(|state| {
@@ -384,7 +385,23 @@ impl Core {
                 .pending
                 .take()
                 .expect("checked pending connection");
-            if result.is_err() {
+            if let Err(err) = result {
+                let outcome = if err == KeychainError::Cancelled {
+                    DiagnosticOutcome::Cancelled
+                } else {
+                    DiagnosticOutcome::Failed
+                };
+                self.diagnostics.record(
+                    DiagnosticEvent::new(
+                        DiagnosticLevel::ERROR,
+                        DiagnosticOp::ConnectionStore,
+                        DiagnosticStage::OsOutcome,
+                        outcome,
+                        self.diagnostics.next_op_id(),
+                    )
+                    .reason(Some(reason_from_keychain_error(err)))
+                    .system_error(system_error),
+                );
                 reply
                     .events
                     .push(Event::ConnectionFailed(RemoteError::Keychain));

@@ -2120,4 +2120,183 @@ class SecureStoreTest {
             worker.shutdownNow()
         }
     }
+
+    @Test
+    fun deviceBoundAesKeyOmitsUnlockedDeviceRequiredWhileBiometricKeyRequiresStrongAuth() {
+        val appDir = File(requireNotNull(System.getProperty("user.dir")))
+        val source = File(
+            appDir,
+            "src/main/kotlin/tech/taicheng/keeva/AndroidKeystoreCrypto.kt",
+        ).readText()
+        val devKeyStart = source.indexOf("override fun generateDeviceBoundAesKey(")
+        val devKeyEnd = source.indexOf("override fun deleteEntry(", startIndex = devKeyStart)
+        assertTrue(devKeyStart >= 0 && devKeyEnd > devKeyStart)
+        val devKeyBody = source.substring(devKeyStart, devKeyEnd)
+            .lineSequence()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+        assertFalse(devKeyBody.contains("setUnlockedDeviceRequired"))
+        assertTrue(devKeyBody.contains("BLOCK_MODE_GCM"))
+        assertTrue(devKeyBody.contains("ENCRYPTION_PADDING_NONE"))
+
+        val rsaKeyStart = source.indexOf("override fun generateRsaPublicKey(")
+        assertTrue(rsaKeyStart >= 0 && devKeyStart > rsaKeyStart)
+        val rsaKeyBody = source.substring(rsaKeyStart, devKeyStart)
+        assertTrue(rsaKeyBody.contains("setUserAuthenticationRequired(true)"))
+        assertTrue(rsaKeyBody.contains("AUTH_BIOMETRIC_STRONG"))
+    }
+
+    @Test
+    fun encryptWithSymmetricKeyRecoversLegacyUnusableKeyCleansOrphanAndPreservesAliasOnTransientFailure() {
+        val aesGen = KeyGenerator.getInstance("AES").apply { init(256) }
+        val aliases = mutableSetOf<String>()
+        val keys = mutableMapOf<String, Key>()
+        val deletedAliases = mutableListOf<String>()
+        val generatedAliases = mutableListOf<String>()
+        var encryptHook: ((SecretKey) -> Cipher)? = null
+        val defaultEncryptFactory = AndroidKeyStoreBackend.defaultSymmetricEncryptCipherFactory()
+
+        val entryAccess = object : KeyStoreEntryAccess {
+            override fun containsAlias(alias: String): Boolean = alias in aliases
+            override fun getCertificate(alias: String): Certificate? = null
+            override fun getKey(alias: String): Key? = keys[alias]
+            override fun generateRsaPublicKey(alias: String): PublicKey =
+                throw UnsupportedOperationException()
+
+            override fun generateDeviceBoundAesKey(alias: String): SecretKey {
+                generatedAliases += alias
+                val key = aesGen.generateKey()
+                aliases += alias
+                keys[alias] = key
+                return key
+            }
+
+            override fun deleteEntry(alias: String) {
+                if (alias in aliases) {
+                    deletedAliases += alias
+                    aliases -= alias
+                    keys -= alias
+                }
+            }
+        }
+
+        val backend = AndroidKeyStoreBackend(
+            entryAccess = entryAccess,
+            symmetricEncryptCipherFactory = { key ->
+                encryptHook?.invoke(key) ?: defaultEncryptFactory(key)
+            },
+        )
+        val plaintext = dek("synthetic-dek-value")
+        val aad = "synthetic-aad".encodeToByteArray()
+
+        // Case 1 & 2: existing key fails with UserNotAuthenticatedException (direct or wrapped) or
+        // KeyPermanentlyInvalidatedException -> delete old alias, generate fresh key, succeed.
+        for (legacyFailure in listOf(
+            UserNotAuthenticatedException(),
+            ProviderException("wrapped-auth", UserNotAuthenticatedException()),
+            KeyPermanentlyInvalidatedException(),
+        )) {
+            val alias = "keeva.v1.dev.legacy-${legacyFailure::class.simpleName}"
+            val oldKey = aesGen.generateKey()
+            aliases += alias
+            keys[alias] = oldKey
+            val deletedBefore = deletedAliases.size
+            val generatedBefore = generatedAliases.size
+
+            encryptHook = { key ->
+                if (key === oldKey) {
+                    throw legacyFailure
+                }
+                defaultEncryptFactory(key)
+            }
+            val encrypted = backend.encryptWithSymmetricKey(alias, plaintext, aad)
+            assertEquals(deletedBefore + 1, deletedAliases.size)
+            assertEquals(alias, deletedAliases.last())
+            assertEquals(generatedBefore + 1, generatedAliases.size)
+            val decrypted = backend.decryptWithSymmetricKey(alias, encrypted.iv, encrypted.ciphertext, aad)
+            assertArrayEquals(plaintext, decrypted)
+        }
+
+        // Case 3: newly generated key fails on ENCRYPT_MODE init -> orphan alias is deleted.
+        val orphanAlias = "keeva.v1.dev.orphan"
+        encryptHook = { throw ProviderException("fresh-init-failed") }
+        val orphanError = runCatching {
+            backend.encryptWithSymmetricKey(orphanAlias, plaintext, aad)
+        }.exceptionOrNull()
+        assertTrue(orphanError is ProviderException)
+        assertFalse(orphanAlias in aliases)
+        assertFalse(orphanAlias in keys)
+        assertTrue(orphanAlias in generatedAliases)
+        assertTrue(orphanAlias in deletedAliases)
+
+        // Case 4: existing key fails with transient ProviderException or KeyStoreException ->
+        // alias is preserved and exception propagates.
+        val stableAlias = "keeva.v1.dev.stable"
+        val stableKey = aesGen.generateKey()
+        aliases += stableAlias
+        keys[stableAlias] = stableKey
+        for (transientFailure in listOf(
+            ProviderException("transient-provider"),
+            KeyStoreException("transient-keystore"),
+        )) {
+            val deletedBefore = deletedAliases.size
+            val generatedBefore = generatedAliases.size
+            encryptHook = { throw transientFailure }
+            val thrown = runCatching {
+                backend.encryptWithSymmetricKey(stableAlias, plaintext, aad)
+            }.exceptionOrNull()
+            assertTrue(transientFailure::class.java.isInstance(thrown))
+            assertEquals(deletedBefore, deletedAliases.size)
+            assertEquals(generatedBefore, generatedAliases.size)
+            assertTrue(stableAlias in aliases)
+            assertTrue(keys[stableAlias] === stableKey)
+        }
+    }
+
+    @Test
+    fun freshPutSkipsOppositeKeyCleanupAndPostCommitCleanupFailureDoesNotFailPut() {
+        val freshSecret = dek("fresh-dev-secret")
+        var freshRes: Result<Unit>? = null
+        store.put("acct-fresh-dev", freshSecret.copyOf(), "deviceUnlocked", "") { freshRes = it }
+        assertTrue(requireNotNull(freshRes).isSuccess)
+        assertTrue(keyBackend.deletedAliases.isEmpty())
+
+        val throwingDeleteBackend = object : KeyBackend by keyBackend {
+            val attemptedDeletes = mutableListOf<String>()
+            override fun deleteKey(alias: String) {
+                attemptedDeletes += alias
+                throw ProviderException("cleanup-transient-failure")
+            }
+        }
+        val resilientStore = AndroidSecureStore(
+            storageRootProvider = { tempRoot },
+            keyBackend = throwingDeleteBackend,
+            biometricAuthenticator = biometric,
+            negativeButtonText = "Synthetic Cancel",
+            workerExecutor = Executor { it.run() },
+            mainDispatcher = { it() },
+        )
+
+        var bioSeedRes: Result<Unit>? = null
+        resilientStore.put("acct-downgrade", dek("bio-seed"), "biometricProtected", "Enroll") {
+            bioSeedRes = it
+        }
+        assertTrue(requireNotNull(bioSeedRes).isSuccess)
+        assertTrue(throwingDeleteBackend.attemptedDeletes.isEmpty())
+
+        val downgraded = dek("dev-downgraded")
+        var downgradeRes: Result<Unit>? = null
+        resilientStore.put("acct-downgrade", downgraded.copyOf(), "deviceUnlocked", "") {
+            downgradeRes = it
+        }
+        assertTrue(requireNotNull(downgradeRes).isSuccess)
+        assertEquals(
+            listOf("keeva.v1.bio." + sha256Hex("acct-downgrade")),
+            throwingDeleteBackend.attemptedDeletes,
+        )
+
+        var readBack: Result<ByteArray>? = null
+        resilientStore.get("acct-downgrade", "") { readBack = it }
+        assertArrayEquals(downgraded, requireNotNull(readBack).getOrThrow())
+    }
 }

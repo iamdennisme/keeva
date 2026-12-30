@@ -238,7 +238,7 @@ impl Core {
             }
             Some(TokenOwner::ConnectionStore) => match outcome {
                 Outcome::KeychainStored { token, result } => {
-                    OwnedOutcome::Handled(self.finish_connection_store(token, result))
+                    OwnedOutcome::Handled(self.finish_connection_store(token, result, system_error))
                 }
                 other => OwnedOutcome::Unhandled(Box::new(other)),
             },

@@ -9274,3 +9274,87 @@ fn onedrive_refresh_includes_scope_preserves_transient_errors_and_logs_diagnosti
         );
     }
 }
+
+#[test]
+fn connection_store_failure_records_redacted_diagnostic_with_system_error() {
+    use keeva_core::{
+        DIAGNOSTICS_DIR_NAME, DIAGNOSTICS_FILE_NAME, DiagnosticLevel, DiagnosticOp,
+        DiagnosticOutcome, DiagnosticReason, DiagnosticRecord, DiagnosticStage,
+    };
+    use keeva_platform::SystemErrorDetail;
+
+    let fixture = Fixture::new();
+    assert!(fixture.core.set_diagnostic_logging_enabled(true));
+    let sys_err = SystemErrorDetail::from_whitelisted("android_keystore", 5).unwrap();
+
+    let reply = add(&fixture.core);
+    let [Effect::KeychainPut { token, .. }] = reply.effects.as_slice() else {
+        panic!("expected single KeychainPut effect");
+    };
+    assert!(fixture.core.claim_effect(*token));
+    let failed = fixture.core.report(
+        Outcome::KeychainStored {
+            token: *token,
+            result: Err(KeychainError::Unavailable),
+        }
+        .with_system_error(Some(sys_err)),
+        10,
+    );
+    assert!(
+        failed
+            .events
+            .contains(&Event::ConnectionFailed(RemoteError::Keychain))
+    );
+
+    let diag_dir = fixture.dir.path().join(DIAGNOSTICS_DIR_NAME);
+    let raw = std::fs::read_to_string(diag_dir.join(DIAGNOSTICS_FILE_NAME))
+        .expect("diagnostic log file must exist");
+    let records: Vec<DiagnosticRecord> = raw
+        .lines()
+        .map(|line| serde_json::from_str::<DiagnosticRecord>(line).expect("valid JSONL"))
+        .collect();
+    assert!(records.iter().any(|r| {
+        r.level == DiagnosticLevel::ERROR
+            && r.op == DiagnosticOp::ConnectionStore
+            && r.stage == DiagnosticStage::OsOutcome
+            && r.outcome == DiagnosticOutcome::Failed
+            && r.reason == Some(DiagnosticReason::KeychainUnavailable)
+            && r.system_error == Some(sys_err)
+    }));
+    for forbidden in ["synthetic-secret", "remote-connection-v1:", "example"] {
+        assert!(
+            !raw.contains(forbidden),
+            "diagnostic log must not leak {forbidden}"
+        );
+    }
+
+    let reply2 = add(&fixture.core);
+    let [Effect::KeychainPut { token: token2, .. }] = reply2.effects.as_slice() else {
+        panic!("expected single KeychainPut effect");
+    };
+    assert!(fixture.core.claim_effect(*token2));
+    let cancelled = fixture.core.report(
+        Outcome::KeychainStored {
+            token: *token2,
+            result: Err(KeychainError::Cancelled),
+        },
+        20,
+    );
+    assert!(
+        cancelled
+            .events
+            .contains(&Event::ConnectionFailed(RemoteError::Keychain))
+    );
+    let raw2 = std::fs::read_to_string(diag_dir.join(DIAGNOSTICS_FILE_NAME))
+        .expect("diagnostic log file must exist");
+    let records2: Vec<DiagnosticRecord> = raw2
+        .lines()
+        .map(|line| serde_json::from_str::<DiagnosticRecord>(line).expect("valid JSONL"))
+        .collect();
+    assert!(records2.iter().any(|r| {
+        r.op == DiagnosticOp::ConnectionStore
+            && r.stage == DiagnosticStage::OsOutcome
+            && r.outcome == DiagnosticOutcome::Cancelled
+            && r.reason == Some(DiagnosticReason::KeychainCancelled)
+    }));
+}
