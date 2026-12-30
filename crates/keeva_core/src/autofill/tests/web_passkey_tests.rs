@@ -1008,3 +1008,75 @@ fn capability63_uses_desktop_confirm_and_rejects_inline_confirm() {
     assert_eq!(denied[0]["type"], "error");
     assert_eq!(denied[0]["code"], "unsupported");
 }
+
+#[test]
+fn desktop_passkey_accepts_optional_extensions_and_rejects_mandatory_unsupported() {
+    let (core, _dir, mut client, _) = setup127();
+    let optional_create = json!({
+        "rp": { "id": "example.invalid", "name": "Synthetic Example" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([14; 16]), "name": "optional-user", "displayName": "Optional User" },
+        "challenge": URL_SAFE_NO_PAD.encode([35; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "extensions": {
+            "credProps": true,
+            "largeBlob": { "support": "preferred" },
+            "prf": {},
+            "googleLegacyAppidSupport": true
+        }
+    })
+    .to_string();
+    let ok_create = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyCreateBegin","requestId":URL_SAFE_NO_PAD.encode([80;16]),"context":context(),"requestJson":optional_create}),
+    );
+    assert_eq!(ok_create[0]["type"], "passkeyCreatePending");
+
+    let optional_assert = json!({
+        "rpId": "example.invalid",
+        "challenge": URL_SAFE_NO_PAD.encode([45; 32]),
+        "extensions": { "appid": "https://example.invalid", "uvm": true }
+    })
+    .to_string();
+    let ok_assert = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyAssertQuery","requestId":URL_SAFE_NO_PAD.encode([81;16]),"context":context(),"requestJson":optional_assert}),
+    );
+    assert_eq!(ok_assert[0]["type"], "passkeyCandidates");
+
+    for ext in [
+        json!({ "largeBlob": { "support": "required" } }),
+        json!({ "enforceCredentialProtectionPolicy": true }),
+    ] {
+        let bad_create = json!({
+            "rp": { "id": "example.invalid", "name": "Synthetic Example" },
+            "user": { "id": URL_SAFE_NO_PAD.encode([15; 16]), "name": "bad-user" },
+            "challenge": URL_SAFE_NO_PAD.encode([36; 32]),
+            "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+            "extensions": ext
+        })
+        .to_string();
+        let rejected = send(
+            &core,
+            &mut client,
+            json!({"type":"passkeyCreateBegin","requestId":URL_SAFE_NO_PAD.encode([82;16]),"context":context(),"requestJson":bad_create}),
+        );
+        assert_eq!(rejected[0]["type"], "error");
+        assert_eq!(rejected[0]["code"], "unsupported");
+    }
+
+    let bad_assert = json!({
+        "rpId": "example.invalid",
+        "challenge": URL_SAFE_NO_PAD.encode([46; 32]),
+        "extensions": { "prf": { "eval": true } }
+    })
+    .to_string();
+    let rejected = send(
+        &core,
+        &mut client,
+        json!({"type":"passkeyAssertQuery","requestId":URL_SAFE_NO_PAD.encode([83;16]),"context":context(),"requestJson":bad_assert}),
+    );
+    assert_eq!(rejected[0]["type"], "error");
+    assert_eq!(rejected[0]["code"], "unsupported");
+}

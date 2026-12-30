@@ -141,11 +141,80 @@ test('registration facade supports ES256 public key accessors and credProps', as
   assert.equal(result.getClientExtensionResults().credProps.rk, true);
 });
 
-test('unsupported extension or cross-platform selection uses native unchanged', async () => {
-  const f = fixture(), value = options(); value.publicKey.extensions = { prf: {} };
-  assert.equal(await f.credentials.get(value), 'native-get');
-  value.publicKey.extensions = {}; value.publicKey.authenticatorSelection = { authenticatorAttachment: 'cross-platform' };
-  assert.equal(await f.credentials.create(value), 'native-create'); assert.equal(f.requests.length, 0);
+test('optional extensions are intercepted and sanitized while mandatory unsupported extensions or cross-platform fall back', async () => {
+  const f = fixture();
+  const createValue = (extensions, authenticatorAttachment) => {
+    const value = options();
+    delete value.publicKey.rpId;
+    Object.assign(value.publicKey, {
+      rp: { name: 'Synthetic' },
+      user: { id: Uint8Array.of(8), name: 'user' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      ...(extensions ? { extensions } : {}),
+      ...(authenticatorAttachment ? { authenticatorSelection: { authenticatorAttachment } } : {}),
+    });
+    return value;
+  };
+
+  // Optional create extensions are intercepted and stripped of raw binary payloads.
+  const optCreate = createValue({
+    credProps: true,
+    largeBlob: { support: 'preferred' },
+    prf: { eval: { first: Uint8Array.of(1, 2, 3, 4) } },
+    googleLegacyAppidSupport: true,
+    credentialProtectionPolicy: 'userVerificationOptional',
+    enforceCredentialProtectionPolicy: false,
+    minPinLength: true,
+    hmacCreateSecret: true,
+    uvm: true,
+  });
+  const pendingCreate = f.credentials.create(optCreate);
+  assert.equal(f.requests.at(-1).action, 'begin');
+  const parsedCreate = JSON.parse(f.requests.at(-1).requestJson);
+  assert.deepEqual(parsedCreate.extensions, { credProps: true, largeBlob: { support: 'preferred' } });
+  assert.equal('prf' in parsedCreate.extensions, false);
+  f.reply({ action: 'fallback', code: 'unavailable' });
+  assert.equal(await pendingCreate, 'native-create');
+
+  // Optional get extensions are intercepted; raw binary fields are omitted.
+  const optGet = options();
+  optGet.publicKey.extensions = {
+    appid: 'https://www.gstatic.com/securitykey/origins.json',
+    googleLegacyAppidSupport: true,
+    uvm: true,
+    prf: {},
+  };
+  const pendingGet = f.credentials.get(optGet);
+  assert.equal(f.requests.at(-1).action, 'begin');
+  const parsedGet = JSON.parse(f.requests.at(-1).requestJson);
+  assert.equal(parsedGet.extensions, undefined);
+  f.reply({ action: 'fallback', code: 'unavailable' });
+  assert.equal(await pendingGet, 'native-get');
+
+  const beforeFallbackCount = f.requests.length;
+  // Mandatory unsupported extensions on create fall back directly without emitting begin.
+  for (const ext of [
+    { largeBlob: { support: 'required' } },
+    { enforceCredentialProtectionPolicy: true },
+    { payment: { isPayment: true } },
+  ]) {
+    assert.equal(await f.credentials.create(createValue(ext)), 'native-create');
+  }
+  assert.equal(await f.credentials.create(createValue({}, 'cross-platform')), 'native-create');
+
+  // Mandatory unsupported extensions on get fall back directly without emitting begin.
+  for (const ext of [
+    { largeBlob: { read: true } },
+    { largeBlob: { write: Uint8Array.of(9) } },
+    { prf: { eval: { first: Uint8Array.of(9) } } },
+    { prf: { evalByCredential: { abc: { first: Uint8Array.of(9) } } } },
+    { payment: { isPayment: true } },
+  ]) {
+    const value = options();
+    value.publicKey.extensions = ext;
+    assert.equal(await f.credentials.get(value), 'native-get');
+  }
+  assert.equal(f.requests.length, beforeFallbackCount);
 });
 
 test('failed or uncertain persistence never starts another native registration', async () => {

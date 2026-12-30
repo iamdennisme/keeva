@@ -281,37 +281,81 @@ fn unsupported_algorithm_and_exclude_credentials_and_debug_redaction() {
         Some(PasskeyError::Unsupported)
     );
 
-    let prf_create = json!({
+    let optional_create = json!({
         "rp": { "id": "example.com", "name": "Example" },
         "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
         "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
         "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
-        "extensions": { "prf": {} }
+        "extensions": {
+            "credProps": true,
+            "prf": {},
+            "largeBlob": { "support": "preferred" },
+            "googleLegacyAppidSupport": true,
+            "credentialProtectionPolicy": "userVerificationOptional",
+            "enforceCredentialProtectionPolicy": false,
+            "uvm": true
+        }
     })
     .to_string();
-    assert_eq!(
-        parse_create_options(&prf_create, &browser).err(),
-        Some(PasskeyError::Unsupported)
+    assert!(
+        parse_create_options(&optional_create, &browser)
+            .unwrap()
+            .cred_props_requested
     );
 
-    let assert_with_ext = json!({
+    for ext in [
+        json!({ "largeBlob": { "support": "required" } }),
+        json!({ "enforceCredentialProtectionPolicy": true }),
+        json!({ "payment": { "isPayment": true } }),
+    ] {
+        let req = json!({
+            "rp": { "id": "example.com", "name": "Example" },
+            "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "alice" },
+            "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+            "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+            "extensions": ext
+        })
+        .to_string();
+        assert_eq!(
+            parse_create_options(&req, &browser).err(),
+            Some(PasskeyError::Unsupported)
+        );
+    }
+
+    let assert_with_optional_ext = json!({
         "rpId": "example.com",
         "challenge": URL_SAFE_NO_PAD.encode([3u8; 32]),
-        "extensions": { "prf": {} }
+        "extensions": { "prf": {}, "appid": "https://example.com", "uvm": true }
     })
     .to_string();
-    assert_eq!(
-        parse_assert_options(&assert_with_ext, &browser).err(),
-        Some(PasskeyError::Unsupported)
-    );
-    assert!(
-        parse_assert_options_with_policy(
-            &assert_with_ext,
-            &browser,
-            PasskeyParsePolicy::WebAuthnCompatible
-        )
-        .is_ok()
-    );
+    assert!(parse_assert_options(&assert_with_optional_ext, &browser).is_ok());
+
+    for ext in [
+        json!({ "prf": { "eval": true } }),
+        json!({ "prf": { "evalByCredential": true } }),
+        json!({ "largeBlob": { "read": true } }),
+        json!({ "largeBlob": { "write": true } }),
+        json!({ "payment": { "isPayment": true } }),
+    ] {
+        let assert_mandatory = json!({
+            "rpId": "example.com",
+            "challenge": URL_SAFE_NO_PAD.encode([3u8; 32]),
+            "extensions": ext
+        })
+        .to_string();
+        assert_eq!(
+            parse_assert_options(&assert_mandatory, &browser).err(),
+            Some(PasskeyError::Unsupported)
+        );
+        assert!(
+            parse_assert_options_with_policy(
+                &assert_mandatory,
+                &browser,
+                PasskeyParsePolicy::WebAuthnCompatible
+            )
+            .is_ok()
+        );
+    }
 
     let keypair = generate_p256_keypair().unwrap();
     let record = PasskeyRecord {
@@ -673,7 +717,7 @@ fn android_compat_policy_handles_extensions_nulls_base64_and_client_data() {
     let android = sample_android_caller();
     let browser = sample_browser_caller();
 
-    // 1. Unknown/PRF extensions accepted under WebAuthnCompatible, still rejected under strict desktop policy.
+    // 1. Unknown/PRF extensions accepted under WebAuthnCompatible; mandatory unsupported ones rejected only under strict desktop policy.
     let create_with_exts = json!({
         "rp": { "id": "whatsapp.com", "name": "WhatsApp" },
         "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "+15550100001" },
@@ -687,9 +731,29 @@ fn android_compat_policy_handles_extensions_nulls_base64_and_client_data() {
         }
     })
     .to_string();
+    assert!(parse_create_options(&create_with_exts, &android).is_ok());
+    let create_mandatory = json!({
+        "rp": { "id": "whatsapp.com", "name": "WhatsApp" },
+        "user": { "id": URL_SAFE_NO_PAD.encode([1u8; 16]), "name": "+15550100001" },
+        "challenge": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "extensions": {
+            "credProps": true,
+            "largeBlob": { "support": "required" }
+        }
+    })
+    .to_string();
     assert_eq!(
-        parse_create_options(&create_with_exts, &android).err(),
+        parse_create_options(&create_mandatory, &android).err(),
         Some(PasskeyError::Unsupported)
+    );
+    assert!(
+        parse_create_options_with_policy(
+            &create_mandatory,
+            &android,
+            PasskeyParsePolicy::WebAuthnCompatible
+        )
+        .is_ok()
     );
     let parsed_compat = parse_create_options_with_policy(
         &create_with_exts,

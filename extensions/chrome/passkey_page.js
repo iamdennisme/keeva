@@ -17,10 +17,8 @@
   const jsonParse = JSON.parse;
   const jsonStringify = JSON.stringify;
   const objectCreate = Object.create;
-  const objectKeys = Object.keys;
   const objectEntries = Object.entries;
   const objectDefineProperty = Object.defineProperty;
-  const arrayEvery = Array.prototype.every;
   const fromCharCode = String.fromCharCode;
   const strCharCodeAt = String.prototype.charCodeAt;
   const nativeAtob = atob;
@@ -84,9 +82,69 @@
     }
     return out;
   };
+  function sanitizeExtensions(kind, ext) {
+    if (!ext || typeof ext !== 'object') return undefined;
+    const out = objectCreate(null);
+    let hasAny = false;
+    if (ext.credProps === true) {
+      out.credProps = true;
+      hasAny = true;
+    }
+    if (ext.enforceCredentialProtectionPolicy === true) {
+      out.enforceCredentialProtectionPolicy = true;
+      hasAny = true;
+    }
+    if (ext.payment && typeof ext.payment === 'object' && ext.payment.isPayment === true) {
+      const payment = objectCreate(null);
+      payment.isPayment = true;
+      out.payment = payment;
+      hasAny = true;
+    }
+    if (ext.largeBlob && typeof ext.largeBlob === 'object') {
+      const lb = objectCreate(null);
+      let hasLb = false;
+      if (kind === 'create' && typeof ext.largeBlob.support === 'string') {
+        lb.support = ext.largeBlob.support;
+        hasLb = true;
+      } else if (kind === 'get') {
+        if (ext.largeBlob.read === true) {
+          lb.read = true;
+          hasLb = true;
+        }
+        if (ext.largeBlob.write != null) {
+          lb.write = true;
+          hasLb = true;
+        }
+      }
+      if (hasLb) {
+        out.largeBlob = lb;
+        hasAny = true;
+      }
+    }
+    if (kind === 'get' && ext.prf && typeof ext.prf === 'object') {
+      const prf = objectCreate(null);
+      let hasPrf = false;
+      if (ext.prf.eval != null) {
+        prf.eval = true;
+        hasPrf = true;
+      }
+      if (ext.prf.evalByCredential != null) {
+        prf.evalByCredential = true;
+        hasPrf = true;
+      }
+      if (hasPrf) {
+        out.prf = prf;
+        hasAny = true;
+      }
+    }
+    return hasAny ? out : undefined;
+  }
   function serialize(kind, options) {
     const key = options.publicKey;
     const value = { ...key, challenge: encode(key.challenge) };
+    const sanitizedExtensions = sanitizeExtensions(kind, key.extensions);
+    if (sanitizedExtensions) value.extensions = sanitizedExtensions;
+    else delete value.extensions;
     const descriptors = items => {
       const out = [];
       for (let i = 0; i < items.length; i++) {
@@ -141,12 +199,39 @@
     }
     return credential;
   }
+  function hasMandatoryUnsupportedExtension(kind, ext) {
+    if (!ext || typeof ext !== 'object') return false;
+    if (ext.payment && typeof ext.payment === 'object' && ext.payment.isPayment === true) {
+      return true;
+    }
+    if (kind === 'create') {
+      if (ext.largeBlob && typeof ext.largeBlob === 'object' && ext.largeBlob.support === 'required') {
+        return true;
+      }
+      if (ext.enforceCredentialProtectionPolicy === true) return true;
+      return false;
+    }
+    if (
+      ext.largeBlob &&
+      typeof ext.largeBlob === 'object' &&
+      (ext.largeBlob.read === true || ext.largeBlob.write != null)
+    ) {
+      return true;
+    }
+    if (
+      ext.prf &&
+      typeof ext.prf === 'object' &&
+      (ext.prf.eval != null || ext.prf.evalByCredential != null)
+    ) {
+      return true;
+    }
+    return false;
+  }
   function supported(kind, options) {
-    const extensions = objectKeys(options?.publicKey?.extensions ?? {});
     const conditionalOk = kind === 'get' || options?.mediation !== 'conditional';
     return options?.publicKey && conditionalOk &&
       options.publicKey.authenticatorSelection?.authenticatorAttachment !== 'cross-platform' &&
-      (extensions.length === 0 || (kind === 'create' && call(arrayEvery, extensions, key => key === 'credProps')));
+      !hasMandatoryUnsupportedExtension(kind, options.publicKey.extensions);
   }
   function interceptConditional(options) {
     if (options.signal?.aborted) return promiseReject(new NativeDOMException('Aborted', 'AbortError'));

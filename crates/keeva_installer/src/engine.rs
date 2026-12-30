@@ -616,12 +616,27 @@ pub fn register_windows_browser_host(
     use keeva_native_host::browser_host::{BrowserHostRegistrar, HostRegistrationTarget};
     #[cfg(target_os = "windows")]
     {
-        use keeva_native_host::browser_host::ChromeRegistrar;
+        use keeva_native_host::browser_host::{
+            BrowserHostRegistry, ChromeRegistrar, EdgeRegistrar, FirefoxRegistrar,
+        };
         let helper = install_dir.join("KeevaNativeMessagingHost.exe");
         let target = HostRegistrationTarget::default_for_helper(helper);
-        let registrar = ChromeRegistrar::for_windows_install(install_dir.to_path_buf(), all_users);
-        registrar
-            .register(&target)
+        let registrars: Vec<Box<dyn BrowserHostRegistrar>> = vec![
+            Box::new(ChromeRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+            Box::new(EdgeRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+            Box::new(FirefoxRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+        ];
+        BrowserHostRegistry::new(registrars)
+            .register_all(&target)
             .map_err(|e| SystemError::Message(format!("browser host registration failed: {e:?}")))
     }
     #[cfg(not(target_os = "windows"))]
@@ -638,6 +653,41 @@ pub fn register_windows_browser_host(
     }
 }
 
+pub fn unregister_windows_browser_host(
+    install_dir: &Path,
+    all_users: bool,
+) -> Result<(), SystemError> {
+    #[cfg(target_os = "windows")]
+    {
+        use keeva_native_host::browser_host::{
+            BrowserHostRegistrar, BrowserHostRegistry, ChromeRegistrar, DEFAULT_HOST_ID,
+            EdgeRegistrar, FirefoxRegistrar,
+        };
+        let registrars: Vec<Box<dyn BrowserHostRegistrar>> = vec![
+            Box::new(ChromeRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+            Box::new(EdgeRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+            Box::new(FirefoxRegistrar::for_windows_install(
+                install_dir.to_path_buf(),
+                all_users,
+            )),
+        ];
+        BrowserHostRegistry::new(registrars)
+            .unregister_all(DEFAULT_HOST_ID)
+            .map_err(|e| SystemError::Message(format!("unregister failed: {e:?}")))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (install_dir, all_users);
+        Ok(())
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub mod win32 {
     use std::ffi::c_void;
@@ -647,11 +697,9 @@ pub mod win32 {
     use std::process::Command;
     use std::ptr;
 
-    use keeva_native_host::browser_host::{BrowserHostRegistrar, ChromeRegistrar, DEFAULT_HOST_ID};
-
     use super::{
         InstalledRecord, SystemError, SystemOps, build_windows_command_line_args,
-        register_windows_browser_host,
+        register_windows_browser_host, unregister_windows_browser_host,
     };
     use crate::payload::extract_embedded_payload;
     use crate::state::InstallScope;
@@ -1158,13 +1206,7 @@ pub mod win32 {
             scope: InstallScope,
             install_dir: &str,
         ) -> Result<(), SystemError> {
-            let registrar = ChromeRegistrar::for_windows_install(
-                PathBuf::from(install_dir),
-                scope == InstallScope::AllUsers,
-            );
-            registrar
-                .unregister(DEFAULT_HOST_ID)
-                .map_err(|e| SystemError::Message(format!("unregister failed: {e:?}")))
+            unregister_windows_browser_host(Path::new(install_dir), scope == InstallScope::AllUsers)
         }
 
         fn relaunch_elevated(&self, args: &[String]) -> Result<(), SystemError> {

@@ -19,8 +19,51 @@ use super::{
         PasskeyParsePolicy, PasskeyRecord,
     },
 };
-use crate::autofill::protocol_constants::PASSKEY_ALLOWED_CREATE_EXTENSIONS;
 use crate::session::workspace::trash_groups;
+
+fn has_mandatory_unsupported_create_extension(ext: &serde_json::Map<String, Value>) -> bool {
+    let large_blob_required = ext
+        .get("largeBlob")
+        .and_then(Value::as_object)
+        .and_then(|lb| lb.get("support"))
+        .and_then(Value::as_str)
+        == Some("required");
+    let cred_protect_enforced = ext
+        .get("enforceCredentialProtectionPolicy")
+        .and_then(Value::as_bool)
+        == Some(true);
+    let is_payment = ext
+        .get("payment")
+        .and_then(Value::as_object)
+        .and_then(|p| p.get("isPayment"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    large_blob_required || cred_protect_enforced || is_payment
+}
+
+fn has_mandatory_unsupported_assert_extension(ext: &serde_json::Map<String, Value>) -> bool {
+    let large_blob_io = ext
+        .get("largeBlob")
+        .and_then(Value::as_object)
+        .is_some_and(|lb| {
+            lb.get("read").and_then(Value::as_bool) == Some(true)
+                || lb.get("write").is_some_and(|v| !v.is_null())
+        });
+    let prf_eval = ext
+        .get("prf")
+        .and_then(Value::as_object)
+        .is_some_and(|prf| {
+            prf.get("eval").is_some_and(|v| !v.is_null())
+                || prf.get("evalByCredential").is_some_and(|v| !v.is_null())
+        });
+    let is_payment = ext
+        .get("payment")
+        .and_then(Value::as_object)
+        .and_then(|p| p.get("isPayment"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    large_blob_io || prf_eval || is_payment
+}
 
 const MAX_REQUEST_JSON_BYTES: usize = 64 * 1024;
 const MAX_DESCRIPTOR_COUNT: usize = 128;
@@ -214,9 +257,7 @@ pub fn parse_create_options_with_policy(
     {
         let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
         if policy == PasskeyParsePolicy::StrictExtensionFallback
-            && ext
-                .keys()
-                .any(|key| !PASSKEY_ALLOWED_CREATE_EXTENSIONS.contains(&key.as_str()))
+            && has_mandatory_unsupported_create_extension(ext)
         {
             return Err(PasskeyError::Unsupported);
         }
@@ -274,7 +315,9 @@ pub fn parse_assert_options_with_policy(
         && !extensions.is_null()
     {
         let ext = extensions.as_object().ok_or(PasskeyError::InvalidRequest)?;
-        if policy == PasskeyParsePolicy::StrictExtensionFallback && !ext.is_empty() {
+        if policy == PasskeyParsePolicy::StrictExtensionFallback
+            && has_mandatory_unsupported_assert_extension(ext)
+        {
             return Err(PasskeyError::Unsupported);
         }
     }

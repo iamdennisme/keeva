@@ -1004,4 +1004,48 @@ mod tests {
         firefox.unregister(DEFAULT_HOST_ID).unwrap();
         assert!(!firefox.manifest_path(DEFAULT_HOST_ID).exists());
     }
+
+    #[test]
+    fn shared_install_dir_registry_registers_and_unregisters_chrome_edge_and_firefox() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_dir = temp.path().to_path_buf();
+        let helper = install_dir.join("KeevaNativeMessagingHost.exe");
+        let target = HostRegistrationTarget::default_for_helper(helper);
+
+        let chrome = ChromeRegistrar::with_manifest_dir(install_dir.clone(), install_dir.clone());
+        let edge = EdgeRegistrar::with_manifest_dir(install_dir.clone(), install_dir.clone());
+        let firefox = FirefoxRegistrar {
+            base_root: install_dir.clone(),
+            manifest_dir: install_dir.clone(),
+            extension_id: DEFAULT_FIREFOX_EXTENSION_ID.to_owned(),
+            manifest_filename_override: Some(format!("{DEFAULT_HOST_ID}.firefox.json")),
+            #[cfg(target_os = "windows")]
+            registry_all_users: None,
+        };
+        let registry =
+            BrowserHostRegistry::new(vec![Box::new(chrome), Box::new(edge), Box::new(firefox)]);
+
+        registry.register_all(&target).unwrap();
+        let chromium_manifest = install_dir.join(format!("{DEFAULT_HOST_ID}.json"));
+        let firefox_manifest = install_dir.join(format!("{DEFAULT_HOST_ID}.firefox.json"));
+        assert!(chromium_manifest.is_file());
+        assert!(firefox_manifest.is_file());
+
+        let chromium_json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&chromium_manifest).unwrap()).unwrap();
+        assert_eq!(
+            chromium_json["allowed_origins"],
+            serde_json::json!([DEFAULT_CHROME_ORIGIN])
+        );
+        let firefox_json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&firefox_manifest).unwrap()).unwrap();
+        assert_eq!(
+            firefox_json["allowed_extensions"],
+            serde_json::json!([DEFAULT_FIREFOX_EXTENSION_ID])
+        );
+
+        registry.unregister_all(DEFAULT_HOST_ID).unwrap();
+        assert!(!chromium_manifest.exists());
+        assert!(!firefox_manifest.exists());
+    }
 }
