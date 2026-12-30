@@ -853,6 +853,167 @@ void main() {
     expect(find.text('未开启自动填充'), findsOneWidget);
   });
 
+  testWidgets('切换列表范围时保留 AndroidAutofillBanner 状态且支持首帧 initialStatus', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final searchCtrl = TextEditingController();
+    final searchFocus = FocusNode();
+    final drawerFocus = FocusNode();
+    final newEntryFocus = FocusNode();
+    final scrollCtrl = ScrollController();
+    addTearDown(() {
+      searchCtrl.dispose();
+      searchFocus.dispose();
+      drawerFocus.dispose();
+      newEntryFocus.dispose();
+      scrollCtrl.dispose();
+    });
+
+    final bridge = _CountingAndroidBridgeStub(
+      () async => const AndroidFillStatus(autofillEnabled: false),
+    );
+    const entry = BrowseEntryView(
+      id: 'entry-1',
+      title: 'Alpha',
+      username: 'alice@example.invalid',
+      groupId: 'root',
+      groupName: 'Root',
+      favorite: true,
+      safeNote: false,
+      hasPasskey: false,
+      recycled: false,
+      titleSection: 'A',
+      glyph: EntryGlyphKindView.key,
+      toneSlot: 0,
+      removeMenu: RemoveMenuKindView.moveToRecycle,
+    );
+
+    Widget buildList(BrowseScopeView scope, {required bool hasEntries}) =>
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          supportedLocales: kTestSupportedLocales,
+          locale: kTestLocaleZh,
+          theme: keevaTheme(
+            brightness: Brightness.light,
+            platform: TargetPlatform.android,
+          ),
+          home: Scaffold(
+            body: WorkspaceEntryList(
+              topBanner: AndroidAutofillBanner(
+                bridge: bridge,
+                onOpenSettings: () {},
+              ),
+              model: WorkspaceListModel(
+                session: 'synthetic',
+                scope: scope,
+                order: BrowseOrderView.title,
+                descending: false,
+                canWrite: true,
+                canAscend: false,
+                inRecycle: false,
+                compact: true,
+                single: true,
+                rail: false,
+                page: BrowsePageView(
+                  groups: const [],
+                  entries: hasEntries ? const [entry] : const [],
+                  total: hasEntries ? 1 : 0,
+                  selectedMatches: false,
+                  inRecycle: false,
+                  totalEntries: hasEntries ? 1 : 0,
+                  favoriteEntries: hasEntries ? 1 : 0,
+                  totpEntries: 0,
+                  passkeyEntries: 0,
+                  showSections: true,
+                  removeMenu: RemoveMenuKindView.moveToRecycle,
+                ),
+              ),
+              controls: WorkspaceListControls(
+                searchController: searchCtrl,
+                searchFocus: searchFocus,
+                drawerFocus: drawerFocus,
+                newEntryFocus: newEntryFocus,
+                scrollController: scrollCtrl,
+                savedEntryKey: GlobalKey(),
+              ),
+              actions: WorkspaceListActions(
+                onOpenDrawer: () {},
+                onToggleRail: () {},
+                onBack: () {},
+                onQueryChanged: (_) {},
+                onClearQuery: () {},
+                onSortChanged: (_) {},
+                onSelectEntry: (_) {},
+                onNavigateScope: (_, {drill = false}) {},
+                onBeginNewEntry: () {},
+                onOpenStructure: (_) {},
+                onSubmitUndo: (_, _) {},
+                onRetry: () {},
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      buildList(
+        const BrowseScopeView(kind: ScopeKindView.all),
+        hasEntries: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('未开启自动填充'), findsOneWidget);
+    expect(bridge.calls, 1);
+    final initialState = tester.state(find.byType(AndroidAutofillBanner));
+
+    for (final (scope, hasEntries) in const [
+      (BrowseScopeView(kind: ScopeKindView.totp), false),
+      (BrowseScopeView(kind: ScopeKindView.favorites), true),
+      (BrowseScopeView(kind: ScopeKindView.all), true),
+    ]) {
+      await tester.pumpWidget(buildList(scope, hasEntries: hasEntries));
+      await tester.pump();
+      expect(find.text('未开启自动填充'), findsOneWidget);
+      expect(
+        identical(
+          tester.state(find.byType(AndroidAutofillBanner)),
+          initialState,
+        ),
+        isTrue,
+      );
+    }
+    expect(bridge.calls, 1);
+
+    final pending = Completer<AndroidFillStatus?>();
+    final pendingBridge = _CountingAndroidBridgeStub(() => pending.future);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(
+          brightness: Brightness.light,
+          platform: TargetPlatform.android,
+        ),
+        home: Scaffold(
+          body: AndroidAutofillBanner(
+            key: const Key('banner-initial-status'),
+            bridge: pendingBridge,
+            initialStatus: const AndroidFillStatus(autofillEnabled: false),
+            onOpenSettings: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('未开启自动填充'), findsOneWidget);
+    pending.complete(const AndroidFillStatus(autofillEnabled: false));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('不支持自动填充的平台隐藏自动填充分类', (tester) async {
     await mount(tester);
     expect(settingsKey('settings-category-autofill'), findsNothing);
@@ -1016,4 +1177,15 @@ class _NullableAndroidBridgeStub extends AndroidFillBridge {
   final AndroidFillStatus? Function() read;
   @override
   Future<AndroidFillStatus?> getSystemFillStatus() async => read();
+}
+
+class _CountingAndroidBridgeStub extends AndroidFillBridge {
+  _CountingAndroidBridgeStub(this.onRead);
+  final Future<AndroidFillStatus?> Function() onRead;
+  int calls = 0;
+  @override
+  Future<AndroidFillStatus?> getSystemFillStatus() {
+    calls++;
+    return onRead();
+  }
 }

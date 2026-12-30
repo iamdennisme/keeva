@@ -23,7 +23,7 @@ import 'app_settings.dart';
 import 'app_shell_coordinator.dart';
 import 'app_shell_feedback.dart';
 import 'autofill_pairing.dart';
-import 'autofill_settings.dart' show AndroidAutofillBanner;
+import 'autofill_settings.dart' show AndroidAutofillBanner, AndroidFillStatus;
 import 'autotype_picker.dart';
 import 'create_vault.dart';
 import 'native_menu.dart';
@@ -83,6 +83,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _pendingMenuSwitchLocks = 0;
   int _androidFillRefreshVersion = 0;
   bool _androidAutofillBannerDismissed = false;
+  AndroidFillStatus? _androidFillStatus;
   VoidCallback? _unregisterUpdateInstallPreparer;
 
   @visibleForTesting
@@ -685,6 +686,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
             Theme.of(context).platform == TargetPlatform.android &&
                 !_androidAutofillBannerDismissed
             ? AndroidAutofillBanner(
+                initialStatus: _androidFillStatus,
+                onStatusChanged: (status) => _androidFillStatus = status,
                 refreshVersion: _androidFillRefreshVersion,
                 onOpenSettings: () => unawaited(_settings('autofill')),
                 onDismiss: () =>

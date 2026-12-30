@@ -20,6 +20,8 @@ import '../ui/ui.dart';
 import 'app_settings_detail_pane.dart' show SettingsNote;
 import 'autotype_picker.dart' show autoTypeErrorText;
 
+export '../platform/android_fill_bridge.dart' show AndroidFillStatus;
+
 const int autoTypeModCtrl = 1;
 const int autoTypeModAlt = 2;
 const int autoTypeModShift = 4;
@@ -800,12 +802,16 @@ class AndroidAutofillBanner extends StatefulWidget {
   const AndroidAutofillBanner({
     super.key,
     this.bridge = const AndroidFillBridge(),
+    this.initialStatus,
+    this.onStatusChanged,
     required this.onOpenSettings,
     this.onDismiss,
     this.refreshVersion = 0,
   });
 
   final AndroidFillBridge bridge;
+  final AndroidFillStatus? initialStatus;
+  final ValueChanged<AndroidFillStatus>? onStatusChanged;
   final VoidCallback onOpenSettings;
   final VoidCallback? onDismiss;
   final int refreshVersion;
@@ -823,6 +829,7 @@ class _AndroidAutofillBannerState extends State<AndroidAutofillBanner> {
   @override
   void initState() {
     super.initState();
+    _status = widget.initialStatus;
     _lifecycle = AppLifecycleListener(onResume: _refresh, onShow: _refresh);
     unawaited(_refresh());
   }
@@ -846,6 +853,7 @@ class _AndroidAutofillBannerState extends State<AndroidAutofillBanner> {
     final gen = ++_generation;
     final status = await widget.bridge.getSystemFillStatus();
     if (!mounted || gen != _generation) return;
+    if (status != null) widget.onStatusChanged?.call(status);
     setState(() {
       _status = status;
     });
