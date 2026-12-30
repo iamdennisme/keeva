@@ -255,15 +255,16 @@ class AutofillSettings extends StatefulWidget {
   State<AutofillSettings> createState() => _AutofillSettingsState();
 }
 
-class _AutofillSettingsState extends State<AutofillSettings> {
+class _AutofillSettingsState extends State<AutofillSettings>
+    with WidgetsBindingObserver {
   final _enabledFocus = FocusNode();
-  final _autoTypeRecorderFocus = FocusNode();
   final _confirmation = KConfirmationController();
   bool _running = false;
   bool _showRunningBusy = false;
   bool _reportedBusy = false;
   Timer? _runningBusyTimer;
   bool _recordingHotkey = false;
+  bool _recordingHandlerAttached = false;
   bool _enableAfterHotkeyRecord = false;
   String? _hotkeyNotice;
   bool? _isAndroid;
@@ -275,12 +276,36 @@ class _AutofillSettingsState extends State<AutofillSettings> {
       (widget.readAutoTypeSettings ?? autotypeSettingsView)();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isAndroid != true) {
+      unawaited(_refreshCapabilitySilently());
+    }
+  }
+
+  void _setRecordingHandler(bool attach) {
+    if (attach == _recordingHandlerAttached) return;
+    if (attach) {
+      HardwareKeyboard.instance.addHandler(_handleHardwareKeyEvent);
+    } else {
+      HardwareKeyboard.instance.removeHandler(_handleHardwareKeyEvent);
+    }
+    _recordingHandlerAttached = attach;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final isAndroid = Theme.of(context).platform == TargetPlatform.android;
     if (_isAndroid == isAndroid) return;
     _isAndroid = isAndroid;
     if (isAndroid) {
+      _setRecordingHandler(false);
       unawaited(_changes?.cancel());
       _changes = null;
       _view = null;
@@ -289,6 +314,9 @@ class _AutofillSettingsState extends State<AutofillSettings> {
       _view = autofillView();
       _autoType = _readAutoType();
       _changes ??= widget.host.autofillChanges.listen((_) => _refresh());
+      if (widget.refreshAutoTypeCapability == null) {
+        unawaited(_refreshCapabilitySilently());
+      }
     }
   }
 
@@ -325,9 +353,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
         onBusyChanged(false);
       });
     }
+    WidgetsBinding.instance.removeObserver(this);
+    _setRecordingHandler(false);
     unawaited(_changes?.cancel());
     _enabledFocus.dispose();
-    _autoTypeRecorderFocus.dispose();
     _confirmation.dispose();
     super.dispose();
   }
@@ -503,6 +532,19 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     });
   }
 
+  Future<void> _refreshCapabilitySilently() async {
+    final refresher =
+        widget.refreshAutoTypeCapability ?? autotypeRefreshCapability;
+    try {
+      await refresher();
+      if (mounted && _isAndroid != true) {
+        setState(() => _autoType = _readAutoType());
+      }
+    } on Object {
+      // Silent refresh must not interrupt settings interaction.
+    }
+  }
+
   Future<void> _refreshCapability() async {
     final refresher =
         widget.refreshAutoTypeCapability ?? autotypeRefreshCapability;
@@ -527,18 +569,17 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     }
   }
 
-  void _startRecordingHotkey() {
+  void _startRecordingHotkey({bool enableAfter = false, String? notice}) {
+    _setRecordingHandler(true);
     setState(() {
       _recordingHotkey = true;
-      _enableAfterHotkeyRecord = false;
-      _hotkeyNotice = null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _recordingHotkey) _autoTypeRecorderFocus.requestFocus();
+      _enableAfterHotkeyRecord = enableAfter;
+      _hotkeyNotice = notice;
     });
   }
 
   void _stopRecordingHotkey() {
+    _setRecordingHandler(false);
     if (!_recordingHotkey &&
         _hotkeyNotice == null &&
         !_enableAfterHotkeyRecord) {
@@ -551,31 +592,32 @@ class _AutofillSettingsState extends State<AutofillSettings> {
     });
   }
 
-  KeyEventResult _handleRecorderKeyEvent(
-    FocusNode node,
-    KeyEvent event,
-    AutoTypeSettingsView settings,
-  ) {
-    if (!_recordingHotkey || event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
+  bool _handleHardwareKeyEvent(KeyEvent event) {
+    final settings = _autoType;
+    if (!_recordingHotkey || !mounted || settings == null) {
+      return false;
+    }
+    if (event is! KeyDownEvent) {
+      return false;
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       _stopRecordingHotkey();
-      return KeyEventResult.handled;
+      return true;
     }
     if (_isModifierKey(key)) {
-      return KeyEventResult.handled;
+      return true;
     }
     final l10n = context.l10n;
     final wire = hotkeyKeyWireNameFromEvent(event);
     final mods = hotkeyModifiersFromHardware(HardwareKeyboard.instance);
     if (wire == null || mods == 0) {
       setState(() => _hotkeyNotice = l10n.autotypeHotkeyInvalid);
-      return KeyEventResult.handled;
+      return true;
     }
     final hotkey = AutoTypeHotkeyView(modifiers: mods, key: wire);
     final enable = settings.enabled || _enableAfterHotkeyRecord;
+    _setRecordingHandler(false);
     setState(() {
       _recordingHotkey = false;
       _enableAfterHotkeyRecord = false;
@@ -588,7 +630,7 @@ class _AutofillSettingsState extends State<AutofillSettings> {
         alwaysConfirm: settings.alwaysConfirm,
       ),
     );
-    return KeyEventResult.handled;
+    return true;
   }
 
   Widget _buildAutoTypeSection(AutoTypeSettingsView settings, bool busy) {
@@ -613,7 +655,9 @@ class _AutofillSettingsState extends State<AutofillSettings> {
               child: KNotice(
                 key: const Key('autotype-permission-notice'),
                 tone: KNoticeTone.warning,
-                body: l10n.autotypePermissionRequiredBody,
+                body: isMac
+                    ? l10n.autotypePermissionRequiredBodyMac
+                    : l10n.autotypePermissionRequiredBody,
                 actions: [
                   KButton(
                     l10n.autotypeRefreshCapabilityAction,
@@ -664,16 +708,10 @@ class _AutofillSettingsState extends State<AutofillSettings> {
                 ? null
                 : (enabled) {
                     if (enabled && settings.hotkey == null) {
-                      setState(() {
-                        _hotkeyNotice = l10n.autotypeRecordHotkeyRequired;
-                        _recordingHotkey = true;
-                        _enableAfterHotkeyRecord = true;
-                      });
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _recordingHotkey) {
-                          _autoTypeRecorderFocus.requestFocus();
-                        }
-                      });
+                      _startRecordingHotkey(
+                        enableAfter: true,
+                        notice: l10n.autotypeRecordHotkeyRequired,
+                      );
                       return;
                     }
                     unawaited(
@@ -685,50 +723,45 @@ class _AutofillSettingsState extends State<AutofillSettings> {
                     );
                   },
           ),
-          Focus(
-            focusNode: _autoTypeRecorderFocus,
-            onKeyEvent: (node, event) =>
-                _handleRecorderKeyEvent(node, event, settings),
-            child: SettingsActionRow(
-              key: const Key('autotype-hotkey-row'),
-              title: l10n.autotypeHotkeyTitle,
-              subtitle: hotkeyText,
-              actions: [
-                if (hotkey != null && !_recordingHotkey)
-                  KButton(
-                    l10n.autotypeHotkeyClearAction,
-                    key: const Key('autotype-clear-hotkey'),
-                    kind: KButtonKind.secondary,
-                    layout: KButtonLayout.compact,
-                    capsule: true,
-                    onPressed: busy
-                        ? null
-                        : () => unawaited(
-                            _saveAutoType(
-                              enabled: false,
-                              hotkey: null,
-                              alwaysConfirm: settings.alwaysConfirm,
-                            ),
-                          ),
-                  ),
+          SettingsActionRow(
+            key: const Key('autotype-hotkey-row'),
+            title: l10n.autotypeHotkeyTitle,
+            subtitle: hotkeyText,
+            actions: [
+              if (hotkey != null && !_recordingHotkey)
                 KButton(
-                  _recordingHotkey
-                      ? l10n.commonCancel
-                      : l10n.autotypeHotkeyRecordAction,
-                  key: const Key('autotype-record-hotkey'),
-                  kind: _recordingHotkey
-                      ? KButtonKind.secondary
-                      : KButtonKind.tonal,
+                  l10n.autotypeHotkeyClearAction,
+                  key: const Key('autotype-clear-hotkey'),
+                  kind: KButtonKind.secondary,
                   layout: KButtonLayout.compact,
                   capsule: true,
                   onPressed: busy
                       ? null
-                      : _recordingHotkey
-                      ? _stopRecordingHotkey
-                      : _startRecordingHotkey,
+                      : () => unawaited(
+                          _saveAutoType(
+                            enabled: false,
+                            hotkey: null,
+                            alwaysConfirm: settings.alwaysConfirm,
+                          ),
+                        ),
                 ),
-              ],
-            ),
+              KButton(
+                _recordingHotkey
+                    ? l10n.commonCancel
+                    : l10n.autotypeHotkeyRecordAction,
+                key: const Key('autotype-record-hotkey'),
+                kind: _recordingHotkey
+                    ? KButtonKind.secondary
+                    : KButtonKind.tonal,
+                layout: KButtonLayout.compact,
+                capsule: true,
+                onPressed: busy
+                    ? null
+                    : _recordingHotkey
+                    ? _stopRecordingHotkey
+                    : _startRecordingHotkey,
+              ),
+            ],
           ),
           if (_hotkeyNotice case final notice?)
             Padding(

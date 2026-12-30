@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/host/effect_host.dart';
 import 'package:keeva/pages/autofill_settings.dart';
 import 'package:keeva/pages/autotype_picker.dart';
+import 'package:keeva/pages/draft_editor_controller.dart';
 import 'package:keeva/pages/workspace_draft_fields.dart';
+import 'package:keeva/pages/workspace_draft_layout.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -13,6 +15,7 @@ import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/access_fixture.dart';
+import 'support/draft_fixture.dart';
 import 'support/l10n_test_helper.dart';
 
 Widget _wrap(
@@ -33,12 +36,14 @@ AutoTypeView _sampleView({
   AutoTypePhaseView phase = const AutoTypePhaseView.pendingConfirm(),
   List<AutoTypeCandidateView>? candidates,
   bool canPerform = true,
+  String? rememberPattern,
 }) => AutoTypeView(
   sessionId: sessionId,
   targetTitle: 'Sign in - Example Cloud',
   targetApp: 'ExampleBrowser',
   phase: phase,
   canPerform: canPerform,
+  rememberPattern: rememberPattern,
   candidates:
       candidates ??
       const [
@@ -107,7 +112,7 @@ void main() {
         expect(find.text('ExampleBrowser'), findsOneWidget);
         expect(find.text('Sign in - Example Cloud'), findsOneWidget);
         expect(find.text('Association'), findsOneWidget);
-        expect(find.text('Title'), findsOneWidget);
+        expect(find.text('Auto match'), findsOneWidget);
         expect(find.text('Manual'), findsOneWidget);
         expect(find.text('Pattern: *Example Cloud*'), findsOneWidget);
         expect(
@@ -173,7 +178,7 @@ void main() {
       tester,
     ) async {
       final host = await createHost(tester);
-      final confirmed = <(String, String)>[];
+      final confirmed = <(String, String, bool)>[];
       var closed = false;
       var completed = false;
       AutoTypeView? current = _sampleView();
@@ -184,10 +189,17 @@ void main() {
             initial: current,
             host: host,
             readView: ({String? search}) => current,
-            confirm: ({required sessionId, required entryId}) async {
-              confirmed.add((sessionId, entryId));
-              current = _sampleView(phase: const AutoTypePhaseView.completed());
-            },
+            confirm:
+                ({
+                  required sessionId,
+                  required entryId,
+                  required rememberWindow,
+                }) async {
+                  confirmed.add((sessionId, entryId, rememberWindow));
+                  current = _sampleView(
+                    phase: const AutoTypePhaseView.completed(),
+                  );
+                },
             onCompleted: () => completed = true,
             onClose: () => closed = true,
           ),
@@ -200,10 +212,67 @@ void main() {
       await tester.tap(find.byKey(const Key('autotype-confirm')));
       await tester.pumpAndSettle();
 
-      expect(confirmed, [('session-1', 'e-2')]);
+      expect(confirmed, [('session-1', 'e-2', false)]);
       expect(completed, isTrue);
       expect(closed, isTrue);
     });
+
+    testWidgets(
+      'remember window toggle hides for association and passes flag for title/manual',
+      (tester) async {
+        final host = await createHost(tester);
+        final confirmed = <(String, String, bool)>[];
+        AutoTypeView? current = _sampleView(rememberPattern: '*ExampleApp*');
+
+        await tester.pumpWidget(
+          _wrap(
+            AutoTypeDialog(
+              initial: current,
+              host: host,
+              readView: ({String? search}) => current,
+              confirm:
+                  ({
+                    required sessionId,
+                    required entryId,
+                    required rememberWindow,
+                  }) async {
+                    confirmed.add((sessionId, entryId, rememberWindow));
+                    current = _sampleView(
+                      phase: const AutoTypePhaseView.completed(),
+                      rememberPattern: '*ExampleApp*',
+                    );
+                  },
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // First candidate (e-1) is an Association match -> toggle hidden.
+        expect(find.byKey(const Key('autotype-remember-window')), findsNothing);
+
+        // Select Title/Auto match candidate (e-2) -> toggle shown.
+        await tester.tap(find.byKey(const Key('autotype-candidate-e-2')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('autotype-remember-window')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('*ExampleApp*'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('autotype-remember-window')),
+        );
+        await tester.tap(find.byKey(const Key('autotype-remember-window')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('autotype-confirm')));
+        await tester.tap(find.byKey(const Key('autotype-confirm')));
+        await tester.pumpAndSettle();
+
+        expect(confirmed, [('session-1', 'e-2', true)]);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('confirm shows inline error when AutoTypeErrorView is thrown', (
       tester,
@@ -214,9 +283,14 @@ void main() {
           AutoTypeDialog(
             initial: _sampleView(),
             host: host,
-            confirm: ({required sessionId, required entryId}) async {
-              throw AutoTypeErrorView.focusChanged;
-            },
+            confirm:
+                ({
+                  required sessionId,
+                  required entryId,
+                  required rememberWindow,
+                }) async {
+                  throw AutoTypeErrorView.focusChanged;
+                },
             onClose: () {},
           ),
         ),
@@ -274,6 +348,15 @@ void main() {
 
       expect(find.byKey(const Key('autotype-error-notice')), findsOneWidget);
       expect(find.textContaining('Accessibility permission'), findsOneWidget);
+      expect(find.textContaining('"-"'), findsOneWidget);
+      expect(find.textContaining('"+"'), findsOneWidget);
+      api.autoTypeAccessibilityOpenCalls = 0;
+      api.autoTypeAccessibilityOpenResult = true;
+      await tester.tap(
+        find.byKey(const Key('autotype-error-open-accessibility')),
+      );
+      await tester.pumpAndSettle();
+      expect(api.autoTypeAccessibilityOpenCalls, 1);
       await tester.tap(find.byKey(const Key('autotype-dismiss')));
       await tester.pumpAndSettle();
       expect(dismissed, ['session-2']);
@@ -421,6 +504,8 @@ void main() {
           find.byKey(const Key('autotype-permission-notice')),
           findsOneWidget,
         );
+        expect(find.textContaining('"-"'), findsOneWidget);
+        expect(find.textContaining('"+"'), findsOneWidget);
         expect(
           find.byKey(const Key('autotype-hotkey-error-notice')),
           findsOneWidget,
@@ -463,11 +548,132 @@ void main() {
         expect(find.textContaining('Wayland'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'app resume refreshes capability automatically and updates permission banner',
+      (tester) async {
+        final host = await createHost(tester);
+        var capability = AutoTypeCapabilityView.permissionRequired;
+        var refreshCalls = 0;
+
+        await tester.pumpWidget(
+          _wrap(
+            AutofillSettings(
+              host: host,
+              onBusyChanged: (_) {},
+              readAutoTypeSettings: () => AutoTypeSettingsView(
+                enabled: false,
+                alwaysConfirm: true,
+                capability: capability,
+              ),
+              refreshAutoTypeCapability: () async {
+                refreshCalls++;
+                capability = AutoTypeCapabilityView.ready;
+                return capability;
+              },
+            ),
+            platform: TargetPlatform.macOS,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('autotype-permission-notice')),
+          findsOneWidget,
+        );
+        expect(refreshCalls, 0);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(refreshCalls, 1);
+        expect(
+          find.byKey(const Key('autotype-permission-notice')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'hotkey recording works via HardwareKeyboard without row focus and Escape cancels',
+      (tester) async {
+        final host = await createHost(tester);
+        final saves = <(bool, AutoTypeHotkeyView?, bool)>[];
+        var state = const AutoTypeSettingsView(
+          enabled: false,
+          alwaysConfirm: true,
+          capability: AutoTypeCapabilityView.ready,
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            AutofillSettings(
+              host: host,
+              onBusyChanged: (_) {},
+              readAutoTypeSettings: () => state,
+              saveAutoTypeSettings:
+                  ({
+                    required enabled,
+                    AutoTypeHotkeyView? hotkey,
+                    required alwaysConfirm,
+                  }) async {
+                    saves.add((enabled, hotkey, alwaysConfirm));
+                    state = AutoTypeSettingsView(
+                      enabled: enabled && hotkey != null,
+                      hotkey: hotkey,
+                      alwaysConfirm: alwaysConfirm,
+                      capability: state.capability,
+                    );
+                    return state;
+                  },
+            ),
+            platform: TargetPlatform.macOS,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('autotype-record-hotkey')));
+        await tester.pumpAndSettle();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(saves, isEmpty);
+        expect(find.text('Record'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('autotype-record-hotkey')));
+        await tester.pumpAndSettle();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+
+        expect(saves.length, 1);
+        expect(saves.first.$1, isFalse);
+        expect(
+          saves.first.$2,
+          const AutoTypeHotkeyView(
+            modifiers: autoTypeModCtrl | autoTypeModAlt,
+            key: 'k',
+          ),
+        );
+        expect(find.text('⌃⌥K'), findsOneWidget);
+      },
+    );
   });
 
   group('WorkspaceDraftAutoTypeSection', () {
     testWidgets(
-      'toggle, chip insert, and association add/edit/remove emit updates',
+      'starts collapsed when uncustomized, expands on toggle, and emits updates',
       (tester) async {
         var latest = const DraftAutoTypeView(
           enabled: true,
@@ -487,6 +693,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('draft-autotype-toggle')), findsOneWidget);
+        expect(find.byKey(const Key('draft-autotype-enabled')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('draft-autotype-toggle')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('draft-autotype-enabled')), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('draft-autotype-enabled')));
         await tester.pumpAndSettle();
@@ -547,6 +760,118 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('starts expanded when already customized', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          WorkspaceDraftAutoTypeSection(
+            draftId: 'd-2',
+            autotype: const DraftAutoTypeView(
+              enabled: true,
+              defaultSequence: '{PASSWORD}{ENTER}',
+              associations: [],
+            ),
+            readOnly: false,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('draft-autotype-enabled')), findsOneWidget);
+      expect(find.text('Custom'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'WorkspaceDraftShell hides Auto-Type on Android and shows collapsed on macOS',
+      (tester) async {
+        final callbacks = DraftFieldCallbacks(
+          onApply: (_) => true,
+          onLocalInput: (_, _) {},
+          nextEditGroup: () => BigInt.one,
+          onToggleReveal: (_) {},
+          onRemove: (_) {},
+        );
+
+        for (final (platform, shouldShow) in [
+          (TargetPlatform.android, false),
+          (TargetPlatform.macOS, true),
+        ]) {
+          final focus = DraftEditorFocus();
+          final controller = DraftEditorController(
+            session: 's-1',
+            initialDraft: draftModel(
+              fields: [
+                draftField('Title', 'Example'),
+                draftField('UserName', 'alice'),
+              ],
+            ),
+          );
+          addTearDown(controller.dispose);
+          addTearDown(focus.dispose);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: kTestLocalizationsDelegates,
+              supportedLocales: kTestSupportedLocales,
+              locale: kTestLocaleEn,
+              theme: keevaTheme(
+                brightness: Brightness.light,
+                platform: platform,
+              ),
+              builder: (context, inner) => KFocusVisibility(child: inner!),
+              home: Scaffold(
+                body: WorkspaceDraftShell(
+                  session: 's-1',
+                  controller: controller,
+                  focus: focus,
+                  compact: platform == TargetPlatform.android,
+                  single: true,
+                  saveBlock: null,
+                  prompt: null,
+                  fieldCallbacks: callbacks,
+                  onClosePrompt: () {},
+                  onCancel: () {},
+                  onSave: () {},
+                  onDiscard: () {},
+                  onReloadLatest: () {},
+                  onApply: (_) => true,
+                  onSelectGroup: (_, _) {},
+                  onSelectTemplate: (_) {},
+                  onOpenCustomField: () {},
+                  onCloseCustomField: () {},
+                  onSubmitCustomField: (_, _) => null,
+                  onAddStandardField: (_) {},
+                  onRestoreField: (_) {},
+                  onPickTags: () {},
+                  onSetupTotp: () {},
+                  onPickAttachment: () {},
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          if (shouldShow) {
+            expect(
+              find.byKey(const Key('workspace-draft-autotype')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const Key('draft-autotype-enabled')),
+              findsNothing,
+            );
+          } else {
+            expect(
+              find.byKey(const Key('workspace-draft-autotype')),
+              findsNothing,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });

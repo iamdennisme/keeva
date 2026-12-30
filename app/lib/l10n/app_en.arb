@@ -2170,7 +2170,7 @@
   "autotypeSearchHint": "Search entries",
   "autotypeClearSearch": "Clear search",
   "autotypeMatchAssociation": "Association",
-  "autotypeMatchTitle": "Title",
+  "autotypeMatchTitle": "Auto match",
   "autotypeMatchManual": "Manual",
   "autotypePatternLabel": "Pattern: {pattern}",
   "@autotypePatternLabel": {
@@ -2192,7 +2192,7 @@
   "autotypeConfirmAction": "Auto-Type",
   "autotypePerforming": "Typing credentials…",
   "autotypeCompletedToast": "Auto-Type completed",
-  "autotypeErrPermissionDenied": "Accessibility permission is required to type into other apps.",
+  "autotypeErrPermissionDenied": "Accessibility permission is required to type into other apps. If Keeva is already enabled after an update, remove it with \"-\" and add it again with \"+\" in System Settings → Privacy & Security → Accessibility.",
   "autotypeErrFocusChanged": "Target window focus changed before typing finished. Trigger Auto-Type again in the target app.",
   "autotypeErrHotkeyConflict": "This global hotkey is already used by another app.",
   "autotypeErrCancelled": "Auto-Type was cancelled.",
@@ -2211,6 +2211,7 @@
   "autotypeAlwaysConfirmTitle": "Always ask before typing",
   "autotypeAlwaysConfirmSubtitle": "Show the target window and entry preview before sending keystrokes",
   "autotypePermissionRequiredBody": "Grant Accessibility permission in System Settings so Keeva can type into other apps.",
+  "autotypePermissionRequiredBodyMac": "Grant Accessibility permission in System Settings → Privacy & Security → Accessibility. If Keeva is already enabled after an update, select it, click \"-\" to remove it, then click \"+\" to add it again.",
   "autotypeRefreshCapabilityAction": "Refresh",
   "autotypeOpenAccessibilityAction": "Open System Settings",
   "autotypeOpenAccessibilityHint": "Open System Settings → Privacy & Security → Accessibility to grant permission.",
@@ -2226,6 +2227,18 @@
   "autotypeDraftOverrideSequenceLabel": "Custom sequence (optional)",
   "autotypeDraftUseDefaultSequence": "Uses default sequence",
   "autotypeDraftRemoveAssociationA11y": "Remove association rule",
+  "autotypeDraftSummaryDefault": "Uses default sequence",
+  "autotypeDraftSummaryCustom": "Custom",
+  "autotypeDraftSummaryDisabled": "Disabled",
+  "autotypeRememberWindowTitle": "Remember this window",
+  "autotypeRememberWindowSubtitle": "Match this entry automatically next time ({pattern})",
+  "@autotypeRememberWindowSubtitle": {
+    "placeholders": {
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
   "vaultBackupMenuAction": "Backup…",
   "vaultBackupSectionTitle": "Backup",
   "vaultBackupDialogTitle": "Vault backup",

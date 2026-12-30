@@ -108,9 +108,11 @@ AutoTypeView? autotypeView({String? search}) =>
 Future<void> autotypeConfirm({
   required String sessionId,
   required String entryId,
+  required bool rememberWindow,
 }) => RustLib.instance.api.crateApiAutofillAutotypeConfirm(
   sessionId: sessionId,
   entryId: entryId,
+  rememberWindow: rememberWindow,
 );
 
 void autotypeCancel({required String sessionId}) =>
@@ -250,6 +252,7 @@ class AutoTypeView {
   final AutoTypePhaseView phase;
   final List<AutoTypeCandidateView> candidates;
   final bool canPerform;
+  final String? rememberPattern;
 
   const AutoTypeView({
     required this.sessionId,
@@ -258,6 +261,7 @@ class AutoTypeView {
     required this.phase,
     required this.candidates,
     required this.canPerform,
+    this.rememberPattern,
   });
 
   @override
@@ -267,7 +271,8 @@ class AutoTypeView {
       targetApp.hashCode ^
       phase.hashCode ^
       candidates.hashCode ^
-      canPerform.hashCode;
+      canPerform.hashCode ^
+      rememberPattern.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -279,7 +284,8 @@ class AutoTypeView {
           targetApp == other.targetApp &&
           phase == other.phase &&
           candidates == other.candidates &&
-          canPerform == other.canPerform;
+          canPerform == other.canPerform &&
+          rememberPattern == other.rememberPattern;
 }
 
 enum AutofillIssueView { secureStore, connection }

@@ -46,7 +46,11 @@ class AutoTypePresenter {
     required this._contextGetter,
     required this._canPresent,
     AutoTypeView? Function({String? search})? readView,
-    Future<void> Function({required String sessionId, required String entryId})?
+    Future<void> Function({
+      required String sessionId,
+      required String entryId,
+      required bool rememberWindow,
+    })?
     confirm,
     void Function({required String sessionId})? cancel,
     void Function({required String sessionId})? dismiss,
@@ -62,6 +66,7 @@ class AutoTypePresenter {
   final Future<void> Function({
     required String sessionId,
     required String entryId,
+    required bool rememberWindow,
   })
   _confirm;
   final void Function({required String sessionId}) _cancel;
@@ -183,6 +188,7 @@ class AutoTypeDialog extends StatefulWidget {
     this.confirm,
     this.cancel,
     this.dismiss,
+    this.openAccessibilitySettings,
   });
 
   final AutoTypeView initial;
@@ -193,10 +199,12 @@ class AutoTypeDialog extends StatefulWidget {
   final Future<void> Function({
     required String sessionId,
     required String entryId,
+    required bool rememberWindow,
   })?
   confirm;
   final void Function({required String sessionId})? cancel;
   final void Function({required String sessionId})? dismiss;
+  final Future<bool> Function()? openAccessibilitySettings;
 
   @override
   State<AutoTypeDialog> createState() => _AutoTypeDialogState();
@@ -207,6 +215,7 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
   late AutoTypeView _view;
   late final StreamSubscription<void> _updates;
   String? _selectedEntryId;
+  bool _rememberWindow = false;
   AutoTypeErrorView? _inlineError;
   bool _busy = false;
   bool _closed = false;
@@ -301,6 +310,23 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
     });
   }
 
+  AutoTypeCandidateView? _selectedCandidate() {
+    final id = _selectedEntryId;
+    if (id == null) return null;
+    for (final item in _view.candidates) {
+      if (item.entryId == id) return item;
+    }
+    return null;
+  }
+
+  bool _canRememberSelected() {
+    final pattern = _view.rememberPattern?.trim() ?? '';
+    if (pattern.isEmpty) return false;
+    final selected = _selectedCandidate();
+    return selected != null &&
+        selected.matchLevel != AutoTypeMatchLevelView.association;
+  }
+
   Future<void> _confirm() async {
     final entryId = _selectedEntryId;
     if (_busy ||
@@ -310,6 +336,7 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
         _view.phase is! AutoTypePhaseView_PendingConfirm) {
       return;
     }
+    final rememberWindow = _canRememberSelected() && _rememberWindow;
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -317,7 +344,11 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
     var failed = false;
     try {
       final action = widget.confirm ?? autotypeConfirm;
-      await action(sessionId: _view.sessionId, entryId: entryId);
+      await action(
+        sessionId: _view.sessionId,
+        entryId: entryId,
+        rememberWindow: rememberWindow,
+      );
     } on AutoTypeErrorView catch (error) {
       failed = true;
       if (mounted) {
@@ -446,6 +477,37 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
     onSubmitted: (_) => unawaited(_confirm()),
   );
 
+  Future<void> _openAccessibilitySettings() async {
+    final l10n = context.l10n;
+    final opener =
+        widget.openAccessibilitySettings ?? autotypeOpenAccessibilitySettings;
+    final opened = await opener();
+    if (!opened && mounted) {
+      KStatusToast.show(
+        context,
+        l10n.autotypeOpenAccessibilityHint,
+        tone: KToastTone.error,
+      );
+    }
+  }
+
+  List<Widget> _errorActions(AutoTypeErrorView error, AppLocalizations l10n) {
+    final isMac = Theme.of(context).platform == TargetPlatform.macOS;
+    if (!isMac || error != AutoTypeErrorView.permissionDenied) {
+      return const [];
+    }
+    return [
+      KButton(
+        l10n.autotypeOpenAccessibilityAction,
+        key: const Key('autotype-error-open-accessibility'),
+        kind: KButtonKind.tonal,
+        layout: KButtonLayout.compact,
+        capsule: true,
+        onPressed: _busy ? null : () => unawaited(_openAccessibilitySettings()),
+      ),
+    ];
+  }
+
   Widget _buildBody(AppLocalizations l10n, KUi ui) {
     final phase = _view.phase;
     return Column(
@@ -458,6 +520,7 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
             key: const Key('autotype-inline-error'),
             tone: KNoticeTone.error,
             body: autoTypeErrorText(error, l10n: l10n),
+            actions: _errorActions(error, l10n),
           ),
         switch (phase) {
           AutoTypePhaseView_Performing() => Semantics(
@@ -479,6 +542,7 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
             key: const Key('autotype-error-notice'),
             tone: KNoticeTone.error,
             body: autoTypeErrorText(error, l10n: l10n),
+            actions: _errorActions(error, l10n),
           ),
           AutoTypePhaseView_PendingConfirm() ||
           AutoTypePhaseView_Completed() => Column(
@@ -499,7 +563,7 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
                     ),
                   ),
                 )
-              else
+              else ...[
                 for (final candidate in _view.candidates)
                   _AutoTypeCandidateRow(
                     key: ValueKey('autotype-candidate-${candidate.entryId}'),
@@ -509,6 +573,21 @@ class _AutoTypeDialogState extends State<AutoTypeDialog> {
                     onSelect: () =>
                         setState(() => _selectedEntryId = candidate.entryId),
                   ),
+                if (_canRememberSelected())
+                  KSwitchRow(
+                    key: const Key('autotype-remember-window'),
+                    fill: ui.colors.container,
+                    compact: true,
+                    title: l10n.autotypeRememberWindowTitle,
+                    subtitle: l10n.autotypeRememberWindowSubtitle(
+                      _view.rememberPattern!.trim(),
+                    ),
+                    value: _rememberWindow,
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() => _rememberWindow = value),
+                  ),
+              ],
             ],
           ),
         },

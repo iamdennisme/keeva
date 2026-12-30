@@ -152,6 +152,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiAutofillAutotypeConfirm({
     required String sessionId,
     required String entryId,
+    required bool rememberWindow,
   });
 
   void crateApiAutofillAutotypeDismiss({required String sessionId});
@@ -1373,6 +1374,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiAutofillAutotypeConfirm({
     required String sessionId,
     required String entryId,
+    required bool rememberWindow,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1380,6 +1382,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(sessionId, serializer);
           sse_encode_String(entryId, serializer);
+          sse_encode_bool(rememberWindow, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1392,7 +1395,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_auto_type_error_view,
         ),
         constMeta: kCrateApiAutofillAutotypeConfirmConstMeta,
-        argValues: [sessionId, entryId],
+        argValues: [sessionId, entryId, rememberWindow],
         apiImpl: this,
       ),
     );
@@ -1401,7 +1404,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAutofillAutotypeConfirmConstMeta =>
       const TaskConstMeta(
         debugName: "autotype_confirm",
-        argNames: ["sessionId", "entryId"],
+        argNames: ["sessionId", "entryId", "rememberWindow"],
       );
 
   @override
@@ -7017,8 +7020,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AutoTypeView dco_decode_auto_type_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return AutoTypeView(
       sessionId: dco_decode_String(arr[0]),
       targetTitle: dco_decode_String(arr[1]),
@@ -7026,6 +7029,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       phase: dco_decode_auto_type_phase_view(arr[3]),
       candidates: dco_decode_list_auto_type_candidate_view(arr[4]),
       canPerform: dco_decode_bool(arr[5]),
+      rememberPattern: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -11371,6 +11375,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_phase = sse_decode_auto_type_phase_view(deserializer);
     var var_candidates = sse_decode_list_auto_type_candidate_view(deserializer);
     var var_canPerform = sse_decode_bool(deserializer);
+    var var_rememberPattern = sse_decode_opt_String(deserializer);
     return AutoTypeView(
       sessionId: var_sessionId,
       targetTitle: var_targetTitle,
@@ -11378,6 +11383,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       phase: var_phase,
       candidates: var_candidates,
       canPerform: var_canPerform,
+      rememberPattern: var_rememberPattern,
     );
   }
 
@@ -16966,6 +16972,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_auto_type_phase_view(self.phase, serializer);
     sse_encode_list_auto_type_candidate_view(self.candidates, serializer);
     sse_encode_bool(self.canPerform, serializer);
+    sse_encode_opt_String(self.rememberPattern, serializer);
   }
 
   @protected

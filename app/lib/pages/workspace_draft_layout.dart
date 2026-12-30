@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
@@ -211,6 +212,15 @@ class WorkspaceDraftShell extends StatelessWidget {
               _buildFieldsSection(),
               const SizedBox(height: KSpace.lg),
               _buildDetailsPanel(),
+              if (usesDesktopWindows(Theme.of(context).platform)) ...[
+                const SizedBox(height: KSpace.lg),
+                WorkspaceDraftAutoTypeSection(
+                  draftId: controller.draft.draftId,
+                  autotype: controller.draft.autotype,
+                  readOnly: controller.isBusy,
+                  onChanged: controller.updateAutoType,
+                ),
+              ],
             ],
           ),
         ),

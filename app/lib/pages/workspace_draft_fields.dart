@@ -740,13 +740,6 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
             onSubmit: onSubmitCustomField,
             onDirtyChanged: onCustomFieldDirtyChanged,
           ),
-        const SizedBox(height: KSpace.sm),
-        WorkspaceDraftAutoTypeSection(
-          draftId: controller.draft.draftId,
-          autotype: controller.draft.autotype,
-          readOnly: controller.isBusy,
-          onChanged: controller.updateAutoType,
-        ),
       ],
     );
   }
@@ -789,6 +782,12 @@ class _WorkspaceDraftAutoTypeSectionState
   );
   final List<({TextEditingController window, TextEditingController sequence})>
   _assocControllers = [];
+  late bool _expanded = _isCustomized(widget.autotype);
+
+  static bool _isCustomized(DraftAutoTypeView autotype) =>
+      !autotype.enabled ||
+      autotype.defaultSequence.trim().isNotEmpty ||
+      autotype.associations.isNotEmpty;
 
   @override
   void initState() {
@@ -800,6 +799,9 @@ class _WorkspaceDraftAutoTypeSectionState
   void didUpdateWidget(WorkspaceDraftAutoTypeSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     final scopeChanged = oldWidget.draftId != widget.draftId;
+    if (scopeChanged) {
+      _expanded = _isCustomized(widget.autotype);
+    }
     if (scopeChanged ||
         _sequenceController.text != widget.autotype.defaultSequence) {
       _setControllerText(_sequenceController, widget.autotype.defaultSequence);
@@ -922,157 +924,264 @@ class _WorkspaceDraftAutoTypeSectionState
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ui = KUi.of(context);
-    final associations = widget.autotype.associations;
+    final autotype = widget.autotype;
+    final associations = autotype.associations;
+    final summary = !autotype.enabled
+        ? l.autotypeDraftSummaryDisabled
+        : _isCustomized(autotype)
+        ? l.autotypeDraftSummaryCustom
+        : l.autotypeDraftSummaryDefault;
     final rows = <Widget>[
-      KSwitchRow(
-        key: const Key('draft-autotype-enabled'),
-        fill: Colors.transparent,
-        compact: true,
-        padding: EdgeInsets.symmetric(
-          vertical: workspaceFieldRowInset(context),
-        ),
-        title: l.autotypeDraftEnableTitle,
-        value: widget.autotype.enabled,
-        onChanged: widget.readOnly ? null : (value) => _emit(enabled: value),
+      _AutoTypeDisclosureHeader(
+        key: const Key('draft-autotype-toggle'),
+        title: l.autotypeDraftSectionTitle,
+        summary: summary,
+        expanded: _expanded,
+        onToggle: () => setState(() => _expanded = !_expanded),
       ),
-      Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: workspaceFieldRowInset(context),
+      if (_expanded) ...[
+        KSwitchRow(
+          key: const Key('draft-autotype-enabled'),
+          fill: Colors.transparent,
+          compact: true,
+          padding: EdgeInsets.symmetric(
+            vertical: workspaceFieldRowInset(context),
+          ),
+          title: l.autotypeDraftEnableTitle,
+          value: autotype.enabled,
+          onChanged: widget.readOnly ? null : (value) => _emit(enabled: value),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.sm,
-          children: [
-            Text(
-              l.autotypeDraftSequenceLabel,
-              style: ui.style(
-                ui.type.fieldLabel,
-                color: ui.colors.onSurfaceVariant,
-              ),
-            ),
-            KInputSurface(
-              key: const Key('draft-autotype-sequence'),
-              controller: _sequenceController,
-              enabled: !widget.readOnly,
-              hint: _defaultAutoTypeSequenceHint,
-              semanticLabel: l.autotypeDraftSequenceLabel,
-              onChanged: (value) => _emit(defaultSequence: value),
-            ),
-            Wrap(
-              spacing: KSpace.xs,
-              runSpacing: KSpace.xs,
-              children: [
-                for (final token in _autoTypePlaceholders)
-                  KButton(
-                    token,
-                    key: ValueKey('draft-autotype-chip-$token'),
-                    kind: KButtonKind.neutral,
-                    layout: KButtonLayout.compact,
-                    capsule: true,
-                    onPressed: widget.readOnly
-                        ? null
-                        : () => _insertPlaceholder(token),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: workspaceFieldRowInset(context),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.sm,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l.autotypeDraftAssociationsTitle,
-                    style: ui.style(
-                      ui.type.fieldLabel,
-                      color: ui.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                KButton(
-                  l.autotypeDraftAddAssociation,
-                  key: const Key('draft-autotype-add-association'),
-                  kind: KButtonKind.tonal,
-                  layout: KButtonLayout.compact,
-                  glyph: Glyph.plus,
-                  onPressed: widget.readOnly ? null : _addAssociation,
-                ),
-              ],
-            ),
-            if (associations.isEmpty)
+        Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: workspaceFieldRowInset(context),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.sm,
+            children: [
               Text(
-                l.autotypeDraftNoAssociations,
-                key: const Key('draft-autotype-no-associations'),
+                l.autotypeDraftSequenceLabel,
                 style: ui.style(
-                  ui.type.caption,
+                  ui.type.fieldLabel,
                   color: ui.colors.onSurfaceVariant,
                 ),
-              )
-            else
-              for (var i = 0; i < associations.length; i++)
-                Row(
-                  key: ValueKey('draft-autotype-assoc-row-$i'),
-                  crossAxisAlignment: CrossAxisAlignment.center,
+              ),
+              KInputSurface(
+                key: const Key('draft-autotype-sequence'),
+                controller: _sequenceController,
+                enabled: !widget.readOnly,
+                hint: _defaultAutoTypeSequenceHint,
+                semanticLabel: l.autotypeDraftSequenceLabel,
+                onChanged: (value) => _emit(defaultSequence: value),
+              ),
+              Wrap(
+                spacing: KSpace.xs,
+                runSpacing: KSpace.xs,
+                children: [
+                  for (final token in _autoTypePlaceholders)
+                    KButton(
+                      token,
+                      key: ValueKey('draft-autotype-chip-$token'),
+                      kind: KButtonKind.neutral,
+                      layout: KButtonLayout.compact,
+                      capsule: true,
+                      onPressed: widget.readOnly
+                          ? null
+                          : () => _insertPlaceholder(token),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: workspaceFieldRowInset(context),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.sm,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l.autotypeDraftAssociationsTitle,
+                      style: ui.style(
+                        ui.type.fieldLabel,
+                        color: ui.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  KButton(
+                    l.autotypeDraftAddAssociation,
+                    key: const Key('draft-autotype-add-association'),
+                    kind: KButtonKind.tonal,
+                    layout: KButtonLayout.compact,
+                    glyph: Glyph.plus,
+                    onPressed: widget.readOnly ? null : _addAssociation,
+                  ),
+                ],
+              ),
+              if (associations.isEmpty)
+                Text(
+                  l.autotypeDraftNoAssociations,
+                  key: const Key('draft-autotype-no-associations'),
+                  style: ui.style(
+                    ui.type.caption,
+                    color: ui.colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                for (var i = 0; i < associations.length; i++)
+                  Row(
+                    key: ValueKey('draft-autotype-assoc-row-$i'),
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    spacing: KSpace.sm,
+                    children: [
+                      Expanded(
+                        child: KInputSurface(
+                          key: ValueKey('draft-autotype-assoc-window-$i'),
+                          controller: _assocControllers[i].window,
+                          enabled: !widget.readOnly,
+                          compact: true,
+                          hint: l.autotypeDraftWindowHint,
+                          semanticLabel: l.autotypeDraftWindowLabel,
+                          onChanged: (value) =>
+                              _updateAssociation(i, window: value),
+                        ),
+                      ),
+                      Expanded(
+                        child: KInputSurface(
+                          key: ValueKey('draft-autotype-assoc-sequence-$i'),
+                          controller: _assocControllers[i].sequence,
+                          enabled: !widget.readOnly,
+                          compact: true,
+                          hint: l.autotypeDraftUseDefaultSequence,
+                          semanticLabel: l.autotypeDraftOverrideSequenceLabel,
+                          onChanged: (value) =>
+                              _updateAssociation(i, sequence: value),
+                        ),
+                      ),
+                      KIconAction(
+                        key: ValueKey('draft-autotype-assoc-remove-$i'),
+                        glyph: Glyph.removeItem,
+                        style: KIconActionStyle.round,
+                        label: l.autotypeDraftRemoveAssociationA11y,
+                        onPressed: widget.readOnly
+                            ? null
+                            : () => _removeAssociation(i),
+                      ),
+                    ],
+                  ),
+            ],
+          ),
+        ),
+      ],
+    ];
+    return KeyedSubtree(
+      key: const Key('workspace-draft-autotype'),
+      child: workspaceGlassRows(ui, rows),
+    );
+  }
+}
+
+class _AutoTypeDisclosureHeader extends StatefulWidget {
+  const _AutoTypeDisclosureHeader({
+    super.key,
+    required this.title,
+    required this.summary,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String title;
+  final String summary;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  State<_AutoTypeDisclosureHeader> createState() =>
+      _AutoTypeDisclosureHeaderState();
+}
+
+class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final showRing = KFocusVisibility.keyboardOf(context) && _focused;
+    return Semantics(
+      button: true,
+      expanded: widget.expanded,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onToggle();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          onEnter: (_) {
+            if (!_hovered) setState(() => _hovered = true);
+          },
+          onExit: (_) {
+            if (_hovered) setState(() => _hovered = false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: widget.onToggle,
+            child: KActionSurface(
+              fill: Colors.transparent,
+              foreground: ui.colors.onSurface,
+              hovered: _hovered,
+              pressed: _pressed,
+              focusRing: showRing,
+              cornerRadius: KRadius.control,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: workspaceFieldRowInset(context),
+                ),
+                child: Row(
                   spacing: KSpace.sm,
                   children: [
                     Expanded(
-                      child: KInputSurface(
-                        key: ValueKey('draft-autotype-assoc-window-$i'),
-                        controller: _assocControllers[i].window,
-                        enabled: !widget.readOnly,
-                        compact: true,
-                        hint: l.autotypeDraftWindowHint,
-                        semanticLabel: l.autotypeDraftWindowLabel,
-                        onChanged: (value) =>
-                            _updateAssociation(i, window: value),
+                      child: Text(
+                        widget.title,
+                        style: ui.style(ui.type.rowTitle),
                       ),
                     ),
-                    Expanded(
-                      child: KInputSurface(
-                        key: ValueKey('draft-autotype-assoc-sequence-$i'),
-                        controller: _assocControllers[i].sequence,
-                        enabled: !widget.readOnly,
-                        compact: true,
-                        hint: l.autotypeDraftUseDefaultSequence,
-                        semanticLabel: l.autotypeDraftOverrideSequenceLabel,
-                        onChanged: (value) =>
-                            _updateAssociation(i, sequence: value),
+                    Text(
+                      widget.summary,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: ui.colors.onSurfaceVariant,
                       ),
                     ),
-                    KIconAction(
-                      key: ValueKey('draft-autotype-assoc-remove-$i'),
-                      glyph: Glyph.removeItem,
-                      style: KIconActionStyle.round,
-                      label: l.autotypeDraftRemoveAssociationA11y,
-                      onPressed: widget.readOnly
-                          ? null
-                          : () => _removeAssociation(i),
+                    GlyphIcon(
+                      widget.expanded ? Glyph.chevron : Glyph.chevronRight,
+                      size: ui.metrics.buttonIcon,
+                      color: ui.colors.onSurfaceVariant,
                     ),
                   ],
                 ),
-          ],
+              ),
+            ),
+          ),
         ),
       ),
-    ];
-    return Column(
-      key: const Key('workspace-draft-autotype'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KSpace.sm,
-      children: [
-        WorkspaceFieldsHeading(
-          title: l.autotypeDraftSectionTitle,
-          reserveTrailingHeight: false,
-        ),
-        workspaceGlassRows(ui, rows),
-      ],
     );
   }
 }
