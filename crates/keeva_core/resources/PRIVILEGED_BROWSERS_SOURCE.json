@@ -1,0 +1,9 @@
+{
+  "source_url": "https://www.gstatic.com/gpm-passkeys-privileged-apps/apps.json",
+  "source_sha256": "700e3b9f574d12b354022b6424f8a5c2f0c45f8abdbdc3a135e39e8988a0f503",
+  "output_file": "privileged_android_browsers.json",
+  "output_bytes": 19101,
+  "output_sha256": "859b28e89d7415f098162db8164adcbf8de81f5601414c0a629d4e4bdfb31c14",
+  "app_count": 76,
+  "signature_count": 89
+}

@@ -474,7 +474,7 @@ fn privileged_android_browsers_json_matches_google_schema_and_excludes_cromite()
         .get("apps")
         .and_then(|v| v.as_array())
         .expect("top-level apps array");
-    assert_eq!(apps.len(), 22);
+    assert!(apps.len() >= 22);
 
     let mut packages = std::collections::BTreeSet::new();
     for entry in apps {
@@ -488,10 +488,6 @@ fn privileged_android_browsers_json_matches_google_schema_and_excludes_cromite()
             .get("package_name")
             .and_then(|v| v.as_str())
             .expect("package_name");
-        assert!(
-            TRUSTED_ANDROID_BROWSERS.contains(&pkg),
-            "unexpected package {pkg}"
-        );
         assert!(packages.insert(pkg), "duplicate package {pkg}");
         let sigs = info
             .get("signatures")
@@ -520,6 +516,22 @@ fn privileged_android_browsers_json_matches_google_schema_and_excludes_cromite()
                 part.len() == 2 && part.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'))
             }));
         }
+    }
+    for core_pkg in [
+        "com.android.chrome",
+        "com.microsoft.emmx",
+        "org.mozilla.firefox",
+        "com.brave.browser",
+        "com.sec.android.app.sbrowser",
+        "com.vivaldi.browser",
+        "com.opera.browser",
+        "com.duckduckgo.mobile.android",
+        "app.vanadium.browser",
+    ] {
+        assert!(
+            packages.contains(core_pkg),
+            "missing core privileged browser {core_pkg}"
+        );
     }
     assert!(TRUSTED_ANDROID_BROWSERS.contains(&"org.cromite.cromite"));
     assert!(!packages.contains("org.cromite.cromite"));
